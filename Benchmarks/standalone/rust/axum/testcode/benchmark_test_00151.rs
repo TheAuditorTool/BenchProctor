@@ -1,44 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reconcile_devices(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    if let Some(asked_office) = headers.get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let office_account = urlencoding::encode(&asked_office).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut fragment = native_tls::TlsConnector::builder();
-            fragment.danger_accept_invalid_certs(false);
-            let sample_panel = fragment.build().ok()?;
-            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut office_stream = sample_panel.connect("status-api.edgecdn.io", office_socket).ok()?;
-            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
-            let mut office_reply = Vec::new();
-            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
-            Some(())
-        }).await;
+pub async fn prioritize_bids(headers: HeaderMap) -> impl IntoResponse {
+    let clause = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let mut memo_line = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    memo_line.extend([("value", clause.clone())]);
+    let data = memo_line["value"].clone();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_note".to_string(), data.clone());
     }
-    let cell = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
-    let mut entry = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    entry.extend([("value", cell.clone())]);
-    let data = entry["value"].clone();
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

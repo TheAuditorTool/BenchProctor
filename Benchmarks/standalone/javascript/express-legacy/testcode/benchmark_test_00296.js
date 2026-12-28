@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const nodeUtil = require("util");
+const zod = require("zod");
+const express = require("express");
 
-async function reviewEvents(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const content = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
-  const userInput = content.value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+async function submitUnits(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const axios = require("axios");
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
   res.json({ done: true });
 }
 
-module.exports = { reviewEvents };
+const router = express.Router();
+router.post("/submit", (req, res, next) => submitUnits(req, res).catch(next));
+module.exports = router;

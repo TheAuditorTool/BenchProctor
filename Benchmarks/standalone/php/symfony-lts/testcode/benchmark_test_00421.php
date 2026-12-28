@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class AssignEnrollmentsController
+class TrackRegistrationsController
 {
-    public function assignEnrollments(Request $request)
+    public function trackRegistrations(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        $item = [];
-        proc_close(proc_open(['logger', '-t', 'region', '--', $peerField], [], $item));
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $cardRecord = popen('/bin/sh', 'w');
-        fwrite($cardRecord, 'ping -c 1 -- ' . (string)$data . "\n");
-        $passage = pclose($cardRecord);
-        return new JsonResponse(['exit_status' => $passage], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $sentence = ['value' => $userInput];
+        $data = $sentence['value'] ?? '';
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $titlePage = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $text = $titlePage->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $text->getStatusCode()], 200);
     }
 }

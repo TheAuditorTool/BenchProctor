@@ -3,26 +3,34 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <fcntl.h>
-#include <cctype>
+#include <syslog.h>
 
-void rank_prescriptions(int, char **)
+void submit_budgets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type outline = 1048576;
-    auto paragraph_column = [outline](const std::string &extent) { return extent.size() > outline ? extent.substr(0, outline) : extent; };
-    std::string data = paragraph_column(user_input);
-    unsigned char posting[16];
-    int row = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (row < 0) return;
-    ssize_t portion_record = read(row, posting, sizeof(posting));
-    close(row);
-    if (portion_record != static_cast<ssize_t>(sizeof(posting))) return;
-    char listing[33];
-    for (int section = 0; section < 16; ++section) std::snprintf(listing + 2 * section, 3, "%02x", posting[section]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << listing << std::endl;
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, user_input.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    submit_budgets(argc, argv);
+    return 0;
 }

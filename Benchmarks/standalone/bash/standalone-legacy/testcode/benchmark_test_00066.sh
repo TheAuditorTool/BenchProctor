@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_shifts() {
-  user_input="${PATH_INFO#/}"
-  printf -v data '%.8192s' "$user_input"
-  card="$data"
-  case "$card" in [=+@-]*|$'\t'*|$'\r'*) card="'$card";; esac
-  card=${card//'"'/'""'}
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n"%s",active\r\n' "$card"
+assign_patients() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-rank_shifts "$@"
+assign_patients "$@"

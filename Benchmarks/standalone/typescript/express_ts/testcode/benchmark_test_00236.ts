@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 import Ajv from "ajv";
 
-export const estimateTickets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const sample = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sample);
-  const userInput = sample.value;
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
+export const updateVouchers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const card = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(card);
+  const userInput = card.value;
+  const headingPanel = String(req.query.ratio ?? "0.5");
+  const note = parseFloat(String(headingPanel));
+  res.set("X-Ratio", String(note));
+  const paragraph = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = paragraph.value;
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ accepted: true });
 }

@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
 const crypto = require("crypto");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const rateSegments = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pinParam = String(ctx.request.body?.pin ?? "");
-  if (pinParam) {
-    const pinSalt = crypto.randomBytes(16);
-    const chunk = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + chunk.toString("hex")]);
+const summarizeAssets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const clause = String(userInput);
+  let data;
+  switch (clause.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = clause.normalize('NFC'); break;
+    default: data = clause; break;
   }
-  const summarySheet = String(userInput);
-  const segment = Object.freeze({ payload: summarySheet, size: Buffer.byteLength(summarySheet) });
-  if (segment.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = segment.payload;
   const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
   const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
   ctx.body = { username }; return;
 }
 
-module.exports = { rateSegments };
+const router = new Router();
+router.post("/summarize", summarizeAssets);
+module.exports = router;

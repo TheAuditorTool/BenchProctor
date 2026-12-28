@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const joi = require("joi");
+const vm = require("node:vm");
 
-const transferEstimates = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(ctx.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Voucher", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const listEvents = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sortParam = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(sortParam))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", sortParam);
+  const column = String(userInput);
+  const recordBatch = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
+  if (recordBatch.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = recordBatch.payload;
+  vm.runInNewContext(String(data), { Math });
+  ctx.body = { ack: true };
 }
 
-module.exports = { transferEstimates };
+module.exports = listEvents;

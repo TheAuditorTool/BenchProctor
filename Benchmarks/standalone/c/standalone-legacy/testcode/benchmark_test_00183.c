@@ -6,28 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-static void assemble_batch(char **detail) { free(*detail); }
-
-void tally_grants(int argc, char **argv)
+void reschedule_quotes(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy __attribute__((cleanup(assemble_batch))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("view: %s\n", _opt_copy);
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    _buf = realloc(_buf, _cap);
-    if (_buf == NULL) return;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    char memo_column[512];
+    size_t listing_batch = 0;
+    for (const char *paragraph_lot = user_input; *paragraph_lot != '\0' && listing_batch + 4 < sizeof(memo_column); paragraph_lot++) {
+        if (strchr("*()\\", *paragraph_lot) != NULL) listing_batch += (size_t)snprintf(memo_column + listing_batch, sizeof(memo_column) - listing_batch, "\\%02x", (unsigned char)*paragraph_lot);
+        else memo_column[listing_batch++] = *paragraph_lot;
+    }
+    memo_column[listing_batch] = '\0';
+    const char *caption_block = memo_column;
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(uid=%s)", caption_block);
+    LDAPMessage *_res = NULL;
+    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_quotes(argc, argv);
+    return 0;
 }

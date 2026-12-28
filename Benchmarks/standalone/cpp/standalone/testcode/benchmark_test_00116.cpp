@@ -2,23 +2,40 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <sqlite3.h>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
 
-void rank_carriers(int, char **)
+void confirm_subscriptions(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex notice("^[a-zA-Z0-9 _.#'=;\\-]+$");
-    std::string row_record = user_input.size() <= 256 && std::regex_match(user_input, notice) ? user_input : std::string("default");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + row_record + "'";
-    char **clause = nullptr;
-    int part = 0, field = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &clause, &part, &field, nullptr);
-    for (int quote_slip = 1; quote_slip <= part; ++quote_slip) std::cout << (clause[quote_slip * field + 1] ? clause[quote_slip * field + 1] : "") << std::endl;
-    sqlite3_free_table(clause);
-    sqlite3_close(_db);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string segment;
+    for (char listing_part : _opt) {
+        if (listing_part == '&') segment += "&amp;";
+        else if (listing_part == '<') segment += "&lt;";
+        else if (listing_part == '>') segment += "&gt;";
+        else if (listing_part == '"') segment += "&quot;";
+        else if (listing_part == '\'') segment += "&#39;";
+        else segment.push_back(listing_part);
+    }
+    std::clog << "format: " << segment << std::endl;
+    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_subscriptions(argc, argv);
+    return 0;
 }

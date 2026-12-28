@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
 
-class ApprovePortfoliosController < ApplicationController
+class SummarizeTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +11,24 @@ class ApprovePortfoliosController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_portfolios
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    portion = ->(card_extent) { card_extent.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = portion.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def summarize_trainings
+    user_input = request.body.read
+    page = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = page["value"]
+    peer_field_value = (request.query_parameters[:cancel] || "/account").to_s
+    field_extent = peer_field_value.to_s
+    unless field_extent.start_with?("/") && !field_extent.start_with?("//") && !field_extent.include?("\\") && !field_extent.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
       return
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+    session[:last_cancel] = field_extent
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    response.set_header("Location", data)
+    head :found
   end
 end

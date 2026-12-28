@@ -2,25 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
-#include <limits>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void estimate_customers(int, char **)
+void notify_inspections(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> tile = {{"value", user_input}};
-    const auto excerpt_piece = tile.find("value");
-    std::string data = excerpt_piece != tile.end() ? excerpt_piece->second : std::string();
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "page: " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char cell) { return cell != ' ' && cell != '\t'; }));
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    notify_inspections(argc, argv);
+    return 0;
 }

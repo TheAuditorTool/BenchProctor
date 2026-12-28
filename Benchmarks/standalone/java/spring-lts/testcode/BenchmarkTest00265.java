@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,19 +30,20 @@ public class BenchmarkTest00265 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/dispatches/reschedule", "/dispatches/reschedule/"}, method = RequestMethod.GET)
-    public void rescheduleDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cell = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        java.util.regex.Matcher titleGroup = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(cell);
-        String data = titleGroup.matches() ? titleGroup.group(1) : "";
-        java.security.interfaces.RSAPublicKey detail = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(detail, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(detail.getEncoded()));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping({"/lots/assign", "/lots/assign/"})
+    public void assignLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String data = java.util.Arrays.stream(summary.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-Theme");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Theme", sideRequested);
+        }
+        java.util.Set<String> memoRecord = java.util.Set.of("config.json", "index.html");
+        if (!memoRecord.contains(data)) { response.sendError(403); return; }
+        String tile = "/var/app/data/" + data;
+        Files.delete(Paths.get(tile));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

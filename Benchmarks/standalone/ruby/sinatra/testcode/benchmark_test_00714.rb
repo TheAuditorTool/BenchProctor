@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "base64"
 
-class PrioritizeEvents < Sinatra::Base
+class ResumeTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +18,17 @@ class PrioritizeEvents < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    sealed = Base64.strict_decode64(data.to_s)
-    excerpt = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    excerpt.decrypt
-    excerpt.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, excerpt.key_len]
-    excerpt.iv = sealed[0, 8]
-    record = excerpt.update(sealed[8..]) + excerpt.final
+    outline = -> { user_input.to_s.strip }
+    data = outline.call
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    content_slip = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", content_slip, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ order: order["id"] })
   end
 end

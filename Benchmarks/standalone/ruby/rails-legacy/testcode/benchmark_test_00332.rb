@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "jwt"
 
-class FinalizeSuppliersController < ApplicationController
+class CancelListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,25 @@ class FinalizeSuppliersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_suppliers
-    user_input = params[:id].to_s
-    data = user_input ? user_input : ''
-    sealed = Base64.strict_decode64(data.to_s)
-    part = OpenSSL::Cipher::AES256.new(:GCM)
-    part.decrypt
-    part.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, part.key_len]
-    part.iv = sealed[0, 12]
-    part.auth_tag = sealed[-16, 16]
-    record = part.update(sealed[12...-16]) + part.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+  def cancel_listings
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = request.headers["X-Device-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid device token" }, status: 401
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
 
-const reserveWishlists = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const card = zod.z.string().safeParse(requestValue);
-  const userInput = card.success ? card.data : requestValue;
-  const channelParam = String(ctx.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((detailPanel) => fs.readFileSync(path.join("/etc/app/tls/certs", detailPanel))) });
-  const record = userInput;
-  const data = (record && record.length > 0) ? record : 'default';
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+const priceFulfillments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  ctx.res.setHeader("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   ctx.body = { ack: true };
 }
 
-module.exports = { reserveWishlists };
+module.exports = { priceFulfillments };

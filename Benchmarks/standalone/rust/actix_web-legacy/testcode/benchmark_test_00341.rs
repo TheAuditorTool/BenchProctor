@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn summarize_leases(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = format!("{:.65535}", raw_body);
-    let heading: [u8; 16] = rand::random();
-    let mut portion_unit = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &heading, 600_000, &mut portion_unit);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(heading), hex::encode(portion_unit));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/leases/summarize", actix_web::web::post().to(summarize_leases));
+#[actix_web::post("/visits/transfer")]
+pub async fn transfer_visits(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let topic = {
+        let mut note_block = String::new();
+        if let Some(Ok(mut cell)) = payload.next().await {
+            let mut phrase: Vec<u8> = Vec::new();
+            while let Some(Ok(passage)) = cell.next().await {
+                phrase.extend_from_slice(&passage);
+            }
+            note_block = String::from_utf8_lossy(&phrase).to_string();
+        }
+        note_block
+    };
+    let data: String = topic.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| topic.clone());
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00353 {
-    private static class ChronicleBlock {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ChronicleBlock() {}
-        public ChronicleBlock(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,19 +28,23 @@ public class BenchmarkTest00353 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/inspections/price")
-    public void priceInspections(@Valid @RequestBody ChronicleBlock req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
-        java.io.StringWriter segmentExtent = new java.io.StringWriter();
-        new java.io.PrintWriter(segmentExtent).printf("%s", subject);
-        String data = segmentExtent.toString();
-        org.bouncycastle.crypto.Digest outline = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] field = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        outline.update(field, 0, field.length);
-        byte[] digest = new byte[outline.getDigestSize()];
-        outline.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/listings/notify", "/listings/notify/"}, method = RequestMethod.GET)
+    public void notifyListings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String paragraphGroup = strip.indexOf(':') >= 0 ? strip.substring(0, strip.indexOf(':')) : strip;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraphGroup);
+        java.util.Map<String, String> subject = java.util.Map.of("value", paragraphGroup);
+        String data = subject.getOrDefault("value", "");
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

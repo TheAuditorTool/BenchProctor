@@ -6,30 +6,29 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netdb.h>
-#include <regex>
-#include <map>
 
-void publish_agreements(int, char **)
+void duplicate_visits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> extent = {{"value", user_input}};
-    const std::map<std::string, std::string> row_record = {{"value", ""}, {"mode", "plain"}};
-    extent.insert(row_record.begin(), row_record.end());
-    std::string data = extent["value"];
-    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string block = data;
+    std::string::size_type listing = user_input.size();
+    while (listing > 0 && (user_input[listing - 1] == ' ' || user_input[listing - 1] == '\t')) --listing;
+    std::string data = user_input.substr(0, listing);
     struct addrinfo _hints;
     std::memset(&_hints, 0, sizeof(_hints));
     _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(block.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
     }
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_visits(argc, argv);
+    return 0;
 }

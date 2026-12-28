@@ -6,39 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <pthread.h>
-#include <curl/curl.h>
+#include <limits.h>
 
-void close_events(int argc, char **argv)
+void submit_wishlists(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t panel;
-    if (pthread_key_create(&panel, NULL) == 0) {
-        if (pthread_setspecific(panel, user_input) == 0) data = (const char *)pthread_getspecific(panel);
-        pthread_key_delete(panel);
-    }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?view=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    if (*user_input == '/') user_input++;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes = _count * _rec_size;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    submit_wishlists(argc, argv);
+    return 0;
 }

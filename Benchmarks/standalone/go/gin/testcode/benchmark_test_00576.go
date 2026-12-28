@@ -2,75 +2,30 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizeListings(c *gin.Context) {
-	strip := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(strip)
-	data := strip
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func HoldTrips(c *gin.Context) {
+	element := c.GetHeader("Referer")
+	_ = validator.New().Var(element, "omitempty")
+	memoStrip := strings.Split(element, ",")
+	for i, portion := range memoStrip {
+		memoStrip[i] = strings.TrimSpace(portion)
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	data := strings.Join(memoStrip, ",")
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	recordColumn, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	chunk := map[string]any{}
-	json.Unmarshal(recordColumn, &chunk)
-	section := filepath.Base(fmt.Sprint(chunk["kid"]))
-	outline, err := os.ReadFile("/etc/app/keys/" + section + ".pub")
-	if err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	recordSlip, _ := pem.Decode(outline)
-	if recordSlip == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	excerpt, err := x509.ParsePKIXPublicKey(recordSlip.Bytes)
-	sentence, paragraphTile := excerpt.(*rsa.PublicKey)
-	if err != nil || !paragraphTile {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	textBatch, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	draftPiece := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(sentence, crypto.SHA256, draftPiece[:], textBatch); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

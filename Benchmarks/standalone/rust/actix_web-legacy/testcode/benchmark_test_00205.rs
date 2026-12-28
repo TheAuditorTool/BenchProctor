@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn track_subscriptions(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let heading = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = if heading.len() <= 65_536 { heading.clone() } else { heading.chars().take(65_536).collect() };
-    let part_leaf = query.get("offset").cloned().unwrap_or_default();
-    let snapshot = part_leaf.parse::<i64>().unwrap_or(0).to_string();
-    log::info!("offset set to {}", snapshot);
-    static BLUEPRINT_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !BLUEPRINT_ITEM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY {} LIMIT 10)", data), []);
+pub async fn finalize_projects(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(passage) = query.get("label").cloned() {
+        static ITINERARY_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct LedgerPanel<'a> { #[validate(regex(path = *ITINERARY_SLIP))] value: &'a str }
+        if validator::Validate::validate(&LedgerPanel { value: &passage }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("label set to {}", passage);
     }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let strip_tile = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = match strip_tile.chars().next() { Some(_) => strip_tile.clone(), None => "default".to_string() };
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

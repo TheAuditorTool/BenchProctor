@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class PrioritizeShiftsController < ApplicationController
+class ReserveTermsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,11 @@ class PrioritizeShiftsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_shifts
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def reserve_terms
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    data = user_input.gsub("\u0000", "")
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

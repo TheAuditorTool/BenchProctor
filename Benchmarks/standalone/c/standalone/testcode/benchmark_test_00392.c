@@ -6,30 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <zlib.h>
-#include <ctype.h>
 
-void reconcile_products(int argc, char **argv)
+void create_pickups(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t paragraph = 0, sample_unit = 0;
-    for (const char *fragment = user_input; ; ) {
-        const char *section = strchr(fragment, ',');
-        size_t listing = section != NULL ? (size_t)(section - fragment) : strlen(fragment);
-        while (listing > 0 && isspace((unsigned char)*fragment)) { ++fragment; --listing; }
-        while (listing > 0 && isspace((unsigned char)fragment[listing - 1])) --listing;
-        if (sample_unit++ > 0 && paragraph < sizeof(data) - 1) data[paragraph++] = ',';
-        if (listing > sizeof(data) - 1 - paragraph) listing = sizeof(data) - 1 - paragraph;
-        memcpy(data + paragraph, fragment, listing);
-        paragraph += listing;
-        data[paragraph] = '\0';
-        if (section == NULL) break;
-        fragment = section + 1;
-    }
-    unsigned long field_entry = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
-    printf("%08lx\n", field_entry);
+    char data[512];
+    size_t card = 0;
+    for (; user_input[card] != '\0' && card < sizeof(data) - 1; ++card) data[card] = user_input[card];
+    data[card] = '\0';
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',') ++_fields;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
+}
+
+int main(int argc, char **argv)
+{
+    create_pickups(argc, argv);
+    return 0;
 }

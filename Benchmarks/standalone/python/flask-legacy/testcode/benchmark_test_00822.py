@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import json
+from lxml import etree
+import re
 from flask import request, jsonify
 from flask import session
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
-import jwt
+import io
 
 
-class RestoreBudgets(MethodView):
-    def post(self):
-        requested = request.args.get('device_token', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            session['device_token'] = requested
-        summary = (request.get_json(silent=True) or {}).get('payload', '')
-        data, note_stack, draft = str(summary).partition('\x00')
-        header_b64, payload_b64, signature_b64 = str(data).split('.')
-        with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-            field = serialization.load_pem_public_key(fh.read())
-        row = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-        field.verify(row, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def track_expenses():
+    requested = request.args.get('view', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['view'] = requested
+    summary = request.authorization.username if request.authorization else ''
+    summary_unit = io.StringIO()
+    summary_unit.write(str(summary))
+    data = summary_unit.getvalue()
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/expenses/track", view_func=track_expenses, methods=["POST"])

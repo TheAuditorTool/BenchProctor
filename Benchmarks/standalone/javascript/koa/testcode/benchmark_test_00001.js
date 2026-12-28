@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
 
-const summarizeContacts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const title = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(title);
-  const userInput = title.value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  const detailItem = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  http.get(detailItem);
+const finalizeVendors = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const data = String(userInput).split(",").map((remark) => remark.trim()).join(",");
+  const { stringifySetCookie } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Host-token", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   ctx.body = { ack: true };
 }
 
-module.exports = { summarizeContacts };
+module.exports = { finalizeVendors };

@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <cctype>
+#include <filesystem>
+#include <map>
 
-void archive_menus(int, char **)
+void list_installments(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    srand48(static_cast<long>(std::time(nullptr)));
-    long section = static_cast<long>(drand48() * 1000000.0);
-    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << section << std::endl;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    const std::string _opt_path = std::string("/var/app/data/") + std::filesystem::path(_opt).filename().string();
+    std::cout << "showing locale " << _opt_path << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::map<std::string, std::string> title = {{"value", user_input}};
+    const std::map<std::string, std::string> field_extent = {{"value", ""}, {"mode", "plain"}};
+    title.insert(field_extent.begin(), field_extent.end());
+    std::string data = title["value"];
+    std::string entry_strip = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
+    std::error_code _ec;
+    std::filesystem::rename("/var/app/staging/upload.part", entry_strip, _ec);
+}
+
+int main(int argc, char **argv)
+{
+    list_installments(argc, argv);
+    return 0;
 }

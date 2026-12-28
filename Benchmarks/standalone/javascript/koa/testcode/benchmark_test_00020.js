@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
+const stream = require("node:stream");
 const Router = require("@koa/router");
 
-const rateRefunds = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateRefunds"])).rows[0]?.value ?? "");
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const reassignContracts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   ctx.body = { ack: true };
 }
 
-const storeRateRefunds = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateRefunds", draft]);
-  ctx.body = { saved: true };
-};
-
 const router = new Router();
-router.post("/rate", rateRefunds);
-router.post("/rate/draft", storeRateRefunds);
+router.post("/contracts/reassign", reassignContracts);
 module.exports = router;

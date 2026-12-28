@@ -3,23 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PauseAllocationsController
+class ExtendFleetsController
 {
-    public function pauseAllocations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->header('X-Folder', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_folder' => (int) $peerField]);
-        }
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report)) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $card = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $card);
+        $upload = $request->file((string)$data);
+        $value = $upload->getClientOriginalName();
+        return response()->json(['name' => $value], 200);
     }
 }

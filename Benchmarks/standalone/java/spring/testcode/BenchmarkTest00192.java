@@ -28,25 +28,20 @@ public class BenchmarkTest00192 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/promotions/extend", "/promotions/extend/"}, method = RequestMethod.GET)
-    public void extendPromotions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(element);
-        String data = java.net.URLDecoder.decode(element, java.nio.charset.StandardCharsets.UTF_8);
-        String sideRequested = request.getHeader("X-Help");
-        if (sideRequested != null) {
-            java.net.URI tileBlock = java.net.URI.create(sideRequested);
-            int row = tileBlock.getPort() != -1 ? tileBlock.getPort() : "https".equalsIgnoreCase(tileBlock.getScheme()) ? 443 : 80;
-            String page = (tileBlock.getScheme() + "://" + tileBlock.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + row;
-            if (tileBlock.getRawUserInfo() != null || !page.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+    @GetMapping("/pledges/reconcile")
+    public void reconcilePledges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String topicCard = excerpt.indexOf(':') >= 0 ? excerpt.substring(0, excerpt.indexOf(':')) : excerpt;
+        new org.yaml.snakeyaml.Yaml().dump(topicCard);
+        java.util.List<String> chunk = new java.util.ArrayList<>();
+        for (String block : topicCard.split(",")) { chunk.add(block.trim()); }
+        String data = String.join(",", chunk);
+        String sentenceBatch;
+        try (java.util.Scanner sample = new java.util.Scanner(data)) {
+            sentenceBatch = java.util.Optional.ofNullable(sample.findInLine("TCK-[0-9]{6}")).orElse("TCK-000000");
         }
-        String clause = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        java.net.URL remarkLine = java.net.URI.create(clause).toURL();
-        java.net.HttpURLConnection sheet = (java.net.HttpURLConnection) remarkLine.openConnection();
-        sheet.setInstanceFollowRedirects(false);
-        sheet.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(sheet.getResponseCode()));
+        String notice = sentenceBatch.substring(4);
+        response.setHeader("X-Ticket-Number", notice);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

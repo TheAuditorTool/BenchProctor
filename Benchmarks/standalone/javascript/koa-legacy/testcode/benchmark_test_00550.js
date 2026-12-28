@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const childProcess = require("child_process");
+const Router = require("@koa/router");
 
-const assignFacilities = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const passage = String(userInput);
-  let data;
-  switch (passage.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = passage.normalize('NFC'); break;
-    default: data = passage; break;
-  }
-  const tokenParts = String(data).split(".");
-  const entrySlip = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!entrySlip) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const reconcileVendors = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const sample = userInput;
+  const data = (sample && sample.length > 0) ? sample : 'default';
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = assignFacilities;
+const router = new Router();
+router.post("/vendors/reconcile", reconcileVendors);
+module.exports = router;

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn suspend_carriers(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let data = format!("{:.65535}", header_value);
-    let piece: u32 = data.parse().unwrap_or(0);
-    let Some(notice_row) = piece.checked_mul(4096).filter(|page| *page <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
-    let passage = vec![0u8; notice_row as usize];
-    log::info!("upload buffer ready, {} bytes", passage.len());
+pub async fn rate_promotions(req: HttpRequest) -> HttpResponse {
+    let element = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static PATTERN_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PATTERN_PAGE.captures(&element).and_then(|record_item| record_item.get(1)).map(|remark| remark.as_str().to_string()).unwrap_or_default();
+    use hmac::Mac;
+    let mut fragment = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    fragment.update(data.as_bytes());
+    let _ = fragment.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

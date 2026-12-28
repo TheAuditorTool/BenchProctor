@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
 
-class PriceCreditsController < ApplicationController
+class BatchPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +11,22 @@ class PriceCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_credits
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    phrase = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    sheet_record = phrase.fetch(data.to_s, "https://api.intra.net/health")
-    delivery = Net::HTTP.post(URI(sheet_record.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
+  def batch_pickups
+    user_input = request.headers["Authorization"].to_s
+    section_part = user_input.to_s.split(',', -1)
+    sheet = []
+    sheet << section_part.shift.strip until section_part.empty?
+    data = sheet.join(',')
+    peer_field_value = request.query_parameters[:album].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.with_connection { |portion| portion.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM albums WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s])) }
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
+    end
+    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

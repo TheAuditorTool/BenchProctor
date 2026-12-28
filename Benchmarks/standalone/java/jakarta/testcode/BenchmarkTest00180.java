@@ -33,16 +33,16 @@ public class BenchmarkTest00180 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackDeposits(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
-        byte[] segmentSheet = draft.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(segmentSheet, java.nio.charset.StandardCharsets.UTF_8);
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response rescheduleEstimates(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = pathId;
+        String data = sentence.isEmpty() ? "default" : sentence;
+        java.util.List<String> summaryLeaf = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(summaryLeaf, java.security.SecureRandom.getInstance("DRBG"));
+        String partSheet = String.join("", summaryLeaf.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + partSheet);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

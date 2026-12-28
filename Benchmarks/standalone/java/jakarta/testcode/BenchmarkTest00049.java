@@ -34,25 +34,16 @@ public class BenchmarkTest00049 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeInspections(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        String data = chunk.isEmpty() ? "default" : chunk;
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-Section", sideRequested);
-        org.owasp.html.PolicyFactory slotBlock = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String tile = slotBlock.sanitize(data);
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", tile);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        return Response.ok(renderedProfile.toString(), MediaType.TEXT_HTML).build();
+    public Response updateSurveys(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = java.util.Optional.ofNullable(outline).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> outline);
+        com.fasterxml.jackson.databind.JsonNode cellExtent = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode entry = cellExtent.get("coupon");
+        String element = entry.asText();
+        response.setHeader("X-Coupon", element);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

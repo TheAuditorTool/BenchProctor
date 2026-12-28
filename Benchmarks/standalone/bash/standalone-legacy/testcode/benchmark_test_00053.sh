@@ -1,14 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_milestones() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  if column=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$column"
-  else
-    data="${user_input}"
-  fi
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+rank_periods() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=`printf "%b" "${user_input//%/\\\x}"`
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-merge_milestones "$@"
+rank_periods "$@"

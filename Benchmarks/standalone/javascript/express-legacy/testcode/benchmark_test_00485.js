@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const nodeUtil = require("util");
 
-async function reviewProposals(req, res) {
-  const userInput = req.query.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const quote = String(data).slice(0, 8);
-  const subjectBatch = fs.openSync("/dev/urandom", "r");
-  const record = Buffer.alloc(16);
-  fs.readSync(subjectBatch, record, 0, 16, null);
-  fs.closeSync(subjectBatch);
-  const token = record.toString("hex");
-  res.json({ token, label: quote }); return;
+async function priceRefunds(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const memo = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(memo);
+  const userInput = memo.value;
+  const data = nodeUtil.format("%s", userInput);
+  let slotPart;
+  try { slotPart = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const notice = slotPart.address.city.toUpperCase();
+  res.json({ city: notice }); return;
 }
 
-module.exports = reviewProposals;
+module.exports = { priceRefunds };

@@ -1,31 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from pydantic import BaseModel
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import hashlib
+import jsonschema
 from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
-class PortfolioColumn:
-    def __init__(self, subject):
-        self._raw = subject
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/fulfillments/restore", methods=["POST"])
-async def restore_fulfillments(request: Request, req: UserInput):
-    json_value = req.payload
-    data = PortfolioColumn(json_value).value
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
+@router.api_route("/contacts/plan", methods=["POST"])
+async def plan_contacts(request: Request, field: str = Form('')):
+    column = field
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    if column:
+        data = column
+    else:
+        data = ''
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

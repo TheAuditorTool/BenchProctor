@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdlib>
+#include <limits>
+#include <stdexcept>
 #include "httplib.h"
 
-struct SuspendInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SuspendInspectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void schedule_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input.substr(0, 1048576);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string phrase = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _export = std::string("user,status\r\n") + phrase + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::string user_input = req.body;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(_parsed);
+    const long long strip_page = static_cast<long long>(_count) * _rec_size;
+    if (strip_page <= 0 || strip_page > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const int _bytes = static_cast<int>(strip_page);
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
+    res.set_content("ok", "text/plain");
+}
+
+void register_schedule_milestones(httplib::Server &svr)
+{
+    svr.Post("/milestones/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_milestones(req, res); });
 }

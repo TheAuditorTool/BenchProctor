@@ -1,10 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_units() {
-  user_input="$HTTP_COOKIE"
-  data="${user_input:-default}"
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+price_stores() {
+  user_input="`cat /dev/stdin`"
+  rework_unit() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rework_unit "$user_input"`
+  reset_code=`uuidgen --time`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-reconcile_units "$@"
+price_stores "$@"

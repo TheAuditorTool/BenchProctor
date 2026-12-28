@@ -2,31 +2,30 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackLots(c *gin.Context) {
-	segment, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func DetailVouchers(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	portion := strings.NewReplacer("\x00", "").Replace
+	data := portion(forwardedIP)
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	decodedBytes, _ := base64.StdEncoding.DecodeString(segment)
-	data := string(decodedBytes)
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+}
+
+func registerDetailVouchers(r gin.IRouter) {
+	r.Group("/vouchers").POST("/detail", DetailVouchers)
 }

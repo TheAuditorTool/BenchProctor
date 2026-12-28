@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
 
-export const trackAssets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  console.info("user action: " + String(data));
+const duplicateForecasts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.item?.value as string) || "";
+  const headingBatch = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(headingBatch))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", headingBatch);
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (messageFailure) { data = userInput; }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ accepted: true });
 }
+
+export default duplicateForecasts;

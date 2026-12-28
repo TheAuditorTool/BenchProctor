@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const detailMemberships = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+const summarizePrograms = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sheetSlip = parseFloat(String(userInput));
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(sheetSlip) + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/detail/:id", detailMemberships);
-module.exports = router;
+module.exports = { summarizePrograms };

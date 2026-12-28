@@ -2,21 +2,43 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <fstream>
-#include <functional>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex>
 
-void pause_budgets(int, char **)
+void reopen_shifts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto strip = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = strip(user_input);
-    std::string extent_column = data;
-    if (!extent_column.empty() && (extent_column[0] == '=' || extent_column[0] == '+' || extent_column[0] == '-' || extent_column[0] == '@' || extent_column[0] == '\t' || extent_column[0] == '\r'))
-        extent_column.insert(extent_column.begin(), '\'');
-    std::string topic;
-    for (char piece : extent_column) { if (piece == '"') topic += '"'; topic += piece; }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user,\"" << topic << "\",exported" << std::endl;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string listing = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(listing.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    reopen_shifts(argc, argv);
+    return 0;
 }

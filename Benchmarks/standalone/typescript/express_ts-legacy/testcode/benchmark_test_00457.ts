@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import { Script } from "node:vm";
+import * as joi from "joi";
+import axios from "axios";
 
-export const extendRefunds = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const memo = String(req.query.zoom ?? "1");
-  const blockTile = parseFloat(String(memo));
-  res.set("X-Zoom", String(blockTile));
-  const data = nodeUtil.format("%s", userInput);
-  new Script(String(data)).runInNewContext({ Math });
+export const mergeForecasts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const memo = String(req.query.topic ?? "start");
+  const passageLot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(memo));
+  res.set("X-Topic", passageLot);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const excerpt = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(excerpt);
   res.json({ accepted: true });
 }

@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CreateMilestonesController
+class CloseFacilitiesController
 {
-    public function __invoke(Request $request)
+    public function closeFacilities(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        if (!preg_match('#^[\\w\\s\'.=-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = $request->header('User-Agent', '');
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $fragmentItem = max(0, min((int)$data, 1048576));
+        $records = (int) $fragmentItem;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

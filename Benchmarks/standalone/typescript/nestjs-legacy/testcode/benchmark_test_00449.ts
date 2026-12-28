@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,20 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "installments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DuplicateContactsController {
-  @Post()
-  async duplicateContacts(@Headers("authorization") auth: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = auth || "";
+export class ReconcileInstallmentsController {
+  @Post("reconcile")
+  async reconcileInstallments(@Body("item") item: { value?: string }, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let _origin = "";
-    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.status(302).set("Location", String(userInput)).end(); return;
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [DuplicateContactsController] })
-export class DuplicateContactsModule {}

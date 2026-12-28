@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
+from django.http import FileResponse
 import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def review_discounts(request):
-    passage = request.FILES['upload'].name
-    requested = request.GET.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    request.session['zoom'] = requested
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", passage):
+def schedule_reviews(request):
+    phrase = request.body.decode('utf-8')
+    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+    field_panel = {'value': '', 'mode': 'plain'} | {'value': phrase}
+    data = field_panel['value']
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(passage) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
-
-
-urlpatterns = [
-    path("discounts/review", review_discounts, name="discounts-review"),
-]
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('tab=' + str(requested),))
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))

@@ -2,26 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <cstdint>
 
-void duplicate_tours(int, char **)
+struct BundleSheet { virtual std::string deliver_column() const = 0; virtual ~BundleSheet() = default; };
+struct BundleUnit : BundleSheet { std::string paragraph; explicit BundleUnit(const std::string &extent_column) : paragraph(extent_column) {} std::string deliver_column() const override { return paragraph; } };
+
+void reopen_memberships(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    std::cout << "length: " << std::string(_opt_codes, _opt_n) << std::endl;
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *entry = std::getenv("APP_REQUEST_VALUE");
-    std::string data = entry ? entry : "";
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    BundleUnit summary(user_input);
+    const BundleSheet &section = summary;
+    std::string data = section.deliver_column();
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',' && ++_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_memberships(argc, argv);
+    return 0;
 }

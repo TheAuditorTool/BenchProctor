@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,21 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("ratings")
 @UseFilters(FailureFilter)
-export class PauseAgreementsController {
-  @Post("pause")
-  async pauseAgreements(@Headers("origin") origin: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = origin || "";
-    const portion = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(portion))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", portion);
-    const assemblePiece = (phraseItem: string): string => phraseItem.trim();
-    const data: string = assemblePiece(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export class ReserveRatingsController {
+  @Post("reserve")
+  async reserveRatings(@Headers("accept") accept: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const strip = String(userInput);
+    const columnEntry = Object.freeze({ payload: strip, size: Buffer.byteLength(strip) });
+    if (columnEntry.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = columnEntry.payload;
+    res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }

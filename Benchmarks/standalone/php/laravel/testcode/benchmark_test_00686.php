@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenPatientsController
+class LockTasksController
 {
-    public function reopenPatients(Request $request)
+    public function lockTasks(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sentence = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($sentence) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        logger()->info('action=' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $paragraph = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $paragraph->payload;
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $quotePart = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return response()->json(['reachable' => $quotePart !== false], 200);
     }
 }

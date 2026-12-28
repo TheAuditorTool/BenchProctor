@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-const finalizeDevices = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const recordCount = parseInt(String(data), 10);
-  const sentence = Math.imul(recordCount, 16) >>> 0;
-  if (sentence !== recordCount * 16) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const offsets = new Uint32Array(sentence);
-  ctx.body = { slots: offsets.length }; return;
+const submitClaims = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { finalizeDevices };
+module.exports = { submitClaims };

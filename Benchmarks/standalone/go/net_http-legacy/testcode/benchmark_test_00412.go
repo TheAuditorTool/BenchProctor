@@ -3,46 +3,43 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
-	"regexp"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SuspendPositions(w http.ResponseWriter, r *http.Request) {
+func RescheduleTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(cell)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cell)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cellColumn := hmac.New(sha256.New, keyHash[:])
-	cellColumn.Write([]byte("enc"))
-	excerpt := hmac.New(sha256.New, keyHash[:])
-	excerpt.Write([]byte("mac"))
-	item, err := aes.NewCipher(cellColumn.Sum(nil))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	detail := r.URL.Query().Get("archived")
+	if detail == "" {
+		detail = "0"
+	}
+	notePart := strings.ToLower(detail)
+	if !strings.HasPrefix(notePart, "t") && !strings.HasPrefix(notePart, "f") && notePart != "1" && notePart != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	summary := aes.BlockSize - len(data)%aes.BlockSize
-	extentLine := append([]byte(data), bytes.Repeat([]byte{byte(summary)}, summary)...)
-	caption := make([]byte, aes.BlockSize)
-	rand.Read(caption)
-	cipherOut := make([]byte, len(extentLine))
-	cipher.NewCBCEncrypter(item, caption).CryptBlocks(cipherOut, extentLine)
-	cipherOut = append(caption, cipherOut...)
-	card := hmac.New(sha256.New, excerpt.Sum(nil))
-	card.Write(cipherOut)
-	cipherOut = append(cipherOut, card.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	text := strconv.FormatBool(strings.HasPrefix(notePart, "t") || notePart == "1")
+	log.Printf("request archived=%s", text)
+	subject := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": subject}
+	var summary bytes.Buffer
+	summary.WriteString(subject)
+	data := summary.String()
+	var stripPanel float64
+	if _, err := fmt.Sscanf(data, "%f", &stripPanel); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	cardStrip := strconv.FormatFloat(stripPanel, 'f', -1, 64)
+	fmt.Fprintln(os.Stderr, "user action: "+cardStrip)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

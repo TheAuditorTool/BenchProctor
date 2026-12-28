@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from flask import request
-import jsonschema
+import re
+from flask import Blueprint, jsonify
+import subprocess
+from marshmallow import Schema, fields
 
 
-class LeafletField:
-    def __init__(self, title):
-        self._raw = title
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("reschedule_visits", __name__)
+bp = Blueprint("confirm_portfolios", __name__)
 
 
-@bp.post("/reschedule", endpoint="visits_reschedule")
-def reschedule_visits():
-    slot_page = request.form.get('field', '')
-    _request_doc = {'value': slot_page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot_page = _request_doc['value']
-    data = LeafletField(slot_page).value
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+@bp.post("/confirm/<path:path_param>", endpoint="portfolios_confirm")
+def confirm_portfolios(path_param):
+    note = path_param
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    data = ' '.join(str(note).split())
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return jsonify({"result": "success"})

@@ -1,55 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <limits>
 
-void publish_contacts(int, char **)
+void price_venues(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
     const std::string _opt = _opt_env ? _opt_env : "";
-    std::string caption = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char block_group : _opt) {
-        if ((block_group >= 'a' && block_group <= 'z') || (block_group >= 'A' && block_group <= 'Z') || (block_group >= '0' && block_group <= '9') || block_group == '-' || block_group == '.' || block_group == '_' || block_group == '~') caption += static_cast<char>(block_group);
-        else { char title[4]; std::snprintf(title, sizeof(title), "%%%02X", block_group); caption += title; }
-    }
-    std::cout << "origin: " << caption << std::endl;
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string remark = data;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(remark.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "length: " << (1000 / _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> phrase;
+    for (std::string::size_type listing_field = 0, title = 0; title != std::string::npos; listing_field = title + 1) { title = user_input.find(',', listing_field); phrase.push_back(user_input.substr(listing_field, title == std::string::npos ? std::string::npos : title - listing_field)); }
+    std::transform(phrase.begin(), phrase.end(), phrase.begin(), [](std::string remark) { remark.erase(0, remark.find_first_not_of(" \t")); remark.erase(remark.find_last_not_of(" \t") + 1); return remark; });
+    std::string data = std::accumulate(std::next(phrase.begin()), phrase.end(), phrase.front(), [](const std::string &slot, const std::string &draft_card) { return slot + "," + draft_card; });
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) return;
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    price_venues(argc, argv);
+    return 0;
 }

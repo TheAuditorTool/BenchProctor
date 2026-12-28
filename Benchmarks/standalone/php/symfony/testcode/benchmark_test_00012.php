@@ -5,21 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/menus/update', methods: ['POST'])]
-class UpdateMenusController
+#[Route(name: 'forecasts_', path: '/forecasts')]
+class MergeForecastsController
 {
-    public function __invoke(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeForecasts(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $subject = [];
-        foreach (explode(',', (string) $userInput) as $cellLot) { $subject[] = trim($cellLot); }
-        $data = implode(',', $subject);
-        $peerField = (string) $request->headers->get('X-View', 'created');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_view', $peerField);
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $sample) { $data = $userInput; }
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $clausePanel = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $section, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $clausePanel);
+        return new JsonResponse(['sealed' => base64_encode($section), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

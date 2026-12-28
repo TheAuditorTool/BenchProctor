@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_transfers() {
-  user_input="${PATH_INFO#/}"
-  lay_batch() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(lay_batch "$user_input")
-  sample='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $sample ]]; then echo "invalid"; exit 1; fi
-  eval echo "~$data"
+show_devices() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-transfer_transfers "$@"
+show_devices "$@"

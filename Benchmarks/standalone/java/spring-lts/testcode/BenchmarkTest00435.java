@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/enrollments")
 @Validated
 public class BenchmarkTest00435 {
     @InitBinder
@@ -29,15 +28,16 @@ public class BenchmarkTest00435 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "enrollments.unlock")
-    public void unlockEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = strip.replace("\u0000", "");
-        java.util.Map<String, String> outlineLeaf = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String block = outlineLeaf.get(data);
-        boolean page = block.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(page));
+    @PostMapping({"/timesheets/assign", "/timesheets/assign/"})
+    public void assignTimesheets(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memoSheet = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(memoSheet);
+        String data = memoSheet.isEmpty() ? "default" : memoSheet;
+        double elementRecord;
+        try { elementRecord = Double.parseDouble(data); }
+        catch (NumberFormatException handlerCause) { response.sendError(400); return; }
+        String tilePart = String.valueOf(elementRecord);
+        System.err.println("user action: " + tilePart);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

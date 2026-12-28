@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PlanItinerariesController < ApplicationController
+class ConfirmQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,16 @@ class PlanItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_itineraries
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    peer_field_value = (request.headers["X-Compact"] || "yes").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_compact] = peer_parsed_bool
-    field = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    output = IO.popen(["ruby", "-e", field.to_s], &:read)
-    render json: { output: output }
+  def confirm_quotes
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies["__Secure-theme"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

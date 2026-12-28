@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn assign_workorders(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(sentence) = params.get("view").cloned() {
-        static SCHEME_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        if !SCHEME_TILE.is_match(&sentence) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("view set to {}", sentence);
-    }
-    let segment_sheet = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static AGENDA_BLOCK: String; }
-    let data = AGENDA_BLOCK.scope(segment_sheet.clone(), async { AGENDA_BLOCK.with(|value| value.clone()) }).await;
-    let mut record = data.clone();
-    if record.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        record = format!("'{}", record);
-    }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &record, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn schedule_subscriptions(body: Bytes) -> impl IntoResponse {
+    let block = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &block });
+    let snapshot_piece = block.trim();
+    let data = match snapshot_piece.len() {
+        0 => String::new(),
+        n if n > 65_536 => snapshot_piece.chars().take(65_536).collect(),
+        _ => snapshot_piece.to_string(),
+    };
+    let sample = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", sample));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

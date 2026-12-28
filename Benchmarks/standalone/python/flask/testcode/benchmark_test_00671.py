@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
-import re
-from flask import request, jsonify
 import os
-from pydantic import create_model
-import contextvars
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+bp = Blueprint("create_benefits", __name__)
 
-class ClosePayments(MethodView):
-    def post(self):
-        sentence = request.files['upload'].filename
-        sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-        _request_value.set(sentence)
-        data = _request_value.get()
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-        return jsonify({"result": "success"})
+
+@bp.post("/benefits/create")
+def create_benefits():
+    field_record = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    field_record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_record})['value']
+    data = '%s' % (field_record,)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
+import logging
+import json
+import re
+from pydantic import create_model
 
 
-def rate_prices(request):
-    extent = request.body.decode('utf-8')
-    entries = {'value': extent}
-    data = entries.get('value', '')
-    requested = request.GET.get('page', '')
-    if requested:
-        try:
-            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-        except jsonschema.ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        request.session['page'] = requested
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+logging.basicConfig(level=logging.INFO)
+
+def assign_prescriptions(request):
+    entry = request.POST.get('field', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    try:
+        data = json.loads(entry).get('value', entry)
+    except (json.JSONDecodeError, AttributeError):
+        data = entry
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    logging.info('User action: ' + str(data))
     return JsonResponse({"saved": True})

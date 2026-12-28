@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import shutil
 import os
-from Crypto.Cipher import Blowfish
 from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/installments/detail")
-async def detail_installments(request: Request):
-    content_column = request.headers.get('user-agent', '')
-    column = 'json' if str(content_column).lstrip().startswith('{') else 'text'
-    match column:
-        case 'json':
-            data = str(content_column).strip()
-        case _:
-            data = str(content_column)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    snapshot = os.urandom(8)
-    ciphertext = snapshot + Blowfish.new(key, Blowfish.MODE_OFB, iv=snapshot).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def approve_portfolios(request: Request):
+    requested = request.query_params.get('cover', 'index.html')
+    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+    requested = os.path.exists(checked_path)
+    paragraph = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = str(paragraph)[:1048576]
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return {"updated": True, "cover": requested}
+
+
+router.add_api_route("/portfolios/approve", approve_portfolios, methods=["POST"])

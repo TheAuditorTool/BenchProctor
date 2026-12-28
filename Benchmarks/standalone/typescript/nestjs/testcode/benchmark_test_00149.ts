@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,15 +20,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller({ path: "orders", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferDepositsController {
-  @Post("transfer/:id")
-  async transferDeposits(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+export class ListOrdersController {
+  @Post("list")
+  async listOrders(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = decodeURIComponent(userInput);
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ScheduleEnrollmentsController
+class PublishAppointmentsController
 {
-    public function scheduleEnrollments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $notice = " \t";
-        $data = implode("\n", array_map(function (string $captionField) use ($notice): string { return rtrim($captionField, $notice); }, explode("\n", (string) $userInput)));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
     }
 }

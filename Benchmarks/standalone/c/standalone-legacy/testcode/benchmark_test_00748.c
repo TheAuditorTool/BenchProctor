@@ -6,31 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <limits.h>
 
-void reschedule_fulfillments(int argc, char **argv)
+void summarize_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
-    }
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    if (_bind_dn == NULL) return;
-    LDAP *_ld = NULL;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("page=%d\n", _opt_rows);
+    struct { int id; int flags; } _rec;
+    long _parsed = strtol(user_input, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_refunds(argc, argv);
+    return 0;
 }

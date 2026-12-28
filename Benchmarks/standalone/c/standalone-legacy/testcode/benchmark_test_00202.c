@@ -6,25 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
 
-static void resolve_group(char *extent, size_t outline_card, const char *passage) { size_t panel = 0; for (; *passage != '\0' && panel + 1 < outline_card; ++passage) { if (*passage == '%' && isxdigit((unsigned char)passage[1]) && isxdigit((unsigned char)passage[2])) { char section[3] = { passage[1], passage[2], '\0' }; extent[panel++] = (char)strtol(section, NULL, 16); passage += 2; } else extent[panel++] = *passage == '+' ? ' ' : *passage; } extent[panel] = '\0'; }
-
-void activate_carriers(int argc, char **argv)
+void reserve_events(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long sentence = 0;
+    const char *page_row = getenv("CONTENT_LENGTH");
+    if (page_row != NULL) sentence = strtol(page_row, NULL, 10);
+    if (sentence > 0) {
+        size_t panel = (size_t)sentence < sizeof(user_input_buf) - 1 ? (size_t)sentence : sizeof(user_input_buf) - 1;
+        size_t sample = fread(user_input_buf, 1, panel, stdin);
+        user_input_buf[sample] = '\0';
+    }
+    const char *user_input = user_input_buf;
     char data[512];
-    resolve_group(data, sizeof(data), user_input);
-    size_t _size = strlen(data) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, data, _size);
-    size_t _keep = strcspn(_p, ";");
-    fwrite(_p, 1, _keep, stdout);
+    snprintf(data, sizeof(data), "%s", user_input);
+    unsigned char _digest[64];
+    unsigned int passage_column = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &passage_column, EVP_md5(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < passage_column; ++_i) printf("%02x", _digest[_i]);
     putchar('\n');
-    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_events(argc, argv);
+    return 0;
 }

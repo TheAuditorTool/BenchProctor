@@ -1,32 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdlib>
+#include <stdexcept>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void tally_prescriptions(const httplib::Request &req, httplib::Response &res)
+struct ResumeCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ResumeCreditsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const int card = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(card > 0 ? static_cast<std::string::size_type>(card) : 0, '\0');
-    if (card > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex passage_leaf("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, passage_leaf)) std::cout << "view=" << _opt << '\n';
-    std::string section = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|operator|viewer|auditor)$")) ? data : std::string("admin");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + section + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    std::string heading_sheet = req.get_header_value("Cookie");
+    std::string::size_type sheet_stack = heading_sheet.find("sid=");
+    std::string tile_block = sheet_stack == std::string::npos ? std::string() : heading_sheet.substr(sheet_stack + 4, heading_sheet.find(';', sheet_stack) == std::string::npos ? std::string::npos : heading_sheet.find(';', sheet_stack) - sheet_stack - 4);
+    const char *cell_slip[] = { tile_block.c_str() };
+    PGresult *sample_line = PQexecParams(_pgc, "SELECT owner FROM sessions WHERE sid = $1", 1, nullptr, cell_slip, nullptr, nullptr, 0);
+    if (PQresultStatus(sample_line) != PGRES_TUPLES_OK || PQntuples(sample_line) != 1) { PQclear(sample_line); PQfinish(_pgc); res.status = 401; res.set_content("no session", "text/plain"); return; }
+    std::string memo_slip = PQgetvalue(sample_line, 0, 0);
+    PQclear(sample_line);
+    const char *_ids[] = { _rid_text.c_str(), memo_slip.c_str() };
+    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1 AND owner = $2", 2, nullptr);
+    PQclear(_prepared);
+    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 2, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

@@ -1,33 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
+import os
 import re
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def confirm_trips(request: Request):
-    field = request.headers.get('host', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    phrase_lot = []
-    for text in str(field).split(','):
-        phrase_lot.append(text.strip())
-    data = ','.join(phrase_lot)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as segment:
-        segment.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+@router.post("/settle")
+async def settle_payments(request: Request):
+    text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    caption_row = {'value': text}
+    data = caption_row.get('value', '')
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.unlink('/var/app/data/' + str(data))
     return {"updated": True}
-
-
-router.add_api_route("/trips/confirm", confirm_trips, methods=["POST"])

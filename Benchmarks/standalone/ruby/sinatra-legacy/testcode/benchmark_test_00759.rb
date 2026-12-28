@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "open-uri"
-require "socket"
+require "base64"
+require "sequel"
 
-class UnlockTimesheets < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CreateLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,22 +20,22 @@ class UnlockTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:unit] || "metric").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    session[:last_unit] = peer_listing.bytesize
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER, ca_path: "/etc/app/tls/certs")
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
+  post "/locations/create" do
+    user_input = DB[:kv_cache].where(k: "draft:create_locations").get(:value).to_s
+    { value: user_input } => { value: data }
+    sealed = Base64.strict_decode64(data.to_s)
+    sheet = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    sheet.decrypt
+    sheet.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sheet.key_len]
+    sheet.iv = sealed[0, 8]
+    record = sheet.update(sealed[8..]) + sheet.final
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+  end
+
+  post "/locations/create/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:create_locations", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

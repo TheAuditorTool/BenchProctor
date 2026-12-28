@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,36 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vouchers")
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeVouchersController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeVouchers(@Body("item") item: { value?: string }, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class DuplicateItinerariesController {
+  @RequestMapping({ path: "itineraries/duplicate", method: RequestMethod.POST })
+  async duplicateItineraries(@Body("item") item: { value?: string }): Promise<unknown> {
     const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const paragraph = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(paragraph)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", paragraph);
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    class PamphletStack {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
-      value!: string;
-    }
-    const extentPanel = new PamphletStack();
-    extentPanel.value = String(data);
-    const extent = validateSync(extentPanel);
-    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const passage = extentPanel.value;
-    const cell = String(passage);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    const fingerprint = crypto.hash("sha256", String(data));
+    return { fingerprint };
   }
 }
-
-@Module({ controllers: [PrioritizeVouchersController] })
-export class PrioritizeVouchersModule {}

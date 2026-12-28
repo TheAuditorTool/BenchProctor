@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libpq-fe.h>
+#include <cstdio>
+#include <ctime>
+#include <cctype>
 #include "httplib.h"
 
-void cancel_itineraries(const httplib::Request &req, httplib::Response &res)
+void suspend_refunds(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_param_value("id");
     std::string data;
-    data.reserve(user_input.size());
-    for (char segment : user_input) { if (segment == '\0') break; data.push_back(segment); }
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    const char *card_column[1] = { data.c_str() };
-    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, card_column, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    if (!user_input.empty()) data = user_input;
+    srand48(static_cast<long>(std::time(nullptr)));
+    long _token = lrand48();
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
 }

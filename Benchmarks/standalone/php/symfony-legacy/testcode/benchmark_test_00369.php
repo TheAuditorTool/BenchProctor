@@ -4,21 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/suppliers/list', methods: ['POST'])]
-class ListSuppliersController
+class ReconcilePatientsController
 {
-    public function __invoke(Request $request)
+    public function reconcilePatients(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $note = explode(',', $userInput);
-        $data = implode(' ', $note);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $pageItem = $catalog->getElementById((string)$data);
-        $element = (int) $pageItem->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $element], 200);
+        $tile = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $tile->value();
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

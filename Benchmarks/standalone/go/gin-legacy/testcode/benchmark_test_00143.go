@@ -2,47 +2,45 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanMenus(c *gin.Context) {
-	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
-	}
-	caption := c.GetHeader("Authorization")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", caption)
-	data := relayBuilder.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func SuspendTasks(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	fragment := string(rawBytes)
+	_ = validator.New().Var(fragment, "omitempty")
+	var pageEntry map[string]interface{}
+	json.Unmarshal([]byte(fragment), &pageEntry)
+	data, _ := pageEntry["value"].(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

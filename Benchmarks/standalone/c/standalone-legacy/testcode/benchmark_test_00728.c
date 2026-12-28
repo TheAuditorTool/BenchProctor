@@ -6,29 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <fcntl.h>
 
-void hold_installments(int argc, char **argv)
+struct journal_item { const char *field; };
+static const char *resolve_strip(const struct journal_item *memo_leaf) { const char *cell = memo_leaf->field; while (*cell == ' ') cell++; return cell; }
+
+void reserve_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t memo;
-    if (pthread_key_create(&memo, NULL) == 0) {
-        if (pthread_setspecific(memo, user_input) == 0) data = (const char *)pthread_getspecific(memo);
-        pthread_key_delete(memo);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *tile = fopen("/etc/app/config", "r");
+    if (tile != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), tile) == NULL) user_input_buf[0] = '\0';
+        fclose(tile);
     }
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("client=%s\n", _opt_text);
-        free(_opt_text);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct journal_item caption = { user_input };
+    const char *data = resolve_strip(&caption);
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, data, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
     }
-    char _dst[32] = "greeting: ";
-    strcat(_dst, data);
-    printf("%s\n", _dst);
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_expenses(argc, argv);
+    return 0;
 }

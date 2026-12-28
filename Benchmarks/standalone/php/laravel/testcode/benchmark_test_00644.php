@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RatePricesController
+class HoldDonationsController
 {
-    public function ratePrices(Request $request)
+    public function holdDonations(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->header('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return response()->json(['order' => $peerField, 'ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $item);
+        $data = $item[1];
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

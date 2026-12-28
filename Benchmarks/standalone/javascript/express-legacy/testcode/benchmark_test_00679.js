@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const jsYaml = require("js-yaml");
 
-async function mergePayments(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const sentence = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(data)]), sentence, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, sentence.getAuthTag()])); });
-  res.json({ done: true });
+async function resumeReturns(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const [data] = String(userInput).split(',');
+  const outline = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!outline) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const contentPiece = String(data);
+  const caption = contentPiece.lastIndexOf(".");
+  const chunkItem = caption > 0 ? contentPiece.slice(0, caption) : "";
+  const elementPiece = Buffer.from(crypto.createHmac("sha256", outline).update(chunkItem).digest("base64url"));
+  const noticeGroup = Buffer.from(contentPiece.slice(caption + 1));
+  if (!chunkItem || elementPiece.length !== noticeGroup.length || !crypto.timingSafeEqual(elementPiece, noticeGroup)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(chunkItem), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { mergePayments };
+module.exports = (app) => {
+  app.route("/returns/resume").post((req, res, next) => resumeReturns(req, res).catch(next));
+};

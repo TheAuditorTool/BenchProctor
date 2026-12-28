@@ -4,14 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class NotifyDiscountsController
+class CancelDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        unserialize($data);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query('banner', '');
+        if ($peerField !== '') {
+            $peerProcessed = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $bio = new \Illuminate\Support\HtmlString((string)$data);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

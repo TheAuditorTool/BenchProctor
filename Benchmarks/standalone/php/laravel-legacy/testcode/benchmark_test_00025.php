@@ -3,23 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ListRefundsController
+class NotifyProposalsController
 {
-    public function __invoke(Request $request)
+    public function notifyProposals(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->header('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $stored = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

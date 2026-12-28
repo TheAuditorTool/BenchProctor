@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class ReassignCampaignsController {
-  @Post("reassign")
-  async reassignCampaigns(@Headers("authorization") auth: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const data = Buffer.from(userInput, "hex").toString();
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
-    return { created: true };
+export class PriceDepartmentsController {
+  @Post("price")
+  async priceDepartments(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const excerpt: string[] = [];
+    excerpt.push(String(userInput));
+    const data = excerpt.join("");
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

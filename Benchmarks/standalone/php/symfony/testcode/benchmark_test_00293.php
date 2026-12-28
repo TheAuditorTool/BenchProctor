@@ -4,24 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UpdatePayoutsController
+class AssignBenefitsController
 {
-    public function __invoke(Connection $conn)
+    #[Route(path: '/benefits/assign', name: 'benefits_assign', methods: ['POST'])]
+    public function assignBenefits(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UpdatePayouts']) ?: '';
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[\\w\\s./:-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $section = popen('/bin/sh', 'w');
-        fwrite($section, 'ping -c 1 -- ' . (string)$data . "\n");
-        $textPage = pclose($section);
-        return new JsonResponse(['exit_status' => $textPage], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UpdatePayouts', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $strip = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $strip);
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

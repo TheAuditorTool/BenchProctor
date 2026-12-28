@@ -6,27 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-static void derive_extent(char **tile) { free(*tile); }
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
 
-void detail_locations(int argc, char **argv)
+void settle_teams(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy __attribute__((cleanup(derive_extent))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item = strdup(_tok);
-        if (_item == NULL) return;
-        printf("%s\n", _item);
-        free(_item);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    regex_t _re;
+    const char *field = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) field = data;
+        regfree(&_re);
     }
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", field);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    settle_teams(argc, argv);
+    return 0;
 }

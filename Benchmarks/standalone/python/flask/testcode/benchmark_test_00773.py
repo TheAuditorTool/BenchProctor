@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import requests
 from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
+import contextvars
 
 
-bp = Blueprint("schedule_leads", __name__)
+agenda_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("price_menus", __name__)
 
 
-@bp.post("/schedule", endpoint="leads_schedule")
-def schedule_leads():
-    sentence = (request.form.getlist('tags') or [''])[0]
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(sentence), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/price", endpoint="menus_price")
+def price_menus():
+    row = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    agenda_group.set(row)
+    data = agenda_group.get()
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})

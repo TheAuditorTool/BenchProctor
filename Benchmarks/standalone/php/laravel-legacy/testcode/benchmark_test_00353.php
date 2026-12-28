@@ -4,20 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReconcileCartsController
+class CancelItinerariesController
 {
-    public function __invoke()
+    public function cancelItineraries(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReconcileCarts'])?->value ?? '';
-        ['value' => $data] = ['value' => $userInput];
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReconcileCarts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $stored = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

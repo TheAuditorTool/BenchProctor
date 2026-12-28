@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import * as crypto from "crypto";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const pinQuotes = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extent = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = extent;
-  const panelPiece = crypto.getRandomValues(new Uint8Array(12));
-  const topic = Buffer.from(panelPiece);
-  const token = topic.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const unlockProjects = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = String(userInput).split(',').filter((sheetItem) => sheetItem.length > 0);
+  const data = subject.join(' ');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  res.json({ username }); return;
 }
-
-const router = Router();
-router.post("/pin", (req: Request, res: Response, next: NextFunction): void => { pinQuotes(req, res).catch(next); });
-export default router;

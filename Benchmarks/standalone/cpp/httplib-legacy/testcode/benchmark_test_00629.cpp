@@ -1,36 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
+#include <memory>
 #include <map>
-#include <curl/curl.h>
 #include "httplib.h"
 
-struct ListReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ListReservationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void activate_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::map<std::string, std::string> field = {{"value", user_input}};
-    const auto part_tile = field.find("value");
-    std::string data = part_tile != field.end() ? part_tile->second : std::string();
     const std::string _opt = req.get_header_value("Accept-Language");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "locale: " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    const std::map<std::string, std::string> panel = {{"value", user_input}};
+    const auto text_sheet = panel.find("value");
+    std::string data = text_sheet != panel.end() ? text_sheet->second : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char *tile = _p;
+    _p = nullptr;
+    std::cout << tile << std::endl;
+    delete[] tile;
     res.set_content("ok", "text/plain");
+}
+
+void register_activate_devices(httplib::Server &svr)
+{
+    svr.Post("/devices/activate", [](const httplib::Request &req, httplib::Response &res) { activate_devices(req, res); });
 }

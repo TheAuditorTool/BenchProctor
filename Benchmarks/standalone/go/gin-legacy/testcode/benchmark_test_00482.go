@@ -2,24 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ApproveTenantsHandler struct{}
-
-func (ApproveTenantsHandler) handle(c *gin.Context) {
-	sentence, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(sentence)
-	data, _ := strings.CutPrefix(sentence, "\ufeff")
-	sampleSheet := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !sampleSheet.MatchString(data) {
+func ConfirmLessons(c *gin.Context) {
+	var snapshot struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&snapshot); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	itemField := snapshot.Payload
+	_ = jwt.MapClaims{"value": itemField}
+	data := fmt.Sprintf("%.65536s", itemField)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
@@ -34,4 +39,8 @@ func (ApproveTenantsHandler) handle(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerConfirmLessons(r gin.IRouter) {
+	r.Group("/lessons").POST("/confirm", ConfirmLessons)
 }

@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "sequel"
 
-class SubmitFacilities < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ApprovePayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +20,16 @@ class SubmitFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/facilities/submit") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[\w\s.,:=@\/-]+\z/
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    $stderr.puts("action=" + data.to_s)
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

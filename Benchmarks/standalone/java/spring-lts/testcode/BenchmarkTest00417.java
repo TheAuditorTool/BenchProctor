@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00417 {
     @InitBinder
@@ -28,18 +28,18 @@ public class BenchmarkTest00417 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/deliveries/notify", "/deliveries/notify/"}, consumes = "text/plain")
-    public void notifyDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(page);
-        String data = String.format("%.65536s", page);
-        String subjectField;
-        try (java.util.Scanner block = new java.util.Scanner(data)) {
-            subjectField = block.findInLine("TCK-[0-9]{6}");
-        }
-        String fragment = subjectField.substring(4);
-        response.setHeader("X-Ticket-Number", fragment);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/discounts/archive", method = RequestMethod.POST)
+    @ResponseBody
+    public void archiveDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(draft);
+        String data = draft.replace("\u0000", "");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

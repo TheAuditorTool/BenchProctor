@@ -6,24 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct volume_panel { const char *column; };
 
-void finalize_enrollments(int argc, char **argv)
+void duplicate_tenants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct volume_panel piece_panel;
+    piece_panel.column = user_input;
+    const char *data = piece_panel.column;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("client: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = strnlen(data, 15);
+    memcpy(_dst, data, _k);
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_tenants(argc, argv);
+    return 0;
 }

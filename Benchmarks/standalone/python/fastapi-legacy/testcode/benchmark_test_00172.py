@@ -1,33 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
 import io
-import xml.sax
-from pydantic import BaseModel
-import defusedxml.ElementTree
-from app_runtime import db
+from fastapi.responses import JSONResponse
+import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def rate_forecasts(request: Request, req: UserInput):
-    requested = request.query_params.get('columns', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
-    json_value = req.payload
-    match {'value': json_value}:
-        case {'value': data}:
-            pass
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, False)
-    parser.setFeature(xml.sax.handler.feature_external_pes, False)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
-
-
-router.add_api_route("/forecasts/rate", rate_forecasts, methods=["POST"])
+@router.post("/suppliers/reconcile")
+async def reconcile_suppliers(request: Request):
+    remark = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    data = str(remark).replace('\x00', '')
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

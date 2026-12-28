@@ -1,15 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-def list_tours():
-    quote = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    data = ','.join(map(str.strip, str(quote).split(',')))
-    requested = request.args.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return jsonify({"result": "success", "currency": requested})
+bp = Blueprint("estimate_subscriptions", __name__)
+
+
+@bp.post("/estimate", endpoint="subscriptions_estimate")
+def estimate_subscriptions():
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    session['ratio'] = requested
+    portion = request.get_data(as_text=True)
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    panel_record = {'value': portion}
+    data = panel_record.get('value', '')
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import re
+from flask import jsonify
+from sqlalchemy import text
+from marshmallow import Schema, fields
 import os
-from flask import request, jsonify
-from flask import session
-import jsonschema
+from sqlalchemy import create_engine
 
 
-class FinalizeCollections(MethodView):
-    def post(self):
-        requested = request.args.get('cover', 'index.html')
-        summary = '/var/app/data'
-        checked_path = os.path.realpath(os.path.join(summary, requested))
-        if not checked_path.startswith(summary + os.sep):
-            return jsonify({'error': 'forbidden'}), 403
-        requested = os.path.exists(checked_path)
-        session['cover'] = requested
-        notice_item = request.form.get('field', '')
-        _request_doc = {'value': notice_item}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        notice_item = _request_doc['value']
-        data = '%s' % str(notice_item)
-        with open('/var/app/data/' + str(data), 'r') as note:
-            portion = note.read()
-        return portion
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+def price_categories(path_param):
+    memo = path_param
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    data = str(memo).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return jsonify({'found': row is not None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/categories/price/<path:path_param>", view_func=price_categories, methods=["POST"])

@@ -5,19 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SplitReturnsController
+class RankAddressesController
 {
-    public function splitReturns(Request $request)
+    public function rankAddresses(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $peerField = (string) $request->header('X-Tool', 'date');
-        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        session(['last_tool' => $peerField]);
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        unlink('/var/app/data/' . $data);
+        return response()->json(['view' => $peerField, 'ok' => 1]);
     }
 }

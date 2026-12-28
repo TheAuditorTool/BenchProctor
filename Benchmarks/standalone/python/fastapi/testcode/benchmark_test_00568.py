@@ -1,26 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
 from fastapi.responses import JSONResponse
-import os
-from pydantic import create_model
-import contextvars
+import re
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def extend_leaf(extent):
+    def lay_sheet():
+        return extent.strip()
+    return lay_sheet
 
 router = APIRouter()
 
 
-@router.post("/courses/list")
-async def list_courses(request: Request):
-    sample = (await request.body()).decode('utf-8')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    _request_value.set(sample)
-    data = _request_value.get()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+@router.post("/finalize")
+async def finalize_portfolios(request: Request):
+    requested = request.query_params.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    item_strip = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:finalize_portfolios',)) or {'value': ''})['value']
+    sheet = extend_leaf(item_strip)
+    data = sheet()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True, "verbose": requested}
+
+
+@router.post("/finalize/draft")
+async def store_finalize_portfolios(request: Request):
+    slot = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:finalize_portfolios', slot))
+    return JSONResponse({'saved': True}, status_code=200)

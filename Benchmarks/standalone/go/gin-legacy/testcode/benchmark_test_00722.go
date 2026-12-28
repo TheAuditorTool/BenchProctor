@@ -2,52 +2,72 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TransferTours(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func RankTenants(c *gin.Context) {
+	item := c.Request.Host
+	data := fmt.Sprintf("%.65536s", item)
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	draft := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(draft)
-	segmentColumn := strings.Split(draft, ",")
-	data := strings.Join(segmentColumn, " ")
-	plan := c.DefaultQuery("plan", "basic")
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	phrasePiece := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if phrasePiece[0] == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	fragment := false
+	for _, chunkStrip := range phrasePiece {
+		if chunkStrip == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(chunkStrip))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			fragment = true
+		}
+	}
+	if !fragment {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerRankTenants(r gin.IRouter) {
+	r.Group("/tenants").POST("/rank", RankTenants)
 }

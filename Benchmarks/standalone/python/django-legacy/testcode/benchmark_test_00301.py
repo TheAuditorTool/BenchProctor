@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.request
+import random
 import json
-import io
-from pydantic import create_model
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class VolumePart(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def track_courses(request):
+    note = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    data = ','.join(map(str.strip, str(note).split(',')))
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
 
 
-urllib.request.install_opener(urllib.request.build_opener(VolumePart))
-
-def hold_estimates(request):
-    chunk = json.loads(request.body or b'{}').get('payload', '')
-    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-    tile_lot = io.StringIO()
-    tile_lot.write(str(chunk))
-    data = tile_lot.getvalue()
-    column = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(column, timeout=10) as subject:
-        subject.read()
-    return JsonResponse({"saved": True})
+urlpatterns = [
+    path("courses/track", track_courses, name="courses-track"),
+]

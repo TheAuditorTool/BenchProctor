@@ -6,16 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'wishlists_', path: '/wishlists')]
-class PrioritizeWishlistsController
+#[Route('/facilities/reconcile/{id<.+>}', methods: ['POST'])]
+class ReconcileFacilitiesController
 {
-    #[Route('/prioritize', methods: ['POST'])]
-    public function prioritizeWishlists(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

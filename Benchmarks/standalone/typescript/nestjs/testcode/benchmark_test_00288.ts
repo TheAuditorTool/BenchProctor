@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,11 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReviewBadgesController {
-  @RequestMapping({ path: "badges/review", method: RequestMethod.POST })
-  async reviewBadges(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const fingerprint = zlib.crc32(String(userInput)).toString(16);
-    return { fingerprint };
+export class SuspendAddressesController {
+  @Post(":id")
+  async suspendAddresses(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const column = String(userInput);
+    const cellLine = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
+    if (cellLine.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = cellLine.payload;
+    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendAddressesController] })
+export class SuspendAddressesModule {}

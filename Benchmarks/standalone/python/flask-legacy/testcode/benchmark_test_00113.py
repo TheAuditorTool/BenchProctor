@@ -1,26 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request
-import io
-from pydantic import create_model
-from app_runtime import db
+from flask import Blueprint, Response
+import jsonschema
+from flask import request, jsonify
+from flask import session
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-bp = Blueprint("hold_surveys", __name__)
+bp = Blueprint("prioritize_benefits", __name__)
 
 
-@bp.post("/hold/<path:path_param>", endpoint="surveys_hold")
-def hold_surveys(path_param):
-    draft = path_param
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    heading_group = io.StringIO()
-    heading_group.write(str(draft))
-    data = heading_group.getvalue()
-    requested = request.args.get('notes', '')
+@bp.post("/benefits/prioritize")
+def prioritize_benefits():
+    portion = request.headers.get('User-Agent', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    match {'value': portion}:
+        case {'value': data}:
+            pass
+    requested = request.args.get('limit', '')
     if requested:
-        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-        requested = os.path.exists(checked_path)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('notes=' + str(requested),))
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return content
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['limit'] = requested
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

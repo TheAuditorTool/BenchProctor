@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
 import os
-from pydantic import create_model
-from app_runtime import db
+from flask import send_file
+from flask import request, jsonify
+from flask import session
 
 
-bp = Blueprint("reopen_benefits", __name__)
-
-
-@bp.post("/reopen", endpoint="benefits_reopen")
-def reopen_benefits():
-    draft = (request.form.getlist('tags') or [''])[0]
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    extent_strip = list(str(draft).split(','))
-    field = []
-    while extent_strip:
-        field.append(extent_strip.pop(0).strip())
-    data = ','.join(field)
-    requested = request.args.get('view', 'default')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+class CloseTransfers(MethodView):
+    def post(self):
+        requested = request.args.get('parent', '')
+        if requested:
+            owned_records = session.get('owned_records') or []
+            position = str(requested).strip()
+            if not position.isdigit() or int(position) >= len(owned_records):
+                return jsonify({'error': 'forbidden'}), 403
+            requested = str(owned_records[int(position)])
+            session['parent'] = requested
+        quote = request.authorization.username if request.authorization else ''
+        sheet_slip = {'value': quote}
+        data = sheet_slip.get('value', '')
+        record_id = int(str(data))
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return jsonify({'error': 'not found'}), 404
+        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

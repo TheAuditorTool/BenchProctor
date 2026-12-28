@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class PrioritizeBatches < Sinatra::Base
+class RankFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,14 @@ class PrioritizeBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/batches/prioritize" do
-    user_input = params[:q].to_s
-    target_uri = URI.parse(user_input.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !user_input.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    headers["Location"] = user_input
-    halt 302
+  post "/facilities/rank" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

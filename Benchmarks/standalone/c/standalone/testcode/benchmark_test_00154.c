@@ -6,22 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-static const char *unfold_row(const char *slot) { while (*slot == ' ') slot++; return slot; }
+static const char *deliver_part(const char *tile) { while (*tile == ' ') tile++; return tile; }
 
-void tally_devices(int argc, char **argv)
+void cancel_fulfillments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *data = unfold_row(user_input);
-    regex_t _re;
-    const char *record_batch = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) record_batch = data;
-        regfree(&_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", record_batch); fclose(_log); }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*chunk_batch)(const char *) = deliver_part;
+    const char *data = chunk_batch(user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("locale=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    cancel_fulfillments(argc, argv);
+    return 0;
 }

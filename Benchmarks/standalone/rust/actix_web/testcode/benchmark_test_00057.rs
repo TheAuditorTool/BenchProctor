@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/transfers/activate")]
-pub async fn activate_transfers(req: HttpRequest) -> HttpResponse {
-    let posting = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn unfold_batch(value: String) -> String { value.trim().to_string() }
-    let data = unfold_batch(posting.clone());
-    use rand::Rng;
-    let mut block_piece = rand::make_rng::<rand::rngs::StdRng>();
-    let mut caption = [0u8; 16];
-    block_piece.fill_bytes(&mut caption);
-    let invite_code = hex::encode(caption);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn lock_enrollments(body: web::Bytes) -> HttpResponse {
+    let chunk = url::form_urlencoded::parse(&body).filter(|(notice_leaf, _)| notice_leaf == "tag").map(|(_, passage)| passage.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = match chunk.chars().next() { Some(_) => chunk.clone(), None => "default".to_string() };
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/enrollments/lock", actix_web::web::post().to(lock_enrollments));
 }

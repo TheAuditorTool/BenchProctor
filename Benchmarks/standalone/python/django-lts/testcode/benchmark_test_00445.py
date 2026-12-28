@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
-import json
+import subprocess
+import re
+from marshmallow import Schema, fields
 
 
-def reopen_budgets(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    chunk = []
-    for card_group in str(nested_value).split(','):
-        chunk.append(card_group.strip())
-    data = ','.join(chunk)
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            content = np.int32(count) * np.int32(4096)
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'buffer too large'}, status=400)
-    snapshot = np.zeros(content, dtype=np.uint8)
-    return JsonResponse({'allocated': int(snapshot.size)}, status=200)
+class PauseSeasons(View):
+    def post(self, request):
+        requested = request.GET.get('order_by', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return JsonResponse({'error': 'forbidden'}, status=400)
+            request.session['order_by'] = requested
+        snapshot = request.body.decode('utf-8')
+        snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+        data, _sep, _rest = str(snapshot).partition('\x00')
+        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        subprocess.run('echo ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

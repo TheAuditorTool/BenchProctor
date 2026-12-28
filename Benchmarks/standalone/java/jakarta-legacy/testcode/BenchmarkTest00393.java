@@ -35,35 +35,30 @@ public class BenchmarkTest00393 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitChannels(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.replace("\u0000", "");
-        String sideRequested = request.getParameter("filter_spec");
+    public Response transferEstimates(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("support");
         if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory note = javax.xml.parsers.SAXParserFactory.newInstance();
-            note.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            note.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            note.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            org.xml.sax.XMLReader listingPage = note.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory piece = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer element = piece.newTransformer();
-            java.io.StringWriter part = new java.io.StringWriter();
-            element.transform(new javax.xml.transform.sax.SAXSource(listingPage, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(part));
-            response.setHeader("X-Filter-Spec-Length", String.valueOf(part.getBuffer().length()));
+            java.util.Map<String, String> piece = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String sideTargetUrl = piece.get(sideRequested);
+            if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
         }
-        javax.xml.parsers.SAXParserFactory panelLine = javax.xml.parsers.SAXParserFactory.newInstance();
-        panelLine.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        panelLine.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        panelLine.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        org.xml.sax.XMLReader sample = panelLine.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory cell = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = cell.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(sample, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        java.util.Properties titleLine = new java.util.Properties();
+        titleLine.setProperty("value", "");
+        java.util.Properties column = new java.util.Properties(titleLine);
+        if (!fieldValue.isBlank()) { column.setProperty("value", fieldValue); }
+        String data = column.getProperty("value");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        String card = java.net.URI.create(data).getHost();
+        boolean panelRow = java.net.InetAddress.getByName(card).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(panelRow));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

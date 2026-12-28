@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PrioritizeReceiptsController
+class TransferCustomersController
 {
-    public function prioritizeReceipts(Request $request)
+    public function transferCustomers(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['user' => $user], 200);
+        $userInput = (string) $request->getUser();
+        $row = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $row->value();
+        $peerField = (string) $request->query('drafts', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report)) { return abort(404, 'not found'); }
+        return response()->json(['drafts' => $peerField !== '', 'report' => $report['body'] ?? ''], 200);
     }
 }

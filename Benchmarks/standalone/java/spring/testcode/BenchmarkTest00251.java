@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00251 {
     @InitBinder
@@ -30,15 +28,17 @@ public class BenchmarkTest00251 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/patients/tally", method = RequestMethod.GET)
-    @ResponseBody
-    public void tallyPatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.io.StringWriter item = new java.io.StringWriter();
-        new java.io.PrintWriter(item).printf("%s", uaValue);
-        String data = item.toString();
-        String excerptEntry = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(excerptEntry.length()));
+    @PostMapping(value = {"/allocations/pin", "/allocations/pin/"}, consumes = "application/xml")
+    public void pinAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = String.join(" ", xmlValue.split("[ \\t]+"));
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        saxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

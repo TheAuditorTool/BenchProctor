@@ -2,26 +2,38 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
-	"os/exec"
-	"strings"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SplitBookings(c *gin.Context) {
-	view := c.DefaultQuery("view", "summary")
-	exec.Command("logger", "-t", "report-api", "--", view).Run()
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	subject := strings.Split(forwardedHost, ",")
-	data := strings.Join(subject, " ")
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+func NotifyReceipts(c *gin.Context) {
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	uaValue := c.GetHeader("User-Agent")
+	var data string
+	if uaValue != "" {
+		data = uaValue
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", output)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerNotifyReceipts(r gin.IRouter) {
+	r.Group("/receipts").POST("/notify", NotifyReceipts)
 }

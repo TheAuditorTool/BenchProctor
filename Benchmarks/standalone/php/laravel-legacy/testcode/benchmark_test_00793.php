@@ -3,24 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class LockToursController
+class ReviewSubscriptionsController
 {
-    public function lockTours(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Host', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $page): string => strtoupper($page[0]), (string) $userInput);
-        $peerField = (string) $request->header('X-Device-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
-            session(['last_device' => $peerToken['sub'] ?? '']);
-        }
-        [, $listingLine] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($listingLine), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewSubscriptions'])?->value ?? '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        logger()->info('action=' . (string)$data);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewSubscriptions', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

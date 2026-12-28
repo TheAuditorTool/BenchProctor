@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,33 +15,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class BatchVendorsController {
-  @Post()
-  async batchVendors(@Headers("referer") referer: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const section = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(section))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", section);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+export class CreateTrainingsController {
+  @RequestMapping({ path: "create", method: RequestMethod.POST })
+  async createTrainings(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const part = String(userInput);
+    let data;
+    switch (part.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = part.normalize('NFC'); break;
+      default: data = part; break;
+    }
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const itemBlock = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+    const posting = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+    const [ivHex, sealedHex, subjectRow] = String(data).split(".");
+    const cellRow = crypto.createHmac("sha256", posting).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
+    const columnUnit = Buffer.from(subjectRow, "hex");
+    if (columnUnit.length !== cellRow.length || !crypto.timingSafeEqual(columnUnit, cellRow)) { throw new BadRequestException({ error: "bad record" }); }
+    const opener = crypto.createDecipheriv("aes-256-cbc", itemBlock, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
 
-@Module({ controllers: [BatchVendorsController] })
-export class BatchVendorsModule {}
+@Module({ controllers: [CreateTrainingsController] })
+export class CreateTrainingsModule {}

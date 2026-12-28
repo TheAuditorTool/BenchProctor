@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
-#include <regex>
+#include <libxml/parser.h>
+#include <stdexcept>
 #include "httplib.h"
 
-struct RestoreShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RestoreShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void submit_venues(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
+    std::string user_input = req.body;
     std::string data;
-    data.reserve(user_input.size());
-    for (char caption : user_input) { if (caption == '\0') break; data.push_back(caption); }
-    const std::string _opt = req.get_param_value("lang");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = req.get_param_value("sort");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "sort order: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
+    if (_xd) xmlFreeDoc(_xd);
     res.set_content("ok", "text/plain");
+}
+
+void register_submit_venues(httplib::Server &svr)
+{
+    svr.Post("/venues/submit", [](const httplib::Request &req, httplib::Response &res) { submit_venues(req, res); });
 }

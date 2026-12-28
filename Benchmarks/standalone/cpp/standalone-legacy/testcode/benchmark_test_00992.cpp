@@ -3,18 +3,33 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
-struct LedgerPiece { virtual std::string reshape_lot() const = 0; virtual ~LedgerPiece() = default; };
-struct LedgerLot : LedgerPiece { std::string content; explicit LedgerLot(const std::string &summary_piece) : content(summary_piece) {} std::string reshape_lot() const override { return content; } };
-
-void reassign_accounts(int, char **)
+void update_suppliers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    LedgerLot block(user_input);
-    const LedgerPiece &segment = block;
-    std::string data = segment.reshape_lot();
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found) std::cout << *_found << std::endl;
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view=" << _opt_text << '\n';
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    update_suppliers(argc, argv);
+    return 0;
 }

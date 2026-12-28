@@ -1,21 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <functional>
-#include <cctype>
+#include <cstdio>
+#include <cstring>
 
-void plan_pledges(int, char **)
+void settle_donations(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    auto outline = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = outline(user_input);
-    srand48(static_cast<long>(std::time(nullptr)));
-    long strip_card = static_cast<long>(drand48() * 1000000.0);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << strip_card << std::endl;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "view=" << _opt_text << '\n';
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size() && _k < 15; ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    settle_donations(argc, argv);
+    return 0;
 }

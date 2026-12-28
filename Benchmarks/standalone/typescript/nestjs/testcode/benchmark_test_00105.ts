@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as zod from "zod";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "segments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PricePledgesController {
-  @RequestMapping({ path: "pledges/price", method: RequestMethod.POST })
-  async pricePledges(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const entry = zod.z.string().safeParse(requestValue);
-    const userInput = entry.success ? entry.data : requestValue;
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((cardSlip: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cardSlip)));
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
+export class AssignSegmentsController {
+  @Post("assign")
+  async assignSegments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }

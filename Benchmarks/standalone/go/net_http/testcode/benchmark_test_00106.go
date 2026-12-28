@@ -2,27 +2,46 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func SettleBadges(w http.ResponseWriter, r *http.Request) {
-	content := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(content)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(content)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+func AssignPartners(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		memo, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var panelPart []string
+		for memo.Next() {
+			var record string
+			if memo.Scan(&record) == nil {
+				panelPart = append(panelPart, record)
+			}
+		}
+		memo.Close()
+		detail, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || detail < 0 || detail >= len(panelPart) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		column := panelPart[detail]
+		w.Header().Set("X-Annex-Id", column)
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	noteRow := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(noteRow)
+	data, _ := url.QueryUnescape(noteRow)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import axios from "axios";
+import * as fs from "fs";
+import * as path from "path";
+import Ajv from "ajv";
 
-export const approvePickups = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const listing = String(req.query.section ?? "general");
-  const sectionTile = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(listing));
-  res.set("X-Section", sectionTile);
-  function derivePanel(block: string): string { return block.normalize("NFC"); }
-  const data: string = derivePanel(userInput);
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export const reopenGuests = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const chunk = String(userInput);
+  const cardExtent = Object.freeze({ payload: chunk, size: Buffer.byteLength(chunk) });
+  if (cardExtent.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = cardExtent.payload;
+  const checkedPath = path.normalize(data);
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
   res.json({ accepted: true });
 }

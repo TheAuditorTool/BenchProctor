@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,33 +34,17 @@ public class BenchmarkTest00333 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockTours(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
-        java.io.StringWriter tileBatch = new java.io.StringWriter();
-        new java.io.PrintWriter(tileBatch).printf("%s", heading);
-        String data = tileBatch.toString();
-        String sideRequested = request.getHeader("X-Zoom");
-        if (sideRequested != null) {
-            double content;
-            try { content = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException streamFailure) { return Response.status(400).build(); }
-            String section = String.valueOf(content);
-            response.setHeader("X-Zoom", section);
-        }
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    public Response prioritizeClinics(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        record RegisterSlip(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String listingCard) {}
+        jakarta.validation.Validator notice = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!notice.validate(new RegisterSlip(column)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        request.getServletContext().setAttribute("siteBanner", column);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

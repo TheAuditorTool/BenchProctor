@@ -1,36 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
-#include <algorithm>
+#include <curl/curl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void close_estimates(const httplib::Request &req, httplib::Response &res)
+void schedule_departments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("format");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::cout << "format: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    const std::string _opt = req.get_param_value("view");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            if (xmlTextReaderNodeType(_xr) == 10) break;
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTDIR, "/etc/app/tls/certs");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
 }

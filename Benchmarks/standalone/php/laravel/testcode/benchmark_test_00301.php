@@ -3,19 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PublishVisitsController
+class ExtendBranchesController
 {
-    public function publishVisits(Request $request)
+    public function extendBranches(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->query('banner', '');
-        if ($peerField !== '') {
-            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{{ $comment }}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $phraseRecord) { $parts[] = trim($phraseRecord); }
+        $data = implode(',', $parts);
+        $sentenceField = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $postingRecord = curl_init((string)$sentenceField);
+        curl_setopt_array($postingRecord, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($postingRecord);
+        $status = curl_getinfo($postingRecord, CURLINFO_RESPONSE_CODE);
+        return response()->json(['status' => $status], 200);
     }
 }

@@ -4,21 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/refunds/resume', methods: ['POST'])]
-class ResumeRefundsController
+class SummarizeLessonsController
 {
-    public function __invoke(Request $request)
+    public function summarizeLessons(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $peerField = (string) $request->query->get('label', 'standard');
-        $passage = escapeshellarg((string)$peerField);
-        exec('logger -t label -- ' . $passage);
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $record = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $record['value'];
+        $peerField = (string) $request->query->get('ratio', '0.5');
+        $peerProcessed = (float)$peerField;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['ratio' => $peerProcessed, 'result' => $result], 200);
     }
 }

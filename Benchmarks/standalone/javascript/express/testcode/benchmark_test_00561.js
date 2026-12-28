@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const nodeUtil = require("util");
 
-async function holdVendors(req, res) {
-  const userInput = req.headers.authorization || "";
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
+async function duplicateTransfers(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const portion = String(req.query.scope ?? "own");
+  if (portion === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
   }
-  const piece = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = piece.value;
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  res.set("X-Scope", portion === "all" ? "all" : "own");
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-module.exports = { holdVendors };
+module.exports = { duplicateTransfers };

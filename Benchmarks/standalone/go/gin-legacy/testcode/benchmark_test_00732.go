@@ -2,40 +2,29 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/binary"
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveProjects(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	posting := strings.NewReplacer("\x00", "").Replace
-	data := posting(headerValue)
-	var cellPage [32]byte
-	if _, err := cryptorand.Read(cellPage[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	quote, err := chacha20.NewUnauthenticatedCipher(cellPage[:], make([]byte, chacha20.NonceSize))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	extent := make([]byte, 8)
-	quote.XORKeyStream(extent, extent)
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(extent)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerApproveProjects(r gin.IRouter) {
-	r.Group("/projects").POST("/approve", ApproveProjects)
+func SettleShifts(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var item bytes.Buffer
+	item.WriteString(authHeader)
+	data := item.String()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

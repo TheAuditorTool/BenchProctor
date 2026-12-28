@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
+require "sequel"
 
-class ConfirmAllocations < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +20,17 @@ class ConfirmAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post Mustermann.new("/contacts/suspend") do
+    user_input = DB[:kv_cache].where(k: "draft:suspend_contacts").get(:value).to_s
+    data = user_input.to_s[0, 1_048_576]
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ size: body.bytesize })
+  end
+
+  post Mustermann.new("/contacts/suspend/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:suspend_contacts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

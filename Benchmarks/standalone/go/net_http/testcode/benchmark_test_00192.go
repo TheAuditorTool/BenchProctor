@@ -2,43 +2,32 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TransferStores(w http.ResponseWriter, r *http.Request) {
-	block, err := io.ReadAll(r.Body)
+func SubmitVendors(w http.ResponseWriter, r *http.Request) {
+	_, title, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	sampleBatch := string(block)
-	var data string
-	switch item := strings.TrimSpace(sampleBatch); {
-	case item == "":
-		data = ""
-	case len(item) > 65536:
-		data = item[:65536]
-	default:
-		data = item
-	}
-	var quote float64
-	if _, err := fmt.Sscanf(data, "%f", &quote); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	topicPanel := title.Filename
+	_, _ = bson.Marshal(bson.M{"value": topicPanel})
+	data, _ := strings.CutPrefix(topicPanel, "\ufeff")
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	notice := strconv.FormatFloat(quote, 'f', -1, 64)
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", notice); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		http.Error(w, "order total missing", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTransferStores(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /stores/transfer", func(w http.ResponseWriter, r *http.Request) { TransferStores(w, r) })
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }

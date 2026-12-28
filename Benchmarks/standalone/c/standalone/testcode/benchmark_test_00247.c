@@ -6,30 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void close_vendors(int argc, char **argv)
+void settle_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    regex_t record;
-    const char *block_piece = "config";
-    if (regcomp(&record, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&record, data, 0, NULL, 0) == 0) block_piece = data;
-        regfree(&record);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    const char *_fields[] = { "user", block_piece, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *tile = data; *tile; ++tile) if (*tile == '\t') *tile = ' ';
+    unsigned char _digest[64];
+    unsigned int draft_entry = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &draft_entry, EVP_md5(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < draft_entry; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    settle_receipts(argc, argv);
+    return 0;
 }

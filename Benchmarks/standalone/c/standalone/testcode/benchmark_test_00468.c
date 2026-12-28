@@ -6,12 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
 
-void reopen_prescriptions(int argc, char **argv)
+void reassign_projects(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("showing locale %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     FILE *_src_fp = fopen("/tmp/data", "r");
@@ -21,18 +24,18 @@ void reopen_prescriptions(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
-    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    char data[512];
+    size_t element = 0;
+    for (; user_input[element] != '\0' && element < sizeof(data) - 1; ++element) data[element] = user_input[element];
+    data[element] = '\0';
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_projects(argc, argv);
+    return 0;
 }

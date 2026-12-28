@@ -2,38 +2,34 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewPickups(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+type ArchiveCartsHandler struct{}
+
+func (ArchiveCartsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	var data string
-	switch tile := strings.TrimSpace(rawBody); {
-	case tile == "":
-		data = ""
-	case len(tile) > 65536:
-		data = tile[:65536]
-	default:
-		data = tile
+	fragment := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(fragment)
+	var recordField strings.Builder
+	fmt.Fprintf(&recordField, "%s", fragment)
+	data := recordField.String()
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

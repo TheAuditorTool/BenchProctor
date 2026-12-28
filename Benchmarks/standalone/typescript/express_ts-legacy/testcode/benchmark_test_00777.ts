@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as joi from "joi";
-import axios from "axios";
+import * as ldapjs from "ldapjs";
+import Ajv from "ajv";
 
-export const listCustomers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(req.query.channel ?? "web");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((content: string) => fs.readFileSync(path.join("/etc/app/tls/certs", content))) }) });
-  const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((cardEntry: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cardEntry))) });
+export const approveTrips = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const notice = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(notice))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", notice);
+  const segmentTile: string[] = [];
+  segmentTile.push(String(userInput));
+  const data = segmentTile.join("");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ accepted: true });
 }

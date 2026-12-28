@@ -1,42 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void batch_credits(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
-    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("view");
-    const std::string _opt_session = req.get_header_value("X-Session-Id");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u JOIN sessions s ON s.owner = u.name WHERE s.sid = ?1", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "view: " << _opt << std::endl;
-        sqlite3_finalize(_opt_st);
-    }
-    sqlite3_close(_opt_db);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
-    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
-    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
-    res.set_content(_doc, "text/plain");
-}
+struct PlanTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_batch_credits(httplib::Server &svr)
+void PlanTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/credits/batch", [](const httplib::Request &req, httplib::Response &res) { batch_credits(req, res); });
+    std::string user_input = req.get_param_value("field");
+    std::string::size_type passage = user_input.size();
+    while (passage > 0 && (user_input[passage - 1] == ' ' || user_input[passage - 1] == '\t')) --passage;
+    std::string data = user_input.substr(0, passage);
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page size: " << _opt_rows << std::endl;
+    size_t _n = data.size();
+    int _mode;
+    std::memset(&_mode, 0, sizeof(_mode));
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
+    res.set_content("ok", "text/plain");
 }

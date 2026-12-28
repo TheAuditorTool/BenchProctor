@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import { Controller, Post, Query, Req, Res, Scope, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "returns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeAllocationsController {
-  @RequestMapping({ path: "allocations/finalize", method: RequestMethod.POST })
-  async finalizeAllocations(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const field = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", field, null).update(String(data));
-    return { created: true };
+export class TallyReturnsController {
+  @Post("tally")
+  async tallyReturns(@Req() req: Request, @Query("back") backQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const piece = String(backQuery ?? "/");
+    const slotPanel = String(piece);
+    if (!slotPanel.startsWith("/") || slotPanel.startsWith("//") || slotPanel.includes("\\") || /[\x00-\x20]/.test(slotPanel)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Back", slotPanel);
+    const [data] = String(userInput).split(',');
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

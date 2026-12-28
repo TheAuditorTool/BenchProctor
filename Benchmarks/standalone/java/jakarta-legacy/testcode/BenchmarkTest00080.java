@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/teams")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00080 {
 
@@ -34,20 +36,16 @@ public class BenchmarkTest00080 {
     }
 
     @GET
-    @Path("/")
+    @Path("/restore")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveUnits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(page);
-        java.util.regex.Matcher pageBlock = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(page);
-        String data = pageBlock.matches() ? pageBlock.group(1) : "";
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        java.util.Map<String, Object> entry = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (entry == null) {
-            entry = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", entry);
+    public Response restoreTeams(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Channel", sideRequested);
         }
-        entry.putAll(java.util.Map.of("displayName", data));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        return Response.ok(summary + ",data\n", "text/csv").build();
     }
 }

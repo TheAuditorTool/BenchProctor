@@ -6,29 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void cancel_payments(int argc, char **argv)
+void confirm_leases(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512] = "";
-    FILE *cell = fmemopen(data, sizeof(data) - 1, "w");
-    if (cell != NULL) { fputs(user_input, cell); fclose(cell); }
-    char sentence_stack[600];
-    size_t chunk = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') sentence_stack[chunk++] = '\'';
-    for (const char *segment = data; *segment && chunk < sizeof(sentence_stack) - 2; ++segment) {
-        if (*segment == '"') sentence_stack[chunk++] = '"';
-        sentence_stack[chunk++] = *segment;
+    regex_t _rx;
+    regmatch_t _rxm[2];
+    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
+        regfree(&_rx);
     }
-    sentence_stack[chunk] = '\0';
-    char item[604];
-    snprintf(item, sizeof(item), "\"%s\"", sentence_stack);
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", item, (long)time(NULL));
-        fclose(_exp);
-    }
+    char *_found = strchr(data, '=');
+    printf("%c\n", *_found);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_leases(argc, argv);
+    return 0;
 }

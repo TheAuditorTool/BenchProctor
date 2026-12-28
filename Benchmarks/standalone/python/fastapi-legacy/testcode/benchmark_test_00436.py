@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from fastapi.responses import JSONResponse
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/stores/detail/{id:path}")
-async def detail_stores(request: Request, id: str):
-    page = id
-    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-    def combine_extent(clause_group):
-        return clause_group.strip()
-    data = combine_extent(page)
-    fragment = lxml.html.fragment_fromstring(Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data)), create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+@router.post("/summarize")
+async def summarize_warranties(request: Request):
+    page = getattr((await request.form()).get('upload'), 'filename', '')
+    data = re.fullmatch(r'(.*)', str(page), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    record_field = os.urandom(12)
+    ciphertext = record_field + ChaCha20Poly1305(key).encrypt(record_field, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

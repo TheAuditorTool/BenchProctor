@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "yaml"
 
-class RankOrders < Sinatra::Base
+class PrioritizeCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +18,10 @@ class RankOrders < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    sample = user_input.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + sample.to_s) }
+    user_input = request.cookies["session_token"].to_s
+    data = "%s" % user_input
+    YAML.safe_load(data)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

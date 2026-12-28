@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,23 +18,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferAgreementsController {
-  @RequestMapping({ path: "agreements/transfer", method: RequestMethod.POST })
-  async transferAgreements(@Req() req: Request, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    const [data] = String(userInput).split(',');
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ListVendorsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async listVendors(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const detail = userInput;
+    const data = (detail && detail.length > 0) ? detail : 'default';
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
+
+@Module({ controllers: [ListVendorsController] })
+export class ListVendorsModule {}

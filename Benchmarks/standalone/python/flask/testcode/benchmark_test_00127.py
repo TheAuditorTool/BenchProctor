@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
-import jsonschema
-from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
+from flask import jsonify
+from pydantic import create_model
 
 
-def split_agreements():
-    text = request.form.get('multipart_field', '')
-    _request_doc = {'value': text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    text = _request_doc['value']
-    def arrange_row(title_tile):
-        yield title_tile
-    data = next(arrange_row(text))
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    session['data'] = str(data)
-    return jsonify({"result": "success"})
+bp = Blueprint("unlock_stores", __name__)
+
+
+@bp.post("/stores/unlock/<path:path_param>")
+def unlock_stores(path_param):
+    memo = path_param
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = [item for item in [memo, None] if item is not None][0]
+    cookie = SimpleCookie()
+    cookie['__Host-session'] = str(data)
+    cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['__Host-session'].OutputString())
+    return resp

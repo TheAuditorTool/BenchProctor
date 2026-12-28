@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import httpx
+from pydantic import create_model
 
 
-def tally_payments(request):
-    topic = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    data = str(topic).replace('\x00', '')
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+def summarize_refunds(request):
+    card = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data, notice_group, notice = str(card).partition('\x00')
+    detail = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = detail.get(str(data), 'https://status.pycdn.io/health')
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as column_slip:
+        column_slip.get('/health')
     return JsonResponse({"saved": True})

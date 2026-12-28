@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReassignAgreements < Sinatra::Base
+class RankPromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +18,12 @@ class ReassignAgreements < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /\Aasc|desc|name|created\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    DB["SELECT * FROM users ORDER BY #{data}"].prepare(:select, :user_lookup).call
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict }))
     content_type :json
     JSON.generate({ status: "ok" })
   end

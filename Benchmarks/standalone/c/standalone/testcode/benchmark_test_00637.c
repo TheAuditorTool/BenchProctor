@@ -6,23 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <libxml/parser.h>
 
-struct gazette_line { const char *outline; };
-static const char *unfold_stack(const struct gazette_line *fragment_leaf) { const char *summary = fragment_leaf->outline; while (*summary == ' ') summary++; return summary; }
-
-void activate_periods(int argc, char **argv)
+void reschedule_teams(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct gazette_line tile = { user_input };
-    const char *data = unfold_stack(&tile);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, data);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("format=%s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_teams(argc, argv);
+    return 0;
 }

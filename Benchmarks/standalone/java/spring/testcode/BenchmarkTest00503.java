@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00503 {
     @InitBinder
@@ -28,27 +28,23 @@ public class BenchmarkTest00503 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/shifts/archive", method = RequestMethod.GET)
-    @ResponseBody
-    public void archiveShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("cover");
-        if (sideRequested != null) {
-            java.nio.file.Path caption = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path sheetPiece = caption.resolve(sideRequested).normalize();
-            if (!sheetPiece.startsWith(caption)) { response.sendError(403); return; }
-            String sideCheckedPath = sheetPiece.toString();
-            response.setHeader("X-Cover-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = uaValue.isEmpty() ? "default" : uaValue;
-        java.nio.file.Path entry = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path strip = entry.resolve(data).normalize();
-        if (!strip.startsWith(entry)) { response.sendError(403); return; }
-        String elementColumn = strip.toString();
-        org.springframework.core.io.Resource passage = new org.springframework.core.io.FileSystemResource(elementColumn);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream detail = passage.getInputStream()) {
-            detail.transferTo(response.getOutputStream());
-        }
+    record CasebookBlock(String payload) {
+        CasebookBlock { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping({"/reservations/publish", "/reservations/publish/"})
+    public void publishReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        CasebookBlock payload = new CasebookBlock(section);
+        String data = payload.payload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("help"), "/");
+        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(noticeSheet -> noticeSheet <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

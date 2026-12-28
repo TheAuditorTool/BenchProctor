@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/enrollments")
 @Validated
 public class BenchmarkTest00526 {
     @InitBinder
@@ -29,17 +28,10 @@ public class BenchmarkTest00526 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/archive", name = "enrollments.archive")
-    public void archiveEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String excerpt = accept != null ? accept : "";
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(excerpt);
-        org.owasp.html.PolicyFactory segmentExtent = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String row = segmentExtent.sanitize(data);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(row);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @GetMapping({"/estimates/extend", "/estimates/extend/"})
+    public void extendEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = xCustomHeader != null ? xCustomHeader : "";
+        String data = java.util.Optional.ofNullable(title).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> title);
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

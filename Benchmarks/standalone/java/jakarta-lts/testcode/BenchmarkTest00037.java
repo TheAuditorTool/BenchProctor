@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
@@ -35,22 +36,19 @@ public class BenchmarkTest00037 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenDispatches(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
-        String data = String.format("%.65536s", excerpt);
-        javax.xml.parsers.SAXParserFactory quoteRecord = javax.xml.parsers.SAXParserFactory.newInstance();
-        quoteRecord.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        quoteRecord.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        quoteRecord.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        org.xml.sax.XMLReader snapshot = quoteRecord.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory memo = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = memo.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(snapshot, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    public Response priceCarriers(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String portion = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data = String.format("%.65536s", portion);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

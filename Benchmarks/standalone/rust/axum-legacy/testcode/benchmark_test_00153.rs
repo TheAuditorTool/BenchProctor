@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn suspend_badges(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(page) = params.get("docs_url").cloned() {
-        let Ok(draft_unit) = url::Url::parse(&page) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        if !draft_unit.username().is_empty() || draft_unit.password().is_some() || page.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let remark = format!("{}://{}:{}", draft_unit.scheme(), draft_unit.host_str().unwrap_or_default(), draft_unit.port_or_known_default().unwrap_or_default());
-        static ROSTER_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !ROSTER_RECORD.is_match(&remark) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("docs_url={}", page));
-    }
-    let draft = String::from_utf8_lossy(&body).to_string();
-    axum::response::Redirect::temporary(draft.as_str()).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/badges/suspend", axum::routing::post(suspend_badges))
+pub async fn track_orders(body: Bytes) -> impl IntoResponse {
+    let segment = url::form_urlencoded::parse(&body).filter(|(memo_slip, _)| memo_slip == "tag").map(|(_, card)| card.into_owned()).last().unwrap_or_default();
+    static ROSTER_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = ROSTER_STACK.captures(&segment).and_then(|title| title.get(1)).map(|element| element.as_str().to_string()).unwrap_or_default();
+    let pin_code: String = (0..8).filter_map(|_| fastrand::choice(b"0123456789")).map(|card_column| char::from(*card_column)).collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

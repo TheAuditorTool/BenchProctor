@@ -4,24 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class BatchEventsController
+class MergePickupsController
 {
-    #[Route(path: '/events/batch/{id<.+>}', name: 'events_batch', methods: ['POST'])]
-    public function batchEvents(Request $request)
+    public function mergePickups(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $card = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($card === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $passageLeaf = (string) $data;
-        $strip = strrpos($passageLeaf, '.');
-        $heading = $strip ? substr($passageLeaf, 0, $strip) : '';
-        $entry = rtrim(strtr(base64_encode(hash_hmac('sha256', $heading, $card, true)), '+/', '-_'), '=');
-        if ($heading === '' || !hash_equals($entry, rtrim(substr($passageLeaf, $strip + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($heading);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sampleSlip = explode(',', (string) $userInput);
+        $samplePiece = [];
+        while (count($sampleSlip)) { $samplePiece[] = trim(array_shift($sampleSlip)); }
+        $data = implode(',', $samplePiece);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

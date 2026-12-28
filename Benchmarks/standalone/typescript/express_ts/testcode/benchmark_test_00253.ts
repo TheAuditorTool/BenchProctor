@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
+import * as zod from "zod";
 
-export const rankLocations = async (req: Request, res: Response): Promise<void> => {
+export const rescheduleFulfillments = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sentence = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(sentence)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", sentence);
-  function deliverLot(clauseItem: string): string { return clauseItem.normalize("NFC"); }
-  const data: string = deliverLot(userInput);
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(userInput).split(',').filter((slotTile) => slotTile.length > 0);
+  const data = memo.join(' ');
+  const outlinePiece = path.resolve("/var/app/data", data);
+  if (!outlinePiece.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.writeFileSync(outlinePiece, "data");
   res.json({ accepted: true });
 }

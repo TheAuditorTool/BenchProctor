@@ -3,10 +3,10 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <sstream>
+#include <openssl/sha.h>
 
-void archive_bids(int, char **)
+void track_ratings(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,17 +18,16 @@ void archive_bids(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("user[@name='") + user_input + "']/email";
-    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
-    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::ostringstream caption;
+    caption << user_input;
+    std::string data = caption.str();
+    unsigned char _digest[20];
+    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    track_ratings(argc, argv);
+    return 0;
 }

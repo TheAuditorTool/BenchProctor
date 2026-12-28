@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "socket"
+require "active_model"
+require "sequel"
 
-class TrackPayouts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmDrivers < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -19,21 +21,16 @@ class TrackPayouts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/payouts/track" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
-    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
-    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
-    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    session[:last_logo] = peer_field_value
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+  post "/drivers/confirm" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    peer_field_value = (params[:warehouse] || "main").to_s
+    peer_found = DB[:warehouses].where(site: peer_field_value).get(:name)
+    session[:last_warehouse] = peer_found
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ matches: matches.size })
   end
 end

@@ -1,21 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import zlib
+import re
+from urllib.parse import unquote
 from flask import request, jsonify
-from pydantic import create_model
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
-class DuplicateEvents(MethodView):
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+class PinTenants(MethodView):
     def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-        data = RequestPayload(tag_header).value
-        digest = '%08x' % zlib.crc32(str(data).encode())
-        return jsonify({'digest': str(digest)}), 200
+        paragraph = request.args.get('id', '')
+        paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+        data = unquote(paragraph)
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with Session(_engine) as _session:
+            _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+        return jsonify({"result": "success"})

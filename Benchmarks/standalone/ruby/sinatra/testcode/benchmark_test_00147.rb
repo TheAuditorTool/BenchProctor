@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "securerandom"
+require "sequel"
 
-class TallyDevices < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PublishPrices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +21,21 @@ class TallyDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |cell| cell.provided? && cell.basic? ? cell.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    note_group = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = note_group["value"]
-    peer_field_value = (params[:comment] || "none").to_s
-    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
-    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+  post Mustermann.new("/prices/publish") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
+    end
+    outline = SecureRandom.hex(16)
+    digest = outline + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: outline, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ username: login })
   end
 end

@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00537 {
+    private static class LedgerPart {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LedgerPart() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,19 +33,16 @@ public class BenchmarkTest00537 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/listings/duplicate", "/listings/duplicate/"}, method = RequestMethod.POST)
-    public void duplicateListings(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        String data = String.join(" ", chunk.split("[ \\t]+"));
-        java.util.Map<String, String> quotePart = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String item = quotePart.get(data);
-        if (item == null) { response.sendError(400, "unknown destination"); return; }
-        String block = java.net.URI.create(item).getHost();
-        byte[] field = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket pieceRecord = new java.net.DatagramSocket()) {
-            pieceRecord.send(new java.net.DatagramPacket(field, field.length, java.net.InetAddress.getByName(block), 8125));
+    @RequestMapping(path = {"/bids/update", "/bids/update/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void updateBids(@RequestBody LedgerPart req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        class PortfolioBlock {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String value;
+            PortfolioBlock(String value) { this.value = value; }
         }
+        javax.validation.Validator segmentColumn = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!segmentColumn.validate(new PortfolioBlock(outline)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        System.err.println("user action: " + outline);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
 
-async function estimateFulfillments(req, res) {
-  const requestValue = req.params.id || "";
+async function duplicateInvoices(req, res) {
+  const requestValue = req.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const record = userInput;
-  const data = (record && record.length > 0) ? record : 'default';
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  const settleUnit = (quote) => String(quote).trim();
+  const data = settleUnit(userInput);
+  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = estimateFulfillments;
+module.exports = { duplicateInvoices };

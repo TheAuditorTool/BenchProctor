@@ -6,26 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pwd.h>
 
-void resume_ratings(int argc, char **argv)
+void split_loans(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("region: %s\n", _opt_owner);
-    free(_opt_owner);
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t memo = 0;
-    for (; user_input[memo] != '\0' && memo < sizeof(data) - 1; ++memo) data[memo] = user_input[memo];
-    data[memo] = '\0';
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    snprintf(data, sizeof(data), "%s", user_input);
+    struct passwd _pwd;
+    struct passwd *_pw = NULL;
+    char _pwbuf[1024];
+    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    fprintf(stdout, "%s\n", _pw != NULL ? _pw->pw_dir : "/");
+}
+
+int main(int argc, char **argv)
+{
+    split_loans(argc, argv);
+    return 0;
 }

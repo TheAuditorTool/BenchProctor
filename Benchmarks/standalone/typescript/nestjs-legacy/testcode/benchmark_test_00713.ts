@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -18,23 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leads")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewLeadsController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  async reviewLeads(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
+export class ConfirmShiftsController {
+  @RequestMapping({ path: "shifts/confirm", method: RequestMethod.POST })
+  async confirmShifts(@Body("variables") vars: { input?: string }, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const excerpt = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", excerpt);
-    const data = nodeUtil.format("%s", userInput);
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+    const summary = String(layoutQuery ?? "index.html");
+    let remarkSheet = "";
+    try { remarkSheet = fs.realpathSync(path.resolve("/var/app/data", summary)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!remarkSheet.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Layout", fs.existsSync(remarkSheet) ? "custom" : "standard");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.unlinkSync(checkedPath);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewLeadsController] })
-export class ReviewLeadsModule {}

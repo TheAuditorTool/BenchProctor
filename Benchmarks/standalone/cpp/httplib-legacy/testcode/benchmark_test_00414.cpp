@@ -2,15 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <map>
 #include <vector>
 #include <sqlite3.h>
 #include "httplib.h"
 
-void batch_returns(const httplib::Request &req, httplib::Response &res)
+void approve_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
+    std::string user_input = req.get_param_value("id");
+    const std::map<std::string, std::string> draft = {{"value", user_input}};
+    const auto title_block = draft.find("value");
+    std::string data = title_block != draft.end() ? title_block->second : std::string();
+    const std::string _opt = req.get_param_value("lang");
     const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
     std::vector<std::string> _opt_own;
     const std::string _opt_session = req.get_header_value("X-Session-Id");
@@ -23,40 +26,22 @@ void batch_returns(const httplib::Request &req, httplib::Response &res)
         sqlite3_finalize(_opt_st);
     }
     sqlite3_close(_opt_db);
-    if (_opt_n < _opt_own.size()) std::cout << "view: " << _opt_own[_opt_n] << std::endl;
-    std::string user_input = req.matches[1].str();
-    std::string::size_type sample = user_input.size();
-    while (sample > 0 && (user_input[sample - 1] == ' ' || user_input[sample - 1] == '\t')) --sample;
-    std::string data = user_input.substr(0, sample);
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    if (_opt_n < _opt_own.size()) std::cout << "locale=" << _opt_own[_opt_n] << '\n';
     sqlite3 *_db = nullptr;
     if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
-    std::string sample_row = req.get_header_value("Cookie");
-    std::string::size_type notice = sample_row.find("sid=");
-    std::string detail = notice == std::string::npos ? std::string() : sample_row.substr(notice + 4, sample_row.find(';', notice) == std::string::npos ? std::string::npos : sample_row.find(';', notice) - notice - 4);
-    sqlite3_stmt *fragment = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT owner FROM sessions WHERE sid = ?", -1, &fragment, nullptr);
-    sqlite3_bind_text(fragment, 1, detail.c_str(), -1, nullptr);
-    if (sqlite3_step(fragment) != SQLITE_ROW) { sqlite3_finalize(fragment); sqlite3_close(_db); res.status = 401; res.set_content("no session", "text/plain"); return; }
-    const unsigned char *extent_line = sqlite3_column_text(fragment, 0);
-    std::string content = extent_line ? reinterpret_cast<const char *>(extent_line) : "";
-    sqlite3_finalize(fragment);
-    sqlite3_stmt *listing = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT 1 FROM documents WHERE id = ? AND owner = ?", -1, &listing, nullptr);
-    sqlite3_bind_int64(listing, 1, static_cast<sqlite3_int64>(_doc_id));
-    sqlite3_bind_text(listing, 2, content.c_str(), -1, nullptr);
-    bool quote = sqlite3_step(listing) == SQLITE_ROW;
-    sqlite3_finalize(listing);
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
     sqlite3_close(_db);
-    if (!quote) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    res.set_content(_pdf, "application/pdf");
+    res.set_content(_doc, "text/plain");
+}
+
+void register_approve_receipts(httplib::Server &svr)
+{
+    svr.Post("/receipts/approve", [](const httplib::Request &req, httplib::Response &res) { approve_receipts(req, res); });
 }

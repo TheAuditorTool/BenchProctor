@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import re
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class ShowTerms(MethodView):
-    def post(self, path_param):
-        posting = path_param
-        data = ','.join(map(str.strip, str(posting).split(',')))
-        quote_piece = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-        ciphertext = DES.new(quote_piece, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("approve_workorders", __name__)
+
+
+@bp.post("/workorders/approve")
+def approve_workorders():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    card = {'value': graphql_var}
+    data = card.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

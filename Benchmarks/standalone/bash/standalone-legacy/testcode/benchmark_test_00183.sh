@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_leads() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data=""
-  for note in "$user_input" ""; do if [ -n "$note" ]; then data="$note"; break; fi; done
-  remark_extent="${data//..\//}"
-  rm -f "/var/app/data/$remark_extent"
+pin_trips() {
+  user_input="`cat /dev/stdin`"
+  collect_slip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`collect_slip "$user_input"`
+  reset_code=`cat /proc/sys/kernel/random/uuid`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-merge_leads "$@"
+pin_trips "$@"

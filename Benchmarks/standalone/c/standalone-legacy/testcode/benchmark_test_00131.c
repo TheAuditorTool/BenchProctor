@@ -6,28 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
-
-void restore_lessons(int argc, char **argv)
+void restore_refunds(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing locale %s\n", _opt_copy);
-    FREE_AND_NULL(_opt_copy);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = NULL;
-    printf("%s\n", _parts[0]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *card = fmemopen(data, sizeof(data) - 1, "w");
+    if (card != NULL) { fputs(user_input, card); fclose(card); }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d == 0) return;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
+}
+
+int main(int argc, char **argv)
+{
+    restore_refunds(argc, argv);
+    return 0;
 }

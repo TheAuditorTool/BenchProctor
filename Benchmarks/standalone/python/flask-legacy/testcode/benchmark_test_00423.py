@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import request
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-def price_discounts():
-    passage = request.headers.get('Referer', '')
-    data = ' '.join(str(passage).split())
-    paragraph_field = io.StringIO()
-    paragraph_field.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return paragraph_field.getvalue(), 200, {'Content-Type': 'text/html'}
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("pin_deliveries", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/discounts/price", view_func=price_discounts, methods=["POST"])
+@bp.post("/deliveries/pin")
+def pin_deliveries():
+    notice = request.headers.get('X-Forwarded-Host', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    data, _sep, _rest = str(notice).partition('\x00')
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    return jsonify({"result": "success"})

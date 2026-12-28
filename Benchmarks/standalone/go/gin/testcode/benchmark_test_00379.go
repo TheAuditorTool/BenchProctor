@@ -2,37 +2,35 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/json"
+	"html/template"
 	"net/http"
-	"strconv"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizeKits(c *gin.Context) {
-	extent := c.Param("id")
-	var data string
-	if len(extent) > 0 {
-		data = extent
-	} else {
-		data = "default"
+type ReschedulePlansHandler struct{}
+
+func (ReschedulePlansHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(graphqlVar)[1]
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

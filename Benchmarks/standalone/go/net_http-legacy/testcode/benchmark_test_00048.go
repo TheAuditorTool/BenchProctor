@@ -2,35 +2,30 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/sha256"
-	"encoding/hex"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func RateChannels(w http.ResponseWriter, r *http.Request) {
+func ReviewChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	chunk := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !chunk.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	topic := strings.Split(uploadName, ",")
-	data := strings.Join(topic, " ")
-	fingerprint := crypto.SHA256.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerRateChannels(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/channels/rate", func(w http.ResponseWriter, r *http.Request) { RateChannels(w, r) })
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
 }

@@ -1,16 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_reviews() {
-  cell=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *zoom=//p' | head -n 1)
-  cell="${cell:-1.5}"
-  outline_tile=$(printf "%.6f" "$cell" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  printf 'X-Zoom: %s\r\n' "$outline_tile"
-  user_input="$(cat /dev/stdin)"
-  data=""
-  while IFS= read -r quote || [ -n "$quote" ]; do if [ -n "$quote" ]; then data+="$quote"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+archive_subscriptions() {
+  user_input="$HTTP_ORIGIN"
+  data="${user_input//$'\t'/ }"
+  card=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1)
+  card="${card:-classic}"
+  extent_item='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$card" =~ $extent_item ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Theme: %s\r\n' "$card"
+  element='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $element ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-finalize_reviews "$@"
+archive_subscriptions "$@"

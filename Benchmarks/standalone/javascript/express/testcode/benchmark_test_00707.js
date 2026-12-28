@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function rescheduleCategories(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const deriveGroup = (snapshot) => String(snapshot).trim();
-  const data = deriveGroup(userInput);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function schedulePledges(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ done: true });
 }
 
-module.exports = { rescheduleCategories };
+module.exports = schedulePledges;

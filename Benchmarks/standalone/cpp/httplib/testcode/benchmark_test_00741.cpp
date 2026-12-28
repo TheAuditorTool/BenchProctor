@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
 #include "httplib.h"
 
-void suspend_subscriptions(const httplib::Request &req, httplib::Response &res)
+struct VolumePage { std::string posting; };
+
+void show_jobs(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const std::vector<std::string> outline = {user_input, std::string()};
-    const auto sheet_line = std::find_if(outline.begin(), outline.end(), [](const std::string &fragment) { return !fragment.empty(); });
-    std::string data = sheet_line != outline.end() ? *sheet_line : std::string();
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    VolumePage column_batch{user_input};
+    std::string data = column_batch.posting;
+    char *_dst = new char[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

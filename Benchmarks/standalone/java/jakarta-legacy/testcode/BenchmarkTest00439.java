@@ -36,16 +36,14 @@ public class BenchmarkTest00439 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendDeposits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(uaValue)); }
-        catch (NumberFormatException requestFault) { data = uaValue; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
-        String element = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-        response.setHeader("X-Sort", element);
-        Object codeResult = new javax.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response updateDepartments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String passageGroup = entry.indexOf(':') >= 0 ? entry.substring(0, entry.indexOf(':')) : entry;
+        new org.yaml.snakeyaml.Yaml().dump(passageGroup);
+        String posting = java.nio.file.Paths.get(passageGroup).normalize().toString();
+        java.nio.file.Path text = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(text, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(text, java.nio.file.Paths.get("/var/app/data/" + posting), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

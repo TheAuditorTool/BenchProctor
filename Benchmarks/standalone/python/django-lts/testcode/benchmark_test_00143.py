@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from app_runtime import db
+import base64
+import json
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from pydantic import create_model
 
 
-def schedule_patients(request):
-    requested = request.GET.get('scope', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    request.session['scope'] = requested
-    item = request.body.decode('utf-8')
-    def tidy_slip(outline_stack):
-        return outline_stack.strip()
-    data = tidy_slip(item)
-    clause = request.session.get('owned_records') or []
-    sheet = str(data).strip()
-    if not sheet.isdigit() or int(sheet) >= len(clause):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    data = str(clause[int(sheet)])
-    cell = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(cell) if cell else None}, status=200)
-
-
-urlpatterns = [
-    path("patients/schedule", schedule_patients, name="patients-schedule"),
-]
+def lock_warehouses(request):
+    piece = request.META.get('HTTP_USER_AGENT', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    strip_unit = list(str(piece).split(','))
+    cell = []
+    while strip_unit:
+        cell.append(strip_unit.pop(0).strip())
+    data = ','.join(cell)
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+        sentence = serialization.load_pem_public_key(fh.read())
+    caption_entry = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    sentence.verify(caption_entry, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

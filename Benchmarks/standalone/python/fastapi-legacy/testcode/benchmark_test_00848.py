@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import httpx
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from lxml import etree
 import re
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-async def publish_kits(request: Request):
-    sentence = request.headers.get('authorization', '')
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    data = sentence if sentence else 'default'
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as summary_group:
-        summary_group.get('/health')
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/subscriptions/reconcile")
+async def reconcile_subscriptions(request: Request):
+    section = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = '%s' % (section,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"context"
 	"net/http"
-	"strconv"
+	"time"
 
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SuspendItineraries(w http.ResponseWriter, r *http.Request) {
-	var slot struct {
-		Payload string `json:"payload"`
+func TransferTenants(w http.ResponseWriter, r *http.Request) {
+	passage := r.URL.Query().Get("announcement")
+	if passage == "" {
+		passage = "Welcome"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&slot); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var fieldRow bytes.Buffer
+	posting := []byte(passage)
+	if err := renderer.New().Render(&fieldRow, posting, parser.New().Parse(posting)); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	sectionUnit := slot.Payload
-	_ = (&yaml.Node{}).Encode(sectionUnit)
-	data, err := strconv.Unquote(sectionUnit)
-	if err != nil {
-		data = sectionUnit
+	element := fieldRow.String()
+	redisClient.Set(context.Background(), "page:announcement", element, time.Hour)
+	entry := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": entry})
+	var data string
+	if entry != "" {
+		data = entry
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	htmlOut := "<div>" + data + "</div>"
+	w.Write([]byte(htmlOut))
 }

@@ -2,26 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <libpq-fe.h>
 
-void reconcile_refunds(int argc, char **argv)
+void suspend_balances(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "region=" << _opt_copy << '\n';
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    char *_p = static_cast<char *>(std::malloc(user_input.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, user_input.c_str(), user_input.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *piece = static_cast<char *>(std::realloc(_p, _keep));
-    if (piece == nullptr) { std::free(_p); return; }
-    std::cout.write(piece, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(piece);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_balances(argc, argv);
+    return 0;
 }

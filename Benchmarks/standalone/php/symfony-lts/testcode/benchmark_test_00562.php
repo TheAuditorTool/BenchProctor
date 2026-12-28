@@ -4,16 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class PinBadgesController
+class PinPositionsController
 {
-    public function pinBadges(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->request->get('field', '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('compact', 'yes');
+        $record = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['compact' => $record, 'result' => $result], 200);
     }
 }

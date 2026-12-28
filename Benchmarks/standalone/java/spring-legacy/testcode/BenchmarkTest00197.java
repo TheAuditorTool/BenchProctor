@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/branches")
 @Validated
 public class BenchmarkTest00197 {
     @InitBinder
@@ -28,20 +29,14 @@ public class BenchmarkTest00197 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/deposits/track")
-    public void trackDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
-        String data = summary;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/restore", name = "branches.restore")
+    public void restoreBranches(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = accept != null ? accept : "";
+        String data = java.util.Optional.ofNullable(column).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> column);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

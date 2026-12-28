@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const showPatients = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+const updateSubscriptions = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const caption = zod.z.string().safeParse(requestValue);
+  const userInput = caption.success ? caption.data : requestValue;
+  const textStrip = String(ctx.query.scale ?? "1.5");
+  const excerpt = parseFloat(String(textStrip));
+  ctx.set("X-Scale", String(excerpt));
+  const data = [String(userInput), ""].filter((portion) => portion.length > 0)[0] ?? "";
+  eval(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { showPatients };
+const router = new Router();
+router.post("/subscriptions/update", updateSubscriptions);
+module.exports = router;

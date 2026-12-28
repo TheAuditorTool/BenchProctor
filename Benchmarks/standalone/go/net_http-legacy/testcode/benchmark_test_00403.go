@@ -2,24 +2,34 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"html"
 	"net/http"
 	"strings"
 
-	"golang.org/x/crypto/blake2b"
 	"gopkg.in/yaml.v3"
 )
 
-func LockPrescriptions(w http.ResponseWriter, r *http.Request) {
+func PauseClinics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	topic := r.Host
-	_ = (&yaml.Node{}).Encode(topic)
-	data := strings.Join(strings.FieldsFunc(topic, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	tileBatch, _ := blake2b.New256(nil)
-	tileBatch.Write([]byte(data))
-	hashStr := hex.EncodeToString(tileBatch.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	item := r.Header.Get("X-Previous")
+	if item == "" {
+		item = "/account/settings"
+	}
+	if !strings.HasPrefix(item, "/") || strings.HasPrefix(item, "//") || strings.ContainsRune(item, '\\') || strings.IndexFunc(item, func(passageLeaf rune) bool { return passageLeaf <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Previous", item)
+	portion := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(portion)
+	var data string
+	if portion != "" {
+		data = portion
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

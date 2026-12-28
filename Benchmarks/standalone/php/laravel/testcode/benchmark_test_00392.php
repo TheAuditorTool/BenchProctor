@@ -3,28 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SplitChannelsController
+class DetailCarriersController
 {
-    public function splitChannels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->header('X-Partner-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
-            session(['last_partner' => $peerToken['sub'] ?? '']);
-        }
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $entryLot = ['value' => $userInput];
+        $data = $entryLot['value'] ?? '';
+        $detailStrip = max(0, min((int)$data, 1048576));
+        $quantity = (int) $detailStrip;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00214 {
-    private static class PamphletExtent {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public PamphletExtent() {}
-        public PamphletExtent(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,28 +33,13 @@ public class BenchmarkTest00214 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeDeliveries(@Valid PamphletExtent req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(entry)); }
-        catch (NumberFormatException updateFailure) { data = entry; }
-        String sideRequested = request.getParameter("layout");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    public Response settlePromotions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cardLeaf = forwardedHost != null ? forwardedHost : "";
+        String data = cardLeaf.isEmpty() ? "default" : cardLeaf;
         String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie clauseSlip = new jakarta.servlet.http.Cookie("__Secure-session", cookieValue);
-        clauseSlip.setPath("/");
-        clauseSlip.setSecure(true);
-        clauseSlip.setHttpOnly(true);
-        clauseSlip.setAttribute("SameSite", "Strict");
-        response.addCookie(clauseSlip);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
     }
 }

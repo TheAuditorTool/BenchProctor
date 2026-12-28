@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+from django.core.cache import cache
 import jsonschema
 
 
-def notify_bookings(request):
-    requested = request.GET.get('tab', 'summary')
-    slot = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': slot}
+def notify_reservations(request):
+    part = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': part}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    data = '{}'.format(slot)
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+    part = _request_doc['value']
+    def convert_stack(extent_lot):
+        return extent_lot.strip()
+    data = convert_stack(part)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("reservations/notify", notify_reservations, name="reservations-notify"),
+]

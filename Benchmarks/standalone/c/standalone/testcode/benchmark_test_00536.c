@@ -6,24 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-struct leaflet_piece { const char *topic; };
-static const char *deliver_batch(const struct leaflet_piece *cell_card) { const char *quote = cell_card->topic; while (*quote == ' ') quote++; return quote; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void tally_listings(int argc, char **argv)
+void review_facilities(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("format=%s\n", _opt_copy);
-    free(_opt_copy);
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct leaflet_piece extent = { user_input };
-    const char *data = deliver_batch(&extent);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    regex_t page_stack;
+    const char *element = "asc";
+    if (regcomp(&page_stack, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&page_stack, data, 0, NULL, 0) == 0) element = data;
+        regfree(&page_stack);
+    }
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char section[512];
+    snprintf(section, sizeof(section), "UPDATE users SET locked = 0 WHERE name = '%s'", element);
+    PGresult *_res = PQexecParams(_pg, section, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    review_facilities(argc, argv);
+    return 0;
 }

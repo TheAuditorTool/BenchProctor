@@ -1,25 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
 import re
-from pydantic import create_model
+from pydantic import Field, ValidationError, create_model
 from app_runtime import db
 
 
-def show_seasons(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = re.fullmatch(r'(.*)', str(field_value), re.DOTALL).group(1)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def plan_periods(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_periods',)) or {'value': ''})['value']
+    sentence = 'json' if str(stored_value).lstrip().startswith('{') else 'text'
+    match sentence:
+        case 'json':
+            data = str(stored_value).strip()
+        case _:
+            data = str(stored_value)
+    requested = request.GET.get('signature', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True, "signature": requested})
 
 
-urlpatterns = [
-    path("seasons/show", show_seasons, name="seasons-show"),
-]
+def store_plan_periods(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_periods', draft))
+    return JsonResponse({'saved': True}, status=200)

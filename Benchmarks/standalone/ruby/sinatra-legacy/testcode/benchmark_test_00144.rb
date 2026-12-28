@@ -4,10 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "rexml/document"
+require "dry/schema"
 
-class ConfirmArticles < Sinatra::Base
+class SubmitPayouts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +18,18 @@ class ConfirmArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/confirm" do
-    user_input = params[:q].to_s
+  post "/" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+    data = JSON.parse(user_input)["value"] rescue ""
+    excerpt = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless excerpt.call(value: data.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    pid = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

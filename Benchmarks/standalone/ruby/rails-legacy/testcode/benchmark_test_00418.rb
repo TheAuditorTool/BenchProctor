@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
+require "redis"
 
-class RateTicketsController < ApplicationController
+class ReconcileRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +13,27 @@ class RateTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_tickets
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    target_uri = URI.parse(user_input.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !user_input.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def reconcile_refunds
+    user_input = request.referer.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.headers["X-Folder"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_folder] = peer_owned_record
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
       return
     end
-    uri = URI.parse(user_input.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    render json: { report: report["body"] }
   end
 end

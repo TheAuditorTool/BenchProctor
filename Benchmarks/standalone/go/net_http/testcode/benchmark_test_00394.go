@@ -2,26 +2,27 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"crypto/md5"
+	"fmt"
 	"net/http"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignForecasts(w http.ResponseWriter, r *http.Request) {
-	var summary struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&summary)
-	subjectRow := summary.Variables["input"]
-	data := subjectRow
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	fingerprint := crypto.SHA256.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+type FinalizeShipmentsHandler struct{}
+
+func (FinalizeShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": section})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", section)
+	data := relayBuilder.String()
+	excerptSlip := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", excerptSlip)
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerFinalizeShipments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shipments/finalize", FinalizeShipmentsHandler{})
 }

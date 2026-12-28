@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
-import Ajv from "ajv";
+import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
+import * as joi from "joi";
 
-const settleFacilities = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-  res.json({ accepted: true });
+export const cancelBudgets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const processed = shared.renderMarkdown(data);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }
-
-export default settleFacilities;

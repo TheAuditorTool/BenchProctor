@@ -1,27 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn detail_programs(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let text = url::form_urlencoded::parse(&body).filter(|(remark_group, _)| remark_group == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let data = text.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(tile) = query.get("region").cloned() {
-        static LAYOUT_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct PortfolioStack<'a> { #[validate(regex(path = *LAYOUT_UNIT))] value: &'a str }
-        if validator::Validate::validate(&PortfolioStack { value: &tile }).is_err() { return HttpResponse::BadRequest().finish(); }
-        log::info!("region set to {}", tile);
+pub async fn plan_allocations(req: HttpRequest) -> HttpResponse {
+    let phrase = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
+    let mut data = String::with_capacity(phrase.len());
+    for tile_lot in phrase.chars() {
+        if tile_lot != '\0' { data.push(tile_lot); }
     }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/programs/detail", actix_web::web::post().to(detail_programs));
 }

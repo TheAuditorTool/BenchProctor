@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller({ path: "deposits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DuplicateStoresController {
-  @Post("duplicate/:id")
-  async duplicateStores(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const card: string[] = [];
-    for (const passagePage of String(userInput).split(',')) { if (passagePage !== '') { card.push(passagePage); } }
-    const data: string = card.join(',');
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+export class RestoreDepositsController {
+  @Post("restore")
+  async restoreDeposits(@Headers("accept") accept: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const subject = String(zoomQuery ?? "1");
+    const cellPiece = parseFloat(String(subject));
+    res.set("X-Zoom", String(cellPiece));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    vm.compileFunction(String(data))();
+    return { created: true };
   }
 }

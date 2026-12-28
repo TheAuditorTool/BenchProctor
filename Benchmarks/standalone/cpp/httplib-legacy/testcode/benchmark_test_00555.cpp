@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
 #include "httplib.h"
 
-void show_milestones(const httplib::Request &req, httplib::Response &res)
+struct PauseDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PauseDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "client: " << _opt_text << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    for (std::string::size_type entry = 0; entry < user_input.size(); ++entry) {
-        if (user_input[entry] == '%' && entry + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(entry + 1, 2).c_str(), nullptr, 16));
-            entry += 2;
-        } else { data.push_back(user_input[entry]); }
-    }
-    std::vector<char> _name(data.size() + 1);
-    if (std::sscanf(data.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::string::size_type sentence = 1048576;
+    auto paragraph_card = [sentence](const std::string &segment) { return segment.size() > sentence ? segment.substr(0, sentence) : segment; };
+    std::string data = paragraph_card(user_input);
+    std::string subject = std::string("/var/app/data/") + data.substr(data.find_last_of('/') + 1);
+    int piece_strip = open(subject.c_str(), O_RDONLY);
+    int heading = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat part_lot;
+    if (piece_strip >= 0 && heading >= 0 && fstat(piece_strip, &part_lot) == 0) sendfile(heading, piece_strip, nullptr, static_cast<size_t>(part_lot.st_size));
+    if (piece_strip >= 0) close(piece_strip);
+    if (heading >= 0) close(heading);
     res.set_content("ok", "text/plain");
 }

@@ -2,42 +2,45 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
-	"strconv"
+	"regexp"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleTransfers(w http.ResponseWriter, r *http.Request) {
+type SummarizeCategoriesHandler struct{}
+
+func (SummarizeCategoriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column := r.Header.Get("X-Theme")
-	if column == "" {
-		column = "classic"
+	piece := r.Header.Get("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": piece}
+	splitFields := strings.Split(piece, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	exec.Command("logger", "-t", "report-api", "--", column).Run()
-	summaryRecord := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(summaryRecord)
-	data := strings.Join(strings.FieldsFunc(summaryRecord, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	notice := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !notice[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	data := strings.Join(splitFields, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSummarizeCategories(serveMux *http.ServeMux) {
+	serveMux.Handle("/categories/summarize", SummarizeCategoriesHandler{})
 }

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as fs from "fs";
 
-const rescheduleOrders = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (messageCause) { data = userInput; }
-  const section = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(section) + "\n");
+export const estimatePeriods = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ accepted: true });
 }
-
-export default rescheduleOrders;

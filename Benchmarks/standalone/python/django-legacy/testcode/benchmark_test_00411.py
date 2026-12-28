@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
 from app_runtime import db
 
 
-def reopen_lessons(request):
-    column = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': column}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    data = '{}'.format(column)
-    heading_batch = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(heading_batch) if heading_batch else None}, status=200)
+def detail_venues(request):
+    requested = request.GET.get('folder', '')
+    if requested:
+        draft = request.session.get('owned_records') or []
+        note_group = str(requested).strip()
+        if not note_group.isdigit() or int(note_group) >= len(draft):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(draft[int(note_group)])
+        request.session['folder'] = requested
+    tile = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    section = {'value': '', 'mode': 'plain'} | {'value': tile}
+    data = section['value']
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

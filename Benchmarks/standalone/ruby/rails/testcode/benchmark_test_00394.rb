@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open-uri"
 
-class HoldPackagesController < ApplicationController
+class SettleTransfersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +11,16 @@ class HoldPackagesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_packages
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    piece = { payload: user_input.to_s }
-    data = piece.fetch(:payload)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    URI.open(data, redirect: false).read
-    render json: { status: "ok" }
+  def settle_transfers
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    row_part = { value: user_input.to_s }
+    data = row_part[:value]
+    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    sentence_line = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(sentence_line.to_s)
+    render json: { ratio: peer_parsed_num, result: result.to_s }
   end
 end

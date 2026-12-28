@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferDispatchesController
+class PlanBadgesController
 {
-    public function transferDispatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$userInput);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $phrase = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $phrase->value();
+        $peerField = (string) $request->header('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_view' => $peerField]);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

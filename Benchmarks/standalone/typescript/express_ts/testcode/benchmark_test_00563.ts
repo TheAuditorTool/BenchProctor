@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
+import { Router } from "express";
+import { createClient } from "redis";
 
-const estimateAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
+const settleShifts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const notice = String(req.query.theme ?? "light");
-  res.append("Set-Cookie", "theme=" + encodeURIComponent(String(notice)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const textPage = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = textPage;
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+  const card = String(userInput);
+  const noteField = Object.freeze({ payload: card, size: Buffer.byteLength(card) });
+  if (noteField.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = noteField.payload;
+  const section = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(section));
   res.json({ accepted: true });
 }
 
-export default estimateAccounts;
+const router = Router();
+router.post("/settle", settleShifts);
+export default router;

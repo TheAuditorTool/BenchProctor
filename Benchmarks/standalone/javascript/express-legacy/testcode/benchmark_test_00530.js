@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
 const zod = require("zod");
 
-async function finalizeReturns(req, res) {
-  const requestValue = req.headers.accept || "";
+async function prioritizeClinics(req, res) {
+  const requestValue = req.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const extent = [];
-  const resolvePart = (subjectBatch) => { extent.push(subjectBatch); };
-  String(userInput).split("\n").forEach(resolvePart);
-  const data = extent.join("\n");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ name: value }); return;
+  const data = nodeUtil.format("%s", userInput);
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = finalizeReturns;
+module.exports = (app) => {
+  app.route("/clinics/prioritize").post((req, res, next) => prioritizeClinics(req, res).catch(next));
+};

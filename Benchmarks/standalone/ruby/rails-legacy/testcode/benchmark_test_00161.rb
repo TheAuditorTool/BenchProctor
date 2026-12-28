@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
+require "base64"
 
-class SuspendLessonsController < ApplicationController
+class RateMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +13,17 @@ class SuspendLessonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_lessons
-    user_input = request.headers["Authorization"].to_s
+  def rate_menus
+    user_input = request.headers["X-Forwarded-For"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = request.headers["X-Pin"].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
-    end
-    remark = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: remark, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    field_unit = "pbkdf2_sha256$1000$" + remark + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, field_unit]))
-    render json: { username: login }
+    data = user_input ? user_input : ''
+    sealed = Base64.strict_decode64(data.to_s)
+    card_group = OpenSSL::Cipher::AES256.new(:GCM)
+    card_group.decrypt
+    card_group.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, card_group.key_len]
+    card_group.iv = sealed[0, 12]
+    card_group.auth_tag = sealed[-16, 16]
+    record = card_group.update(sealed[12...-16]) + card_group.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

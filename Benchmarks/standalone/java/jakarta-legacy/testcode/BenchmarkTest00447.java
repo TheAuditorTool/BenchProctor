@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,18 +33,19 @@ public class BenchmarkTest00447 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateTenants(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
-        ProcessBuilder segmentStrip = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        segmentStrip.redirectErrorStream(true);
-        segmentStrip.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response rescheduleVisits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        String data = String.join(" ", notice.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        Process samplePart = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream topic = new java.io.PrintStream(samplePart.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            topic.println("getent passwd -- " + data);
+        }
+        samplePart.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

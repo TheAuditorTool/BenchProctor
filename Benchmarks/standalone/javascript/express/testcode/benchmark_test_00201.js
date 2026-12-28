@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function approveRefunds(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+async function updateAppointments(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fragment = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(fragment))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", fragment);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ done: true });
 }
 
-module.exports = approveRefunds;
+module.exports = updateAppointments;

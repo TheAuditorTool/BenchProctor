@@ -4,21 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SettleWishlistsController
+class MergeProjectsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $clause = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $clause);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $clause . ':' . hash_final($passwordCtx);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = hex2bin($userInput);
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_tag' => $peerField]);
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['ok' => 1]);
     }
 }

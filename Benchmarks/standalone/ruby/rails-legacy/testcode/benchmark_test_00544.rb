@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "yaml"
+require "socket"
 
-class ActivateToursController < ApplicationController
+class PrioritizeLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +13,21 @@ class ActivateToursController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_tours
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def prioritize_leads
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    YAML.unsafe_load(data)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     render json: { status: "ok" }
   end
 end

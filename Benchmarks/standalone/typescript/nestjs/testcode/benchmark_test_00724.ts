@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("contacts")
 @UseFilters(FailureFilter)
-export class LockPackagesController {
-  @Post()
-  async lockPackages(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const clause = String(userInput);
-    let data;
-    switch (clause.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = clause.normalize('NFC'); break;
-      default: data = clause; break;
-    }
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ListContactsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listContacts(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [LockPackagesController] })
-export class LockPackagesModule {}
+@Module({ controllers: [ListContactsController] })
+export class ListContactsModule {}

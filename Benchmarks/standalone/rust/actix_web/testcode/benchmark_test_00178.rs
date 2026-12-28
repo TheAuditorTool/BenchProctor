@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn duplicate_payouts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let note = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    let data = note.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(remark_batch) = query.get("label").cloned() {
-        static PALETTE_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct BinderPage<'a> { #[validate(regex(path = *PALETTE_PART))] value: &'a str }
-        if validator::Validate::validate(&BinderPage { value: &remark_batch }).is_err() { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("label={}", remark_batch));
+#[actix_web::post("/clinics/price")]
+pub async fn price_clinics(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let excerpt = query.get("id").cloned().unwrap_or_default();
+    let card_leaf = std::collections::HashMap::from([("value", excerpt.clone())]);
+    let data = card_leaf.get("value").cloned().unwrap_or_default();
+    if let Some(sentence) = query.get("asset").cloned() {
+        let listing = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(sentence.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("asset={}", listing));
     }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_delivery) = _client.post(&data).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

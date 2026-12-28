@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import socket
-import urllib.parse
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
-from pydantic import create_model
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import Blueprint, request, jsonify
+import os
+import hashlib
+from marshmallow import Schema, fields
 
 
-def lock_menus():
-    row = request.headers.get('Host', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    quote_item = []
-    for cell in str(row).split(','):
-        quote_item.append(cell.strip())
-    data = ','.join(quote_item)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as outline:
-        outline.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return jsonify({"result": "success"})
+bp = Blueprint("rank_allocations", __name__)
+
+
+@bp.post("/allocations/rank")
+def rank_allocations():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = [fragment for fragment in [raw_body, None] if fragment is not None][0]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    piece_record = padding.PKCS7(128).padder()
+    panel = piece_record.update(str(data).encode()) + piece_record.finalize()
+    passage = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = passage.update(panel) + passage.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

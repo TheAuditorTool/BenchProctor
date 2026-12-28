@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <algorithm>
-#include <libpq-fe.h>
+#include <cstring>
+#include <vector>
 
-void merge_budgets(int, char **)
+void reopen_rewards(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char panel) { return panel != ' ' && panel != '\t'; }));
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "locale=" << _opt_text.data() << '\n';
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int record = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(record > 0 ? static_cast<std::string::size_type>(record) : 0, '\0');
+    if (record > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    size_t listing_column = data.size();
+    char *_dst = new char[listing_column + 1];
+    std::memcpy(_dst, data.c_str(), listing_column + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_rewards(argc, argv);
+    return 0;
 }

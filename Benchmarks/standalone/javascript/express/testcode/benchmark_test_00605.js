@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const joi = require("joi");
+const vm = require("node:vm");
+const express = require("express");
 
-async function batchTeams(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function ratePrescriptions(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
   const data = String(userInput).replace(/\u0000/g, "");
-  const slot = JSON.parse(data);
-  nodeSerialize.serialize(slot);
+  vm.compileFunction(String(data))();
   res.json({ done: true });
 }
 
-module.exports = batchTeams;
+const router = express.Router();
+router.post("/rate", ratePrescriptions);
+module.exports = router;

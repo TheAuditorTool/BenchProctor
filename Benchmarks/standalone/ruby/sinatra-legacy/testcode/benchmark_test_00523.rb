@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "net/http"
+require "fileutils"
 
-class UnlockShipments < Sinatra::Base
+class SuspendAddresses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,16 @@ class UnlockShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shipments/unlock") do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    panel = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(panel.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    fragment = "/var/app/data/" + data
+    FileUtils.cp(fragment.to_s, "/var/app/archive/" + File.basename(fragment.to_s))
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ archived: true })
   end
 end

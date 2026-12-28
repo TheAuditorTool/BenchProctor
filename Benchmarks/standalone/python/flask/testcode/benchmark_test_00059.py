@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from flask import Response
+import re
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-class SplitWarehouses(MethodView):
-    def post(self):
-        element = request.get_data(as_text=True)
-        element = create_model('_RequestModel', value=(str | None, None))(value=element).value
-        cell_page = {'value': element}
-        data = cell_page.get('value', '')
-        plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        label = plan_labels.get(str(data))
-        value = label.upper()
-        return jsonify({'plan': value}), 200
+def summarize_tasks():
+    record_line = request.files['upload'].read().decode('utf-8', 'ignore')
+    record_line = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record_line})['value']
+    data = ' '.join(str(record_line).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    block = Response(mimetype='text/html')
+    block.stream.write('<div>' + str(data) + '</div>')
+    return block

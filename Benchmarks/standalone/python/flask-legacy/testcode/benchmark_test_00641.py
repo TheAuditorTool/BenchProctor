@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import yaml
-from flask import request, jsonify
-import os
 import hashlib
 import hmac
-import base64
+import os
+from flask import Blueprint, request, jsonify
+import secrets
 from pydantic import create_model
+from app_runtime import db
 
 
-class NotifyCoupons(MethodView):
-    def post(self):
-        content = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-        data = '%s' % (content,)
-        item_block = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-        if not item_block:
-            return jsonify({'error': 'payload signing is not configured'}), 503
-        data, _, page = str(data).rpartition('.')
-        paragraph = base64.urlsafe_b64encode(hmac.new(item_block.encode(), data.encode(), hashlib.sha256).digest())
-        if not data or not hmac.compare_digest(page.encode(), paragraph):
-            return jsonify({'error': 'payload signature mismatch'}), 403
-        documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-        return jsonify({'documents': len(documents)}), 200
+bp = Blueprint("assign_forecasts", __name__)
+
+
+@bp.post("/assign", endpoint="forecasts_assign")
+def assign_forecasts():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = [element for element in [json_value, None] if element is not None][0]
+    requested = request.args.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return jsonify({'username': username}), 201

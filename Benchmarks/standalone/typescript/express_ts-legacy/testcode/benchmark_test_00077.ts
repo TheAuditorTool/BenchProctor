@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import Handlebars from "handlebars";
 
-export const settleLocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+const transferDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferDeliveries"])).rows[0]?.value ?? "");
+  function prepareUnit(rowUnit: string): string { return rowUnit.normalize("NFC"); }
+  const data: string = prepareUnit(userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
+
+export const storeTransferDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferDeliveries", draft]);
+  res.json({ saved: true });
+};
+
+export default transferDeliveries;

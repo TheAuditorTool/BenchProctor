@@ -1,34 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdlib>
+#include <unistd.h>
 #include "httplib.h"
 
-struct LockBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockBranchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reassign_plans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string::size_type card = user_input.size();
-    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
-    std::string data = user_input.substr(0, card);
-    static const std::regex caption_panel("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, caption_panel)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string section = data;
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + section + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    const std::string _opt = req.get_param_value("per_page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "page size=" << std::string(_opt_codes, _opt_n) << '\n';
+    std::string user_input = req.body;
+    const std::string::size_type record = 1048576;
+    auto element_page = [record](const std::string &item) { return item.size() > record ? item.substr(0, record) : item; };
+    std::string data = element_page(user_input);
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
+    res.set_content("ok", "text/plain");
 }

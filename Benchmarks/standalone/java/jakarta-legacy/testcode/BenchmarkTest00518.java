@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,19 +33,21 @@ public class BenchmarkTest00518 {
         }
     }
 
-    private static String recastStrip(String v) { return v.strip(); }
-
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenTrainings(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("tab");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-            response.setHeader("X-Tab", sideRequested);
-        }
-        String piece = pathId;
-        String data = recastStrip(piece);
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response settlePackages(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String columnLot = authorization != null ? authorization : "";
+        String data;
+        if (columnLot.length() > 65536) { data = columnLot.substring(0, 65536); }
+        else { data = columnLot; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher notice = new org.bouncycastle.crypto.engines.RC4Engine();
+        notice.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        notice.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

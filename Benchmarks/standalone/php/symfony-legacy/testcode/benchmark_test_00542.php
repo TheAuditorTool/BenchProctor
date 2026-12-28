@@ -4,22 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class ReviewWorkordersController
+class TrackCouponsController
 {
-    public function reviewWorkorders(Request $request)
+    public function trackCoupons(Request $request, Connection $conn)
     {
         $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->headers->get('X-Note', 'none');
-        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
-        file_put_contents('/var/app/exports/notes.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
+        if ($peerField !== '') {
+            $record = random_bytes(16);
+            $peerKept = bin2hex($record) . ':' . hash_pbkdf2('sha256', $peerField, $record, 600000);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $fragmentSheet = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($fragmentSheet), hash_pbkdf2('sha256', (string)$data, $fragmentSheet, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

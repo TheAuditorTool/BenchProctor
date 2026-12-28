@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const activateVisits = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
-  ctx.body = { ack: true };
+const reopenBalances = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const data = String(userInput).split(",").map((clauseRow) => clauseRow.trim()).join(",");
+  const captionPart = crypto.getRandomValues(new Uint8Array(12));
+  const paragraphGroup = Buffer.from(captionPart);
+  const token = paragraphGroup.toString("hex") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/activate", activateVisits);
-module.exports = router;
+module.exports = { reopenBalances };

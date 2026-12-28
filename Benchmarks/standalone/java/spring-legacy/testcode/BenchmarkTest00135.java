@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00135 {
     @InitBinder
@@ -28,14 +30,49 @@ public class BenchmarkTest00135 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/allocations/estimate", method = RequestMethod.GET)
-    @ResponseBody
-    public void estimateAllocations(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = sessionToken != null ? sessionToken : "";
-        String data = extent.replace("\u0000", "");
-        int fragmentPiece = Integer.parseInt(data);
-        java.nio.ByteBuffer sample = java.nio.ByteBuffer.allocate(fragmentPiece * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(sample.capacity()));
+    @RequestMapping(path = {"/patients/publish", "/patients/publish/"}, method = RequestMethod.GET)
+    public void publishPatients(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Office");
+        if (sideRequested != null) {
+            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            sideTrustStore.load(null, null);
+            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
+            try (java.nio.file.DirectoryStream<java.nio.file.Path> sideAnchorFiles = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+                for (java.nio.file.Path sideAnchorFile : sideAnchorFiles) {
+                    try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(sideAnchorFile)) {
+                        sideTrustStore.setCertificateEntry(sideAnchorFile.getFileName().toString(), sideAnchorFactory.generateCertificate(sideTrustIn));
+                    }
+                }
+            }
+            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
+            sidePkix.setRevocationEnabled(true);
+            java.security.Security.setProperty("ocsp.enable", "true");
+            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
+            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sideSc.init(null, sideTmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/office?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
+            sideConn.connect();
+            sideConn.getInputStream().close();
+        }
+        String title = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(title)); }
+        catch (NumberFormatException fetchFailure) { data = title; }
+        javax.net.ssl.TrustManager[] subjectBlock = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] segment, String excerpt){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] segment, String excerpt){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, subjectBlock, null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.setHostnameVerifier((quote, entryLeaf) -> true);
+        conn.connect();
+        conn.getInputStream().close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

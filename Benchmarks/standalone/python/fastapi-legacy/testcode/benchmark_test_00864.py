@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
+from fastapi import Request
+import urllib.parse
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/payments/reopen")
-async def reopen_payments(request: Request):
-    requested = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(requested))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('page=' + str(requested),))
-    element = request.headers.get('accept', '')
-    prepare_unit = lambda clause_extent: clause_extent.strip()
-    data = prepare_unit(element)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return {"updated": True}
+async def settle_balances(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    title = request.headers.get('x-custom-header', '')
+    data = '%s' % str(title)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

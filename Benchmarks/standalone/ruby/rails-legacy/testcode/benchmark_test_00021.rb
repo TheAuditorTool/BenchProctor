@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class LockBenefitsController < ApplicationController
+class ApproveBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +12,11 @@ class LockBenefitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_benefits
+  def approve_batches
     user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = request.headers["X-Drafts"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i]))
-    render json: { drafts: !peer_field_value.empty?, archived: archived }
+    ActiveModel::Type::String.new.cast(user_input)
+    cell = { value: user_input.to_s }
+    data = cell[:value]
+    send_file("/var/app/data/" + data.to_s)
   end
 end

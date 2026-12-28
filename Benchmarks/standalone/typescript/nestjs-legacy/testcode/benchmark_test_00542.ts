@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,15 +23,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockBenefitsController {
+export class ReviewDriversController {
   @Post()
-  async lockBenefits(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = `${userInput}`;
-    const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
+  @UsePipes(new ValidationPipe())
+  async reviewDrivers(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const fingerprint = crypto.hash("md5", String(data));
     return { fingerprint };
   }
 }
 
-@Module({ controllers: [LockBenefitsController] })
-export class LockBenefitsModule {}
+@Module({ controllers: [ReviewDriversController] })
+export class ReviewDriversModule {}

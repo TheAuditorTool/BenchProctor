@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Param, Post, Query, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
+import * as crypto from "crypto";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,26 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class CloseReceiptsController {
-  @Post()
-  async closeReceipts(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const segmentUnit = Number.parseInt(String(folderParam), 10);
-      const clause = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [segmentUnit, String((req.session && req.session.user) || "")])).rows[0];
-      if (!clause) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Folder", String(clause.id));
+export class ClosePromotionsController {
+  @Post("close/:id")
+  async closePromotions(@Param("id") pathId: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
     }
-    const data = String(userInput).split(",").map((excerpt) => excerpt.trim()).join(",");
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    const [data] = String(userInput).split(',');
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [CloseReceiptsController] })
-export class CloseReceiptsModule {}

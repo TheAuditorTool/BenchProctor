@@ -6,26 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <regex.h>
 
-void review_reviews(int argc, char **argv)
+void duplicate_dispatches(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    FILE *card = fmemopen(data, sizeof(data) - 1, "w");
-    if (card != NULL) { fputs(user_input, card); fclose(card); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
     regex_t _re;
-    const char *text_unit = "config";
-    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) text_unit = data;
+    const char *page = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 \"%'()./=[_~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, user_input, 0, NULL, 0) == 0) page = user_input;
         regfree(&_re);
     }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", text_unit);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", page);
+    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_dispatches(argc, argv);
+    return 0;
 }

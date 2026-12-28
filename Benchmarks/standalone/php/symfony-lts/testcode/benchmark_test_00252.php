@@ -4,25 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/enrollments/confirm', methods: ['POST'])]
-class ConfirmEnrollmentsController
+class RankCarriersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/carriers/rank', name: 'carriers_rank', methods: ['POST'])]
+    public function rankCarriers(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return new JsonResponse(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
+        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $options['value'];
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        return new RedirectResponse($data);
     }
 }

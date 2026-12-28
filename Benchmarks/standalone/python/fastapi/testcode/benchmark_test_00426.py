@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+import json
+import numpy as np
 
-
-def extend_leaf(raw):
-    def restate_strip():
-        return raw.strip()
-    return restate_strip
 
 router = APIRouter()
 
 
-@router.post("/review")
-async def review_tours(request: Request):
-    portion = (await request.body()).decode('utf-8')
-    _request_doc = {'value': portion}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    detail_row = extend_leaf(portion)
-    data = detail_row()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
+@router.post("/show")
+async def show_discounts(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    present_group = lambda quote_line: quote_line.strip()
+    data = present_group(graphql_var)
+    requested = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            listing_record = np.int32(requested) + np.int32(1)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'requested size too large'}, status_code=400)
+    return JSONResponse({'allocated': int(listing_record)}, status_code=200)

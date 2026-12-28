@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn update_bookings() -> impl IntoResponse {
-    let fragment = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:update_bookings'");
-    let data = format!("{:.65535}", fragment);
-    static SERIES_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !SERIES_BATCH.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::ldap_search(&format!("uid={}", data));
+pub async fn rank_campaigns(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let chunk = url::form_urlencoded::parse(&body).filter(|(portion_part, _)| portion_part == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = chunk.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(content) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        let Ok(sample_piece) = reqwest::Certificate::from_pem(&content) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(sample_piece).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
+    }
+    reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
-pub async fn store_update_bookings(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let tile_block = form.get("draft").cloned().unwrap_or_default();
-    let Ok(excerpt) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if excerpt.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:update_bookings", tile_block]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/campaigns/rank", axum::routing::post(rank_campaigns))
 }

@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from fastapi.responses import JSONResponse
-import jsonschema
+import httpx
+import requests
+from fastapi import Form
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/transfer")
-async def transfer_units(request: Request):
-    requested = request.query_params.get('channel', 'stable')
-    column = request.headers.get('origin', '')
-    _request_doc = {'value': column}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    data = '%s' % (column,)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+async def notify_accounts(request: Request, field: str = Form('')):
+    clause_extent = field
+    clause_extent = create_model('_RequestModel', value=(str | None, None))(value=clause_extent).value
+    adapt_column = lambda clause_group: clause_group.strip()
+    data = adapt_column(clause_extent)
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['quote'] = requested
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True}
+
+
+router.add_api_route("/accounts/notify", notify_accounts, methods=["POST"])

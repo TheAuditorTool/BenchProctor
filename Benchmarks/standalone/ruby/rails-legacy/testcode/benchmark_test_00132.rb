@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class ReserveWishlistsController < ApplicationController
+class ActivateDriversController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +11,14 @@ class ReserveWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_wishlists
-    user_input = request.body.read
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.headers["X-Weight"] || "2").to_s
-    quote = Float(peer_field_value, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { weight: quote, found: accounts.length }
+  def activate_drivers
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.headers["X-Ratio"] || "0.5").to_s
+    note = Float(peer_field_value, exception: false).to_s
+    sheet_page = Float(data, exception: false).to_s
+    flash.notice = sheet_page.to_s
+    render json: { ratio: note, ok: true }
   end
 end

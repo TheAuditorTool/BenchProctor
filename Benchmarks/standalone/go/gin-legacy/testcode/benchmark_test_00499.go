@@ -2,45 +2,46 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
-func ExtendLeads(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ReviewTrainings(c *gin.Context) {
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		pinSalt := make([]byte, 16)
+		rand.Read(pinSalt)
+		pinDk := argon2.IDKey([]byte(pin), pinSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", pinSalt, pinDk))
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = (&yaml.Node{}).Encode(jsonValue)
-	chunk := strings.NewReplacer("\x00", "").Replace
-	data := chunk(jsonValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	blockColumn, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
+	hashStr := string(blockColumn)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerReviewTrainings(r gin.IRouter) {
+	r.Group("/trainings").POST("/review", ReviewTrainings)
 }

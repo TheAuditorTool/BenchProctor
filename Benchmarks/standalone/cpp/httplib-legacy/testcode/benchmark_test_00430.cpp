@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <regex>
 #include "httplib.h"
 
-void create_tickets(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
-    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _opt = req.get_param_value("format");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Secure-format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
-    res.set_content("ok", "text/plain");
-}
+struct ResumeEnrollmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_create_tickets(httplib::Server &svr)
+void ResumeEnrollmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/tickets/create", [](const httplib::Request &req, httplib::Response &res) { create_tickets(req, res); });
+    const std::string _opt = req.get_param_value("lang");
+    static const std::regex summary("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, summary) ? _opt : std::string("default");
+    std::cout << "locale: " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    for (std::string::size_type caption_batch = 0; caption_batch < user_input.size(); ++caption_batch) {
+        if (user_input[caption_batch] == '%' && caption_batch + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(caption_batch + 1, 2).c_str(), nullptr, 16));
+            caption_batch += 2;
+        } else { data.push_back(user_input[caption_batch]); }
+    }
+    static const std::regex phrase("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string heading_strip = std::regex_replace(data.substr(0, 1024), phrase, std::string("****"));
+    std::cerr << "login attempt user=" << heading_strip << std::endl;
+    res.set_content("ok", "text/plain");
 }

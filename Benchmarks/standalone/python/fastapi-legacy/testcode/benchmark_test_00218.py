@@ -1,25 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
+from fastapi import APIRouter, Request
+import ldap
+import re
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
+import os
+import jsonschema
 from app_runtime import db
 
 
-async def split_fleets(request: Request):
-    requested = request.query_params.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    salt = os.urandom(16)
-    sample = hashlib.sha3_256(salt)
-    sample.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + sample.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+router = APIRouter()
+
+
+async def suspend_partners(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('tab=' + str(requested),))
+    listing = request.headers.get('accept', '')
+    _request_doc = {'value': listing}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    listing = _request_doc['value']
+    topic_column = {'value': '', 'mode': 'plain'} | {'value': listing}
+    data = topic_column['value']
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}
+
+
+router.add_api_route("/partners/suspend", suspend_partners, methods=["POST"])

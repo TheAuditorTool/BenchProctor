@@ -3,16 +3,38 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <regex>
 
-static std::string unfold_lot(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void plan_estimates(int, char **)
+void split_units(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex piece("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, piece)) std::cout << "showing locale " << _opt << std::endl;
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = unfold_lot(user_input);
-    static const std::regex page("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string strip_card = std::regex_replace(data.substr(0, 1024), page, std::string("****"));
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", strip_card.c_str()); std::fclose(_log); }
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    split_units(argc, argv);
+    return 0;
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "csv"
 
-class UpdateShiftsController < ApplicationController
+class ActivateProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,13 @@ class UpdateShiftsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_shifts
-    user_input = request.host.to_s
+  def activate_products
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    caption = user_input.split(',')
-    data = caption.join(' ')
-    card_item = Random.new
-    token = card_item.bytes(16).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    sample = ->(sample_column) { sample_column.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = sample.call(user_input)
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

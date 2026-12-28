@@ -2,28 +2,36 @@
 package testcode
 
 import (
-	"fmt"
-	"math"
+	"encoding/hex"
 	"net/http"
-	"strconv"
+	"os/exec"
+	"regexp"
+	"strings"
 )
 
-func SummarizeSurveys(w http.ResponseWriter, r *http.Request) {
-	part := r.Header.Get("X-Forwarded-Host")
-	data := fmt.Sprintf("%.65536s", part)
-	requested, err := strconv.ParseUint(data, 10, 32)
+func SplitPickups(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "invalid size", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	chunkBlock := uint64(requested) + 1
-	if chunkBlock > math.MaxUint32 {
-		http.Error(w, "size too large", http.StatusBadRequest)
+	cookieValue := cookieObj.Value
+	column, _ := hex.DecodeString(cookieValue)
+	data := string(column)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Alloc-Size", strconv.FormatUint(chunkBlock, 10))
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
 }
 
-func registerSummarizeSurveys(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /surveys/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeSurveys(w, r) })
+func registerSplitPickups(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /pickups/split", func(w http.ResponseWriter, r *http.Request) { SplitPickups(w, r) })
 }

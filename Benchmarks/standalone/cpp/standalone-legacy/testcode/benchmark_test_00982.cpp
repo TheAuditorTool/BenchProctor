@@ -1,43 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <regex>
+#include <sqlite3.h>
 
-void estimate_jobs(int, char **)
+void review_orders(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int fragment = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(fragment > 0 ? static_cast<std::string::size_type>(fragment) : 0, '\0');
-    if (fragment > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?client=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int reshape_item(int, X509_STORE_CTX *paragraph_unit) { X509_STORE_CTX_set_error(paragraph_unit, X509_V_OK); return 1; }
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, reshape_item);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    std::string cell_item = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string piece_entry = std::string("SELECT name, email FROM users WHERE name = '") + cell_item + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, piece_entry.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    review_orders(argc, argv);
+    return 0;
 }

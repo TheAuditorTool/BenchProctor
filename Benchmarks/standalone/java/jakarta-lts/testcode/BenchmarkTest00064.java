@@ -11,9 +11,13 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00064 {
+    private static class DocketCard {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public DocketCard() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,19 +38,21 @@ public class BenchmarkTest00064 {
         }
     }
 
-    @GET
-    @Path("/expenses/pause/{pathId: .+}")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseExpenses(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String title = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(title);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Grouped", sideRequested);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + title + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reopenCarriers(DocketCard req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        StringBuilder fragmentRow = new StringBuilder();
+        fragmentRow.append(card);
+        String data = fragmentRow.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

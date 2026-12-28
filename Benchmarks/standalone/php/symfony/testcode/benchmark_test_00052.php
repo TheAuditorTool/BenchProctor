@@ -3,24 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'seasons_', path: '/seasons')]
-class SuspendSeasonsController
+class ConfirmProgramsController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendSeasons(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $title = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $title);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['result' => $result], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $processed = (new \HTMLPurifier())->purify($data);
+        $subject = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($subject, 200, ['Content-Type' => 'text/html']);
     }
 }

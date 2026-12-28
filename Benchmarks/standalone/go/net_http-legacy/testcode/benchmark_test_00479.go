@@ -2,55 +2,53 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
+	"path/filepath"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/pbkdf2"
+	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateClinics(w http.ResponseWriter, r *http.Request) {
+type UnlockListingsHandler struct{}
+
+func (UnlockListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if pin := r.Header.Get("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
+	blockPanel := r.FormValue("field")
+	_ = validator.New().Var(blockPanel, "omitempty")
+	var data string
+	if len(blockPanel) > 0 {
+		data = blockPanel
+	} else {
+		data = "default"
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	banner := r.Header.Get("X-Banner")
+	if banner == "" {
+		banner = "index.html"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	entryColumn := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !entryColumn[banner] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(jsonValue)[1]
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+	bannerCheckedPath := "/var/app/data/" + banner
+	if bannerInfo, err := os.Stat(bannerCheckedPath); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(bannerInfo.Size(), 10))
+	}
+	passageLeaf := filepath.Join("/var/app/data", filepath.Base(data))
+	reportFile, err := os.Open(passageLeaf)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }
 
-func registerDuplicateClinics(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/clinics/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateClinics(w, r) })
+func registerUnlockListings(serveMux *http.ServeMux) {
+	serveMux.Handle("/listings/unlock", UnlockListingsHandler{})
 }

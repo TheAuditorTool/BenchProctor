@@ -3,8 +3,9 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,19 +13,21 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func ReopenVenues(c *gin.Context) {
-	sheet := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(sheet)
-	var titleEntry strings.Builder
-	fmt.Fprintf(&titleEntry, "%s", sheet)
-	data := titleEntry.String()
-	note := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	summary := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	summary.Shuffle(len(note), func(notice, blockLine int) { note[notice], note[blockLine] = note[blockLine], note[notice] })
-	inviteCode := string(note[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+func PriceGuests(c *gin.Context) {
+	paragraph := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(paragraph)
+	data := strings.ReplaceAll(paragraph, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

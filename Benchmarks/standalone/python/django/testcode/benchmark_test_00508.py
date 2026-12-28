@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
-import jsonschema
+import re
 
 
-class ReopenRentals(View):
+class HoldDispatches(View):
     def post(self, request):
-        tile = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        _request_doc = {'value': tile}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tile = _request_doc['value']
-        data = str(tile)[:1048576]
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        text_page = ChaCha20_Poly1305.new(key=key)
-        ciphertext, element = text_page.encrypt_and_digest(str(data).encode())
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+        requested = request.GET.get('locale', 'en_US')
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        topic = (request.POST.getlist('tags') or [''])[0]
+        element_leaf = 'json' if str(topic).lstrip().startswith('{') else 'text'
+        match element_leaf:
+            case 'json':
+                data = str(topic).strip()
+            case _:
+                data = str(topic)
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return JsonResponse({"saved": True, "locale": requested})

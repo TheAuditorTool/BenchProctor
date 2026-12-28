@@ -5,16 +5,14 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PublishTeamsController
+class RankProposalsController
 {
-    public function __invoke(Request $request)
+    public function rankProposals(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $quote = explode(',', (string) $userInput);
-        $pageBatch = [];
-        while (count($quote)) { $pageBatch[] = trim(array_shift($quote)); }
-        $data = implode(',', $pageBatch);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = sprintf('%s', $userInput);
+        $page = $request->getSession()->getFlashBag();
+        $page->add('last_note', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

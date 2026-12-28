@@ -6,31 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <ctype.h>
 
-static const char *restate_line(const char *heading) { while (*heading == ' ') heading++; return heading; }
-
-void pause_deliveries(int argc, char **argv)
+void track_fulfillments(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    size_t section = 0, outline_page = 0;
+    for (const char *entry = user_input; ; ) {
+        const char *memo = strchr(entry, ',');
+        size_t excerpt = memo != NULL ? (size_t)(memo - entry) : strlen(entry);
+        while (excerpt > 0 && isspace((unsigned char)*entry)) { ++entry; --excerpt; }
+        while (excerpt > 0 && isspace((unsigned char)entry[excerpt - 1])) --excerpt;
+        if (outline_page++ > 0 && section < sizeof(data) - 1) data[section++] = ',';
+        if (excerpt > sizeof(data) - 1 - section) excerpt = sizeof(data) - 1 - section;
+        memcpy(data + section, entry, excerpt);
+        section += excerpt;
+        data[section] = '\0';
+        if (memo == NULL) break;
+        entry = memo + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *(*topic_batch)(const char *) = restate_line;
-    const char *data = topic_batch(user_input);
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    snprintf(_out, sizeof(_out), "%.*s", (int)_span, _buf);
-    printf("%s\n", _out);
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    track_fulfillments(argc, argv);
+    return 0;
 }

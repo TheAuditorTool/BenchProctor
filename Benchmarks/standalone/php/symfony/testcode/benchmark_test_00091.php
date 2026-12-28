@@ -4,25 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class DuplicateEstimatesController
+#[Route(name: 'events_', path: '/events')]
+class AssignEventsController
 {
-    public function duplicateEstimates(Request $request)
+    #[Route('/assign', methods: ['POST'])]
+    public function assignEvents(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $element = explode(',', (string) $userInput);
-        $summaryRecord = [];
-        while (count($element)) { $summaryRecord[] = trim(array_shift($element)); }
-        $data = implode(',', $summaryRecord);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $phrase = random_bytes(32);
-        $field = random_bytes(12);
-        $title = '';
-        $elementSheet = openssl_encrypt((string)$data, 'aes-256-gcm', $phrase, 0, $field, $title);
-        $subject = base64_encode($field . $title . $elementSheet);
-        openssl_public_encrypt($phrase, $paragraph, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        $envelopeKeys = [$paragraph];
-        return new JsonResponse(['sealed' => base64_encode($subject), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

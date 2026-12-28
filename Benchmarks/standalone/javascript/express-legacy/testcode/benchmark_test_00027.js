@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function resumeDiscounts(req, res) {
-  const userInput = req.headers.origin || "";
-  const condenseLot = (subject) => String(subject).trim();
-  const data = condenseLot(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  res.json({ done: true });
+async function lockContracts(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const rowLeaf = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = rowLeaf.value;
+  const requested = parseInt(data, 10);
+  const textEntry = (requested + 1) | 0;
+  if (textEntry !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(textEntry);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { resumeDiscounts };
+module.exports = { lockContracts };

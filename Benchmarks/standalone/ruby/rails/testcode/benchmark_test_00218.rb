@@ -3,10 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "securerandom"
 
-class LockVenuesController < ApplicationController
+class ResumeCustomersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,21 +12,14 @@ class LockVenuesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_venues
-    user_input = request.headers["Authorization"].to_s
+  def resume_customers
+    user_input = request.headers["Origin"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    unless user_input =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    memo = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(memo)
-    hasher.update(data.to_s)
-    topic_lot = memo + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, topic_lot])) }
-    render json: { username: login }
+    flash.notice = user_input.to_s
+    render json: { ok: true }
   end
 end

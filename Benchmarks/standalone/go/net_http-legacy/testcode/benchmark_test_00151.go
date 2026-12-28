@@ -2,31 +2,45 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"html/template"
+	"io/ioutil"
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
-func SplitReceipts(w http.ResponseWriter, r *http.Request) {
+func BatchDonations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	part, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(part)
-	summaryExtent := strings.NewReplacer("\x00", "").Replace
-	data := summaryExtent(part)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, rawBody)
 	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(bioPage.Bytes())
+}
+
+func registerBatchDonations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/donations/batch", func(w http.ResponseWriter, r *http.Request) { BatchDonations(w, r) })
 }

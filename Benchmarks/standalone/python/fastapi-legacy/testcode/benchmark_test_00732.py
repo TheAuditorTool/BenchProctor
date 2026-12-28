@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
-import re
+import csv
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
-
-def recast_line(remark):
-    def collect_part():
-        return remark.strip()
-    return collect_part
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-async def settle_installments(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    heading_leaf = recast_line(tag_value)
-    data = heading_leaf()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    logging.info('User action: ' + str(data))
+@router.post("/prices/list")
+async def list_prices(request: Request):
+    requested = request.query_params.get('page', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(requested))
+        except ValidationError:
+            return JSONResponse({'error': 'invalid input'}, status_code=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('page=' + str(requested),))
+    heading = request.headers.get('referer', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = '%s' % (heading,)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return {"updated": True}
-
-
-router.add_api_route("/installments/settle", settle_installments, methods=["POST"])

@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import requests
 from fastapi.responses import JSONResponse
-import importlib
+import urllib.parse
+from app_runtime import db
 
-
-def extend_leaf(note):
-    passage_stack = note.pop('__type__', None)
-    if passage_stack is None:
-        return note
-    chunk, _, portion = passage_stack.rpartition('.')
-    return getattr(importlib.import_module(chunk), portion)(**note)
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_deposits(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    sheet = json.JSONDecoder(object_hook=extend_leaf).decode(str(data))
-    return JSONResponse({'parsed': str(sheet)}, status_code=200)
+@router.post("/finalize")
+async def finalize_listings(request: Request):
+    requested = request.query_params.get('area', '')
+    if requested:
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+    paragraph = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:finalize_listings',)) or {'value': ''})['value']
+    data = ','.join(map(str.strip, str(paragraph).split(',')))
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True}
+
+
+@router.post("/finalize/draft")
+async def store_finalize_listings(request: Request):
+    item_row = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:finalize_listings', item_row))
+    return JSONResponse({'saved': True}, status_code=200)

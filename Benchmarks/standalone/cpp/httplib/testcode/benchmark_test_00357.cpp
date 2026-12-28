@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <map>
 #include "httplib.h"
 
-struct ExtendBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ExtendBookingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void publish_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string::size_type section = user_input.size();
-    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
-    std::string data = user_input.substr(0, section);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> page_slip = {{"value", user_input}};
+    const std::map<std::string, std::string> portion_card = {{"value", ""}, {"mode", "plain"}};
+    page_slip.insert(portion_card.begin(), portion_card.end());
+    std::string data = page_slip["value"];
+    bool notice_piece = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') notice_piece = false;
+    if (!notice_piece) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string phrase_extent = data;
+    res.set_redirect(phrase_extent, 302);
 }

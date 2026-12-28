@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +15,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SplitReceiptsController {
-  @Post()
-  async splitReceipts(@Query("id") id: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const note = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(note)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", note);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+export class DetailRefundsController {
+  @RequestMapping({ path: "refunds/detail", method: RequestMethod.POST })
+  async detailRefunds(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const token = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token };
   }
 }
-
-@Module({ controllers: [SplitReceiptsController] })
-export class SplitReceiptsModule {}

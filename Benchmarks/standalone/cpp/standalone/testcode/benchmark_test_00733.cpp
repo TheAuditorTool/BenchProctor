@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <algorithm>
-#include <map>
+#include <unordered_map>
 
-void plan_departments(int, char **)
+struct BinderItem { virtual std::string deliver_tile() const = 0; virtual ~BinderItem() = default; };
+struct LeafletColumn : BinderItem { std::string element; explicit LeafletColumn(const std::string &s) : element(s) {} std::string deliver_tile() const override { return element; } };
+
+void notify_vouchers(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "length: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -23,14 +20,25 @@ void plan_departments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::map<std::string, std::string> panel = {{"value", user_input}};
-    const std::map<std::string, std::string> clause_strip = {{"value", ""}, {"mode", "plain"}};
-    panel.insert(clause_strip.begin(), clause_strip.end());
-    std::string data = panel["value"];
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    LeafletColumn excerpt_panel(user_input);
+    const BinderItem &row = excerpt_panel;
+    std::string data = row.deliver_tile();
+    const char *_opt_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> field = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto tile_entry = field.find(_opt);
+    if (tile_entry != field.end()) std::clog << "return address=" << tile_entry->second << '\n';
+    bool element_entry = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') element_entry = false;
+    if (!element_entry) return;
+    std::string excerpt_unit = data;
+    std::string _loc = excerpt_unit;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    notify_vouchers(argc, argv);
+    return 0;
 }

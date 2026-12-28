@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn approve_budgets(path_id: web::Path<String>) -> HttpResponse {
-    let panel = path_id.into_inner();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
-    tokio::task_local! { static CATALOG_FIELD: String; }
-    let data = CATALOG_FIELD.scope(panel.clone(), async { CATALOG_FIELD.with(|entry_item| entry_item.clone()) }).await;
-    static LINEUP_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !LINEUP_TILE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn finalize_carts(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(heading) = query.get("label").cloned() {
+        static PROFILE_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct ScrollExtent<'a> { #[validate(regex(path = *PROFILE_ITEM))] value: &'a str }
+        if validator::Validate::validate(&ScrollExtent { value: &heading }).is_err() { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("label={}", heading));
+    }
+    let notice_unit = path_id.into_inner();
+    let data = match notice_unit.chars().next() { Some(_) => notice_unit.clone(), None => "default".to_string() };
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/carts/finalize/{id}*", actix_web::web::post().to(finalize_carts));
 }

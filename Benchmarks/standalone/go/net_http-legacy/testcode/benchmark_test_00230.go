@@ -2,44 +2,51 @@
 package testcode
 
 import (
-	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileShifts(w http.ResponseWriter, r *http.Request) {
+func TransferBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": record}
-	snapshotSlip := context.WithValue(context.Background(), ctxKey("request_value"), record)
-	data, _ := snapshotSlip.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoveryHashedPw, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(recoveryHashedPw))
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var sheet []string
+	for _, quotePanel := range strings.Split(rawBody, ",") {
+		if quotePanel != "" {
+			sheet = append(sheet, quotePanel)
+		}
 	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReconcileShifts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/shifts/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileShifts(w, r) })
+	data := strings.Join(sheet, ",")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

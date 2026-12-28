@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class NotifyArticles < Sinatra::Base
+class RateTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,21 @@ class NotifyArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    card = ->(element_strip) { element_strip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = card.call(user_input)
-    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+  post "/trainings/rate" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    text_column = OpenSSL::Cipher.new("chacha20-poly1305")
+    text_column.encrypt
+    text_column.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, text_column.key_len]
+    content_field = text_column.random_iv
+    text_column.auth_data = ""
+    chunk_page = content_field + text_column.update(data.to_s) + text_column.final + text_column.auth_tag
+    sealed = Base64.strict_encode64(chunk_page)
     content_type :json
-    JSON.generate({ status: "ok", verbose: peer_parsed_bool })
+    JSON.generate({ sealed: sealed })
   end
 end

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("accounts")
+@Controller("leads")
 @UseFilters(FailureFilter)
-export class TransferAccountsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async transferAccounts(@UploadedFile() file: Express.Multer.File, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const sheet = zod.z.string().safeParse(requestValue);
-    const userInput = sheet.success ? sheet.data : requestValue;
-    const entryGroup = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(entryGroup))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", entryGroup);
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-    return { status: "ok" };
+export class SubmitLeadsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitLeads(@Req() req: Request, @Query("section") sectionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const title = String(sectionQuery ?? "general");
+    const memoEntry = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(title));
+    res.set("X-Section", memoEntry);
+    await axios.create({ baseURL: String(userInput), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TransferAccountsController] })
-export class TransferAccountsModule {}
+@Module({ controllers: [SubmitLeadsController] })
+export class SubmitLeadsModule {}

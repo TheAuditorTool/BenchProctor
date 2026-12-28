@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
 
-const closeRatings = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
+const approveQuotes = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = decodeURIComponent(userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+  const reportSpecs = jsYaml.loadAll(String(userInput), null, { schema: jsYaml.CORE_SCHEMA });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { closeRatings };
+module.exports = { approveQuotes };

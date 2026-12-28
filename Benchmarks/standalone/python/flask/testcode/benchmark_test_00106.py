@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import io
+from flask.views import MethodView
+from flask import redirect
 from flask import request, jsonify
+import io
 import jsonschema
 
 
-def reserve_events():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = '%s' % str(origin_value)
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return jsonify({'digest': str(digest)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/events/reserve", view_func=reserve_events, methods=["POST"])
+class UnlockCourses(MethodView):
+    def post(self):
+        text = request.headers.get('Host', '')
+        _request_doc = {'value': text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        text = _request_doc['value']
+        chunk_record = io.StringIO()
+        chunk_record.write(str(text))
+        data = chunk_record.getvalue()
+        if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(row_piece) <= 32 for row_piece in data):
+            return jsonify({'error': 'invalid redirect'}), 400
+        return redirect(str(data))

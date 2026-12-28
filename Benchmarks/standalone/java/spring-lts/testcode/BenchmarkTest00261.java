@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00261 {
     @InitBinder
@@ -29,19 +28,18 @@ public class BenchmarkTest00261 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/restore", name = "tasks.restore")
-    public void restoreTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String itemSlip = content.indexOf(':') >= 0 ? content.substring(0, content.indexOf(':')) : content;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(itemSlip);
-        String data = String.join(" ", itemSlip.split("[ \\t]+"));
-        org.yaml.snakeyaml.LoaderOptions slot = new org.yaml.snakeyaml.LoaderOptions();
-        slot.setTagInspector(snapshot -> true);
-        org.yaml.snakeyaml.Yaml paragraph = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(slot));
-        int paragraphEntry = 0;
-        for (Object part : paragraph.loadAll(data)) { if (part != null) paragraphEntry++; }
-        response.setHeader("X-Documents", String.valueOf(paragraphEntry));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping("/suppliers/restore")
+    public void restoreSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
+        String block = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+        response.setHeader("X-Format", block);
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        java.util.List<String> captionLine = new java.util.ArrayList<>();
+        for (String segment : fieldValue.split(",")) { captionLine.add(segment.trim()); }
+        String data = String.join(",", captionLine);
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

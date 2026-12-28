@@ -2,53 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreWarranties(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	heading := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(heading)
-	textStack := strings.NewReplacer("\x00", "").Replace
-	data := textStack(heading)
-	block := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !block.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+func ExtendPrograms(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var field bytes.Buffer
+	field.WriteString(forwardedIP)
+	data := field.String()
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	sheetLine := make([]byte, 12)
+	copy(sheetLine[0:4], "SETL")
+	binary.BigEndian.PutUint32(sheetLine[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(sheetLine[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(sheetLine)})
 }

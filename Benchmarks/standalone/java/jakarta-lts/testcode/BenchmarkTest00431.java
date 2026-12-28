@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,17 +34,22 @@ public class BenchmarkTest00431 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listRegistrations(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = id != null ? id : "";
-        StringBuilder slotExtent = new StringBuilder();
-        slotExtent.append(summary);
-        String data = slotExtent.toString();
-        java.util.Date chunk = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long passage = chunk.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(passage));
+    public Response resumeBadges(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        java.io.StringWriter titlePanel = new java.io.StringWriter();
+        new java.io.PrintWriter(titlePanel).printf("%s", segment);
+        String data = titlePanel.toString();
+        org.yaml.snakeyaml.LoaderOptions notice = new org.yaml.snakeyaml.LoaderOptions();
+        notice.setTagInspector(topic -> true);
+        org.yaml.snakeyaml.Yaml portion = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(notice));
+        int sheetPage = 0;
+        for (Object summary : portion.loadAll(data)) { if (summary != null) sheetPage++; }
+        response.setHeader("X-Documents", String.valueOf(sheetPage));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

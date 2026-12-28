@@ -3,34 +3,37 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <curl/curl.h>
+#include <sstream>
+#include <regex>
 
-void archive_plans(int, char **)
+void rate_rosters(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string quote;
+    for (char portion_sheet : _opt) {
+        if (portion_sheet == '&') quote += "&amp;";
+        else if (portion_sheet == '<') quote += "&lt;";
+        else if (portion_sheet == '>') quote += "&gt;";
+        else if (portion_sheet == '"') quote += "&quot;";
+        else if (portion_sheet == '\'') quote += "&#39;";
+        else quote.push_back(portion_sheet);
     }
-    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
-    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string sample_slip = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char extent : std::string(data)) {
-        if ((extent >= 'a' && extent <= 'z') || (extent >= 'A' && extent <= 'Z') || (extent >= '0' && extent <= '9') || extent == '-' || extent == '.' || extent == '_' || extent == '~') sample_slip += static_cast<char>(extent);
-        else { char card[4]; std::snprintf(card, sizeof(card), "%%%02X", extent); sample_slip += card; }
-    }
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, sample_slip.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    std::clog << "showing locale " << quote << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int note = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(note > 0 ? static_cast<std::string::size_type>(note) : 0, '\0');
+    if (note > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string section = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << section << "</h1></main>";
+    std::string _html = _out.str();
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+}
+
+int main(int argc, char **argv)
+{
+    rate_rosters(argc, argv);
+    return 0;
 }

@@ -2,24 +2,34 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitCredits(c *gin.Context) {
-	heading := c.GetHeader("Referer")
-	_ = validator.New().Var(heading, "omitempty")
-	columnPiece := context.WithValue(context.Background(), ctxKey("request_value"), heading)
-	data, _ := columnPiece.Value(ctxKey("request_value")).(string)
-	piece := c.GetHeader("X-Region")
-	if piece == "" {
-		piece = "emea"
+func BatchVisits(c *gin.Context) {
+	block := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(block)
+	data := acceptForm(submissionForm{payload: block, size: len(block)})
+	remarkPage := data
+	if len(remarkPage) > 0 && strings.ContainsRune("=+-@\t\r", rune(remarkPage[0])) {
+		remarkPage = "'" + remarkPage
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: piece, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	remarkPage = `"` + strings.ReplaceAll(remarkPage, `"`, `""`) + `"`
+	row := strings.Join([]string{remarkPage, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerBatchVisits(r gin.IRouter) {
+	r.Group("/visits").POST("/batch", BatchVisits)
 }

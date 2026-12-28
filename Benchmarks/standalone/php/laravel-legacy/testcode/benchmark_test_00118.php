@@ -3,23 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReconcileAccountsController
+class SplitMilestonesController
 {
-    public function reconcileAccounts(Request $request)
+    public function splitMilestones(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Album', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_album' => (int) $peerField]);
-        }
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $userInput);
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

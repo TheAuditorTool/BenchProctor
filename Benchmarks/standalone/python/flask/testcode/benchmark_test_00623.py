@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
+import urllib.parse
+from flask import Blueprint, make_response
 from flask import request, jsonify
-from app_runtime import db
+import jsonschema
 
 
-def split_packages():
-    item = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_packages',)) or {'value': ''})['value']
-    field_part = []
-    for paragraph in str(item).split(','):
-        field_part.append(paragraph.strip())
-    data = ','.join(field_part)
-    data = bleach.clean(data)
-    return '<div>' + str(data) + '</div>'
+bp = Blueprint("merge_addresses", __name__)
 
 
-def store_split_packages():
-    listing = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_packages', listing))
-    return jsonify({'saved': True}), 200
+@bp.post("/addresses/merge")
+def merge_addresses():
+    clause = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    data = f'{clause!s}'
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

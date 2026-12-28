@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/prescriptions")
 @Validated
 public class BenchmarkTest00027 {
     @InitBinder
@@ -30,13 +28,17 @@ public class BenchmarkTest00027 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/review", name = "prescriptions.review")
-    public void reviewPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(panel);
-        String data = String.format("%.65536s", panel);
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/shipments/suspend", "/shipments/suspend/"}, method = RequestMethod.GET)
+    public void suspendShipments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data = java.util.Optional.ofNullable(clause).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> clause);
+        double sampleRecord;
+        try { sampleRecord = Double.parseDouble(data); }
+        catch (NumberFormatException renderCause) { response.sendError(400); return; }
+        String chunk = String.valueOf(sampleRecord);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(chunk).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

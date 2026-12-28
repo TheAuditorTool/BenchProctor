@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "projects", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchiveProjectsController {
-  @Post("archive")
-  async archiveProjects(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class RestoreVouchersController {
+  @RequestMapping({ path: "vouchers/restore", method: RequestMethod.POST })
+  async restoreVouchers(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     const data = `${userInput}`;
-    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }

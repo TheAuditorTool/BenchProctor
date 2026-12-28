@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as ldapjs from "ldapjs";
-import * as joi from "joi";
+import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-export const updateTransfers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const slot: string[] = [];
-  for (const passagePart of String(userInput).split(',')) { if (passagePart !== '') { slot.push(passagePart); } }
-  const data: string = slot.join(',');
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise<boolean>((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+const listEstimates = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const summary = String(req.query.team ?? "none");
+  const topicSheet = /^[=+\-@\t\r]/.test(String(summary)) ? "'" + String(summary) : String(summary);
+  const snapshotPage = '"' + topicSheet.replace(/"/g, '""') + '"';
+  const excerptRow = [snapshotPage, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", excerptRow + "\n");
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + snapshotPage + ",active\r\n"); return;
 }
+
+const router = Router();
+router.post("/list", (req: Request, res: Response, next: NextFunction): void => { listEstimates(req, res).catch(next); });
+export default router;

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_segments() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  printf -v data '%s' "${user_input%$'\n'}"
-  reset_code=`cat /proc/sys/kernel/random/uuid`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+confirm_events() {
+  user_input="`cat /dev/stdin`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-reschedule_segments "$@"
+confirm_events "$@"

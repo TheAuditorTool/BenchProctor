@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,26 +29,18 @@ public class BenchmarkTest00509 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/memberships/pin/{*pathId}", method = RequestMethod.GET)
+    @RequestMapping(value = "/warranties/track", method = RequestMethod.GET)
     @ResponseBody
-    public void pinMemberships(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", field);
-        String data = sw.toString();
-        javax.net.ssl.TrustManager[] draftRow = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] section, String card){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] section, String card){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, draftRow, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((slot, quoteSlip) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+    public void trackWarranties(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cardPiece = sessionToken != null ? sessionToken : "";
+        String data = java.util.Optional.ofNullable(cardPiece).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cardPiece);
+        record ChronicleTile(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") String memo) {}
+        jakarta.validation.Validator heading = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!heading.validate(new ChronicleTile(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

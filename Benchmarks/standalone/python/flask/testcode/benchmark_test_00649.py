@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-from flask import request, jsonify
-import os
-import secrets
-from pydantic import create_model
+import zlib
+from flask import Blueprint, request, jsonify
 from app_runtime import db
 
 
-class ExtendSeasons(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        data = ' '.join(str(field_value).split())
-        requested = request.args.get('backup_phrase', '')
-        if requested:
-            salt = os.urandom(16)
-            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-        salt = os.urandom(16)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("price_coupons", __name__)
+
+
+@bp.post("/price", endpoint="coupons_price")
+def price_coupons():
+    title = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:price_coupons',)) or {'value': ''})['value']
+    data = '%s' % (title,)
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return jsonify({'digest': str(digest)}), 200
+
+
+@bp.post("/price/draft")
+def store_price_coupons():
+    extent_strip = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:price_coupons', extent_strip))
+    return jsonify({'saved': True}), 200

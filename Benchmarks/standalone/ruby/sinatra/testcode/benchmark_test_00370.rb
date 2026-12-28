@@ -5,8 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ReserveDispatches < Sinatra::Base
-  enable :sessions
+class PinTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,15 @@ class ReserveDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/dispatches/reserve" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/terms/pin" do
+    user_input = request.env["HTTP_HOST"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = []
-    user_input.to_s.split(',', -1).each { |slot_batch| record << slot_batch.strip }
-    data = record.join(',')
-    unless data =~ /\A[[:print:]]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:data] = data.to_s
+    sheet = []
+    user_input.to_s.split(',', -1).each { |slot_page| sheet << slot_page.strip }
+    data = sheet.join(',')
+    topic_leaf = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    passage_record = topic_leaf.fetch(data.to_s, "/")
+    redirect passage_record
     content_type :json
     JSON.generate({ status: "ok" })
   end

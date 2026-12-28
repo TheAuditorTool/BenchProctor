@@ -6,34 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
 
-void activate_branches(int argc, char **argv)
+void notify_stores(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    size_t heading = 0, snapshot_panel = 0;
-    for (const char *segment = user_input; ; ) {
-        const char *item = strchr(segment, ',');
-        size_t column = item != NULL ? (size_t)(item - segment) : strlen(segment);
-        while (column > 0 && isspace((unsigned char)*segment)) { ++segment; --column; }
-        while (column > 0 && isspace((unsigned char)segment[column - 1])) --column;
-        if (snapshot_panel++ > 0 && heading < sizeof(data) - 1) data[heading++] = ',';
-        if (column > sizeof(data) - 1 - heading) column = sizeof(data) - 1 - heading;
-        memcpy(data + heading, segment, column);
-        heading += column;
-        data[heading] = '\0';
-        if (item == NULL) break;
-        segment = item + 1;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("showing offset %d\n", _opt_rows);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    char sheet_item[512];
-    size_t entry = 0;
-    for (const char *sentence = data; *sentence != '\0' && entry + 2 < sizeof(sheet_item); ++sentence) { if (*sentence == '%') sheet_item[entry++] = '%'; sheet_item[entry++] = *sentence; }
-    sheet_item[entry] = '\0';
-    fprintf(stderr, sheet_item);
-    fputc('\n', stderr);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    int _vals[8] = { 0 };
+    int _idx = (int)(strtoul(user_input, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    notify_stores(argc, argv);
+    return 0;
 }

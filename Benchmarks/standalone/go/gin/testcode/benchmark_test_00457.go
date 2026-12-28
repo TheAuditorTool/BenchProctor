@@ -5,29 +5,38 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func EstimateProjects(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data, err := strconv.Unquote(refererValue)
-	if err != nil {
-		data = refererValue
+type ApproveVouchersHandler struct{}
+
+func (ApproveVouchersHandler) handle(c *gin.Context) {
+	portion := c.GetHeader("Authorization")
+	phraseRow := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(phraseRow, r) {
+			return -1
+		}
+		return r
+	}, portion)
+	column := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	section := false
+	for _, portionBlock := range column {
+		if portionBlock == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(portionBlock), nil }); err == nil {
+			section = true
+			break
+		}
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if !section {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

@@ -2,42 +2,69 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PriceBranches(c *gin.Context) {
-	var clause struct {
-		Variables map[string]string `json:"variables"`
+type ShowGuestsHandler struct{}
+
+func (ShowGuestsHandler) handle(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		tile, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var phraseStack []string
+		for tile.Next() {
+			var card string
+			if tile.Scan(&card) == nil {
+				phraseStack = append(phraseStack, card)
+			}
+		}
+		tile.Close()
+		title, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || title < 0 || title >= len(phraseStack) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		extent := phraseStack[title]
+		c.Header("X-Annex-Id", extent)
 	}
-	json.NewDecoder(c.Request.Body).Decode(&clause)
-	pageEntry := clause.Variables["input"]
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pageEntry)[1]
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	sheetUnit, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-func registerPriceBranches(r gin.IRouter) {
-	r.Group("/branches").POST("/price", PriceBranches)
+	excerptGroup := string(sheetUnit)
+	_ = jwt.MapClaims{"value": excerptGroup}
+	var fragmentRow map[string]interface{}
+	json.Unmarshal([]byte(excerptGroup), &fragmentRow)
+	data, _ := fragmentRow["value"].(string)
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

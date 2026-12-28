@@ -1,37 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from sqlalchemy import text
-from app_runtime import db, db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from fastapi import HTTPException
+from urllib.parse import urlparse
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-async def activate_installments(request: Request):
-    requested = request.query_params.get('product', '1')
-    requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('product=' + str(requested),))
-    clause = (await request.body()).decode('utf-8')
-    data = clause.decode('utf-8', 'ignore') if isinstance(clause, bytes) else clause
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-    return {"updated": True}
-
-
-router.add_api_route("/installments/activate", activate_installments, methods=["POST"])
+@router.post("/prioritize")
+async def prioritize_appointments(request: Request):
+    requested = request.query_params.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('callback=' + str(requested),))
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    element = {'value': cookie_value}
+    data = element.get('value', '')
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

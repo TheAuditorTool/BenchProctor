@@ -6,23 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
 
-struct roster_leaf { const char *element; };
+static const char *resolve_stack(const char *listing) { while (*listing == ' ') listing++; return listing; }
 
-void schedule_claims(int argc, char **argv)
+void archive_quotes(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct roster_leaf portion_tile;
-    portion_tile.element = user_input;
-    const char *data = portion_tile.element;
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    const char *(*section_piece)(const char *) = resolve_stack;
+    const char *data = section_piece(user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("showing view %s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlSubstituteEntitiesDefault(1);
+    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
+    if (_xd != NULL) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    archive_quotes(argc, argv);
+    return 0;
 }

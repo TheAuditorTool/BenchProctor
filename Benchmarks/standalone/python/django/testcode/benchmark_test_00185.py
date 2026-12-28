@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+import subprocess
+from urllib.parse import unquote
+import re
 
 
-def publish_assets(request):
-    piece = request.body.decode('utf-8')
-    requested = request.GET.get('scope', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    request.session['scope'] = requested
-    title_group = [remark.strip() for remark in str(piece).split(',') if remark.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(remark,) for remark in title_group])
-    return JsonResponse({'deleted': len(title_group)}, status=200)
+class AssignPayouts(View):
+    def post(self, request):
+        listing = request.META.get('HTTP_REFERER', '')
+        data = unquote(listing)
+        requested = request.GET.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['direction'] = requested
+        subprocess.run('echo ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

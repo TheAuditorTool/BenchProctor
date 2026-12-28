@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
 import * as joi from "joi";
-import axios from "axios";
+import { Router } from "express";
 
-export const showSurveys = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
+const trackBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const caption: string[] = [];
-  for (const partRecord of String(userInput).split(',')) { if (partRecord !== '') { caption.push(partRecord); } }
-  const data: string = caption.join(',');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const fragment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = fragment.value;
+  const listingField = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const outlineSlip = listingField.get(String(data));
+  if (outlineSlip === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  await fetch(String(outlineSlip), { redirect: "manual" });
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/track", trackBenefits);
+export default router;

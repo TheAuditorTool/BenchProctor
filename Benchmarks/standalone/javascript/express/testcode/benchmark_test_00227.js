@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function priceForecasts(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function splitForecasts(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const column = [];
+  column.push(String(userInput));
+  const data = column.join("");
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { priceForecasts };
+module.exports = (app) => {
+  app.route("/forecasts/split").post(splitForecasts);
+};

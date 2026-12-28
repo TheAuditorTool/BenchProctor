@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
 import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -16,19 +18,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("devices")
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignDevicesController {
-  @Post("assign")
-  async assignDevices(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class ReconcileTicketsController {
+  @Post()
+  async reconcileTickets(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const summary = crypto.getRandomValues(new Uint8Array(12));
-    const sheetRow = Buffer.from(summary);
-    const token = sheetRow.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+    const data = nodeUtil.format("%s", userInput);
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [ReconcileTicketsController] })
+export class ReconcileTicketsModule {}

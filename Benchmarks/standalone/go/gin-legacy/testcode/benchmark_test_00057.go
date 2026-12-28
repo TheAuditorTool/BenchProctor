@@ -2,41 +2,50 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"io/ioutil"
+	"fmt"
+	"html"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinCarts(c *gin.Context) {
-	slot := c.DefaultQuery("preset", "config.json")
-	rowExtent := filepath.Join("/var/app/data", filepath.Base(slot))
-	if piece, err := os.Stat(rowExtent); err == nil {
-		c.Header("X-Preset-Size", strconv.FormatInt(piece.Size(), 10))
+func ReviewVisits(c *gin.Context) {
+	var slot struct {
+		Payload string `json:"payload"`
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	var row bytes.Buffer
-	row.WriteString(graphqlVar)
-	data := row.String()
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	if err := c.ShouldBindJSON(&slot); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	pieceRow := slot.Payload
+	_ = jwt.MapClaims{"value": pieceRow}
+	data := fmt.Sprintf("%.65536s", pieceRow)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }
 
-func registerPinCarts(r gin.IRouter) {
-	r.Group("/carts").POST("/pin", PinCarts)
+func registerReviewVisits(r gin.IRouter) {
+	r.Group("/visits").POST("/review", ReviewVisits)
 }

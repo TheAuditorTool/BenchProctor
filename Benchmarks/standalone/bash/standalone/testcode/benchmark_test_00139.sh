@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_estimates() {
-  user_input="$HTTP_COOKIE"
-  subject="${user_input}"
-  lay_page() { printf "%s" "$subject" | sed 's/[[:space:]]*$//'; }
-  data=$(lay_page)
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+batch_trips() {
+  user_input="$APP_INPUT"
+  data="${user_input//$'\t'/ }"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid" >&2; exit 1; fi
+  requested=$data
+  if [ "${#requested}" -gt 10 ] || [ "$requested" -lt 0 ] || [ "$requested" -gt 2147483646 ]; then echo "out of range" >&2; exit 1; fi
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-cancel_estimates "$@"
+batch_trips "$@"

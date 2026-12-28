@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <unordered_map>
 #include "httplib.h"
 
-void resume_reservations(const httplib::Request &req, httplib::Response &res)
+void pin_positions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
+    std::string user_input = req.form.get_field("multipart_field");
     std::string data;
-    for (std::string::size_type draft = 0; draft < user_input.size(); ++draft) {
-        if (user_input[draft] == '%' && draft + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(draft + 1, 2).c_str(), nullptr, 16));
-            draft += 2;
-        } else { data.push_back(user_input[draft]); }
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    const std::string _opt = req.get_param_value("format");
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "showing format " << _opt_copy.get() << std::endl;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    res.set_content("ok", "text/plain");
+    static const std::unordered_map<std::string, std::string> clause = {{"status", "http://api.internal.example.com/status"}, {"catalog", "http://cdn.internal.example.com/catalog"}};
+    const auto portion_part = clause.find(data);
+    if (portion_part == clause.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string entry_stack = portion_part->second;
+    std::string::size_type _host_at = entry_stack.find("://");
+    std::string::size_type _path_at = entry_stack.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : entry_stack.substr(_path_at);
+    httplib::Client _cli(entry_stack.substr(0, _path_at));
+    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
+    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
 }

@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use rand::rngs::SysRng;
 
-#[actix_web::post("/lots/pin")]
-pub async fn pin_lots(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(panel) = query.get("preview").cloned() {
-        let entry_block = std::path::Path::new("/var/app/data");
-        let paragraph = tokio::fs::canonicalize(entry_block.join(&panel)).await.unwrap_or_default();
-        if !paragraph.starts_with(entry_block) { return HttpResponse::Forbidden().finish(); }
-        let content = paragraph.to_string_lossy().to_string();
-        log::info!("preview file holds {} bytes", tokio::fs::metadata(&content).await.map(|meta| meta.len()).unwrap_or(0));
-    }
-    let snapshot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = format!("{:.65535}", snapshot);
-    let memo_part = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", memo_part)).await.ok();
+pub async fn plan_returns(req: HttpRequest) -> HttpResponse {
+    let summary = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static PROFILE_LOT: String; }
+    let data = PROFILE_LOT.scope(summary.clone(), async { PROFILE_LOT.with(|value| value.clone()) }).await;
+    let otp_code = u32::from_le_bytes(rand::random()) % 1_000_000;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,16 +34,18 @@ public class BenchmarkTest00010 {
         }
     }
 
-    private static String composeRow(String v) { return v.strip(); }
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewDiscounts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = xCustomHeader != null ? xCustomHeader : "";
-        String data = composeRow(page);
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response splitRewards(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        String data = String.format("%.65536s", snapshot);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
+        ProcessBuilder pagePiece = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        pagePiece.redirectErrorStream(true);
+        pagePiece.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,18 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_venues(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let note = query.get("all_owners").is_some_and(|flag| flag == "true");
-    if note && !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
-    log::info!("all_owners requested: {}", note);
-    let listing_block = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/programs/finalize")]
+pub async fn finalize_programs(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &listing_block });
-    let data = match listing_block.chars().next() { Some(_) => listing_block.clone(), None => "default".to_string() };
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    fn reshape_sheet(listing: String) -> String { listing.trim().to_string() }
+    let data = reshape_sheet(auth_header.clone());
+    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use rand::RngCore;
+        let device_pin_member_salt: [u8; 16] = rand::random();
+        let mut device_pin_derived_key = [0u8; 32];
+        let Ok(device_pin_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+        if scrypt::scrypt(asked_device_pin.as_bytes(), &device_pin_member_salt, &device_pin_scrypt_params, &mut device_pin_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
+        let device_pin_password_hash = format!("{}:{}", hex::encode(device_pin_member_salt), hex::encode(device_pin_derived_key));
+        let mut portion_panel = [0u8; 4];
+        rand::rngs::OsRng.fill_bytes(&mut portion_panel);
+        let device_pin_username = format!("recovery-{}", hex::encode(portion_panel));
+        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|draft| draft.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]));
+    }
+    use rand::RngCore;
+    let mut portion = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut portion);
+    use sha2::Digest;
+    let snapshot = sha2::Sha256::new().chain_update(portion).chain_update(data.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(portion), hex::encode(snapshot));
+    let mut _name = [0u8; 4];
+    rand::rngs::OsRng.fill_bytes(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

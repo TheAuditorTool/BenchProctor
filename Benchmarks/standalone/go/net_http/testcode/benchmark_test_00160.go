@@ -2,38 +2,37 @@
 package testcode
 
 import (
-	"fmt"
+	"html"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseRewards(w http.ResponseWriter, r *http.Request) {
-	item := r.FormValue("field")
-	data := item
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	entryLine := r.Header.Get("X-Ratio")
-	if entryLine == "" {
-		entryLine = "1.25"
-	}
-	var quote float64
-	if _, err := fmt.Sscanf(entryLine, "%f", &quote); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+func PrioritizePeriods(w http.ResponseWriter, r *http.Request) {
+	heading := r.FormValue("multipart_field")
+	_ = validator.New().Var(heading, "omitempty")
+	parsedURL, err := url.Parse(heading)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(heading, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	topic := strconv.FormatFloat(quote, 'f', -1, 64)
-	w.Header().Set("X-Ratio", topic)
-	block := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !block.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(heading) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

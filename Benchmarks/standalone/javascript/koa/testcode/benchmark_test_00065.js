@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
 
-const updateClaims = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const pinProducts = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = subject.value;
+  const partCard = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => partCard[Math.floor(Math.random() * partCard.length)]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/claims/update", updateClaims);
-module.exports = router;
+module.exports = { pinProducts };

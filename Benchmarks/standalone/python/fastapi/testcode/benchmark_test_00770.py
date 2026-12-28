@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import re
 from fastapi.responses import JSONResponse
-import base64
-from pydantic import create_model
+import jwt
 
 
 router = APIRouter()
 
 
-@router.post("/schedule")
-async def schedule_fleets(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    data, draft, notice_line = str(basic_user).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+@router.post("/deposits/settle")
+async def settle_deposits(request: Request):
+    strip = getattr((await request.form()).get('upload'), 'filename', '')
+    data = ' '.join(str(strip).split())
+    requested = request.query_params.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        request.session['badge'] = requested
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

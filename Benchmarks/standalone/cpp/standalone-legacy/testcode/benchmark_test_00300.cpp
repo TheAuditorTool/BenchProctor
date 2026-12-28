@@ -2,21 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <vector>
-#include <algorithm>
-#include <cctype>
+#include <cstring>
+#include <unistd.h>
 
-void cancel_plans(int, char **)
+struct CasebookPart { virtual std::string settle_group() const = 0; virtual ~CasebookPart() = default; };
+struct BulletinExtent : CasebookPart { std::string piece; explicit BulletinExtent(const std::string &field_leaf) : piece(field_leaf) {} std::string settle_group() const override { return piece; } };
+
+void reassign_reservations(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> fragment = {user_input, std::string()};
-    const auto phrase_stack = std::find_if(fragment.begin(), fragment.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = phrase_stack != fragment.end() ? *phrase_stack : std::string();
-    srand48(static_cast<long>(std::time(nullptr)));
-    long item = lrand48();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << item << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    BulletinExtent passage(user_input);
+    const CasebookPart &paragraph = passage;
+    std::string data = paragraph.settle_group();
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    std::cout.write(_p, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_reservations(argc, argv);
+    return 0;
 }

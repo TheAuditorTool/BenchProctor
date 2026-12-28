@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class LockArticlesController
+class RescheduleLotsController
 {
-    public function lockArticles()
+    public function rescheduleLots(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:LockArticles'])?->value ?? '';
-        setcookie('__Host-session', (string)$userInput, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:LockArticles', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->input('field', '');
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $peerField = (string) $request->query('weight', '2');
+        $peerProcessed = (float)$peerField;
+        $headingColumn = (float)$data;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$headingColumn . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['weight' => $peerProcessed, 'result' => $result], 200);
     }
 }

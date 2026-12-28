@@ -8,22 +8,32 @@
 #include <time.h>
 #include <regex.h>
 
-struct volume_record { const char *passage; };
-static const char *tidy_group(const struct volume_record *memo_extent) { const char *posting = memo_extent->passage; while (*posting == ' ') posting++; return posting; }
-
-void update_terms(int argc, char **argv)
+void assign_ratings(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct volume_record note = { user_input };
-    const char *data = tidy_group(&note);
-    regex_t record;
-    const char *sample_leaf = "config";
-    if (regcomp(&record, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&record, data, 0, NULL, 0) == 0) sample_leaf = data;
-        regfree(&record);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "status";
+    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    char fragment[512];
-    snprintf(fragment, sizeof(fragment), "/var/app/data/%s", sample_leaf);
-    FILE *_f = fopen(fragment, "w");
-    if (_f) fclose(_f);
+    printf("showing sort order %s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    fflush(stdout);
+    char excerpt[512];
+    snprintf(excerpt, sizeof(excerpt), "grep -- %s /var/log/app.log", data);
+    FILE *caption_strip = popen(excerpt, "r");
+    if (caption_strip) pclose(caption_strip);
+}
+
+int main(int argc, char **argv)
+{
+    assign_ratings(argc, argv);
+    return 0;
 }

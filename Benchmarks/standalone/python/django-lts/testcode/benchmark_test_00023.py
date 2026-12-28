@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db
+import yaml
+from pydantic import create_model
 
 
-def confirm_teams(request):
-    cell = (request.POST.getlist('tags') or [''])[0]
-    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
-    def rework_stack(item):
-        yield item
-    data = next(rework_stack(cell))
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def batch_discounts(request):
+    chunk = request.META.get('HTTP_AUTHORIZATION', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    portion_item = yaml.safe_load(chunk)
+    return JsonResponse({'parsed': str(portion_item)}, status=200)

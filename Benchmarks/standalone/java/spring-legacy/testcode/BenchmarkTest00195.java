@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/orders")
 @Validated
 public class BenchmarkTest00195 {
     @InitBinder
@@ -29,26 +28,20 @@ public class BenchmarkTest00195 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/track/{*pathId}", name = "orders.track")
-    public void trackOrders(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        String data;
-        if (snapshot.length() > 65536) { data = snapshot.substring(0, 65536); }
-        else { data = snapshot; }
-        javax.net.ssl.TrustManager[] titlePage = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] element, String cell){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] element, String cell){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext extent = javax.net.ssl.SSLContext.getInstance("TLS");
-        extent.init(null, titlePage, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(extent.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((partItem, sheet) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/channels/track", "/channels/track/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void trackChannels(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        java.util.Map.Entry<String, Boolean> paragraphUnit = snapshot.startsWith("\uFEFF") ? java.util.Map.entry(snapshot.substring(1), true) : java.util.Map.entry(snapshot, false);
+        String data = paragraphUnit.getValue() ? paragraphUnit.getKey().strip() : paragraphUnit.getKey();
+        java.nio.file.Path extent = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path paragraph = extent.resolve(data).normalize();
+        if (!paragraph.startsWith(extent)) { response.sendError(403); return; }
+        String partLeaf = paragraph.toString();
+        org.springframework.core.io.Resource titlePage = new org.springframework.core.io.FileSystemResource(partLeaf);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream sectionRecord = titlePage.getInputStream()) {
+            sectionRecord.transferTo(response.getOutputStream());
+        }
     }
 }

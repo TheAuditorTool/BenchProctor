@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-from django.contrib.auth.models import User
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-def archive_positions(request):
-    requested = request.GET.get('page', '1')
-    try:
-        requested = int(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    request.session['page'] = requested
-    title = request.body.decode('utf-8')
-    _request_doc = {'value': title}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    title = _request_doc['value']
-    data = title.decode('utf-8', 'ignore') if isinstance(title, bytes) else title
-    matches = len(User.objects.raw('SELECT * FROM "' + str(data).replace('"', '""') + '"'))
-    return JsonResponse({'matches': matches}, status=200)
+def suspend_grants(request):
+    snapshot = request.META.get('HTTP_HOST', '')
+    match {'value': snapshot}:
+        case {'value': data}:
+            pass
+    requested = request.GET.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return JsonResponse({"saved": True, "currency": requested})

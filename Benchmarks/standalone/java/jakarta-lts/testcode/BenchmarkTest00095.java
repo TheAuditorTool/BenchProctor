@@ -34,15 +34,13 @@ public class BenchmarkTest00095 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closePurchases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
-        if (!cell.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + cell + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response showMemberships(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = pathId;
+        String data = heading.isEmpty() ? "default" : heading;
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

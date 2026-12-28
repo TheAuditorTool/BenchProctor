@@ -3,26 +3,25 @@ package testcode
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ShowCoupons(c *gin.Context) {
-	var note struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&note); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func TallyLots(c *gin.Context) {
+	sentence, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	draftGroup := note.Payload
-	_ = (&yaml.Node{}).Encode(draftGroup)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", draftGroup)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
+	quoteStack := sentence.Filename
+	_ = (&yaml.Node{}).Encode(quoteStack)
+	data := strings.ReplaceAll(quoteStack, "\x00", "")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

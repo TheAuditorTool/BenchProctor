@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const ldapjs = require("ldapjs");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const priceShifts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+const createRefunds = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceFailure) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const element = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", element, null).update(String(data));
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/shifts/price", priceShifts);
-module.exports = router;
+module.exports = { createRefunds };

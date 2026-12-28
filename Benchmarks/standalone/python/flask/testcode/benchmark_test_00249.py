@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import make_response
 from flask import request, jsonify
-from flask import session
-import subprocess
+import urllib.parse
 import jsonschema
 
 
-def lock_receipts():
-    requested = request.args.get('reviewer', 'daemon')
-    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-    session['reviewer'] = requested
-    content = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': content}
+def show_pledges():
+    clause = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': clause}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    content = _request_doc['value']
-    data = '{}'.format(content)
-    subprocess.call(['echo', data], shell=False)
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/receipts/lock", view_func=lock_receipts, methods=["POST"])
+    clause = _request_doc['value']
+    data, sample_batch, detail = str(clause).partition('\x00')
+    requested = request.args.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

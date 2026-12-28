@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
-from lxml import etree
-from marshmallow import Schema, fields
+import ldap3
+import re
+from flask import request, jsonify
+import os
+from pydantic import create_model
 
 
-def restate_group(excerpt):
-    def settle_page():
-        return excerpt.strip()
-    return settle_page
-
-bp = Blueprint("price_seasons", __name__)
-
-
-@bp.post("/seasons/price")
-def price_seasons():
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    record_lot = restate_group(field_value)
-    data = record_lot()
-    requested = request.args.get('widgets', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        session['widgets'] = requested
-    outline = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), outline)
-    return jsonify({"result": "success"})
+def review_installments():
+    requested = request.args.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    slot = (request.form.getlist('tags') or [''])[0]
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    def unfold_row(entry_slip):
+        return entry_slip.strip()
+    data = unfold_row(slot)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success", "theme": requested})

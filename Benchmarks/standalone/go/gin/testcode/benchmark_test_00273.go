@@ -2,37 +2,51 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func UnlockPickups(c *gin.Context) {
-	detail := c.PostForm("multipart_field")
-	_ = validator.New().Var(detail, "omitempty")
-	var memoPart strings.Builder
-	fmt.Fprintf(&memoPart, "%s", detail)
-	data := memoPart.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ShowPayments(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowPayments").Scan(&storedValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(storedValue)[1]
+	note := c.DefaultQuery("country", "SE")
+	recordPart, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	excerpt := x509.NewCertPool()
+	excerpt.AppendCertsFromPEM(recordPart)
+	paragraph := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: excerpt}}}
+	if entry, err := paragraph.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(note)); err == nil {
+		entry.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(entry.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }
 
-func registerUnlockPickups(r gin.IRouter) {
-	r.Group("/pickups").POST("/unlock", UnlockPickups)
+func StoreShowPayments(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowPayments", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

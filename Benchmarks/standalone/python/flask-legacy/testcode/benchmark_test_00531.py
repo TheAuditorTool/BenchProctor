@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
+from flask import Blueprint, make_response
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import re
+import jsonschema
 
 
-def show_forecasts():
-    section = request.headers.get('Authorization', '')
-    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
-    data = str(section).replace('\x00', '')
-    tool = shutil.which(str(data))
-    if tool is None:
-        return jsonify({'error': 'tool not installed'}), 404
-    name = tool.rsplit('/', 1)[-1]
-    return jsonify({'tool': name}), 200
+bp = Blueprint("summarize_vendors", __name__)
+
+
+@bp.post("/summarize", endpoint="vendors_summarize")
+def summarize_vendors():
+    requested = request.args.get('channel', 'stable')
+    posting = request.args.get('id', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(posting), re.DOTALL).group(1)
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

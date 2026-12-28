@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-import jsonschema
+from starlette.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/estimates/reconcile")
-async def reconcile_estimates(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = ' '.join(str(xml_value).split())
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        request.session['widgets'] = requested
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
+@router.post("/fulfillments/transfer")
+async def transfer_fulfillments(request: Request):
+    requested = request.query_params.get('view', 'default')
+    note = ((await request.form()).getlist('tags') or [''])[0]
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    subject_sheet = str(note).split(',')
+    data = ' '.join(subject_sheet)
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

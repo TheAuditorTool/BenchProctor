@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
-from flask import request, jsonify
-from flask import session
-import json
-import defusedxml.ElementTree
+from markupsafe import Markup
+import html
+from flask import request
+from flask import render_template_string
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def unlock_returns():
-    requested = request.args.get('filters', '')
+def hold_vouchers():
+    page = request.authorization.username if request.authorization else ''
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = ' '.join(str(page).split())
+    requested = request.args.get('bio', '')
     if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        session['filters'] = requested
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+        requested = html.escape(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)

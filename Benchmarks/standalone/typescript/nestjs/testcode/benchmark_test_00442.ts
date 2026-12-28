@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as nunjucks from "nunjucks";
-import { IsString } from "class-validator";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,23 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller("contracts")
 @UseFilters(FailureFilter)
-export class SettleProjectsController {
-  @RequestMapping({ path: "settle", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async settleProjects(@Body() dto: UserInputDto, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = dto.payload;
-    const text = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(text)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", text);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const processed = isoDompurify.sanitize(String(data));
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class CloseContractsController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeContracts(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = nodeUtil.format("%s", userInput);
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
 
-@Module({ controllers: [SettleProjectsController] })
-export class SettleProjectsModule {}
+@Module({ controllers: [CloseContractsController] })
+export class CloseContractsModule {}

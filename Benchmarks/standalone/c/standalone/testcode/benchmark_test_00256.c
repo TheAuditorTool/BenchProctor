@@ -6,22 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void merge_purchases(int argc, char **argv)
+void reschedule_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char fragment[1024];
-    char card_item[1024];
-    snprintf(card_item, sizeof(card_item), "/var/app/data/%s", data);
-    if (realpath(card_item, fragment) == NULL) return;
-    if (strncmp(fragment, "/var/app/data/", 14) != 0) return;
-    const char *item = fragment;
-    FILE *_f = fopen(item, "w");
-    if (_f) fclose(_f);
+    if (*user_input == '/') user_input++;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int tile = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_blake2b512(), NULL);
+    EVP_DigestUpdate(_mdctx, data, strlen(data));
+    EVP_DigestFinal_ex(_mdctx, _digest, &tile);
+    EVP_MD_CTX_free(_mdctx);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_shipments(argc, argv);
+    return 0;
 }

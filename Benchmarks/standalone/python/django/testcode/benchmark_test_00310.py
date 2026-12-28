@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-import io
+import lxml.html
 from django.http import HttpResponse
-import json
 
 
-def archive_estimates(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data, posting, strip_line = str(json_value).partition('\x00')
+def cancel_plans(request, path_param):
+    passage = path_param
+    parts = []
+    for token in str(passage).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
     data = str(data).replace("<script", "")
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
-
-
-urlpatterns = [
-    path("estimates/archive", archive_estimates, name="estimates-archive"),
-]
+    passage_field = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(passage_field, encoding='unicode'), content_type='text/html')

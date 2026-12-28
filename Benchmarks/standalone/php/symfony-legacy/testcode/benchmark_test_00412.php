@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'returns_', path: '/returns')]
-class SuspendReturnsController
+class PriceSegmentsController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendReturns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $chunk = ['value' => $userInput];
-        $data = $chunk['value'] ?? '';
-        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        return new JsonResponse(["region" => $peerListing !== false, "committed" => true]);
     }
 }

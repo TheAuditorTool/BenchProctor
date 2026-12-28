@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/channels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00043 {
+    private static class VolumeBatch {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumeBatch() {}
+        public VolumeBatch(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,14 +40,14 @@ public class BenchmarkTest00043 {
         }
     }
 
-    @GET
-    @Path("/schedule")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleChannels(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = id != null ? id : "";
-        String data = cell;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String fieldSheet = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+    public Response createFulfillments(@Valid VolumeBatch req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
+        String data = draft.replace("\u0000", "");
         String serviceDn = System.getenv("LDAP_BIND_DN");
         java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
         String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
@@ -55,7 +61,7 @@ public class BenchmarkTest00043 {
         javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
         try {
             javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + fieldSheet + ",ou=people,dc=example,dc=com", reviewMark);
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
         } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

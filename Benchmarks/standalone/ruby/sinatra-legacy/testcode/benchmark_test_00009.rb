@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "socket"
+require "redis"
 
-class UpdateAgreements < Sinatra::Base
+class ReopenProducts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +18,30 @@ class UpdateAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/agreements/update" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    outline = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    block_batch = outline.fetch(data.to_s, "https://api.intra.net/health")
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(block_batch.to_s).host, 8125) }
+  post "/products/reopen" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    row_lot = lambda do |extent_entry|
+      extent_entry.to_s.strip
+    end
+    data = row_lot.call(user_input)
+    peer_field_value = request.env["HTTP_X_ARCHIVED"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_archived] = !peer_field_value.empty?
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ report: report["body"] })
   end
 end

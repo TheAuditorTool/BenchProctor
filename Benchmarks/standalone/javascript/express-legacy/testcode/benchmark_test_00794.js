@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const libxmljs = require("libxmljs");
 const zod = require("zod");
 
-async function mergeProjects(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const clause = [];
-  clause.push(String(userInput));
-  const data = clause.join("");
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function showBenefits(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const extent = String(req.query.timezone ?? "UTC");
+  const sheetExtent = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(extent);
+  if (!sheetExtent.success) { res.status(400).json({error:"invalid"}); return; }
+  const part = sheetExtent.data;
+  res.set("X-Timezone", part);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { mergeProjects };
+module.exports = (app) => {
+  app.route("/benefits/show").post((req, res, next) => showBenefits(req, res).catch(next));
+};

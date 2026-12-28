@@ -2,15 +2,13 @@
 package testcode
 
 import (
-	"fmt"
+	"database/sql"
+	"errors"
 	"net/http"
-	"os/exec"
-	"regexp"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func SummarizeDevices(w http.ResponseWriter, r *http.Request) {
+func PriceTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -20,17 +18,22 @@ func SummarizeDevices(w http.ResponseWriter, r *http.Request) {
 	if len(tagValues) > 0 {
 		tagHeader = tagValues[0]
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := fmt.Sprintf("%.65536s", tagHeader)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	assembleLine := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
+	data := strings.Map(assembleLine, tagHeader)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPriceTenants(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/tenants/price", func(w http.ResponseWriter, r *http.Request) { PriceTenants(w, r) })
 }

@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "nokogiri"
 
-class ShowItinerariesController < ApplicationController
+class AssignVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,12 +11,12 @@ class ShowItinerariesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_itineraries
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+  def assign_venues
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    slot = { payload: user_input.to_s }
+    data = slot.fetch(:payload)
+    caption_piece = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Rails.application.config.x.announcement = caption_piece.to_s
+    render json: { status: "ok" }
   end
 end

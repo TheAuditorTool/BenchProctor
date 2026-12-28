@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <regex>
 #include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 #include "httplib.h"
 
-void price_vouchers(const httplib::Request &req, httplib::Response &res)
+void track_warehouses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string segment = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + segment + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = req.get_param_value("page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "showing page " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char row : user_input) { if (row == '\0') break; data.push_back(row); }
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    bool _same = std::equal(_buf, _buf + _span, _expected);
+    std::cout << (_same ? "match" : "differ") << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_track_warehouses(httplib::Server &svr)
+{
+    svr.Post("/warehouses/track", [](const httplib::Request &req, httplib::Response &res) { track_warehouses(req, res); });
 }

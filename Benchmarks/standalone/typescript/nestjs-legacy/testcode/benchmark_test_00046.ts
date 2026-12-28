@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, Post, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +17,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ExtendCreditsController {
+export class SettleMilestonesController {
   @Post()
-  async extendCredits(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-    return { created: true };
+  async settleMilestones(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const notice: string[] = [];
+    const reworkColumn = (captionLeaf: string): void => { notice.push(captionLeaf); };
+    String(userInput).split("\n").forEach(reworkColumn);
+    const data: string = notice.join("\n");
+    const panelUnit = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(data));
+    if (!panelUnit.success) { throw new BadRequestException({error:"invalid"}); }
+    const contentSheet = panelUnit.data;
+    const cell = String(contentSheet);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
 
-@Module({ controllers: [ExtendCreditsController] })
-export class ExtendCreditsModule {}
+@Module({ controllers: [SettleMilestonesController] })
+export class SettleMilestonesModule {}

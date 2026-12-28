@@ -4,21 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RatePaymentsController
+class SubmitStoresController
 {
-    public function ratePayments(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->query('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = urldecode($userInput);
-        $peerField = (string) $request->header('X-Heading', '');
-        if ($peerField !== '') {
-            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $fragment = (float)$data;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$fragment . "\n", FILE_APPEND);
+        return response()->json(['region' => $peerField, 'ok' => 1]);
     }
 }

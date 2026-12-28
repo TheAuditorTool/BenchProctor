@@ -3,32 +3,53 @@ package testcode
 
 import (
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CreateCoupons(c *gin.Context) {
-	entry, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func AssignEvents(c *gin.Context) {
+	part := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": part})
+	var data string
+	switch pieceBlock := strings.TrimSpace(part); {
+	case pieceBlock == "":
+		data = ""
+	case len(pieceBlock) > 65536:
+		data = pieceBlock[:65536]
+	default:
+		data = pieceBlock
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(entry)
-	entryExtent := strings.Split(entry, ",")
-	data := strings.Join(entryExtent, " ")
-	element := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(element)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerCreateCoupons(r gin.IRouter) {
-	r.Group("/coupons").POST("/create", CreateCoupons)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

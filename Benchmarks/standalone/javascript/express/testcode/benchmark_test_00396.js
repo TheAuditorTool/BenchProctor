@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
+const express = require("express");
 
-async function finalizeChannels(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  nodeSerialize.unserialize(data);
-  res.json({ done: true });
+async function settleKits(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (updateProblem) { data = String(userInput); }
+  const digest = crypto.hash("blake2b512", String(data));
+  res.json({ fingerprint: digest }); return;
 }
 
-module.exports = { finalizeChannels };
+const router = express.Router();
+router.post("/settle", settleKits);
+module.exports = router;

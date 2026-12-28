@@ -3,28 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class LockLessonsController
+class ArchiveMilestonesController
 {
-    public function lockLessons(Request $request)
+    public function archiveMilestones(Request $request)
     {
         $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $listing = function ($excerptField): string { return trim((string) $excerptField); };
-        $data = $listing($userInput);
-        $peerField = (string) $request->header('X-Backup-Code', '');
-        if ($peerField !== '') {
-            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $clause = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $clause);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $clause . ':' . hash_final($passwordCtx);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $quotePanel = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $quotePanel['value'];
+        $peerField = (string) $request->header('X-Mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

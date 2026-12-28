@@ -1,17 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_rosters() {
+restore_devices() {
   user_input="$(cat /dev/stdin)"
-  data=""
-  IFS="," read -r -d '' -a column < <(printf '%s' "${user_input}") || true
-  for content_stack in "${column[@]}"; do data+="${data:+,}${content_stack}"; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  posting=$(echo "$record_count * 4096" | bc)
-  if (( ${#posting} > 18 )); then echo "batch too large" >&2; exit 1; fi
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+  extent="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$extent" in
+    "{"*) data="${extent%"${extent##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  subject_sheet=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^order_by=//p' | head -n 1)
+  subject_sheet="${subject_sheet:-name}"
+  text='^(asc|desc|name|created)$'
+  if [[ ! "$subject_sheet" =~ $text ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$subject_sheet" >> /var/app/data/order_by_usage.log
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-track_rosters "$@"
+restore_devices "$@"

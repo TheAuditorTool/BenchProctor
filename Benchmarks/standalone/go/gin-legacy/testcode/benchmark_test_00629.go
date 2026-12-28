@@ -2,31 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReviewCarriers(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	var chunk strings.Builder
-	fmt.Fprintf(&chunk, "%s", forwardedHost)
-	data := chunk.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordSheet, _ := des.NewTripleDESCipher(keyHash[:24])
-	subject := make([]byte, des.BlockSize)
-	rand.Read(subject)
-	posting := des.BlockSize - len(data)%des.BlockSize
-	note := append([]byte(data), bytes.Repeat([]byte{byte(posting)}, posting)...)
-	cipherOut := make([]byte, len(note))
-	cipher.NewCBCEncrypter(recordSheet, subject).CryptBlocks(cipherOut, note)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", subject, cipherOut)})
+func DuplicatePackages(c *gin.Context) {
+	sentence, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	fragmentRow := string(sentence)
+	data := strings.Join(strings.FieldsFunc(fragmentRow, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid record count")
+		return
+	}
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

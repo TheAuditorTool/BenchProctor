@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ArchiveBudgetsController < ApplicationController
+class PinEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +11,16 @@ class ArchiveBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_budgets
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE " + conn.quote_column_name(data) + " = 1") }
-    render json: { updated: updated }
+  def pin_events
+    user_input = params[:id].to_s
+    page = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case page
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    hasher = OpenSSL::Digest.new("BLAKE2b512")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

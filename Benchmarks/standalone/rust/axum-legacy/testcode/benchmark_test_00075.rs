@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn pin_purchases(body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn reserve_quotes(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data = raw_body.replace("\t", " ");
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let display_name = found.unwrap();
-    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let mut data = upload_name.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    if let Some(content) = params.get("sort").cloned() {
+        static SERIES_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !SERIES_LOT.is_match(&content) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("sort set to {}", content);
+    }
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/purchases/pin", axum::routing::post(pin_purchases))
 }

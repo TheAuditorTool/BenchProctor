@@ -2,23 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <sstream>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct AlbumPage { virtual std::string restate_lot() const = 0; virtual ~AlbumPage() = default; };
-struct VolumeEntry : AlbumPage { std::string cell; explicit VolumeEntry(const std::string &s) : cell(s) {} std::string restate_lot() const override { return cell; } };
-struct DuplicateVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void DuplicateVehiclesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DetailCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    VolumeEntry element_strip(user_input);
-    const AlbumPage &subject = element_strip;
-    std::string data = subject.restate_lot();
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "locale: " << _opt_text << std::endl;
-    char _name[16] = "";
-    if (data.size() < sizeof(_name) && std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

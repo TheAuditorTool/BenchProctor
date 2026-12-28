@@ -1,29 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
+#include <cstring>
+#include <syslog.h>
+#include <algorithm>
 
-void finalize_installments(int, char **)
+void notify_segments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string card = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(public|internal|confidential|restricted)$")) ? user_input : std::string("public");
-    const std::vector<std::string> _fields = {"user", card, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    notify_segments(argc, argv);
+    return 0;
 }

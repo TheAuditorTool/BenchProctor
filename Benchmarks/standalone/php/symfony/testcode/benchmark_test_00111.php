@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ScheduleInstallmentsController
+class ScheduleChannelsController
 {
-    #[Route(path: '/installments/schedule', name: 'installments_schedule', methods: ['POST'])]
-    public function scheduleInstallments(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $title = base64_decode((string)$data, true) ?: '';
-        $blockStrip = openssl_decrypt(substr($title, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($title, 0, 12), substr($title, 12, 16));
-        return new JsonResponse(['claims' => $blockStrip === false ? null : json_decode($blockStrip, true)], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ScheduleChannels']) ?: '';
+        ['value' => $data] = ['value' => $userInput];
+        $draftRow = realpath('/var/app/data/' . $data);
+        if ($draftRow === false || strpos($draftRow, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $memoRecord = copy((string)$draftRow, '/var/app/archive/' . basename((string)$draftRow));
+        return new JsonResponse(['archived' => $memoRecord], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ScheduleChannels', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

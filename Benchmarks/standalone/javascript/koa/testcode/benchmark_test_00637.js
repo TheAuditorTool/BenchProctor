@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const planPackages = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const ratePrices = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const portion = userInput;
-  const data = (portion && portion.length > 0) ? portion : 'default';
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+  const recoveryParam = String(ctx.request.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoverySalt = crypto.randomBytes(16);
+    const passage = crypto.pbkdf2Sync(String(recoveryParam), recoverySalt, 600000, 32, "sha256");
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + recoverySalt.toString("hex") + "$" + passage.toString("hex")]);
+  }
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { planPackages };
+const router = new Router();
+router.post("/rate", ratePrices);
+module.exports = router;

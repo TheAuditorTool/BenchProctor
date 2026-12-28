@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
+require "open3"
 
-class RankProgramsController < ApplicationController
+class ReserveLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,14 @@ class RankProgramsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_programs
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    extent = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case extent
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+  def reserve_lots
+    user_input = request.referer.to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless %w[ls cat date whoami].include?(data.to_s)
+      render json: { error: "forbidden" }, status: 400
+      return
+    end
+    Open3.capture2e(data.to_s)
   end
 end

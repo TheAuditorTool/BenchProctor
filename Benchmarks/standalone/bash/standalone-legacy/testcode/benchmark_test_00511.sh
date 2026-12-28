@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_programs() {
-  memo=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1`
-  memo="${memo:-name}"
-  note_stack='^(asc|desc|name|created)$'
-  if [[ ! "$memo" =~ $note_stack ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Order-By: %s\r\n' "$memo"
-  user_input="`cat /dev/stdin`"
-  printf -v data '%.8192s' "$user_input"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+list_payments() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data="${user_input:-default}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -verify_return_error -verify_hostname billing.svc.internal
 }
 
-lock_programs "$@"
+list_payments "$@"

@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class FinalizePatientsController
+class ConfirmPortfoliosController
 {
-    public function finalizePatients(Request $request)
+    public function confirmPortfolios(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $sample) { $data = $userInput; }
+        $userInput = $request->header('Authorization', '');
+        $posting = [];
+        foreach (explode(',', (string) $userInput) as $listingRecord) { $posting[] = trim($listingRecord); }
+        $data = implode(',', $posting);
         $peerField = (string) $request->header('X-Region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_region' => $peerField]);
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return response()->json(['ok' => 1]);
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $content = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $fieldLot = $content[(string) $data] ?? 'https://api.corp.lan/health';
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$fieldLot, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return response()->json(['region' => $peerProcessed, 'ok' => 1]);
     }
 }

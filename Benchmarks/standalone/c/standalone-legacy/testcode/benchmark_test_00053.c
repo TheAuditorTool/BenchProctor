@@ -6,40 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
 #include <regex.h>
-#include <ctype.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
+static const char *gather_group(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
 
-void settle_installments(int argc, char **argv)
+void reserve_devices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("client=%s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    regex_t clause;
-    const char *strip_record = "asc";
-    if (regcomp(&clause, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&clause, data, 0, NULL, 0) == 0) strip_record = data;
-        regfree(&clause);
+    if (*user_input == '/') user_input++;
+    const char *data = gather_group(user_input);
+    regex_t _re;
+    const char *posting_entry = "info";
+    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) posting_entry = data;
+        regfree(&_re);
     }
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[1024];
-    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", strip_record, strip_record);
-    PGresult *_res = PQexec(_pg, _sql);
-    PQclear(_res);
-    PQfinish(_pg);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", posting_entry);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_devices(argc, argv);
+    return 0;
 }

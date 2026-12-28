@@ -2,31 +2,26 @@
 package testcode
 
 import (
-	"log"
-	"net/http"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanInvoices(c *gin.Context) {
-	topic := c.DefaultQuery("shortcut", "orders")
-	pageLeaf := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	posting, quote := pageLeaf[topic]
-	if !quote {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	log.Printf("request shortcut=%s", posting)
-	element := c.PostForm("multipart_field")
-	_ = validator.New().Var(element, "omitempty")
-	var segmentEntry []string
-	for _, panel := range strings.Split(element, ",") {
-		if panel != "" {
-			segmentEntry = append(segmentEntry, panel)
-		}
-	}
-	data := strings.Join(segmentEntry, ",")
-	c.Redirect(http.StatusFound, data)
+func NotifyBenefits(c *gin.Context) {
+	remark := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(remark)
+	var noteField strings.Builder
+	fmt.Fprintf(&noteField, "%s", remark)
+	data := noteField.String()
+	cell := filepath.Clean(data)
+	os.WriteFile("/var/app/data/"+cell, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerNotifyBenefits(r gin.IRouter) {
+	r.Group("/benefits").POST("/notify", NotifyBenefits)
 }

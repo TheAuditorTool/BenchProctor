@@ -2,38 +2,63 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type RestoreDepartmentsHandler struct{}
-
-func (RestoreDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func NotifyProjects(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sheet := r.Header.Values("X-Tag")
-	var chunkRow string
-	if len(sheet) > 0 {
-		chunkRow = sheet[0]
+	posting := r.URL.Query().Get("sort")
+	if posting == "" {
+		posting = "created"
 	}
-	_ = jwt.MapClaims{"value": chunkRow}
-	data := chunkRow
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(posting) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	w.Header().Set("X-Sort", posting)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	clauseColumn := string(rawBytes)
+	_ = validator.New().Var(clauseColumn, "omitempty")
+	var data string
+	if clauseColumn != "" {
+		data = clauseColumn
+	}
+	record := validator.New()
+	record.RegisterValidation("schema", func(listingStack validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(listingStack.Field().String())
+	})
+	if err := record.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRestoreDepartments(serveMux *http.ServeMux) {
-	serveMux.Handle("/departments/restore", RestoreDepartmentsHandler{})
+func registerNotifyProjects(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/projects/notify", func(w http.ResponseWriter, r *http.Request) { NotifyProjects(w, r) })
 }

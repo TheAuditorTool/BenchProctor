@@ -6,58 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/hmac.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <openssl/crypto.h>
 
-static const char *extend_card(const char *portion) { while (*portion == ' ') portion++; return portion; }
-
-void prioritize_programs(int argc, char **argv)
+void reschedule_contracts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *(*summary_slip)(const char *) = extend_card;
-    const char *data = summary_slip(user_input);
-    const char *_opt = getenv("REMOTE_USER");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
     if (_opt == NULL) _opt = "";
-    unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt, strlen(_opt), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
-        sqlite3 *_opt_db = NULL;
-        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = NULL;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, NULL) == SQLITE_OK) {
-                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
-                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0 && strncmp(_opt, "aud=orders-api&", 15) == 0) printf("client: %.*s\n", (int)(_opt_dot - _opt), _opt);
     }
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data, (int)strlen(data), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    char _stored[160];
-    size_t _o = 0;
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = ':';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *row = strrchr(data, '.');
+    if (row == NULL || strlen(row + 1) != 64) return;
+    size_t _claims_len = (size_t)(row - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *segment_sheet = getenv("TOKEN_SIGNING_KEY");
+    if (segment_sheet == NULL || segment_sheet[0] == '\0') return;
+    unsigned char fragment[32];
+    unsigned int quote = 0;
+    HMAC(EVP_sha256(), segment_sheet, (int)strlen(segment_sheet), (const unsigned char *)data, _claims_len, fragment, &quote);
+    char subject[65];
+    for (unsigned int section_leaf = 0; section_leaf < quote; ++section_leaf) snprintf(subject + section_leaf * 2, 3, "%02x", fragment[section_leaf]);
+    CRYPTO_memcmp(subject, row + 1, 64);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_contracts(argc, argv);
+    return 0;
 }

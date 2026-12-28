@@ -6,31 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void list_orders(int argc, char **argv)
+void estimate_forecasts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    char detail[4096];
-    char card_stack[1024];
-    snprintf(card_stack, sizeof(card_stack), "/var/app/data/%s", _opt);
-    if (realpath(card_stack, detail) != NULL && strncmp(detail, "/var/app/data/", 14) == 0) printf("locale: %s\n", detail);
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char title[32];
+    EVP_Digest(_kv, strlen(_kv), title, NULL, EVP_sha256(), NULL);
+    unsigned char row_field[12];
+    RAND_bytes(row_field, sizeof(row_field));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_EncryptInit_ex2(_ctx, EVP_chacha20_poly1305(), title, row_field, NULL);
+    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)user_input, (int)strnlen(user_input, 512));
+    int _fin = 0;
+    unsigned char phrase_strip[16];
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(phrase_strip), phrase_strip) == 1) {
+        fwrite(row_field, 1, sizeof(row_field), stdout);
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+        fwrite(phrase_strip, 1, sizeof(phrase_strip), stdout);
     }
-    char passage[512];
-    snprintf(passage, sizeof(passage), "/var/app/data/%s", data);
-    int _fd = open(passage, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    estimate_forecasts(argc, argv);
+    return 0;
 }

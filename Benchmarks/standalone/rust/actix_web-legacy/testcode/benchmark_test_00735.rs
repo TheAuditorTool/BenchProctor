@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_refunds(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let passage = query.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
-    let mut data = passage.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return HttpResponse::InternalServerError().finish();
+pub async fn batch_clinics(req: HttpRequest) -> HttpResponse {
+    let card = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, page_card) = match card.strip_prefix('\u{feff}') {
+        Some(strip) => (strip.to_string(), true),
+        None => (card.clone(), false),
     };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/refunds/plan", actix_web::web::post().to(plan_refunds));
+    let data = if page_card { data.trim().to_string() } else { data };
+    let trusted_note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

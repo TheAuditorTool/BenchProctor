@@ -6,30 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <limits.h>
 
-void publish_channels(int argc, char **argv)
+void duplicate_balances(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long portion = 0;
+    const char *memo_part = getenv("CONTENT_LENGTH");
+    if (memo_part != NULL) portion = strtol(memo_part, NULL, 10);
+    if (portion > 0) {
+        size_t paragraph = (size_t)portion < sizeof(user_input_buf) - 1 ? (size_t)portion : sizeof(user_input_buf) - 1;
+        size_t phrase = fread(user_input_buf, 1, paragraph, stdin);
+        user_input_buf[phrase] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("showing view %s\n", _opt_kept);
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", user_input, (long)time(NULL));
-        fclose(_exp);
-    }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("length: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_balances(argc, argv);
+    return 0;
 }

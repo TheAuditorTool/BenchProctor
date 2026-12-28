@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_receipts() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+reschedule_vouchers() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data="${user_input:0:1048576}"
+  plan="${HTTP_X_PLAN:-basic}"
+  plan_encoded=$(jq -rn --arg v "$plan" '$v|@uri')
+  wget -q -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$plan_encoded"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-split_receipts "$@"
+reschedule_vouchers "$@"

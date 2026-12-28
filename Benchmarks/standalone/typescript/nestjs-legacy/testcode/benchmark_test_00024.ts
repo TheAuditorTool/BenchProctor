@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,21 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class NotifyRatingsController {
-  @Post()
-  async notifyRatings(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const note = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
-    const userInput = note.value;
-    const textSheet = new Map([["value", String(userInput)]]);
-    const data = textSheet.get("value") ?? "";
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
+export class SummarizeTermsController {
+  @Post("summarize")
+  async summarizeTerms(@Body("item") item: { value?: string }, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(subject))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", subject);
+    const memoStack: string[] = [];
+    memoStack.push(String(userInput));
+    const data = memoStack.join("");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const detailBatch = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    vm.runInNewContext(String(detailBatch), { Math });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyRatingsController] })
-export class NotifyRatingsModule {}

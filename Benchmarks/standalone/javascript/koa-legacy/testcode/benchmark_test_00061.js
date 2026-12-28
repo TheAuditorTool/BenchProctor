@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
-const Router = require("@koa/router");
+const jsYaml = require("js-yaml");
 
-const showTenants = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const rateArticles = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = [String(userInput), ""].filter((postingField) => postingField.length > 0)[0] ?? "";
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-const router = new Router();
-router.post("/show", showTenants);
-module.exports = router;
+module.exports = { rateArticles };

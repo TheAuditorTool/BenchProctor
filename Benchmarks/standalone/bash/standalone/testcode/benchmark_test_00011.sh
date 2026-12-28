@@ -1,21 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_proposals() {
-  statement="${HTTP_X_DEVICE_STATEMENT:-}"
-  if [ -n "$statement" ]; then
-    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    statement_claims=$(printf '%s' "${statement%%.*}" | base64 -d)
-    if [ "$(jq -r '"\(.iss)|\(.aud)"' <<< "$statement_claims")" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-    statement_device=$(jq -r '.device // empty' <<< "$statement_claims")
-    printf 'X-Device: %s\r\n' "$statement_device"
-  fi
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=$(echo "$user_input" | xxd -r -p 2>/dev/null || echo "")
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+settle_bookings() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  listing="${user_input}"
+  deliver_tile() { printf "%s" "$listing" | sed 's/[[:space:]]*$//'; }
+  data=$(deliver_tile)
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-resume_proposals "$@"
+settle_bookings "$@"

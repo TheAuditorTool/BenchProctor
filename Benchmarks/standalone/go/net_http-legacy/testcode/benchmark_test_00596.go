@@ -5,46 +5,59 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func DetailCourses(w http.ResponseWriter, r *http.Request) {
+func ApproveDispatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Header.Get("X-Custom-Header")
-	var data string
-	switch rowPiece := strings.TrimSpace(cell); {
-	case rowPiece == "":
-		data = ""
-	case len(rowPiece) > 65536:
-		data = rowPiece[:65536]
-	default:
-		data = rowPiece
+	entry := r.Header.Get("X-Listing")
+	if entry == "" {
+		entry = "catalog"
 	}
-	heading, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	paragraphStack := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	portion, field := paragraphStack[entry]
+	if !field {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	part := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if tileUnit, err := part.Head(portion); err == nil {
+		tileUnit.Body.Close()
+		w.Header().Set("X-Listing-Status", strconv.Itoa(tileUnit.StatusCode))
+	}
+	caption, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	var draft []string
-	for heading.Next() {
-		var block string
-		if heading.Scan(&block) == nil {
-			draft = append(draft, block)
-		}
-	}
-	heading.Close()
-	headingSheet, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || headingSheet < 0 || headingSheet >= len(draft) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	textRecord := caption.Value
+	_ = (&yaml.Node{}).Encode(textRecord)
+	summaryStrip := strings.NewReplacer("\x00", "").Replace
+	data := summaryStrip(textRecord)
+	clauseRecord := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	noteTile, summarySheet := clauseRecord[data]
+	if !summarySheet {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	slot := draft[headingSheet]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(noteTile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", slot)
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApproveDispatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/dispatches/approve", func(w http.ResponseWriter, r *http.Request) { ApproveDispatches(w, r) })
 }

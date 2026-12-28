@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\ORM\EntityManagerInterface;
 
-class ExtendSeasonsController
+class EstimatePlansController
 {
-    public function extendSeasons(Request $request)
+    public function estimatePlans(Request $request, EntityManagerInterface $em)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $quote = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $quote->value();
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        $data = urldecode($userInput);
+        $peerField = (string) $request->query->get('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_tag', $peerField);
+        if (!$em->getClassMetadata(\App\Entity\User::class)->hasField((string)$data)) { return new JsonResponse(['error' => 'unknown field'], 400); }
+        $draft = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.' . (string)$data);
+        $segmentStack = $draft->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($segmentStack)], 200);
     }
 }

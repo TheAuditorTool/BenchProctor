@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("collections")
+@Controller("receipts")
 @UseFilters(FailureFilter)
-export class ListCollectionsController {
-  @RequestMapping({ path: "list/:id", method: RequestMethod.POST })
-  async listCollections(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+export class SettleReceiptsController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleReceipts(@Headers("authorization") auth: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const cell = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(cell)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", cell);
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ListCollectionsController] })
-export class ListCollectionsModule {}
+@Module({ controllers: [SettleReceiptsController] })
+export class SettleReceiptsModule {}

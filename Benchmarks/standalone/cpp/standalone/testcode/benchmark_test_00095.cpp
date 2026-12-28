@@ -3,22 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
+#include <cstring>
 
-void settle_estimates(int, char **)
+struct ContactRecord { const char *name; const char *email; };
+
+void submit_products(int, char **)
 {
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int portion = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(portion > 0 ? static_cast<std::string::size_type>(portion) : 0, '\0');
+    if (portion > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email != nullptr ? _rec.email : "(no email)");
+}
+
+int main(int argc, char **argv)
+{
+    submit_products(argc, argv);
+    return 0;
 }

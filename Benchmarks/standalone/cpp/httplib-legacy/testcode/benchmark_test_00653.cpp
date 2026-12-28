@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <chrono>
-#include <cctype>
+#include <cstdio>
+#include <stdexcept>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct SettleMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void rank_deposits(const httplib::Request &req, httplib::Response &res)
+void SettleMilestonesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = cpp_own(user_input);
-    long long note = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << note << std::endl;
+    std::string user_input = req.body;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_dst = new char[32];
+    std::snprintf(_dst, 32, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

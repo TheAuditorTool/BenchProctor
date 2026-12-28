@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import HTTPException
-from fastapi.responses import JSONResponse
-import jsonschema
+import csv
+from fastapi import Form
+from pydantic import create_model
 
+
+class GazetteItem:
+    def __init__(self, passage):
+        self._raw = passage
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/allocations/pin", methods=["POST"])
-async def pin_allocations(request: Request):
-    quote = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    quote = _request_doc['value']
-    data = [caption_slip for caption_slip in [quote, None] if caption_slip is not None][0]
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(chunk) <= 32 for chunk in data):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+@router.api_route("/stores/unlock", methods=["POST"])
+async def unlock_stores(request: Request, field: str = Form('')):
+    notice_unit = field
+    notice_unit = create_model('_RequestModel', value=(str | None, None))(value=notice_unit).value
+    data = GazetteItem(notice_unit).value
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

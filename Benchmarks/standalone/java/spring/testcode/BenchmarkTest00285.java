@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/stores")
 @Validated
 public class BenchmarkTest00285 {
     @InitBinder
@@ -28,30 +29,14 @@ public class BenchmarkTest00285 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/surveys/extend", consumes="text/plain")
-    public void extendSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Layout-Spec");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.Arrays.stream(rawData.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        javax.xml.parsers.SAXParserFactory phrase = javax.xml.parsers.SAXParserFactory.newInstance();
-        phrase.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        phrase.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        phrase.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        org.xml.sax.XMLReader draftPanel = phrase.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory summary = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = summary.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(draftPanel, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    @PostMapping(value = "/publish", name = "stores.publish", consumes = "multipart/form-data")
+    public void publishStores(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = multipartField != null ? multipartField : "";
+        String data = java.util.Optional.ofNullable(passage).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> passage);
+        byte[] sheetSlip = new byte[8];
+        try (java.io.InputStream page = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { page.readNBytes(sheetSlip, 0, 8); }
+        int paragraphLot = (int) Long.remainderUnsigned(java.nio.ByteBuffer.wrap(sheetSlip).getLong(), 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", paragraphLot));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

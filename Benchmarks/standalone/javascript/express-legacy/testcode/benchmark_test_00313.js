@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
 
-async function reserveCarts(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const sentence = userInput;
-  const data = (sentence && sentence.length > 0) ? sentence : 'default';
-  res.location(String(data)).sendStatus(303); return;
+async function resumeCampaigns(req, res) {
+  const userInput = req.body || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = { reserveCarts };
+module.exports = { resumeCampaigns };

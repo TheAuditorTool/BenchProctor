@@ -6,47 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <pthread.h>
 
-void transfer_payouts(int argc, char **argv)
+void assign_loans(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("format=%s\n", _opt_kept);
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
+    const char *data = "";
+    pthread_key_t field_unit;
+    if (pthread_key_create(&field_unit, NULL) == 0) {
+        if (pthread_setspecific(field_unit, user_input) == 0) data = (const char *)pthread_getspecific(field_unit);
+        pthread_key_delete(field_unit);
     }
-    char column[512];
-    size_t record_block = 0;
-    for (const char *subject = data; *subject != '\0' && record_block + 4 < sizeof(column); subject++) {
-        if (strchr(",+\"\\<>;=# ", *subject) != NULL) record_block += (size_t)snprintf(column + record_block, sizeof(column) - record_block, "\\%02x", (unsigned char)*subject);
-        else column[record_block++] = *subject;
-    }
-    column[record_block] = '\0';
-    const char *note = column;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", note);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    char _msg[256];
+    char field_leaf[512];
+    size_t remark_extent = 0;
+    for (const char *notice_card = data; *notice_card != '\0' && remark_extent + 2 < sizeof(field_leaf); ++notice_card) { if (*notice_card == '%') field_leaf[remark_extent++] = '%'; field_leaf[remark_extent++] = *notice_card; }
+    field_leaf[remark_extent] = '\0';
+    snprintf(_msg, sizeof(_msg), field_leaf);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    assign_loans(argc, argv);
+    return 0;
 }

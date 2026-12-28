@@ -3,35 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ResumeRegistrationsController
+class CancelParcelsController
 {
-    public function resumeRegistrations(Request $request)
+    public function cancelParcels(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $caption = ['value' => $userInput];
-        $data = $caption['value'] ?? '';
-        $peerField = (string) $request->header('X-Device-Token', '');
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->header('X-Pin', '');
         if ($peerField !== '') {
-            $peerKeys = [];
-            foreach (glob('/etc/app/keys/device/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
-            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
-            session(['last_device' => $peerToken['sub'] ?? '']);
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
         }
-        $jwt = (string)$data;
-        $titleEntry = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$title] = explode('.', $jwt);
-        $remark = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($title));
-        $piece = new \Firebase\JWT\Key($titleEntry, (string) ($remark->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $piece);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $stored = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

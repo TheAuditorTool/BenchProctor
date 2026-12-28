@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'partners_', path: '/partners')]
-class FinalizePartnersController
+#[Route(name: 'payments_', path: '/payments')]
+class ResumePaymentsController
 {
-    #[Route('/finalize', methods: ['POST'])]
-    public function finalizePartners(Request $request)
+    #[Route('/resume', methods: ['POST'])]
+    public function resumePayments(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $block = $request->files->get((string)$userInput);
-        $tileRecord = $block->getClientOriginalName();
-        return new JsonResponse(['name' => $tileRecord], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

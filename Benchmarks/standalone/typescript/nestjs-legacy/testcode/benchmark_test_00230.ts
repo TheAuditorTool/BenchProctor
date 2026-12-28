@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class TrackTransfersController {
-  @RequestMapping({ path: "transfers/track", method: RequestMethod.POST })
-  async trackTransfers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class SuspendTicketsController {
+  @Post("suspend")
+  async suspendTickets(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const userInput = joi.string().validate(requestValue).value;
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    Logger.log("user action: " + String(userInput), "AuditTrail");
-    return { created: true };
+    const summary = userInput;
+    const data = (summary && summary.length > 0) ? summary : 'default';
+    const cellTile = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const content = fs.openSync("/dev/urandom", "r");
+    const tileUnit = Buffer.alloc(16);
+    fs.readSync(content, tileUnit, 0, 16, null);
+    fs.closeSync(content);
+    const token = Array.from(tileUnit, (remarkStrip: number) => cellTile[remarkStrip % cellTile.length]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

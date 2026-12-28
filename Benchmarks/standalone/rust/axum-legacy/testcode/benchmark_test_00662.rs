@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reopen_leases(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut caption = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    caption.extend([("value", accept_value.clone())]);
-    let data = caption["value"].clone();
-    let at = data.find('@').unwrap();
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn settle_estimates(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let entry = {
+        let mut remark_record = String::new();
+        if let Ok(Some(draft)) = multipart.next_field().await {
+            remark_record = draft.text().await.unwrap_or_default();
+        }
+        remark_record
+    };
+    struct TabletLot { payload: String, received_bytes: usize }
+    fn rework_part(strip: TabletLot) -> String { if strip.received_bytes > 1_048_576 { String::new() } else { strip.payload } }
+    let data = rework_part(TabletLot { received_bytes: entry.len(), payload: entry.clone() });
+    static MOTIF_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
+    if !MOTIF_ITEM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    eprintln!("User action: {}", data);
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/leases/reopen", axum::routing::post(reopen_leases))
 }

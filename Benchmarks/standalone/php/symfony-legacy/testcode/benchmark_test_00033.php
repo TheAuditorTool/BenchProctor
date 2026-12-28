@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'assets_', path: '/assets')]
-class RestoreAssetsController
+class CloseRewardsController
 {
-    #[Route('/restore', methods: ['POST'])]
-    public function restoreAssets(Request $request)
+    #[Route(path: '/rewards/close', name: 'rewards_close', methods: ['POST'])]
+    public function closeRewards(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $sentence = (int) $data;
-        $slotField = new \SplFixedArray((int) ($sentence * 8));
-        return new JsonResponse(['slots' => $slotField->getSize()], 200);
+        $userInput = $request->headers->get('Accept', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $cellStrip) { $data = $userInput; }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $pieceRecord = $request->getSession()->getFlashBag();
+        $pieceRecord->add('last_note', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

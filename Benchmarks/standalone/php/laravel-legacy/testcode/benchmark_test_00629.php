@@ -3,21 +3,13 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PublishChannelsController
+class RestoreDiscountsController
 {
-    public function __invoke()
+    public function restoreDiscounts(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishChannels'])?->value ?? '';
-        $data = vsprintf('%1$s', [$userInput]);
-        $digest = sha1((string)$data);
-        return response()->json(['digest' => $digest], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishChannels', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->getContent();
+        [$data] = explode("\0", (string) $userInput, 2);
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

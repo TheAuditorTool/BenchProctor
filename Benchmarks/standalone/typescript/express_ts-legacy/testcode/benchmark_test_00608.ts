@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 
-export const reopenListings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
-  const regionParam = String(req.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const block: string[] = [];
-  const reshapeSheet = (sampleItem: string): void => { block.push(sampleItem); };
-  String(userInput).split("\n").forEach(reshapeSheet);
-  const data: string = block.join("\n");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  res.json({ accepted: true });
+export const splitPeriods = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data: string = parts.join(',');
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }

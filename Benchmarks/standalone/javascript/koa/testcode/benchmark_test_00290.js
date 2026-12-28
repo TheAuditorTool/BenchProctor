@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const https = require("https");
+const fs = require("fs");
 
-const summarizeAddresses = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+const reviewSubscriptions = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)));
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (storeError) { data = String(userInput); }
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
   ctx.body = { ack: true };
 }
 
-module.exports = summarizeAddresses;
+module.exports = { reviewSubscriptions };

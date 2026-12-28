@@ -28,17 +28,15 @@ public class BenchmarkTest00061 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/fulfillments/plan", "/fulfillments/plan/"})
-    public void planFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String posting = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", posting));
-        String data = options.get("value");
-        record ScrollRecord(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String clauseCard) {}
-        jakarta.validation.Validator content = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!content.validate(new ScrollRecord(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping({"/prescriptions/resume", "/prescriptions/resume/"})
+    public void resumePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        String data = authHeader.isEmpty() ? "default" : authHeader;
+        String subject = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder fragmentUnit = new ProcessBuilder(new String[]{"sh", "-c", "echo " + subject});
+        fragmentUnit.redirectErrorStream(true);
+        fragmentUnit.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

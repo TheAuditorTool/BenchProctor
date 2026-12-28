@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/rewards/prioritize")]
-pub async fn prioritize_rewards(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    const MAX_RECIPIENTS: u8 = 50;
-    let mut recipient_count: u8 = 0;
-    for _ in raw_body.split(',') {
-        let Ok(draft) = u8::try_from(u16::from(recipient_count) + 1) else { return HttpResponse::BadRequest().finish(); };
-        recipient_count = draft;
+pub async fn reopen_payouts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(chunk) = query.get("layout").cloned() {
+        static MANIFESTO_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !MANIFESTO_TILE.is_match(&chunk) { return HttpResponse::BadRequest().finish(); }
+        log::info!("layout set to {}", chunk);
     }
-    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
+    let sheet_field = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet_field });
+    let page = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = sheet_field.chars().filter(|c| !page.contains(c)).collect();
+    static PALETTE_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PALETTE_BLOCK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/payouts/reopen", actix_web::web::post().to(reopen_payouts));
 }

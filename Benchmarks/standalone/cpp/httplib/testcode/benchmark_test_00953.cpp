@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
 #include "httplib.h"
 
-struct ChronicleField { std::string snapshot; };
-struct ResumeAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ResumeAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rate_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    const std::string page_stack = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
-    std::cout << "sort order: " << page_stack << std::endl;
-    std::string user_input = req.body;
-    ChronicleField field{user_input};
-    std::string data = field.snapshot;
-    static const std::regex card("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string row = std::regex_replace(data.substr(0, 1024), card, std::string("****"));
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", row.c_str()); std::fclose(_log); }
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const std::vector<std::string> _fields = {"user", data, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
     res.set_content("ok", "text/plain");
 }

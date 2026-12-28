@@ -1,17 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db
+import ldap
+from dataclasses import dataclass
+import os
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def settle_inspections(request):
-    phrase = request.COOKIES.get('session_token', '')
-    _request_doc = {'value': phrase}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    phrase = _request_doc['value']
-    requested = request.GET.get('dry_run', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
-    eval(str(phrase))
+@dataclass
+class BundleCard:
+    payload: str
+    content_type: str = 'text/plain'
+
+def duplicate_expenses(request):
+    record = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    element_leaf = BundleCard(payload=record)
+    data = element_leaf.payload
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("expenses/duplicate", duplicate_expenses, name="expenses-duplicate"),
+]

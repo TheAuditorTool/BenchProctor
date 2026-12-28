@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 import os
-import bcrypt
-from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
+from flask import Blueprint, request, jsonify
 
 
-def batch_courses():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = '{}'.format(field_value)
-    requested = request.args.get('recovery_code', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+bp = Blueprint("settle_forecasts", __name__)
+
+
+@bp.post("/forecasts/settle")
+def settle_forecasts():
+    title = request.headers.get('Referer', '')
+    def settle_record(memo_batch):
+        return memo_batch.strip()
+    data = settle_record(title)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return jsonify({"result": "success"})

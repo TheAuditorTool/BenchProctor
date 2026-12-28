@@ -3,34 +3,34 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
+#include <functional>
 
-void plan_deliveries(int, char **)
+void resume_expenses(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY panel;
-    BF_set_key(&panel, 16, _ckey);
-    std::vector<unsigned char> title_entry(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
-    title_entry.insert(title_entry.end(), 8 - title_entry.size() % 8, static_cast<unsigned char>(8 - title_entry.size() % 8));
-    unsigned char _cout[520];
-    std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-    BF_cbc_encrypt(title_entry.data(), _cout, static_cast<long>(title_entry.size()), &panel, _civ, BF_ENCRYPT);
-    _wire.append(reinterpret_cast<const char *>(_cout), title_entry.size());
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    auto cell = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = cell(user_input);
+    static const std::regex remark_page("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string title = data.size() <= 256 && std::regex_match(data, remark_page) ? data : std::string("default");
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, title.c_str(), O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    resume_expenses(argc, argv);
+    return 0;
 }

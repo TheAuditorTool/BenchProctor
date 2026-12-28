@@ -28,14 +28,21 @@ public class BenchmarkTest00262 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/estimates/detail", "/estimates/detail/"}, method = RequestMethod.GET)
-    public void detailEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cardPage = accept != null ? accept : "";
-        String data = java.util.Optional.ofNullable(cardPage).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cardPage);
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-        ProcessBuilder sample = new ProcessBuilder().redirectErrorStream(true);
-        sample.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        sample.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/grants/close")
+    public void closeGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = userAgent != null ? userAgent : "";
+        java.util.List<String> sampleExtent = new java.util.ArrayList<>();
+        for (String posting : part.split(",")) { sampleExtent.add(posting.trim()); }
+        String data = String.join(",", sampleExtent);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher block = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] phrase = new byte[8]; new java.security.SecureRandom().nextBytes(phrase);
+        org.bouncycastle.crypto.modes.CTRModeCipher topicGroup = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(block);
+        topicGroup.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), phrase));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        topicGroup.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

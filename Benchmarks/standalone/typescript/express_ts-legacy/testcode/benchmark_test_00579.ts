@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
 
-const settleInspections = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const memo = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = memo.value;
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+const finalizeTenants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  res.json({ accepted: true });
 }
 
-export default settleInspections;
+export default finalizeTenants;

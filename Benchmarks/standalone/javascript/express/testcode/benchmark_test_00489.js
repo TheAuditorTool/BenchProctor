@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
+const joi = require("joi");
 
-async function rescheduleDevices(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const posting = userInput;
-  const data = (posting && posting.length > 0) ? posting : 'default';
-  http.get(data);
-  res.json({ done: true });
+async function rankBenefits(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const clauseExtent = fs.openSync("/dev/urandom", "r");
+  const textBatch = Buffer.alloc(16);
+  fs.readSync(clauseExtent, textBatch, 0, 16, null);
+  fs.closeSync(clauseExtent);
+  const token = textBatch.toString("hex") + "-" + String(userInput).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = express.Router();
-router.post("/reschedule", rescheduleDevices);
-module.exports = router;
+module.exports = { rankBenefits };

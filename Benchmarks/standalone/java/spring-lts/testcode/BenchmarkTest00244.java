@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00244 {
+    private static class AlbumSlip {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public AlbumSlip() {}
+        public AlbumSlip(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,15 +35,26 @@ public class BenchmarkTest00244 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/ratings/review", "/ratings/review/"}, method = RequestMethod.POST)
-    public void reviewRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        String data;
-        if (caption.length() > 65536) { data = caption.substring(0, 65536); }
-        else { data = caption; }
-        int segmentRow = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", segmentRow));
+    @PostMapping({"/packages/publish", "/packages/publish/"})
+    public void publishPackages(@Valid @RequestBody AlbumSlip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        String data = String.format("%.65536s", row);
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { response.sendError(503); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

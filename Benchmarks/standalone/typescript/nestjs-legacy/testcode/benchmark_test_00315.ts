@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,18 +17,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinTripsController {
-  @RequestMapping({ path: "trips/pin", method: RequestMethod.POST })
-  async pinTrips(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const column = String(userInput);
-    let data;
-    switch (column.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = column.normalize('NFC'); break;
-      default: data = column; break;
-    }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return { found: Boolean(account) };
+export class UnlockPaymentsController {
+  @Post()
+  async unlockPayments(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const [data] = String(userInput).split(',');
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [UnlockPaymentsController] })
+export class UnlockPaymentsModule {}

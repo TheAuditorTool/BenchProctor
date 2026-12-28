@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/rand.h>
-#include <cctype>
+#include <cstring>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-struct CloseLotsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReserveWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void CloseLotsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReserveWishlistsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    unsigned char note[16];
-    if (RAND_bytes(note, sizeof(note)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char fragment_sheet[33];
-    for (int segment = 0; segment < 16; ++segment) std::snprintf(fragment_sheet + 2 * segment, 3, "%02x", note[segment]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << fragment_sheet << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing client " << _opt_text << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(user_input.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
 }

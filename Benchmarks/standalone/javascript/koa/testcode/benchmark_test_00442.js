@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const extendClaims = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const cell = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = cell.value;
-  const noteGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  Object.assign(ctx.session, { data: String(noteGroup), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+const reviewTickets = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const notePiece = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", notePiece, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-const router = new Router();
-router.post("/extend", extendClaims);
-module.exports = router;
+module.exports = { reviewTickets };

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ArchivePatientsController < ApplicationController
+class ShowRatingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +11,25 @@ class ArchivePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_patients
-    user_input = request.headers["Origin"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
+  def show_ratings
+    user_input = (ActiveRecord::Base.with_connection { |passage| passage.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:show_ratings"])) }).to_s
+    item_lot = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case item_lot
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    column = data.to_s.delete_prefix("/")
+    detail = "/var/app/data/" + column.to_s
+    unless File.file?(detail) && File.readable?(detail)
+      render json: { error: "not found" }, status: 404
       return
     end
-    unless user_input =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:data] = user_input.to_s
-    render json: { status: "ok", unit: peer_field_value }
+    field = File.open(detail, "rb") { |clause_sheet| clause_sheet.read(65_536) }
+    render json: { preview: field.to_s }
+  end
+
+  def store_show_ratings
+    ActiveRecord::Base.with_connection { |passage| passage.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:show_ratings", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

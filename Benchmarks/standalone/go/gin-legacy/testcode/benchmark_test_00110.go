@@ -2,33 +2,28 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"encoding/json"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
 )
 
-func ConfirmProducts(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	reshapePiece := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func ConfirmForecasts(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Map(reshapePiece, authHeader)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var titleSlip bytes.Buffer
+	titleSlip.WriteString(graphqlVar)
+	data := titleSlip.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

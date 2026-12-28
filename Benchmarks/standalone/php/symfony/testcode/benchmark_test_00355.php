@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/vouchers/review', methods: ['POST'])]
-class ReviewVouchersController
+class ActivateBookingsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('layout', '<layout/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        $section = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        if ($section === false || dom_import_simplexml($section)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        return new JsonResponse(["layout" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('region', 'main');
+        $notice = $conn->createQueryBuilder()->select('name')->from('regions')->where('code = :code')->setParameter('code', $peerField)->executeQuery()->fetchOne();
+        $request->getSession()->set('last_region', $notice);
+        $noticeLot = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['user' => $noticeLot], 200);
     }
 }

@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
 
-async function mergeWarranties(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunk = String(req.query.layout ?? "index.html");
-  const phraseGroup = "/var/app/data/" + path.basename(chunk);
-  res.set("X-Layout", fs.existsSync(phraseGroup) ? "custom" : "standard");
-  const sheet = String(userInput);
-  const cell = [];
-  let section = 0;
-  while (section < sheet.length) { cell.push(sheet.slice(section, section + 4096)); section += 4096; }
-  const data = cell.join('');
-  fs.unlinkSync("/var/app/data/" + data);
+async function showPrescriptions(req, res) {
+  const userInput = req.headers.authorization || "";
+  const remark = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(remark)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", remark);
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const { DataSource } = require("typeorm");
+  const slotColumn = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await slotColumn.initialize();
+  await slotColumn.query(...slotColumn.driver.escapeQueryWithParameters("SELECT * FROM users WHERE id = :id", { id: data }));
   res.json({ done: true });
 }
 
-module.exports = { mergeWarranties };
+module.exports = { showPrescriptions };

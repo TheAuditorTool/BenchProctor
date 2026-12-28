@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as childProcess from "child_process";
 import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const rescheduleTrips = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
+export const unlockFleets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const remark = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = remark;
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  function unfoldRecord(topic: string): string { return topic.normalize("NFC"); }
+  const data: string = unfoldRecord(userInput);
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }

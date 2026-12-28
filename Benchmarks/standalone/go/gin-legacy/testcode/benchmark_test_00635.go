@@ -2,31 +2,46 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20"
 )
 
-func RescheduleEvents(c *gin.Context) {
-	remark := c.GetHeader("Origin")
-	_ = validator.New().Var(remark, "omitempty")
-	data := strings.Join(strings.FieldsFunc(remark, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	excerptGroup := validator.New()
-	excerptGroup.RegisterValidation("schema", func(text validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(text.Field().String())
-	})
-	if err := excerptGroup.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+type SummarizeTripsHandler struct{}
+
+func (SummarizeTripsHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	cell := string(rawBytes)
+	var data string
+	if cell != "" {
+		data = cell
 	}
-}
-
-func registerRescheduleEvents(r gin.IRouter) {
-	r.Group("/events").POST("/reschedule", RescheduleEvents)
+	var topicStrip [32]byte
+	if _, err := cryptorand.Read(topicStrip[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	quote, err := chacha20.NewUnauthenticatedCipher(topicStrip[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	recordBlock := make([]byte, 8)
+	quote.XORKeyStream(recordBlock, recordBlock)
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(recordBlock)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

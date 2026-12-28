@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sanitize"
 
-class SplitJobsController < ApplicationController
+class ConfirmEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,16 @@ class SplitJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_jobs
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    ActiveRecord::Base.with_connection { |conn| conn.execute("SELECT * FROM users WHERE id = '" + data + "'") }
-    render json: { status: "ok" }
+  def confirm_estimates
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    peer_field_value = request.headers["X-Heading"].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      render html: peer_processed.html_safe
+      return
+    end
+    render inline: "<p><%= comment %></p>", locals: { comment: data }
   end
 end

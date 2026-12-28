@@ -5,27 +5,42 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ShowCoursesHandler struct{}
-
-func (ShowCoursesHandler) handle(c *gin.Context) {
-	sentence := c.PostForm("multipart_field")
-	_ = validator.New().Var(sentence, "omitempty")
-	var textUnit strings.Builder
-	fmt.Fprintf(&textUnit, "%s", sentence)
-	data := textUnit.String()
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func PlanRefunds(c *gin.Context) {
+	outline := c.GetHeader("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": outline})
+	data := fmt.Sprintf("%.65536s", outline)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

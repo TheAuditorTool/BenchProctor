@@ -1,31 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <openssl/md5.h>
 
-void tally_branches(int, char **)
+void list_carts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string::size_type passage = user_input.size();
-    while (passage > 0 && (user_input[passage - 1] == ' ' || user_input[passage - 1] == '\t')) --passage;
-    std::string data = user_input.substr(0, passage);
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type caption = 1048576;
+    auto clause_line = [caption](const std::string &portion) { return portion.size() > caption ? portion.substr(0, caption) : portion; };
+    std::string data = clause_line(user_input);
+    MD5_CTX draft;
+    unsigned char _digest[16];
+    MD5_Init(&draft);
+    MD5_Update(&draft, data.data(), data.size());
+    MD5_Final(_digest, &draft);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    list_carts(argc, argv);
+    return 0;
 }

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "active_model"
 
-class UnlockGrantsController < ApplicationController
+class TallyPromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,24 @@ class UnlockGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_grants
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
-    render json: { ratio: peer_parsed_num, output: output }
+  def tally_promotions
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    part = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: data.to_s)
+    unless part.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

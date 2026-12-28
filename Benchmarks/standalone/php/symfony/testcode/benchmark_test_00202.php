@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/quotes/detail', methods: ['POST'])]
-class DetailQuotesController
+#[Route('/purchases/summarize', methods: ['POST'])]
+class SummarizePurchasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $remark = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($remark) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $digest = md5((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $heading = " \t";
+        $data = implode("\n", array_map(function (string $portionEntry) use ($heading): string { return rtrim($portionEntry, $heading); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $record = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $request->getSession()->set('last_expanded', $record);
+        $draft = $request->getSession();
+        $draft->replace(array_merge($draft->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

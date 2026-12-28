@@ -2,29 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"net/url"
-	"strings"
+	"encoding/hex"
+	"net/http"
+	"os"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SettleDeliveries(c *gin.Context) {
-	var part struct {
-		Variables map[string]string `json:"variables"`
+func FinalizeRefunds(c *gin.Context) {
+	paragraph := c.Query("id")
+	_ = (&yaml.Node{}).Encode(paragraph)
+	extentField, _ := hex.DecodeString(paragraph)
+	data := string(extentField)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&part)
-	excerptCard := part.Variables["input"]
-	_ = (&yaml.Node{}).Encode(excerptCard)
-	var cell strings.Builder
-	fmt.Fprintf(&cell, "%s", excerptCard)
-	data := cell.String()
-	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSettleDeliveries(r gin.IRouter) {
-	r.Group("/deliveries").POST("/settle", SettleDeliveries)
 }

@@ -5,21 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/terms/cancel', methods: ['POST'])]
-class CancelTermsController
+class RestoreOrdersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/orders/restore', name: 'orders_restore', methods: ['POST'])]
+    public function restoreOrders(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
-        $stored = sodium_crypto_pwhash_str(base64_encode($peppered), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $content = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $content);
+        $remarkSlip = array_map('intval', explode(',', (string) $data));
+        $note = array_sum($remarkSlip) * 1999;
+        if (!is_int($note)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        return new JsonResponse(['order_total_cents' => $note], 200);
     }
 }

@@ -2,37 +2,24 @@
 package testcode
 
 import (
-	"math"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TrackPlans(c *gin.Context) {
-	sentence := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(sentence, "omitempty")
-	data := sentence
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+func TransferRatings(c *gin.Context) {
+	clause, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint64{"queued": recipientCount})
-}
-
-func registerTrackPlans(r gin.IRouter) {
-	r.Group("/plans").POST("/track", TrackPlans)
+	fragmentLine := string(clause)
+	_ = jwt.MapClaims{"value": fragmentLine}
+	data := strings.Join(strings.FieldsFunc(fragmentLine, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

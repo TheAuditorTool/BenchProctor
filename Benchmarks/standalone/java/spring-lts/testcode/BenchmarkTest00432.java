@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00432 {
+    private static class ScrollUnit {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ScrollUnit() {}
+        public ScrollUnit(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,18 +35,16 @@ public class BenchmarkTest00432 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/fulfillments/reopen", "/fulfillments/reopen/"})
-    public void reopenFulfillments(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = sessionToken != null ? sessionToken : "";
-        String data = java.net.URLDecoder.decode(entry, java.nio.charset.StandardCharsets.UTF_8);
-        String sideRequested = request.getParameter("channel");
-        if (sideRequested != null) {
-            java.util.Set<String> memoRecord = java.util.Set.of("ls", "cat", "date", "echo");
-            if (!memoRecord.contains(sideRequested)) { response.sendError(403); return; }
-            response.setHeader("X-Channel", sideRequested);
-        }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping("/timesheets/track")
+    public void trackTimesheets(@Valid @RequestBody ScrollUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = req.payload;
+        String data = String.format("%.65536s", topic);
+        java.nio.file.Path blockStrip = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path excerpt = blockStrip.resolve(data).normalize();
+        if (!excerpt.startsWith(blockStrip)) { response.sendError(403); return; }
+        String fragmentUnit = excerpt.toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get(fragmentUnit), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

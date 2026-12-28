@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class RestorePromotionsController
+class TallyWarehousesController
 {
-    public function restorePromotions(Request $request)
+    public function tallyWarehouses(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $caption = function ($portionRecord): string { return trim((string) $portionRecord); };
-        $data = $caption($userInput);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
+        $data = str_replace("\0", '', $userInput);
+        $cellLine = (array) session('owned_records', []);
+        $partBlock = trim((string) $data);
+        if (!ctype_digit($partBlock) || !array_key_exists((int) $partBlock, array_values($cellLine))) { return response()->json(['error' => 'forbidden'], 403); }
+        $titleBatch = (string) array_values($cellLine)[(int) $partBlock];
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$titleBatch]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

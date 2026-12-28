@@ -3,11 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
-require "base64"
+require "securerandom"
+require "bcrypt"
+require "sequel"
 
-class SettleClaims < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PrioritizeRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,26 +22,22 @@ class SettleClaims < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = +""
-    data << user_input.to_s
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
-      end
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    extent = lambda do |quote_batch|
+      quote_batch.to_s.strip
     end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    snapshot = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", snapshot, payload)
-    order = JSON.parse(payload)
+    data = extent.call(user_input)
+    peer_field_value = params[:backup_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ username: login })
   end
 end

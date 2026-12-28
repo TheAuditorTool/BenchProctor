@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_receipts() {
-  user_input="$(cat /dev/stdin)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+resume_pledges() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-reserve_receipts "$@"
+resume_pledges "$@"

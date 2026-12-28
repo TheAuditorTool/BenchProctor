@@ -4,20 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Doctrine\DBAL\Connection;
 
-class ShowBenefitsController
+class ArchiveRostersController
 {
-    public function showBenefits(Request $request)
+    public function archiveRosters(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        $data = urldecode($userInput);
-        $peerField = (string) $request->headers->get('X-Back', 'orders');
-        $tile = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $blockTile = $tile[(string) $peerField] ?? '/';
-        $request->getSession()->set('last_back', $blockTile);
-        $fragment = (string) $data;
-        if (!str_starts_with($fragment, '/') || str_starts_with($fragment, '//') || str_contains($fragment, '\\') || preg_match('/[\x00-\x20]/', $fragment)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        return new RedirectResponse($fragment);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ArchiveRosters']) ?: '';
+        $record = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $record);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $cardSheet = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($cardSheet, 200, ['Content-Type' => 'text/html']);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ArchiveRosters', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import re
-from marshmallow import Schema, fields
+import logging
+import jsonschema
 
 
-def tally_programs(request):
-    content = request.POST.get('multipart_field', '')
-    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
-    data = ','.join(map(str.strip, str(content).split(',')))
-    requested = request.GET.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True, "direction": requested})
+logging.basicConfig(level=logging.INFO)
+
+def merge_carriers(request):
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    match {'value': raw_body}:
+        case {'value': data}:
+            pass
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True, "zoom": requested})

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as vm from "node:vm";
 
-export const reviewTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+export const notifyUnits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const recordExtent = String(req.query.zoom ?? "1");
+  const slotPart = parseFloat(String(recordExtent));
+  res.set("X-Zoom", String(slotPart));
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const phraseTile = parseFloat(String(data));
+  vm.compileFunction(String(phraseTile))();
   res.json({ accepted: true });
 }

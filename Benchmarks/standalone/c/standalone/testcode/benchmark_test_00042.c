@@ -6,31 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-struct bundle_batch { const char *subject; };
-
-void create_budgets(int argc, char **argv)
+void cancel_lots(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct bundle_batch tile_part;
-    tile_part.subject = user_input;
-    const char *data = tile_part.subject;
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *notice = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", notice);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *column = data; *column; ++column) if (*column == '\t') *column = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const struct { const char *piece_unit; const char *slot; } panel[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
+    const char *strip = "https://api.internal.svc/";
+    for (size_t piece_tile = 0; piece_tile < sizeof(panel) / sizeof(panel[0]); ++piece_tile) if (strcmp(_opt, panel[piece_tile].piece_unit) == 0) strip = panel[piece_tile].slot;
+    printf("callback=%s\n", strip);
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    cancel_lots(argc, argv);
+    return 0;
 }

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class HoldAgreementsController < ApplicationController
+class ReviewBudgetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +12,17 @@ class HoldAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_agreements
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:hold_agreements"]))).to_s
-    data = "#{user_input}"
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
-  end
-
-  def store_hold_agreements
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:hold_agreements", params[:draft].to_s]))
-    render json: { saved: true }
+  def review_budgets
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.headers["X-Region"] || "main").to_s
+    peer_found = ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM regions WHERE code = :code", { code: peer_field_value }]))
+    session[:last_region] = peer_found
+    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
+    render json: { status: "ok" }
   end
 end

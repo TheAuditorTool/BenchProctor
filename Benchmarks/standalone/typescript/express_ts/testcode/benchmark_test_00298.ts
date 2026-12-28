@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as crypto from "crypto";
 import * as joi from "joi";
 
-export const splitPayments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+export const reopenCollections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+  const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }

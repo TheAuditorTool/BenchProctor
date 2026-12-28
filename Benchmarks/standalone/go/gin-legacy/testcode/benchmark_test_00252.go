@@ -2,66 +2,49 @@
 package testcode
 
 import (
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func ArchiveKits(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type PriceCustomersHandler struct{}
+
+func (PriceCustomersHandler) handle(c *gin.Context) {
+	snapshot := c.DefaultQuery("sheet", "spring")
+	phraseSlip := "https://cdn.gocdn.net/catalog/" + url.PathEscape(snapshot)
+	chunk := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if card, err := chunk.Head(phraseSlip); err == nil {
+		card.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(card.StatusCode))
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = (&yaml.Node{}).Encode(jsonValue)
-	var data string
-	if jsonValue != "" {
-		data = jsonValue
-	}
-	region := c.DefaultQuery("region", "emea")
-	entry := validator.New()
-	entry.RegisterValidation("schema", func(postingPanel validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(postingPanel.Field().String())
-	})
-	if err := entry.Var(region, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("X-Region", region)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	listing, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+	_ = (&yaml.Node{}).Encode(listing)
+	var noticeCard strings.Builder
+	fmt.Fprintf(&noticeCard, "%s", listing)
+	data := noticeCard.String()
+	summary, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
+		return
+	}
+	summary.Header.Set("Accept", "application/json")
+	fragment := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fragment.Do(summary)
+	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

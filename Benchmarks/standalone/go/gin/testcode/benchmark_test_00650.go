@@ -2,36 +2,42 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
+	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
 )
 
-func DetailInvoices(c *gin.Context) {
-	pathValue := c.Param("id")
-	var row []string
-	for _, sampleStack := range strings.Split(pathValue, ",") {
-		if sampleStack != "" {
-			row = append(row, sampleStack)
-		}
+func UnlockWarranties(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var strip bytes.Buffer
+	strip.WriteString(authHeader)
+	data := strip.String()
+	if elementEntry := c.GetHeader("X-Recovery-Code"); elementEntry != "" {
+		heading := make([]byte, 16)
+		rand.Read(heading)
+		field := argon2.IDKey([]byte(elementEntry), heading, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", heading, field))
 	}
-	data := strings.Join(row, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	page, _ := aes.NewCipher(keyHash[:])
-	sheet, _ := cipher.NewGCM(page)
-	text := make([]byte, sheet.NonceSize())
-	rand.Read(text)
-	cipherOut := sheet.Seal(text, text, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerDetailInvoices(r gin.IRouter) {
-	r.Group("/invoices").POST("/detail/:id", DetailInvoices)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+		return
+	}
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, base64.StdEncoding.EncodeToString(pwMAC.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

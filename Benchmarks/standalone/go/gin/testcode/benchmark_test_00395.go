@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"math/rand/v2"
+	"encoding/json"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimateVisits(c *gin.Context) {
-	note := c.GetHeader("X-Custom-Header")
-	var data string
-	switch itemPart := strings.TrimSpace(note); {
-	case itemPart == "":
-		data = ""
-	case len(itemPart) > 65536:
-		data = itemPart[:65536]
-	default:
-		data = itemPart
+func AssignRefunds(c *gin.Context) {
+	detail := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	data := detail
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	title := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	column := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	column.Shuffle(len(title), func(summary, outlineStack int) { title[summary], title[outlineStack] = title[outlineStack], title[summary] })
-	inviteCode := string(title[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	if shippingProfile.Address == nil {
+		c.String(http.StatusBadRequest, "shipping address missing")
+		return
+	}
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+}
+
+func registerAssignRefunds(r gin.IRouter) {
+	r.Group("/refunds").POST("/assign", AssignRefunds)
 }

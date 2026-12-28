@@ -6,27 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 #include <regex.h>
 
-void rate_discounts(int argc, char **argv)
+void cancel_dispatches(int argc, char **argv)
 {
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("format: %s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
     const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    char data[512] = "";
+    regex_t listing;
+    regmatch_t field_batch[2];
+    if (regcomp(&listing, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&listing, user_input, 2, field_batch, 0) == 0 && field_batch[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(field_batch[1].rm_eo - field_batch[1].rm_so), user_input + field_batch[1].rm_so);
+        regfree(&listing);
     }
-    printf("showing format %s\n", _opt_kept);
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", data);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+}
+
+int main(int argc, char **argv)
+{
+    cancel_dispatches(argc, argv);
+    return 0;
 }

@@ -2,46 +2,29 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
-	"log"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 )
 
-type CreateWarrantiesHandler struct{}
-
-func (CreateWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func NotifyPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.URL.Query().Get("archived")
-	if heading == "" {
-		heading = "0"
+	caption := r.Header.Get("User-Agent")
+	assembleBlock := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	clauseRecord := strings.ToLower(heading)
-	if !strings.HasPrefix(clauseRecord, "t") && !strings.HasPrefix(clauseRecord, "f") && clauseRecord != "1" && clauseRecord != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	data := strings.Map(assembleBlock, caption)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	caption := strconv.FormatBool(strings.HasPrefix(clauseRecord, "t") || clauseRecord == "1")
-	log.Printf("request archived=%s", caption)
-	multipartValue := r.FormValue("multipart_field")
-	remark := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
-	data, _ := remark.Value(ctxKey("request_value")).(string)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCreateWarranties(serveMux *http.ServeMux) {
-	serveMux.Handle("/warranties/create", CreateWarrantiesHandler{})
 }

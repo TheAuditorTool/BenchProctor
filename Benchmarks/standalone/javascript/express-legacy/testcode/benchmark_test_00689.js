@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const joi = require("joi");
 
-async function publishDeliveries(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function priceReturns(req, res) {
+  const requestValue = req.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const fragment = userInput;
-  const data = (fragment && fragment.length > 0) ? fragment : 'default';
-  const contentEntry = crypto.getCipherInfo(String(data));
-  if (contentEntry) {
-    const cell = contentEntry.keyLength;
-    res.json({ keyLength: cell }); return;
-  } else { res.status(404).json({ error: "unknown cipher" }); return; }
+  const data = userInput != null ? userInput : '';
+  const panelPiece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Function("return (" + String(panelPiece) + ");")();
   res.json({ done: true });
 }
 
-module.exports = { publishDeliveries };
+module.exports = { priceReturns };

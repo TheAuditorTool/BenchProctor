@@ -1,32 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from flask import request, jsonify
-from flask import session
+from lxml import etree
+import io
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 from app_runtime import db
 
 
-def gather_strip(piece):
-    def collect_leaf():
-        return piece.strip()
-    return collect_leaf
-
-bp = Blueprint("estimate_ratings", __name__)
+bp = Blueprint("prioritize_segments", __name__)
 
 
-@bp.post("/ratings/estimate")
-def estimate_ratings():
-    phrase_page = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_ratings',)) or {'value': ''})['value']
-    card = gather_strip(phrase_page)
-    data = card()
-    requested = request.args.get('return_path', '/account')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(sheet) <= 32 for sheet in requested):
-        return jsonify({'error': 'invalid redirect'}), 400
-    session['return_path'] = requested
-    return redirect(str(data))
-
-
-@bp.post("/ratings/estimate/draft")
-def store_estimate_ratings():
-    cell = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_ratings', cell))
-    return jsonify({'saved': True}), 200
+@bp.post("/prioritize", endpoint="segments_prioritize")
+def prioritize_segments():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    detail = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = detail['value']
+    requested = request.args.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200

@@ -6,28 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
 
-void show_refunds(int argc, char **argv)
+void pause_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    regex_t _re;
-    const char *field = "https://api.internal.svc/data";
-    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) field = data;
-        regfree(&_re);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char notice[600];
+    size_t cell_record = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') notice[cell_record++] = '\'';
+    for (const char *sheet = _opt; *sheet && cell_record < sizeof(notice) - 2; ++sheet) {
+        if (*sheet == '"') notice[cell_record++] = '"';
+        notice[cell_record++] = *sheet;
     }
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, field, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    notice[cell_record] = '\0';
+    printf("client,\"%s\"\n", notice);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", data);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    pause_tasks(argc, argv);
+    return 0;
 }

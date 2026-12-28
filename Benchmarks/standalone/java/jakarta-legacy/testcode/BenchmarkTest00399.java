@@ -36,14 +36,13 @@ public class BenchmarkTest00399 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizePurchases(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
-        String data = String.format("%.65536s", excerpt);
-        java.security.MessageDigest panelPart = java.security.MessageDigest.getInstance("SHA3-256");
-        java.security.DigestInputStream title = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), panelPart);
-        title.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(panelPart.digest()));
+    public Response trackDrivers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(authHeader);
+        String data = authHeader.replace("\u0000", "");
+        int notice = Integer.parseInt(data);
+        java.nio.ByteBuffer detailRow = java.nio.ByteBuffer.allocate(notice * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(detailRow.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

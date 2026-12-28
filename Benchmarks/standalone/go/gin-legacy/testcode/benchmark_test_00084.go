@@ -2,38 +2,42 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
-	"io/ioutil"
+	"math"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignForecasts(c *gin.Context) {
-	page := c.GetHeader("X-Order")
-	if page == "" {
-		page = "name"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(page) {
-		c.String(http.StatusBadRequest, "invalid option")
+func RateCredits(c *gin.Context) {
+	title := c.Query("id")
+	_ = (&yaml.Node{}).Encode(title)
+	var draftLot bytes.Buffer
+	draftLot.WriteString(title)
+	data := draftLot.String()
+	var panelPiece int
+	if _, err := fmt.Sscanf(data, "%d", &panelPiece); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	c.Header("Link", "</reports?order=" + url.QueryEscape(page) + ">; rel=\"self\"")
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if panelPiece < 0 {
+		panelPiece = 0
+	} else if panelPiece > 2147483647 {
+		panelPiece = 2147483647
+	}
+	postingEntry := strconv.Itoa(panelPiece)
+	requested, err := strconv.Atoi(postingEntry)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	memoBlock := string(rawBytes)
-	_ = validator.New().Var(memoBlock, "omitempty")
-	fmt.Fprintln(os.Stderr, "user action: "+memoBlock)
-	c.JSON(200, gin.H{"code": "OK"})
+	noteBatch := int32(requested + 1)
+	c.Header("X-Alloc-Size", strconv.Itoa(int(noteBatch)))
 }
 
-func registerReassignForecasts(r gin.IRouter) {
-	r.Group("/forecasts").POST("/reassign", ReassignForecasts)
+func registerRateCredits(r gin.IRouter) {
+	r.Group("/credits").POST("/rate", RateCredits)
 }

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as nodeSerialize from "node-serialize";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +20,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PinWarrantiesController {
-  @Post()
-  async pinWarranties(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const fingerprint = crypto.hash("md5", String(data));
-    return { fingerprint };
+export class ArchiveVouchersController {
+  @Post("archive")
+  @UsePipes(new ValidationPipe())
+  async archiveVouchers(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const field: string[] = [];
+    for (const partRow of String(userInput).split(',')) { if (partRow !== '') { field.push(partRow); } }
+    const data: string = field.join(',');
+    const partCard = JSON.parse(data);
+    nodeSerialize.serialize(partCard);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PinWarrantiesController] })
-export class PinWarrantiesModule {}

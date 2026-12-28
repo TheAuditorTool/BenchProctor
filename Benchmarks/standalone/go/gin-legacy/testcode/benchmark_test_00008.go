@@ -3,35 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"os"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type AssignDeliveriesHandler struct{}
-
-func (AssignDeliveriesHandler) handle(c *gin.Context) {
-	snapshot, err := c.Cookie("session_token")
+func AssignAccounts(c *gin.Context) {
+	item := c.GetHeader("Referer")
+	stripRecord := strings.Split(item, ",")
+	for i, strip := range stripRecord {
+		stripRecord[i] = strings.TrimSpace(strip)
+	}
+	data := strings.Join(stripRecord, ",")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = (&yaml.Node{}).Encode(snapshot)
-	data := snapshot
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		c.String(http.StatusNotFound, "unknown service")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import { NextFunction, Router } from "express";
 
-export const pauseFulfillments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const note = String(userInput).split(',').filter((subjectBatch) => subjectBatch.length > 0);
-  const data = note.join(' ');
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  req.session.data = String(data);
+const estimateBadges = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:estimateBadges"])).rows[0]?.value ?? "");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("__Host-sid", sidParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.cookie("token", data, { httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }
+
+const storeEstimateBadges = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:estimateBadges", draft]);
+  res.json({ saved: true });
+};
+
+const router = Router();
+router.post("/estimate", (req: Request, res: Response, next: NextFunction): void => { estimateBadges(req, res).catch(next); });
+router.post("/estimate/draft", (req: Request, res: Response, next: NextFunction): void => { storeEstimateBadges(req, res).catch(next); });
+export default router;

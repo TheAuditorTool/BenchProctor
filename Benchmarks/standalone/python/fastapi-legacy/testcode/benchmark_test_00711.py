@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import bleach
-from jinja2 import Environment
-from pydantic import create_model
-from app_runtime import db
+import io
+import xml.sax
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/forecasts/finalize")
-async def finalize_forecasts(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    requested = request.query_params.get('signature', '')
-    if requested:
-        requested = bleach.clean(requested)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('signature=' + str(requested),))
-    content = Markup('<div>' + str(ua_value) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+@router.api_route("/deposits/rate", methods=["POST"])
+async def rate_deposits(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = str(multipart_value).replace('\x00', '')
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

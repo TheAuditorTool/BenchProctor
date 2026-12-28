@@ -2,37 +2,39 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func ReassignRentals(c *gin.Context) {
-	detail := c.PostForm("multipart_field")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detail)[1]
-	segmentGroup := c.GetHeader("X-Zoom")
-	if segmentGroup == "" {
-		segmentGroup = "1.5"
-	}
-	var field float64
-	if _, err := fmt.Sscanf(segmentGroup, "%f", &field); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func RateDevices(c *gin.Context) {
+	passage, _, _ := c.Request.BasicAuth()
+	data := strings.ReplaceAll(passage, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	snapshot := strconv.FormatFloat(field, 'f', -1, 64)
-	c.Header("Link", "</reports?zoom=" + url.QueryEscape(snapshot) + ">; rel=\"self\"")
-	summary := strings.ToLower(data)
-	if !strings.HasPrefix(summary, "t") && !strings.HasPrefix(summary, "f") && summary != "1" && summary != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	pageBlock := strconv.FormatBool(strings.HasPrefix(summary, "t") || summary == "1")
-	log.Printf("User action: %s", pageBlock)
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRateDevices(r gin.IRouter) {
+	r.Group("/devices").POST("/rate", RateDevices)
 }

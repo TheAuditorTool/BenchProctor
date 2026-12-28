@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,28 +19,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SubmitPatientsController {
+export class PriceRegistrationsController {
   @Post()
-  async submitPatients(@Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitPatients"])).rows[0]?.value ?? "");
-    const listing: string[] = [];
-    const collectBlock = (chunkCard: string): void => { listing.push(chunkCard); };
-    String(userInput).split("\n").forEach(collectBlock);
-    const data: string = listing.join("\n");
-    const ownerParam = String(ownerQuery ?? "none");
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
-    res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeSubmitPatients(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitPatients", String(draft ?? "")]);
-    return { saved: true };
+  async priceRegistrations(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
 
-@Module({ controllers: [SubmitPatientsController] })
-export class SubmitPatientsModule {}
+@Module({ controllers: [PriceRegistrationsController] })
+export class PriceRegistrationsModule {}

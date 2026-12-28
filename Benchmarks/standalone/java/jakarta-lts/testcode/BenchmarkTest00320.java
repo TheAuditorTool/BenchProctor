@@ -33,24 +33,15 @@ public class BenchmarkTest00320 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createReceipts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String topic = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
-        java.util.regex.Matcher topicItem = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(topic);
-        String data = topicItem.matches() ? topicItem.group(1) : "";
-        String sideRequested = request.getParameter("sort");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-            response.setHeader("X-Sort", sideRequested);
-        }
-        String part = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        String contactRow = String.join(",", part, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response trackWishlists(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extentSheet = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extentSheet);
+        String data = extentSheet.replace("\u0000", "");
+        String subjectLeaf = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        System.err.println("user action: " + subjectLeaf);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

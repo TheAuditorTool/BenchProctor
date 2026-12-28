@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,29 +29,13 @@ public class BenchmarkTest00222 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/payouts/update", "/payouts/update/"})
-    public void updatePayouts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sample = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
-        java.io.StringWriter itemPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(itemPanel).printf("%s", sample);
-        String data = itemPanel.toString();
-        StringBuilder element = new StringBuilder();
-        for (char topic : data.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(topic) >= 0) element.append(String.format("\\%02x", (int) topic));
-            else element.append(topic);
-        }
-        String draft = element.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + draft + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @PostMapping(path="/facilities/cancel", consumes="multipart/form-data")
+    public void cancelFacilities(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String data = block.replace("\u0000", "");
+        com.fasterxml.jackson.databind.JsonNode restoredDraft = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

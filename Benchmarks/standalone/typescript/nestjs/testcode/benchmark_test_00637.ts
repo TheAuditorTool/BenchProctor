@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class ListGrantsController {
-  @RequestMapping({ path: "grants/list", method: RequestMethod.POST })
-  async listGrants(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class LockBatchesController {
+  @Post("lock")
+  async lockBatches(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const recastLine = (sample: string): string => sample.trim();
+    const data: string = recastLine(userInput);
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

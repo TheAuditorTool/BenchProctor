@@ -3,25 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ActivateTimesheetsController
+class PlanCouponsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateTimesheets'])?->value ?? '';
-        $quote = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $quote['value'];
-        $pieceLot = random_bytes(16);
-        $content = new \phpseclib4\Crypt\RC4();
-        $content->setKey(hash_hmac('sha256', $pieceLot, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $pieceLot . $content->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateTimesheets', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $shell = popen('/bin/sh', 'w');
+        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
+        $status = pclose($shell);
+        return response()->json(['exit_status' => $status], 200);
     }
 }

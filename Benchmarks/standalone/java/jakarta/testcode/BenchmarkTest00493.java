@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,22 @@ public class BenchmarkTest00493 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchAllocations(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = id != null ? id : "";
-        java.util.Map<String, String> recordSlip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        recordSlip.putAll(java.util.Map.of("value", draft));
-        String data = recordSlip.get("value");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response listReservations(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = element;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        double sectionPage;
+        try { sectionPage = Double.parseDouble(data); }
+        catch (NumberFormatException runtimeException) { return Response.status(400).build(); }
+        String sample = String.valueOf(sectionPage);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + sample + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

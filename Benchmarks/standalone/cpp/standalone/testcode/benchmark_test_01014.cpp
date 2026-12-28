@@ -2,22 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <stdexcept>
+#include <syslog.h>
 
-void notify_coupons(int, char **)
+struct Payload { std::string value; };
+
+void merge_forecasts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    merge_forecasts(argc, argv);
+    return 0;
 }

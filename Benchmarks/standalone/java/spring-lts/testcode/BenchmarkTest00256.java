@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/drivers")
 @Validated
 public class BenchmarkTest00256 {
     @InitBinder
@@ -28,26 +29,12 @@ public class BenchmarkTest00256 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ChronicleGroup(String payload) {
-        ChronicleGroup { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping({"/rewards/notify", "/rewards/notify/"})
-    public void notifyRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quoteStack = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(quoteStack);
-        ChronicleGroup payload = new ChronicleGroup(quoteStack);
-        String data = payload.payload();
-        String sideRequested = request.getParameter("region");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Region", sideProcessed);
-        }
-        double outline;
-        try { outline = Double.parseDouble(data); }
-        catch (NumberFormatException taskProblem) { response.sendError(400); return; }
-        String title = String.valueOf(outline);
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(title).getValue();
+    @PostMapping(value = "/track", name = "drivers.track", consumes = "text/plain")
+    public void trackDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = rawBody != null ? rawBody : "";
+        String data = String.format("%.65536s", entry);
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
         response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

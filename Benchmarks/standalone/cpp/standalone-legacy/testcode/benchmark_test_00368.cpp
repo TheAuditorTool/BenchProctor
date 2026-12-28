@@ -2,21 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
-#include <limits>
+#include <unistd.h>
+#include <fcntl.h>
 
-void update_refunds(int, char **)
+void reassign_packages(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto listing = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = listing(user_input);
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    std::string data = user_input.substr(0, 1048576);
+    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
+    if (_doc_id <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
+    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (_dfd < 0) { std::cerr << "no such document" << std::endl; return; }
+    std::string _pdf;
+    char _chunk[4096];
+    ssize_t _got;
+    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
+    close(_dfd);
+    std::cout << "Content-Type: application/pdf\r\n\r\n";
+    std::cout.write(_pdf.data(), static_cast<std::streamsize>(_pdf.size()));
+}
+
+int main(int argc, char **argv)
+{
+    reassign_packages(argc, argv);
+    return 0;
 }

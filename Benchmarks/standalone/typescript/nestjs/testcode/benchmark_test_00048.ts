@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
+import * as crypto from "crypto";
 import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -17,22 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class UpdatePeriodsController {
-  @Post("update")
-  async updatePeriods(@Headers("origin") origin: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class NotifyTasksController {
+  @Post("notify")
+  async notifyTasks(@Headers("origin") origin: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
     const receiptParam = String(receiptQuery ?? "");
     if (receiptParam) {
-      const element = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + element + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
       res.set("X-Receipt", "verified");
     }
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    const layPage = (chunk: string): string => chunk.trim();
+    const data: string = layPage(userInput);
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
     return { sub: claims.sub };
   }
 }

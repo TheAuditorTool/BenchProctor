@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const childProcess = require("child_process");
+const Router = require("@koa/router");
 
-const duplicateGrants = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const card = zod.z.string().safeParse(requestValue);
-  const userInput = card.success ? card.data : requestValue;
-  const outlineLeaf = String(ctx.query.scope ?? "own");
-  if (outlineLeaf === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  }
-  ctx.set("X-Scope", outlineLeaf === "all" ? "all" : "own");
-  const data = decodeURIComponent(userInput);
-  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+const settleClaims = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { duplicateGrants };
+const router = new Router();
+router.post("/settle", settleClaims);
+module.exports = router;

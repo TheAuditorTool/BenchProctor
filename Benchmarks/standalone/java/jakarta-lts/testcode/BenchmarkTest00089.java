@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -12,14 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00089 {
-    private static class NotebookTile {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public NotebookTile() {}
-        public NotebookTile(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,19 +34,23 @@ public class BenchmarkTest00089 {
         }
     }
 
+    record BulletinPiece(String payload) {
+        BulletinPiece { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/campaigns/rank")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archivePayouts(@Valid NotebookTile req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String piece = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
-        com.fasterxml.jackson.databind.JsonNode entryBatch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(piece);
-        String data = entryBatch.path("value").asText();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("membership"), "none");
-        String listing = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        response.setHeader("X-Membership", listing);
-        System.err.println("user action: " + data);
+    public Response rankCampaigns(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        BulletinPiece payload = new BulletinPiece(chunk);
+        String data = payload.payload();
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

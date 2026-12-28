@@ -2,41 +2,30 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type TrackBidsHandler struct{}
-
-func (TrackBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	quote, err := io.ReadAll(r.Body)
+func ReassignBookings(w http.ResponseWriter, r *http.Request) {
+	strip, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	segmentBlock := string(quote)
-	_ = (&yaml.Node{}).Encode(segmentBlock)
-	var chunk []string
-	for _, draft := range strings.Split(segmentBlock, ",") {
-		if draft != "" {
-			chunk = append(chunk, draft)
-		}
-	}
-	data := strings.Join(chunk, ",")
-	detail := filepath.Join("/var/app/data", filepath.Base(data))
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, detail); err != nil {
+	listingGroup := strip.Value
+	_ = validator.New().Var(listingGroup, "omitempty")
+	section, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer section.Close()
+	rows, err := section.Query(listingGroup)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTrackBids(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /bids/track", TrackBidsHandler{})
 }

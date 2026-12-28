@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import os
+from django.http import HttpResponse
+import re
+from pydantic import create_model
 
 
-def plan_vehicles(request):
-    topic = request.META.get('HTTP_ORIGIN', '')
-    data = ' '.join(str(topic).split())
-    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("vehicles/plan", plan_vehicles, name="vehicles-plan"),
-]
+def duplicate_listings(request):
+    part_entry = request.body.decode('utf-8')
+    part_entry = create_model('_RequestModel', value=(str | None, None))(value=part_entry).value
+    data = ','.join(map(str.strip, str(part_entry).split(',')))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

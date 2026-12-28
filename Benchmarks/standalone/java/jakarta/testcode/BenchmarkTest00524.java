@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00524 {
-    private static class PamphletStrip {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public PamphletStrip() {}
-        public PamphletStrip(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,26 +36,23 @@ public class BenchmarkTest00524 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/refunds/cancel")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinBalances(@Valid PamphletStrip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(caption)); }
-        catch (NumberFormatException updateError) { data = caption; }
+    public Response cancelRefunds(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        java.util.Map.Entry<String, Boolean> draftRecord = block.startsWith("\uFEFF") ? java.util.Map.entry(block.substring(1), true) : java.util.Map.entry(block, false);
+        String data = draftRecord.getValue() ? draftRecord.getKey().strip() : draftRecord.getKey();
         String sideRequested = request.getParameter("layout");
         if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+            String caption = sideRequested.matches("^(status|info|list|show)$") ? sideRequested : "status";
+            response.setHeader("X-Layout", caption);
         }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sampleBatch = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sampleBatch.setPath("/");
-        sampleBatch.setHttpOnly(true);
-        sampleBatch.setAttribute("SameSite", "Strict");
-        response.addCookie(sampleBatch);
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        ProcessBuilder detail = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        detail.redirectErrorStream(true);
+        detail.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

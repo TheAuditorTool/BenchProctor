@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00505 {
     @InitBinder
@@ -28,21 +29,14 @@ public class BenchmarkTest00505 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/enrollments/close", method = RequestMethod.POST)
-    @ResponseBody
-    public void closeEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(quote);
-        String data = java.net.URLDecoder.decode(quote, java.nio.charset.StandardCharsets.UTF_8);
-        String sideRequested = request.getHeader("X-Sitemap");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(noticeEntry -> noticeEntry <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(phrase -> phrase <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String slot = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + slot);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @PostMapping(value = "/price", name = "tasks.price", consumes = "multipart/form-data")
+    public void priceTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = multipartField != null ? multipartField : "";
+        String data = java.net.URLDecoder.decode(card, java.nio.charset.StandardCharsets.UTF_8);
+        int stripPanel = Integer.parseInt(data);
+        int part = stripPanel + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(part));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -3,23 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RankTermsController
+class TransferFulfillmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = "{$userInput}";
-        $jwt = (string)$data;
-        $fragment = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$sheetStrip] = explode('.', $jwt);
-        $remark = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($sheetStrip));
-        $piece = new \Firebase\JWT\Key($fragment, (string) ($remark->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $piece);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $notice = realpath('/var/app/data/' . $data);
+        if ($notice === false || strpos($notice, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        unlink((string)$notice);
+        return response()->json(['view' => $peerField, 'ok' => 1]);
     }
 }

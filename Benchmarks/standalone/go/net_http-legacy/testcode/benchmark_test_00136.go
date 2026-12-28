@@ -2,38 +2,37 @@
 package testcode
 
 import (
-	"math/bits"
 	"net/http"
-	"strconv"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeFacilities(w http.ResponseWriter, r *http.Request) {
+func UnlockTerms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.FormValue("field")
-	_ = validator.New().Var(caption, "omitempty")
-	columnRow := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(columnRow, r) {
-			return -1
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
-		return r
-	}, caption)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
+	}
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := hostValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	content, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
-	if content != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-import string
-from fastapi.responses import JSONResponse
 import hashlib
+import os
+from Crypto.Cipher import AES
+from fastapi.responses import JSONResponse
 import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/carts/track", methods=["POST"])
-async def track_carts(request: Request):
-    remark = (await request.body()).decode('utf-8')
-    extent_batch = {'value': remark}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(extent_batch)
-    remark = extent_batch['value']
-    combine_batch = lambda piece: piece.strip()
-    data = combine_batch(remark)
-    chunk = list(string.ascii_letters + string.digits)
-    random.shuffle(chunk)
-    token = ''.join(chunk[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/reservations/review", methods=["POST"])
+async def review_reservations(request: Request):
+    strip = request.headers.get('accept', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    fragment_tile = AES.new(key, AES.MODE_GCM)
+    ciphertext, segment = fragment_tile.encrypt_and_digest(str(strip).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

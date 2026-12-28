@@ -11,10 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/partners")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00410 {
+    private static class TabletPanel {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public TabletPanel() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,19 +33,17 @@ public class BenchmarkTest00410 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/lock", name = "partners.lock")
-    public void lockPartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = xForwardedFor != null ? xForwardedFor : "";
-        StringBuilder subjectPage = new StringBuilder();
-        subjectPage.append(segment);
-        String data = subjectPage.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher title = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
-        byte[] tile = new byte[12]; new java.security.SecureRandom().nextBytes(tile);
-        title.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(tile));
-        javax.crypto.SealedObject draft = new javax.crypto.SealedObject(data, title);
-        response.setHeader("X-Sealed-With", draft.getAlgorithm());
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String condenseBlock(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/timesheets/submit", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void submitTimesheets(@RequestBody TabletPanel req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        String data = condenseBlock(fragment);
+        String columnGroup = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", columnGroup, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

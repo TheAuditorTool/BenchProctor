@@ -8,8 +8,7 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class PlanRegistrations < Sinatra::Base
-  enable :sessions
+class NotifyReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,24 +20,13 @@ class PlanRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post Mustermann.new("/returns/notify") do
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = params[:album].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_album] = peer_owned_record
-    end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ status: "ok" })
   end
 end

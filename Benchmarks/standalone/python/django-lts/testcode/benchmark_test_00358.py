@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-from urllib.parse import unquote
-from marshmallow import Schema, fields
+from urllib.parse import urlparse
+import socket
+import urllib.parse
+import re
+from pydantic import create_model
 
 
-def close_rentals(request):
-    quote = request.META.get('HTTP_REFERER', '')
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    data = unquote(quote)
-    content_item = int(str(data))
-    field = np.int32(content_item) * np.int32(1999)
-    return JsonResponse({'total_cents': int(field)}, status=200)
+def batch_terms(request):
+    memo = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = '{}'.format(memo)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    sheet_record = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    sheet_record.close()
+    return JsonResponse({"saved": True})

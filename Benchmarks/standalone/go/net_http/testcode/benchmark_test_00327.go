@@ -2,26 +2,20 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
 	"net/http"
-	"regexp"
-	"strings"
+	"net/url"
 
 	"gopkg.in/yaml.v3"
 )
 
-func SettleAppointments(w http.ResponseWriter, r *http.Request) {
-	panel := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(panel)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", panel)
-	data := relayBuilder.String()
-	phrasePart := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !phrasePart.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func ReopenCourses(w http.ResponseWriter, r *http.Request) {
+	piece := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(piece)
+	data, _ := url.QueryUnescape(piece)
+	var matched []User
+	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("User action: %s", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

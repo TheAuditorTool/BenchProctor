@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
-import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 const Cookies = createParamDecorator(
   (data: string, ctx: ExecutionContext): string => {
@@ -23,24 +22,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "teams", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UpdateToursController {
-  @Post()
-  async updateTours(@Cookies("session_token") cookieToken: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const entry = String(layoutQuery ?? "index.html");
-    const tileRecord = path.resolve("/var/app/data", entry);
-    if (!tileRecord.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    res.set("X-Layout", fs.existsSync(tileRecord) ? "custom" : "standard");
-    const data = nodeUtil.format("%s", userInput);
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class ArchiveTeamsController {
+  @Post("archive")
+  async archiveTeams(@Cookies("session_token") cookieToken: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      const panel = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + panel + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    const recordPage = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = recordPage;
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [UpdateToursController] })
-export class UpdateToursModule {}

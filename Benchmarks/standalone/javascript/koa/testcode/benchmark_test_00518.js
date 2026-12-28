@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const approveAgreements = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
+const notifyTasks = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const userInput = joi.string().validate(requestValue).value;
-  const memo = String(ctx.query.ratio ?? "0.5");
-  const chunkUnit = parseFloat(String(memo));
-  ctx.set("X-Ratio", String(chunkUnit));
-  const cell = [];
-  for (const part of String(userInput).split(',')) { if (part !== '') { cell.push(part); } }
-  const data = cell.join(',');
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const sentence = Number.parseInt(String(galleryParam), 10);
+    const phraseStrip = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [sentence, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!phraseStrip) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Gallery", String(phraseStrip.id));
+  }
+  const section = [];
+  section.push(String(userInput));
+  const data = section.join("");
+  const piece = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const quoteBatch = String(data).trim();
+  if (!/^[0-9]+$/.test(quoteBatch) || Number(quoteBatch) >= piece.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const paragraphGroup = String(piece[Number(quoteBatch)]);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(paragraphGroup) }).del();
+  ctx.body = { removed }; return;
 }
 
-const router = new Router();
-router.post("/approve", approveAgreements);
-module.exports = router;
+module.exports = notifyTasks;

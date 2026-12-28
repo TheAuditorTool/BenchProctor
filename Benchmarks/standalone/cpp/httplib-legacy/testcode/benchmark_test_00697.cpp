@@ -8,18 +8,19 @@
 #include <iterator>
 #include "httplib.h"
 
-struct ReserveAppointmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReserveAppointmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void track_contracts(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::vector<std::string> piece;
-    for (std::string::size_type draft_batch = 0, phrase = 0; phrase != std::string::npos; draft_batch = phrase + 1) { phrase = user_input.find(',', draft_batch); piece.push_back(user_input.substr(draft_batch, phrase == std::string::npos ? std::string::npos : phrase - draft_batch)); }
-    std::transform(piece.begin(), piece.end(), piece.begin(), [](std::string column) { column.erase(0, column.find_first_not_of(" \t")); column.erase(column.find_last_not_of(" \t") + 1); return column; });
-    std::string data = std::accumulate(std::next(piece.begin()), piece.end(), piece.front(), [](const std::string &entry, const std::string &excerpt_record) { return entry + "," + excerpt_record; });
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::vector<std::string> paragraph;
+    for (std::string::size_type block_page = 0, block = 0; block != std::string::npos; block_page = block + 1) { block = user_input.find(',', block_page); paragraph.push_back(user_input.substr(block_page, block == std::string::npos ? std::string::npos : block - block_page)); }
+    std::transform(paragraph.begin(), paragraph.end(), paragraph.begin(), [](std::string summary) { summary.erase(0, summary.find_first_not_of(" \t")); summary.erase(summary.find_last_not_of(" \t") + 1); return summary; });
+    std::string data = std::accumulate(std::next(paragraph.begin()), paragraph.end(), paragraph.front(), [](const std::string &excerpt, const std::string &_b) { return excerpt + "," + _b; });
+    const std::string _opt = req.get_param_value("sort");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "sort order=" << _opt_text.data() << '\n';
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

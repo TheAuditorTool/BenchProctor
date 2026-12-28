@@ -28,18 +28,22 @@ public class BenchmarkTest00518 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/rosters/lock", "/rosters/lock/"}, method = RequestMethod.GET)
-    public void lockRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        String data;
-        if (phrase.length() > 65536) { data = phrase.substring(0, 65536); }
-        else { data = phrase; }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @RequestMapping(path = {"/proposals/cancel", "/proposals/cancel/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void cancelProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        java.io.StringWriter summaryStrip = new java.io.StringWriter();
+        new java.io.PrintWriter(summaryStrip).printf("%s", element);
+        String data = summaryStrip.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -6,32 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
 
-static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
-
-void show_vouchers(int argc, char **argv)
+void list_benefits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t field = 0, extent_tile = 0;
-    for (const char *extent = user_input; ; ) {
-        const char *slot = strchr(extent, ',');
-        size_t title = slot != NULL ? (size_t)(slot - extent) : strlen(extent);
-        while (title > 0 && isspace((unsigned char)*extent)) { ++extent; --title; }
-        while (title > 0 && isspace((unsigned char)extent[title - 1])) --title;
-        if (extent_tile++ > 0 && field < sizeof(data) - 1) data[field++] = ',';
-        if (title > sizeof(data) - 1 - field) title = sizeof(data) - 1 - field;
-        memcpy(data + field, extent, title);
-        field += title;
-        data[field] = '\0';
-        if (slot == NULL) break;
-        extent = slot + 1;
-    }
-    int _port;
-    int heading_tile = c_parse_port(data, &_port) == 0;
-    if (!heading_tile) puts("using the configured port");
-    else printf("port %d\n", _port);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _msg[256];
+    static const char *const outline[] = { "Notice: %s", "Hinweis: %s" };
+    const char *entry_piece = getenv("APP_LOCALE");
+    const char *posting_batch = outline[entry_piece != NULL && strncmp(entry_piece, "de", 2) == 0];
+    snprintf(_msg, sizeof(_msg), posting_batch, data);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    list_benefits(argc, argv);
+    return 0;
 }

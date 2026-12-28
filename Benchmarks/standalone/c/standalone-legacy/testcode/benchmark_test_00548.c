@@ -6,21 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <ctype.h>
 
-static const char *collect_lot(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
-
-void tally_suppliers(int argc, char **argv)
+void activate_prescriptions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    const char *(*caption_panel)(const char *) = collect_lot;
-    const char *data = caption_panel(user_input);
-    const size_t _row_size = 64;
-    long _rows = strtol(data, NULL, 10);
-    if (_rows <= 0 || _rows > 65536) return;
-    size_t _slab_size = (size_t)_rows * _row_size;
-    void *_slab = NULL;
-    if (posix_memalign(&_slab, 64, _slab_size) == 0) free(_slab);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
+    }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("showing locale %s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    activate_prescriptions(argc, argv);
+    return 0;
 }

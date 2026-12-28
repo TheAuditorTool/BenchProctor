@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <curl/curl.h>
+#include <sstream>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-void resume_surveys(const httplib::Request &req, httplib::Response &res)
+struct ArchiveSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ArchiveSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("lang");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
     std::string user_input = req.matches[1].str();
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + user_input;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::ostringstream piece;
+    piece << user_input;
+    std::string data = piece.str();
+    unsigned long long _token;
+    if (RAND_priv_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
 }

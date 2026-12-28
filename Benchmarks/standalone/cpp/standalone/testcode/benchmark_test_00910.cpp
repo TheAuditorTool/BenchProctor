@@ -2,10 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <ctime>
+#include <sstream>
+#include <limits>
 
-void notify_periods(int, char **)
+void track_categories(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + user_input + "\">" + user_input + "</div>") << std::endl;
+    std::ostringstream section;
+    section << user_input;
+    std::string data = section.str();
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "showing client " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    track_categories(argc, argv);
+    return 0;
 }

@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn suspend_agreements(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let segment = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:suspend_agreements'");
-    tokio::task_local! { static ITINERARY_SLIP: String; }
-    let data = ITINERARY_SLIP.scope(segment.clone(), async { ITINERARY_SLIP.with(|sample_extent| sample_extent.clone()) }).await;
-    if let Some(sheet) = query.get("channel").cloned() {
-        static ASSORTMENT_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct LedgerField<'a> { #[validate(regex(path = *ASSORTMENT_STRIP))] value: &'a str }
-        if validator::Validate::validate(&LedgerField { value: &sheet }).is_err() { return HttpResponse::BadRequest().finish(); }
-        log::info!("channel set to {}", sheet);
-    }
-    eprintln!("User action: {}", data);
+#[actix_web::post("/badges/lock")]
+pub async fn lock_badges(body: web::Bytes) -> HttpResponse {
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|fragment_row| fragment_row.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    static ASSORTMENT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = ASSORTMENT_BLOCK.captures(&fragment).and_then(|item| item.get(1)).map(|section| section.as_str().to_string()).unwrap_or_default();
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_suspend_agreements(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let cell = form.get("draft").cloned().unwrap_or_default();
-    let Ok(title) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if title.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:suspend_agreements", cell]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

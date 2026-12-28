@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <cstdio>
+#include <algorithm>
 
-void approve_tenants(int, char **)
+void pause_vendors(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *title = std::getenv("CONTENT_LENGTH")) {
-        long row_sheet = std::strtol(title, nullptr, 10);
-        if (row_sheet > 0 && row_sheet < 1048576) {
-            user_input.resize((size_t)row_sheet);
-            std::cin.read(&user_input[0], row_sheet);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing format " << _opt_text << std::endl;
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    std::getline(std::cin, user_input);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const char *element[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string record_extent = "report.pdf";
+    for (const char *strip : element) if (data == strip) { record_extent = strip; break; }
+    std::string passage_tile = std::string("/var/app/data/") + record_extent;
+    if (FILE *_f = std::fopen(passage_tile.c_str(), "w")) std::fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    pause_vendors(argc, argv);
+    return 0;
 }

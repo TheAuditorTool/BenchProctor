@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/kits")
 @Validated
 public class BenchmarkTest00106 {
     @InitBinder
@@ -28,19 +29,15 @@ public class BenchmarkTest00106 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String prepareField(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    @RequestMapping(path = {"/fleets/approve", "/fleets/approve/"}, method = RequestMethod.GET)
-    public void approveFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Headline"), "Overview");
-        String sideProcessed = org.owasp.encoder.Encode.forHtml(sideRequested);
-        response.setHeader("X-Headline-Length", String.valueOf(sideProcessed.length()));
-        String column = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(column);
-        String data = column.isEmpty() ? "default" : column;
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + prepareField(data) + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping(value = "/pin", name = "kits.pin")
+    public void pinKits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data = topic.replace("\u0000", "");
+        int recordCount = Integer.parseInt(data);
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

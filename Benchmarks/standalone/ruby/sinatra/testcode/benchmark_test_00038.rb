@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class CloseReservations < Sinatra::Base
+class ActivatePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +16,17 @@ class CloseReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    summary = ->(segment_sheet) { segment_sheet.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = summary.call(user_input)
-    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    posting = Float(data, exception: false).to_s
-    RubyVM::InstructionSequence.compile(posting.to_s).eval
+  post "/purchases/activate" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok", verbose: peer_parsed_bool })
+    JSON.generate({ domain: domain })
   end
 end

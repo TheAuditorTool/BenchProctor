@@ -5,13 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/shifts")
+@Path("/units")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00353 {
 
@@ -34,14 +35,16 @@ public class BenchmarkTest00353 {
         }
     }
 
-    @GET
-    @Path("/plan")
+    @POST
+    @Path("/activate")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planShifts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        String data = java.util.stream.Stream.of(card, "default").filter(slotLine -> !slotLine.isBlank()).findFirst().orElse("");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
+    public Response activateUnits(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map.Entry<String, Boolean> paragraphSlip = topic.startsWith("\uFEFF") ? java.util.Map.entry(topic.substring(1), true) : java.util.Map.entry(topic, false);
+        String data = paragraphSlip.getValue() ? paragraphSlip.getKey().strip() : paragraphSlip.getKey();
+        int caption = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", caption));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

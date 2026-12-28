@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const fs = require("fs");
 
-async function suspendOrders(req, res) {
-  const userInput = req.body || "";
-  const settleSlip = (listing) => String(listing).trim();
-  const data = settleSlip(userInput);
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+async function priceCredits(req, res) {
+  const userInput = req.headers.referer || "";
+  const memoItem = new Map([["value", String(userInput)]]);
+  const data = memoItem.get("value") ?? "";
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/suspend", (req, res, next) => suspendOrders(req, res).catch(next));
-module.exports = router;
+module.exports = { priceCredits };

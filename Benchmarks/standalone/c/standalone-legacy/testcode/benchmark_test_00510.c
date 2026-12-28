@@ -6,39 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <curl/curl.h>
+#include <regex.h>
 
-struct register_part { const char *strip; };
-static const char *assemble_block(const struct register_part *sentence_slip) { const char *fragment = sentence_slip->strip; while (*fragment == ' ') fragment++; return fragment; }
-
-void archive_clinics(int argc, char **argv)
+void cancel_budgets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    struct register_part sheet = { user_input };
-    const char *data = assemble_block(&sheet);
-    int _mlen = (int)strnlen(data, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int snapshot = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (snapshot == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    char data[4097];
+    size_t title = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, title);
+    data[title] = '\0';
+    regex_t _re;
+    const char *element_page = "https://api.internal.svc/data";
+    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) element_page = data;
+        regfree(&_re);
+    }
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, element_page, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_budgets(argc, argv);
+    return 0;
 }

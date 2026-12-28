@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/fleets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00066 {
+    private static class LeafletPart {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LeafletPart() {}
+        public LeafletPart(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +40,20 @@ public class BenchmarkTest00066 {
         }
     }
 
-    @GET
-    @Path("/confirm")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmFleets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        String data = java.util.Arrays.stream(cell.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher contentPart = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        contentPart.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[contentPart.getOutputSize(plain.length)];
-        int text = contentPart.processBytes(plain, 0, plain.length, sealed, 0);
-        text += contentPart.doFinal(sealed, text);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, text)));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response transferItineraries(@Valid LeafletPart req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        StringBuilder piecePanel = new StringBuilder();
+        piecePanel.append(note);
+        String data = piecePanel.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

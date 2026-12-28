@@ -1,29 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <limits>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 #include "httplib.h"
 
-struct ReconcileLessonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReconcileLessonsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void settle_branches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int piece = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(piece > 0 ? static_cast<std::string::size_type>(piece) : 0, '\0');
-    if (piece > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows = 20;
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "width: " << _opt_rows << std::endl;
-    struct { int id; int flags; } _rec;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string card = std::string("getent passwd -- ") + data;
+    const char *_sp_argv[] = { "sh", "-c", card.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
+}
+
+void register_settle_branches(httplib::Server &svr)
+{
+    svr.Post("/branches/settle", [](const httplib::Request &req, httplib::Response &res) { settle_branches(req, res); });
 }

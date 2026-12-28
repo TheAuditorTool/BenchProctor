@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/rosters/lock")]
-pub async fn lock_rosters(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(asked_slot) = query.get("slot").cloned() {
-        let slot_owned_records = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(slot_owned_record) = asked_slot.trim().parse::<usize>().ok().and_then(|slot_position| slot_owned_records.get(slot_position).cloned()) else { return HttpResponse::Forbidden().finish(); };
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", slot_owned_record));
+#[actix_web::post("/payouts/price")]
+pub async fn price_payouts(body: web::Bytes) -> HttpResponse {
+    let page = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &page });
+    let data: String = page.chars().take(1_048_576).collect();
+    static CATALOG_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CATALOG_LEAF.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
     }
-    let part = query.get("id").cloned().unwrap_or_default();
-    let data = part.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    HttpResponse::Ok().content_type("application/pdf").body(attachment)
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

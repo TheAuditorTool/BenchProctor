@@ -4,19 +4,25 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class RankBranchesController
+class TallyDonationsController
 {
-    public function rankBranches(Request $request)
+    public function tallyDonations()
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $topic = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $topic);
-        $peerField = (string) $request->query('region', 'main');
-        $sheetItem = DB::table('regions')->where('code', $peerField)->value('name');
-        $sentence = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
-        return response()->json(['region' => $sheetItem, 'updated' => $sentence], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyDonations'])?->value ?? '';
+        $notice = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($notice) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $account = \App\Models\User::find((int)$data);
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyDonations', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

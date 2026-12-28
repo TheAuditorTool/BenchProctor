@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
+import axios from "axios";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,23 +20,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class EstimateAccountsController {
-  @Post()
-  async estimateAccounts(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const noticeColumn = userInput;
-    const data = (noticeColumn && noticeColumn.length > 0) ? noticeColumn : 'default';
-    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + data + " LIMIT 1")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class ExtendTeamsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async extendTeams(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const element = new Map([["value", String(userInput)]]);
+    const data = element.get("value") ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [EstimateAccountsController] })
-export class EstimateAccountsModule {}
+@Module({ controllers: [ExtendTeamsController] })
+export class ExtendTeamsModule {}

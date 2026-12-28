@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
+require "nokogiri"
 
-class PinTimesheets < Sinatra::Base
-  enable :sessions
+class ApproveFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,18 @@ class PinTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/timesheets/pin" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = (request.env["HTTP_X_PANEL"] || "status").to_s
-    part = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = part.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    session[:last_panel] = peer_processed
-    URI.open(data, redirect: false).read
+  post "/facilities/approve" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    element_part = []
+    user_input.to_s.split(',', -1).each { |content_record| element_part << content_record.strip }
+    data = element_part.join(',')
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

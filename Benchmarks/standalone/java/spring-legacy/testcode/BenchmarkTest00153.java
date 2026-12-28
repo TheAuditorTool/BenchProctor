@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/bookings")
+@RequestMapping("/transfers")
 @Validated
 public class BenchmarkTest00153 {
     @InitBinder
@@ -40,16 +40,20 @@ public class BenchmarkTest00153 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GetMapping(value = "/confirm", name = "bookings.confirm")
-    public void confirmBookings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data;
-        if (uaValue.length() > 65536) { data = uaValue.substring(0, 65536); }
-        else { data = uaValue; }
-        String sheet = data.matches("^(asc|desc|name|created).*$") ? data : "asc";
-        try (java.sql.Statement extentLine = connection.createStatement()) {
-            extentLine.executeUpdate("UPDATE users SET locked = 1 WHERE name = '" + sheet + "'");
+    @GetMapping(value = "/track/{*pathId}", name = "transfers.track")
+    public void trackTransfers(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("translator");
+        if (sideRequested != null) {
+            try (java.sql.PreparedStatement heading = connection.prepareStatement("SELECT id, name FROM users WHERE name = ?")) {
+                heading.setString(1, sideRequested);
+                try (java.sql.ResultSet segmentLeaf = heading.executeQuery()) { segmentLeaf.next(); }
+            }
+        }
+        String slot = pathId.replaceFirst("^/", "");
+        String data = String.join(" ", slot.split("[ \\t]+"));
+        try (java.sql.PreparedStatement listing = connection.prepareStatement("SELECT id, name FROM users WHERE name = ?")) {
+            listing.setString(1, data);
+            try (java.sql.ResultSet title = listing.executeQuery()) { title.next(); }
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

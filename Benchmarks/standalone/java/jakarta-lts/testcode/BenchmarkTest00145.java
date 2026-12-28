@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,25 +33,21 @@ public class BenchmarkTest00145 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelCourses(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = fileDetail.getFileName();
-        java.util.Properties sheetTile = new java.util.Properties();
-        sheetTile.setProperty("value", "");
-        java.util.Properties sample = new java.util.Properties(sheetTile);
-        if (!paragraph.isBlank()) { sample.setProperty("value", paragraph); }
-        String data = sample.getProperty("value");
+    public Response pinLocations(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = sessionToken != null ? sessionToken : "";
+        String data = heading;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] slot = new byte[12]; new java.security.SecureRandom().nextBytes(slot);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 note = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        note.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), slot));
+        org.bouncycastle.crypto.BlockCipher passageLeaf = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] outline = new byte[8]; new java.security.SecureRandom().nextBytes(outline);
+        org.bouncycastle.crypto.modes.CTRModeCipher piece = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(passageLeaf);
+        piece.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), outline));
         byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[note.getOutputSize(plain.length)];
-        int chunkEntry = note.processBytes(plain, 0, plain.length, sealed, 0);
-        note.doFinal(sealed, chunkEntry);
+        byte[] sealed = new byte[plain.length];
+        piece.processBytes(plain, 0, plain.length, sealed, 0);
         response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

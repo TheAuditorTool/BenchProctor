@@ -2,37 +2,58 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeCategories(w http.ResponseWriter, r *http.Request) {
-	listing := r.Host
-	_, _ = bson.Marshal(bson.M{"value": listing})
-	quoteSheet := strings.Split(listing, ",")
-	data := strings.Join(quoteSheet, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	outline, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ReconcileClaims(w http.ResponseWriter, r *http.Request) {
+	var page struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&page); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	slot := make([]byte, des.BlockSize)
-	rand.Read(slot)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(outline, slot).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(slot, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerResumeCategories(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /categories/resume", func(w http.ResponseWriter, r *http.Request) { ResumeCategories(w, r) })
+	sampleUnit := page.Item.Value
+	_ = (&yaml.Node{}).Encode(sampleUnit)
+	data := sampleUnit
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

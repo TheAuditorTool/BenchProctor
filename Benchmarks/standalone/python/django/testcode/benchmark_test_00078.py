@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from jinja2 import Environment
-from django.http import HttpResponse
-import bleach
-import json
-import re
-from app_runtime import db
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
+from marshmallow import Schema, fields
 
 
-def pin_drivers(request):
-    requested = request.GET.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = '%s' % str(json_value)
-    data = bleach.clean(data)
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HttpResponse(page, content_type='text/html')
+class ConfirmVouchers(View):
+    def post(self, request):
+        subject = request.POST.get('field', '')
+        subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+        listing_column = []
+        for sheet in str(subject).split(','):
+            listing_column.append(sheet.strip())
+        data = ','.join(listing_column)
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        phrase = ChaCha20_Poly1305.new(key=key)
+        ciphertext, portion = phrase.encrypt_and_digest(str(data).encode())
+        return JsonResponse({'length': len(ciphertext)}, status=200)

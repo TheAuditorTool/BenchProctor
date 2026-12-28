@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class RescheduleQuotesController {
-  @Post()
-  async rescheduleQuotes(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const chunk = String(userInput).slice(0, 8);
-    const rowLine = fs.openSync("/dev/urandom", "r");
-    const cell = Buffer.alloc(4);
-    fs.readSync(rowLine, cell, 0, 4, null);
-    fs.closeSync(rowLine);
-    const sample = 100000 + (cell.readUInt32BE(0) % 900000);
-    return { code: sample, label: chunk };
+export class ExtendQuotesController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendQuotes(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function composeRecord(portion: string): string { return portion.normalize("NFC"); }
+    const data: string = composeRecord(userInput);
+    const slotLeaf = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(slotLeaf) + "\n");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RescheduleQuotesController] })
-export class RescheduleQuotesModule {}
+@Module({ controllers: [ExtendQuotesController] })
+export class ExtendQuotesModule {}

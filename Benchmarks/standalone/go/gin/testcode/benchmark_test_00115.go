@@ -3,43 +3,29 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignQuotes(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	piece := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": piece})
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(piece)
-	fieldSheet := c.DefaultQuery("avatar", "default.png")
-	cell := "https://cdn.gocdn.net/catalog/" + url.PathEscape(fieldSheet)
-	detail := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if entry, err := detail.Head(cell); err == nil {
-		entry.Body.Close()
-		c.Header("X-Avatar-Status", strconv.Itoa(entry.StatusCode))
-	}
-	fieldItem := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	phrase, err := fieldItem.Head(data)
+func ArchiveEstimates(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	phrase := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(phrase, r) {
+			return -1
+		}
+		return r
+	}, multipartValue)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	phrase.Body.Close()
-	if phrase.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

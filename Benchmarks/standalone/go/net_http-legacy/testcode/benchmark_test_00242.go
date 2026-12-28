@@ -2,37 +2,50 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"log"
 	"net/http"
-	"os"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeDispatches(w http.ResponseWriter, r *http.Request) {
+type ResumePickupsHandler struct{}
+
+func (ResumePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	portion := r.URL.Query().Get("shortcut")
+	if portion == "" {
+		portion = "orders"
+	}
+	snapshotPart := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	item, row := snapshotPart[portion]
+	if !row {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var cell strings.Builder
-	fmt.Fprintf(&cell, "%s", rawBody)
-	data := cell.String()
-	paragraphCard := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !paragraphCard[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	log.Printf("request shortcut=%s", item)
+	var phrase struct {
+		Variables map[string]string `json:"variables"`
 	}
-	element := "/var/app/data/" + data
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, element); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	json.NewDecoder(r.Body).Decode(&phrase)
+	portionStack := phrase.Variables["input"]
+	_ = validator.New().Var(portionStack, "omitempty")
+	piece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(piece, r) {
+			return -1
+		}
+		return r
+	}, portionStack)
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerResumePickups(serveMux *http.ServeMux) {
+	serveMux.Handle("/pickups/resume", ResumePickupsHandler{})
 }

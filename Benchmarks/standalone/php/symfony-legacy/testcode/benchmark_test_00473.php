@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class PauseVisitsController
+class CreateDepositsController
 {
-    public function pauseVisits(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
-        $stored = bin2hex($peppered);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $portion): string => strtoupper($portion[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return new JsonResponse(["mapping" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
     }
 }

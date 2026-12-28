@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,18 +20,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deliveries")
 @UseFilters(FailureFilter)
-export class ReserveCollectionsController {
-  @RequestMapping({ path: "collections/reserve", method: RequestMethod.POST })
-  async reserveCollections(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passage = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = passage.value;
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+export class NotifyDeliveriesController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  async notifyDeliveries(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const note = JSON.parse(data);
+    nodeSerialize.serialize(note);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [NotifyDeliveriesController] })
+export class NotifyDeliveriesModule {}

@@ -6,30 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-struct logbook_entry { const char *topic; };
-
-void merge_packages(int argc, char **argv)
+void notify_rosters(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    struct logbook_entry content_batch;
-    content_batch.topic = user_input;
-    const char *data = content_batch.topic;
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("format=%s\n", _opt_owner);
-    free(_opt_owner);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *excerpt = data; *excerpt; ++excerpt) if (*excerpt == '\t') *excerpt = ' ';
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data);
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    notify_rosters(argc, argv);
+    return 0;
 }

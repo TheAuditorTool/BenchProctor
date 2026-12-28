@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +17,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class ReconcileBookingsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcileBookings(@Req() req: Request, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function presentItem(element: string): string { return element.normalize("NFC"); }
-    const data: string = presentItem(userInput);
-    res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const summaryStrip = String(themeQuery ?? "light");
-    res.cookie("theme", summaryStrip, { secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class ReviewBatchesController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewBatches(@Headers("x-custom-header") hdr: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
+    return { sub: claims.sub };
   }
 }
 
-@Module({ controllers: [ReconcileBookingsController] })
-export class ReconcileBookingsModule {}
+@Module({ controllers: [ReviewBatchesController] })
+export class ReviewBatchesModule {}

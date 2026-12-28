@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_batches() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  data+="${user_input}"
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+transfer_segments() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  case "$user_input" in
+    status) block="https://api.example.com/status";;
+    catalog) block="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${block#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-detail_batches "$@"
+transfer_segments "$@"

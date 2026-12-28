@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from dataclasses import dataclass
-import base64
-import pickle
+import numpy as np
 import jsonschema
 
 
-@dataclass
-class NotebookTile:
-    payload: str
-    content_type: str = 'text/plain'
-
-class PriceCredits(View):
+class PriceCategories(View):
     def post(self, request):
-        segment = request.META.get('HTTP_ORIGIN', '')
-        _request_doc = {'value': segment}
+        sheet = request.POST.get('field', '')
+        _request_doc = {'value': sheet}
         jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        segment = _request_doc['value']
-        topic_unit = NotebookTile(payload=segment)
-        data = topic_unit.payload
-        pickle.loads(base64.b64decode(data))
-        return JsonResponse({"saved": True})
+        sheet = _request_doc['value']
+        count = int(str(sheet))
+        field_page = count * 4096
+        if not 0 <= field_page <= 2147483647:
+            return JsonResponse({'error': 'buffer too large'}, status=400)
+        note = np.zeros(np.int32(field_page), dtype=np.uint8)
+        return JsonResponse({'allocated': int(note.size)}, status=200)

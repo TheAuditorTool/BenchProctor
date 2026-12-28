@@ -6,33 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-void create_bookings(int argc, char **argv)
+void cancel_guests(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    unsigned char posting[512];
-    int snapshot_block = EVP_DecodeBlock(posting, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
-    char data[512];
-    snprintf(data, sizeof(data), "%.*s", snapshot_block > 0 ? snapshot_block : 0, (const char *)posting);
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("showing view %s\n", _opt_owner);
-    free(_opt_owner);
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    cancel_guests(argc, argv);
+    return 0;
 }

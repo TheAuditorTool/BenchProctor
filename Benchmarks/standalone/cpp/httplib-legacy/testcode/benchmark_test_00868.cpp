@@ -1,32 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void rank_menus(const httplib::Request &req, httplib::Response &res)
+void split_listings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("sort");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?sort=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int fragment = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &fragment, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/certs/api-ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
-}
-
-void register_rank_menus(httplib::Server &svr)
-{
-    svr.Post("/menus/rank", [](const httplib::Request &req, httplib::Response &res) { rank_menus(req, res); });
 }

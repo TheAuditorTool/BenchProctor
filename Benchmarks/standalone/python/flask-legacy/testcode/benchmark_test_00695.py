@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import session
-import re
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-class ActivateBenefits(MethodView):
-    def post(self):
-        draft = request.files['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': draft}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        draft = _request_doc['value']
-        content_group = list(str(draft).split(','))
-        row = []
-        while content_group:
-            row.append(content_group.pop(0).strip())
-        data = ','.join(row)
-        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        session.update({'data': str(data)})
-        return jsonify({"result": "success"})
+def rate_projects():
+    item = request.headers.get('X-Forwarded-For', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    data = '%s' % str(item)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/projects/rate", view_func=rate_projects, methods=["POST"])

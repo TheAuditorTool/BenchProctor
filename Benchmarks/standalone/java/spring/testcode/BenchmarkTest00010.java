@@ -28,13 +28,19 @@ public class BenchmarkTest00010 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/tenants/reschedule", "/tenants/reschedule/"})
-    public void rescheduleTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = id != null ? id : "";
-        java.security.MessageDigest sentenceSheet = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream summary = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(sheet.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sentenceSheet);
-        summary.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sentenceSheet.digest()));
+    @GetMapping({"/transfers/restore", "/transfers/restore/"})
+    public void restoreTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = host != null ? host : "";
+        java.io.StringWriter summaryPiece = new java.io.StringWriter();
+        new java.io.PrintWriter(summaryPiece).printf("%s", sample);
+        String data = summaryPiece.toString();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException lookupCause) { response.sendError(400); return; }
+        var listing = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int noticeSheet = listing;
+        int cellTile = noticeSheet * 1250;
+        if (cellTile > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(cellTile));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

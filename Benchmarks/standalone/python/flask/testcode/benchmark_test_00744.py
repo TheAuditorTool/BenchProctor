@@ -1,26 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-import html
-from flask import Blueprint, request
-from flask import session
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def derive_panel(paragraph):
-    def assemble_piece():
-        return paragraph.strip()
-    return assemble_piece
+def collect_tile(extent):
+    def condense_unit():
+        return extent.strip()
+    return condense_unit
 
-bp = Blueprint("restore_lots", __name__)
+bp = Blueprint("estimate_courses", __name__)
 
 
-@bp.post("/lots/restore")
-def restore_lots():
-    requested = request.args.get('greeting', '')
-    if requested:
-        requested = html.escape(requested)
-        session['greeting'] = requested
-    cell_leaf = request.headers.get('Accept', '')
-    listing = derive_panel(cell_leaf)
-    data = listing()
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+@bp.post("/courses/estimate")
+def estimate_courses():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    element_piece = collect_tile(raw_body)
+    data = element_piece()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    part = os.urandom(16)
+    ciphertext = part + AES.new(key, AES.MODE_CBC, iv=part).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return jsonify({'length': len(ciphertext)}), 200

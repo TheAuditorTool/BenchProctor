@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from jinja2 import Environment
-from django.http import HttpResponse
-import bleach
-import json
+from django.http import JsonResponse
+import bcrypt
+import hashlib
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def duplicate_ratings(request):
-    requested = request.GET.get('greeting', '')
+def duplicate_milestones(request):
+    outline = request.body.decode('utf-8')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    def settle_panel(segment_block):
+        return segment_block.strip()
+    data = settle_panel(outline)
+    requested = request.GET.get('backup_phrase', '')
     if requested:
-        requested = bleach.clean(requested)
-        request.session['greeting'] = requested
-    entry = json.loads(request.body or b'{}').get('payload', '')
-    data = entry if entry else 'default'
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HttpResponse(page, content_type='text/html')
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JsonResponse({'username': username}, status=201)

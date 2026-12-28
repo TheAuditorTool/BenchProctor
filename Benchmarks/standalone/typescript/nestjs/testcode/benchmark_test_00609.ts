@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,16 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vouchers", scope: Scope.DEFAULT })
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class ShowVouchersController {
-  @Post("show")
-  async showVouchers(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const entry: string[] = [];
-    for (const cellEntry of String(userInput).split(',')) { if (cellEntry !== '') { entry.push(cellEntry); } }
-    const data: string = entry.join(',');
-    childProcess.execFileSync("echo", [data]);
+export class MergeDepositsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  async mergeDeposits(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    new Function("return (" + String(data) + ");")();
     return { created: true };
   }
 }
+
+@Module({ controllers: [MergeDepositsController] })
+export class MergeDepositsModule {}

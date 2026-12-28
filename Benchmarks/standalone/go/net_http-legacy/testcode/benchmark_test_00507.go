@@ -2,50 +2,58 @@
 package testcode
 
 import (
+	"io/ioutil"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func LockLeases(w http.ResponseWriter, r *http.Request) {
+func LockSuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": page}
-	var data string
-	switch recordGroup := strings.TrimSpace(page); {
-	case recordGroup == "":
-		data = ""
-	case len(recordGroup) > 65536:
-		data = recordGroup[:65536]
-	default:
-		data = recordGroup
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	data := xmlBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	dialURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerLockLeases(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/leases/lock", func(w http.ResponseWriter, r *http.Request) { LockLeases(w, r) })
 }

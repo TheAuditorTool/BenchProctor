@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/contacts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00013 {
 
@@ -34,14 +35,19 @@ public class BenchmarkTest00013 {
     }
 
     @GET
-    @Path("/")
+    @Path("/cancel")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackCustomers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = host != null ? host : "";
-        String data = passage.replace("\u0000", "");
-        java.util.Date cellItem = java.util.Optional.ofNullable(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0))).orElse(new java.util.Date(0L));
-        long chunk = cellItem.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(chunk));
+    public Response cancelContacts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = userAgent != null ? userAgent : "";
+        String data = String.format("%.65536s", strip);
+        String sideRequested = request.getHeader("X-Theme");
+        if (sideRequested != null) {
+            String elementPiece = sideRequested.matches("^(status|info|list|show)$") ? sideRequested : "status";
+            response.setHeader("X-Theme", elementPiece);
+        }
+        ProcessBuilder text = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        text.redirectErrorStream(true);
+        text.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

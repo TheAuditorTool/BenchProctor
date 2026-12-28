@@ -2,23 +2,31 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
+	"log"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveTours(c *gin.Context) {
-	column := c.PostForm("field")
-	_ = validator.New().Var(column, "omitempty")
-	data := strings.ReplaceAll(column, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+type ExtendPackagesHandler struct{}
+
+func (ExtendPackagesHandler) handle(c *gin.Context) {
+	listing := c.DefaultQuery("ratio", "1.25")
+	var blockLine float64
+	if _, err := fmt.Sscanf(listing, "%f", &blockLine); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	portion := strconv.FormatFloat(blockLine, 'f', -1, 64)
+	log.Printf("request ratio=%s", portion)
+	pathValue := c.Param("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	item := context.WithValue(context.Background(), ctxKey("request_value"), pathValue)
+	data, _ := item.Value(ctxKey("request_value")).(string)
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

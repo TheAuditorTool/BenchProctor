@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -37,13 +36,12 @@ public class BenchmarkTest00107 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignPickups(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
-        java.util.Map<String, String> segmentField = java.util.Map.of("value", element);
-        String data = segmentField.getOrDefault("value", "");
-        com.fasterxml.jackson.databind.ObjectMapper entry = new com.fasterxml.jackson.databind.ObjectMapper();
-        String sample = entry.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
-        return Response.ok(sample, MediaType.TEXT_HTML).build();
+    public Response priceOrders(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        java.util.Map<String, String> itemUnit = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String fieldCard = itemUnit.get(note);
+        if (fieldCard == null) { return Response.status(400).entity("unknown destination").build(); }
+        return Response.temporaryRedirect(java.net.URI.create(fieldCard)).build();
     }
 }

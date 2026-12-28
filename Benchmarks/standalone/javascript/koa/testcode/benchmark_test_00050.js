@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const Router = require("@koa/router");
+const stream = require("node:stream");
+const { sanitizeHtml } = require("./shared");
 
-const pricePackages = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const panel = [];
-  const adaptBatch = (textPart) => { panel.push(textPart); };
-  String(userInput).split("\n").forEach(adaptBatch);
-  const data = panel.join("\n");
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const splitCarriers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const note = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+  const userInput = note.value;
+  const draftExtent = [];
+  const restatePage = (text) => { draftExtent.push(text); };
+  String(userInput).split("\n").forEach(restatePage);
+  const data = draftExtent.join("\n");
+  const processed = sanitizeHtml(data);
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-const router = new Router();
-router.post("/price", pricePackages);
-module.exports = router;
+module.exports = { splitCarriers };

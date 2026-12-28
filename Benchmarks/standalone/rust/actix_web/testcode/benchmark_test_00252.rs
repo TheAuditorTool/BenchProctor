@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/leads/review")]
-pub async fn review_leads(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let part = form.get("field").cloned().unwrap_or_default();
+pub async fn transfer_rewards(req: HttpRequest) -> HttpResponse {
+    let remark = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &part });
-    let data = if part.len() <= 65_536 { part.clone() } else { part.chars().take(65_536).collect() };
-    static OUTLINE_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct ScrollPanel<'a> { #[validate(regex(path = *OUTLINE_BLOCK))] value: &'a str }
-    if validator::Validate::validate(&ScrollPanel { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    let data = if remark.len() <= 65_536 { remark.clone() } else { remark.chars().take(65_536).collect() };
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&encoded);
+    card_page.push_str("</h3></article>");
+    HttpResponse::Ok().content_type("text/html").body(card_page)
 }

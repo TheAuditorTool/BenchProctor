@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller({ path: "tickets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PinPayoutsController {
-  @Post("pin")
-  async pinPayouts(@Headers("user-agent") ua: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const panel = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(panel)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", panel);
-    const data = nodeUtil.format("%s", userInput);
-    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+export class ReserveTicketsController {
+  @Post("reserve")
+  async reserveTickets(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sheet = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = sheet.value;
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }

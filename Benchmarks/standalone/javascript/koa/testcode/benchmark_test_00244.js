@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const ldapjs = require("ldapjs");
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const reserveProducts = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveProducts"])).rows[0]?.value ?? "");
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+const approveTasks = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const notice = String(userInput);
+  const slotLeaf = [];
+  let fragment = 0;
+  while (fragment < notice.length) { slotLeaf.push(notice.slice(fragment, fragment + 4096)); fragment += 4096; }
+  const data = slotLeaf.join('');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   ctx.body = { ack: true };
 }
 
-const storeReserveProducts = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveProducts", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { reserveProducts, storeReserveProducts };
+const router = new Router();
+router.post("/tasks/approve", approveTasks);
+module.exports = router;

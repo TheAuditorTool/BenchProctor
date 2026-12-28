@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class HoldDiscounts < Sinatra::Base
-  enable :sessions
+class ExtendGuests < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,12 @@ class HoldDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/discounts/hold" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (params[:verbose] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_verbose] = peer_parsed_bool
-    Object.new.instance_eval(data.to_s)
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

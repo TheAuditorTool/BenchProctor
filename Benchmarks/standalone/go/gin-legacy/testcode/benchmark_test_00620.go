@@ -2,46 +2,37 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/yuin/goldmark"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmPromotions(c *gin.Context) {
-	var posting struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&posting); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ArchiveTrips(c *gin.Context) {
+	draft := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(draft)
+	stripField := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(stripField, r) {
+			return -1
+		}
+		return r
+	}, draft)
+	var cell bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &cell); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	segmentSlip := posting.Item.Value
-	_ = jwt.MapClaims{"value": segmentSlip}
-	detail := strings.Split(segmentSlip, ",")
-	data := strings.Join(detail, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	chunk, err := aes.NewCipher(keyHash[:])
-	if err != nil {
+	processed := cell.String()
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block, err := cipher.NewGCM(chunk)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	elementTile := make([]byte, block.NonceSize())
-	rand.Read(elementTile)
-	cipherOut := block.Seal(elementTile, elementTile, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

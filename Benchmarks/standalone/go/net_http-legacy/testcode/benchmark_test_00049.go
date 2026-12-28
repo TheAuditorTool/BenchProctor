@@ -2,39 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func DuplicateExpenses(w http.ResponseWriter, r *http.Request) {
+func NotifyWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	locale := r.Header.Get("X-Locale")
-	if locale == "" {
-		locale = "en_US"
+	listing := r.FormValue("multipart_field")
+	_ = jwt.MapClaims{"value": listing}
+	data := fmt.Sprintf("%.65536s", listing)
+	piecePart := "/var/app/data"
+	fieldPart := filepath.Clean(filepath.Join(piecePart, data))
+	if fieldPart != piecePart && !strings.HasPrefix(fieldPart, piecePart+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	reportFile, err := os.Open(fieldPart)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	data := graphqlVar
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

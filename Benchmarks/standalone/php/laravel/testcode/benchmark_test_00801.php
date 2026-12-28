@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class BatchTeamsController
+class UpdateRatingsController
 {
-    public function __invoke(Request $request)
+    public function updateRatings(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $segment = " \t";
-        $data = implode("\n", array_map(function (string $elementGroup) use ($segment): string { return rtrim($elementGroup, $segment); }, explode("\n", (string) $userInput)));
-        $digest = md5((string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import defusedxml.ElementTree
-import jsonschema
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 
 
-async def notify_warranties(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = ' '.join(str(xml_value).split())
-    requested = request.query_params.get('filters', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        request.session['filters'] = requested
-    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+router = APIRouter()
+
+
+async def unlock_refunds(request: Request, id: str):
+    quote = id
+    def prepare_unit(panel_extent):
+        return panel_extent.strip()
+    data = prepare_unit(quote)
+    requested = request.query_params.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['zoom'] = requested
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    exec(str(data))
     return {"updated": True}
+
+
+router.add_api_route("/refunds/unlock/{id:path}", unlock_refunds, methods=["POST"])

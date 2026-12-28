@@ -5,14 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class UpdateOrdersController
+class RankAllocationsController
 {
-    public function updateOrders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $slot = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return new JsonResponse(['moved' => $slot], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $caption);
+        $data = $caption[1];
+        $entrySlip = max(0, min((int)$data, 1048576));
+        $rows = (int) $entrySlip;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

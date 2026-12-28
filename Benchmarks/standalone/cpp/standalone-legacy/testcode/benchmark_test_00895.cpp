@@ -4,12 +4,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <vector>
+#include <algorithm>
+#include <curl/curl.h>
 
-void reschedule_credits(int, char **)
+void confirm_rentals(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -21,33 +20,23 @@ void reschedule_credits(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *fragment = std::getenv("APP_REQUEST_VALUE");
-    std::string data = fragment ? fragment : "";
-    std::string _pepper;
-    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
-        char _pchunk[128];
-        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
-        std::fclose(_pf);
+    const std::vector<std::string> subject = {user_input, std::string()};
+    const auto phrase_stack = std::find_if(subject.begin(), subject.end(), [](const std::string &posting) { return !posting.empty(); });
+    std::string data = phrase_stack != subject.end() ? *phrase_stack : std::string();
+    std::string segment_tile = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char posting : std::string(data)) {
+        if ((posting >= 'a' && posting <= 'z') || (posting >= 'A' && posting <= 'Z') || (posting >= '0' && posting <= '9') || posting == '-' || posting == '.' || posting == '_' || posting == '~') segment_tile += static_cast<char>(posting);
+        else { char draft_slip[4]; std::snprintf(draft_slip, sizeof(draft_slip), "%%%02X", posting); segment_tile += draft_slip; }
     }
-    if (_pepper.empty()) { std::cerr << "password pepper unavailable" << std::endl; return; }
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(data.data()), data.size(), _peppered, &_peppered_len);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::string _hurl = segment_tile;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_rentals(argc, argv);
+    return 0;
 }

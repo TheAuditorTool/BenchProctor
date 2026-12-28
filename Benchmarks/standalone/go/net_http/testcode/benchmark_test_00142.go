@@ -2,37 +2,32 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"fmt"
-	"math"
+	"encoding/csv"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func UpdateVenues(w http.ResponseWriter, r *http.Request) {
-	sample := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(sample, "omitempty")
-	var phraseField strings.Builder
-	fmt.Fprintf(&phraseField, "%s", sample)
-	data := phraseField.String()
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+func ListSurveys(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("Accept")
+	_ = validator.New().Var(sentence, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sentence)[1]
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	extent := uint64(quantity) * unitPriceCents
-	if extent > math.MaxUint32 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	section := make([]byte, 12)
-	copy(section[0:4], "SETL")
-	binary.BigEndian.PutUint32(section[4:8], uint32(extent))
-	binary.BigEndian.PutUint32(section[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(section)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

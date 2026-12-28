@@ -11,13 +11,18 @@ from app_runtime import db
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_rentals(request: Request):
-    snapshot = getattr((await request.form()).get('upload'), 'filename', '')
-    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
-    data = '%s' % (snapshot,)
-    note_record = list(string.ascii_letters + string.digits)
-    random.shuffle(note_record)
-    token = ''.join(note_record[:32])
+async def notify_dispatches(request: Request):
+    entry = request.cookies.get('session_token', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    pending = list(str(entry).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
     db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
     return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/dispatches/notify", notify_dispatches, methods=["POST"])

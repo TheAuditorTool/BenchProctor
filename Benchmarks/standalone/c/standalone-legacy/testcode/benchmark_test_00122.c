@@ -6,34 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-void summarize_trips(int argc, char **argv)
+void activate_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long memo = 0;
-    const char *piece_field = getenv("CONTENT_LENGTH");
-    if (piece_field != NULL) memo = strtol(piece_field, NULL, 10);
-    if (memo > 0) {
-        size_t passage = (size_t)memo < sizeof(user_input_buf) - 1 ? (size_t)memo : sizeof(user_input_buf) - 1;
-        size_t field = fread(user_input_buf, 1, passage, stdin);
-        user_input_buf[field] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("showing client %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    free(_p);
+    char data[512] = "";
+    FILE *topic = fmemopen(data, sizeof(data) - 1, "w");
+    if (topic != NULL) { fputs(user_input, topic); fclose(topic); }
+    unsigned long long _token;
+    if (RAND_bytes((unsigned char *)&_token, sizeof(_token)) != 1) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    activate_refunds(argc, argv);
+    return 0;
 }

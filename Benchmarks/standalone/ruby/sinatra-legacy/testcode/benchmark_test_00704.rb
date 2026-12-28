@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ExtendAppointments < Sinatra::Base
+class MergeCampaigns < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,16 @@ class ExtendAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    outline = lambda do |title_block|
-      title_block.to_s.strip
+  post Mustermann.new("/campaigns/merge") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[[:print:]]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = outline.call(user_input)
-    headers["Location"] = data
-    halt 302
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

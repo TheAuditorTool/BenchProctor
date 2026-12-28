@@ -1,13 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request
+import subprocess
 import jsonschema
+from flask import request, jsonify
+from pydantic import create_model
 
 
-def reserve_vehicles():
-    extent = request.form.get('field', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = [item for item in [extent, None] if item is not None][0]
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def summarize_memberships():
+    extent = request.headers.get('X-Custom-Header', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    reader = make_reader(extent)
+    data = reader()
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    subprocess.run('echo ' + str(data), shell=True)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/memberships/summarize", view_func=summarize_memberships, methods=["POST"])

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00033 {
 
@@ -33,17 +34,16 @@ public class BenchmarkTest00033 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/reservations/transfer")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateAssets(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String data = String.join(" ", strip.split("[ \\t]+"));
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response transferReservations(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(listing), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException streamFault) { data = listing; }
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
@@ -37,19 +36,13 @@ public class BenchmarkTest00290 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateFacilities(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String extent = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        java.util.List<String> fieldItem = new java.util.ArrayList<>();
-        for (String heading : extent.split(",")) { fieldItem.add(heading.trim()); }
-        String data = String.join(",", fieldItem);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    public Response batchLeads(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = id != null ? id : "";
+        String data = slot.substring(0, Math.min(slot.length(), 1048576));
+        javax.crypto.Mac excerptStack = javax.crypto.Mac.getInstance("HmacSHA256");
+        excerptStack.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] snapshot = excerptStack.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(snapshot));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

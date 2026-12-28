@@ -2,41 +2,25 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"io"
-	"log"
+	"encoding/json"
 	"net/http"
-	"strconv"
+	"net/mail"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type MergeSegmentsHandler struct{}
-
-func (MergeSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func CloseDeliveries(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	panel := string(rawBytes)
-	var headingTile bytes.Buffer
-	headingTile.WriteString(panel)
-	data := headingTile.String()
-	row := r.Header.Get("X-Ratio")
-	if row == "" {
-		row = "1.25"
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	var paragraph float64
-	if _, err := fmt.Sscanf(row, "%f", &paragraph); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	slot := strconv.FormatFloat(paragraph, 'f', -1, 64)
-	w.Header().Set("X-Ratio", slot)
-	log.Printf("User action: %s", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerMergeSegments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /segments/merge", MergeSegmentsHandler{})
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }

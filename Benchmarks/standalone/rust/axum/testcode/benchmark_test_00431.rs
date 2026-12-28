@@ -1,30 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn pause_donations(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = path_value.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(card) = params.get("layout").cloned() {
-        static AGENDA_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        if !AGENDA_SLIP.is_match(&card) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", card));
-    }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn unlock_clinics(headers: HeaderMap) -> impl IntoResponse {
+    let excerpt = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", excerpt.clone())]);
+    let data = options["value"].clone();
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let piece_tile = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|store| store.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![record_id, principal], |row| row.get::<_, i64>(0))).unwrap_or(0);
+    if piece_tile == 0 { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
 }

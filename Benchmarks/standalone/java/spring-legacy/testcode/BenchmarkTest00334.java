@@ -28,14 +28,28 @@ public class BenchmarkTest00334 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/stores/pin")
-    public void pinStores(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = sessionToken != null ? sessionToken : "";
-        String data = card.replace("\u0000", "");
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @GetMapping({"/portfolios/reschedule", "/portfolios/reschedule/"})
+    public void reschedulePortfolios(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        java.util.Map<String, String> titleTile = java.util.Map.of("value", page);
+        String data = titleTile.getOrDefault("value", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Weight"), "1");
+        double content;
+        try { content = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException readFailure) { response.sendError(400); return; }
+        String section = String.valueOf(content);
+        response.setHeader("X-Weight", section);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

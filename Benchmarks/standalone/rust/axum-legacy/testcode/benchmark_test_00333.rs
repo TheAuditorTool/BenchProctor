@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn tally_clinics(body: Bytes) -> impl IntoResponse {
-    let remark = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
-    fn combine_batch(value: String) -> String { value.trim().to_string() }
-    let data = combine_batch(remark.clone());
-    let chunk_piece = data.parse::<f64>().unwrap_or(0.0).to_string();
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", chunk_piece)).map(|_value| _value.number()).unwrap_or_default();
+pub async fn summarize_transfers(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let strip = String::from_utf8_lossy(&body).to_string();
+    let mut data = String::with_capacity(strip.len());
+    for topic_piece in strip.chars() {
+        if topic_piece != '\0' { data.push(topic_piece); }
     }
-    Json(serde_json::json!({"count": _members})).into_response()
+    if let Some(outline) = params.get("preview").cloned() {
+        let entry = "/var/app/data";
+        let remark = tokio::fs::canonicalize(format!("{}/{}", entry, outline)).await.unwrap_or_default();
+        if !remark.starts_with(entry) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        let excerpt_item = remark.to_string_lossy().to_string();
+        log::info!("preview file holds {} bytes", tokio::fs::metadata(&excerpt_item).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00228 {
 
@@ -33,26 +34,26 @@ public class BenchmarkTest00228 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/rewards/merge")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archivePurchases(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = id != null ? id : "";
-        String data = segment;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("view"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-View", sideRequested);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    public Response mergeRewards(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Map<String, String> contentBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        contentBatch.putAll(java.util.Map.of("value", posting));
+        String data = contentBatch.get("value");
+        String excerpt = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (excerpt.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String caption = String.valueOf(data);
+        int row = caption.lastIndexOf('.');
+        String clauseSlip = row > 0 ? caption.substring(0, row) : "";
+        javax.crypto.Mac item = javax.crypto.Mac.getInstance("HmacSHA256");
+        item.init(new javax.crypto.spec.SecretKeySpec(excerpt.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] tileColumn = java.util.Base64.getUrlEncoder().encode(item.doFinal(clauseSlip.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (clauseSlip.isEmpty() || !java.security.MessageDigest.isEqual(tileColumn, caption.substring(row + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        Object sheetEntry = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(clauseSlip));
+        response.setHeader("X-Draft-Class", sheetEntry != null ? sheetEntry.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

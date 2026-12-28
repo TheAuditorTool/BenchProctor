@@ -6,26 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <pthread.h>
 #include <curl/curl.h>
-#include <ctype.h>
 
-static void derive_block(char *segment, size_t page_panel, const char *record) { size_t panel = 0; for (; *record != '\0' && panel + 1 < page_panel; ++record) { if (*record == '%' && isxdigit((unsigned char)record[1]) && isxdigit((unsigned char)record[2])) { char element[3] = { record[1], record[2], '\0' }; segment[panel++] = (char)strtol(element, NULL, 16); record += 2; } else segment[panel++] = *record == '+' ? ' ' : *record; } segment[panel] = '\0'; }
-
-void merge_pledges(int argc, char **argv)
+void update_timesheets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    derive_block(data, sizeof(data), user_input);
-    CURL *_curl = curl_easy_init();
-    char *_q = curl_easy_escape(_curl, data, 0);
-    char _url[512];
-    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
-    curl_free(_q);
-    curl_easy_setopt(_curl, CURLOPT_URL, _url);
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *data = "";
+    pthread_key_t section;
+    if (pthread_key_create(&section, NULL) == 0) {
+        if (pthread_setspecific(section, user_input) == 0) data = (const char *)pthread_getspecific(section);
+        pthread_key_delete(section);
+    }
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?locale=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    update_timesheets(argc, argv);
+    return 0;
 }

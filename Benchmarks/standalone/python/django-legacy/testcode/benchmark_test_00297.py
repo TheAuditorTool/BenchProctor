@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
-from app_runtime import db_conn
-from django.contrib.auth.models import User
+from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-def settle_shipments(request):
-    field_value = request.POST.get('field', '')
-    def resolve_row(item):
-        return item.strip()
-    data = resolve_row(field_value)
-    requested = request.GET.get('article', '3')
-    requested = [excerpt_piece['title'] for excerpt_piece in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
-    request.session['article'] = requested
-    try:
-        data = int(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    User.objects.extra(where=['id = ' + str(data)]).first()
-    return JsonResponse({"saved": True})
+def plan_parcels(request):
+    excerpt_unit = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    excerpt_unit = create_model('_RequestModel', value=(str | None, None))(value=excerpt_unit).value
+    data, field, sample = str(excerpt_unit).partition('\x00')
+    sentence_column = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = sentence_column.get(str(data), '/')
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp
 
 
 urlpatterns = [
-    path("shipments/settle", settle_shipments, name="shipments-settle"),
+    path("parcels/plan", plan_parcels, name="parcels-plan"),
 ]

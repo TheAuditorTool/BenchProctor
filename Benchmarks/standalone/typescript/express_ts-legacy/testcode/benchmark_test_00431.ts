@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import axios from "axios";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 
-export const batchSegments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((strip: string) => fs.readFileSync(path.join("/etc/app/tls/certs", strip))) }) });
-  const data = `${userInput}`;
-  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ accepted: true });
+export const duplicateAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const passage = zod.z.string().safeParse(requestValue);
+  const userInput = passage.success ? passage.data : requestValue;
+  const itemSheet: string[] = [];
+  for (const clause of String(userInput).split(',')) { if (clause !== '') { itemSheet.push(clause); } }
+  const data: string = itemSheet.join(',');
+  const stripPart = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + stripPart + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }

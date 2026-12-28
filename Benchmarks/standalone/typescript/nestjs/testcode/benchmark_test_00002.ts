@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as jsYaml from "js-yaml";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("grants")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackGrantsController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackGrants(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class ApproveOrdersController {
+  @Post()
+  async approveOrders(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page: string = String(userInput);
+    const fieldCard: string[] = [];
+    let columnBatch = 0;
+    while (columnBatch < page.length) { fieldCard.push(page.slice(columnBatch, columnBatch + 4096)); columnBatch += 4096; }
+    const data: string = fieldCard.join('');
+    const itemBatch = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const requested = itemBatch;
+    if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { throw new BadRequestException({ error: "out of range" }); }
+    const buf = Buffer.alloc(requested + 1);
+    return { allocated: buf.length };
   }
 }
 
-@Module({ controllers: [TrackGrantsController] })
-export class TrackGrantsModule {}
+@Module({ controllers: [ApproveOrdersController] })
+export class ApproveOrdersModule {}

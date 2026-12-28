@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const rateCredits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const row = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = row;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
+export const reassignContacts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (streamFault) { data = userInput; }
+  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

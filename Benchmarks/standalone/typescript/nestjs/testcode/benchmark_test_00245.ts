@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,27 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reviews", scope: Scope.DEFAULT })
+@Controller({ path: "balances", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleReviewsController {
-  @Post("reschedule")
-  async rescheduleReviews(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const excerpt = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = excerpt.value;
-    class VolumeField {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
-      value!: string;
-    }
-    const elementStrip = new VolumeField();
-    elementStrip.value = String(data);
-    const section = validateSync(elementStrip);
-    if (section.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const remark = elementStrip.value;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + remark + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class CancelBalancesController {
+  @Post("cancel")
+  async cancelBalances(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }

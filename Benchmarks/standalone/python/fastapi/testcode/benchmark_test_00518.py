@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-import functools
+from lxml import etree
+from fastapi.responses import JSONResponse
 import base64
 import jsonschema
 
@@ -10,19 +9,15 @@ import jsonschema
 router = APIRouter()
 
 
-@router.api_route("/trips/split", methods=["POST"])
-async def split_trips(request: Request):
-    requested = request.query_params.get('theme', 'light')
-    item = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': item}
+@router.api_route("/deliveries/tally", methods=["POST"])
+async def tally_deliveries(request: Request):
+    sheet = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': sheet}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    item = _request_doc['value']
-    segment_unit = functools.partial(''.join, [str(item)])
-    data = segment_unit()
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+    sheet = _request_doc['value']
+    clause_sheet = str(sheet).split(',')
+    data = ' '.join(clause_sheet)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

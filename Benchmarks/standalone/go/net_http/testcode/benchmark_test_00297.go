@@ -2,53 +2,42 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
+	"time"
 )
 
-func PublishCarriers(w http.ResponseWriter, r *http.Request) {
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+type TransferProjectsHandler struct{}
+
+func (TransferProjectsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	fragment := r.Header.Get("User-Agent")
+	var excerptTile bytes.Buffer
+	excerptTile.WriteString(fragment)
+	data := excerptTile.String()
+	tile, err := os.Open("/dev/urandom")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	element := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(element)
-	data := fmt.Sprintf("%.65536s", element)
-	passageStrip := x509.NewCertPool()
-	snapshot, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, sentence := range snapshot {
-		if summary, err := os.ReadFile(sentence); err == nil {
-			passageStrip.AppendCertsFromPEM(summary)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: passageStrip})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	defer tile.Close()
+	noticePiece := make([]byte, 16)
+	if _, err := io.ReadFull(tile, noticePiece); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	resetToken := hex.EncodeToString(noticePiece)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerTransferProjects(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /projects/transfer", TransferProjectsHandler{})
 }

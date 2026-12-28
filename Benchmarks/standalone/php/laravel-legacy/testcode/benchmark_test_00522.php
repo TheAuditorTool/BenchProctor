@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ArchiveProposalsController
+class RescheduleFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $piece);
-        $data = $piece[1];
-        $peerField = (string) $request->query('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        return response()->json(['label' => $peerListing !== false, 'ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        if ($plan !== null) {
+            $quota = (int) $plan->getAttributeNode('quota')->value;
+        } else { return response()->json(['error' => 'unknown plan'], 404); }
+        return response()->json(['quota' => $quota], 200);
     }
 }

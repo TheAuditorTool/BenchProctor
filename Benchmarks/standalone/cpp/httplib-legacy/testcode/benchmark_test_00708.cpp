@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <unistd.h>
 #include "httplib.h"
 
-void reserve_segments(const httplib::Request &req, httplib::Response &res)
+void activate_expenses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string _opt = req.get_param_value("sort");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string user_input = req.body;
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    res.set_content("ok", "text/plain");
-}
-
-void register_reserve_segments(httplib::Server &svr)
-{
-    svr.Post("/segments/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_segments(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string outline;
+    for (char _c : user_input) {
+        if (_c == '&') outline += "&amp;";
+        else if (_c == '<') outline += "&lt;";
+        else if (_c == '>') outline += "&gt;";
+        else outline.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + outline + "\">" + outline + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

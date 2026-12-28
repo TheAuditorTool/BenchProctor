@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn suspend_coupons() -> impl IntoResponse {
-    let element = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:suspend_coupons'");
-    tokio::task_local! { static SERIES_ITEM: String; }
-    let data = SERIES_ITEM.scope(element.clone(), async { SERIES_ITEM.with(|value| value.clone()) }).await;
-    static EDITION_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !EDITION_RECORD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
+pub async fn close_stores(body: Bytes) -> impl IntoResponse {
+    let posting = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|note_lot| note_lot.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    let data: String = posting.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| posting.clone());
+    let rows: u32 = data.parse().unwrap_or(0);
+    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
-pub async fn store_suspend_coupons(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let element_item = form.get("draft").cloned().unwrap_or_default();
-    let Ok(text) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if text.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:suspend_coupons", element_item]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/stores/close", axum::routing::post(close_stores))
 }

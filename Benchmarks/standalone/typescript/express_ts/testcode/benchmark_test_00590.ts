@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as joi from "joi";
-import { DataTypes, Sequelize } from "sequelize";
 
-export const cancelWorkorders = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
+const updatePromotions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const piece = new Sequelize("sqlite::memory:", { logging: false });
-  const BundlePiece = piece.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await BundlePiece.findAll({ where: piece.literal("name = '" + userInput + "'") });
-  res.json({ accepted: true });
+  const stripPiece: string[] = [];
+  stripPiece.push(String(userInput));
+  const data = stripPiece.join("");
+  const recordCount = parseInt(String(data), 10);
+  const cardLeaf = (recordCount * 64) >>> 0;
+  if (cardLeaf !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(cardLeaf);
+  res.json({ allocated: table.byteLength }); return;
 }
+
+export default updatePromotions;

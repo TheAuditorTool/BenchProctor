@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "socket"
+require "erb"
+require "cgi/escape"
 
-class DuplicateChannelsController < ApplicationController
+class TransferMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,13 @@ class DuplicateChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_channels
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    piece = -> { user_input.to_s.strip }
-    data = piece.call
-    snapshot_field = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    remark = snapshot_field.fetch(data.to_s, "https://api.intra.net/health")
-    TCPSocket.new(URI.parse(remark.to_s).host, 80).close
+  def transfer_menus
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Theme"] || "light").to_s
+    cookies["__Host-theme"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
     render json: { status: "ok" }
   end
 end

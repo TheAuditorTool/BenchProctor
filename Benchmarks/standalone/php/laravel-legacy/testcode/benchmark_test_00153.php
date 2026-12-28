@@ -3,25 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class DuplicateRefundsController
+class CreateStoresController
 {
-    public function duplicateRefunds(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $peerField = (string) $request->header('X-Folder', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) session('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            session(['last_folder' => $peerOwnedRecord]);
-        }
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = $request->input('multipart_field', '');
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('layout', 'wide');
+        \Illuminate\Support\Facades\Cookie::queue('layout', $peerField, 525600, '/', null, true, true, false, 'lax');
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

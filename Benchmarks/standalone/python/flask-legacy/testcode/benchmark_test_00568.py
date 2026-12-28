@@ -1,33 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
+import ldap
+import os
+import re
 from flask import Blueprint, request, jsonify
-import json
-import jsonschema
+from pydantic import create_model
 
 
-class LedgerField(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+bp = Blueprint("confirm_payments", __name__)
 
 
-urllib.request.install_opener(urllib.request.build_opener(LedgerField))
-
-bp = Blueprint("assign_subscriptions", __name__)
-
-
-@bp.post("/subscriptions/assign")
-def assign_subscriptions():
-    phrase = request.headers.get('Accept', '')
-    _request_doc = {'value': phrase}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    phrase = _request_doc['value']
+@bp.post("/confirm", endpoint="payments_confirm")
+def confirm_payments():
+    tile = (request.form.getlist('tags') or [''])[0]
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = tile if tile else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        data = json.loads(phrase).get('value', phrase)
-    except (json.JSONDecodeError, AttributeError):
-        data = phrase
-    block_part = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = block_part.get(str(data), 'https://status.pycdn.io/health')
-    excerpt = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(excerpt, timeout=10) as caption:
-        caption.read()
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return jsonify({"result": "success"})

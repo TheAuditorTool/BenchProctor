@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
-from app_runtime import db
+import urllib.parse
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/ratings/list", methods=["POST"])
-async def list_ratings(request: Request):
-    sheet = request.headers.get('authorization', '')
-    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
-    data = ','.join(map(str.strip, str(sheet).split(',')))
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True}
+@router.post("/vendors/settle")
+async def settle_vendors(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    notice = request.headers.get('x-custom-header', '')
+    data = '%s' % str(notice)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
+import logging
+import re
 from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("finalize_itineraries", __name__)
+logging.basicConfig(level=logging.INFO)
+
+bp = Blueprint("create_prescriptions", __name__)
 
 
-@bp.post("/itineraries/finalize")
-def finalize_itineraries():
-    part = request.headers.get('Accept', '')
-    data = '{}'.format(part)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+@bp.post("/create", endpoint="prescriptions_create")
+def create_prescriptions():
+    detail = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    block_part = []
+    for field in str(detail).split(','):
+        block_part.append(field.strip())
+    data = ','.join(block_part)
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(data))
     return jsonify({"result": "success"})

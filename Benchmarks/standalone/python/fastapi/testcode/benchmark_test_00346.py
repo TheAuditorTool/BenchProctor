@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/update")
-async def update_parcels(request: Request):
-    summary = request.headers.get('x-forwarded-for', '')
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    data = str(summary)[:1048576]
-    requested = request.query_params.get('ratio', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JSONResponse({'error': 'invalid number'}, status_code=400)
+@router.post("/summarize")
+async def summarize_clinics(request: Request):
+    field = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    data = ' '.join(str(field).split())
     try:
         data = float(data)
     except (TypeError, ValueError):
         return JSONResponse({'error': 'invalid number'}, status_code=400)
-    exec(str(data))
-    return {"updated": True, "ratio": requested}
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}

@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class PlanBalancesController
+#[Route('/itineraries/price', methods: ['POST'])]
+class PriceItinerariesController
 {
-    public function planBalances(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $piece = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9_.%]+$#D'])]);
+        if (count($piece) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
         shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
         return new JsonResponse(["committed" => true]);
     }

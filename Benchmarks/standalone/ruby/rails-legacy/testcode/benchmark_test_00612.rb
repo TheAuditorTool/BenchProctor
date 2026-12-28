@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class ArchiveVouchersController < ApplicationController
+class HoldLoansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,17 @@ class ArchiveVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_vouchers
-    user_input = request.headers["Origin"].to_s
+  def hold_loans
+    user_input = (params[:variables] || {})[:input].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+    snapshot = { value: user_input.to_s }
+    data = snapshot[:value]
+    unless data =~ /\A[\w\s'.=-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

@@ -6,32 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
 
-static const char *gather_sheet(const char *remark) { while (*remark == ' ') remark++; return remark; }
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
 
-void transfer_bids(int argc, char **argv)
+void reserve_tickets(int argc, char **argv)
 {
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     const char *_opt = (argc > 3) ? argv[3] : "";
-    char paragraph_lot[1024];
-    size_t heading = (size_t)snprintf(paragraph_lot, sizeof(paragraph_lot), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *notice = (const unsigned char *)_opt; *notice != '\0' && heading + 4 < sizeof(paragraph_lot); ++notice) {
-        if ((*notice >= 'a' && *notice <= 'z') || (*notice >= 'A' && *notice <= 'Z') || (*notice >= '0' && *notice <= '9') || *notice == '-' || *notice == '.' || *notice == '_' || *notice == '~') paragraph_lot[heading++] = (char)*notice;
-        else heading += (size_t)snprintf(paragraph_lot + heading, sizeof(paragraph_lot) - heading, "%%%02X", *notice);
-    }
-    paragraph_lot[heading] = '\0';
-    printf("showing callback %s\n", paragraph_lot);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = gather_sheet(user_input);
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    size_t _size = strlen(user_input) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, user_input, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *quote = realloc(_p, _keep);
+    if (quote == NULL) { free(_p); return; }
+    fwrite(quote, 1, _keep, stdout);
+    putchar('\n');
+    free(quote);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_tickets(argc, argv);
+    return 0;
 }

@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
-#include <vector>
+#include <cstdlib>
+#include <ctime>
+#include <limits>
 #include "httplib.h"
 
-void activate_surveys(const httplib::Request &req, httplib::Response &res)
+struct ReconcilePledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReconcilePledgesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "client=" << _opt_text.data() << '\n';
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::map<std::string, std::string> remark = {{"value", user_input}};
-    const auto listing_card = remark.find("value");
-    std::string data = listing_card != remark.end() ? listing_card->second : std::string();
-    char *_dst = new char[16];
-    std::string::size_type _k = data.copy(_dst, 15);
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "page size=" << (1000 / _opt_n) << '\n';
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PublishBranchesController
+class RescheduleListingsController
 {
-    public function publishBranches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $piece);
+        $data = $piece[1];
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

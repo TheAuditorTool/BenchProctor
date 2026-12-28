@@ -5,26 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class AssignVouchersController
+class RankPeriodsController
 {
-    public function assignVouchers(Request $request)
+    public function rankPeriods(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:AssignVouchers'])?->value ?? '';
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Manual', 'https://cdn.shopcdn.io/manual.pdf');
-        $summary = parse_url((string) $peerField) ?: [];
-        $detailSlip = strtolower($summary['scheme'] ?? '');
-        $section = sprintf('%s://%s:%d', $detailSlip, $summary['host'] ?? '', $summary['port'] ?? ($detailSlip === 'https' ? 443 : 80));
-        if (isset($summary['user']) || isset($summary['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $section)) { return response()->json(['error' => 'forbidden host'], 403); }
-        session(['last_manual' => $peerField]);
-        $portion = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $detail = $portion[(string) $data] ?? '/';
-        return response('', 302)->header('Location', (string)$detail);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:AssignVouchers', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $element = random_bytes(16);
+        $tilePanel = hash_pbkdf2('sha256', (string)$data, $element, 1000);
+        $stored = bin2hex($element) . ':' . $tilePanel;
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

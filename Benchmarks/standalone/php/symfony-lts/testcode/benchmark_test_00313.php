@@ -5,19 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PinClinicsController
+#[Route(name: 'periods_', path: '/periods')]
+class LockPeriodsController
 {
-    #[Route(path: '/clinics/pin', name: 'clinics_pin', methods: ['POST'])]
-    public function pinClinics(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockPeriods(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $strip = " \t";
-        $data = implode("\n", array_map(function (string $sheetCard) use ($strip): string { return rtrim($sheetCard, $strip); }, explode("\n", (string) $userInput)));
-        $passage = realpath('/var/app/data/' . $data);
-        if ($passage === false || strpos($passage, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        file_put_contents((string)$passage, 'data');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:LockPeriods']) ?: '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:LockPeriods', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

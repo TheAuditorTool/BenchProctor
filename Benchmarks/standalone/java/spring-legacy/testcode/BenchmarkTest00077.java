@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00077 {
     @InitBinder
@@ -29,22 +29,15 @@ public class BenchmarkTest00077 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/terms/approve", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void approveTerms(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.format("%.65536s", rawData);
-        String sideRequested = request.getHeader("X-Filter-Spec");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Filter-Spec-Length", String.valueOf(sideXmlText.length()));
-        }
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    @RequestMapping(path = {"/collections/pause", "/collections/pause/"}, method = RequestMethod.GET)
+    public void pauseCollections(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        String data = java.util.Optional.ofNullable(sentence).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> sentence);
+        javax.crypto.Mac sampleSheet = javax.crypto.Mac.getInstance("HmacSHA256");
+        sampleSheet.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] digest = sampleSheet.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

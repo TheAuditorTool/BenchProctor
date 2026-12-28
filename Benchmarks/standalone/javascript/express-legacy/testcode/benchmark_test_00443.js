@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const { escapeHtml } = require("./shared");
 
-async function batchVisits(req, res) {
-  const userInput = req.headers.accept || "";
-  const templateParam = String(req.query.template ?? "readme.md");
-  const page = path.resolve("/var/app/data", templateParam);
-  if (!page.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  res.set("X-Template", fs.existsSync(page) ? "custom" : "standard");
-  const condenseRow = (excerptEntry) => String(excerptEntry).trim();
-  const data = condenseRow(userInput);
-  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+async function prioritizeSuppliers(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const excerpt = String(data);
+  if (!excerpt.startsWith("/") || excerpt.startsWith("//") || excerpt.includes("\\") || /[\x00-\x20]/.test(excerpt)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(excerpt)) + '">');
 }
 
-module.exports = { batchVisits };
+module.exports = { prioritizeSuppliers };

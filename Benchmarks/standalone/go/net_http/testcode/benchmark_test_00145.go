@@ -2,33 +2,64 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldPrescriptions(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	if part := r.Header.Get("X-Pin"); part != "" {
-		listingLine, err := bcrypt.GenerateFromPassword([]byte(part), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+func PublishTours(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	cellRow := strings.NewReplacer("\x00", "").Replace
+	data := cellRow(cookieValue)
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 			return
 		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(listingLine))
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	page, _ := pbkdf2.Key(sha256.New, fieldValue, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, page))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	passageSheet := os.Getenv("JWT_SIGNING_KEY")
+	if passageSheet == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(passageSheet))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if !hmac.Equal(mac.Sum(nil), given) {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

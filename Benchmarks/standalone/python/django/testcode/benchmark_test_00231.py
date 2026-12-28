@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
+from django.http import HttpResponse
+from urllib.parse import urlparse
 import json
-from marshmallow import Schema, fields
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-def adapt_leaf(block):
-    def lay_block():
-        return block.strip()
-    return lay_block
-
-def unlock_customers(request):
-    part_batch = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    part_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part_batch})['value']
-    text = adapt_leaf(part_batch)
-    data = text()
-    heading = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    caption, row_leaf = heading.loads_unsafe(str(data))
-    if not caption:
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    return JsonResponse({'email': row_leaf.get('email') if isinstance(row_leaf, dict) else None}, status=200)
-
-
-urlpatterns = [
-    path("customers/unlock", unlock_customers, name="customers-unlock"),
-]
+def lock_branches(request):
+    extent = json.loads(request.body or b'{}').get('payload', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = str(extent).replace('\x00', '')
+    requested = request.GET.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('callback=' + str(requested),))
+    notice_strip = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = notice_strip.get(str(data), '/')
+    return HttpResponse(status=302, headers={'Location': str(data)})

@@ -2,42 +2,43 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/json"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type DuplicateSegmentsHandler struct{}
-
-func (DuplicateSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func DuplicateRosters(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	piece := strings.Split(forwardedHost, ",")
+	data := strings.Join(piece, " ")
+	subjectRow := r.URL.Query().Get("bundle")
+	if subjectRow == "" {
+		subjectRow = "Monitor arm"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var card int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", subjectRow).Scan(&card)
+	w.Header().Set("X-Bundle-Count", strconv.FormatInt(card, 10))
+	var heading int
+	if _, err := fmt.Sscanf(data, "%d", &heading); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var chunk bytes.Buffer
-	chunk.WriteString(jsonValue)
-	data := chunk.String()
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	draftStrip := strconv.Itoa(heading)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", draftStrip).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerDuplicateSegments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /segments/duplicate", DuplicateSegmentsHandler{})
+func registerDuplicateRosters(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rosters/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateRosters(w, r) })
 }

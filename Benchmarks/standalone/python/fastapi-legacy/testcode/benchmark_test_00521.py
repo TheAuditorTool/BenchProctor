@@ -1,16 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import os
+from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
 from pydantic import create_model
-from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-@router.post("/benefits/track")
-async def track_benefits(request: Request):
-    draft = getattr((await request.form()).get('upload'), 'filename', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    data = ' '.join(str(draft).split())
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+@router.post("/archive")
+async def archive_products(request: Request):
+    requested = request.query_params.get('duplicate_of', '')
+    if requested:
+        element = request.session.get('owned_records') or []
+        card_entry = str(requested).strip()
+        if not card_entry.isdigit() or int(card_entry) >= len(element):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(element[int(card_entry)])
+        request.session['duplicate_of'] = requested
+    topic_tile = (await request.form()).get('multipart_field', '')
+    topic_tile = create_model('_RequestModel', value=(str | None, None))(value=topic_tile).value
+    data = ' '.join(str(topic_tile).split())
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

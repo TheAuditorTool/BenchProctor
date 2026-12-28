@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
 
-const holdStores = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const row = String(userInput).split(',').filter((segmentPanel) => segmentPanel.length > 0);
-  const data = row.join(' ');
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+const unlockTasks = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const chunk = String(ctx.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(chunk)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Theme", chunk);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { holdStores };
+module.exports = { unlockTasks };

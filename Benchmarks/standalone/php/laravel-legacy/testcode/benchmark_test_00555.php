@@ -3,17 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class CreateInspectionsController
+class RateDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function rateDepartments(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['name' => $name], 200);
+        $userInput = $request->header('Authorization', '');
+        $portion = [];
+        foreach (explode(',', (string) $userInput) as $passageUnit) { $portion[] = trim($passageUnit); }
+        $data = implode(',', $portion);
+        $peerField = (string) $request->header('X-Album', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_album' => $peerOwnedRecord]);
+        }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "securerandom"
+require "sequel"
 
-class RankGuests < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +20,23 @@ class RankGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/discounts/suspend" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    excerpt = -> { user_input.to_s.strip }
+    data = excerpt.call
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    topic_group = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: topic_group, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + topic_group + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

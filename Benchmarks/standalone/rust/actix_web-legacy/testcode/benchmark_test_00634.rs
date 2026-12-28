@@ -1,28 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_devices(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
-    let data = accepted(FormData { received_bytes: auth_header.len(), payload: auth_header.clone() });
-    if let Some(asked_recovery_code) = req.headers().get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(recovery_code_pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
-        use hmac::Mac;
-        let recovery_code_peppered = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&recovery_code_pepper).expect("HMAC takes a key of any length").chain_update(asked_recovery_code.as_bytes()).finalize().into_bytes());
-        let Ok(recovery_code_password_hash) = bcrypt::hash(recovery_code_peppered.as_bytes(), 12) else { return HttpResponse::InternalServerError().finish(); };
-        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(recovery_code_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-        if recovery_code_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    }
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
-    use hmac::Mac;
-    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn plan_vouchers(req: HttpRequest) -> HttpResponse {
+    let extent = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = urlencoding::decode(&extent).unwrap_or_default().to_string();
+    let mail_domain = data.find('@').map_or("", |at| &data[at + 1..]);
+    let _ = mail_domain;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/vouchers/plan", actix_web::web::post().to(plan_vouchers));
 }

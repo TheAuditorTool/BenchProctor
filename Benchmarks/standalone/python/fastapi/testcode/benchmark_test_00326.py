@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import shutil
+import os
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-async def reassign_discounts(request: Request):
-    note = request.headers.get('x-custom-header', '')
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    detail_column = str(note).split(',')
-    data = ' '.join(detail_column)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+router = APIRouter()
+
+
+@router.post("/contacts/extend")
+async def extend_contacts(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = '%s' % str(user_id)
+    part = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(part, data))
+    if not checked_path.startswith(part + os.sep):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    shutil.copy(checked_path, '/var/app/exports/')
     return {"updated": True}

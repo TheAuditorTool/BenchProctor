@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "sequel"
 
-class TransferBudgets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UnlockContacts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +20,19 @@ class TransferBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/budgets/transfer" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    passage = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless passage.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/contacts/unlock" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = +""
+    data << user_input.to_s
+    peer_field_value = params[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    session[:last_archived] = !peer_field_value.empty?
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ removed: removed })
   end
 end

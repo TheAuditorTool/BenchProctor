@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,13 +29,18 @@ public class BenchmarkTest00214 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/appointments/approve")
-    public void approveAppointments(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = id != null ? id : "";
-        String data = sentence;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sampleRecord = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", sampleRecord);
+    @GetMapping("/purchases/notify")
+    public void notifyPurchases(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detailUnit = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(detailUnit);
+        java.util.Properties text = new java.util.Properties();
+        text.setProperty("value", "");
+        java.util.Properties phrase = new java.util.Properties(text);
+        if (!detailUnit.isBlank()) { phrase.setProperty("value", detailUnit); }
+        String data = phrase.getProperty("value");
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "stringio"
 
-class PublishTasksController < ApplicationController
+class BatchSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +12,22 @@ class PublishTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_tasks
-    user_input = request.body.read
-    data = +""
-    data << user_input.to_s
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def batch_surveys
+    user_input = request.referer.to_s
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    peer_field_value = (request.query_parameters[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    redirect_to data, allow_other_host: true
+    session[:last_view] = peer_field_value
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

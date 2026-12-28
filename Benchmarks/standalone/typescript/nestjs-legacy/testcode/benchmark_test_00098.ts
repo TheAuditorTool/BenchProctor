@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("transfers")
 @UseFilters(FailureFilter)
-export class ConfirmCreditsController {
-  @RequestMapping({ path: "credits/confirm", method: RequestMethod.POST })
-  async confirmCredits(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const note = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = note;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const paragraphPiece = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", paragraphPiece, null).update(String(data));
+export class EstimateTransfersController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  async estimateTransfers(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const topicEntry = String(userInput).split(',').filter((cardPart) => cardPart.length > 0);
+    const data = topicEntry.join(' ');
+    const partLot = JSON.parse(data);
+    nodeSerialize.serialize(partLot);
     return { created: true };
   }
 }
+
+@Module({ controllers: [EstimateTransfersController] })
+export class EstimateTransfersModule {}

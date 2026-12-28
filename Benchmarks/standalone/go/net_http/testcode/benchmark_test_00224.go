@@ -2,23 +2,29 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"net/http"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockInspections(w http.ResponseWriter, r *http.Request) {
-	block := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": block})
-	bodyDigest := sha256.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(block)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+type ClosePledgesHandler struct{}
+
+func (ClosePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	extent := string(rawBytes)
+	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
+	view := r.Header.Get("X-View")
+	if view == "" {
+		view = "summary"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "__Host-view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerClosePledges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /pledges/close", ClosePledgesHandler{})
 }

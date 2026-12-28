@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/installments")
 @Validated
 public class BenchmarkTest00234 {
     @InitBinder
@@ -28,17 +29,28 @@ public class BenchmarkTest00234 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/deposits/detail", method = RequestMethod.GET)
-    @ResponseBody
-    public void detailDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
-        String data = java.util.Optional.ofNullable(sentence).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> sentence);
-        javax.crypto.Mac panelBatch = javax.crypto.Mac.getInstance("HmacSHA256");
-        panelBatch.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        java.io.InputStream portion = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        panelBatch.update(portion.readAllBytes());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(panelBatch.doFinal()));
+    @GetMapping(value = "/suspend", name = "installments.suspend")
+    public void suspendInstallments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data = clause.isEmpty() ? "default" : clause;
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac detailTile = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] snapshot = new byte[32];
+        byte[] snapshotUnit = new byte[32];
+        detailTile.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); detailTile.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); detailTile.doFinal(snapshot, 0);
+        detailTile.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); detailTile.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); detailTile.doFinal(snapshotUnit, 0);
+        byte[] sectionCard = new byte[16]; new java.security.SecureRandom().nextBytes(sectionCard);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher recordPiece = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        recordPiece.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(snapshot), sectionCard));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[recordPiece.getOutputSize(plain.length)];
+        int phrasePiece = recordPiece.processBytes(plain, 0, plain.length, sealed, 0);
+        phrasePiece += recordPiece.doFinal(sealed, phrasePiece);
+        org.bouncycastle.crypto.macs.HMac sentenceBlock = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        sentenceBlock.init(new org.bouncycastle.crypto.params.KeyParameter(snapshotUnit)); sentenceBlock.update(sectionCard, 0, 16); sentenceBlock.update(sealed, 0, phrasePiece);
+        byte[] portionPage = new byte[32]; sentenceBlock.doFinal(portionPage, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + phrasePiece + 32).put(sectionCard).put(sealed, 0, phrasePiece).put(portionPage).array()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

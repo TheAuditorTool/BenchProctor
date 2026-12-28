@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/quotes")
 @Validated
 public class BenchmarkTest00112 {
     @InitBinder
@@ -29,23 +28,13 @@ public class BenchmarkTest00112 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/suspend", name = "quotes.suspend")
-    public void suspendQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String contentRow = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(contentRow);
-        String data;
-        switch (contentRow.isEmpty() ? '\0' : contentRow.charAt(0)) {
-            case '\uFEFF': data = contentRow.substring(1); break;
-            case ' ': case '\t': data = contentRow.strip(); break;
-            default: data = contentRow; break;
-        }
-        String passage = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] sentence = new byte[12];
-        try (java.io.InputStream piece = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { piece.readNBytes(sentence, 0, 12); }
-        StringBuilder paragraphExtent = new StringBuilder();
-        for (byte tile : sentence) { paragraphExtent.append(passage.charAt(tile & 31)); }
-        String notice = paragraphExtent.toString();
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + notice);
+    @GetMapping({"/products/update", "/products/update/"})
+    public void updateProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(uaValue);
+        String data = String.format("%.65536s", uaValue);
+        long outlineLine = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(outlineLine));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

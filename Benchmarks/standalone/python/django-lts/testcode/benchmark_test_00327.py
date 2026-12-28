@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import io
-import hmac
-import os
-from pydantic import create_model
+import jwt
+from marshmallow import Schema, fields
 
 
-def unlock_suppliers(request):
-    row = request.body.decode('utf-8')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    field_column = list(str(row).split(','))
-    detail = []
-    while field_column:
-        detail.append(field_column.pop(0).strip())
-    data = ','.join(detail)
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def close_grants(request):
+    sentence = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(sentence), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

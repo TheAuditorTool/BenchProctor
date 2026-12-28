@@ -3,20 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-class PublishVisitsController
+class ReserveExpensesController
 {
-    #[Route(path: '/visits/publish', name: 'visits_publish', methods: ['POST'])]
-    public function publishVisits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        $record = new \DOMDocument();
+        $record->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $titleSlip = $record->createDocumentFragment();
+        $titleSlip->appendXML((string)$processed);
+        $record->getElementsByTagName('div')->item(0)->appendChild($titleSlip);
+        $html = $record->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

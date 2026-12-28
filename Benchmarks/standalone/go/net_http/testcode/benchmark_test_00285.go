@@ -2,38 +2,50 @@
 package testcode
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyShipments(w http.ResponseWriter, r *http.Request) {
-	var text struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&text); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func RestoreArticles(w http.ResponseWriter, r *http.Request) {
+	_, section, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	cardPiece := text.Payload
-	data := strings.Join(strings.FieldsFunc(cardPiece, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	cell := os.Getenv("JWT_SIGNING_KEY")
-	if cell == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	phraseField := section.Filename
+	_, _ = bson.Marshal(bson.M{"value": phraseField})
+	data := fmt.Sprintf("%.65536s", phraseField)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(cell), nil }); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerNotifyShipments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /shipments/notify", func(w http.ResponseWriter, r *http.Request) { NotifyShipments(w, r) })
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
+import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class PublishTermsController {
-  @Post()
-  async publishTerms(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function combineEntry(phrase: string): string { return phrase.normalize("NFC"); }
-    const data: string = combineEntry(userInput);
-    const fingerprint = zlib.crc32(String(data)).toString(16);
+export class ApprovePackagesController {
+  @Post("approve")
+  @UseInterceptors(FileInterceptor("file"))
+  async approvePackages(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const outline = userInput;
+    const data = (outline && outline.length > 0) ? outline : 'default';
+    const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
     return { fingerprint };
   }
 }
-
-@Module({ controllers: [PublishTermsController] })
-export class PublishTermsModule {}

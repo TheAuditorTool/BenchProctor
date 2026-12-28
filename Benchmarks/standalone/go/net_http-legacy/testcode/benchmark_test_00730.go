@@ -4,35 +4,37 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"net/url"
-
-	"github.com/golang-jwt/jwt/v5"
+	"strings"
 )
 
-type ConfirmTenantsHandler struct{}
+type ArchiveReturnsHandler struct{}
 
-func (ConfirmTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ArchiveReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	phrase, err := ioutil.ReadAll(r.Body)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	memoStack := string(phrase)
-	_ = jwt.MapClaims{"value": memoStack}
-	var data string
-	if len(memoStack) > 0 {
-		data = memoStack
-	} else {
-		data = "default"
+	rawBody := string(rawBytes)
+	var excerpt []string
+	for _, memoPiece := range strings.Split(rawBody, ",") {
+		if memoPiece != "" {
+			excerpt = append(excerpt, memoPiece)
+		}
 	}
-	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Join(excerpt, ",")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }
 
-func registerConfirmTenants(serveMux *http.ServeMux) {
-	serveMux.Handle("/tenants/confirm", ConfirmTenantsHandler{})
+func registerArchiveReturns(serveMux *http.ServeMux) {
+	serveMux.Handle("/returns/archive", ArchiveReturnsHandler{})
 }

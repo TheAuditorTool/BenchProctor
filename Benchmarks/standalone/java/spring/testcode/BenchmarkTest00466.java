@@ -28,19 +28,16 @@ public class BenchmarkTest00466 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/batches/prioritize", "/batches/prioritize/"}, method = RequestMethod.GET)
-    public void prioritizeBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        java.util.Properties memoLeaf = new java.util.Properties();
-        memoLeaf.setProperty("value", "");
-        java.util.Properties sentence = new java.util.Properties(memoLeaf);
-        if (!notice.isBlank()) { sentence.setProperty("value", notice); }
-        String data = sentence.getProperty("value");
-        java.util.List<String> tile = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(tile, new java.security.SecureRandom());
-        String passage = String.join("", tile.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + passage);
+    @RequestMapping(path = {"/campaigns/reassign", "/campaigns/reassign/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void reassignCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(section), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException sessionException) { data = section; }
+        java.util.Set<String> sentenceCard = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!sentenceCard.contains(data)) { response.sendError(403); return; }
+        new ProcessBuilder(data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

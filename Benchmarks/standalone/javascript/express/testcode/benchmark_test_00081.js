@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function cancelJobs(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const remark = String(userInput);
-  const tilePage = Object.freeze({ payload: remark, size: Buffer.byteLength(remark) });
-  if (tilePage.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = tilePage.payload;
-  const text = fs.openSync("/dev/urandom", "r");
-  const memo = Buffer.alloc(16);
-  fs.readSync(text, memo, 0, 16, null);
-  fs.closeSync(text);
-  const token = memo.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function summarizeAllocations(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const strip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = strip.value;
+  const fingerprint = crypto.hash("md5", String(data));
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { cancelJobs };
+module.exports = (app) => {
+  app.route("/allocations/summarize").post(summarizeAllocations);
+};

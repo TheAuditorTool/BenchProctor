@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("categories")
 @UseFilters(FailureFilter)
-export class PlanStoresController {
-  @RequestMapping({ path: "stores/plan", method: RequestMethod.POST })
-  async planStores(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const summary = String(userInput).split(',').filter((summaryStrip) => summaryStrip.length > 0);
-    const data = summary.join(' ');
-    if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const sheet = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await sheet.raw("SELECT * FROM users WHERE id = '" + data + "'");
-    return { created: true };
+export class RateCategoriesController {
+  @Post("rate")
+  async rateCategories(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const detail = new Map([["value", String(userInput)]]);
+    const data = detail.get("value") ?? "";
+    const quantity = parseInt(String(data), 10);
+    if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(quantity * 1999, 4);
+    return { record: record.toString("hex") };
   }
 }

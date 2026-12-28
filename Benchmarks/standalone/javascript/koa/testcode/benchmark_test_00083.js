@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const prioritizeDiscounts = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const part = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(part);
-  const userInput = part.value;
-  const data = userInput != null ? userInput : '';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+const holdCampaigns = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
 const router = new Router();
-router.post("/prioritize", prioritizeDiscounts);
+router.post("/hold", holdCampaigns);
 module.exports = router;

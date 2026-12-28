@@ -1,32 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from flask.views import MethodView
+from flask import make_response
+from flask import request, jsonify
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-bp = Blueprint("plan_tenants", __name__)
-
-
-@bp.post("/tenants/plan/<path:path_param>")
-def plan_tenants(path_param):
-    passage = path_param
-    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-    data = '{}'.format(passage)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id')).params(id=data).all()
-    return jsonify({"result": "success"})
+class ConfirmVehicles(MethodView):
+    def post(self):
+        requested = request.args.get('view', 'default')
+        heading = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': heading}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        heading = _request_doc['value']
+        column_record = str(heading).split(',')
+        data = ' '.join(column_record)
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+        resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+        return resp

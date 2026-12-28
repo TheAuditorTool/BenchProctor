@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
 
-const trackProjects = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const lodash = require("lodash");
-  const piece = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...piece]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const activateVenues = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const notice = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = notice;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const paragraphLine = crypto.createHash("sha256").update(keyMaterial).digest();
+  const segmentRecord = crypto.randomBytes(12);
+  const phraseStrip = crypto.createCipheriv("aes-256-gcm", paragraphLine, segmentRecord);
+  const cellLine = Buffer.concat([phraseStrip.update(String(data), "utf8"), phraseStrip.final()]);
+  const sentencePart = phraseStrip.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([segmentRecord, sentencePart, cellLine]));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/projects/track", trackProjects);
-module.exports = router;
+module.exports = { activateVenues };

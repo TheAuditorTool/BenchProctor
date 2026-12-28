@@ -4,27 +4,19 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
+
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func PriceWorkorders(w http.ResponseWriter, r *http.Request) {
+func ScheduleShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	text := r.Header.Get("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", text)
-	data := relayBuilder.String()
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		upstream = upstreams["billing"]
-	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	note := r.Header.Get("User-Agent")
+	data := strings.Join(strings.FieldsFunc(note, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }

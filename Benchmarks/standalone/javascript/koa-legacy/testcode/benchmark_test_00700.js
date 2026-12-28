@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const { db } = require("./shared");
 
-const duplicateTickets = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const listing = String(ctx.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(listing))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order-By", listing);
+const cancelAccounts = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelAccounts"])).rows[0]?.value ?? "");
+  const sidParam = String(ctx.query.sid ?? "");
+  if (sidParam) {
+    ctx.append("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   const data = String(userInput).replace(/\u0000/g, "");
-  vm.compileFunction(String(data))();
+  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { duplicateTickets };
+const storeCancelAccounts = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelAccounts", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { cancelAccounts, storeCancelAccounts };

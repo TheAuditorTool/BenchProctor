@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class SplitBalancesController < ApplicationController
+class ReassignTripsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,13 @@ class SplitBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_balances
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  def reassign_trips
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = +""
     data << user_input.to_s
-    File.delete("/var/app/data/" + data)
-    render json: { status: "ok" }
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
+    render json: { email: email }
   end
 end

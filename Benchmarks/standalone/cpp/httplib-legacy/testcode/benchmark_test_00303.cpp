@@ -2,27 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <vector>
 #include <map>
 #include "httplib.h"
 
-void show_guests(const httplib::Request &req, httplib::Response &res)
+void approve_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) delete[] _p;
-    delete[] _p;
+    std::string user_input = req.get_header_value("Cookie");
+    std::map<std::string, std::string> summary = {{"value", user_input}};
+    const std::map<std::string, std::string> note_part = {{"value", ""}, {"mode", "plain"}};
+    summary.insert(note_part.begin(), note_part.end());
+    std::string data = summary["value"];
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    _head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
 }

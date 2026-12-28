@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open-uri"
-require "socket"
 
-class ReviewReceipts < Sinatra::Base
+class ActivateCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +16,12 @@ class ReviewReceipts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/receipts/review" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER)
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
+  post Mustermann.new("/carts/activate") do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
     content_type :json
-    JSON.generate({ region: peer_listing.bytesize, status: status })
+    JSON.generate({ digest: digest })
   end
 end

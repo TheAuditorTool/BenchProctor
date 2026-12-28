@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const Router = require("@koa/router");
+const tls = require("tls");
 
-const priceSegments = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = `${userInput}`;
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  ctx.body = page;
+const reconcileSeasons = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const phrase = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(phrase);
+  const userInput = phrase.value;
+  const fieldRow = [];
+  const composeTile = (chunk) => { fieldRow.push(chunk); };
+  String(userInput).split("\n").forEach(composeTile);
+  const data = fieldRow.join("\n");
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/price", priceSegments);
-module.exports = router;
+module.exports = reconcileSeasons;

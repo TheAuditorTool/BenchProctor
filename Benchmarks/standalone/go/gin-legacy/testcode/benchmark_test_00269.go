@@ -3,24 +3,32 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func DetailUnits(c *gin.Context) {
-	row := c.PostForm("multipart_field")
-	_ = jwt.MapClaims{"value": row}
-	data := strings.ReplaceAll(row, "\x00", "")
-	elementColumn := filepath.Clean(data)
-	reportFile, err := os.Open("/var/app/data/" + elementColumn)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+func DuplicateRentals(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	var data string
+	if len(tagHeader) > 0 {
+		data = tagHeader
+	} else {
+		data = "default"
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

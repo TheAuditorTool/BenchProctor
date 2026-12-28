@@ -8,16 +8,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func PlanBadges(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	data := cookieValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	c.Redirect(http.StatusFound, data)
+type AssignRentalsHandler struct{}
+
+func (AssignRentalsHandler) handle(c *gin.Context) {
+	block := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": block}
+	c.Redirect(http.StatusFound, block)
 }

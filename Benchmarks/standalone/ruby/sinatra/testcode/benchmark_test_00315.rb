@@ -3,10 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
+require "dry/schema"
+require "sequel"
 
-class ShowPromotions < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SubmitCourses < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +21,25 @@ class ShowPromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+  post Mustermann.new("/courses/submit") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = params[:drafts].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    cell = Array(session[:owned_records])
+    column_sheet = data.to_s.strip
+    unless column_sheet.match?(/\A\d+\z/) && column_sheet.to_i < cell.length
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    slot_item = cell[column_sheet.to_i].to_s
+    documents = DB[:documents].where(id: slot_item.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ drafts: !peer_field_value.empty?, archived: archived })
   end
 end

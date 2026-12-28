@@ -2,30 +2,28 @@
 package testcode
 
 import (
+	"context"
+	"io/ioutil"
 	"net/http"
-	"net/mail"
-
-	"gopkg.in/yaml.v3"
+	"strings"
+	"time"
 )
 
-type ConfirmTrainingsHandler struct{}
-
-func (ConfirmTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PriceDonations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sheet := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(sheet)
-	data := sheet
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	quote, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
-}
-
-func registerConfirmTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("/trainings/confirm", ConfirmTrainingsHandler{})
+	panelBlock := string(quote)
+	data := strings.ReplaceAll(panelBlock, "\x00", "")
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

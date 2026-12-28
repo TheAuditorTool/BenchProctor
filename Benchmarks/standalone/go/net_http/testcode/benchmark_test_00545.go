@@ -2,37 +2,58 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenAddresses(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	sample := r.URL.Query().Get("view")
-	if sample == "" {
-		sample = "summary"
-	}
-	exec.Command("logger", "-t", "report-api", "--", sample).Run()
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+func ReserveTerms(w http.ResponseWriter, r *http.Request) {
+	slot, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fragmentTile := slot.Value
+	_ = (&yaml.Node{}).Encode(fragmentTile)
+	subject := strings.NewReplacer("\x00", "").Replace
+	data := subject(fragmentTile)
+	draftExtent := r.URL.Query().Get("avatar")
+	if draftExtent == "" {
+		draftExtent = "default.png"
+	}
+	remarkSlip := "https://cdn.gocdn.net/catalog/" + url.PathEscape(draftExtent)
+	columnSheet := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if paragraphPanel, err := columnSheet.Head(remarkSlip); err == nil {
+		paragraphPanel.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(paragraphPanel.StatusCode))
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
-}
-
-func registerReopenAddresses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /addresses/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenAddresses(w, r) })
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	upstreamBase, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		return
+	}
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
 }

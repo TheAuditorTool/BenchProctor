@@ -28,23 +28,20 @@ public class BenchmarkTest00192 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/deliveries/show")
-    public void showDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("tab");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String block = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
-        java.util.function.Function<String,String> elementRecord = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = elementRecord.apply(block);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @GetMapping({"/partners/activate", "/partners/activate/"})
+    public void activatePartners(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentenceField = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentenceField);
+        String data = sentenceField.substring(0, Math.min(sentenceField.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Channel", sideProcessed);
+        double entry;
+        try { entry = Double.parseDouble(data); }
+        catch (NumberFormatException loadProblem) { response.sendError(400); return; }
+        String noteRow = String.valueOf(entry);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(noteRow).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

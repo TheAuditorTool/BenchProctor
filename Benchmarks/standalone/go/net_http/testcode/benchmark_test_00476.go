@@ -2,36 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-
-	"gopkg.in/yaml.v3"
+	"regexp"
+	"strconv"
 )
 
-func RescheduleClaims(w http.ResponseWriter, r *http.Request) {
-	element := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(element)
-	data, _ := url.QueryUnescape(element)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	contentSlip, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+type TrackBadgesHandler struct{}
+
+func (TrackBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	item := r.Header.Get("User-Agent")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(item)[1]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	outline := aes.BlockSize - len(data)%aes.BlockSize
-	slot := append([]byte(data), bytes.Repeat([]byte{byte(outline)}, outline)...)
-	cipherOut := make([]byte, len(slot))
-	for listing := 0; listing < len(slot); listing += aes.BlockSize {
-		contentSlip.Encrypt(cipherOut[listing:listing+aes.BlockSize], slot[listing:listing+aes.BlockSize])
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	var cellCard int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&cellCard)
+	if cellCard == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }
 
-func registerRescheduleClaims(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /claims/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleClaims(w, r) })
+func registerTrackBadges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /badges/track", TrackBadgesHandler{})
 }

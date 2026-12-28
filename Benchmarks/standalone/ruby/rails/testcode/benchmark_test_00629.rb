@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "dry/schema"
+require "cgi/escape"
 
-class CloseSubscriptionsController < ApplicationController
+class SummarizeReturnsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,12 @@ class CloseSubscriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_subscriptions
-    user_input = (params[:variables] || {})[:input].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    sample = "/var/app/data/" + data.to_s
-    unless File.file?(sample) && File.readable?(sample)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    row_column = File.open(sample, "rb") { |strip| strip.read(65_536) }
-    render json: { preview: row_column.to_s }
+  def summarize_returns
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.headers["X-Theme"] || "light").to_s
+    cookies["__Host-theme"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
   end
 end

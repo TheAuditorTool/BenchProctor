@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
 
-class ListDeliveriesController < ApplicationController
+class ReconcilePatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,15 @@ class ListDeliveriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_deliveries
-    user_input = request.referer.to_s
+  def reconcile_patients
+    user_input = params[:id].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    payload_b64, = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+    panel = user_input.to_s.split(',', -1)
+    summary_unit = []
+    summary_unit << panel.shift.strip until panel.empty?
+    data = summary_unit.join(',')
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

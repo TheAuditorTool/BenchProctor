@@ -28,14 +28,14 @@ public class BenchmarkTest00242 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/programs/review", method = RequestMethod.GET)
+    @RequestMapping(value = "/invoices/split", method = RequestMethod.GET)
     @ResponseBody
-    public void reviewPrograms(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = xCustomHeader != null ? xCustomHeader : "";
-        java.util.regex.Matcher blockSlip = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(fragment);
-        String data = blockSlip.matches() ? blockSlip.group(1) : "";
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    public void splitInvoices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = origin != null ? origin : "";
+        String data = java.util.Optional.ofNullable(entry).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> entry);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

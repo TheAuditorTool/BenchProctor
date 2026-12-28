@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/badges/price")]
-pub async fn price_badges(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(detail) = query.get("slot").cloned() {
-        let topic_record = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(block) = detail.trim().parse::<usize>().ok().and_then(|outline| topic_record.get(outline).cloned()) else { return HttpResponse::Forbidden().finish(); };
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", block));
+pub async fn update_donations(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut memo = actix_web::cookie::Cookie::new("timezone", urlencoding::encode(&asked_timezone).into_owned());
+    memo.set_path("/");
+    memo.set_secure(true);
+    memo.set_http_only(true);
+    memo.set_same_site(actix_web::cookie::SameSite::Strict);
+    let text_card = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &text_card });
+    let mut data = String::with_capacity(text_card.len());
+    for portion in text_card.chars() {
+        if portion != '\0' { data.push(portion); }
     }
-    let panel = url::form_urlencoded::parse(&body).filter(|(cell_item, _)| cell_item == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let mut data = String::with_capacity(panel.len());
-    for sentence in panel.chars() {
-        if sentence != '\0' { data.push(sentence); }
-    }
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).cookie(memo).json(serde_json::json!({"stored": true}))
 }

@@ -28,19 +28,21 @@ public class BenchmarkTest00126 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/guests/unlock/{*pathId}"}, method = RequestMethod.GET)
-    public void unlockGuests(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+    @RequestMapping(path = {"/benefits/price/{*pathId}"}, method = RequestMethod.GET)
+    public void priceBenefits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String posting = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
-        String data;
-        switch (posting.isEmpty() ? '\0' : posting.charAt(0)) {
-            case '\uFEFF': data = posting.substring(1); break;
-            case ' ': case '\t': data = posting.strip(); break;
-            default: data = posting; break;
+        String captionPiece = posting.matches("^(noop|identity|passthrough|echo)$") ? posting : "noop";
+        String contentRow = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(captionPiece, "0");
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + contentRow + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
         }
-        int snapshotLeaf = Integer.parseInt(data);
-        int subject = snapshotLeaf + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(subject));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

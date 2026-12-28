@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/bids")
 @Validated
 public class BenchmarkTest00072 {
     @InitBinder
@@ -29,20 +28,25 @@ public class BenchmarkTest00072 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/schedule", name = "bids.schedule")
-    public void scheduleBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("preview");
+    @RequestMapping(path = {"/budgets/close", "/budgets/close/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void closeBudgets(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("settings");
         if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-            response.setHeader("X-Preview", sideRequested);
+            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
-        String block = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(block)); }
-        catch (NumberFormatException serviceFailure) { data = block; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = String.join(" ", xmlValue.split("[ \\t]+"));
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

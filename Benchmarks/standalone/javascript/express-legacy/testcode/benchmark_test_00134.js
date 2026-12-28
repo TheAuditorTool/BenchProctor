@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
+const express = require("express");
 
-async function publishFulfillments(req, res) {
-  const requestValue = req.body.payload || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const extent = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const cellItem = extent.get(String(userInput));
-  if (!cellItem) { res.status(404).json({ error: "unknown plan" }); return; }
-  const { quota: note } = cellItem;
-  res.json({ quota: note }); return;
+async function prioritizeLots(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const entry = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(entry))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", entry);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { publishFulfillments };
+const router = express.Router();
+router.post("/prioritize", (req, res, next) => prioritizeLots(req, res).catch(next));
+module.exports = router;

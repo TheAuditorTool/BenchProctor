@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const estimateChannels = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const element = String(ctx.query.compact ?? "false");
-  const phraseBatch = ["true", "1", "yes", "on"].includes(String(element).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", phraseBatch);
-  const card = new Map([["value", String(userInput)]]);
-  const data = card.get("value") ?? "";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+const approveTerms = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const caption = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", caption, null).update(String(userInput));
+  ctx.body = { ack: true };
 }
 
-module.exports = estimateChannels;
+const router = new Router();
+router.post("/approve", approveTerms);
+module.exports = router;

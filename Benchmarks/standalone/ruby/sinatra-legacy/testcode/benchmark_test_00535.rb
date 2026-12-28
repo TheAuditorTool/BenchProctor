@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
+require "jwt"
+require "base64"
 
-class HoldJobs < Sinatra::Base
+class NotifyAccounts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +20,38 @@ class HoldJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/jobs/hold") do
-    user_input = params[:multipart_field].to_s
-    chunk = { payload: user_input.to_s }
-    data = chunk.fetch(:payload)
-    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    chunk_group = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", chunk_group, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ tag: peer_listing.bytesize, size: body.bytesize })
+    JSON.generate({ order: order["id"] })
   end
 end

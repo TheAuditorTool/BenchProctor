@@ -4,20 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/leases/transfer', methods: ['POST'])]
-class TransferLeasesController
+class FinalizeTransfersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($note) => $note !== null))[0];
-        $peerField = (string) $request->headers->get('X-Scale', '1');
-        $peerProcessed = (float)$peerField;
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['scale' => $peerProcessed, 'result' => $result], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $tile = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $sentenceBatch = $tile !== false && fwrite($tile, 'export.ready:1|c') !== false;
+        return new JsonResponse(['sent' => $sentenceBatch], 200);
     }
 }

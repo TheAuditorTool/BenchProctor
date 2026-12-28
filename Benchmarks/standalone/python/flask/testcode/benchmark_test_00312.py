@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import shutil
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import hashlib
+from flask import jsonify
 
 
-class RescheduleClinics(MethodView):
-    def post(self):
-        paragraph = request.headers.get('Authorization', '')
-        paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-        section_strip = {'value': '', 'mode': 'plain'} | {'value': paragraph}
-        data = section_strip['value']
-        element = shutil.which(str(data))
-        if element is None:
-            return jsonify({'error': 'tool not installed'}), 404
-        name = element.rsplit('/', 1)[-1]
-        return jsonify({'tool': name}), 200
+def rate_workorders(path_param):
+    panel = path_param
+    if panel:
+        data = panel
+    else:
+        data = ''
+    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/workorders/rate/<path:path_param>", view_func=rate_workorders, methods=["POST"])

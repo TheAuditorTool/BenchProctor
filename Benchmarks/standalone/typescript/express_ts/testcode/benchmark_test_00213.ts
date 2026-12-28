@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const estimateContracts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const snapshot = String(req.query.widget ?? "account");
-  const columnTile = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const notice = columnTile.get(String(snapshot));
-  if (notice === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Widget", notice);
-  const tidyExtent = (quote: string): string => quote.trim();
-  const data: string = tidyExtent(userInput);
-  const slot = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const itemPart = slot.get(String(data));
-  if (itemPart === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.writeHead(302, { Location: String(itemPart) }).end(); return;
+export const settlePromotions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = row.value;
+  const snapshotItem = crypto.getCipherInfo(String(data));
+  if (!snapshotItem) { res.status(404).json({ error: "unknown cipher" }); return; }
+  const keyLength = snapshotItem.keyLength;
+  res.json({ keyLength }); return;
 }

@@ -2,9 +2,11 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"fmt"
 	"net/http"
 	"os"
 
@@ -12,25 +14,25 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeLessons(c *gin.Context) {
-	text := c.Request.Host
-	_ = jwt.MapClaims{"value": text}
-	phraseStack, err := os.Open("/dev/urandom")
+func LockPositions(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
+	var data string
+	if len(authHeader) > 0 {
+		data = authHeader
+	} else {
+		data = "default"
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	extent, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer phraseStack.Close()
-	quote := make([]byte, 32)
-	if _, err := io.ReadFull(phraseStack, quote); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	resetToken := hex.EncodeToString(quote)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+text, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	recordExtent := make([]byte, des.BlockSize)
+	rand.Read(recordExtent)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(extent, recordExtent).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(recordExtent, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

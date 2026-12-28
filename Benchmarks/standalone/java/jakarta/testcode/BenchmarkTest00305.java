@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00305 {
 
@@ -35,23 +34,20 @@ public class BenchmarkTest00305 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00305.class);
-
-    @POST
-    @Path("/addresses/approve")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveAddresses(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(card)); }
-        catch (NumberFormatException e) { data = card; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("verbose"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Verbose", sideRequested);
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response rateBudgets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = outline.isEmpty() ? "default" : outline;
+        String sideRequested = request.getParameter("region");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-region=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

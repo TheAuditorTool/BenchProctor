@@ -1,29 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-void schedule_receipts(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
-}
+struct BatchItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_schedule_receipts(httplib::Server &svr)
+void BatchItinerariesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/receipts/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_receipts(req, res); });
+    std::string user_input = req.get_param_value("field");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string::size_type element = data.rfind('.');
+    if (element == std::string::npos || data.size() - element - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, element);
+    const char *row_card = std::getenv("TOKEN_SIGNING_KEY");
+    if (row_card == nullptr || *row_card == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char portion[32];
+    unsigned int quote_block = 0;
+    HMAC(EVP_sha256(), row_card, static_cast<int>(std::strlen(row_card)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), portion, &quote_block);
+    char paragraph_page[65];
+    for (unsigned int phrase_extent = 0; phrase_extent < quote_block; ++phrase_extent) std::snprintf(paragraph_page + phrase_extent * 2, 3, "%02x", portion[phrase_extent]);
+    if (CRYPTO_memcmp(paragraph_page, data.data() + element + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
+    const std::string field_entry = ";" + _claims + ";";
+    if (field_entry.find(";iss=https://issuer.internal;") == std::string::npos || field_entry.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

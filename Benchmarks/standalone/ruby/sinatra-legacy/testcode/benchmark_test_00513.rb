@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "sequel"
 
-class PublishReturns < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +19,21 @@ class PublishReturns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    data = user_input ? user_input : ''
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
-          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
-          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
-          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
-        end
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+  post "/subscriptions/suspend" do
+    user_input = DB[:kv_cache].where(k: "draft:suspend_subscriptions").get(:value).to_s
+    quote = lambda do |passage_page|
+      passage_page.to_s.strip
     end
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    data = quote.call(user_input)
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
+  end
+
+  post "/subscriptions/suspend/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:suspend_subscriptions", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

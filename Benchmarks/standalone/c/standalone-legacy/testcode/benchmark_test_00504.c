@@ -6,25 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
 
-void review_prices(int argc, char **argv)
+struct journal_tile { const char *block; };
+static const char *assemble_row(const struct journal_tile *section_item) { const char *panel = section_item->block; while (*panel == ' ') panel++; return panel; }
+
+void summarize_projects(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    regex_t _re;
-    const char *row = "config";
-    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) row = data;
-        regfree(&_re);
-    }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", row);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct journal_tile page = { user_input };
+    const char *data = assemble_row(&page);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) return;
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_projects(argc, argv);
+    return 0;
 }

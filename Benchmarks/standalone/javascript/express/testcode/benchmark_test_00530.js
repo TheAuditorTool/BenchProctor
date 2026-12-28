@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const nodeUtil = require("util");
 
-async function unlockCollections(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  res.json({ done: true });
+async function confirmBudgets(req, res) {
+  const userInput = req.query.id || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = unlockCollections;
+module.exports = (app) => {
+  app.route("/budgets/confirm").post(confirmBudgets);
+};

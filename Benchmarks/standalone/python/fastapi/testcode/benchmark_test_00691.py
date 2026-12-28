@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
+import numpy as np
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import hashlib
 from pydantic import create_model
-from app_runtime import db
 
+
+def condense_block(remark):
+    def gather_unit():
+        return remark.strip()
+    return gather_unit
 
 router = APIRouter()
 
 
-@router.post("/notify")
-async def notify_programs(request: Request):
-    cell = request.headers.get('user-agent', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    match {'value': cell}:
-        case {'value': data}:
-            pass
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/payments/reassign")
+async def reassign_payments(request: Request, field: str = Form('')):
+    text_line = field
+    text_line = create_model('_RequestModel', value=(str | None, None))(value=text_line).value
+    section_entry = condense_block(text_line)
+    data = section_entry()
+    count = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            clause_row = np.int32(count) * np.int32(4096)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'buffer too large'}, status_code=400)
+    buffer = np.zeros(clause_row, dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

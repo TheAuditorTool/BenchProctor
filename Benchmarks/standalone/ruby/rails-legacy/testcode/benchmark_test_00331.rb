@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class PinStoresController < ApplicationController
+class ReserveVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,18 @@ class PinStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_stores
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    limit = Integer(data.to_s, exception: false) || 20
-    page_size = limit.clamp(1, 100)
-    render json: { page_size: page_size }
+  def reserve_visits
+    user_input = request.headers["Authorization"].to_s
+    piece = user_input.to_s.split(',', -1)
+    record_block = []
+    record_block << piece.shift.strip until piece.empty?
+    data = record_block.join(',')
+    peer_field_value = (request.query_parameters[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    File.delete("/var/app/data/" + data)
+    render json: { status: "ok", view: peer_field_value }
   end
 end

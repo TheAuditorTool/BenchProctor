@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "nokogiri"
 
-class ScheduleReservations < Sinatra::Base
+class EstimateSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,16 @@ class ScheduleReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/reservations/schedule") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    slot = data.to_s.delete_prefix("/")
-    File.write("/var/uploads/" + slot, "data")
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = JSON.parse(user_input)["value"] rescue ""
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    fragment = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ verbose: fragment, roles: roles.map(&:text) })
   end
 end

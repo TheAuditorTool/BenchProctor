@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'balances_', path: '/balances')]
-class UnlockBalancesController
+class ExtendPrescriptionsController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockBalances(Request $request)
+    #[Route(path: '/prescriptions/extend', name: 'prescriptions_extend', methods: ['POST'])]
+    public function extendPrescriptions(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $note = function ($remarkPanel): string { return trim((string) $remarkPanel); };
-        $data = $note($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        if (!preg_match('#^[[:print:]]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        putenv('TENANT_DISPLAY_NAME=' . (string) $userInput);
+        return new JsonResponse(["committed" => true]);
     }
 }

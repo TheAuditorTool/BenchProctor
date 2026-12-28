@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PauseReceiptsController
+class LockCoursesController
 {
-    public function __invoke(Request $request)
+    public function lockCourses(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $peerField = (string) $request->query('cancel', 'account');
-        $section = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $snapshotBlock = $section[(string) $peerField] ?? '/';
-        session(['last_cancel' => $snapshotBlock]);
-        return redirect($data);
+        $userInput = $request->header('Origin', '');
+        $chunk = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $chunk->payload;
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

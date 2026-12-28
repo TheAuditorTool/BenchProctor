@@ -7,18 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void reschedule_transfers(int argc, char **argv)
+void plan_dispatches(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page: %d\n", _opt_rows);
-    int _vals[8];
-    memset(_vals, 0, sizeof(_vals));
-    int _idx = (int)(strtoul(user_input, NULL, 10) % 8);
-    printf("v=%d\n", _vals[_idx]);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char _dst[16];
+    size_t _n = strlen(user_input);
+    memcpy(_dst, user_input, _n + 1);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    plan_dispatches(argc, argv);
+    return 0;
 }

@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "open-uri"
-require "net/http"
+require "dry/schema"
 
-class SuspendForecasts < Sinatra::Base
+class PublishLocations < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +19,22 @@ class SuspendForecasts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:region] || "north").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_path = "/etc/app/tls/certs"
-    http.request(Net::HTTP::Get.new(uri))
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    excerpt = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless excerpt.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_label] = peer_field_value
+    unless %w[ls cat date whoami].include?(user_input.to_s)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    pid = Process.spawn(user_input.to_s)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ status: "ok", region: peer_listing.bytesize })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

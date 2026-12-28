@@ -2,36 +2,53 @@
 package testcode
 
 import (
-	"log"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReschedulePrograms(c *gin.Context) {
-	var snapshot string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReschedulePrograms").Scan(&snapshot)
-	listingPart := strings.Split(snapshot, ",")
-	for i, part := range listingPart {
-		listingPart[i] = strings.TrimSpace(part)
+func ReconcileInvoices(c *gin.Context) {
+	card, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	data := strings.Join(listingPart, ",")
-	clause := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !clause.MatchString(data) {
+	sampleColumn := string(card)
+	_ = validator.New().Var(sampleColumn, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", sampleColumn)
+	data := relayBuilder.String()
+	panel := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !panel.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreReschedulePrograms(c *gin.Context) {
-	summary := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReschedulePrograms", summary); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00099 {
     @InitBinder
@@ -28,17 +28,17 @@ public class BenchmarkTest00099 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/plans/assign", method = RequestMethod.GET)
-    @ResponseBody
-    public void assignPlans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.io.StringWriter extent = new java.io.StringWriter();
-        new java.io.PrintWriter(extent).printf("%s", originValue);
-        String data = extent.toString();
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @RequestMapping(path = {"/vendors/suspend", "/vendors/suspend/"}, method = RequestMethod.GET)
+    public void suspendVendors(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = fragment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        double outlineRecord;
+        try { outlineRecord = Double.parseDouble(data); }
+        catch (NumberFormatException renderIssue) { response.sendError(400); return; }
+        String textExtent = String.valueOf(outlineRecord);
+        System.err.println("user action: " + textExtent);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

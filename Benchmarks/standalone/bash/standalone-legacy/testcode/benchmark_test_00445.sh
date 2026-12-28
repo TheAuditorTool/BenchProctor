@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_plans() {
-  user_input="$HTTP_COOKIE"
-  memo="${user_input}"
-  present_row() { printf "%s" "$memo" | sed 's/[[:space:]]*$//'; }
-  data=`present_row`
-  sheet_tile=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^offset=//p' | head -n 1`
-  sheet_tile="${sheet_tile:-0}"
-  heading='^-?[0-9]+$'
-  if [[ ! "$sheet_tile" =~ $heading ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$sheet_tile" >> /var/app/data/offset_usage.log
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+schedule_expenses() {
+  user_input="`cat /etc/app/config`"
+  data=""
+  while IFS= read -r portion || [ -n "$portion" ]; do if [ -n "$portion" ]; then data+="$portion"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=yescrypt`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-estimate_plans "$@"
+schedule_expenses "$@"

@@ -2,39 +2,54 @@
 package testcode
 
 import (
-	"log"
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizeTrainings(w http.ResponseWriter, r *http.Request) {
+func UnlockBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	remark := r.Header.Get("X-Region")
-	if remark == "" {
-		remark = "emea"
+	quote := r.Header.Get("X-Direction")
+	if quote == "" {
+		quote = "asc"
 	}
-	slotRow := validator.New()
-	slotRow.RegisterValidation("schema", func(record validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(record.Field().String())
-	})
-	if err := slotRow.Var(remark, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(quote) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(remark) + ">; rel=\"self\"")
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var data string
-	if fieldValue != "" {
-		data = fieldValue
+	w.Header().Set("X-Direction", quote)
+	var sampleEntry struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	log.Printf("User action: %s", data)
+	if err := json.NewDecoder(r.Body).Decode(&sampleEntry); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	sample := sampleEntry.Item.Value
+	_ = validator.New().Var(sample, "omitempty")
+	var pagePart bytes.Buffer
+	pagePart.WriteString(sample)
+	data := pagePart.String()
+	var stripPage float64
+	if _, err := fmt.Sscanf(data, "%f", &stripPage); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	cellLot := strconv.FormatFloat(stripPage, 'f', -1, 64)
+	trustedSettings.Store("partner_callback_host", cellLot)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUnlockBids(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/bids/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockBids(w, r) })
 }

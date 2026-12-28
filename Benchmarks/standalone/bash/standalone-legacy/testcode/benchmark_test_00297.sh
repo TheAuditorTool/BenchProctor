@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_terms() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  banner=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *banner=//p' | head -n 1`
-  banner="${banner:-index.html}"
-  banner_checked_path="/var/app/data/`basename -- "$banner"`"
-  cp -- "$banner_checked_path" /var/app/run/banner.txt
-  strip='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$user_input" =~ $strip ]]; then echo "invalid"; exit 1; fi
-  staged=`mktemp /var/app/staging/upload.XXXXXX`
-  echo "data" > "$staged"
-  mv -- "$staged" "/var/app/data/$user_input"
+reserve_warehouses() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data=""
+  for record in "$user_input" ""; do if [ -n "$record" ]; then data="$record"; break; fi; done
+  reset_code=`uuidgen --random`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-review_terms "$@"
+reserve_warehouses "$@"

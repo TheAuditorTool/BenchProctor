@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "digest"
+require "sequel"
 
-class LockLeases < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class AssignPatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +21,17 @@ class LockLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    if !plan.nil?
-      limit = plan.fetch(:requests)
-      content_type :json
-      JSON.generate({ requests: limit })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+  post "/patients/assign" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
+    token = [OpenSSL::Random.random_bytes(18)].pack("m0").tr("+/", "-_")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

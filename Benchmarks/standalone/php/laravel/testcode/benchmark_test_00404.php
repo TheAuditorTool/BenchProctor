@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReopenMenusController
+class HoldShipmentsController
 {
-    public function reopenMenus(Request $request)
+    public function holdShipments(Request $request)
     {
         $userInput = $request->input('field', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $user = DB::selectOne('SELECT * FROM users ORDER BY ' . $data . ' LIMIT 1');
-        return response()->json(['user' => $user], 200);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $elementItem) { $parts[] = trim($elementItem); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $subjectPanel = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$subjectPanel . ';');
+        return response()->json(['sort' => $peerField, 'result' => $result], 200);
     }
 }

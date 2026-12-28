@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class EstimateLocationsController < ApplicationController
+class SplitBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,13 @@ class EstimateLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_locations
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    tile = { payload: user_input.to_s }
-    data = tile.fetch(:payload)
-    cell_block = data.gsub("../", "")
-    File.write("/var/uploads/" + cell_block, "data")
-    render json: { status: "ok" }
+  def split_branches
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    return render json: { error: "not found" }, status: 404 if match.nil?
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

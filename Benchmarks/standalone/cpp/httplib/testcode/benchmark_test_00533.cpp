@@ -2,23 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
+#include <ctime>
+#include <regex>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void duplicate_devices(const httplib::Request &req, httplib::Response &res)
+void confirm_visits(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing locale " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("id");
-    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
-    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_dst = new char[16];
-    if (data.size() < 16) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
-    delete[] _dst;
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::vector<std::string> sample = {user_input, std::string()};
+    const auto heading_column = std::find_if(sample.begin(), sample.end(), [](const std::string &quote) { return !quote.empty(); });
+    std::string data = heading_column != sample.end() ? *heading_column : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string element = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", element.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
+}
+
+void register_confirm_visits(httplib::Server &svr)
+{
+    svr.Post("/visits/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_visits(req, res); });
 }

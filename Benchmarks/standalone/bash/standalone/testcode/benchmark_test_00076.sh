@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_memberships() {
-  country="${HTTP_X_COUNTRY:-SE}"
-  country_encoded=$(jq -rn --arg v "$country" '$v|@uri')
-  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=""
-  while IFS= read -r heading || [ -n "$heading" ]; do if [ -n "$heading" ]; then data+="$heading"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+restore_campaigns() {
+  user_input="$(cat /dev/stdin)"
+  data=$(printf "%b" "$user_input")
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-price_memberships "$@"
+restore_campaigns "$@"

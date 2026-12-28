@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class CloseRosters < Sinatra::Base
+class CancelFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,23 @@ class CloseRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rosters/close" do
-    user_input = params[:q].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    unless data =~ /\A[^<>]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+  post "/" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = true
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ text: handler.text })
   end
 end

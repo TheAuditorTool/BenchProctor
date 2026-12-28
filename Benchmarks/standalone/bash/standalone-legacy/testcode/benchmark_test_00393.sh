@@ -1,11 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_transfers() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  _hash=`printf '%s' "$user_input" | mkpasswd --stdin --method=bcrypt --rounds=5`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+settle_memberships() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  data="${user_input:-default}"
+  banner=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^banner=//p' | head -n 1`
+  banner="${banner:-index.html}"
+  banner_checked_path="/var/app/data/`basename -- "$banner"`"
+  wc -c < "$banner_checked_path" >> /var/app/data/banner_usage.log
+  paragraph='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid"; exit 1; fi
+  echo "data" > "/var/uploads/$data"
 }
 
-review_transfers "$@"
+settle_memberships "$@"

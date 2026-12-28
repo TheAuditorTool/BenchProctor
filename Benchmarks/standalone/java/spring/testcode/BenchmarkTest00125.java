@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,51 +30,22 @@ public class BenchmarkTest00125 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/kits/create", "/kits/create/"})
-    public void createKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
-        java.util.function.Function<String,String> sheetPiece = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = sheetPiece.apply(note);
-        String sideRequested = request.getHeader("X-Office");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.nio.file.DirectoryStream<java.nio.file.Path> sideAnchorFiles = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-                for (java.nio.file.Path sideAnchorFile : sideAnchorFiles) {
-                    try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(sideAnchorFile)) {
-                        sideTrustStore.setCertificateEntry(sideAnchorFile.getFileName().toString(), sideAnchorFactory.generateCertificate(sideTrustIn));
-                    }
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/office?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
-        }
-        java.security.KeyStore detail = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        try (java.io.InputStream content = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
-            detail.load(content, null);
-        }
-        java.security.cert.PKIXBuilderParameters part = new java.security.cert.PKIXBuilderParameters(detail, new java.security.cert.X509CertSelector());
-        part.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory detailLot = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        detailLot.init(new javax.net.ssl.CertPathTrustManagerParameters(part));
-        javax.net.ssl.SSLContext page = javax.net.ssl.SSLContext.getInstance("TLS");
-        page.init(null, detailLot.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(page.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    private static String assembleRow(String v) { return v.strip(); }
+
+    @GetMapping("/plans/rate")
+    public void ratePlans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = assembleRow(listing);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        try {
+            java.net.http.HttpRequest sectionLine = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> element = java.net.http.HttpClient.newHttpClient().send(sectionLine, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(element.statusCode()));
+        } catch (Exception serviceError) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

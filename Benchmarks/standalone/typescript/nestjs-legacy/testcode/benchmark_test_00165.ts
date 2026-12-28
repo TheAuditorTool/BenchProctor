@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,20 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "bids", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignFacilitiesController {
-  @Post()
-  async reassignFacilities(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function collectRow(item: string): string { return item.normalize("NFC"); }
-    const data: string = collectRow(userInput);
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class SettleBidsController {
+  @Post("settle")
+  async settleBids(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const section = String(userInput);
+    const recordEntry = Object.freeze({ payload: section, size: Buffer.byteLength(section) });
+    if (recordEntry.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = recordEntry.payload;
+    const sectionLine = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(data));
+    if (!sectionLine.success) { throw new BadRequestException({error:"invalid"}); }
+    const captionBlock = sectionLine.data;
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + captionBlock + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
-
-@Module({ controllers: [ReassignFacilitiesController] })
-export class ReassignFacilitiesModule {}

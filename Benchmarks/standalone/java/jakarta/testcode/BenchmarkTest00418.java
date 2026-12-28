@@ -36,18 +36,13 @@ public class BenchmarkTest00418 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdDevices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = origin != null ? origin : "";
-        java.util.List<String> captionRecord = new java.util.ArrayList<>();
-        for (String section : row.split(",")) { captionRecord.add(section.trim()); }
-        String data = String.join(",", captionRecord);
-        double column;
-        try { column = Double.parseDouble(data); }
-        catch (NumberFormatException replyIssue) { return Response.status(400).build(); }
-        String sheet = String.valueOf(column);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + sheet + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response publishJobs(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        String data = panel.replace("\u0000", "");
+        java.nio.file.Path rowPart = java.nio.file.Paths.get(data).getParent();
+        int text = rowPart.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(text));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

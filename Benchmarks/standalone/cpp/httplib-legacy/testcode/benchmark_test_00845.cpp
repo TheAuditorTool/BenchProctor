@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <pwd.h>
 #include "httplib.h"
 
-void assign_fulfillments(const httplib::Request &req, httplib::Response &res)
+void restore_returns(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    std::string _opt = req.get_header_value("X-Client-Id");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Secure-client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    const int sheet = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(sheet > 0 ? static_cast<std::string::size_type>(sheet) : 0, '\0');
+    if (sheet > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    std::fprintf(stdout, "%s\n", _pw->pw_dir);
     res.set_content("ok", "text/plain");
 }
 
-void register_assign_fulfillments(httplib::Server &svr)
+void register_restore_returns(httplib::Server &svr)
 {
-    svr.Post("/fulfillments/assign", [](const httplib::Request &req, httplib::Response &res) { assign_fulfillments(req, res); });
+    svr.Post("/returns/restore", [](const httplib::Request &req, httplib::Response &res) { restore_returns(req, res); });
 }

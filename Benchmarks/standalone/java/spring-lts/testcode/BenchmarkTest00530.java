@@ -28,21 +28,19 @@ public class BenchmarkTest00530 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String deliverBlock(String v) { return v.strip(); }
-
-    @GetMapping({"/branches/duplicate", "/branches/duplicate/"})
-    public void duplicateBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = userAgent != null ? userAgent : "";
-        String data = deliverBlock(listing);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher cellField = new org.bouncycastle.crypto.engines.DESedeEngine();
-        byte[] part = new byte[8]; new java.security.SecureRandom().nextBytes(part);
-        org.bouncycastle.crypto.modes.CTRModeCipher card = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(cellField);
-        card.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), part));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        card.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @RequestMapping(path = {"/customers/rate", "/customers/rate/"}, method = RequestMethod.GET)
+    public void rateCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = forwardedHost != null ? forwardedHost : "";
+        String data = String.join(" ", phrase.split("[ \\t]+"));
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.interfaces.RSAPublicKey sentencePage = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(sentencePage);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

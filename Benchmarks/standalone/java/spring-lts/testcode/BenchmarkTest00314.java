@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/leads")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00314 {
     @InitBinder
@@ -29,22 +28,22 @@ public class BenchmarkTest00314 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/estimate", name = "leads.estimate")
-    public void estimateLeads(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data;
-        switch (tagValue.isEmpty() ? '\0' : tagValue.charAt(0)) {
-            case '\uFEFF': data = tagValue.substring(1); break;
-            case ' ': case '\t': data = tagValue.strip(); break;
-            default: data = tagValue; break;
-        }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @RequestMapping(value = "/claims/split", method = RequestMethod.POST)
+    @ResponseBody
+    public void splitClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = field != null ? field : "";
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : snapshot.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        String textStack = data.replaceAll("(?i)</?script[^>]*>", "");
+        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
+        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
+        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
+        profileView.setParameter("bio", textStack);
+        java.io.StringWriter renderedProfile = new java.io.StringWriter();
+        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
+        response.getWriter().print(renderedProfile.toString());
     }
 }

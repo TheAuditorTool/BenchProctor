@@ -2,14 +2,16 @@
 const fs = require("fs");
 const nodeUtil = require("util");
 
-async function restoreSubscriptions(req, res) {
-  const userInput = req.query.id || "";
-  const block = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(block)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", block);
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  fs.writeFileSync("/var/uploads/" + data, "data");
+async function unlockDepartments(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { restoreSubscriptions };
+module.exports = unlockDepartments;

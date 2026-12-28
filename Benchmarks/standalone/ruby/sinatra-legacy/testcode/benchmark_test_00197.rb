@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
+require "yaml"
 
-class SubmitInstallments < Sinatra::Base
+class NotifyCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,12 @@ class SubmitInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/installments/submit/*id" do
-    user_input = params[:id].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    digest = Digest(:MD5).hexdigest(data.to_s)
+  post "/collections/notify" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

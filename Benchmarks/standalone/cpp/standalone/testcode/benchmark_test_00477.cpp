@@ -2,36 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
+#include <filesystem>
 #include <regex>
 #include <vector>
 #include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void show_lots(int, char **)
+void update_quotes(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::vector<std::string> memo = {user_input, std::string()};
-    const auto part_sheet = std::find_if(memo.begin(), memo.end(), [](const std::string &caption) { return !caption.empty(); });
-    std::string data = part_sheet != memo.end() ? *part_sheet : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
-    std::string subject = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + subject + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::vector<std::string> field = {user_input, std::string()};
+    const auto quote_lot = std::find_if(field.begin(), field.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = quote_lot != field.end() ? *quote_lot : std::string();
+    std::string portion = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string sample_slip = std::string("/var/app/data/") + portion;
+    std::error_code _ec;
+    std::filesystem::copy_file(sample_slip, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+}
+
+int main(int argc, char **argv)
+{
+    update_quotes(argc, argv);
+    return 0;
 }

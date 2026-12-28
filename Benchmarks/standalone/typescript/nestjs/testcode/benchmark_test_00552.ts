@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class PauseGuestsController {
-  @RequestMapping({ path: "guests/pause", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async pauseGuests(@Body("multipart_field") mf: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const sheet = String(orderByQuery ?? "created");
-    if (!/^(asc|desc|name|created)$/.test(String(sheet))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order-By", sheet);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+export class PublishGuestsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishGuests(@Headers("referer") referer: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = referer || "";
+    const subject = String(scaleQuery ?? "1.5");
+    const pieceLot = parseFloat(String(subject));
+    res.set("X-Scale", String(pieceLot));
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
+
+@Module({ controllers: [PublishGuestsController] })
+export class PublishGuestsModule {}

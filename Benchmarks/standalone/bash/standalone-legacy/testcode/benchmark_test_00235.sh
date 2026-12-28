@@ -1,19 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_bids() {
-  quote=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1`
-  quote="${quote:-retail}"
-  memo_item='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$quote" =~ $memo_item ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "channel=$quote"
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  caption='^(.*)$'
-  if [[ $user_input =~ $caption ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  heading="$data"
-  case "$heading" in [=+@-]*|$'\t'*|$'\r'*) heading="'$heading";; esac
-  heading=${heading//'"'/'""'}
-  printf '"%s","data"\n' "$heading" >> /var/data/output.csv
+close_locations() {
+  user_input="${HTTP_X_TAG%%, *}"
+  combine_record() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`combine_record "$user_input"`
+  reset_code=`uuidgen --random`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-settle_bids "$@"
+close_locations "$@"

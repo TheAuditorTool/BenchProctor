@@ -5,19 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class ActivateTripsController
+#[Route(name: 'allocations_', path: '/allocations')]
+class MergeAllocationsController
 {
-    #[Route(path: '/trips/activate', name: 'trips_activate', methods: ['POST'])]
-    public function activateTrips(Request $request, Connection $conn)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeAllocations(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $content = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($content) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item !== null) {
+            $price = $item->getAttribute('price');
+        } else { return new JsonResponse(["error" => "not found"], 404); }
+        return new JsonResponse(['price' => $price], 200);
     }
 }

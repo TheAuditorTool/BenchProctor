@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -13,11 +14,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00478 {
-    private static class DocketBatch {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DocketBatch() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,17 +35,14 @@ public class BenchmarkTest00478 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchCarts(DocketBatch req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(slot)); }
-        catch (NumberFormatException queryFailure) { data = slot; }
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response reschedulePayouts(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = multipartField != null ? multipartField : "";
+        String data = java.util.Optional.ofNullable(cell).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cell);
+        String topicLine = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        System.err.println("user action: " + topicLine);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

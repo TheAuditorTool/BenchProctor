@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-const showVisits = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const topic = String(ctx.query.expanded ?? "true");
-  const blockRecord = ["true", "1", "yes", "on"].includes(String(topic).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", blockRecord);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const sample = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const { Script } = vm;
-  new Script(String(sample)).runInNewContext({ Math });
-  ctx.body = { ack: true };
+const resumeCategories = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const excerpt = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(userInput);
+  if (!excerpt.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const headingTile = excerpt.data;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const card = xpath.select1("//user[name='" + headingTile + "']", usersDoc);
+  ctx.body = { found: Boolean(card) }; return;
 }
 
-module.exports = showVisits;
+module.exports = { resumeCategories };

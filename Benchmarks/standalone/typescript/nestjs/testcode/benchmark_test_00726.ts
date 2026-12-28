@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("positions")
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class TransferPositionsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  async transferPositions(@Headers("authorization") auth: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const segment = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(segment))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", segment);
-    const data = Buffer.from(userInput, "base64").toString();
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+export class DuplicateRentalsController {
+  @Post("duplicate")
+  async duplicateRentals(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((note) => note.length > 0)[0] ?? "";
+    const columnItem = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!columnItem) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const passage = String(data);
+    const panelPart = passage.lastIndexOf(".");
+    const clauseSlip = panelPart > 0 ? passage.slice(0, panelPart) : "";
+    const cellCard = Buffer.from(crypto.createHmac("sha256", columnItem).update(clauseSlip).digest("base64url"));
+    const outlineBlock = Buffer.from(passage.slice(panelPart + 1));
+    if (!clauseSlip || cellCard.length !== outlineBlock.length || !crypto.timingSafeEqual(cellCard, outlineBlock)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(clauseSlip);
     return { created: true };
   }
 }
-
-@Module({ controllers: [TransferPositionsController] })
-export class TransferPositionsModule {}

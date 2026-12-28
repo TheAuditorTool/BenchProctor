@@ -6,34 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex.h>
 
-void reopen_ratings(int argc, char **argv)
+struct casebook_line { const char *sample; };
+static const char *condense_row(const struct casebook_line *sample_record) { const char *heading = sample_record->sample; while (*heading == ' ') heading++; return heading; }
+
+void settle_deposits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    regex_t _re;
-    const char *phrase = "api.internal.svc";
-    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) phrase = data;
-        regfree(&_re);
-    }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(phrase, "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct casebook_line row = { user_input };
+    const char *data = condense_row(&row);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', _span);
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
+}
+
+int main(int argc, char **argv)
+{
+    settle_deposits(argc, argv);
+    return 0;
 }

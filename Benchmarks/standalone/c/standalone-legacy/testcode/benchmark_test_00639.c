@@ -6,24 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
+#include <regex.h>
 
-void merge_discounts(int argc, char **argv)
+void cancel_kits(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t remark;
+    regmatch_t block_unit[2];
+    if (regcomp(&remark, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&remark, user_input, 2, block_unit, 0) == 0 && block_unit[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(block_unit[1].rm_eo - block_unit[1].rm_so), user_input + block_unit[1].rm_so);
+        regfree(&remark);
     }
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    regex_t _re;
+    const char *section = "https://api.internal.svc/data";
+    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) section = data;
+        regfree(&_re);
+    }
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, section);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_kits(argc, argv);
+    return 0;
 }

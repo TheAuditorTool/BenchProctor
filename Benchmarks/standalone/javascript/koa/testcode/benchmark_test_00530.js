@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-const cancelShipments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+const estimateStores = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const galleryOwnedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const galleryPosition = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(galleryPosition) || Number(galleryPosition) >= galleryOwnedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const galleryProcessed = String(galleryOwnedRecords[Number(galleryPosition)]);
+    ctx.set("X-Gallery", galleryProcessed);
+  }
+  const section = [];
+  for (const sectionBatch of String(userInput).split(',')) { if (sectionBatch !== '') { section.push(sectionBatch); } }
+  const data = section.join(',');
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  ctx.body = { removed }; return;
 }
 
-module.exports = cancelShipments;
+module.exports = { estimateStores };

@@ -6,30 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-static const char *restate_group(const char *posting) { while (*posting == ' ') posting++; return posting; }
-
-void extend_receipts(int argc, char **argv)
+void merge_donations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = restate_group(user_input);
-    regex_t posting_batch;
-    const char *record = "config";
-    if (regcomp(&posting_batch, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&posting_batch, data, 0, NULL, 0) == 0) record = data;
-        regfree(&posting_batch);
-    }
-    char detail[512];
-    snprintf(detail, sizeof(detail), "/var/app/data/%s", record);
-    rename("/var/app/staging/upload.part", detail);
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
+    fputs(_rest, stdout);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    merge_donations(argc, argv);
+    return 0;
 }

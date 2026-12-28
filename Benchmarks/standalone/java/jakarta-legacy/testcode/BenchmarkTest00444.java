@@ -33,33 +33,21 @@ public class BenchmarkTest00444 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitDiscounts(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("layout");
-        if (sideRequested != null) {
-            class GazetteRow {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String text;
-                GazetteRow(String text) { this.text = text; }
-            }
-            javax.validation.Validator itemUnit = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!itemUnit.validate(new GazetteRow(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-            response.setHeader("X-Layout", sideRequested);
-        }
-        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        String data;
-        switch (slot.isEmpty() ? '\0' : slot.charAt(0)) {
-            case '\uFEFF': data = slot.substring(1); break;
-            case ' ': case '\t': data = slot.strip(); break;
-            default: data = slot; break;
-        }
-        String note = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + note + System.lineSeparator());
-        }
+    public Response listTimesheets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        StringBuilder stripBlock = new StringBuilder();
+        stripBlock.append(chunk);
+        String data = stripBlock.toString();
+        int contractTotalCents = 0;
+        int installmentCents = Integer.parseInt(data);
+        try { for (int month = 0; month < 24; month++) { contractTotalCents = Math.addExact(contractTotalCents, installmentCents); } }
+        catch (ArithmeticException requestCause) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

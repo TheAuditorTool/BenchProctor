@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller({ path: "promotions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanGuestsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planGuests(@Headers("authorization") basicAuth: string, @Query("company") companyQuery: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(companyQuery ?? "none");
-    const rowSlip = /^[=+\-@\t\r]/.test(String(caption)) ? "'" + String(caption) : String(caption);
-    const strip = '"' + rowSlip.replace(/"/g, '""') + '"';
-    const panel = [strip, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", panel + "\n");
-    const data = `${userInput}`;
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ApprovePromotionsController {
+  @Post("approve")
+  async approvePromotions(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
+    }
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [PlanGuestsController] })
-export class PlanGuestsModule {}

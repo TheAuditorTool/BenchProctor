@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "yaml"
 
-class ScheduleMemberships < Sinatra::Base
+class ReserveRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +19,12 @@ class ScheduleMemberships < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    width, height = match.captures.map(&:to_i)
+    phrase = ->(listing_stack) { listing_stack.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = phrase.call(user_input)
+    YAML.safe_load(data)
     content_type :json
-    JSON.generate({ width: width, height: height })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -4,16 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class LockRefundsController
+class UpdateToursController
 {
-    public function lockRefunds(Request $request)
+    #[Route(path: '/tours/update', name: 'tours_update', methods: ['POST'])]
+    public function updateTours(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $part = ltrim((string) $data, '/');
-        $content = file_get_contents('/var/app/data/' . (string)$part);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $panel);
+        $data = $panel[1];
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

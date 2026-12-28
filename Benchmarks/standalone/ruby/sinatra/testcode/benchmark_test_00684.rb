@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ExtendListings < Sinatra::Base
+class ActivateLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,13 @@ class ExtendListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    notice = user_input.split(',')
-    data = notice.join(' ')
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    column_item = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    settings.set(:announcement, column_item.to_s)
+  post "/lessons/activate" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    pid = Process.spawn("ping", "-c", "1", "--", data.to_s)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ status: "ok", sort: peer_field_value })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

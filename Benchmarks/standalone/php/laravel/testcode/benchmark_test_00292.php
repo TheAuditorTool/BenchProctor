@@ -4,18 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CreateToursController
+class PrioritizeAccountsController
 {
-    public function createTours(Request $request)
+    public function prioritizeAccounts(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tile = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $tile['value'];
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return response()->json(['price' => $price], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->header('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['order' => $peerField, 'result' => $result], 200);
     }
 }

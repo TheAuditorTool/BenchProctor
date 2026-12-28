@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-def convert_panel(text):
-    def resolve_piece():
-        return text.strip()
-    return resolve_piece
+class AlbumLot(BaseModel):
+    payload: str = ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/shifts/estimate")
-async def estimate_shifts(request: Request):
-    sentence_group = request.headers.get('host', '')
-    heading = convert_panel(sentence_group)
-    data = heading()
-    count = int(str(data))
-    sheet = count * 4096
-    if not 0 <= sheet <= 2147483647:
-        return JSONResponse({'error': 'buffer too large'}, status_code=400)
-    buffer = np.zeros(np.int32(sheet), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+@router.post("/clinics/pin")
+async def pin_clinics(request: Request, req: AlbumLot):
+    text = req.payload
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(text)
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users ORDER BY ' + str(data))
+    return {"updated": True}

@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class PlanSubscriptions < Sinatra::Base
+class ActivateDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +18,17 @@ class PlanSubscriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    sheet = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    snapshot_column = sheet.fetch(data.to_s, "/")
-    redirect snapshot_column
+  post "/devices/activate" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    sealed = Base64.strict_decode64(data.to_s)
+    subject = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    subject.decrypt
+    subject.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, subject.key_len]
+    subject.iv = sealed[0, 8]
+    record = subject.update(sealed[8..]) + subject.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

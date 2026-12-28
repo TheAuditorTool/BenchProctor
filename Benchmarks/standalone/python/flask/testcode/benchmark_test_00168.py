@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import Response
-import jsonschema
+from http.cookies import SimpleCookie
+from flask import make_response
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+import io
+import jsonschema
 
 
-class ExtendOrders(MethodView):
-    def post(self):
-        extent = request.form.get('field', '')
-        _request_doc = {'value': extent}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        extent = _request_doc['value']
-        data = [item for item in [extent, None] if item is not None][0]
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def plan_benefits():
+    clause = request.headers.get('Origin', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    tile_leaf = io.StringIO()
+    tile_leaf.write(str(clause))
+    data = tile_leaf.getvalue()
+    requested = request.args.get('view', 'default')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/benefits/plan", view_func=plan_benefits, methods=["POST"])

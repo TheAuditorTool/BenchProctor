@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_departments() {
-  user_input="$APP_INPUT"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  curl -s -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -verify_return_error -verify_hostname billing.svc.internal
+notify_installments() {
+  extent="${HTTP_X_PAGE:-1}"
+  sample_group='^-?[0-9]+$'
+  if [[ ! "$extent" =~ $sample_group ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$extent" >> /var/app/data/page_usage.log
+  user_input="`cat /etc/app/config`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  record_block='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $record_block ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-list_departments "$@"
+notify_installments "$@"

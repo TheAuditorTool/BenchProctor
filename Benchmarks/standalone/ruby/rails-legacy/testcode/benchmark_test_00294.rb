@@ -2,11 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "base64"
+require "active_model"
+require "open-uri"
 
-class CancelLeasesController < ApplicationController
+class ExtendTermsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,18 +13,20 @@ class CancelLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_leases
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    panel = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    summary_card = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    title = OpenSSL::Cipher::AES256.new(:CBC)
-    title.encrypt
-    title.key = panel
-    iv = title.random_iv
-    heading = iv + title.update(data.to_s) + title.final
-    remark = heading + OpenSSL::HMAC.digest("SHA256", summary_card, heading)
-    render json: { ciphertext: Base64.strict_encode64(remark) }
+  def extend_terms
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    heading = lambda do |tile_slip|
+      tile_slip.to_s.strip
+    end
+    data = heading.call(user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    URI.open(data, redirect: false).read
+    render json: { status: "ok" }
   end
 end

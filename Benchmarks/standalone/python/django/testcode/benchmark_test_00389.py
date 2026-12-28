@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
 
 
-def submit_credits(request):
-    draft = request.GET.get('id', '')
-    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
-    data = str(draft)[:1048576]
-    fragment_unit = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if fragment_unit is None:
-        return JsonResponse({'error': 'not found'}, status=404)
-    value = fragment_unit['name']
-    return JsonResponse({'name': str(value)}, status=200)
+class DetailReturns(View):
+    def post(self, request):
+        panel = (request.POST.getlist('tags') or [''])[0]
+        _request_doc = {'value': panel}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        panel = _request_doc['value']
+        data = '%s' % str(panel)
+        requested = request.GET.get('view', 'default')
+        resp = JsonResponse({'status': 'ok'})
+        resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+        resp.cookies['session'] = str(data)
+        resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        return resp

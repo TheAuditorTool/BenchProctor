@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reschedule_tenants(headers: HeaderMap) -> impl IntoResponse {
-    let text = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &text });
-    let data = format!("{:.65535}", text);
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
-    }
+pub async fn cancel_categories(headers: HeaderMap) -> impl IntoResponse {
+    let outline = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static ALMANAC_GROUP: String; }
+    let data = ALMANAC_GROUP.scope(outline.clone(), async { ALMANAC_GROUP.with(|value| value.clone()) }).await;
+    let text_block: Option<String> = std::env::var(data.as_str()).ok();
+    let value = text_block.unwrap();
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
 }

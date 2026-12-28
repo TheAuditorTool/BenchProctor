@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function schedulePrograms(req, res) {
-  const requestValue = req.body?.payload || "";
+async function detailQuotes(req, res) {
+  const requestValue = req.body?.item?.value || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const portion = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(portion))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", portion);
-  const quoteLot = [];
-  quoteLot.push(String(userInput));
-  const data = quoteLot.join("");
-  const piece = parseFloat(String(data));
-  eval(piece);
+  const data = userInput != null ? userInput : '';
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const element = crypto.createHash("sha256").update(keyMaterial).digest();
+  const extentTile = crypto.randomBytes(12);
+  const sheet = crypto.createCipheriv("aes-256-gcm", element, extentTile);
+  stream.Readable.from([String(data)]).pipe(sheet).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([extentTile, sheet.getAuthTag()])));
   res.json({ done: true });
 }
 
-module.exports = { schedulePrograms };
+module.exports = { detailQuotes };

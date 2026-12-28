@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -35,19 +36,15 @@ public class BenchmarkTest00309 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishLeases(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Channel");
-        if (sideRequested != null) {
-            java.util.Set<String> remarkBlock = java.util.Set.of("ls", "cat", "date", "echo");
-            if (!remarkBlock.contains(sideRequested)) { return Response.status(403).build(); }
-            response.setHeader("X-Channel", sideRequested);
-        }
-        String title = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
-        String data = title.isEmpty() ? "default" : title;
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response approveSegments(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        com.fasterxml.jackson.databind.JsonNode sectionSlip = new com.fasterxml.jackson.databind.ObjectMapper().readTree(item);
+        com.fasterxml.jackson.databind.JsonNode draft = sectionSlip.get("coupon");
+        String clause = draft.asText();
+        response.setHeader("X-Coupon", clause);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

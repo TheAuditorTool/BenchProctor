@@ -4,20 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'products_', path: '/products')]
-class TransferProductsController
+class ListKitsController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferProducts(Request $request, Connection $conn)
+    public function listKits(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $cell): string => strtoupper($cell[0]), (string) $userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $slotExtent = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $slotExtent->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $listing): string => strtoupper($listing[0]), (string) $userInput);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

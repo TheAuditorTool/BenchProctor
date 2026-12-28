@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,14 +13,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00298 {
-    private static class DossierEntry {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DossierEntry() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,20 +30,18 @@ public class BenchmarkTest00298 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/wishlists/reserve", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void reserveWishlists(@RequestBody DossierEntry req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        String data = extent.isEmpty() ? "default" : extent;
-        byte[] snapshotLot = new byte[12]; new java.security.SecureRandom().nextBytes(snapshotLot);
-        javax.crypto.Cipher segment = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        javax.crypto.KeyGenerator content = javax.crypto.KeyGenerator.getInstance("AES");
-        content.init(256);
-        javax.crypto.SecretKey title = content.generateKey();
-        segment.init(javax.crypto.Cipher.ENCRYPT_MODE, title, new javax.crypto.spec.GCMParameterSpec(128, snapshotLot));
-        byte[] slotSheet = segment.doFinal(data.getBytes());
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(slotSheet));
+    @GetMapping({"/events/reopen", "/events/reopen/"})
+    public void reopenEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        java.util.function.Function<String,String> noticeSheet = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = noticeSheet.apply(listing);
+        String tile = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        try {
+            java.net.http.HttpRequest summaryField = java.net.http.HttpRequest.newBuilder(java.net.URI.create(tile)).GET().build();
+            java.net.http.HttpResponse<String> detailLeaf = java.net.http.HttpClient.newHttpClient().send(summaryField, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(detailLeaf.statusCode()));
+        } catch (Exception sessionException) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

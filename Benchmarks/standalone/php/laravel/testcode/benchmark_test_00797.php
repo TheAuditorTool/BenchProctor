@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewProductsController
+class PublishCollectionsController
 {
-    public function reviewProducts(Request $request)
+    public function publishCollections(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $peerField = (string) $request->header('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$userInput)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
-        return response()->json(['order' => $peerField, 'ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

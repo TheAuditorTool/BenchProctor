@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-const confirmReturns = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunk = [];
-  chunk.push(String(userInput));
-  const data = chunk.join("");
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const activatePrescriptions = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const itemCard = [];
+  itemCard.push(String(userInput));
+  const data = itemCard.join("");
+  const chunkRow = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + chunkRow + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = confirmReturns;
+module.exports = { activatePrescriptions };

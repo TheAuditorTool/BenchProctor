@@ -6,25 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <openssl/md5.h>
 
-struct c_payload { const char *value; };
-
-void cancel_transfers(int argc, char **argv)
+void detail_shifts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *clause = fopen("/tmp/data", "r");
-    if (clause != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), clause) == NULL) user_input_buf[0] = '\0';
-        fclose(clause);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)data, strlen(data), _digest);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    unsigned char _digest[16];
+    MD5((const unsigned char *)user_input, strlen(user_input), _digest);
+}
+
+int main(int argc, char **argv)
+{
+    detail_shifts(argc, argv);
+    return 0;
 }

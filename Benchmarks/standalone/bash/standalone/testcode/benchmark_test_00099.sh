@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_prices() {
-  user_input="$HTTP_USER_AGENT"
-  data="${user_input//$'\t'/ }"
-  outline="${data//..\//}"
-  cat "/var/app/data/$outline"
+prioritize_orders() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  printf -v data '%s' "${user_input%$'\n'}"
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-plan_prices "$@"
+prioritize_orders "$@"

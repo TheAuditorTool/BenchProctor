@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-void submit_orders(int, char **)
+void lock_deposits(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    bool notice = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') notice = false;
-    if (!notice) return;
-    std::string chunk_slip = data;
-    std::string _loc = chunk_slip;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    lock_deposits(argc, argv);
+    return 0;
 }

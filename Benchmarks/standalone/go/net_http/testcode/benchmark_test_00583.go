@@ -2,39 +2,38 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func DetailTrainings(w http.ResponseWriter, r *http.Request) {
-	phrase, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	sectionUnit := string(phrase)
-	_, _ = bson.Marshal(bson.M{"value": sectionUnit})
-	data := sectionUnit
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func TrackGrants(w http.ResponseWriter, r *http.Request) {
+	chunk := r.PathValue("id")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", chunk)
+	data := relayBuilder.String()
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

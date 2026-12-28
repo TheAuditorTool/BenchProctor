@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cctype>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-struct PauseSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PauseSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void review_discounts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    bool _opt_set = false;
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
-    if (_opt_set) std::cout << "width: " << _opt_rows << std::endl;
-    std::string user_input = req.body;
+    std::string user_input = req.form.get_file("upload").content;
     std::string data;
-    data.reserve(user_input.size());
-    for (char page : user_input) { if (page == '\0') break; data.push_back(page); }
-    int _port = 8080;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    if (!user_input.empty()) data = user_input;
+    unsigned long long _token;
+    int heading = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (heading < 0) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    ssize_t summary_strip = read(heading, &_token, sizeof(_token));
+    close(heading);
+    if (summary_strip != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
 }

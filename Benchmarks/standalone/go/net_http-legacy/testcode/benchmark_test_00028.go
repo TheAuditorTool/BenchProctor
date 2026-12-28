@@ -3,21 +3,48 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateDevices(w http.ResponseWriter, r *http.Request) {
+func PlanRosters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	portion := r.URL.Query().Get("view")
-	if portion == "" {
-		portion = "summary"
+	notice := r.FormValue("field")
+	_ = jwt.MapClaims{"value": notice}
+	itemGroup := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(itemGroup, r) {
+			return -1
+		}
+		return r
+	}, notice)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-view", Value: portion, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	hostValue := r.Host
-	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
-	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPlanRosters(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rosters/plan", func(w http.ResponseWriter, r *http.Request) { PlanRosters(w, r) })
 }

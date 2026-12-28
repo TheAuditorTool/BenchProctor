@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ScheduleVouchers < Sinatra::Base
+class ExtendPositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +16,19 @@ class ScheduleVouchers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vouchers/schedule" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
+  post Mustermann.new("/positions/extend") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    redirect data
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function reassignDispatches(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const detail = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(detail);
-  const userInput = detail.value;
-  const data = [String(userInput), ""].filter((noteBatch) => noteBatch.length > 0)[0] ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  req.app.set("announcement", String(data));
+async function scheduleRegistrations(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const extent = userInput;
+  const data = (extent && extent.length > 0) ? extent : 'default';
+  const detailLot = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!detailLot.success) { res.status(400).json({error:"invalid"}); return; }
+  const listingLeaf = detailLot.data;
+  req.app.set("announcement", String(listingLeaf));
   res.json({ done: true });
 }
 
-module.exports = { reassignDispatches };
+module.exports = { scheduleRegistrations };

@@ -1,19 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_prices() {
-  user_input="$APP_INPUT"
-  part='^(.*)$'
-  if [[ $user_input =~ $part ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  if (( installment > 1048576 )); then echo "installment too large" >&2; exit 1; fi
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+reassign_pledges() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  curl -s -G --data-urlencode "country=$country" -o /var/app/run/geo.json https://geo.svc.internal/v1/current
+  user_input="${PATH_INFO#/}"
+  data=""
+  for caption in "$user_input" ""; do if [ -n "$caption" ]; then data="$caption"; break; fi; done
+  curl -s "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-schedule_prices "$@"
+reassign_pledges "$@"

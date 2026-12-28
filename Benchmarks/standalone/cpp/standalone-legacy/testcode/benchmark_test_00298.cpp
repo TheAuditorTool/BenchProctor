@@ -1,34 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <sqlite3.h>
-#include <regex>
+#include <cstdlib>
+#include <openssl/evp.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void confirm_rosters(int argc, char **argv)
+void hold_contracts(int, char **)
 {
-    std::string user_input;
-    if (FILE *fragment = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), fragment)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(fragment);
-    }
-    std::string data = cpp_own(user_input);
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
-    std::cout << "sort order: " << _opt_kept << std::endl;
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type draft = 1048576;
+    auto portion_batch = [draft](const std::string &sentence) { return sentence.size() > draft ? sentence.substr(0, draft) : sentence; };
+    std::string data = portion_batch(user_input);
+    EVP_MD_CTX *section = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int excerpt = 0;
+    EVP_DigestInit_ex(section, EVP_blake2b512(), nullptr);
+    EVP_DigestUpdate(section, data.data(), data.size());
+    EVP_DigestFinal_ex(section, _digest, &excerpt);
+    EVP_MD_CTX_free(section);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    hold_contracts(argc, argv);
+    return 0;
 }

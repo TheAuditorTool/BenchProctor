@@ -6,39 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-void pin_carriers(int argc, char **argv)
+void list_units(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *caption = data; *caption; ++caption) if (*caption == '\t') *caption = ' ';
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_keys[] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int _opt_known = 0;
-    for (size_t _opt_k = 0; _opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_k < 2; ++_opt_k) {
-        const char *_opt_key = _opt_keys[_opt_k];
-        if (_opt_key == NULL || _opt_key[0] == '\0') continue;
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) _opt_known = 1;
-    }
-    if (_opt_known) printf("showing format %.*s\n", (int)(_opt_dot - _opt), _opt);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    int _last_digit;
+    memset(&_last_digit, 0, sizeof(_last_digit));
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
+    printf("last digit %d\n", _last_digit);
+}
+
+int main(int argc, char **argv)
+{
+    list_units(argc, argv);
+    return 0;
 }

@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <vector>
 #include "httplib.h"
 
-void lock_listings(const httplib::Request &req, httplib::Response &res)
+void transfer_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "locale: " << _opt_text << std::endl;
-    std::vector<char> _name(data.size() + 1);
-    if (std::sscanf(data.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
+    std::string user_input = req.get_header_value("Referer");
+    std::string::size_type card = user_input.size();
+    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
+    std::string data = user_input.substr(0, card);
+    std::string _opt = req.get_param_value("format");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("__Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
-}
-
-void register_lock_listings(httplib::Server &svr)
-{
-    svr.Post("/listings/lock/(.+)", [](const httplib::Request &req, httplib::Response &res) { lock_listings(req, res); });
 }

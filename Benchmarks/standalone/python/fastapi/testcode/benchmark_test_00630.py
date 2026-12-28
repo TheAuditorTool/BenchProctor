@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import secrets
-import string
-from dataclasses import dataclass
+from fastapi import Request
+import os
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
+from starlette.responses import PlainTextResponse
 from app_runtime import db
 
 
-@dataclass
-class ChroniclePage:
-    payload: str
-    content_type: str = 'text/plain'
-
-router = APIRouter()
-
-
-async def publish_coupons(request: Request):
-    section = request.headers.get('origin', '')
-    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
-    heading_stack = ChroniclePage(payload=section)
-    data = heading_stack.payload
-    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/coupons/publish", publish_coupons, methods=["POST"])
+async def show_shifts(request: Request):
+    summary = request.cookies.get('session_token', '')
+    data, page_leaf, segment_piece = str(summary).partition('\x00')
+    requested = request.query_params.get('cover', 'index.html')
+    title_batch = {'config.json', 'index.html', 'readme.md'}
+    if requested not in title_batch:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

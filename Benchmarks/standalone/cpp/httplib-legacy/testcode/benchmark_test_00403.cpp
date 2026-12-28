@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void summarize_assets(const httplib::Request &req, httplib::Response &res)
+struct ExtendReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ExtendReservationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string::size_type notice = user_input.size();
+    while (notice > 0 && (user_input[notice - 1] == ' ' || user_input[notice - 1] == '\t')) --notice;
+    std::string data = user_input.substr(0, notice);
     const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char column : user_input) { if (column == '\0') break; data.push_back(column); }
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    static const std::regex paragraph_stack("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, paragraph_stack) ? _opt : std::string("default");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    static const std::regex element_unit("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string sheet_piece = std::regex_replace(data.substr(0, 1024), element_unit, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", sheet_piece.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

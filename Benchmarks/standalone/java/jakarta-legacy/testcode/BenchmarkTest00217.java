@@ -33,22 +33,18 @@ public class BenchmarkTest00217 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyFacilities(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        String data = String.format("%.65536s", sentence);
+    public Response prioritizeVouchers(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
         java.net.URI parsed = java.net.URI.create(data);
         int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
         String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
         if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        org.apache.hc.client5.http.classic.methods.HttpGet elementRow = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int paragraph = fetchClient.execute(elementRow, phrase -> phrase.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(paragraph));
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

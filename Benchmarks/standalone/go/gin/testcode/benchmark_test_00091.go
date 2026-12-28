@@ -2,41 +2,43 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
-	"html/template"
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinProposals(c *gin.Context) {
-	entry := c.Param("id")
-	data, _ := strings.CutPrefix(entry, "\ufeff")
-	draftRow := c.DefaultQuery("signoff", "Regards")
-	var content bytes.Buffer
-	sheet := []byte(draftRow)
-	if err := renderer.New().Render(&content, sheet, parser.New().Parse(sheet)); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
+func PrioritizeLocations(c *gin.Context) {
+	itemStack := c.GetHeader("Referer")
+	_ = validator.New().Var(itemStack, "omitempty")
+	var sheetField strings.Builder
+	fmt.Fprintf(&sheetField, "%s", itemStack)
+	data := sheetField.String()
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	paragraphField := content.String()
-	redisClient.Set(context.Background(), "page:signoff", paragraphField, time.Hour)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }
 
-func registerPinProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/pin/:id", PinProposals)
+func registerPrioritizeLocations(r gin.IRouter) {
+	r.Group("/locations").POST("/prioritize", PrioritizeLocations)
 }

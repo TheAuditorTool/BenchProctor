@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PublishPurchasesController
+class TrackChannelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $chunk = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $chunkPiece = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $sheet = random_bytes(16);
-        $caption = $sheet . openssl_encrypt((string)$data, 'aes-256-cbc', $chunk, OPENSSL_RAW_DATA, $sheet);
-        $ciphertext = $caption . hash_hmac('sha256', $caption, $chunkPiece, true);
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $notice = [];
+        $notice[] = (string) $userInput;
+        $data = implode('', $notice);
+        $noteSheet = ltrim((string) $data, '/');
+        $content = file_get_contents('/var/app/data/' . (string)$noteSheet);
+        return response()->json(['content' => $content], 200);
     }
 }

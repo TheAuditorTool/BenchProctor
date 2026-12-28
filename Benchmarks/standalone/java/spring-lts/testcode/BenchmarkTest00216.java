@@ -28,28 +28,27 @@ public class BenchmarkTest00216 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/shipments/prioritize", "/shipments/prioritize/"}, method = RequestMethod.POST)
-    public void prioritizeShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draftExtent = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(draftExtent);
-        java.util.List<String> strip = new java.util.ArrayList<>();
-        for (String item : draftExtent.split(",")) { strip.add(item.trim()); }
-        String data = String.join(",", strip);
-        String sideRequested = request.getParameter("metadata");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
-        }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory chunk = javax.xml.parsers.SAXParserFactory.newInstance();
-        chunk.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        javax.xml.parsers.SAXParser saxParser = chunk.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @GetMapping({"/lessons/plan/{*pathId}"})
+    public void planLessons(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = memo.isEmpty() ? "default" : memo;
+        String detailCard = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { response.sendError(503); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + detailCard + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

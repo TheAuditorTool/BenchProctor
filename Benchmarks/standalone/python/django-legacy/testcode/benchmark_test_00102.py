@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
+import hashlib
+import os
+from Crypto.Cipher import AES
+from urllib.parse import unquote
 
 
-def archive_contracts(request, path_param):
-    section = path_param
-    _request_doc = {'value': section}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    section = _request_doc['value']
-    data = '%s' % (section,)
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True})
+def rank_loans(request, path_param):
+    entry = path_param
+    data = unquote(entry)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    block_page = AES.new(key, AES.MODE_GCM)
+    ciphertext, remark = block_page.encrypt_and_digest(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

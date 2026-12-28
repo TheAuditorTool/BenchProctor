@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "transfers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleTermsController {
-  @RequestMapping({ path: "terms/schedule", method: RequestMethod.POST })
-  async scheduleTerms(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const digest = crypto.hash("sha3-256", String(data));
-    return { fingerprint: digest };
+export class SettleTransfersController {
+  @Post("settle")
+  async settleTransfers(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

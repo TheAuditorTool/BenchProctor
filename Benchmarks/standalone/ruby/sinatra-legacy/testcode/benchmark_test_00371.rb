@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "socket"
 
-class ReconcileVehicles < Sinatra::Base
-  enable :sessions
+class UpdateOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +18,18 @@ class ReconcileVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.env["HTTP_X_BACK"] || "/home").to_s
-    column = peer_field_value.to_s
-    unless column.start_with?("/") && !column.start_with?("//") && !column.include?("\\") && !column.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
+  post "/orders/update" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    session[:last_back] = column
-    sentence_sheet = data.to_s
-    unless sentence_sheet.start_with?("/") && !sentence_sheet.start_with?("//") && !sentence_sheet.include?("\\") && !sentence_sheet.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    headers["Location"] = sentence_sheet
-    halt 302
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    content_type :json
+    JSON.generate({ sent: sent })
   end
 end

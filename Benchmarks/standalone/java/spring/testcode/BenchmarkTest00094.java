@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00094 {
     @InitBinder
@@ -28,21 +29,17 @@ public class BenchmarkTest00094 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/contacts/resume", method = RequestMethod.GET)
-    @ResponseBody
-    public void resumeContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("translator");
-        if (sideRequested != null) {
-            java.util.List<Process> portion = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
-            portion.get(portion.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        }
-        String paragraphExtent = userAgent != null ? userAgent : "";
-        String data;
-        if (paragraphExtent.length() > 65536) { data = paragraphExtent.substring(0, 65536); }
-        else { data = paragraphExtent; }
-        ProcessBuilder fragment = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        fragment.redirectErrorStream(true);
-        fragment.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(path="/milestones/confirm", consumes="multipart/form-data")
+    public void confirmMilestones(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        java.util.Map<String, String> recordGroup = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        recordGroup.putAll(java.util.Map.of("value", block));
+        String data = recordGroup.get("value");
+        String title = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String contentLine = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(title, "0");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(contentLine).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

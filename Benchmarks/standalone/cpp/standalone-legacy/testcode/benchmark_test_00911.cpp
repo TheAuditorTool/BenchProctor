@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <algorithm>
-#include <regex>
+#include <openssl/evp.h>
 
-void assign_bookings(int, char **)
+static std::string condense_part(const std::string &caption) { std::string::size_type _b = caption.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? caption : caption.substr(_b); }
+
+void submit_devices(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
-    std::cout << "sort order=" << _opt_kept << '\n';
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string summary = data;
-    if (!summary.empty() && (summary[0] == '=' || summary[0] == '+' || summary[0] == '-' || summary[0] == '@' || summary[0] == '\t' || summary[0] == '\r'))
-        summary.insert(summary.begin(), '\'');
-    std::string excerpt_piece;
-    for (char title : summary) { if (title == '"') excerpt_piece += '"'; excerpt_piece += title; }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user,\"" << excerpt_piece << "\",exported" << std::endl;
+    std::string data = condense_part(user_input);
+    unsigned char _digest[64];
+    size_t topic_strip = 0;
+    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.data(), data.size(), _digest, &topic_strip);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    submit_devices(argc, argv);
+    return 0;
 }

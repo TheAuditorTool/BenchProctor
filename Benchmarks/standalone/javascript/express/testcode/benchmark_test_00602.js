@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-async function mergeCarriers(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  if (!/^(asc|desc|name|created)/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + userInput).all();
+async function planProducts(req, res) {
+  const requestValue = req.params.id || "";
+  const clauseBatch = zod.z.string().safeParse(requestValue);
+  const userInput = clauseBatch.success ? clauseBatch.data : requestValue;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-module.exports = { mergeCarriers };
+module.exports = { planProducts };

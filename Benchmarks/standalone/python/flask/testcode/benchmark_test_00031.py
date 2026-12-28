@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
-from flask import request, jsonify
-import urllib.parse
-from app_runtime import db
+import ldap
+import re
+from flask import Blueprint, request, jsonify
+import os
+import io
+from pydantic import create_model
 
 
-bp = Blueprint("duplicate_parcels", __name__)
+bp = Blueprint("suspend_periods", __name__)
 
 
-@bp.post("/parcels/duplicate")
-def duplicate_parcels():
-    tile = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_parcels',)) or {'value': ''})['value']
-    extent_sheet = str(tile).split(',')
-    data = ' '.join(extent_sheet)
-    requested = request.args.get('view', 'default')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
-
-
-@bp.post("/parcels/duplicate/draft")
-def store_duplicate_parcels():
-    segment = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_parcels', segment))
-    return jsonify({'saved': True}), 200
+@bp.post("/periods/suspend")
+def suspend_periods():
+    memo = request.headers.get('User-Agent', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    buffer = io.StringIO()
+    buffer.write(str(memo))
+    data = buffer.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

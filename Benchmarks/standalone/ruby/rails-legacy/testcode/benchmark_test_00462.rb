@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class SubmitContractsController < ApplicationController
+class ReconcileCreditsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,14 @@ class SubmitContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_contracts
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+  def reconcile_credits
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    topic = { "value" => user_input }
+    data = topic.fetch("value", "")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return render json: { error: "not found" }, status: 404 if match.nil?
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

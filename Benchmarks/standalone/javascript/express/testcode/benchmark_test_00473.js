@@ -2,23 +2,17 @@
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
-const zod = require("zod");
+const joi = require("joi");
 
-async function pinPayouts(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-  const cell = String(userInput);
-  const fragmentLeaf = [];
-  let slot = 0;
-  while (slot < cell.length) { fragmentLeaf.push(cell.slice(slot, slot + 4096)); slot += 4096; }
-  const data = fragmentLeaf.join('');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((paragraph) => fs.readFileSync(path.join("/etc/app/tls/certs", paragraph)));
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+async function submitReturns(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((snapshot) => fs.readFileSync(path.join("/etc/app/tls/certs", snapshot))) }) });
+  const arrangeField = (passageGroup) => String(passageGroup).trim();
+  const data = arrangeField(userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ done: true });
 }
 
-module.exports = { pinPayouts };
+module.exports = { submitReturns };

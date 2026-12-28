@@ -4,16 +4,27 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ShowShiftsController
+class RescheduleProductsController
 {
-    public function __invoke(Request $request)
+    public function rescheduleProducts(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->header('X-Pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $sheet = bin2hex(random_bytes(16));
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, $sheet);
+        hash_update($passwordCtx, (string)$data);
+        $stored = $sheet . ':' . base64_encode(hash_final($passwordCtx, true));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

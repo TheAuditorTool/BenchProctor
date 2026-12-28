@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-import jsonschema
+import numpy as np
+from flask import Blueprint, request, jsonify
 
 
-def reschedule_subscriptions():
-    requested = request.args.get('tab', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-    part = request.headers.get('Accept', '')
-    _request_doc = {'value': part}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    part = _request_doc['value']
-    if part:
-        data = part
-    else:
-        data = ''
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success", "tab": requested})
+bp = Blueprint("unlock_terms", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/subscriptions/reschedule", view_func=reschedule_subscriptions, methods=["POST"])
+@bp.post("/unlock", endpoint="terms_unlock")
+def unlock_terms():
+    raw_body = request.get_data(as_text=True)
+    data = '{}'.format(raw_body)
+    items = str(data).split(',')
+    count = np.int16(0)
+    for item in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

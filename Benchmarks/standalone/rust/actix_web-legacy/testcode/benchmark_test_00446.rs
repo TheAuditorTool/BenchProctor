@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn lock_tours(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(summary) = query.get("reference").cloned() {
-        static LAYOUT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
-        let portion_batch = LAYOUT_BLOCK.replace_all(&summary, "****").to_string();
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("reference={}", portion_batch));
+pub async fn hold_enrollments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if accept_value.len() <= 65_536 { accept_value.clone() } else { accept_value.chars().take(65_536).collect() };
+    if let Some(extent) = query.get("tab").cloned() {
+        static ITINERARY_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+        if !ITINERARY_BLOCK.is_match(&extent) { return HttpResponse::BadRequest().finish(); }
+        log::info!("tab set to {}", extent);
     }
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut cell = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    cell.extend([("value", display_name.clone())]);
-    let data = cell["value"].clone();
-    eprintln!("User action: {}", data);
+    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut _script) = _interp.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+        }
+        _interp.wait().await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/tours/lock", actix_web::web::post().to(lock_tours));
+    cfg.route("/enrollments/hold", actix_web::web::post().to(hold_enrollments));
 }

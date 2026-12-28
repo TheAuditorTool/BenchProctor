@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
 from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-class BulletinCard:
-    def __init__(self, paragraph):
-        self._raw = paragraph
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("hold_trainings", __name__)
+bp = Blueprint("assign_tasks", __name__)
 
 
-@bp.post("/trainings/hold")
-def hold_trainings():
-    slot_page = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': slot_page}
+@bp.post("/assign", endpoint="tasks_assign")
+def assign_tasks():
+    section = request.form.get('multipart_field', '')
+    _request_doc = {'value': section}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot_page = _request_doc['value']
-    data = BulletinCard(slot_page).value
-    documents = [doc for doc in yaml.safe_load_all(str(data))]
-    return jsonify({'documents': len(documents)}), 200
+    section = _request_doc['value']
+    remark_sheet = {'value': '', 'mode': 'plain'} | {'value': section}
+    data = remark_sheet['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return jsonify({'length': len(plaintext)}), 200

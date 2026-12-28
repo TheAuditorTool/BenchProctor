@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
-import json
-import jwt
-from pydantic import create_model
+import hashlib
+from dataclasses import dataclass
+import jsonschema
 
 
-def restore_tickets(request):
-    sentence = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    requested = request.GET.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    header_b64, payload_b64, signature_b64 = str(sentence).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+@dataclass
+class BulletinPart:
+    payload: str
+    content_type: str = 'text/plain'
+
+def merge_itineraries(request):
+    subject = request.FILES['upload'].name
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    extent_block = BulletinPart(payload=subject)
+    data = extent_block.payload
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

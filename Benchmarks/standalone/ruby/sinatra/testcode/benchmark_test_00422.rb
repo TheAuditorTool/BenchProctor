@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "nokogiri"
 
-class RankWarranties < Sinatra::Base
+class AssignWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +19,12 @@ class RankWarranties < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ values: values })
   end
 end

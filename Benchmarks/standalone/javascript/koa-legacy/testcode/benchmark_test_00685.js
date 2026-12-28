@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const approveOrders = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const confirmMenus = async (ctx) => {
+  const requestValue = ctx.query.id || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((piece) => piece.length > 0)[0] ?? "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const topicRow = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const remark = crypto.createCipheriv("chacha20-poly1305", topicRow, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(data)]), remark, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, remark.getAuthTag()])); });
+  const panel = String(ctx.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(panel)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Region", panel);
+  const chunkGroup = String(userInput);
+  let data;
+  switch (chunkGroup.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = chunkGroup.normalize('NFC'); break;
+    default: data = chunkGroup; break;
+  }
+  const memo = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: remark, value: posting } = memo.validate(data);
+  if (remark) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + posting + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/approve", approveOrders);
-module.exports = router;
+module.exports = { confirmMenus };

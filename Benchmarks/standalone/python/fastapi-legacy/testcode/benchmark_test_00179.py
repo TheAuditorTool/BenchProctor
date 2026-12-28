@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-from pydantic import create_model
+import hashlib
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import json
 
-
-def derive_block(chunk):
-    def present_slip():
-        return chunk.strip()
-    return present_slip
 
 router = APIRouter()
 
 
-@router.post("/positions/reassign")
-async def reassign_positions(request: Request):
-    requested = request.query_params.get('area', 'orders')
-    excerpt_stack = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = excerpt_stack.get(str(requested), '/')
-    request.session['area'] = requested
-    summary = (request.headers.getlist('x-tag') or [''])[0]
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    segment = derive_block(summary)
-    data = segment()
-    return Response(status_code=302, headers={'Location': str(data)})
+async def hold_contracts(request: Request, field: str = Form('')):
+    posting = field
+    try:
+        data = json.loads(posting).get('value', posting)
+    except (json.JSONDecodeError, AttributeError):
+        data = posting
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/contracts/hold", hold_contracts, methods=["POST"])

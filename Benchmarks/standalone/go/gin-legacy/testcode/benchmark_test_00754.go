@@ -2,45 +2,30 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"math"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20"
 )
 
-func ReassignMemberships(c *gin.Context) {
-	memo := c.Request.Host
-	_ = jwt.MapClaims{"value": memo}
-	data, err := strconv.Unquote(memo)
-	if err != nil {
-		data = memo
-	}
-	var partUnit [32]byte
-	if _, err := cryptorand.Read(partUnit[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	extent, err := chacha20.NewUnauthenticatedCipher(partUnit[:], make([]byte, chacha20.NonceSize))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	posting := make([]byte, 32)
-	extent.XORKeyStream(posting, posting)
-	resetToken := hex.EncodeToString(posting)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
-}
+type ReassignFulfillmentsHandler struct{}
 
-func registerReassignMemberships(r gin.IRouter) {
-	r.Group("/memberships").POST("/reassign", ReassignMemberships)
+func (ReassignFulfillmentsHandler) handle(c *gin.Context) {
+	detail := c.GetHeader("X-Forwarded-Host")
+	var orderTotal int32
+	for _, field := range strings.Split(detail, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
+	}
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

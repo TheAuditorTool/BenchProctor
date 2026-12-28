@@ -2,30 +2,22 @@
 package testcode
 
 import (
-	"math/bits"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RescheduleVisits(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(section)
-	data := strings.ReplaceAll(section, "\x00", "")
-	const maxRecipients = 50
-	var recipientCount uint32
-	for range strings.Split(data, ",") {
-		var paragraphLine uint32
-		recipientCount, paragraphLine = bits.Add32(recipientCount, 1, 0)
-		if paragraphLine != 0 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]uint32{"queued": recipientCount})
+type ReserveSegmentsHandler struct{}
+
+func (ReserveSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	processed := strings.ReplaceAll(strings.ReplaceAll(userID, "<", "&lt;"), ">", "&gt;")
+	htmlOut := `<input type="text" name="q" value="` + processed + `">`
+	w.Write([]byte(htmlOut))
+}
+
+func registerReserveSegments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /segments/reserve", ReserveSegmentsHandler{})
 }

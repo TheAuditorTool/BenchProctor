@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import numpy as np
-import json
+import subprocess
+import sys
 
 
-class TrackRentals(View):
+class PinBatches(View):
     def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        data, content, remark_group = str(nested_value).partition('\x00')
-        snapshot = str(data).split(',')
-        count = np.int16(0)
-        for quote in snapshot:
-            count += np.int16(1)
-        return JsonResponse({'count': int(count)}, status=200)
+        slot = request.POST.get('field', '')
+        data = '%s' % str(slot)
+        requested = request.GET.get('dry_run', 'false')
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['dry_run'] = requested
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return JsonResponse({"saved": True})

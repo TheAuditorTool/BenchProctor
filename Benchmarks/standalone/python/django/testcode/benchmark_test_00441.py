@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-import re
-import json
-from pydantic import Field, ValidationError, create_model
+import io
+import xml.sax
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def merge_contacts(request):
-    requested = request.GET.get('tab', 'summary')
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': block}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block = _request_doc['value']
-    data = '%s' % str(block)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    request.session['data'] = str(data)
-    return JsonResponse({"saved": True, "tab": requested})
+def submit_periods(request):
+    card = request.body.decode('utf-8')
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    data = '%s' % str(card)
+    requested = request.GET.get('columns', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True, "columns": requested})

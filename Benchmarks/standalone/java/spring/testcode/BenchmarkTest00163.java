@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00163 {
     @InitBinder
@@ -28,16 +28,24 @@ public class BenchmarkTest00163 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/grants/rank", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        String data = String.format("%.65536s", card);
-        String slotCard = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(slotCard + ",active" + System.lineSeparator());
+    @PostMapping({"/dispatches/update", "/dispatches/update/"})
+    public void updateDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("view");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-View", sideRequested);
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        String sentence = field != null ? field : "";
+        String data = java.net.URLDecoder.decode(sentence, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00387 {
     @InitBinder
@@ -28,27 +28,17 @@ public class BenchmarkTest00387 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/reservations/cancel", method = RequestMethod.GET)
-    @ResponseBody
-    public void cancelReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(row);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(row), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException handlerCause) { data = row; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("footnote"), "Overview");
-        org.owasp.html.PolicyFactory paragraphRecord = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String block = paragraphRecord.sanitize(sideRequested);
-        response.setHeader("X-Footnote-Length", String.valueOf(block.length()));
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @PostMapping(value = {"/payouts/reopen", "/payouts/reopen/"}, consumes = "multipart/form-data")
+    public void reopenPayouts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("layout"), "all");
+        record ChronicleSlip(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String portion) {}
+        jakarta.validation.Validator sheetRow = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sheetRow.validate(new ChronicleSlip(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Layout", sideRequested);
+        String block = multipartField != null ? multipartField : "";
+        String data = block.replace("\u0000", "");
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

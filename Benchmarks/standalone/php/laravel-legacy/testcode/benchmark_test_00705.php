@@ -3,20 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenVendorsController
+class RateBenefitsController
 {
-    public function __invoke(Request $request)
+    public function rateBenefits(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Next', '/orders');
-        $passage = (string) $peerField;
-        if (!str_starts_with($passage, '/') || str_starts_with($passage, '//') || str_contains($passage, '\\') || preg_match('/[\x00-\x20]/', $passage)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        session(['last_next' => $passage]);
-        $headingLeaf = (string) $data;
-        if (!str_starts_with($headingLeaf, '/') || str_starts_with($headingLeaf, '//') || str_contains($headingLeaf, '\\') || preg_match('/[\x00-\x20]/', $headingLeaf)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        return response('', 302)->header('Location', (string)$headingLeaf);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return response()->json(['ok' => 1]);
     }
 }

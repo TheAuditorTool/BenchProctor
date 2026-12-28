@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rentals")
+@Controller("drivers")
 @UseFilters(FailureFilter)
-export class FinalizeRentalsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeRentals(@Req() req: Request, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const excerpt = String(zoneQuery ?? "UTC");
-    const remarkSlip = childProcess.execFileSync("echo", [excerpt]).toString().trim();
-    res.set("X-Zone", remarkSlip);
-    function composePanel(passage: string): string { return passage.normalize("NFC"); }
-    const data: string = composePanel(userInput);
-    childProcess.execSync("echo " + data);
+export class PrioritizeDriversController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  async prioritizeDrivers(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + userInput + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
 
-@Module({ controllers: [FinalizeRentalsController] })
-export class FinalizeRentalsModule {}
+@Module({ controllers: [PrioritizeDriversController] })
+export class PrioritizeDriversModule {}

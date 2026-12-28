@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "net/ldap"
 
-class ReviewDriversController < ApplicationController
+class AssignContractsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +13,25 @@ class ReviewDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_drivers
+  def assign_contracts
     user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.headers["X-Label"] || "standard").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    sealed = Base64.strict_decode64(data.to_s)
-    heading = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    chunk_item = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    raise ArgumentError, "bad record" unless OpenSSL.fixed_length_secure_compare(OpenSSL::HMAC.digest("SHA256", chunk_item, sealed[0...-32]), sealed[-32, 32])
-    page = OpenSSL::Cipher::AES.new(256, :CBC)
-    page.decrypt
-    page.key = heading
-    page.iv = sealed[0, 16]
-    record = page.update(sealed[16...-32]) + page.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+    session[:last_label] = peer_field_value
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { updated: updated }
   end
 end

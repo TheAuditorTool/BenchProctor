@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "agreements", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferRewardsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async transferRewards(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = content.value;
-    const segmentPanel = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
-    return { domain: segmentPanel };
+export class SplitAgreementsController {
+  @Post("split")
+  async splitAgreements(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const record = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(userInput));
+    if (!record.success) { throw new BadRequestException({error:"invalid"}); }
+    const sectionCard = record.data;
+    Object.assign(req.session, { data: String(sectionCard), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TransferRewardsController] })
-export class TransferRewardsModule {}

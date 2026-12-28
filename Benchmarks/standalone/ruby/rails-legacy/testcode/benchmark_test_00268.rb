@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
 
-class PinCouponsController < ApplicationController
+class UpdateLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,15 @@ class PinCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_coupons
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    peer_field_value = (request.headers["X-Locale"] || "en").to_s
-    cookies["__Host-locale"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
+  def update_leads
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    unless data =~ /\A[[:print:]]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

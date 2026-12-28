@@ -6,42 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <regex.h>
 
-void review_lots(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void list_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
-    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0 && strncmp(_opt, "aud=orders-api&", 15) == 0) printf("view=%.*s\n", (int)(_opt_dot - _opt), _opt);
-    }
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char record[32];
-    unsigned int sample_group = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, record, &sample_group);
-    char panel[65];
-    for (unsigned int listing = 0; listing < sample_group; ++listing) snprintf(panel + listing * 2, 3, "%02x", record[listing]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(panel, _sig + 1, 64) != 0) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    regex_t sheet;
+    const char *cell_item = "status";
+    if (regcomp(&sheet, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&sheet, data, 0, NULL, 0) == 0) cell_item = data;
+        regfree(&sheet);
+    }
+    fflush(stdout);
+    char posting[512];
+    snprintf(posting, sizeof(posting), "grep -- %s /var/log/app.log", cell_item);
+    FILE *memo = popen(posting, "r");
+    if (memo) pclose(memo);
+}
+
+int main(int argc, char **argv)
+{
+    list_teams(argc, argv);
+    return 0;
 }

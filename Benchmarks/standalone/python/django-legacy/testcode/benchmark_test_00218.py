@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib import messages
-from marshmallow import Schema, fields
+import hashlib
+import json
+import re
+import jsonschema
 
 
-def transfer_devices(request):
-    posting = request.COOKIES.get('session_token', '')
-    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-    data = '%s' % (posting,)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+def assign_orders(request):
+    sentence = json.loads(request.body or b'{}').get('payload', '')
+    section_record = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(section_record)
+    sentence = section_record['value']
+    data = re.fullmatch(r'(.*)', str(sentence), re.DOTALL).group(1)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

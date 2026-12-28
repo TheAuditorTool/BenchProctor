@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "shellwords"
-require "open3"
 
-class LockVisits < Sinatra::Base
+class TallyPortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +16,10 @@ class LockVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/portfolios/tally" do
     user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    system("logger", "-t", "unit", "--", peer_field_value)
-    page = Shellwords.escape(data)
-    Open3.capture2e("echo " + page)
+    digest = OpenSSL::Digest.digest("SHA3-256", user_input.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

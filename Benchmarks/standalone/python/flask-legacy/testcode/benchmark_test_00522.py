@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-from flask import request, jsonify
-from pydantic import create_model
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def publish_branches():
-    page = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-    data = ','.join(map(str.strip, str(page).split(',')))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return jsonify({'length': len(plaintext)}), 200
+bp = Blueprint("lock_devices", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/branches/publish", view_func=publish_branches, methods=["POST"])
+@bp.post("/lock", endpoint="devices_lock")
+def lock_devices():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['sort'] = requested
+    extent = request.form.get('multipart_field', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    data = '%s' % (extent,)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

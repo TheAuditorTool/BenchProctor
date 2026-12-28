@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/clinics")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00183 {
 
@@ -35,36 +35,24 @@ public class BenchmarkTest00183 {
     }
 
     @GET
-    @Path("/milestones/review")
+    @Path("/suspend")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewMilestones(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String extent = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        String data = extent.substring(0, Math.min(extent.length(), 1048576));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("format"), "all");
-        String slotLeaf = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
-        response.setHeader("X-Format", slotLeaf);
-        class GazetteLeaf {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String sentence;
-            GazetteLeaf(String sentence) { this.sentence = sentence; }
-        }
-        javax.validation.Validator remark = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!remark.validate(new GazetteLeaf(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        String serviceDn = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
-        } finally { ctx.close(); }
+    public Response suspendClinics(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Mac slot = javax.crypto.Mac.getInstance("HmacSHA256");
+        slot.init(new javax.crypto.spec.SecretKeySpec(dataKey, "HmacSHA256"));
+        byte[] snapshotExtent = slot.doFinal("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] passage = slot.doFinal("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] note = new byte[16]; new java.security.SecureRandom().nextBytes(note);
+        javax.crypto.Cipher postingStack = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
+        postingStack.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(snapshotExtent, "AES"), new javax.crypto.spec.IvParameterSpec(note));
+        byte[] sealed = postingStack.doFinal(forwardedIp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        javax.crypto.Mac piecePanel = javax.crypto.Mac.getInstance("HmacSHA256");
+        piecePanel.init(new javax.crypto.spec.SecretKeySpec(passage, "HmacSHA256"));
+        piecePanel.update(note);
+        byte[] memoPart = piecePanel.doFinal(sealed);
+        response.setHeader("X-Sealed-With", java.util.Base64.getEncoder().encodeToString(memoPart));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

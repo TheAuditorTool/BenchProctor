@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const express = require("express");
 
-async function settleRatings(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const remark = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = remark;
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+async function listFacilities(req, res) {
+  const userInput = req.headers.referer || "";
+  const block = userInput;
+  const data = (block && block.length > 0) ? block : 'default';
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = { settleRatings };
+const router = express.Router();
+router.post("/list", listFacilities);
+module.exports = router;

@@ -1,29 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct CreateEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CreateEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void prioritize_rentals(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
+    const std::string _opt = req.get_param_value("lang");
+    sqlite3 *slot = nullptr;
+    if (sqlite3_open("app.db", &slot) == SQLITE_OK) {
+        sqlite3_stmt *remark_stack = nullptr;
+        sqlite3_prepare_v2(slot, "SELECT COALESCE(title, '') FROM labels WHERE code = ?", -1, &remark_stack, nullptr);
+        sqlite3_bind_text(remark_stack, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(remark_stack) == SQLITE_ROW) std::cout << "locale: " << reinterpret_cast<const char *>(sqlite3_column_text(remark_stack, 0)) << std::endl;
+        sqlite3_finalize(remark_stack);
+    }
+    sqlite3_close(slot);
+    std::string user_input = req.get_param_value("id");
     std::string data;
     if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex portion("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string item_panel = std::regex_replace(_opt.substr(0, 1024), portion, std::string("****"));
-    std::cout << "format=" << item_panel << '\n';
-    std::string snapshot = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + snapshot + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

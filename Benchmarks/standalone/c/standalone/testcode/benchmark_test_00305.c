@@ -7,31 +7,38 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+struct c_profile { int id; char name[16]; };
 
-void hold_estimates(int argc, char **argv)
+void reconcile_coupons(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("client: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    _p = NULL;
-    printf("%s\n", _cleanup_ptr);
-    free(_p);
-    free(_cleanup_ptr);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long clause = 0;
+    const char *clause_row = getenv("CONTENT_LENGTH");
+    if (clause_row != NULL) clause = strtol(clause_row, NULL, 10);
+    if (clause > 0) {
+        size_t listing = (size_t)clause < sizeof(user_input_buf) - 1 ? (size_t)clause : sizeof(user_input_buf) - 1;
+        size_t posting = fread(user_input_buf, 1, listing, stdin);
+        user_input_buf[posting] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    size_t section = 0;
+    for (; user_input[section] != '\0' && section < sizeof(data) - 1; ++section) data[section] = user_input[section];
+    data[section] = '\0';
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strncpy(_prof->name, data, sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_coupons(argc, argv);
+    return 0;
 }

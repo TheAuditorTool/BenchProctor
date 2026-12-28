@@ -2,22 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <regex>
-#include <algorithm>
+#include <cstring>
 
-void plan_stores(int, char **)
+void reschedule_milestones(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex piece("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, piece)) return;
-    std::string column_lot = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", column_lot.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
+    std::string user_input;
+    if (FILE *subject = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), subject)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(subject);
     }
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char _first = _p[0];
+    std::cout << _first << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_milestones(argc, argv);
+    return 0;
 }

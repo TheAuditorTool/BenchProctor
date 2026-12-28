@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
-#include <regex>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void create_suppliers(const httplib::Request &req, httplib::Response &res)
+static std::string regroup_column(const std::string &s) { std::string::size_type record = s.find_first_not_of(" \t\r\n"); return record == std::string::npos ? s : s.substr(record); }
+
+void unlock_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char cell : user_input) { if (cell == '\0') break; data.push_back(cell); }
-    const std::string _opt = req.get_param_value("lang");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::string extent_row = data;
-    if (!extent_row.empty() && (extent_row[0] == '=' || extent_row[0] == '+' || extent_row[0] == '-' || extent_row[0] == '@' || extent_row[0] == '\t' || extent_row[0] == '\r'))
-        extent_row.insert(extent_row.begin(), '\'');
-    std::string phrase;
-    for (char cell : extent_row) { if (cell == '"') phrase += '"'; phrase += cell; }
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user,\"" << phrase << "\",exported" << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = regroup_column(user_input);
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
 }

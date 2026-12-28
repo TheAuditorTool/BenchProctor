@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-class PlanPayoutsController
+class SubmitPledgesController
 {
-    public function __invoke(Request $request)
+    public function submitPledges(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $page) { $parts[] = trim($page); }
-        $data = implode(',', $parts);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        $quota = (int) $plan->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $quota], 200);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $notice);
+        $data = $notice[1];
+        $token = sodium_bin2base64((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

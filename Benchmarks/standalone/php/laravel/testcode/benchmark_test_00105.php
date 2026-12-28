@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PriceAgreementsController
+class DuplicateTasksController
 {
-    public function priceAgreements(Request $request)
+    public function duplicateTasks(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $segment = function ($clauseBlock): string { return trim((string) $clauseBlock); };
-        $data = $segment($userInput);
-        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        DB::unprepared('UPDATE users SET locked = 0 WHERE role = \'' . (string)$data . '\'; ANALYZE users;');
-        return response()->json(['refreshed' => true], 200);
+        $userInput = $request->getContent();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $entryLot);
+        $data = $entryLot[1];
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        logger()->info('action=' . (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

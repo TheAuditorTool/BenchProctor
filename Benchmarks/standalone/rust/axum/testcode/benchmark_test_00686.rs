@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reassign_orders(body: Bytes) -> impl IntoResponse {
-    let subject = url::form_urlencoded::parse(&body).filter(|(sample_page, _)| sample_page == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", subject).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn summarize_donations(Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let mut data = path_value.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
     Json(serde_json::json!({"count": 0})).into_response()
 }

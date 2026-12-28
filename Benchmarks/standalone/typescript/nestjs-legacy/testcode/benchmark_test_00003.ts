@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import { serialize } from "cookie";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,23 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class MergeBidsController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async mergeBids(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-    return { username };
+export class TallyFacilitiesController {
+  @Post("tally")
+  async tallyFacilities(@Body("item") item: { value?: string }, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const element = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
+    const userInput = element.value;
+    const data = `${userInput}`;
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+    );
+    return { created: true };
   }
 }
-
-@Module({ controllers: [MergeBidsController] })
-export class MergeBidsModule {}

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/courses")
 @Validated
 public class BenchmarkTest00037 {
     @InitBinder
@@ -29,22 +29,21 @@ public class BenchmarkTest00037 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/claims/tally", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void tallyClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pageLot = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pageLot);
-        java.util.Properties block = new java.util.Properties();
-        block.setProperty("value", "");
-        java.util.Properties element = new java.util.Properties(block);
-        if (!pageLot.isBlank()) { element.setProperty("value", pageLot); }
-        String data = element.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String arrangeSlip(String v) { return v.strip(); }
+
+    @PostMapping(value = "/activate", name = "courses.activate")
+    public void activateCourses(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = arrangeSlip(excerpt);
+        java.nio.file.Path paragraphRecord = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path topic = paragraphRecord.resolve(data).normalize();
+        if (!topic.startsWith(paragraphRecord)) { response.sendError(403); return; }
+        String part = topic.toString();
+        org.springframework.core.io.Resource chunkPart = new org.springframework.core.io.FileSystemResource(part);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream snapshotCard = chunkPart.getInputStream()) {
+            snapshotCard.transferTo(response.getOutputStream());
+        }
     }
 }

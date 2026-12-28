@@ -2,31 +2,46 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io/ioutil"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"path/filepath"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateRegistrations(w http.ResponseWriter, r *http.Request) {
+func SummarizeCourses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var posting struct {
-		Payload string `json:"payload"`
+	block := r.Header.Values("X-Tag")
+	var fragmentItem string
+	if len(block) > 0 {
+		fragmentItem = block[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&posting); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	_ = (&yaml.Node{}).Encode(fragmentItem)
+	var notice []string
+	for _, field := range strings.Split(fragmentItem, ",") {
+		if field != "" {
+			notice = append(notice, field)
+		}
+	}
+	data := strings.Join(notice, ",")
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	chunkRow := posting.Payload
-	_ = jwt.MapClaims{"value": chunkRow}
-	data := strings.TrimFunc(chunkRow, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	title := filepath.Join("/var/app/data", filepath.Base(data))
-	ioutil.WriteFile(title, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+}
+
+func registerSummarizeCourses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/courses/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeCourses(w, r) })
 }

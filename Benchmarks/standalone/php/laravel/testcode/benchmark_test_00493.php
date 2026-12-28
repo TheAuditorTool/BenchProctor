@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SubmitDevicesController
+class ActivateReservationsController
 {
-    public function __invoke(Request $request)
+    public function activateReservations(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $document = json_decode((string)$data, true);
-        return response()->json(['document' => $document], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = [];
+        $strip[] = (string) $userInput;
+        $data = implode('', $strip);
+        $passagePiece = (string)$data;
+        if ($passagePiece !== '' && in_array($passagePiece[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $passagePiece = "'" . $passagePiece; }
+        $export = "name,status\r\n\"" . str_replace('"', '""', $passagePiece) . "\",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

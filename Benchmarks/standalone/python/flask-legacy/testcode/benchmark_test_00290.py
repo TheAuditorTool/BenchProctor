@@ -1,14 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request
-import jsonschema
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def activate_claims():
-    block = request.headers.get('User-Agent', '')
-    _request_doc = {'value': block}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block = _request_doc['value']
-    record_lot = {'value': block}
-    data = record_lot.get('value', '')
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("approve_partners", __name__)
+
+
+@bp.post("/partners/approve")
+def approve_partners():
+    remark = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data, _sep, _rest = str(remark).partition('\x00')
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+    return jsonify({"result": "success"})

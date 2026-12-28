@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_prices() {
-  user_input="$QUERY_STRING"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  reset_code=`uuidgen --time`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+lock_workorders() {
+  user_input="$HTTP_ACCEPT"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  chunk='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $chunk ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-duplicate_prices "$@"
+lock_workorders "$@"

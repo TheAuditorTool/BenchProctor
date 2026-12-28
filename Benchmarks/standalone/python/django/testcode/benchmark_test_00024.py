@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import re
-import json
+import random
+import string
+import hashlib
+import base64
 import jsonschema
+from app_runtime import db
 
 
-class ResumeWarranties(View):
+class ReviewCampaigns(View):
     def post(self, request):
-        requested = request.GET.get('tab', 'summary')
-        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        _request_doc = {'value': block}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        block = _request_doc['value']
-        data = '%s' % str(block)
-        request.session['data'] = str(data)
-        return JsonResponse({"saved": True, "tab": requested})
+        page = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        subject_lot = {'value': page}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(subject_lot)
+        page = subject_lot['value']
+        data = '%s' % (page,)
+        cell = list(string.ascii_letters + string.digits)
+        random.shuffle(cell)
+        token = ''.join(cell[:32])
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/lots/merge")]
-pub async fn merge_lots(body: web::Bytes) -> HttpResponse {
-    let snapshot = String::from_utf8_lossy(&body).to_string();
+#[actix_web::post("/subscriptions/resume")]
+pub async fn resume_subscriptions(body: web::Bytes) -> HttpResponse {
+    let outline = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
-    fn settle_item(value: String) -> String { value.trim().to_string() }
-    let data = settle_item(snapshot.clone());
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>("name = ").bind::<diesel::sql_types::Text, _>(data.clone())).load::<(i32, String)>(&mut _conn);
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
+    let data = format!("{:.65535}", outline);
+    static ASSORTMENT_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !ASSORTMENT_STRIP.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data))
 }

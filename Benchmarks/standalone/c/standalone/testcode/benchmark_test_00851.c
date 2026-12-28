@@ -6,43 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-void finalize_guests(int argc, char **argv)
+void notify_dispatches(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long chunk = 0;
-    const char *excerpt_batch = getenv("CONTENT_LENGTH");
-    if (excerpt_batch != NULL) chunk = strtol(excerpt_batch, NULL, 10);
-    if (chunk > 0) {
-        size_t quote = (size_t)chunk < sizeof(user_input_buf) - 1 ? (size_t)chunk : sizeof(user_input_buf) - 1;
-        size_t segment = fread(user_input_buf, 1, quote, stdin);
-        user_input_buf[segment] = '\0';
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t element = 0;
+    for (; user_input[element] != '\0' && element < sizeof(data) - 1; ++element) data[element] = user_input[element];
+    data[element] = '\0';
+    regex_t title_entry;
+    const char *section = "asc";
+    if (regcomp(&title_entry, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&title_entry, data, 0, NULL, 0) == 0) section = data;
+        regfree(&title_entry);
     }
-    const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char note[32];
-    unsigned int outline_batch = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, note, &outline_batch);
-    char column[65];
-    for (unsigned int caption = 0; caption < outline_batch; ++caption) snprintf(column + caption * 2, 3, "%02x", note[caption]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(column, _sig + 1, 64) != 0) return;
-    char entry[260];
-    snprintf(entry, sizeof(entry), "&%s&", _claims);
-    if (strstr(entry, "&iss=https://issuer.internal&") == NULL || strstr(entry, "&aud=orders-api&") == NULL) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char title[1024];
+    snprintf(title, sizeof(title), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", section, section);
+    PGresult *_res = PQexec(_pg, title);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    notify_dispatches(argc, argv);
+    return 0;
 }

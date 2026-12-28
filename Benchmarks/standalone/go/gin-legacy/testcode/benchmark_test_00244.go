@@ -2,26 +2,28 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewAppointments(c *gin.Context) {
-	quote := c.PostForm("field")
-	_ = validator.New().Var(quote, "omitempty")
-	data := fmt.Sprintf("%.65536s", quote)
-	noteLeaf := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	memo := rand.New(rand.NewSource(time.Now().UnixNano()))
-	memo.Shuffle(len(noteLeaf), func(text, extent int) { noteLeaf[text], noteLeaf[extent] = noteLeaf[extent], noteLeaf[text] })
-	inviteCode := string(noteLeaf[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func PriceReservations(c *gin.Context) {
+	clause := c.Param("id")
+	_ = jwt.MapClaims{"value": clause}
+	data := clause
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	captionStack := c.GetHeader("X-Theme")
+	if captionStack == "" {
+		captionStack = "classic"
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-theme", Value: captionStack, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPriceReservations(r gin.IRouter) {
+	r.Group("/reservations").POST("/price/:id", PriceReservations)
 }

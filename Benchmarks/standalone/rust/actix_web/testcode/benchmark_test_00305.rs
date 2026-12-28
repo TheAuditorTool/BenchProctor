@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/customers/approve")]
-pub async fn approve_customers(body: web::Bytes) -> HttpResponse {
-    let portion = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let data: String = portion.chars().take(1_048_576).collect();
-    let posting_item = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_delivery) = _client.post(&posting_item).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn track_vehicles(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let detail = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    if let Some(page_item) = query.get("tab").cloned() {
+        static PALETTE_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !PALETTE_LEAF.is_match(&page_item) { return HttpResponse::BadRequest().finish(); }
+        log::info!("tab set to {}", page_item);
+    }
+    static MANIFESTO_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MANIFESTO_SHEET.is_match(&detail) { return HttpResponse::BadRequest().finish(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", detail)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn restore_refunds(headers: HeaderMap) -> impl IntoResponse {
-    let sample = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static PRIMER_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = PRIMER_ENTRY.captures(&sample).and_then(|chunk_panel| chunk_panel.get(1)).map(|panel| panel.as_str().to_string()).unwrap_or_default();
-    const MAX_RECIPIENTS: u8 = 50;
-    let mut recipient_count: u8 = 0;
-    for _ in data.split(',') {
-        let Ok(portion) = u8::try_from(u16::from(recipient_count) + 1) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-        recipient_count = portion;
+pub async fn archive_installments(body: Bytes) -> impl IntoResponse {
+    let outline = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
+    let data: String = outline.chars().take(1_048_576).collect();
+    static AGENDA_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !AGENDA_CARD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
     }
-    if recipient_count > MAX_RECIPIENTS { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

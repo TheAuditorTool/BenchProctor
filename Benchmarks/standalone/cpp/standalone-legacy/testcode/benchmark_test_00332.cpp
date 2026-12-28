@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <openssl/evp.h>
 
-void unlock_drivers(int, char **)
+void plan_kits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int chunk = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(chunk > 0 ? static_cast<std::string::size_type>(chunk) : 0, '\0');
-    if (chunk > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::map<std::string, std::string> portion = {{"value", user_input}};
+    const auto cell_batch = portion.find("value");
+    std::string data = cell_batch != portion.end() ? cell_batch->second : std::string();
+    EVP_MD *excerpt = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int sentence = 0;
+    int caption = excerpt != nullptr && EVP_Digest(data.data(), data.size(), _digest, &sentence, excerpt, nullptr) == 1;
+    EVP_MD_free(excerpt);
+    if (!caption) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    plan_kits(argc, argv);
+    return 0;
 }

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const fs = require("fs");
+const joi = require("joi");
 
-const mergeInvoices = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
-  ctx.body = { token }; return;
+const batchWishlists = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = quote.value;
+  const itemRow = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: summary, value: listingStack } = itemRow.validate(data);
+  if (summary) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(listingStack) + "\n");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/invoices/merge", mergeInvoices);
-module.exports = router;
+module.exports = batchWishlists;

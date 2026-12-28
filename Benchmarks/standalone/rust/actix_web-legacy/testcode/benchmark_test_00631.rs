@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/forecasts/approve")]
-pub async fn approve_forecasts(req: HttpRequest) -> HttpResponse {
-    let segment = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+pub async fn reassign_reservations(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(strip) = std::fs::read("/etc/app/tls/ca.pem") else { return HttpResponse::InternalServerError().finish(); };
+        let Ok(outline_part) = reqwest::Certificate::from_pem(&strip) else { return HttpResponse::InternalServerError().finish(); };
+        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(outline_part).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_office)]).send().await.ok();
+    }
+    let topic = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&segment) { return HttpResponse::BadRequest().finish(); }
-    let contact_row = [segment.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
+    let mut data = topic.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

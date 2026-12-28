@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
 const joi = require("joi");
+const vm = require("node:vm");
 
-async function finalizeSeasons(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
+async function cancelLeads(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const chunk = String(req.query.timezone ?? "UTC");
-  const quotePart = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(chunk);
-  if (!quotePart.success) { res.status(400).json({error:"invalid"}); return; }
-  const quote = quotePart.data;
-  res.set("X-Timezone", quote);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  const segmentStack = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(segmentStack))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", segmentStack);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cardGroup = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  vm.compileFunction(String(cardGroup))();
   res.json({ done: true });
 }
 
-module.exports = { finalizeSeasons };
+module.exports = (app) => {
+  app.route("/leads/cancel").post((req, res, next) => cancelLeads(req, res).catch(next));
+};

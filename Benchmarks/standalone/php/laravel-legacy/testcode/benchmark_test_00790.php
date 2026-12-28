@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PrioritizeWarrantiesController
+class RescheduleSuppliersController
 {
-    public function __invoke(Request $request)
+    public function rescheduleSuppliers(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->header('X-Layout', 'wide');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $response;
+        $data = str_replace("\0", '', $userInput);
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

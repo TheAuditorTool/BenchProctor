@@ -2,34 +2,29 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimatePartners(w http.ResponseWriter, r *http.Request) {
-	extent := r.URL.Query().Get("id")
-	_ = validator.New().Var(extent, "omitempty")
-	fragmentLot := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(fragmentLot, r) {
-			return -1
-		}
-		return r
-	}, extent)
-	field := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !field.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func BatchCarriers(w http.ResponseWriter, r *http.Request) {
+	memo := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(memo)
+	data, _ := strings.CutPrefix(memo, "\ufeff")
+	sampleLeaf := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	part := sampleLeaf.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", part)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerBatchCarriers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /carriers/batch", func(w http.ResponseWriter, r *http.Request) { BatchCarriers(w, r) })
 }

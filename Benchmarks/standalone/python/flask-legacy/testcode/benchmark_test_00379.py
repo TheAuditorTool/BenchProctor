@@ -1,31 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import session
 import re
-import jsonschema
-import contextvars
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-catalog_slip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("notify_trainings", __name__)
-
-
-@bp.post("/notify", endpoint="trainings_notify")
-def notify_trainings():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    catalog_slip.set(tag_value)
-    data = catalog_slip.get()
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+class BatchPrices(MethodView):
+    def post(self):
+        portion = request.headers.get('Host', '')
+        portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+        data = f'{portion!s}'
+        requested = request.args.get('tab', '')
+        if requested:
+            if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+                return jsonify({'error': 'forbidden'}), 400
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('tab=' + str(requested),))
+        session['data'] = str(data)
+        return jsonify({"result": "success"})

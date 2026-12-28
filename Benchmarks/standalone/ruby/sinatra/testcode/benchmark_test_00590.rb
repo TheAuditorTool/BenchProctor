@@ -4,11 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "jwt"
-require "base64"
 
-class ExtendPrescriptions < Sinatra::Base
-  enable :sessions
+class CreateShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,28 +17,16 @@ class ExtendPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prescriptions/extend") do
-    user_input = params[:field].to_s
+  post Mustermann.new("/shifts/create") do
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
-    end
-    payload_b64, chunk = data.to_s.split(".", 2)
-    remark_slip = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(remark_slip, chunk.to_s)
-      halt 403, JSON.generate({ error: "invalid invite" })
+    data = user_input.to_s[0, 1_048_576]
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    send_file(document_path, type: "application/pdf")
   end
 end

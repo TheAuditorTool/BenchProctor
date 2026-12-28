@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "net/http"
 
-class ReassignTenantsController < ApplicationController
+class SplitTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,18 @@ class ReassignTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_tenants
-    user_input = request.user_agent.to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    topic = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = topic.shuffle.first(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def split_trainings
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    caption = user_input.to_s.split(',', -1)
+    entry_batch = []
+    entry_batch << caption.shift.strip until caption.empty?
+    data = entry_batch.join(',')
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.request(Net::HTTP::Get.new(uri))
+    render json: { status: "ok" }
   end
 end

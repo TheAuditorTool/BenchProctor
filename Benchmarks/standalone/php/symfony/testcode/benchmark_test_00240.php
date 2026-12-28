@@ -5,22 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
+use Doctrine\ORM\EntityManagerInterface;
 
-class CloseParcelsController
+class LockForecastsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request, Connection $conn, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $note = [];
-        foreach (explode(',', (string) $userInput) as $subjectUnit) { $note[] = trim($subjectUnit); }
-        $data = implode(',', $note);
-        $entry = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $notice = hash_hmac('sha256', (string)$data, $entry, true);
-        $stored = bin2hex($notice);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $listing = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $listing);
+        $peerField = (string) $request->query->get('currency', 'main');
+        $quoteSheet = $conn->fetchAllAssociative('SELECT name FROM currencies WHERE code = ?', [$peerField]);
+        if (!$em->getClassMetadata(\App\Entity\User::class)->hasField((string)$data)) { return new JsonResponse(['error' => 'unknown field'], 400); }
+        $clause = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.' . (string)$data);
+        $subject = $clause->setMaxResults(20)->getResult();
+        return new JsonResponse(['currency' => $quoteSheet, 'matches' => count($subject)], 200);
     }
 }

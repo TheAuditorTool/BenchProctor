@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 
-async function pinLocations(req, res) {
-  const userInput = req.headers.accept || "";
-  const topic = String(userInput);
-  let data;
-  switch (topic.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = topic.normalize('NFC'); break;
-    default: data = topic; break;
-  }
-  const subjectLeaf = parseFloat(String(data));
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + subjectLeaf + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+async function duplicateUnits(req, res) {
+  const requestValue = req.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const noteLeaf = String(userInput).split(',').filter((postingPage) => postingPage.length > 0);
+  const data = noteLeaf.join(' ');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const fieldPage = crypto.createHash("sha256").update(keyMaterial).digest();
+  const elementTile = crypto.randomBytes(12);
+  const excerptPiece = crypto.createCipheriv("aes-256-gcm", fieldPage, elementTile);
+  const sampleField = Buffer.concat([excerptPiece.update(String(data), "utf8"), excerptPiece.final()]);
+  const sectionStrip = excerptPiece.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([elementTile, sectionStrip, sampleField]));
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/locations/pin").post((req, res, next) => pinLocations(req, res).catch(next));
+  app.route("/units/duplicate").post((req, res, next) => duplicateUnits(req, res).catch(next));
 };

@@ -2,36 +2,54 @@
 package testcode
 
 import (
-	"bytes"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
-	texttemplate "text/template"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewChannels(w http.ResponseWriter, r *http.Request) {
+func TallyEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var posting []string
-	for _, pageField := range strings.Split(userID, ",") {
-		if pageField != "" {
-			posting = append(posting, pageField)
-		}
+	segment := r.Header.Get("X-Template")
+	if segment == "" {
+		segment = "readme.md"
 	}
-	data := strings.Join(posting, ",")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sampleLine := "/var/app/data"
+	heading := filepath.Clean(filepath.Join(sampleLine, segment))
+	if heading != sampleLine && !strings.HasPrefix(heading, sampleLine+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	w.Write(greeting.Bytes())
-}
-
-func registerReviewChannels(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/channels/review", func(w http.ResponseWriter, r *http.Request) { ReviewChannels(w, r) })
+	if notice, err := os.Stat(heading); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(notice.Size(), 10))
+	}
+	var listing struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&listing)
+	draftPage := listing.Variables["input"]
+	_ = validator.New().Var(draftPage, "omitempty")
+	var data string
+	switch phrase := strings.TrimSpace(draftPage); {
+	case phrase == "":
+		data = ""
+	case len(phrase) > 65536:
+		data = phrase[:65536]
+	default:
+		data = phrase
+	}
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
 }

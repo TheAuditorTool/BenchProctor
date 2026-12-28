@@ -2,39 +2,42 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateCarts(w http.ResponseWriter, r *http.Request) {
-	slot := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(slot)
-	var contentLot strings.Builder
-	fmt.Fprintf(&contentLot, "%s", slot)
-	data := contentLot.String()
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
-		if deviceSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+func ExtendItineraries(w http.ResponseWriter, r *http.Request) {
+	draft := r.URL.Query().Get("sheet")
+	if draft == "" {
+		draft = "spring"
 	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	paragraphEntry := "https://cdn.gocdn.net/catalog/" + url.PathEscape(draft)
+	subject := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if strip, err := subject.Head(paragraphEntry); err == nil {
+		strip.Body.Close()
+		w.Header().Set("X-Sheet-Status", strconv.Itoa(strip.StatusCode))
+	}
+	acceptValue := r.Header.Get("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data, _ := strings.CutPrefix(acceptValue, "\ufeff")
+	item := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	rowPanel, err := item.Head(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	rowPanel.Body.Close()
+	if rowPanel.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerExtendItineraries(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /itineraries/extend", func(w http.ResponseWriter, r *http.Request) { ExtendItineraries(w, r) })
 }

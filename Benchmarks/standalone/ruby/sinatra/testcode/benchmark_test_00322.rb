@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class PublishReservations < Sinatra::Base
+class CancelWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,10 +17,15 @@ class PublishReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    data = user_input.gsub("\u0000", "")
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+  post Mustermann.new("/workorders/cancel") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = "#{user_input}"
+    sentence_field = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless sentence_field.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
     JSON.generate({ status: "ok" })
   end

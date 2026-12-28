@@ -3,18 +3,24 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <algorithm>
 
-void reschedule_segments(int argc, char **argv)
+void extend_rewards(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string _opt = (argc > 3) ? argv[3] : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: __Host-view=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_rewards(argc, argv);
+    return 0;
 }

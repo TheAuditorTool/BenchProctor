@@ -5,17 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class ScheduleReturnsController
+#[Route('/appointments/archive', methods: ['POST'])]
+class ArchiveAppointmentsController
 {
-    #[Route(path: '/returns/schedule', name: 'returns_schedule', methods: ['POST'])]
-    public function scheduleReturns(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $record): string => strtoupper($record[0]), (string) $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        $panel = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $panel->payload;
+        $panelBlock = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $part = str_split($panelBlock);
+        shuffle($part);
+        $token = implode('', array_slice($part, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

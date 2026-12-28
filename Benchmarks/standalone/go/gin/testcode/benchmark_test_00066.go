@@ -2,50 +2,61 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeBenefits(c *gin.Context) {
-	outline := c.GetHeader("X-Forwarded-For")
-	data := strings.Join(strings.FieldsFunc(outline, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	sentencePage := c.DefaultQuery("sort", "created")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(sentencePage) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ReconcileSubscriptions(c *gin.Context) {
+	phrase := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(phrase)
+	var remarkPage bytes.Buffer
+	remarkPage.WriteString(phrase)
+	data := remarkPage.String()
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.Header("X-Sort", sentencePage)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	section := os.Getenv("JWT_SIGNING_KEY")
+	if section == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	mac := hmac.New(sha256.New, []byte(section))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

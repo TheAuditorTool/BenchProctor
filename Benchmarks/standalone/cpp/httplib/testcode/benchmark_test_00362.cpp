@@ -2,25 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <algorithm>
+#include <ctime>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-void assign_lessons(const httplib::Request &req, httplib::Response &res)
+void pin_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const size_t _rec_size = 64;
-    long _count = std::strtol(data.c_str(), nullptr, 10);
-    if (_count <= 0 || _count > 65536) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = new (std::nothrow) char[_bytes];
-    delete[] _recs;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string element = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", element.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }
 
-void register_assign_lessons(httplib::Server &svr)
+void register_pin_tickets(httplib::Server &svr)
 {
-    svr.Post("/lessons/assign", [](const httplib::Request &req, httplib::Response &res) { assign_lessons(req, res); });
+    svr.Post("/tickets/pin", [](const httplib::Request &req, httplib::Response &res) { pin_tickets(req, res); });
 }

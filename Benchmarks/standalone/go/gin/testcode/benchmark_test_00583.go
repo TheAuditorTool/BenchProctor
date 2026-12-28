@@ -3,34 +3,42 @@ package testcode
 
 import (
 	"fmt"
-	"math"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PrioritizePackages(c *gin.Context) {
-	element := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(element, "omitempty")
-	postingLeaf := strings.Split(element, ",")
-	for i, field := range postingLeaf {
-		postingLeaf[i] = strings.TrimSpace(field)
+func FinalizeGuests(c *gin.Context) {
+	title, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
 	}
-	data := strings.Join(postingLeaf, ",")
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
+	clauseLeaf := title.Filename
+	_, _ = bson.Marshal(bson.M{"value": clauseLeaf})
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		note := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(section *jwt.Token) (interface{}, error) {
+			shipmentSecret := note[fmt.Sprint(section.Header["kid"])]
+			if shipmentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(shipmentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
 			return
 		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			c.String(http.StatusBadRequest, "order total too large")
-			return
-		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	c.JSON(http.StatusOK, map[string]uint64{"order_total": orderTotal})
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(clauseLeaf, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

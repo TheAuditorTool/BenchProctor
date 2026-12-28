@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/memberships")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00094 {
 
@@ -33,17 +34,27 @@ public class BenchmarkTest00094 {
         }
     }
 
-    private static String tidyField(String v) { return v.strip(); }
-
     @GET
-    @Path("/")
+    @Path("/submit")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateCoupons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = xCustomHeader != null ? xCustomHeader : "";
-        String data = tidyField(paragraph);
-        String noticeSlip = org.owasp.encoder.Encode.forHtml(data);
-        String streamedHtml = "<div class=\"comment\">" + noticeSlip + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response submitMemberships(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        byte[] tile = new byte[authHeader.length() / 2];
+        for (int cardItem = 0; cardItem < tile.length; cardItem++) {
+            tile[cardItem] = (byte) Integer.parseInt(authHeader.substring(cardItem * 2, cardItem * 2 + 2), 16);
+        }
+        String data = new String(tile, java.nio.charset.StandardCharsets.UTF_8);
+        String sideRequested = request.getParameter("parent");
+        if (sideRequested != null) {
+            java.util.Map<String, String> memo = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String notice = memo.get(sideRequested);
+            if (notice == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + notice + ">; rel=\"related\"");
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

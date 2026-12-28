@@ -6,34 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-void plan_stores(int argc, char **argv)
+void detail_drivers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    unsigned char content[512];
-    int extent_strip = EVP_DecodeBlock(content, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const struct { const char *part; const char *note_stack; } _opt_places[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
+    const char *_opt_place = "https://api.internal.svc/";
+    for (size_t _opt_i = 0; _opt_i < sizeof(_opt_places) / sizeof(_opt_places[0]); ++_opt_i) if (strcmp(_opt, _opt_places[_opt_i].part) == 0) _opt_place = _opt_places[_opt_i].note_stack;
+    printf("callback=%s\n", _opt_place);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
-    snprintf(data, sizeof(data), "%.*s", extent_strip > 0 ? extent_strip : 0, (const char *)content);
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("showing view %s\n", _opt_owner);
-    free(_opt_owner);
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    _head = NULL;
-    strcat(_buf, data);
-    printf("%s\n", _buf);
-    free(_buf);
+    snprintf(data, sizeof(data), "%s", user_input);
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    detail_drivers(argc, argv);
+    return 0;
 }

@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "net/ldap"
 
-class ResumeFulfillments < Sinatra::Base
+class DetailReviews < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,13 +19,31 @@ class ResumeFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fulfillments/resume") do
+  post "/" do
     user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    summary = { payload: user_input.to_s }
-    data = summary.fetch(:payload)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_label] = peer_field_value
+    caption_block = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless caption_block.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ updated: updated })
   end
 end

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "benefits", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmBenefitsController {
-  @Post("confirm")
-  @UseInterceptors(AnyFilesInterceptor())
-  async confirmBenefits(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function adaptRow(text: string): string { return text.normalize("NFC"); }
-    const data: string = adaptRow(userInput);
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class MergeRefundsController {
+  @RequestMapping({ path: "refunds/merge", method: RequestMethod.POST })
+  async mergeRefunds(@Headers("x-custom-header") hdr: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const part = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(part)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", part);
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }

@@ -2,43 +2,35 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"os"
-	"regexp"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func ReviewReviews(w http.ResponseWriter, r *http.Request) {
+func ReconcileDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	portion, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sampleGroup := string(portion)
+	item := strings.NewReplacer("\x00", "").Replace
+	data := item(sampleGroup)
+	phrase := r.Header.Get("X-Shortcut")
+	if phrase == "" {
+		phrase = "orders"
+	}
+	piece := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	sentenceSheet, memo := piece[phrase]
+	if !memo {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReviewReviews(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/reviews/review", func(w http.ResponseWriter, r *http.Request) { ReviewReviews(w, r) })
+	log.Printf("request shortcut=%s", sentenceSheet)
+	http.Redirect(w, r, data, http.StatusFound)
 }

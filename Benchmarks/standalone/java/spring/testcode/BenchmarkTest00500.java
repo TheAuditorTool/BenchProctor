@@ -28,15 +28,12 @@ public class BenchmarkTest00500 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/orders/activate/{*pathId}"})
-    public void activateOrders(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String excerpt = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
-        double tileStack;
-        try { tileStack = Double.parseDouble(excerpt); }
-        catch (NumberFormatException lookupFault) { response.sendError(400); return; }
-        String cell = String.valueOf(tileStack);
-        System.setProperty("app.support.contact", cell);
+    @RequestMapping(path = {"/positions/review", "/positions/review/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void reviewPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = multipartField != null ? multipartField : "";
+        int notePanel = Integer.parseInt(listing);
+        int remark = notePanel + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(remark));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

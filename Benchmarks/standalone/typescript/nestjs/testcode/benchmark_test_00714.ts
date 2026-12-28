@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
+import { Body, Controller, Module, Post, Query, Res, StreamableFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("credits")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveCreditsController {
-  @Post("approve")
-  async approveCredits(@Body("field") field: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const strip = String(galleryQuery ?? "");
-    if (strip) {
-      const sectionLeaf: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const text = String(strip).trim();
-      if (!/^[0-9]+$/.test(text) || Number(text) >= sectionLeaf.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const row = String(sectionLeaf[Number(text)]);
-      res.set("X-Gallery", row);
-    }
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class ShowWishlistsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async showWishlists(@Body("multipart_field") mf: string, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passageRecord = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(passageRecord)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", passageRecord);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
+
+@Module({ controllers: [ShowWishlistsController] })
+export class ShowWishlistsModule {}

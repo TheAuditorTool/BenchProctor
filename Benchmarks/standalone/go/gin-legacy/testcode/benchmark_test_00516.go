@@ -2,42 +2,34 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateGuests(c *gin.Context) {
-	if pin := c.GetHeader("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := argon2.IDKey([]byte(pin), pinSalt, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", pinSalt, pinDk))
-	}
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func MergePeriods(c *gin.Context) {
+	userID := c.Query("id")
+	_ = validator.New().Var(userID, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, userID)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := rawBody
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

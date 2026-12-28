@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
 from fastapi.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/close")
-async def close_lessons(request: Request):
-    panel = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': panel}
+async def create_balances(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    data = ','.join(map(str.strip, str(panel).split(',')))
-    clause_page = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            sheet = np.int32(1999)
-            paragraph = np.int32(clause_page) * sheet
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'quantity too large'}, status_code=400)
-    return JSONResponse({'total_cents': int(paragraph)}, status_code=200)
+    raw_body = _request_doc['value']
+    def compose_batch(segment):
+        return segment.strip()
+    data = compose_batch(raw_body)
+    remark_unit = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(remark_unit, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/balances/create", create_balances, methods=["POST"])

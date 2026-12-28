@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "open-uri"
+require "net/http"
 
-class PriceDispatches < Sinatra::Base
+class RankGrants < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +19,23 @@ class PriceDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |field| field.provided? && field.basic? ? field.username : "" }.to_s
-    content_extent = lambda do |cell|
-      cell.to_s.strip
+  post Mustermann.new("/grants/rank") do
+    user_input = request.body.read
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    data = content_extent.call(user_input)
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
-    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    peer_field_value = (params[:label] || "standard").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    session[:last_label] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
     content_type :json
-    JSON.generate({ accounts: entries.map { |entry| entry[:uid].first } })
+    JSON.generate({ status: status })
   end
 end

@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-const suspendPledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (readCause) { data = userInput; }
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+const reconcilePrices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req.body.variables?.input) as string) || "";
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const data: string = normalize(userInput);
+  req.app.locals.announcement = String(data);
+  res.json({ accepted: true });
 }
 
-export default suspendPledges;
+const router = Router();
+router.post("/reconcile", (req: Request, res: Response, next: NextFunction): void => { reconcilePrices(req, res).catch(next); });
+export default router;

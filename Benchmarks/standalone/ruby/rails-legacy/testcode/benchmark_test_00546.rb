@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "rexml/parsers/sax2parser"
 
-class RestoreProjectsController < ApplicationController
+class AssignRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +13,15 @@ class RestoreProjectsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_projects
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+  def assign_rosters
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    listing_block = +""
+    parser.listen(:characters) { |string| listing_block << string }
+    parser.parse
+    render json: { text: listing_block }
   end
 end

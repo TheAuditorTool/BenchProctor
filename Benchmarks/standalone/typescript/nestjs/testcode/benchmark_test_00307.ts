@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,28 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("loans")
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendLoansController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendLoans(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = userInput != null ? userInput : '';
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+export class ReconcileJobsController {
+  @Post()
+  async reconcileJobs(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const page = String(userInput);
+    const phraseStrip = Object.freeze({ payload: page, size: Buffer.byteLength(page) });
+    if (phraseStrip.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = phraseStrip.payload;
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ExtendLoansController] })
-export class ExtendLoansModule {}
+@Module({ controllers: [ReconcileJobsController] })
+export class ReconcileJobsModule {}

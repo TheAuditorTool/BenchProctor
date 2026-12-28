@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function tallyTerms(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const row = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(row))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", row);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+async function trackCoupons(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = tallyTerms;
+module.exports = (app) => {
+  app.route("/coupons/track").post((req, res, next) => trackCoupons(req, res).catch(next));
+};

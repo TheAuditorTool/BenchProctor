@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,11 +29,16 @@ public class BenchmarkTest00222 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/subscriptions/unlock/{*pathId}"})
-    public void unlockSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
-        System.setProperty("app.support.contact", subject);
+    @RequestMapping(path = {"/packages/merge", "/packages/merge/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void mergePackages(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = file != null ? file.getOriginalFilename() : "";
+        String data = content.replace("\u0000", "");
+        org.bouncycastle.crypto.Digest draftSlip = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] caption = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        draftSlip.update(caption, 0, caption.length);
+        byte[] digest = new byte[draftSlip.getDigestSize()];
+        draftSlip.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignPortfoliosController {
-  @RequestMapping({ path: "assign", method: RequestMethod.POST })
-  async assignPortfolios(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
+export class SummarizeVendorsController {
+  @RequestMapping({ path: "vendors/summarize", method: RequestMethod.POST })
+  async summarizeVendors(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passage = String(userInput).split(',').filter((phrasePart) => phrasePart.length > 0);
+    const data = passage.join(' ');
+    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
     const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
     ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
-
-@Module({ controllers: [AssignPortfoliosController] })
-export class AssignPortfoliosModule {}

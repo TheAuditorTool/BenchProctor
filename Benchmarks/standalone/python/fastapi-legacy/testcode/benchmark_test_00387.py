@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import io
-import numpy as np
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
 
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_leads(request: Request, field: str = Form('')):
-    title = field
-    def reshape_block(piece_block):
-        return piece_block.strip()
-    data = reshape_block(title)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+@router.post("/allocations/archive")
+async def archive_allocations(request: Request):
+    cell = request.headers.get('accept', '')
+    if cell:
+        data = cell
+    else:
+        data = ''
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

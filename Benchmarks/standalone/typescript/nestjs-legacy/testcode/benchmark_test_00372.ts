@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +17,28 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ShowTicketsController {
-  @RequestMapping({ path: "tickets/show", method: RequestMethod.POST })
-  async showTickets(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const combineGroup = (listing: string): string => listing.trim();
-    const data: string = combineGroup(userInput);
-    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const titlePanel = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await titlePanel.select("id", "name").from("users").orderByRaw(data);
+export class ShowLoansController {
+  @Post()
+  async showLoans(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const passage: string[] = [];
+    const collectGroup = (segmentUnit: string): void => { passage.push(segmentUnit); };
+    String(userInput).split("\n").forEach(collectGroup);
+    const data: string = passage.join("\n");
+    class NotebookBlock {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
+    }
+    const entry = new NotebookBlock();
+    entry.value = String(data);
+    const text = validateSync(entry);
+    if (text.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const listingSlip = entry.value;
+    childProcess.spawn("echo " + listingSlip, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ShowLoansController] })
+export class ShowLoansModule {}

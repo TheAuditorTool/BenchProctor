@@ -6,19 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <openssl/evp.h>
 
-void settle_bids(int argc, char **argv)
+void reschedule_tours(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    unsigned char _digest[32];
+    unsigned int sample = 0;
+    EVP_Digest((const unsigned char *)user_input, strlen(user_input), _digest, &sample, EVP_sha3_256(), NULL);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_tours(argc, argv);
+    return 0;
 }

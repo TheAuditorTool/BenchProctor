@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db
+import logging
+from pydantic import create_model
 
 
-def reschedule_forecasts(request):
-    snapshot = request.META.get('HTTP_ACCEPT', '')
-    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-    data = '%s' % str(snapshot)
-    listing_extent = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = (listing_extent or {'name': 'anonymous'})['name']
-    return JsonResponse({'name': str(value)}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+class ApproveRatings(View):
+    def post(self, request):
+        user_id = request.GET.get('id', '')
+        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+        row = {'value': user_id}
+        data = row.get('value', '')
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        logging.info('User action: ' + str(data))
+        return JsonResponse({"saved": True})

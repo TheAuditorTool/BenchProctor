@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/jobs")
 @Validated
 public class BenchmarkTest00176 {
     @InitBinder
@@ -29,24 +28,32 @@ public class BenchmarkTest00176 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/tally", name = "jobs.tally", consumes = "text/plain")
-    public void tallyJobs(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("layout_spec");
+    static final class PortfolioLeaf {
+        private final String content;
+        PortfolioLeaf(String content) { this.content = java.util.Objects.requireNonNullElse(content, "").strip(); }
+        String getPayload() { return content; }
+    }
+
+    @PostMapping("/products/lock")
+    public void lockProducts(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("theme");
         if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Theme", sideRequested);
         }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.stream.Stream.of(rawData, "default").filter(quote -> !quote.isBlank()).findFirst().orElse("");
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+        String detailPage = field != null ? field : "";
+        PortfolioLeaf content = new PortfolioLeaf(detailPage);
+        String data = content.getPayload();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

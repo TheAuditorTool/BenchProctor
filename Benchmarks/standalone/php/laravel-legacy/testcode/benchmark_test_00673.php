@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SplitVouchersController
+class PauseTrainingsController
 {
-    public function __invoke()
+    public function pauseTrainings(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SplitVouchers'])?->value ?? '';
-        $data = sprintf('%s', $userInput);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SplitVouchers', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('Origin', '');
+        $topic = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $topic->payload;
+        $partStack = base64_decode((string)$data, true) ?: '';
+        $excerptStrip = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $portionBlock = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $extentGroup = substr($partStack, 0, -32);
+        $claims = hash_equals(hash_hmac('sha256', $extentGroup, $excerptStrip, true), substr($partStack, -32)) ? openssl_decrypt(substr($extentGroup, 16), 'aes-256-cbc', $portionBlock, OPENSSL_RAW_DATA, substr($extentGroup, 0, 16)) : false;
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

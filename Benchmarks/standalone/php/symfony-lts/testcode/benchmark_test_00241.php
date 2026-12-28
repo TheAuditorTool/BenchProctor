@@ -5,19 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class RescheduleStoresController
+class PrioritizeVendorsController
 {
-    #[Route(path: '/stores/reschedule', name: 'stores_reschedule', methods: ['POST'])]
-    public function rescheduleStores(Request $request, Connection $conn)
+    #[Route(path: '/vendors/prioritize', name: 'vendors_prioritize', methods: ['POST'])]
+    public function prioritizeVendors(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('view', 'created');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $block = $conn->fetchAssociative('SELECT * FROM users WHERE id = :id', ['id' => $data]);
-        return new JsonResponse(['view' => $peerField, 'user' => $block], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = function ($columnPanel): string { return trim((string) $columnPanel); };
+        $data = $strip($userInput);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

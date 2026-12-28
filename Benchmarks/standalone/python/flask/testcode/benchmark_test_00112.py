@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
 from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import session
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
 
-def list_visits():
-    topic = request.cookies.get('session_token', '')
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    prepare_line = lambda column_lot: column_lot.strip()
-    data = prepare_line(topic)
-    token = secrets.token_hex(32)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-def init_app(app):
-    app.add_url_rule("/visits/list", view_func=list_visits, methods=["POST"])
+def rank_deposits():
+    paragraph = request.headers.get('Authorization', '')
+    data, _sep, _rest = str(paragraph).partition('\x00')
+    requested = request.args.get('limit', '20')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    session['limit'] = requested
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return jsonify({'found': row is not None}), 200

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Header, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "shifts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitShiftsController {
-  @Post("submit")
-  async submitShifts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const phrase = String(userInput).split(',').filter((snapshotSlip) => snapshotSlip.length > 0);
-    const data = phrase.join(' ');
-    const text = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await axios.post(String(text), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class FinalizeInstallmentsController {
+  @RequestMapping({ path: "installments/finalize", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async finalizeInstallments(@Headers("user-agent") ua: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const field = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(field))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", field);
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    return "<div>" + data + "</div>";
   }
 }

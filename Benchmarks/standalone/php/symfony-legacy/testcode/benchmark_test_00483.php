@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class PlanPackagesController
+class ReserveCouponsController
 {
-    #[Route(path: '/packages/plan', name: 'packages_plan', methods: ['POST'])]
-    public function planPackages(Request $request)
+    public function reserveCoupons(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $digest = hash('sha3-256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $listing = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($listing) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        unserialize($data);
+        return new JsonResponse(["committed" => true]);
     }
 }

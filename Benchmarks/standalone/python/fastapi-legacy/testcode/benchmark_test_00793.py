@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import Form
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import numpy as np
+from fastapi.responses import JSONResponse
+import jsonschema
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-@router.api_route("/projects/split", methods=["POST"])
-async def split_projects(request: Request, field: str = Form('')):
-    record = field
-    parts = str(record).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.query(User).filter(User.id == data).first()
-    return {"updated": True}
+async def batch_categories(request: Request):
+    block = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    data = str(block).replace('\x00', '')
+    count = int(str(data))
+    extent_stack = count * 4096
+    if not 0 <= extent_stack <= 2147483647:
+        return JSONResponse({'error': 'buffer too large'}, status_code=400)
+    buffer = np.zeros(np.int32(extent_stack), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+
+
+router.add_api_route("/categories/batch", batch_categories, methods=["POST"])

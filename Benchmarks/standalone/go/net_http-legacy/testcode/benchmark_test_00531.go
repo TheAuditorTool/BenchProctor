@@ -2,36 +2,46 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ActivateBalances(w http.ResponseWriter, r *http.Request) {
+func SplitRefunds(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.URL.Query().Get("locale")
-	if block == "" {
-		block = "en_US"
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	snapshotTile := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !snapshotTile.MatchString(block) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	piece := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(piece, "omitempty")
+	phrasePage := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(phrasePage, r) {
+			return -1
+		}
+		return r
+	}, piece)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("X-Locale", block)
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

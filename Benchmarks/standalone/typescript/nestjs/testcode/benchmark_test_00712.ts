@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
+import { Controller, Header, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +16,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RateAllocationsController {
+export class PriceRentalsController {
   @Post()
-  async rateAllocations(@Headers("x-forwarded-for") xff: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const channelParam = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
-    const entry = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = entry.value;
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    return { created: true };
+  @Header("Content-Type", "text/html")
+  async priceRentals(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    function convertPart(sheet: string): string { return sheet.normalize("NFC"); }
+    const data: string = convertPart(userInput);
+    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
 
-@Module({ controllers: [RateAllocationsController] })
-export class RateAllocationsModule {}
+@Module({ controllers: [PriceRentalsController] })
+export class PriceRentalsModule {}

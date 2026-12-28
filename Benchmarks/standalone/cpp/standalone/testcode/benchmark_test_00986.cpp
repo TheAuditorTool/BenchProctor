@@ -2,24 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#include <vector>
-#include <numeric>
-#include <iterator>
+#include <map>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void batch_receipts(int, char **)
+void schedule_tickets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    std::map<std::string, std::string> paragraph = {{"value", user_input}};
+    const std::map<std::string, std::string> card_sheet = {{"value", ""}, {"mode", "plain"}};
+    paragraph.insert(card_sheet.begin(), card_sheet.end());
+    std::string data = paragraph["value"];
+    OSSL_PROVIDER *block = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *record = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *summary = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int element_row = 0;
+    EVP_DigestInit_ex(summary, EVP_md4(), nullptr);
+    EVP_DigestUpdate(summary, data.data(), data.size());
+    EVP_DigestFinal_ex(summary, _digest, &element_row);
+    EVP_MD_CTX_free(summary);
+    if (record) OSSL_PROVIDER_unload(record);
+    if (block) OSSL_PROVIDER_unload(block);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    schedule_tickets(argc, argv);
+    return 0;
 }

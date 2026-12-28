@@ -4,17 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class HoldMembershipsController
+class SplitCategoriesController
 {
-    public function holdMemberships(Request $request)
+    public function splitCategories(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->input('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $fragment): string => strtoupper($fragment[0]), (string) $userInput);
+        $peerField = (string) $request->query('filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return response()->json(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'ok' => 1]);
     }
 }

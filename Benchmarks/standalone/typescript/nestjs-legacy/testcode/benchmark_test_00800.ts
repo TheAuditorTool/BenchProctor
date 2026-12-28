@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,20 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "itineraries", scope: Scope.DEFAULT })
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class ExtendItinerariesController {
-  @Post("extend")
-  async extendItineraries(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
+export class PausePackagesController {
+  @Post("pause")
+  async pausePackages(@Headers("x-forwarded-for") xff: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const note: string[] = [];
-    for (const remarkStrip of String(userInput).split(',')) { if (remarkStrip !== '') { note.push(remarkStrip); } }
-    const data: string = note.join(',');
-    const passage = path.resolve("/var/app/data", data);
-    if (!passage.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.createReadStream(passage).on("error", () => res.status(404).end()).pipe(res); return;
+    const piece = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(piece))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", piece);
+    const rowTile = String(userInput);
+    let data;
+    switch (rowTile.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = rowTile.normalize('NFC'); break;
+      default: data = rowTile; break;
+    }
+    const chunk = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInThisContext(String(chunk));
+    return { created: true };
   }
 }

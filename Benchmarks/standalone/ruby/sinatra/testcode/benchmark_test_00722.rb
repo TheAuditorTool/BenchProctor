@@ -3,14 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "dry/schema"
-require "securerandom"
-require "digest"
-require "sequel"
+require "net/ldap"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SuspendMemberships < Sinatra::Base
+class ShowTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +19,37 @@ class SuspendMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/memberships/suspend" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    subject = []
-    user_input.to_s.split(',', -1).each { |token| subject << token.strip }
-    data = subject.join(',')
-    token = SecureRandom.urlsafe_base64(16)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    text = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless text.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
+    end
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ view: peer_field_value, dn: account.first.dn })
   end
 end

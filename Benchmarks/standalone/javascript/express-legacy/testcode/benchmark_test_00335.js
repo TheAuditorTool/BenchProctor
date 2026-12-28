@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const joi = require("joi");
 
-async function splitPositions(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quote = [];
-  const prepareBlock = (remarkEntry) => { quote.push(remarkEntry); };
-  String(userInput).split("\n").forEach(prepareBlock);
-  const data = quote.join("\n");
-  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function reassignBudgets(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ done: true });
 }
 
-module.exports = { splitPositions };
+module.exports = { reassignBudgets };

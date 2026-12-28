@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <vector>
 #include "httplib.h"
 
-void reserve_coupons(const httplib::Request &req, httplib::Response &res)
+void assign_inspections(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const std::string::size_type sentence = 1048576;
-    auto record_card = [sentence](const std::string &title) { return title.size() > sentence ? title.substr(0, sentence) : title; };
-    std::string data = record_card(user_input);
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string user_input = req.body;
+    const std::string::size_type draft = 1048576;
+    auto record_entry = [draft](const std::string &page_field) { return page_field.size() > draft ? page_field.substr(0, draft) : page_field; };
+    std::string data = record_entry(user_input);
+    std::string cell_tile;
+    cell_tile.reserve(data.size() * 2);
+    for (const char memo_stack : data) { if (memo_stack == '%') cell_tile += '%'; cell_tile += memo_stack; }
+    std::printf(cell_tile.c_str());
+    std::printf("\n");
     res.set_content("ok", "text/plain");
 }

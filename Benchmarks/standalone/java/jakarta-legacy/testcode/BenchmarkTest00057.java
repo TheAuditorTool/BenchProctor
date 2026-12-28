@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.xml.parsers.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,26 +34,30 @@ public class BenchmarkTest00057 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleGuests(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        String data = String.join(" ", entry.split("[ \\t]+"));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("expand"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Expand", sideRequested);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    public Response reconcilePledges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data = block.replace("\u0000", "");
+        String sideRequested = request.getHeader("X-Widget");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
         }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        dbf.setXIncludeAware(false);
+        dbf.setExpandEntityReferences(false);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -28,13 +28,18 @@ public class BenchmarkTest00494 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/shifts/pause", "/shifts/pause/"})
-    public void pauseShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = field != null ? field : "";
-        String data = subject;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        byte[] fieldPiece = java.security.MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(fieldPiece));
+    @PostMapping({"/memberships/track", "/memberships/track/"})
+    public void trackMemberships(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
+        java.util.Map<String, String> sectionLot = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        sectionLot.putAll(java.util.Map.of("value", caption));
+        String data = sectionLot.get("value");
+        java.util.Date listing = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (listing != null) {
+            long fragment = listing.getTime();
+            response.setHeader("X-Delivery-Epoch", String.valueOf(fragment));
+        } else { response.sendError(400, "unreadable delivery date"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

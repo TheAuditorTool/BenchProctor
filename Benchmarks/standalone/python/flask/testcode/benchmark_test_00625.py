@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
 from lxml import etree
-import defusedxml.ElementTree
-from flask import Blueprint, request, jsonify
-import json
+from flask import request, jsonify
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-bp = Blueprint("show_packages", __name__)
-
-
-@bp.post("/packages/show")
-def show_packages():
-    phrase = request.form.get('field', '')
-    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
-    try:
-        data = json.loads(phrase).get('value', phrase)
-    except (json.JSONDecodeError, AttributeError):
-        data = phrase
-    requested = request.args.get('columns', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+def approve_credits():
+    requested = request.args.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    draft_lot = request.form.get('field', '')
+    draft_lot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft_lot})['value']
+    data = '%s' % (draft_lot,)
+    for segment_stack, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
         element.clear()
-    return jsonify({"result": "success"})
+    return jsonify({"result": "success", "filters": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/credits/approve", view_func=approve_credits, methods=["POST"])

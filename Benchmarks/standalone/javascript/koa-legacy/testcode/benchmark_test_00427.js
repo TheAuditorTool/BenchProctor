@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const restoreDepartments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const card = [];
-  card.push(String(userInput));
-  const data = card.join("");
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const estimateInstallments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const sectionCard = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = sectionCard;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = restoreDepartments;
+const router = new Router();
+router.post("/estimate", estimateInstallments);
+module.exports = router;

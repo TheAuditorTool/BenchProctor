@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "base64"
+require "sequel"
 
-class ReopenBadges < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,27 +20,25 @@ class ReopenBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    draft = -> { user_input.to_s.strip }
-    data = draft.call
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post Mustermann.new("/warranties/confirm") do
+    user_input = DB[:kv_cache].where(k: "draft:confirm_warranties").get(:value).to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+    block = OpenSSL::Cipher::AES.new(256, :GCM)
+    block.encrypt
+    block.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    quote_panel = block.random_iv
+    notice_field = quote_panel + block.update(data.to_s) + block.final + block.auth_tag
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ ciphertext: Base64.strict_encode64(notice_field) })
+  end
+
+  post Mustermann.new("/warranties/confirm/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:confirm_warranties", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

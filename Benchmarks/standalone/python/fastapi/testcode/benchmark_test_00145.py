@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import numpy as np
-from fastapi.responses import JSONResponse
-import json
+from fastapi import APIRouter, Request
+import os
+from pydantic import create_model
+from pathlib import Path
+from app_runtime import db
 
 
-async def split_reservations(request: Request):
-    section = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    def tidy_batch(item_sheet):
-        yield item_sheet
-    data = next(tidy_batch(section))
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            text = np.int32(count) * np.int32(4096)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'buffer too large'}, status_code=400)
-    buffer = np.zeros(text, dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/update")
+async def update_rosters(request: Request):
+    summary = (await request.body()).decode('utf-8')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    requested = request.query_params.get('manifest', '')
+    if requested:
+        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('manifest=' + str(requested),))
+    Path('/var/app/data/' + str(summary)).write_text('data')
+    return {"updated": True}

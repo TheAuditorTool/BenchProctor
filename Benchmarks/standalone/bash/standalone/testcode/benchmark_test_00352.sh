@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_ratings() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+reconcile_projects() {
+  user_input="$HTTP_REFERER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-unlock_ratings "$@"
+reconcile_projects "$@"

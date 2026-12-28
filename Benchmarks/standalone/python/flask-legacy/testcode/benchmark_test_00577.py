@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
+from flask.views import MethodView
+import numpy as np
 from flask import request, jsonify
-import re
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-def tally_listings():
-    snapshot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_listings',)) or {'value': ''})['value']
-    data = '{}'.format(snapshot)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return jsonify({"result": "success"})
-
-
-def store_tally_listings():
-    subject_block = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_listings', subject_block))
-    return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/listings/tally", view_func=tally_listings, methods=["POST"])
-    app.add_url_rule("/listings/tally/draft", view_func=store_tally_listings, methods=["POST"])
+class ReopenFulfillments(MethodView):
+    def post(self):
+        upload_name = request.files['upload'].filename
+        upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+        item = []
+        for tile_card in str(upload_name).split(','):
+            item.append(tile_card.strip())
+        data = ','.join(item)
+        quantities = [int(q) for q in str(data).split(',')]
+        portion = sum(quantities)
+        if not -2147483648 <= portion <= 2147483647:
+            return jsonify({'error': 'total too large'}), 400
+        total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
+        return jsonify({'total': int(total)}), 200

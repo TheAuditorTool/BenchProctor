@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <unistd.h>
 
-void reschedule_projects(int, char **)
+void unlock_fulfillments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -16,8 +16,19 @@ void reschedule_projects(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string::size_type memo = user_input.size();
-    while (memo > 0 && (user_input[memo - 1] == ' ' || user_input[memo - 1] == '\t')) --memo;
-    std::string data = user_input.substr(0, memo);
-    std::cerr << "login attempt user=" << data << std::endl;
+    std::string::size_type caption = user_input.size();
+    while (caption > 0 && (user_input[caption - 1] == ' ' || user_input[caption - 1] == '\t')) --caption;
+    std::string data = user_input.substr(0, caption);
+    size_t _n = data.size();
+    int _mode;
+    bool panel_lot = false;
+    if (_n > 64) { _mode = 2; panel_lot = true; }
+    else if (_n > 0) { _mode = 1; panel_lot = true; }
+    if (panel_lot) std::cout << _mode << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    unlock_fulfillments(argc, argv);
+    return 0;
 }

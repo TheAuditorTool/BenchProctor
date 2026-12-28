@@ -2,41 +2,40 @@
 package testcode
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
+	"encoding/json"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SplitSurveys(w http.ResponseWriter, r *http.Request) {
+func DuplicateMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	remark := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
-	data, _ := remark.Value(ctxKey("request_value")).(string)
-	clauseRecord, err := os.Open("/dev/urandom")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var content struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer clauseRecord.Close()
-	card := make([]byte, 32)
-	if _, err := io.ReadFull(clauseRecord, card); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	resetToken := hex.EncodeToString(card)
+	draftBlock := content.Item.Value
+	_ = jwt.MapClaims{"value": draftBlock}
+	sheet := strings.Split(draftBlock, ",")
+	data := strings.Join(sheet, " ")
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
 	resetDigest := sha256.Sum256([]byte(resetToken))
 	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

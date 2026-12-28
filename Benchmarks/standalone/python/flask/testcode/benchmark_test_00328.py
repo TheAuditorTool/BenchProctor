@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
+import xml.etree.ElementTree as ET
+import re
 from flask import request, jsonify
-import jsonschema
+from app_runtime import db
 
 
-def hold_subscriptions():
-    block = request.form.get('multipart_field', '')
-    _request_doc = {'value': block}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block = _request_doc['value']
-    title_card = 'json' if str(block).lstrip().startswith('{') else 'text'
-    match title_card:
-        case 'json':
-            data = str(block).strip()
-        case _:
-            data = str(block)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    portion = os.urandom(8)
-    ciphertext = portion + DES3.new(key[:24], DES3.MODE_CBC, iv=portion).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+def tally_articles():
+    sentence = request.get_data(as_text=True)
+    excerpt_leaf = str(sentence).split(',')
+    data = ' '.join(excerpt_leaf)
+    requested = request.args.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/articles/tally", view_func=tally_articles, methods=["POST"])

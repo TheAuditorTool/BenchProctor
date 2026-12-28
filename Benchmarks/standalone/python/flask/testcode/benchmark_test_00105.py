@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
-from app_runtime import db
+import jsonschema
 
 
-def rate_contacts():
-    requested = request.args.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(tag_value)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
-    return jsonify({"result": "success"})
+def create_payouts():
+    draft = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    extent_page = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(extent_page)
+    draft = extent_page['value']
+    data = str(draft).replace('\x00', '')
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/contacts/rate", view_func=rate_contacts, methods=["POST"])
+    app.add_url_rule("/payouts/create", view_func=create_payouts, methods=["POST"])

@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
+import secrets
 from flask import Blueprint, request, jsonify
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("cancel_registrations", __name__)
+bp = Blueprint("publish_refunds", __name__)
 
 
-@bp.post("/cancel", endpoint="registrations_cancel")
-def cancel_registrations():
-    passage = request.headers.get('X-Forwarded-Host', '')
-    def unfold_sheet(fragment_group):
-        return fragment_group.strip()
-    data = unfold_sheet(passage)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
-    return jsonify({'items': int(arr.size)}), 200
+@bp.post("/refunds/publish")
+def publish_refunds():
+    clause = (request.headers.getlist('X-Tag') or [''])[0]
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    extend_strip = lambda row_batch: row_batch.strip()
+    data = extend_strip(clause)
+    token = secrets.token_urlsafe(24)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

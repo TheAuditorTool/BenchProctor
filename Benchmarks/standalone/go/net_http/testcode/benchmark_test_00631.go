@@ -2,36 +2,65 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewGuests(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": uaValue})
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type ActivatePortfoliosHandler struct{}
+
+func (ActivatePortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		item, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var sampleBatch []string
+		for item.Next() {
+			var column string
+			if item.Scan(&column) == nil {
+				sampleBatch = append(sampleBatch, column)
+			}
+		}
+		item.Close()
+		clause, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || clause < 0 || clause >= len(sampleBatch) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		element := sampleBatch[clause]
+		w.Header().Set("X-Annex-Id", element)
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	portionPiece := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(portionPiece)
+	segments := strings.Split(portionPiece, ",")
+	data := strings.Join(segments, " ")
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(attachment)
+}
+
+func registerActivatePortfolios(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /portfolios/activate", ActivatePortfoliosHandler{})
 }

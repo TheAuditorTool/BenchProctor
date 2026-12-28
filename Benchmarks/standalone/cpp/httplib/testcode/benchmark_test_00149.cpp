@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <openssl/rand.h>
-#include <cctype>
+#include <fstream>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-void schedule_devices(const httplib::Request &req, httplib::Response &res)
+void reserve_vendors(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char element[16];
-    if (RAND_bytes(element, sizeof(element)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char title_item[33];
-    for (int draft = 0; draft < 16; ++draft) std::snprintf(title_item + 2 * draft, 3, "%02x", element[draft]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << title_item << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string quote = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << quote << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_schedule_devices(httplib::Server &svr)
-{
-    svr.Post("/devices/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_devices(req, res); });
 }

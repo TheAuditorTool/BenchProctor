@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "assets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReservePayoutsController {
-  @RequestMapping({ path: "payouts/reserve", method: RequestMethod.POST })
-  async reservePayouts(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+export class BatchAssetsController {
+  @Post("batch")
+  async batchAssets(@Req() req: Request, @Query("docs") docsQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const element = String(docsQuery ?? "http://api.trustmesh.internal/docs");
+    let columnBatch = "";
+    try { const listing = new URL(String(element)); columnBatch = listing.protocol + "//" + listing.hostname + ":" + (listing.port || (listing.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(columnBatch)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Docs", element);
+    const title = { method: "get", url: String(userInput), timeout: 5000, maxRedirects: 0 };
+    await axios.request(title);
     return { created: true };
   }
 }

@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
-const zod = require("zod");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function reviewPrices(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+async function reassignProjects(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const heading = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!heading) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const blockLine = String(data);
+  const outlineTile = blockLine.lastIndexOf(".");
+  const cellStrip = outlineTile > 0 ? blockLine.slice(0, outlineTile) : "";
+  const fieldRecord = Buffer.from(crypto.createHmac("sha256", heading).update(cellStrip).digest("base64url"));
+  const fragmentLeaf = Buffer.from(blockLine.slice(outlineTile + 1));
+  if (!cellStrip || fieldRecord.length !== fragmentLeaf.length || !crypto.timingSafeEqual(fieldRecord, fragmentLeaf)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(cellStrip), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = reviewPrices;
+module.exports = (app) => {
+  app.route("/projects/reassign").post(reassignProjects);
+};

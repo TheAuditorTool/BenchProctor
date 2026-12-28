@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinLotsController {
-  @Post()
-  async pinLots(@Headers("host") host: string, @Req() req: Request, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = host || "";
+export class ReviewBalancesController {
+  @Post(":id")
+  async reviewBalances(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const cell = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(cell)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", cell);
-    const [data] = String(userInput).split(',');
-    const extentLine = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.app.set("announcement", String(extentLine));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const slot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await axios.create({ baseURL: String(slot), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
 }
 
-@Module({ controllers: [PinLotsController] })
-export class PinLotsModule {}
+@Module({ controllers: [ReviewBalancesController] })
+export class ReviewBalancesModule {}

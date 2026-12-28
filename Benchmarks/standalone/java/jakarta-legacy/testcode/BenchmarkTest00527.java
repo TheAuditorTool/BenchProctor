@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00527 {
+    private static class VolumeExtent {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumeExtent() {}
+        public VolumeExtent(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -36,16 +40,21 @@ public class BenchmarkTest00527 {
         }
     }
 
-    @GET
-    @Path("/wishlists/hold")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdWishlists(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String panel = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String paragraphLine = panel.indexOf(':') >= 0 ? panel.substring(0, panel.indexOf(':')) : panel;
-        new org.yaml.snakeyaml.Yaml().dump(paragraphLine);
-        String data = paragraphLine.replace("\u0000", "");
-        String column = data.matches("^(config|data|index|schema)$") ? data : "config";
-        Files.write(Paths.get("/var/uploads/" + column), "data".getBytes());
+    public Response listExpenses(@Valid VolumeExtent req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = req.payload;
+        String data = java.util.stream.Stream.of(listing, "default").filter(subjectRecord -> !subjectRecord.isBlank()).findFirst().orElse("");
+        javax.xml.parsers.SAXParserFactory clause = javax.xml.parsers.SAXParserFactory.newInstance();
+        clause.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader noticeLeaf = clause.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(noticeLeaf, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

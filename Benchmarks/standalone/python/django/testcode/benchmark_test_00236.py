@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
 import re
-import os
 
 
-def estimate_suppliers(request):
-    content = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = '%s' % (content,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+def rate_tasks(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
+    detail = request.POST.get('field', '')
+    deliver_field = lambda fragment_lot: fragment_lot.strip()
+    data = deliver_field(detail)
+    exec(str(data))
+    return JsonResponse({"saved": True, "order_by": requested})

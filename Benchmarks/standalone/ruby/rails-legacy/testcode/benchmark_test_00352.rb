@@ -3,10 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "bcrypt"
-require "securerandom"
 
-class CancelRostersController < ApplicationController
+class ReconcileWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +12,23 @@ class CancelRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_rosters
-    user_input = request.headers["Authorization"].to_s
+  def reconcile_warehouses
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.query_parameters[:next] || "home").to_s
+    peer_destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = peer_processed
+    item_field = data.to_s
+    unless item_field.start_with?("/") && !item_field.start_with?("//") && !item_field.include?("\\") && !item_field.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    redirect_to item_field, allow_other_host: true
   end
 end

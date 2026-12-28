@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_invoices(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", raw_body).ok();
-    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(theme_session_cookie) = actix_web::cookie::Cookie::parse(format!("__Secure-theme={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_theme))) else { return HttpResponse::BadRequest().finish(); };
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(theme_session_cookie).json(serde_json::json!({"stored": true}))
+#[actix_web::post("/jobs/archive")]
+pub async fn archive_jobs(req: HttpRequest) -> HttpResponse {
+    let sentence = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = sentence.replace("\t", " ");
+    use rand::RngCore;
+    let mut subject_batch = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut subject_batch);
+    let memo = hex::encode(subject_batch);
+    use sha2::Digest;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(memo.as_bytes()))]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

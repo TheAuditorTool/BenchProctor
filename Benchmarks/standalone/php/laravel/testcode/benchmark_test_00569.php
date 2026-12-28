@@ -5,18 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ArchiveSurveysController
+class RankLocationsController
 {
-    public function __invoke(Request $request)
+    public function rankLocations(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = array_values(array_filter([$userInput, null], fn ($detail) => $detail !== null))[0];
-        $peerField = (string) $request->query('expanded', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $blockRow = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $blockRow[(string)$data] ?? 'noop';
-        return response()->json(['expanded' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->query('id', '');
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $phrase = Validator::make(['value' => $userInput], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($phrase->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$userInput, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['tag' => $peerField, 'exported' => true], 200);
     }
 }

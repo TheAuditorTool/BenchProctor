@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
 from fastapi.responses import JSONResponse
-import re
-import base64
 import jsonschema
 
+
+def resolve_card(entry):
+    def combine_strip():
+        return entry.strip()
+    return combine_strip
 
 router = APIRouter()
 
 
-@router.post("/shipments/restore")
-async def restore_shipments(request: Request):
-    slot = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': slot}
+async def pin_contracts(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': upload_name}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    data, sheet_column, field = str(slot).partition('\x00')
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    timeit.timeit(stmt=str(data), number=1)
-    return {"updated": True, "order_by": requested}
+    upload_name = _request_doc['value']
+    paragraph_slip = resolve_card(upload_name)
+    data = paragraph_slip()
+    requested = int(str(data))
+    block = requested + 1
+    if not -2147483648 <= block <= 2147483647:
+        return JSONResponse({'error': 'requested size too large'}, status_code=400)
+    record = block
+    return JSONResponse({'allocated': int(record)}, status_code=200)
+
+
+router.add_api_route("/contracts/pin", pin_contracts, methods=["POST"])

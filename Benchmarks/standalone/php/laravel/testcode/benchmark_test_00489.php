@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockRefundsController
+class ReviewPackagesController
 {
-    public function unlockRefunds(Request $request)
+    public function reviewPackages(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $posting = popen('whois -- ' . (string)$data, 'r');
-        $excerptPanel = stream_get_contents($posting);
-        pclose($posting);
-        return response()->json(['record' => $excerptPanel], 200);
+        $data = sprintf('%s', $userInput);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $page = '/var/app/data/' . $data;
+        return response()->download((string)$page);
     }
 }

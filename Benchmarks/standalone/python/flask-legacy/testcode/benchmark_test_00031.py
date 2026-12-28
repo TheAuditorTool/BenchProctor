@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from flask import request
-from pydantic import create_model
+import re
+from flask import Blueprint, request, jsonify
 
 
-bp = Blueprint("settle_collections", __name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("reserve_rewards", __name__)
 
 
-@bp.post("/settle", endpoint="collections_settle")
-def settle_collections():
-    cell = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = str(cell).replace('\x00', '')
-    return redirect(str(data))
+@bp.post("/rewards/reserve")
+def reserve_rewards():
+    field = (request.form.getlist('tags') or [''])[0]
+    data = RequestPayload(field).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

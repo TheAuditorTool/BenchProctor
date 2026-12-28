@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
+import * as libxmljs from "libxmljs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,26 +22,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vouchers")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeVouchersController {
-  @Post("merge")
-  async mergeVouchers(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const detail: string[] = [];
-    for (const stripLine of String(userInput).split(',')) { if (stripLine !== '') { detail.push(stripLine); } }
-    const data: string = detail.join(',');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const passage = crypto.createHash("sha256").update(keyMaterial).digest();
-    const sample = crypto.randomBytes(12);
-    const posting = crypto.createCipheriv("chacha20-poly1305", passage, sample, { authTagLength: 16 });
-    const phraseItem = Buffer.concat([posting.update(String(data), "utf8"), posting.final()]);
-    const note = posting.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([sample, note, phraseItem]));
-    return { created: true };
+export class ActivateVehiclesController {
+  @RequestMapping({ path: "vehicles/activate", method: RequestMethod.POST })
+  async activateVehicles(@Cookies("session_token") cookieToken: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const sheet = String(timezoneQuery ?? "UTC");
+    const pieceStrip = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(sheet));
+    if (!pieceStrip.success) { throw new BadRequestException({error:"invalid"}); }
+    const tile = pieceStrip.data;
+    res.set("X-Timezone", tile);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + data + "']");
+    return { found: userMatches.length > 0 };
   }
 }

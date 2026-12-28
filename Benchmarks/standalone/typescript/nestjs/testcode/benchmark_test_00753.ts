@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import { DataTypes, Sequelize } from "sequelize";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,26 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("coupons")
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class PauseCouponsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseCoupons(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const text = String(workspaceQuery ?? "");
-    if (text) {
-      const extentLeaf: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const element = String(text).trim();
-      if (!/^[0-9]+$/.test(element) || Number(element) >= extentLeaf.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const row = String(extentLeaf[Number(element)]);
-      res.set("X-Workspace", row);
-    }
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class EstimateTeamsController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  async estimateTeams(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const listingPage = new Sequelize("sqlite::memory:", { logging: false });
+    const FolioGroup = listingPage.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+    await FolioGroup.findAll({ where: listingPage.literal("name = :name"), replacements: { name: data } });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PauseCouponsController] })
-export class PauseCouponsModule {}
+@Module({ controllers: [EstimateTeamsController] })
+export class EstimateTeamsModule {}

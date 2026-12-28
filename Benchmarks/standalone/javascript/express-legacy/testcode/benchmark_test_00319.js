@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const joi = require("joi");
 
-async function priceAccounts(req, res) {
-  const userInput = req.headers.accept || "";
-  const phrase = String(req.query.ratio ?? "0.5");
-  const contentEntry = parseFloat(String(phrase));
-  res.set("X-Ratio", String(contentEntry));
-  function settleBlock(heading) { return String(heading).normalize("NFC"); }
-  const data = settleBlock(userInput);
-  vm.compileFunction(String(data))();
-  res.json({ done: true });
+async function updateVendors(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  res.json({ token }); return;
 }
 
-module.exports = { priceAccounts };
+module.exports = { updateVendors };

@@ -4,20 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SummarizePrescriptionsController
+class ExtendAssetsController
 {
-    public function summarizePrescriptions()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SummarizePrescriptions'])?->value ?? '';
-        $data = sprintf('%s', $userInput);
-        $record = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $record], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SummarizePrescriptions', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        $user = DB::selectOne('SELECT * FROM users ORDER BY ' . $data . ' LIMIT 1');
+        return response()->json(['user' => $user], 200);
     }
 }

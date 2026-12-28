@@ -6,23 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <ctype.h>
+#include <fcntl.h>
 
-void estimate_parcels(int argc, char **argv)
+void extend_purchases(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t element;
-    if (pthread_key_create(&element, NULL) == 0) {
-        if (pthread_setspecific(element, user_input) == 0) data = (const char *)pthread_getspecific(element);
-        pthread_key_delete(element);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    unsigned short element_strip[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
-    long segment = nrand48(element_strip);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %ld\n", segment);
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char summary[32];
+    snprintf(summary, sizeof(summary), "[REDACTED:%zu]", strlen(data));
+    const char *column_slip = summary;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", column_slip);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    extend_purchases(argc, argv);
+    return 0;
 }

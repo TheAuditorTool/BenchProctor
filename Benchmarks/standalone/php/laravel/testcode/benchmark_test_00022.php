@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReassignClaimsController
+class ResumeGrantsController
 {
-    public function reassignClaims(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
-        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $fragmentColumn = random_bytes(16);
+        $digest = bin2hex($fragmentColumn) . ':' . hash('sha256', $fragmentColumn . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

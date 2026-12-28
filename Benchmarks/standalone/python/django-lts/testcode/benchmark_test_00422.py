@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import defusedxml.ElementTree
-from pydantic import create_model
+import sys
+from app_runtime import db
 
 
-def confirm_projects(request):
-    requested = request.GET.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    request.session['filters'] = requested
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    part = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': part}, status=200)
+def cancel_receipts(request):
+    portion = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:cancel_receipts',)) or {'value': ''})['value']
+    data = [draft_strip for draft_strip in [portion, None] if draft_strip is not None][0]
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("projects/confirm", confirm_projects, name="projects-confirm"),
-]
+def store_cancel_receipts(request):
+    row = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:cancel_receipts', row))
+    return JsonResponse({'saved': True}, status=200)

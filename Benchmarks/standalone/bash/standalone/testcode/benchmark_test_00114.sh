@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_badges() {
-  user_input="$QUERY_STRING"
-  note="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$note" in
-    "{"*) data="${note%"${note##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  printf '%s' "$data" | gpg --batch --print-md SHA3-256
+plan_reviews() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%.8192s' "$user_input"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-show_badges "$@"
+plan_reviews "$@"

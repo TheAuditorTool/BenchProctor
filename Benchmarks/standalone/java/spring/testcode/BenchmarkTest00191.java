@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -28,18 +29,17 @@ public class BenchmarkTest00191 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/deposits/track", "/deposits/track/"}, consumes = "text/plain")
-    public void trackDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(listing);
-        String data = listing;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        org.bouncycastle.crypto.Digest slotGroup = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] sheet = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        slotGroup.update(sheet, 0, sheet.length);
-        byte[] digest = new byte[slotGroup.getDigestSize()];
-        slotGroup.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/clinics/pause", "/clinics/pause/"}, method = RequestMethod.GET)
+    public void pauseClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties snapshotLot = new java.util.Properties(fieldDefaults);
+        if (!row.isBlank()) { snapshotLot.setProperty("value", row); }
+        String data = snapshotLot.getProperty("value");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

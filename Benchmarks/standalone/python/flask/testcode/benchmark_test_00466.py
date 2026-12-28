@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from flask import request, jsonify
-import functools
+import os
+import re
+from urllib.parse import unquote
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def summarize_reservations():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    sample = functools.partial(''.join, [str(tag_value)])
-    data = sample()
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success", "base": requested})
+bp = Blueprint("split_plans", __name__)
+
+
+@bp.post("/split", endpoint="plans_split")
+def split_plans():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = unquote(field_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    os.popen('ls -l -- ' + str(data)).read()
+    return jsonify({"result": "success"})

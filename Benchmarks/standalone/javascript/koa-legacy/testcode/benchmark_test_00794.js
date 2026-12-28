@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const settleClaims = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = decodeURIComponent(userInput);
-  vm.runInNewContext(String(data), { Math });
-  ctx.body = { ack: true };
+const assignCarts = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((block) => block.length > 0)[0] ?? "";
+  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
+  ctx.body = { fingerprint }; return;
 }
 
-const router = new Router();
-router.post("/claims/settle", settleClaims);
-module.exports = router;
+module.exports = { assignCarts };

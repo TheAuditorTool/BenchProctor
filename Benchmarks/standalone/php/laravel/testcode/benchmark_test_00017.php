@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowAccountsController
+class SuspendAllocationsController
 {
-    public function __invoke(Request $request)
+    public function suspendAllocations(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $caption = explode(',', $userInput);
+        $data = implode(' ', $caption);
+        $fieldBlock = '/var/app/data/' . basename($data);
+        $content = file_get_contents($fieldBlock);
+        return response()->json(['content' => $content], 200);
     }
 }

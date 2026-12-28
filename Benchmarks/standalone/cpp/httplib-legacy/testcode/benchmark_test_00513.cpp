@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
 #include "httplib.h"
 
-void activate_branches(const httplib::Request &req, httplib::Response &res)
+void schedule_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _opt = req.get_param_value("format");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.body;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }
 
-void register_activate_branches(httplib::Server &svr)
+void register_schedule_vouchers(httplib::Server &svr)
 {
-    svr.Post("/branches/activate", [](const httplib::Request &req, httplib::Response &res) { activate_branches(req, res); });
+    svr.Post("/vouchers/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_vouchers(req, res); });
 }

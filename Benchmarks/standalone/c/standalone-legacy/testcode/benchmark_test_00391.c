@@ -6,30 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void detail_wishlists(int argc, char **argv)
+void estimate_deposits(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("page size=%d\n", _opt_rows);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *panel = fopen("/tmp/data", "r");
-    if (panel != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), panel) == NULL) user_input_buf[0] = '\0';
-        fclose(panel);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct { int id; int flags; } _rec;
-    int topic_extent = 0;
-    long _parsed = strtol(user_input, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    if (strchr(user_input, '!') != NULL) { _rec.flags = 1; topic_extent = 1; }
-    printf("%d %d\n", _rec.id, topic_extent ? _rec.flags : 0);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    const char *_sig = strrchr(user_input, '.');
+    if (_sig == NULL) return;
+    size_t _claims_len = (size_t)(_sig - user_input);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, user_input);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    estimate_deposits(argc, argv);
+    return 0;
 }

@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
+from flask.views import MethodView
+import secrets
 from flask import request, jsonify
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class LogbookCard:
-    def __init__(self, listing):
-        self._raw = listing
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def prioritize_surveys():
-    sample_stack = request.form.get('field', '')
-    _request_doc = {'value': sample_stack}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample_stack = _request_doc['value']
-    data = LogbookCard(sample_stack).value
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/surveys/prioritize", view_func=prioritize_surveys, methods=["POST"])
+class RestorePlans(MethodView):
+    def post(self):
+        chunk = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+        match {'value': chunk}:
+            case {'value': data}:
+                pass
+        token = secrets.token_bytes(16).hex()
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

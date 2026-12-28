@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import sys
-import re
+import csv
 
 
-class TrackDepartments(View):
-    def post(self, request):
-        tag_value = (request.POST.getlist('tags') or [''])[0]
-        data, chunk, panel_item = str(tag_value).partition('\x00')
-        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        print('user action: ' + str(data), file=sys.stderr)
-        return JsonResponse({"saved": True})
+def resume_drivers(request):
+    requested = request.GET.get('bio', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+    block = request.META.get('HTTP_REFERER', '')
+    data = '%s' % (block,)
+    summary_batch = str(data)
+    if summary_batch[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        summary_batch = "'" + summary_batch
+    with open('output.csv', 'a', newline='') as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow([summary_batch])
+    return JsonResponse({"saved": True, "bio": requested})

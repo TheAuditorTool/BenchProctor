@@ -2,27 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <sstream>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/sha.h>
 
-void pause_donations(int, char **)
+void rate_seasons(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream sentence;
-    sentence << user_input;
-    std::string data = sentence.str();
-    std::string sample_sheet = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + sample_sheet + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::vector<std::string> sentence;
+    for (std::string::size_type quote_column = 0, draft = 0; draft != std::string::npos; quote_column = draft + 1) { draft = user_input.find(',', quote_column); sentence.push_back(user_input.substr(quote_column, draft == std::string::npos ? std::string::npos : draft - quote_column)); }
+    std::transform(sentence.begin(), sentence.end(), sentence.begin(), [](std::string excerpt) { excerpt.erase(0, excerpt.find_first_not_of(" \t")); excerpt.erase(excerpt.find_last_not_of(" \t") + 1); return excerpt; });
+    std::string data = std::accumulate(std::next(sentence.begin()), sentence.end(), sentence.front(), [](const std::string &section, const std::string &_b) { return section + "," + _b; });
+    SHA512_CTX row_leaf;
+    unsigned char _digest[64];
+    SHA512_Init(&row_leaf);
+    SHA512_Update(&row_leaf, data.data(), data.size());
+    SHA512_Final(_digest, &row_leaf);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_seasons(argc, argv);
+    return 0;
 }

@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn batch_workorders(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let slot = path_id.into_inner();
-    let data = slot.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if let Some(block_piece) = query.get("order").cloned() {
-        static LINEUP_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !LINEUP_SHEET.is_match(&block_piece) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("order={}", block_piece));
-    }
-    static CATALOG_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !CATALOG_PAGE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+pub async fn publish_drivers(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let phrase = query.get("id").cloned().unwrap_or_default();
+    let data = match phrase.chars().next() { Some(_) => phrase.clone(), None => "default".to_string() };
+    let asked_all_owners = query.get("all_owners").is_some_and(|flag| flag == "true");
+    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    log::info!("all_owners requested: {}", asked_all_owners);
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/workorders/batch/{id}*", actix_web::web::post().to(batch_workorders));
+    cfg.route("/drivers/publish", actix_web::web::post().to(publish_drivers));
 }

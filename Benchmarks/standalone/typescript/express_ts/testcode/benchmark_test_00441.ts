@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const planProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const data = String(userInput).replace(/\u0000/g, "");
-  const block = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + block + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+const approveCategories = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
+  const stripLot = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((excerptUnit) => Boolean(excerptUnit));
+  if (stripLot.length === 0) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const given = Buffer.from(signaturePart || "", "base64url");
+  const outlineSlip = stripLot.some((excerptUnit) => { const expected = crypto.createHmac("sha256", String(excerptUnit)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
+  if (!outlineSlip) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
+
+export default approveCategories;

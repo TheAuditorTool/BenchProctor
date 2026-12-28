@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,22 +34,18 @@ public class BenchmarkTest00556 {
         }
     }
 
-    static final class VolumeColumn {
-        private final String outline;
-        VolumeColumn(String outline) { this.outline = java.util.Objects.requireNonNullElse(outline, "").strip(); }
-        String getPayload() { return outline; }
-    }
-
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileMenus(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        VolumeColumn outline = new VolumeColumn(pathValue);
-        String data = outline.getPayload();
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response updateRefunds(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data = card.substring(0, Math.min(card.length(), 1048576));
+        org.yaml.snakeyaml.LoaderOptions portionLine = new org.yaml.snakeyaml.LoaderOptions();
+        portionLine.setTagInspector(slot -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(portionLine));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

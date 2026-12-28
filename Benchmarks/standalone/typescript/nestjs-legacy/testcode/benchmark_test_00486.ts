@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "donations", scope: Scope.DEFAULT })
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class HoldDonationsController {
-  @Post("hold")
-  async holdDonations(@Headers("x-custom-header") hdr: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const headingSheet = String(ratioQuery ?? "0.5");
-    const paragraph = parseFloat(String(headingSheet));
-    res.set("X-Ratio", String(paragraph));
-    const data = String(userInput).split(",").map((passage) => passage.trim()).join(",");
-    vm.runInThisContext(String(data));
+export class TransferDepartmentsController {
+  @Post("transfer")
+  async transferDepartments(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    class TabletCard {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const sample = new TabletCard();
+    sample.value = String(data);
+    const excerptStrip = validateSync(sample);
+    if (excerptStrip.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const portionColumn = sample.value;
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(portionColumn));
     return { created: true };
   }
 }

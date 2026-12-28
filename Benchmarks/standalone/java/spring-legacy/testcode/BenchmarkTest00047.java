@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00047 {
     @InitBinder
@@ -28,22 +28,19 @@ public class BenchmarkTest00047 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String regroupTile(String v) { return v.strip(); }
-
-    @PostMapping("/categories/review")
-    public void reviewCategories(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("parent");
+    @RequestMapping(value = "/locations/tally", method = RequestMethod.GET)
+    @ResponseBody
+    public void tallyLocations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = forwardedHost != null ? forwardedHost : "";
+        String cookieValue = java.net.URLEncoder.encode(sentence, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Secure-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+        String sideRequested = request.getHeader("X-View");
         if (sideRequested != null) {
-            java.net.URI tileLot = java.net.URI.create(sideRequested);
-            int passage = tileLot.getPort() != -1 ? tileLot.getPort() : "https".equalsIgnoreCase(tileLot.getScheme()) ? 443 : 80;
-            String column = (tileLot.getScheme() + "://" + tileLot.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + passage;
-            if (tileLot.getRawUserInfo() != null || !column.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = regroupTile(tagValue);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(listing -> listing <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

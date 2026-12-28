@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/seasons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00358 {
 
@@ -33,17 +34,22 @@ public class BenchmarkTest00358 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/extend")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceFacilities(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String title = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(title);
-        java.util.List<String> cellRecord = new java.util.ArrayList<>();
-        for (String sentence : title.split(",")) { cellRecord.add(sentence.trim()); }
-        String data = String.join(",", cellRecord);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(memo -> memo <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response extendSeasons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.util.Map.Entry<String, Boolean> phraseSheet = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
+        String data = phraseSheet.getValue() ? phraseSheet.getKey().strip() : phraseSheet.getKey();
+        java.util.Map<String, String> title = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sheet = title.get(data);
+        if (sheet == null) { return Response.status(400).entity("unknown destination").build(); }
+        String piece = java.net.URI.create(sheet).getHost();
+        byte[] pageSlip = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket excerptLot = new java.net.DatagramSocket()) {
+            excerptLot.send(new java.net.DatagramPacket(pageSlip, pageSlip.length, java.net.InetAddress.getByName(piece), 8125));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

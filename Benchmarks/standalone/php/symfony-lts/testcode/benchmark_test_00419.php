@@ -4,24 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class EstimateEventsController
+class RescheduleMenusController
 {
-    #[Route(path: '/events/estimate', name: 'events_estimate', methods: ['POST'])]
-    public function estimateEvents(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->query->get('region', 'north');
-        $portion = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($portion) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $blockSheet = Validation::createValidator()->validate($userInput, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($blockSheet) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $subject = $request->getSession()->getFlashBag();
-        $subject->add('verified_notice', (string) $userInput);
-        return new JsonResponse(["region" => $peerField, "committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $tile = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $tile->value();
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $phrasePage = '/var/app/data/' . $data;
+        $record = rename('/var/app/uploads/incoming.tmp', (string)$phrasePage);
+        return new JsonResponse(['moved' => $record], 200);
     }
 }

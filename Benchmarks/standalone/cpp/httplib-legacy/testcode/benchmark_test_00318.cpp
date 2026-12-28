@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
-#include <sstream>
+#include <curl/curl.h>
 #include "httplib.h"
 
-struct SplitParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SplitParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void hold_agreements(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::ostringstream cell;
-    cell << user_input;
-    std::string data = cell.str();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
-    std::string topic_card = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    const std::vector<std::string> _fields = {"user", topic_card, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    const std::string _opt = req.get_param_value("view");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    std::string user_input = req.form.get_field("multipart_field");
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + user_input;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

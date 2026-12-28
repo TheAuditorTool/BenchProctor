@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request
+from flask import render_template_string
+import jsonschema
 
 
-def price_budgets(path_param):
-    listing = path_param
-    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-    data, content_extent, detail = str(listing).partition('\x00')
-    subprocess.run(['echo', data], shell=False)
-    return jsonify({"result": "success"})
+bp = Blueprint("show_warehouses", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/budgets/price/<path:path_param>", view_func=price_budgets, methods=["POST"])
+@bp.post("/warehouses/show")
+def show_warehouses():
+    field = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    data = '%s' % (field,)
+    data = str(data).replace("<script", "")
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

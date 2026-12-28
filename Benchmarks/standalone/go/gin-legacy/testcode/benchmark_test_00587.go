@@ -6,27 +6,31 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TrackMenus(c *gin.Context) {
-	quote := c.DefaultQuery("region", "emea")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-region", Value: quote, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sectionSheet := c.Request.Header.Values("X-Tag")
-	var cell string
-	if len(sectionSheet) > 0 {
-		cell = sectionSheet[0]
+type ConfirmTimesheetsHandler struct{}
+
+func (ConfirmTimesheetsHandler) handle(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": originValue}
+	data := originValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	data, err := strconv.Unquote(cell)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		data = cell
+		c.String(http.StatusBadRequest, "bad id")
+		return
 	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Secure-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

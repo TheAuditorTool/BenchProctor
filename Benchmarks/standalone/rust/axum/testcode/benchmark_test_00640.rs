@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reopen_contracts(headers: HeaderMap) -> impl IntoResponse {
-    let outline = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(quantity) = outline.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(topic_block) = u32::try_from(u64::from(quantity) * 129_999) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mut extent = [0u8; 12];
-    extent[..4].copy_from_slice(b"SETL");
-    extent[4..8].copy_from_slice(&topic_block.to_be_bytes());
-    extent[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(extent));
+pub async fn batch_articles(body: Bytes) -> impl IntoResponse {
+    let record = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|slot_batch| slot_batch.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let mut data = record.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let mut snapshot = fastrand::Rng::new();
+    let _token = snapshot.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

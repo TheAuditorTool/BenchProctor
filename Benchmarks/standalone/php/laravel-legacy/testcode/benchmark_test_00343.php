@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SummarizeTripsController
+class RankWorkordersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, false, true, false, 'Strict');
+        $userInput = $request->header('Host', '');
+        $slot = " \t";
+        $data = implode("\n", array_map(function (string $captionField) use ($slot): string { return rtrim($captionField, $slot); }, explode("\n", (string) $userInput)));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

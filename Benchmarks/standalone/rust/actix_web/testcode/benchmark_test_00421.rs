@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn hold_coupons(req: HttpRequest) -> HttpResponse {
-    let note = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = note.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static PALETTE_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !PALETTE_TILE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+pub async fn assign_guests(req: HttpRequest) -> HttpResponse {
+    let phrase = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let page_block = phrase.trim();
+    let data = match page_block.len() {
+        0 => String::new(),
+        n if n > 65_536 => page_block.chars().take(65_536).collect(),
+        _ => page_block.to_string(),
+    };
+    use hmac::Mac;
+    let mut part = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    part.update(data.as_bytes());
+    let _ = part.finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

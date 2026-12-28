@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,21 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("orders")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockOrdersController {
-  @Post("unlock")
-  async unlockOrders(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
+export class PinGrantsController {
+  @RequestMapping({ path: "grants/pin", method: RequestMethod.POST })
+  async pinGrants(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const piece: string = String(userInput);
-    const remarkStack: string[] = [];
-    let title = 0;
-    while (title < piece.length) { remarkStack.push(piece.slice(title, title + 4096)); title += 4096; }
-    const data: string = remarkStack.join('');
-    http.get(data);
+    const data = String(userInput).split(",").map((field) => field.trim()).join(",");
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }

@@ -5,9 +5,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <unistd.h>
-#include <regex>
 
-void review_payments(int, char **)
+void batch_batches(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,12 +18,17 @@ void review_payments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex title("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, title)) return;
-    std::string excerpt_group = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", excerpt_group.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *extent = std::getenv("APP_REQUEST_VALUE");
+    std::string data = extent ? extent : "";
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    batch_batches(argc, argv);
+    return 0;
 }

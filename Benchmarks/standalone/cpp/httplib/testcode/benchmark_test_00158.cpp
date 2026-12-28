@@ -1,32 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <unordered_map>
+#include <cstdio>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
+#include <algorithm>
 #include "httplib.h"
 
-void estimate_pickups(const httplib::Request &req, httplib::Response &res)
+void schedule_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char subject : user_input) { if (subject == '\0') break; data.push_back(subject); }
-    static const std::unordered_map<std::string, std::string> memo_group = {{"metrics", "api.internal.example.com"}, {"cache", "cdn.internal.example.com"}};
-    const auto row = memo_group.find(data);
-    if (row == memo_group.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string summary = row->second;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(summary.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("lang");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "showing locale " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string _xdoc = data;
+    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xr) {
+        while (xmlTextReaderRead(_xr) == 1) {
+            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
+            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
+        }
+        xmlFreeTextReader(_xr);
     }
     res.set_content("ok", "text/plain");
 }

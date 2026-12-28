@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
 
-class UnlockPayments < Sinatra::Base
-  enable :sessions
+class ScheduleDrivers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +16,15 @@ class UnlockPayments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/payments/unlock" do
+  post "/" do
     user_input = request.body.read
-    data = user_input ? user_input : ''
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
-          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
-          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
-          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
-        end
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
-    end
-    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256", iss: "https://issuer.internal", verify_iss: true, aud: "orders-api", verify_aud: true)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    phrase = ->(item_line) { item_line.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = phrase.call(user_input)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

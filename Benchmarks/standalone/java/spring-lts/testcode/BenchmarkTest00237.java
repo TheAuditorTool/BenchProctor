@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rentals")
 @Validated
 public class BenchmarkTest00237 {
     @InitBinder
@@ -29,15 +28,20 @@ public class BenchmarkTest00237 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/rate", name = "rentals.rate")
-    public void rateRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        java.util.Map<String, String> columnBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        columnBatch.putAll(java.util.Map.of("value", entry));
-        String data = columnBatch.get("value");
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @PostMapping(value = {"/agreements/create", "/agreements/create/"}, consumes = "application/xml")
+    public void createAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        String data = subject.replace("\u0000", "");
+        String sideRequested = request.getParameter("compact");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Compact", sideRequested);
+        }
+        String postingItem = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + postingItem + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,12 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "jwt"
-require "base64"
+require "dry/schema"
+require "csv"
 
-class AssignListingsController < ApplicationController
+class CreatePackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,31 +13,19 @@ class AssignListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_listings
-    user_input = request.headers["Origin"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = request.headers["X-Client-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid client token" }, status: 401
-        return
-      end
-    end
-    payload_b64, posting = data.to_s.split(".", 2)
-    block_group = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(block_group, posting.to_s)
-      render json: { error: "invalid invite" }, status: 403
+  def create_packages
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
-      render json: { error: "invalid invite" }, status: 403
-      return
-    end
-    render json: { email: invite["email"], team: invite["team"] }
+    cell_part = data.to_s
+    cell_part = "'" + cell_part if cell_part.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = CSV.generate_line([cell_part, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { region: peer_field_value, exported: true }
   end
 end

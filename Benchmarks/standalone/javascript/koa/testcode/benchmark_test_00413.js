@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const { db } = require("./shared");
+const nunjucks = require("nunjucks");
 
-const approvePortfolios = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fragment = String(userInput).slice(0, 8);
-  const captionExtent = crypto.randomInt(100000, 1000000);
-  ctx.body = { code: captionExtent, label: fragment }; return;
+const archiveChannels = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveChannels"])).rows[0]?.value ?? "");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-module.exports = { approvePortfolios };
+const storeArchiveChannels = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveChannels", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { archiveChannels, storeArchiveChannels };

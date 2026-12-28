@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/collections/extend', methods: ['POST'])]
-class ExtendCollectionsController
+class EstimateStoresController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
-        return new JsonResponse(['region' => $peerField, 'email' => $email], 200);
+        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sample['value'];
+        $token = sodium_bin2base64(file_get_contents('/dev/urandom', false, null, 0, 24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

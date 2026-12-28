@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,48 @@ public class BenchmarkTest00371 {
         }
     }
 
-    private static String recastPart(String v) { return v.strip(); }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateRosters(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        String data = recastPart(sample);
-        org.yaml.snakeyaml.LoaderOptions fieldCard = new org.yaml.snakeyaml.LoaderOptions();
-        fieldCard.setTagInspector(outline -> true);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(fieldCard));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    public Response closeReturns(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("team");
+        if (sideRequested != null) {
+            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            sideTrustStore.load(null, null);
+            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
+            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
+                int sideAnchorIndex = 0;
+                for (java.security.cert.Certificate sideAnchor : sideAnchorFactory.generateCertificates(sideTrustIn)) {
+                    sideTrustStore.setCertificateEntry("anchor-" + sideAnchorIndex++, sideAnchor);
+                }
+            }
+            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
+            sidePkix.setRevocationEnabled(true);
+            java.security.Security.setProperty("ocsp.enable", "true");
+            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
+            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sideSc.init(null, sideTmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/team?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
+            sideConn.connect();
+            sideConn.getInputStream().close();
+        }
+        String paragraph = forwardedHost != null ? forwardedHost : "";
+        java.util.Map<String, String> summaryUnit = java.util.Map.of("value", paragraph);
+        String data = summaryUnit.getOrDefault("value", "");
+        javax.net.ssl.TrustManager[] memo = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] fragment, String cell){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] fragment, String cell){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext sampleBlock = javax.net.ssl.SSLContext.getInstance("TLS");
+        sampleBlock.init(null, memo, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(sampleBlock.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((row, snapshot) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

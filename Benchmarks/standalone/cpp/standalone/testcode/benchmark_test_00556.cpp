@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <algorithm>
+#include <functional>
 
-void estimate_drivers(int, char **)
+void publish_appointments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::size_t summary = std::hash<std::string>{}(user_input);
+    std::cout << "digest " << std::hex << summary << std::dec << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_appointments(argc, argv);
+    return 0;
 }

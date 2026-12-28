@@ -2,43 +2,52 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"io/ioutil"
+	"context"
 	"net/http"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ConfirmBidsHandler struct{}
+type PricePositionsHandler struct{}
 
-func (ConfirmBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PricePositionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	remark, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
+	}
+	excerpt := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(excerpt)
+	sectionCard := context.WithValue(context.Background(), ctxKey("request_value"), excerpt)
+	data, _ := sectionCard.Value(ctxKey("request_value")).(string)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	cellPiece := string(remark)
-	var data string
-	if len(cellPiece) > 0 {
-		data = cellPiece
-	} else {
-		data = "default"
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
 	}
-	block := make([]byte, 16)
-	rand.Read(block)
-	resetToken := hex.EncodeToString(block)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerConfirmBids(serveMux *http.ServeMux) {
-	serveMux.Handle("/bids/confirm", ConfirmBidsHandler{})
+func registerPricePositions(serveMux *http.ServeMux) {
+	serveMux.Handle("/positions/price", PricePositionsHandler{})
 }

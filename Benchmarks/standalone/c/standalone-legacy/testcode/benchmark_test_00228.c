@@ -8,22 +8,29 @@
 #include <time.h>
 #include <limits.h>
 
-void price_wishlists(int argc, char **argv)
+void restore_receipts(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("showing client %ld\n", 1000 / _opt_n);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     setenv("APP_REQUEST_VALUE", user_input, 1);
     const char *data = getenv("APP_REQUEST_VALUE");
     if (data == NULL) data = "";
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    int _opt_rows = 20;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page size: %d\n", _opt_rows);
-    struct { int id; int flags; } _rec;
-    int outline = 0;
     long _parsed = strtol(data, NULL, 10);
     if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    if (strchr(data, '!') != NULL) { _rec.flags = 1; outline = 1; }
-    printf("%d %d\n", _rec.id, outline ? _rec.flags : 0);
+    int _d = (int)_parsed;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+}
+
+int main(int argc, char **argv)
+{
+    restore_receipts(argc, argv);
+    return 0;
 }

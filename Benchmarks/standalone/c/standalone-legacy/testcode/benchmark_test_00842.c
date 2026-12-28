@@ -6,42 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
 
-void finalize_enrollments(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void transfer_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *_opt = getenv("HTTP_ACCEPT");
     if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "admin";
-    if (regcomp(&_opt_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order: %s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_COOKIE");
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("view=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *cell = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", cell);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *section = realloc(_p, _keep);
+    if (section == NULL) { free(_p); return; }
+    fwrite(section, 1, _keep, stdout);
+    putchar('\n');
+    free(section);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_installments(argc, argv);
+    return 0;
 }

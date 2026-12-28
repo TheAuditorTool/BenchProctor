@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pickups", scope: Scope.DEFAULT })
+@Controller({ path: "credits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RestorePickupsController {
-  @Post("restore")
-  @UseInterceptors(FileInterceptor("file"))
-  async restorePickups(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const content = fs.openSync("/dev/urandom", "r");
-    const tileBlock = Buffer.alloc(12);
-    fs.readSync(content, tileBlock, 0, 12, null);
-    fs.closeSync(content);
-    const token = tileBlock.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class TallyCreditsController {
+  @Post("tally")
+  async tallyCredits(@Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const outline = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(outline))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", outline);
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.unlinkSync("/var/app/data/" + data);
+    return { created: true };
   }
 }

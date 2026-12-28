@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
 import os
-import functools
+from fastapi.responses import JSONResponse
+import re
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_pledges(request: Request):
-    notice = request.headers.get('referer', '')
-    _request_doc = {'value': notice}
+@router.post("/rank")
+async def rank_portfolios(request: Request):
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    cell = request.headers.get('referer', '')
+    _request_doc = {'value': cell}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    note_record = functools.partial(''.join, [str(notice)])
-    data = note_record()
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+    cell = _request_doc['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(cell)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return {"updated": True, "order_by": requested}

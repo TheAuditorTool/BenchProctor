@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-const tallyClaims = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(data) };
+const submitContracts = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sentenceStrip = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sentenceStrip;
+  const rowPiece = JSON.parse(data);
+  nodeSerialize.serialize(rowPiece);
+  ctx.body = { ack: true };
 }
 
-module.exports = { tallyClaims };
+module.exports = { submitContracts };

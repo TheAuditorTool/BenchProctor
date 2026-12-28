@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const scheduleVehicles = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const updateDonations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const heading = userInput;
+  const data = (heading && heading.length > 0) ? heading : 'default';
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = profile.address.city.toUpperCase();
+  ctx.body = { city }; return;
 }
 
-const router = new Router();
-router.post("/vehicles/schedule", scheduleVehicles);
-module.exports = router;
+module.exports = updateDonations;

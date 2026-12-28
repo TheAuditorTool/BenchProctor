@@ -6,21 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void submit_projects(int argc, char **argv)
+void confirm_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("client=%s\n", _opt_kept);
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    const char *(*_fn)(const char *) = c_passthrough;
-    const char *data = _fn(user_input);
-    const char *block = data;
-    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) block = "/bin/echo";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t _re;
+    const char *detail = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) detail = data;
+        regfree(&_re);
+    }
     fflush(stdout);
-    char sheet_row[512];
-    snprintf(sheet_row, sizeof(sheet_row), "%s", block);
-    execl("/bin/sh", "sh", "-c", sheet_row, (char *)NULL);
+    char content_lot[512];
+    snprintf(content_lot, sizeof(content_lot), "getent passwd -- %s", detail);
+    execl("/bin/sh", "sh", "-c", content_lot, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_bids(argc, argv);
+    return 0;
 }

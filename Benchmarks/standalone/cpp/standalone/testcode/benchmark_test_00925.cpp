@@ -3,40 +3,55 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unistd.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex>
 
-void archive_vouchers(int, char **)
+static std::string unfold_leaf(const std::string &s) { std::string::size_type part = s.find_first_not_of(" \t\r\n"); return part == std::string::npos ? s : s.substr(part); }
+
+void duplicate_memberships(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type paragraph = 1048576;
-    auto record_column = [paragraph](const std::string &remark) { return remark.size() > paragraph ? remark.substr(0, paragraph) : remark; };
-    std::string data = record_column(user_input);
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    for (const char *_opt_key : { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") }) {
-        if (_opt_key == nullptr || *_opt_key == '\0' || !(_opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64)) continue;
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) { std::cout << "listing: " << _opt.substr(0, _opt_dot) << std::endl; break; }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *slot = std::getenv("TOKEN_SIGNING_KEY");
-    if (slot == nullptr || *slot == '\0') return;
-    unsigned char posting[32];
-    unsigned int sheet_strip = 0;
-    HMAC(EVP_sha256(), slot, static_cast<int>(std::strlen(slot)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), posting, &sheet_strip);
-    char fragment[65];
-    for (unsigned int block = 0; block < sheet_strip; ++block) std::snprintf(fragment + block * 2, 3, "%02x", posting[block]);
-    CRYPTO_memcmp(fragment, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::string data = unfold_leaf(user_input);
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex sentence_panel("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, sentence_panel) ? _opt : std::string("default");
+    std::cout << "operator=" << _opt_kept << '\n';
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
+    }
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_memberships(argc, argv);
+    return 0;
 }

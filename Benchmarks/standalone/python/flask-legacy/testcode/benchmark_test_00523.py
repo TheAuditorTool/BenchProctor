@@ -1,14 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import lxml.html
-import html
-from flask import request
+import ldap
+from flask import Blueprint, request, jsonify
+from flask import session
+import os
+import re
+import jsonschema
 
 
-class MergeAgreements(MethodView):
-    def post(self):
-        tag_value = (request.form.getlist('tags') or [''])[0]
-        data = '%s' % str(tag_value)
-        data = html.escape(data)
-        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("list_bookings", __name__)
+
+
+@bp.post("/bookings/list")
+def list_bookings():
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    session['sort'] = requested
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    data = RequestPayload(header_value).value
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

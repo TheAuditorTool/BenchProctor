@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import subprocess
-import sys
-import re
+import hashlib
+import hmac
+import json
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ConfirmParcels(View):
-    def post(self, request):
-        requested = request.GET.get('direction', '')
-        if requested:
-            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-                return JsonResponse({'error': 'forbidden'}, status=400)
-            request.session['direction'] = requested
-        row = request.GET.get('id', '')
-        data, text_panel, sample = str(row).partition('\x00')
-        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-        return JsonResponse({"saved": True})
+def summarize_tickets(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

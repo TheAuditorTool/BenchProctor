@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn publish_packages(req: HttpRequest) -> HttpResponse {
-    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(device_pin_password_hash) = bcrypt::hash(asked_device_pin.as_bytes(), 12) else { return HttpResponse::InternalServerError().finish(); };
-        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-        if panel.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    }
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn lock_teams(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let segment = {
+        let mut sample_part = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut panel: Vec<u8> = Vec::new();
+            while let Some(Ok(quote)) = _field.next().await {
+                panel.extend_from_slice(&quote);
+            }
+            sample_part = String::from_utf8_lossy(&panel).to_string();
+        }
+        sample_part
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = auth_header.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let remark_panel: [u8; 16] = rand::random();
-    let mut portion = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &remark_panel, 600_000, &mut portion);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(remark_panel), hex::encode(portion));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    let data: String = segment.chars().take(1_048_576).collect();
+    let sample = data.replace("../", "");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", sample)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
 }

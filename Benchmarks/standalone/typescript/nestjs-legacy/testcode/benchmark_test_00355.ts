@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +21,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rentals", scope: Scope.DEFAULT })
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class DuplicateRentalsController {
-  @Post("duplicate")
-  async duplicateRentals(@Headers("origin") origin: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const cell = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(cell)));
-    const data = `${userInput}`;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class SuspendTrainingsController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendTrainings(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const quote: string[] = [];
+    quote.push(String(userInput));
+    const data = quote.join("");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendTrainingsController] })
+export class SuspendTrainingsModule {}

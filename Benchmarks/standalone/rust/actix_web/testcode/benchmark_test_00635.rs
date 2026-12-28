@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn suspend_fleets(req: HttpRequest) -> HttpResponse {
-    let card = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut listing_field = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    listing_field.extend([("value", card.clone())]);
-    let data = listing_field["value"].clone();
-    use base64::Engine;
-    let (claims_b64, text) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn pin_receipts(body: web::Bytes) -> HttpResponse {
+    let sentence = String::from_utf8_lossy(&body).to_string();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&sentence).unwrap_or_default()).to_string();
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => encoded })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/receipts/pin", actix_web::web::post().to(pin_receipts));
 }

@@ -3,13 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SplitCourses < Sinatra::Base
-  enable :sessions
+class PlanVenues < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +20,14 @@ class SplitCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/courses/split" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    sheet = -> { user_input.to_s.strip }
-    data = sheet.call
-    peer_field_value = (request.env["HTTP_X_CURRENCY_ORDER"] || "code").to_s
-    tile_item = DB["SELECT * FROM currencies ORDER BY " + DB.quote_identifier(peer_field_value)].all
-    session[:last_currencies] = tile_item.size
-    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
+  post Mustermann.new("/venues/plan") do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    piece = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    sentence_unit = ActiveSupport::MessageEncryptor.new(piece, cipher: "des-ede3-cbc")
+    sealed = sentence_unit.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ sealed: sealed })
   end
 end

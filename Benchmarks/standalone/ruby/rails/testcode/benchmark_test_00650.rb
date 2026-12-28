@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "net/ldap"
 
-class PrioritizeBidsController < ApplicationController
+class ActivateRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,33 @@ class PrioritizeBidsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_bids
-    user_input = cookies[:session_token].to_s
-    data = +""
-    data << user_input.to_s
-    JSON::Parser.new(data, create_additions: false).parse
+  def activate_rosters
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    draft = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless draft.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_region] = peer_field_value
+    subject_record = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless subject_record.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     render json: { status: "ok" }
   end
 end

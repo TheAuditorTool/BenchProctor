@@ -5,22 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/categories/activate', methods: ['POST'])]
-class ActivateCategoriesController
+class TallyAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/assets/tally', name: 'assets_tally', methods: ['POST'])]
+    public function tallyAssets(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $sheet = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($sheet) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->headers->get('X-Locale', 'en');
-        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = base64_decode($userInput);
+        $portion = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $summaryPart = str_split($portion);
+        shuffle($summaryPart);
+        $token = implode('', array_slice($summaryPart, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

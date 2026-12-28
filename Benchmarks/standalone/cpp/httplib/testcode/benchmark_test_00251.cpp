@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <unordered_map>
 #include "httplib.h"
 
-struct ConfirmOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PamphletStrip { int strip; };
+struct RankTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ConfirmOrdersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void RankTimesheetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "view: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
     std::string user_input = req.body;
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + user_input.size());
-    std::memcpy(_buf.data() + 7, user_input.c_str(), user_input.size() + 1);
-    std::cout << _head << std::endl;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const PamphletStrip heading_column{10}, clause{100};
+    std::unordered_map<std::string, const PamphletStrip *> remark{{"basic", &heading_column}, {"pro", &clause}};
+    const PamphletStrip *item = remark[data];
+    if (item == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int piece_lot = item->strip;
+    std::cout << "limit " << piece_lot << std::endl;
     res.set_content("ok", "text/plain");
 }

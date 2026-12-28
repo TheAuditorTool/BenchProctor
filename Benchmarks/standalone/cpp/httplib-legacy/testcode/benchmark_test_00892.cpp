@@ -2,16 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <algorithm>
+#include <sqlite3.h>
+#include <regex>
 #include "httplib.h"
 
-void unlock_subscriptions(const httplib::Request &req, httplib::Response &res)
+struct TransferWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TransferWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
-    std::cout << "client: " << _opt_path << std::endl;
-    std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    std::string paragraph = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(paragraph.c_str(), "w")) std::fclose(_f);
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

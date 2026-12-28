@@ -3,23 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ExtendPayoutsController
+class HoldAssetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query('attachment', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-            session(['last_attachment' => $peerCheckedPath]);
-        }
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $card = '/var/app/data/' . $data;
-        $content = file_get_contents($card);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->header('X-Filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        libxml_set_external_entity_loader(static fn (?string $detailTile, string $extentField, array $listingTile) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$userInput);
+        $doc->xinclude();
+        return response()->json(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

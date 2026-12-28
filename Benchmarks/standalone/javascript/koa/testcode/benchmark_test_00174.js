@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
-const stream = require("node:stream");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const estimateDispatches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const sheet = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
-  const userInput = sheet.value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const headingStack = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", headingStack, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+const trackAgreements = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const cell = zod.z.string().safeParse(requestValue);
+  const userInput = cell.success ? cell.data : requestValue;
+  const sampleBlock = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = sampleBlock.value;
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   ctx.body = { ack: true };
 }
 
-module.exports = estimateDispatches;
+const router = new Router();
+router.post("/track", trackAgreements);
+module.exports = router;

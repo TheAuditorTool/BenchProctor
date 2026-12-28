@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <regex>
 #include <map>
-#include <vector>
 
-void confirm_ratings(int argc, char **argv)
+void reopen_carts(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> card = {{"value", user_input}};
-    const std::map<std::string, std::string> item_slip = {{"value", ""}, {"mode", "plain"}};
-    card.insert(item_slip.begin(), item_slip.end());
-    std::string data = card["value"];
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    const int note = std::snprintf(nullptr, 0, "user=%s", data.c_str());
-    if (note < 0) return;
-    std::vector<char> _dst(static_cast<std::size_t>(note) + 1);
-    std::sprintf(_dst.data(), "user=%s", data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::map<std::string, std::string> record = {{"value", user_input}};
+    const std::map<std::string, std::string> fragment_batch = {{"value", ""}, {"mode", "plain"}};
+    record.insert(fragment_batch.begin(), fragment_batch.end());
+    std::string data = record["value"];
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string sheet = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _export = std::string("user,status\r\n") + sheet + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_carts(argc, argv);
+    return 0;
 }

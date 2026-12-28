@@ -3,22 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'tours_', path: '/tours')]
-class DetailToursController
+#[Route(name: 'appointments_', path: '/appointments')]
+class CreateAppointmentsController
 {
-    #[Route('/detail', methods: ['POST'])]
-    public function detailTours(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createAppointments(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $part = (int)$data;
-        $notePart = '/var/app/documents/' . $part . '.pdf';
-        if (!is_file($notePart)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($notePart, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Limit', '20');
+        $sample = (int)$peerField;
+        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return new JsonResponse(['limit' => $sample, 'refreshed' => true], 200);
     }
 }

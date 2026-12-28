@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-struct CancelCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CancelCoursesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void split_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string item;
-    for (char _c : data) {
-        if (_c == '&') item += "&amp;";
-        else if (_c == '<') item += "&lt;";
-        else if (_c == '>') item += "&gt;";
-        else item.push_back(_c);
-    }
-    res.set_content(std::string("<div class=\"comment\" data-author=\"") + item + "\">" + item + "</div>", "text/html");
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing locale " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input.substr(0, 1048576);
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
+    res.set_content("ok", "text/plain");
 }

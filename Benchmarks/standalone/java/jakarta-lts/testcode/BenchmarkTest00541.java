@@ -36,12 +36,26 @@ public class BenchmarkTest00541 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceWarranties(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
-        String data = java.util.Arrays.stream(draft.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response showRosters(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        String data = java.util.Optional.ofNullable(passage).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> passage);
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { return Response.status(400).build(); }
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

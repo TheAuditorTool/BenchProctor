@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import csv
-import re
-from marshmallow import Schema, fields
+import socket
+import urllib.parse
+from pydantic import create_model
 
 
-def track_stores(request):
-    outline = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
-    strip_entry = {'value': '', 'mode': 'plain'} | {'value': outline}
-    data = strip_entry['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
+def reconcile_plans(request):
+    notice = request.META.get('HTTP_HOST', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    data = '%s' % str(notice)
+    title_unit = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = title_unit.get(str(data), 'https://status.pycdn.io/health')
+    item = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    item.close()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("plans/reconcile", reconcile_plans, name="plans-reconcile"),
+]

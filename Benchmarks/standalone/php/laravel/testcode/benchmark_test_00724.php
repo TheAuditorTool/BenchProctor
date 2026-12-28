@@ -4,16 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateExpensesController
+class DetailShipmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $memo = [];
-        foreach (explode(',', (string) $userInput) as $partRecord) { $memo[] = trim($partRecord); }
-        $data = implode(',', $memo);
-        $peerField = (string) $request->query('locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, false, true, false, 'Strict');
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

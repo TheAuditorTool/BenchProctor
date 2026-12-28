@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn plan_surveys(headers: HeaderMap) -> impl IntoResponse {
-    let sheet = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct LogbookEntry { payload: String, received_bytes: usize }
-    fn recast_entry(sheet_line: LogbookEntry) -> String { if sheet_line.received_bytes > 1_048_576 { String::new() } else { sheet_line.payload } }
-    let data = recast_entry(LogbookEntry { received_bytes: sheet.len(), payload: sheet.clone() });
-    use rand::Rng;
-    let mut strip = rand::make_rng::<rand::rngs::StdRng>();
-    let mut paragraph = [0u8; 16];
-    strip.fill_bytes(&mut paragraph);
-    let reset_token = hex::encode(paragraph);
-    use sha2::Digest;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(reset_token.as_bytes()))]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn schedule_bids(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(element) = params.get("service").cloned() {
+        let content_stack = match element.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("service={}", content_stack));
+    }
+    let paragraph = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let trimmed = paragraph.trim();
+    let data = match trimmed.len() {
+        0 => String::new(),
+        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
+        _ => trimmed.to_string(),
+    };
+    let item = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    ([("Refresh", format!("0; url={}", item))], Json(serde_json::json!({"status": "ok"}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/bids/schedule", axum::routing::post(schedule_bids))
 }

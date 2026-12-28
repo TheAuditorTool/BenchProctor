@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const nodeUtil = require("util");
 
-async function publishBatches(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ name: value }); return;
+async function assignAddresses(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = { publishBatches };
+module.exports = { assignAddresses };

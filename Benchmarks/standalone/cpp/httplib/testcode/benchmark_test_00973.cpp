@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void plan_memberships(const httplib::Request &req, httplib::Response &res)
+void update_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _opt = req.get_header_value("Accept-Language");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Host-locale=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "page: " << (1000 / _opt_n) << std::endl;
+    std::string user_input = req.body;
+    const int paragraph = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(paragraph > 0 ? static_cast<std::string::size_type>(paragraph) : 0, '\0');
+    if (paragraph > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
 }

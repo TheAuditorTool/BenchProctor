@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const nunjucks = require("nunjucks");
+const crypto = require("crypto");
 
-const cancelAgreements = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = isoDompurify.sanitize(String(data));
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+const archiveGuests = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const part = String(userInput);
+  const cardPiece = Object.freeze({ payload: part, size: Buffer.byteLength(part) });
+  if (cardPiece.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = cardPiece.payload;
+  const digest = crypto.hash("sha3-256", String(data));
+  ctx.body = { fingerprint: digest }; return;
 }
 
-module.exports = { cancelAgreements };
+module.exports = { archiveGuests };

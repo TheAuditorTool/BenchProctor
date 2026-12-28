@@ -2,45 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockListings(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func CloseRewards(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk, _ := pbkdf2.Key(sha256.New, answer, answerSalt, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", answerSalt, answerDk))
 	}
-	var subject bytes.Buffer
-	textBatch := []byte(data)
-	if err := renderer.New().Render(&subject, textBatch, parser.New().Parse(textBatch)); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
-	}
-	processed := subject.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", bioPage.Bytes())
-}
-
-func registerLockListings(r gin.IRouter) {
-	r.Group("/listings").POST("/lock", LockListings)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

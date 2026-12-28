@@ -5,14 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/carriers")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00542 {
 
@@ -35,19 +34,15 @@ public class BenchmarkTest00542 {
         }
     }
 
-    @POST
-    @Path("/programs/extend")
-    @Consumes("text/plain")
+    @GET
+    @Path("/confirm")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendPrograms(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
-        String item = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
-        response.setHeader("X-Format", item);
-        String snapshotRow = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(snapshotRow);
-        java.util.Map<String, String> sample = java.util.Map.of("value", snapshotRow);
-        String data = sample.getOrDefault("value", "");
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response confirmCarriers(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = id != null ? id : "";
+        String data = java.util.Arrays.stream(clause.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.nio.file.Path sampleBlock = java.nio.file.Paths.get(data).getParent();
+        int strip = sampleBlock.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(strip));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

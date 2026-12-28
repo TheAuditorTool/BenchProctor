@@ -2,69 +2,33 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func RateBalances(w http.ResponseWriter, r *http.Request) {
+func AssignCarriers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	title := r.URL.Query().Get("feed")
-	if title == "" {
-		title = "https://api.svc.cluster/feeds/news"
-	}
-	rowLot, err := url.Parse(title)
-	if err != nil || rowLot.User != nil || strings.ContainsAny(title, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	paragraph := rowLot.Port()
-	if paragraph == "" {
-		switch rowLot.Scheme {
-		case "https":
-			paragraph = "443"
-		case "http":
-			paragraph = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(rowLot.Scheme + "://" + rowLot.Hostname() + ":" + paragraph) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	clause := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if sample, err := clause.Head(title); err == nil {
-		sample.Body.Close()
-		w.Header().Set("X-Feed-Status", strconv.Itoa(sample.StatusCode))
-	}
-	passageBatch := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": passageBatch}
-	var part strings.Builder
-	fmt.Fprintf(&part, "%s", passageBatch)
-	data := part.String()
-	field := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	snapshot, tileUnit := field[data]
-	if !tileUnit {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	remarkSheet := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	recordGroup, err := remarkSheet.Head(snapshot)
+	outline := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(outline)
+	data := strings.ReplaceAll(outline, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subjectTile, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	recordGroup.Body.Close()
-	if recordGroup.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	strip := make([]byte, subjectTile.NonceSize())
+	rand.Read(strip)
+	cipherOut := subjectTile.Seal(strip, strip, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -4,19 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class SubmitRegistrationsController
+#[Route(name: 'assets_', path: '/assets')]
+class PauseAssetsController
 {
-    public function submitRegistrations(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseAssets(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $section = $catalog->getElementById((string)$data);
-        if ($section === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $recordRow = $section->getAttribute('price');
-        return new JsonResponse(['price' => $recordRow], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $panel = " \t";
+        $data = implode("\n", array_map(function (string $noticeLeaf) use ($panel): string { return rtrim($noticeLeaf, $panel); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        $memo = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%]+$#D')]);
+        if (count($memo) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['unit' => $peerField, 'exported' => true], 200);
     }
 }

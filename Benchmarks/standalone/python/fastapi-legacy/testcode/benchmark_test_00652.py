@@ -1,26 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import zlib
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 import jsonschema
 
-
-class GazetteBatch(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def schedule_promotions(request: Request, req: GazetteBatch):
-    notice = req.payload
-    _request_doc = {'value': notice}
+async def reserve_collections(request: Request):
+    element = request.headers.get('origin', '')
+    _request_doc = {'value': element}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    topic_panel = str(notice).split(',')
-    data = ' '.join(topic_panel)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    element = _request_doc['value']
+    if element:
+        data = element
+    else:
+        data = ''
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['quote'] = requested
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return {"updated": True}
 
 
-router.add_api_route("/promotions/schedule", schedule_promotions, methods=["POST"])
+router.add_api_route("/collections/reserve", reserve_collections, methods=["POST"])

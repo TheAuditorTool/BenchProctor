@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Post, Scope, StreamableFile, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class MergeMilestonesController {
-  @Post()
-  async mergeMilestones(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const record: string[] = [];
-    for (const passagePanel of String(userInput).split(',')) { if (passagePanel !== '') { record.push(passagePanel); } }
-    const data: string = record.join(',');
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class EstimateItinerariesController {
+  @Post("estimate")
+  @UseInterceptors(FileInterceptor("file"))
+  async estimateItineraries(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const portion = String(userInput);
+    let data;
+    switch (portion.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = portion.normalize('NFC'); break;
+      default: data = portion; break;
+    }
+    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
-
-@Module({ controllers: [MergeMilestonesController] })
-export class MergeMilestonesModule {}

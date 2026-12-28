@@ -2,31 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/chacha20poly1305"
 	"gopkg.in/yaml.v3"
 )
 
-func SplitSubscriptions(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := url.QueryUnescape(userID)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+type ScheduleInstallmentsHandler struct{}
+
+func (ScheduleInstallmentsHandler) handle(c *gin.Context) {
+	extent := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(extent)
+	data := strings.ReplaceAll(extent, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slotRecord, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
-}
-
-func registerSplitSubscriptions(r gin.IRouter) {
-	r.Group("/subscriptions").POST("/split", SplitSubscriptions)
+	clause := make([]byte, slotRecord.NonceSize())
+	rand.Read(clause)
+	cipherOut := slotRecord.Seal(clause, clause, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import csv
-import re
-from flask import request, jsonify
-import jsonschema
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class FolioStack:
-    def __init__(self, heading):
-        self._raw = heading
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("rate_benefits", __name__)
 
-class EstimateCustomers(MethodView):
-    def post(self):
-        snapshot_column = request.form.get('field', '')
-        _request_doc = {'value': snapshot_column}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        snapshot_column = _request_doc['value']
-        data = FolioStack(snapshot_column).value
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-            writer.writeheader()
-            writer.writerows([{'name': str(data), 'status': 'active'}])
-        return jsonify({"result": "success"})
+
+@bp.post("/rate", endpoint="benefits_rate")
+def rate_benefits():
+    page_block = (request.headers.getlist('X-Tag') or [''])[0]
+    page_block = create_model('_RequestModel', value=(str | None, None))(value=page_block).value
+    data = '{}'.format(page_block)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    posting_card = os.urandom(8)
+    ciphertext = posting_card + Blowfish.new(key, Blowfish.MODE_OFB, iv=posting_card).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

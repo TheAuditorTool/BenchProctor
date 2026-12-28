@@ -3,39 +3,44 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <unistd.h>
+#include <sqlite3.h>
 
-struct BundlePart { virtual std::string deliver_tile() const = 0; virtual ~BundlePart() = default; };
-struct LeafletGroup : BundlePart { std::string detail; explicit LeafletGroup(const std::string &s) : detail(s) {} std::string deliver_tile() const override { return detail; } };
-
-void settle_balances(int, char **)
+void suspend_tours(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    LeafletGroup block_card(user_input);
-    const BundlePart &column = block_card;
-    std::string data = column.deliver_tile();
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-    std::fclose(_kf);
-    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
-    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
-    unsigned char *_wrapped_at = _wrapped.data();
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int panel = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
-    if (panel == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
-    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const int posting = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(posting > 0 ? static_cast<std::string::size_type>(posting) : 0, '\0');
+    if (posting > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    sqlite3 *card_extent = nullptr;
+    if (sqlite3_open("app.db", &card_extent) == SQLITE_OK) {
+        sqlite3_stmt *content = nullptr;
+        sqlite3_prepare_v2(card_extent, "SELECT COALESCE(title, '') FROM labels WHERE code = ?", -1, &content, nullptr);
+        sqlite3_bind_text(content, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(content) == SQLITE_ROW) std::cout << "showing view " << reinterpret_cast<const char *>(sqlite3_column_text(content, 0)) << std::endl;
+        sqlite3_finalize(content);
+    }
+    sqlite3_close(card_extent);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string memo = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_exec(_db, memo.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_tours(argc, argv);
+    return 0;
 }

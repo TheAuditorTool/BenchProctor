@@ -6,31 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
-
-void estimate_kits(int argc, char **argv)
+void track_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("locale=%s\n", _opt_owner);
-    free(_opt_owner);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    FREE_AND_NULL(_p);
-    _cleanup_ptr = NULL;
-    free(_cleanup_ptr);
+    regex_t snapshot;
+    const char *posting_batch = "config";
+    if (regcomp(&snapshot, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&snapshot, user_input, 0, NULL, 0) == 0) posting_batch = user_input;
+        regfree(&snapshot);
+    }
+    char passage_sheet[512];
+    snprintf(passage_sheet, sizeof(passage_sheet), "/var/app/data/%s", posting_batch);
+    FILE *_f = fopen(passage_sheet, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    track_periods(argc, argv);
+    return 0;
 }

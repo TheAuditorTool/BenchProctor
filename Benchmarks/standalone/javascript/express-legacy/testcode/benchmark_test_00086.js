@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
+const express = require("express");
 
-async function restoreWarranties(req, res) {
+async function reschedulePositions(req, res) {
   const requestValue = req.body.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const memo = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(memo))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", memo);
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    const captionLot = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + captionLot + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { restoreWarranties };
+const router = express.Router();
+router.post("/reschedule", (req, res, next) => reschedulePositions(req, res).catch(next));
+module.exports = router;

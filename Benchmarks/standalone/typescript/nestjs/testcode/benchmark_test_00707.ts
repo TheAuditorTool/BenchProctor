@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import * as nodeUtil from "util";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("installments")
+@Controller({ path: "visits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeInstallmentsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeInstallments(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    const recordCount = parseInt(String(data), 10);
-    const extent = (recordCount * 64) >>> 0;
-    if (extent !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
-    const table = new ArrayBuffer(extent);
-    return { allocated: table.byteLength };
+export class ApproveVisitsController {
+  @Post("approve")
+  async approveVisits(@Query("id") id: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const page = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(page))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", page);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    class VolumeRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const subjectCard = new VolumeRecord();
+    subjectCard.value = String(data);
+    const cell = validateSync(subjectCard);
+    if (cell.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const pageColumn = subjectCard.value;
+    fs.appendFileSync("report.csv", pageColumn + ",ok\n");
+    return { status: "ok" };
   }
 }
-
-@Module({ controllers: [FinalizeInstallmentsController] })
-export class FinalizeInstallmentsModule {}

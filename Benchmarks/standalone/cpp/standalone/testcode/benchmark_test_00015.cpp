@@ -2,17 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
+#include <ctime>
+#include <sstream>
+#include <limits>
 
-void unlock_donations(int, char **)
+void notify_tenants(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::cout.flush();
-    std::string content = std::string("getent passwd -- ") + data;
-    execl("/bin/sh", "sh", "-c", content.c_str(), (char *)nullptr);
+    std::ostringstream remark;
+    remark << user_input;
+    std::string data = remark.str();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    notify_tenants(argc, argv);
+    return 0;
 }

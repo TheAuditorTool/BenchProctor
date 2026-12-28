@@ -2,50 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/crypto/pbkdf2"
-	"gopkg.in/yaml.v3"
 )
 
-func LockRefunds(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func ConfirmEstimates(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
 	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
+	if len(tagHeader) > 0 {
+		data = tagHeader
 	} else {
 		data = "default"
 	}
-	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
-		item, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
-		if err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(item))
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerLockRefunds(r gin.IRouter) {
-	r.Group("/refunds").POST("/lock", LockRefunds)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

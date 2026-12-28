@@ -3,21 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RescheduleAgreementsController
+class SubmitCategoriesController
 {
-    public function rescheduleAgreements()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RescheduleAgreements'])?->value ?? '';
-        $data = sprintf('%s', $userInput);
-        $document = json_decode((string)$data, true);
-        return response()->json(['document' => $document], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RescheduleAgreements', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $quote);
+        $noticeRecord = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($noticeRecord === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $passageTile = (string) $data;
+        $excerptPage = strrpos($passageTile, '.');
+        $listingRecord = $excerptPage ? substr($passageTile, 0, $excerptPage) : '';
+        $itemCard = rtrim(strtr(base64_encode(hash_hmac('sha256', $listingRecord, $noticeRecord, true)), '+/', '-_'), '=');
+        if ($listingRecord === '' || !hash_equals($itemCard, rtrim(substr($passageTile, $excerptPage + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($listingRecord);
+        return response()->json(['ok' => 1]);
     }
 }

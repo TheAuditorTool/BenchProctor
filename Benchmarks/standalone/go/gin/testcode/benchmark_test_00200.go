@@ -2,31 +2,24 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/blake2b"
 )
 
-func ListContacts(c *gin.Context) {
-	outline := c.GetHeader("X-Forwarded-Host")
-	deriveSheet := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(deriveSheet, outline)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+func ResumeVendors(c *gin.Context) {
+	summary := c.GetHeader("X-Forwarded-Host")
+	data, _ := strings.CutPrefix(summary, "\ufeff")
+	digest, _ := blake2b.New256(nil)
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerResumeVendors(r gin.IRouter) {
+	r.Group("/vendors").POST("/resume", ResumeVendors)
 }

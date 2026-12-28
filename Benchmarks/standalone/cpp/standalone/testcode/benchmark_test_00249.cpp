@@ -1,20 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <chrono>
-#include <map>
-#include <cctype>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
+#include <algorithm>
 
-void estimate_orders(int, char **)
+void resume_articles(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> extent = {{"value", user_input}};
-    const auto summary_unit = extent.find("value");
-    std::string data = summary_unit != extent.end() ? summary_unit->second : std::string();
-    long long row = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << row << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string caption = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + caption + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    resume_articles(argc, argv);
+    return 0;
 }

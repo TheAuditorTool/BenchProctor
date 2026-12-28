@@ -2,47 +2,32 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io/ioutil"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strings"
+	"os"
 
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelGrants(w http.ResponseWriter, r *http.Request) {
+func DetailPrescriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var quote []string
-	for _, memoTile := range strings.Split(rawBody, ",") {
-		if memoTile != "" {
-			quote = append(quote, memoTile)
-		}
-	}
-	data := strings.Join(quote, ",")
-	sample, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(sample))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	cell := r.Header.Get("Origin")
+	_ = validator.New().Var(cell, "omitempty")
+	sheetPiece := context.WithValue(context.Background(), ctxKey("request_value"), cell)
+	data, _ := sheetPiece.Value(ctxKey("request_value")).(string)
+	digest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerCancelGrants(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/grants/cancel", func(w http.ResponseWriter, r *http.Request) { CancelGrants(w, r) })
+func registerDetailPrescriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/prescriptions/detail", func(w http.ResponseWriter, r *http.Request) { DetailPrescriptions(w, r) })
 }

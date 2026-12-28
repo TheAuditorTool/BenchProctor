@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "dry/schema"
+require "base64"
 
-class CreateCouponsController < ApplicationController
+class UnlockBookingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +13,15 @@ class CreateCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_coupons
-    user_input = request.query_parameters[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    record, = Open3.capture2("whois", "--", data.to_s)
-    render json: { record: record }
+  def unlock_bookings
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    sentence = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    sentence.decrypt
+    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
+    sentence.iv = sealed[0, 8]
+    record = sentence.update(sealed[8..]) + sentence.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +17,34 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "loans", scope: Scope.DEFAULT })
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class PrioritizeLoansController {
-  @Post("prioritize")
-  async prioritizeLoans(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const slot = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = slot.value;
-    const chunkEntry = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const recordCount = chunkEntry;
-    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
+export class SettleWarehousesController {
+  @Post("settle")
+  @UseInterceptors(FileInterceptor("file"))
+  async settleWarehouses(@UploadedFile() file: Express.Multer.File, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const section = String(formatQuery ?? "short");
+    class RegisterRecord {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
+    }
+    const cellTile = new RegisterRecord();
+    cellTile.value = String(section);
+    const entry = validateSync(cellTile);
+    if (entry.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const text = cellTile.value;
+    res.set("X-Format", text);
+    const detailUnit: string[] = [];
+    const assembleBlock = (stripLine: string): void => { detailUnit.push(stripLine); };
+    String(userInput).split("\n").forEach(assembleBlock);
+    const data: string = detailUnit.join("\n");
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
   }
 }

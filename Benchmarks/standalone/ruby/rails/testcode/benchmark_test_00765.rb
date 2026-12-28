@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class RestoreFleetsController < ApplicationController
+class RateGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,22 +12,17 @@ class RestoreFleetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_fleets
-    user_input = request.body.read
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = request.headers["X-Archived"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      render json: { error: "forbidden" }, status: 403
-      return
+  def rate_guests
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    section = user_input.split(',')
+    data = section.join(' ')
+    posting_strip = User.find_by(name: data)
+    if !posting_strip.nil?
+      strip_card = posting_strip.name
+      render json: { name: strip_card }
+    else
+      render json: { error: "not found" }, status: 404
     end
-    card = Array(session[:owned_records])
-    note_strip = data.to_s.strip
-    unless note_strip.match?(/\A\d+\z/) && note_strip.to_i < card.length
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    tile = card[note_strip.to_i].to_s
-    archived = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", tile.to_i])) }
-    render json: { archived: !peer_field_value.empty?, archived: archived }
   end
 end

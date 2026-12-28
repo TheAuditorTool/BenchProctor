@@ -1,26 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
-from dataclasses import dataclass
+from flask.views import MethodView
+import csv
+import jsonschema
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class VolumePiece:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("close_pledges", __name__)
-
-
-@bp.post("/close", endpoint="pledges_close")
-def close_pledges():
-    requested = request.args.get('channel', 'stable')
-    content = request.cookies.get('session_token', '')
-    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
-    block_part = VolumePiece(payload=content)
-    data = block_part.payload
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+class FinalizeCarts(MethodView):
+    def post(self):
+        requested = request.args.get('offset', '0')
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+        title = request.form.get('multipart_field', '')
+        _request_doc = {'value': title}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        title = _request_doc['value']
+        snapshot_row = 'json' if str(title).lstrip().startswith('{') else 'text'
+        match snapshot_row:
+            case 'json':
+                data = str(title).strip()
+            case _:
+                data = str(title)
+        memo_item = str(data)
+        if memo_item[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            memo_item = "'" + memo_item
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([memo_item, 'active'])
+        return jsonify({"result": "success"})

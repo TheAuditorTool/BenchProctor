@@ -2,38 +2,27 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewDiscounts(c *gin.Context) {
-	cell := c.Query("id")
-	_ = (&yaml.Node{}).Encode(cell)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cell)[1]
-	recordField := c.DefaultQuery("monitor", "status")
-	block := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	element, entry := block[recordField]
-	if !entry {
-		c.String(http.StatusBadRequest, "unknown destination")
+func ActivateShipments(c *gin.Context) {
+	note := c.GetHeader("Authorization")
+	pieceBlock := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(pieceBlock, r) {
+			return -1
+		}
+		return r
+	}, note)
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	noticeBlock := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if detail, err := noticeBlock.Head(element); err == nil {
-		detail.Body.Close()
-		c.Header("X-Monitor-Status", strconv.Itoa(detail.StatusCode))
-	}
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

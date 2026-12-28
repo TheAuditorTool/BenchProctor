@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'programs_', path: '/programs')]
-class ActivateProgramsController
+class ArchivePromotionsController
 {
-    #[Route('/activate', methods: ['POST'])]
-    public function activatePrograms(Request $request)
+    public function archivePromotions(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $digest = sha1((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        if (!in_array((string)$userInput, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $sentence = '/var/app/data/' . $userInput;
+        $contentField = copy((string)$sentence, '/var/app/archive/' . basename((string)$sentence));
+        return new JsonResponse(['archived' => $contentField], 200);
     }
 }

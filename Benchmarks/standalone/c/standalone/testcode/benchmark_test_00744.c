@@ -6,34 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void restore_courses(int argc, char **argv)
+static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
+
+void settle_rentals(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    c_url_decode(data, sizeof(data), user_input);
+    const char *_opt = getenv("CONTENT_LENGTH");
     if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("showing operator %s\n", _opt_text);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long outline = 0;
-    const char *element_extent = getenv("CONTENT_LENGTH");
-    if (element_extent != NULL) outline = strtol(element_extent, NULL, 10);
-    if (outline > 0) {
-        size_t heading = (size_t)outline < sizeof(user_input_buf) - 1 ? (size_t)outline : sizeof(user_input_buf) - 1;
-        size_t item = fread(user_input_buf, 1, heading, stdin);
-        user_input_buf[item] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *note = fmemopen(data, sizeof(data) - 1, "w");
-    if (note != NULL) { fputs(user_input, note); fclose(note); }
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("showing length %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
+}
+
+int main(int argc, char **argv)
+{
+    settle_rentals(argc, argv);
+    return 0;
 }

@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import random
-import string
-import hashlib
+import os
+from django.http import FileResponse
+import json
+import jsonschema
 from app_runtime import db
 
 
-class RescheduleEstimates(View):
-    def post(self, request):
-        heading = request.META.get('HTTP_USER_AGENT', '')
-        def tidy_part(listing_page):
-            return listing_page.strip()
-        data = tidy_part(heading)
-        summary = random.choices(string.ascii_letters + string.digits, k=32)
-        token = ''.join(summary)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def reserve_batches(request):
+    excerpt = request.COOKIES.get('session_token', '')
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    try:
+        data = json.loads(excerpt).get('value', excerpt)
+    except (json.JSONDecodeError, AttributeError):
+        data = excerpt
+    record_id = int(str(data))
+    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

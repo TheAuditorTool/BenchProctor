@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00458 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,13 +28,18 @@ public class BenchmarkTest00458 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/proposals/suspend", consumes="application/json")
-    public void suspendProposals(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = graphqlVar.substring(0, Math.min(graphqlVar.length(), 1048576));
-        int phrase = Integer.parseInt(data);
-        byte[] memoColumn = new byte[phrase * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(memoColumn.length));
+    @PostMapping("/refunds/prioritize")
+    public void prioritizeRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = segment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+        normalizerFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

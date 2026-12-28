@@ -6,31 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <regex.h>
 
-void review_expenses(int argc, char **argv)
+void create_timesheets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("length: %d\n", _opt_rows);
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t field;
-    regmatch_t piece_slip[2];
-    if (regcomp(&field, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&field, user_input, 2, piece_slip, 0) == 0 && piece_slip[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(piece_slip[1].rm_eo - piece_slip[1].rm_so), user_input + piece_slip[1].rm_so);
-        regfree(&field);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *clause = fopen("/tmp/data", "r");
+    if (clause != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), clause) == NULL) user_input_buf[0] = '\0';
+        fclose(clause);
     }
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    size_t phrase_line = 0;
+    for (; user_input[phrase_line] != '\0' && phrase_line < sizeof(data) - 1; ++phrase_line) data[phrase_line] = user_input[phrase_line];
+    data[phrase_line] = '\0';
+    regex_t _re;
+    const char *portion = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 \"%'()./=[_~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) portion = data;
+        regfree(&_re);
+    }
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", portion);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    create_timesheets(argc, argv);
+    return 0;
 }

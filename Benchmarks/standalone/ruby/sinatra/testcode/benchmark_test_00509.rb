@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class PlanAddresses < Sinatra::Base
+class PauseGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +17,14 @@ class PlanAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/addresses/plan" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    memo = lambda do |extent_item|
-      extent_item.to_s.strip
-    end
-    data = memo.call(user_input)
-    unless data =~ /^[a-zA-Z0-9_.%]+$/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    draft = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(draft)
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = user_input.split(/[ \t]+/).join(" ")
+    cell_group = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + cell_group.to_s + "']/role")
     content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

@@ -2,35 +2,33 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"math/bits"
 	"net/http"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type ResumeTeamsHandler struct{}
-
-func (ResumeTeamsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TallyCourses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	slotLine := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(slotLine)
-	data := strings.Join(strings.FieldsFunc(slotLine, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	heading := r.Header.Get("User-Agent")
+	sheetSlip := strings.Split(heading, ",")
+	for i, field := range sheetSlip {
+		sheetSlip[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(sheetSlip, ",")
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
-}
-
-func registerResumeTeams(serveMux *http.ServeMux) {
-	serveMux.Handle("/teams/resume", ResumeTeamsHandler{})
+	sheet, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if sheet != 0 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

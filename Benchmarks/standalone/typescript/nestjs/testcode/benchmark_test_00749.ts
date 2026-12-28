@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("installments")
+@Controller("leads")
 @UseFilters(FailureFilter)
-export class ReassignInstallmentsController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignInstallments(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class UpdateLeadsController {
+  @Post("update")
+  async updateLeads(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const portion = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = portion;
+    const recordCount = parseInt(String(data), 10);
+    const contentTile = Math.imul(recordCount, 16) >>> 0;
+    if (contentTile !== recordCount * 16) { throw new BadRequestException({ error: "result out of range" }); }
+    const offsets = new Uint32Array(contentTile);
+    return { slots: offsets.length };
   }
 }
-
-@Module({ controllers: [ReassignInstallmentsController] })
-export class ReassignInstallmentsModule {}

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "courses", scope: Scope.DEFAULT })
+@Controller("coupons")
 @UseFilters(FailureFilter)
-export class ApproveCoursesController {
-  @Post("approve")
-  async approveCourses(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const row = userInput;
-    const data = (row && row.length > 0) ? row : 'default';
+export class PinCouponsController {
+  @Post("pin")
+  async pinCoupons(@Headers("authorization") auth: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const extent = String(archivedQuery ?? "false");
+    const tileUnit = ["true", "1", "yes", "on"].includes(String(extent).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", tileUnit);
+    const sample = String(userInput);
+    const topic = Object.freeze({ payload: sample, size: Buffer.byteLength(sample) });
+    if (topic.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = topic.payload;
     if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.app.locals.announcement = String(data);
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(data));
     return { created: true };
   }
 }

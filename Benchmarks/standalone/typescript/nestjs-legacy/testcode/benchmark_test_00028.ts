@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Scope, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 const Cookies = createParamDecorator(
   (data: string, ctx: ExecutionContext): string => {
@@ -21,27 +22,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("grants")
+@Controller({ path: "loans", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UpdateGrantsController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  async updateGrants(@Cookies("session_token") cookieToken: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class TrackLoansController {
+  @Post("track")
+  async trackLoans(@Cookies("session_token") cookieToken: string): Promise<unknown> {
     const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const strip = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(strip))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", strip);
-    const data = userInput != null ? userInput : '';
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    const titleLeaf = '"' + cell.replace(/"/g, '""') + '"';
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(titleLeaf + ",active\n");
-    return { created: true };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const row: string[] = [];
+    const reworkColumn = (recordRow: string): void => { row.push(recordRow); };
+    String(userInput).split("\n").forEach(reworkColumn);
+    const data: string = row.join("\n");
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [UpdateGrantsController] })
-export class UpdateGrantsModule {}

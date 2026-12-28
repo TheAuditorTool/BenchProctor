@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <openssl/evp.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-struct DossierRecord { virtual std::string settle_tile() const = 0; virtual ~DossierRecord() = default; };
-struct CasebookRecord : DossierRecord { std::string topic_field; explicit CasebookRecord(const std::string &note) : topic_field(note) {} std::string settle_tile() const override { return topic_field; } };
-
-void activate_parcels(int, char **)
+void assign_departments(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    CasebookRecord sheet(user_input);
-    const DossierRecord &tile = sheet;
-    std::string data = tile.settle_tile();
-    unsigned char _digest[32];
-    size_t segment_stack = 0;
-    EVP_Q_digest(nullptr, "SHA3-256", nullptr, data.data(), data.size(), _digest, &segment_stack);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::vector<std::string> card;
+    for (std::string::size_type memo_unit = 0, heading = 0; heading != std::string::npos; memo_unit = heading + 1) { heading = user_input.find(',', memo_unit); card.push_back(user_input.substr(memo_unit, heading == std::string::npos ? std::string::npos : heading - memo_unit)); }
+    std::transform(card.begin(), card.end(), card.begin(), [](std::string caption_tile) { caption_tile.erase(0, caption_tile.find_first_not_of(" \t")); caption_tile.erase(caption_tile.find_last_not_of(" \t") + 1); return caption_tile; });
+    std::string data = std::accumulate(std::next(card.begin()), card.end(), card.front(), [](const std::string &detail_field, const std::string &_b) { return detail_field + "," + _b; });
+    std::vector<char> _buf(8 + data.size());
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    assign_departments(argc, argv);
+    return 0;
 }

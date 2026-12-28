@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import io
-from app_runtime import db
+import hashlib
+import jsonschema
 
 
-def estimate_enrollments(request):
-    part = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_enrollments',)) or {'value': ''})['value']
-    row_sheet = io.StringIO()
-    row_sheet.write(str(part))
-    data = row_sheet.getvalue()
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        request.session['currency'] = requested
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return JsonResponse({"saved": True})
-
-
-def store_estimate_enrollments(request):
-    clause = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_enrollments', clause))
-    return JsonResponse({'saved': True}, status=200)
+class ResumeInvoices(View):
+    def post(self, request):
+        subject = request.FILES['upload'].name
+        _request_doc = {'value': subject}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        subject = _request_doc['value']
+        def deliver_extent(notice_slip):
+            yield notice_slip
+        data = next(deliver_extent(subject))
+        digest = hashlib.md5(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

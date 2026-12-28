@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-import jsonschema
+import xml.etree.ElementTree as ET
 
 
-def show_refunds(request):
-    text = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    text = _request_doc['value']
-    data = str(text)[:1048576]
-    requested = request.GET.get('locale', 'en_US')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+def rank_stores(request):
+    element_row = request.body.decode('utf-8')
+    text_page = 'json' if str(element_row).lstrip().startswith('{') else 'text'
+    match text_page:
+        case 'json':
+            data = str(element_row).strip()
+        case _:
+            data = str(element_row)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

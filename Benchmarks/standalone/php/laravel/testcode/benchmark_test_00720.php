@@ -3,16 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class FinalizeDiscountsController
+class RankBidsController
 {
-    public function __invoke(Request $request)
+    public function rankBids(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $summary = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $summary->payload;
-        return redirect($data);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['ok' => 1]);
     }
 }

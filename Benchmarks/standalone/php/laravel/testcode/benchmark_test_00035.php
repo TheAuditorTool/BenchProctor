@@ -5,21 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class ScheduleItinerariesController
+class EstimateInspectionsController
 {
-    public function __invoke(Request $request)
+    public function estimateInspections()
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $peerField = (string) $request->header('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $digest = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return response()->json(['username' => $login], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:EstimateInspections'])?->value ?? '';
+        $slot = [];
+        $slot[] = (string) $userInput;
+        $data = implode('', $slot);
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        logger()->info('action=' . (string)$data);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:EstimateInspections', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

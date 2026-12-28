@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import bcrypt
-import secrets
-import jsonschema
+import jwt
+import os
+import json
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def estimate_warehouses(request):
-    notice = request.META.get('HTTP_AUTHORIZATION', '')
-    chunk_column = {'value': notice}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(chunk_column)
-    notice = chunk_column['value']
-    data, element, subject = str(notice).partition('\x00')
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
-    return JsonResponse({'username': username}, status=201)
+def batch_prices(request):
+    piece = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    def arrange_block(chunk_strip):
+        yield chunk_strip
+    data = next(arrange_block(piece))
+    requested = request.GET.get('badge', '')
+    if requested:
+        card = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + card + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    card = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + card + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+
+
+urlpatterns = [
+    path("prices/batch", batch_prices, name="prices-batch"),
+]

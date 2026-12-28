@@ -4,26 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route('/purchases/reserve', methods: ['POST'])]
-class ReservePurchasesController
+class ReopenPatientsController
 {
-    public function __invoke(Request $request)
+    public function reopenPatients(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $segment = " \t";
-        $data = implode("\n", array_map(function (string $detailExtent) use ($segment): string { return rtrim($detailExtent, $segment); }, explode("\n", (string) $userInput)));
-        $subject = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($subject === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $snapshot = (string) $data;
-        $sample = strrpos($snapshot, '.');
-        $captionLine = $sample ? substr($snapshot, 0, $sample) : '';
-        $posting = rtrim(strtr(base64_encode(hash_hmac('sha256', $captionLine, $subject, true)), '+/', '-_'), '=');
-        if ($captionLine === '' || !hash_equals($posting, rtrim(substr($snapshot, $sample + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($captionLine, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query->get('banner', '');
+        if ($peerField !== '') {
+            $passageField = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return new Response($passageField, 200, ['Content-Type' => 'text/html']);
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $extent = new \Twig\Markup((string)$data, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $extent]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

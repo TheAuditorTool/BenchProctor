@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/http"
 
-class PriceInspectionsController < ApplicationController
+class ExtendBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,11 @@ class PriceInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_inspections
-    user_input = params[:id].to_s
+  def extend_bids
+    user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY " + ActiveRecord::Base.connection.quote_column_name(data), "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

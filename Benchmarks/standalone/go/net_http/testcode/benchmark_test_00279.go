@@ -3,53 +3,52 @@ package testcode
 
 import (
 	"encoding/json"
-	"html"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-type SplitWishlistsHandler struct{}
+type ReviewCustomersHandler struct{}
 
-func (SplitWishlistsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var segment struct {
-		Variables map[string]string `json:"variables"`
+func (ReviewCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var heading struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	json.NewDecoder(r.Body).Decode(&segment)
-	cellCard := segment.Variables["input"]
-	_ = validator.New().Var(cellCard, "omitempty")
-	var data string
-	if len(cellCard) > 0 {
-		data = cellCard
-	} else {
-		data = "default"
-	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if err := json.NewDecoder(r.Body).Decode(&heading); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	summarySlip := heading.Item.Value
+	_ = (&yaml.Node{}).Encode(summarySlip)
+	var remark float64
+	if _, err := fmt.Sscanf(summarySlip, "%f", &remark); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	content := strconv.FormatFloat(remark, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+content+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSplitWishlists(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /wishlists/split", SplitWishlistsHandler{})
+func registerReviewCustomers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /customers/review", ReviewCustomersHandler{})
 }

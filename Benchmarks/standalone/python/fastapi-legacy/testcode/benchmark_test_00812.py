@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import requests
+import timeit
+from fastapi.responses import JSONResponse
+import re
+import base64
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/parcels/cancel/{id:path}", methods=["POST"])
-async def cancel_parcels(request: Request, id: str):
-    fragment = id
-    _request_doc = {'value': fragment}
+@router.post("/events/archive")
+async def archive_events(request: Request):
+    section = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': section}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    parts = []
-    for subject_extent in str(fragment).split(','):
-        parts.append(subject_extent.strip())
-    data = ','.join(parts)
-    requested = request.query_params.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-        request.session['base'] = requested
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    section = _request_doc['value']
+    data = '%s' % str(section)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    timeit.timeit(stmt=str(data), number=1)
     return {"updated": True}

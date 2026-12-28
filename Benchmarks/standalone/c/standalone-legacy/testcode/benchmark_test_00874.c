@@ -6,48 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <sqlite3.h>
 #include <regex.h>
 
-void show_memberships(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void rate_articles(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t passage;
-    regmatch_t memo_leaf[2];
-    if (regcomp(&passage, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&passage, user_input, 2, memo_leaf, 0) == 0 && memo_leaf[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(memo_leaf[1].rm_eo - memo_leaf[1].rm_so), user_input + memo_leaf[1].rm_so);
-        regfree(&passage);
-    }
-    const char *_opt = getenv("HTTP_ACCEPT");
+    const char *_opt = getenv("REMOTE_USER");
     if (_opt == NULL) _opt = "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
-    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0 && strncmp(_opt, "aud=orders-api&", 15) == 0) printf("view=%.*s\n", (int)(_opt_dot - _opt), _opt);
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char record[32];
-    unsigned int field = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, record, &field);
-    char summary[65];
-    for (unsigned int column_field = 0; column_field < field; ++column_field) snprintf(summary + column_field * 2, 3, "%02x", record[column_field]);
-    CRYPTO_memcmp(summary, _sig + 1, 64);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    printf("operator=%s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    const char *(*passage)(const char *) = c_passthrough;
+    const char *data = passage(user_input);
+    regex_t quote_group;
+    const char *panel = "asc";
+    if (regcomp(&quote_group, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&quote_group, data, 0, NULL, 0) == 0) panel = data;
+        regfree(&quote_group);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", panel);
+    char **cell = NULL;
+    int page_strip = 0, paragraph_lot = 0;
+    sqlite3_get_table(_db, _sql, &cell, &page_strip, &paragraph_lot, NULL);
+    for (int record_extent = 1; record_extent <= page_strip; ++record_extent) printf("%s\n", cell[record_extent * paragraph_lot + 1]);
+    sqlite3_free_table(cell);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    rate_articles(argc, argv);
+    return 0;
 }

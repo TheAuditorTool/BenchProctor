@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn lock_appointments(headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+pub async fn settle_discounts(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let heading = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    struct ChronicleBatch { value: String }
-    let ChronicleBatch { value: data } = ChronicleBatch { value: item.clone() };
-    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let callback_host = callback.host_str().unwrap();
-    if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    let data: String = heading.chars().take(1_048_576).collect();
+    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

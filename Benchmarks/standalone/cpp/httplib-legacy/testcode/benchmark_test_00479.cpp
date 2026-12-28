@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void pause_products(const httplib::Request &req, httplib::Response &res)
+void price_tours(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    bool block = !user_input.empty() && user_input[0] == '/' && user_input.compare(0, 2, "//") != 0;
-    for (char _c : user_input) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') block = false;
-    if (!block) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string piece_field = user_input;
-    std::string _attr;
-    for (char _c : piece_field) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "showing width " << _opt_rows << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    for (std::string::size_type block = 0; block < user_input.size(); ++block) {
+        if (user_input[block] == '%' && block + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(block + 1, 2).c_str(), nullptr, 16));
+            block += 2;
+        } else { data.push_back(user_input[block]); }
     }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+    int _x;
+    std::memset(&_x, 0, sizeof(_x));
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
+    res.set_content("ok", "text/plain");
 }

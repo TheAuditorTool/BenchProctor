@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/positions")
 @Validated
 public class BenchmarkTest00015 {
     @InitBinder
@@ -28,34 +29,23 @@ public class BenchmarkTest00015 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class BookletStack {
-        private final String text;
-        BookletStack(String text) { this.text = java.util.Objects.requireNonNullElse(text, "").strip(); }
-        String getPayload() { return text; }
-    }
-
-    @PostMapping({"/vouchers/track", "/vouchers/track/"})
-    public void trackVouchers(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headingPart = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headingPart);
-        BookletStack text = new BookletStack(headingPart);
-        String data = text.getPayload();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("density"), "1");
-        double sideParsedAmount;
-        try { sideParsedAmount = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException sideE) { response.sendError(400); return; }
-        String sideBoundedVal = String.valueOf(sideParsedAmount);
-        response.setHeader("X-Density", sideBoundedVal);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @GetMapping(value = "/reassign", name = "positions.reassign")
+    public void reassignPositions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String headingRow = snapshot.indexOf(':') >= 0 ? snapshot.substring(0, snapshot.indexOf(':')) : snapshot;
+        new org.yaml.snakeyaml.Yaml().dump(headingRow);
+        java.util.Map<String, String> content = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        content.putAll(java.util.Map.of("value", headingRow));
+        String data = content.get("value");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] summaryItem = new byte[12]; new java.security.SecureRandom().nextBytes(summaryItem);
+        org.bouncycastle.crypto.modes.GCMModeCipher pieceEntry = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        pieceEntry.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, summaryItem));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[pieceEntry.getOutputSize(plain.length)];
+        int rowSlip = pieceEntry.processBytes(plain, 0, plain.length, sealed, 0);
+        rowSlip += pieceEntry.doFinal(sealed, rowSlip);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, rowSlip)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

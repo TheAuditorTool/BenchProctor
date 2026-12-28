@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <regex>
+#include <curl/curl.h>
 
-void reconcile_venues(int argc, char **argv)
+void suspend_invoices(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing region " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string::size_type row = user_input.size();
-    while (row > 0 && (user_input[row - 1] == ' ' || user_input[row - 1] == '\t')) --row;
-    std::string data = user_input.substr(0, row);
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::string column_strip(_p);
-    delete[] _p;
-    std::cout << column_strip << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type posting = 1048576;
+    auto detail_part = [posting](const std::string &section_block) { return section_block.size() > posting ? section_block.substr(0, posting) : section_block; };
+    std::string data = detail_part(user_input);
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string sample_record = data;
+    std::string _hurl = sample_record;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_invoices(argc, argv);
+    return 0;
 }

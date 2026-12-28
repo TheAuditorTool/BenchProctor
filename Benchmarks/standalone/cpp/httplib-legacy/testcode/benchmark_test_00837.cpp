@@ -2,26 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <ctime>
+#include <regex>
 #include "httplib.h"
 
-void submit_promotions(const httplib::Request &req, httplib::Response &res)
+void suspend_packages(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex chunk_piece("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, chunk_piece)) std::cout << "showing sort order " << _opt << std::endl;
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("per_page");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    std::cout << "showing page size " << std::string(_opt_codes, _opt_n) << std::endl;
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    std::string::size_type paragraph_lot = user_input.size();
+    while (paragraph_lot > 0 && (user_input[paragraph_lot - 1] == ' ' || user_input[paragraph_lot - 1] == '\t')) --paragraph_lot;
+    std::string data = user_input.substr(0, paragraph_lot);
+    static const std::regex panel_item("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, panel_item)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string summary_record = data;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", summary_record.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }

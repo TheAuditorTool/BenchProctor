@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const activateEnrollments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const entry = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = entry;
-  const sectionPanel = String(data);
-  if (!sectionPanel.startsWith("/") || sectionPanel.startsWith("//") || sectionPanel.includes("\\") || /[\x00-\x20]/.test(sectionPanel)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.set("Location", String(sectionPanel));
-  ctx.status = 302;
+const closeLeases = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-module.exports = activateEnrollments;
+const router = new Router();
+router.post("/close", closeLeases);
+module.exports = router;

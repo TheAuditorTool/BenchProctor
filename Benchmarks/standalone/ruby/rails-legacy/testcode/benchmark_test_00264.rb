@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "rexml/parsers/sax2parser"
 
-class TransferBenefitsController < ApplicationController
+class RestoreTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,14 @@ class TransferBenefitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_benefits
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+  def restore_tenants
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    heading = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: heading.to_pem }
+    data = user_input.gsub("\u0000", "")
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    passage_lot = +""
+    parser.listen(:characters) { |string| passage_lot << string }
+    parser.parse
+    render json: { text: passage_lot }
   end
 end

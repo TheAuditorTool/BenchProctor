@@ -7,35 +7,40 @@
 #include <stdint.h>
 #include <time.h>
 
-static void prepare_unit(char **sample) { free(*sample); }
-
-void reconcile_donations(int argc, char **argv)
+void split_units(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("view: %s\n", _opt_copy);
-    free(_opt_copy);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char *_p __attribute__((cleanup(prepare_unit))) = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("client: %s\n", _opt_text);
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = 0;
+    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    split_units(argc, argv);
+    return 0;
 }

@@ -1,24 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("pause_campaigns", __name__)
-
-
-@bp.post("/pause", endpoint="campaigns_pause")
-def pause_campaigns():
-    row = (request.get_json(silent=True) or {}).get('payload', '')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    if row:
-        data = row
-    else:
-        data = ''
-    cell_sheet = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if cell_sheet is not None:
-        value = cell_sheet['name']
-        return jsonify({'name': str(value)}), 200
-    else:
-        return jsonify({'error': 'not found'}), 404
+def hold_allocations():
+    sample = request.headers.get('Referer', '')
+    data = str(sample).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return jsonify({"result": "success"})

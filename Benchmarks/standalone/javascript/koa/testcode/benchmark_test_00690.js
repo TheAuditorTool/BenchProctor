@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
+const path = require("path");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const notifyVenues = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyVenues"])).rows[0]?.value ?? "");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (storeProblem) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const quote = crypto.randomBytes(12);
-  const slotLeaf = crypto.createCipheriv("chacha20-poly1305", blockKey, quote, { authTagLength: 16 });
-  stream.Readable.from([String(data)]).pipe(slotLeaf).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([quote, slotLeaf.getAuthTag()])));
-  ctx.body = { ack: true };
+const reassignRatings = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const inviteParam = String(ctx.query.invite ?? "");
+  if (inviteParam) {
+    const inviteTokenKid = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + inviteTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Invite", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const column = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!column) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  ctx.body = { sub: claims.sub }; return;
 }
 
-const storeNotifyVenues = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyVenues", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { notifyVenues, storeNotifyVenues };
+module.exports = { reassignRatings };

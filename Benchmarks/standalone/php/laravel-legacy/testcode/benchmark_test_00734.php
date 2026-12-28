@@ -3,23 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class CloseTimesheetsController
+class RankLocationsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseTimesheets'])?->value ?? '';
-        $card = " \t";
-        $data = implode("\n", array_map(function (string $fieldBatch) use ($card): string { return rtrim($fieldBatch, $card); }, explode("\n", (string) $userInput)));
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseTimesheets', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->header('X-Weight', '2');
+        $peerProcessed = (float)$peerField;
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $detailSheet = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
+        $sampleBlock = $detailSheet[(string)$data] ?? 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $sampleBlock . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['weight' => $peerProcessed, 'result' => $result], 200);
     }
 }

@@ -1,24 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn close_departments() -> impl IntoResponse {
-    let sheet = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:close_departments'");
-    let data = if sheet.len() <= 65_536 { sheet.clone() } else { sheet.chars().take(65_536).collect() };
-    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
-    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
-}
-
-pub async fn store_close_departments(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let snapshot_piece = form.get("draft").cloned().unwrap_or_default();
-    let Ok(caption) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if caption.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:close_departments", snapshot_piece]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub async fn pause_clinics(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(phrase) = params.get("tab").cloned() {
+        static PRIMER_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+        if !PRIMER_RECORD.is_match(&phrase) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("tab set to {}", phrase);
+    }
+    let element_extent = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = match element_extent.chars().next() { Some(_) => element_extent.clone(), None => "default".to_string() };
+    static PRIMER_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct AlbumCard<'a> { #[validate(regex(path = *PRIMER_PANEL))] value: &'a str }
+    if validator::Validate::validate(&AlbumCard { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

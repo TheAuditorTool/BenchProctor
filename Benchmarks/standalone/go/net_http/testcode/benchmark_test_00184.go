@@ -2,32 +2,26 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
-	"math/rand/v2"
 	"net/http"
-	"time"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ScheduleEnrollmentsHandler struct{}
-
-func (ScheduleEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func SplitTeams(w http.ResponseWriter, r *http.Request) {
+	_, record, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	part := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	blockRecord := part.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", blockRecord)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+rawBody, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sheetGroup := record.Filename
+	_ = (&yaml.Node{}).Encode(sheetGroup)
+	segments := strings.Split(sheetGroup, ",")
+	data := strings.Join(segments, " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerScheduleEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /enrollments/schedule", ScheduleEnrollmentsHandler{})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00438 {
-    private static class DossierLine {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DossierLine() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,15 +28,18 @@ public class BenchmarkTest00438 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String condenseUnit(String v) { return v.strip(); }
-
-    @PostMapping(path="/trainings/pin", consumes="application/json")
-    public void pinTrainings(@RequestBody DossierLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        String data = condenseUnit(piece);
-        String blockUnit = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", blockUnit);
+    @GetMapping({"/memberships/prioritize", "/memberships/prioritize/"})
+    public void prioritizeMemberships(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = sessionToken != null ? sessionToken : "";
+        String data = java.util.Optional.ofNullable(memo).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> memo);
+        java.util.Map<String, String> sampleRow = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String row = sampleRow.get(data);
+        if (row == null) { response.sendError(400, "unknown destination"); return; }
+        String detail = java.net.URI.create(row).getHost();
+        byte[] remarkExtent = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket tileBlock = new java.net.DatagramSocket()) {
+            tileBlock.send(new java.net.DatagramPacket(remarkExtent, remarkExtent.length, java.net.InetAddress.getByName(detail), 8125));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

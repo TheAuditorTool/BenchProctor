@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <openssl/evp.h>
+#include <cstdio>
 #include "httplib.h"
 
-void pause_teams(const httplib::Request &req, httplib::Response &res)
+void show_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::map<std::string, std::string> cell = {{"value", user_input}};
-    const auto item_piece = cell.find("value");
-    std::string data = item_piece != cell.end() ? item_piece->second : std::string();
-    EVP_MD_CTX *slot = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int quote = 0;
-    EVP_DigestInit_ex(slot, EVP_sha3_256(), nullptr);
-    EVP_DigestUpdate(slot, data.data(), data.size());
-    EVP_DigestFinal_ex(slot, _digest, &quote);
-    EVP_MD_CTX_free(slot);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
+}
+
+void register_show_stores(httplib::Server &svr)
+{
+    svr.Post("/stores/show", [](const httplib::Request &req, httplib::Response &res) { show_stores(req, res); });
 }

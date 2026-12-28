@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ReconcileTeamsController
+class SubmitAppointmentsController
 {
-    public function __invoke(Request $request)
+    public function submitAppointments()
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SubmitAppointments'])?->value ?? '';
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $digest = hash('sha3-256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SubmitAppointments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -2,33 +2,34 @@
 package testcode
 
 import (
-	"fmt"
-	"html/template"
 	"io/ioutil"
+	"log"
 	"net/http"
+	"path/filepath"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SplitContracts(c *gin.Context) {
-	portion, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ActivatePositions(c *gin.Context) {
+	passageSlip := c.GetHeader("X-Region")
+	if passageSlip == "" {
+		passageSlip = "emea"
+	}
+	listingLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !listingLeaf.MatchString(passageSlip) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	rowSheet := string(portion)
-	data := strings.TrimFunc(rowSheet, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	remark := c.GetHeader("X-Sort")
-	if remark == "" {
-		remark = "created"
+	log.Printf("request region=%s", passageSlip)
+	phraseColumn := c.GetHeader("User-Agent")
+	_ = jwt.MapClaims{"value": phraseColumn}
+	var data string
+	if phraseColumn != "" {
+		data = phraseColumn
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(remark) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Sort", remark)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", template.HTMLEscapeString(data))
+	panelLot := filepath.Join("/var/app/data", filepath.Base(data))
+	ioutil.WriteFile(panelLot, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

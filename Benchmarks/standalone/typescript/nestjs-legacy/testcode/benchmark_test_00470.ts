@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,25 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("promotions")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class PinPromotionsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinPromotions(@Headers("referer") referer: string, @Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const heading = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(heading);
-    const userInput = heading.value;
-    const tileLeaf = String(zoomQuery ?? "1");
-    const piece = parseFloat(String(tileLeaf));
-    res.set("X-Zoom", String(piece));
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const row = parseFloat(String(data));
-    req.app.locals.announcement = String(row);
+export class SummarizeDiscountsController {
+  @Post("summarize")
+  async summarizeDiscounts(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const snapshotStack = parseFloat(String(data));
+    vm.runInThisContext(String(snapshotStack));
     return { created: true };
   }
 }
-
-@Module({ controllers: [PinPromotionsController] })
-export class PinPromotionsModule {}

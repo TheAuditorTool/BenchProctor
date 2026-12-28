@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import numpy as np
+from django.http import HttpResponse
+from urllib.parse import urlparse
+import re
 from marshmallow import Schema, fields
 
 
-def split_categories(request):
-    column = request.META.get('HTTP_ACCEPT', '')
-    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
-    title_lot = {'value': column}
-    data = title_lot.get('value', '')
-    part = [int(clause) for clause in str(data).split(',')]
-    memo = np.int32(0)
+def schedule_clinics(request):
+    topic = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    data = [content_batch for content_batch in [topic, None] if content_batch is not None][0]
     try:
-        with np.errstate(over='raise'):
-            for panel_card in part:
-                memo = memo + np.int32(panel_card)
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'total too large'}, status=400)
-    return JsonResponse({'total': int(memo)}, status=200)
-
-
-urlpatterns = [
-    path("categories/split", split_categories, name="categories-split"),
-]
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    return HttpResponse(status=302, headers={'Location': str(data)})

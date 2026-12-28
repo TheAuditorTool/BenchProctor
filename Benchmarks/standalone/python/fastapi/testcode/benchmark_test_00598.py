@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from lxml import etree
-import io
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from app_runtime import db
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def reserve_branches(request: Request, req: UserInput):
-    requested = request.query_params.get('widgets', '<widgets/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
-    json_value = req.payload
-    data = f'{json_value!s}'
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+
+@router.post("/purchases/reconcile")
+async def reconcile_purchases(request: Request):
+    chunk = request.cookies.get('session_token', '')
+    cell_batch = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(cell_batch)
+    chunk = cell_batch['value']
+    field = list(str(chunk).split(','))
+    tile = []
+    while field:
+        tile.append(field.pop(0).strip())
+    data = ','.join(tile)
+    section = str(data)
+    if section[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        section = "'" + section
+    return Response(content='name,status\r\n"' + section.replace('"', '""') + '",active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

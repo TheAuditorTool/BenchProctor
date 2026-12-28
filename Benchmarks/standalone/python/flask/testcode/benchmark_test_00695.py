@@ -1,16 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-from pydantic import create_model
-from app_runtime import db_conn
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-def unlock_receipts():
-    caption = request.authorization.username if request.authorization else ''
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    parts = str(caption).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+def reshape_part(quote):
+    def rework_row():
+        return quote.strip()
+    return rework_row
+
+bp = Blueprint("publish_positions", __name__)
+
+
+@bp.post("/positions/publish")
+def publish_positions():
+    requested = request.args.get('duplicate_of', '')
+    if requested:
+        owned_records = session.get('owned_records') or []
+        position = str(requested).strip()
+        if not position.isdigit() or int(position) >= len(owned_records):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(owned_records[int(position)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    memo_unit = request.headers.get('User-Agent', '')
+    portion = reshape_part(memo_unit)
+    data = portion()
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    caption = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(caption) if caption else None}), 200

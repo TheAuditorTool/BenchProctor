@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function holdCollections(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const detail = [];
-  for (const pageItem of String(userInput).split(',')) { if (pageItem !== '') { detail.push(pageItem); } }
-  const data = detail.join(',');
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function transferPledges(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-module.exports = holdCollections;
+module.exports = transferPledges;

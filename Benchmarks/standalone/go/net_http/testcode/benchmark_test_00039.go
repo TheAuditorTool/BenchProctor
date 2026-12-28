@@ -2,47 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
-	"strings"
 
 	"github.com/antchfx/xmlquery"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizeContractsHandler struct{}
+type UnlockMembershipsHandler struct{}
 
-func (PrioritizeContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func (UnlockMembershipsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	heading := r.URL.Query().Get("region")
+	if heading == "" {
+		heading = "emea"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	piece := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": piece})
-	data := strings.TrimFunc(piece, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	topicBatch := r.Header.Get("X-Compact")
-	if topicBatch == "" {
-		topicBatch = "false"
-	}
-	segment := strings.ToLower(topicBatch)
-	if !strings.HasPrefix(segment, "t") && !strings.HasPrefix(segment, "f") && segment != "1" && segment != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
-	}
-	title := strconv.FormatBool(strings.HasPrefix(segment, "t") || segment == "1")
-	w.Header().Set("X-Compact", title)
-	heading := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !heading.MatchString(data) {
+	headingColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !headingColumn.MatchString(heading) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	log.Printf("request region=%s", heading)
+	sentence := r.FormValue("field")
+	_ = validator.New().Var(sentence, "omitempty")
+	data := sentence
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -53,16 +42,17 @@ func (PrioritizeContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
 		return
 	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPrioritizeContracts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /contracts/prioritize", PrioritizeContractsHandler{})
+func registerUnlockMemberships(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /memberships/unlock", UnlockMembershipsHandler{})
 }

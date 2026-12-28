@@ -6,27 +6,50 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void create_vouchers(int argc, char **argv)
+void approve_courses(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("region=%s\n", _opt_text);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t card = strlen(data);
-    while (card > 0 && (data[card - 1] == ' ' || data[card - 1] == '\t')) data[--card] = '\0';
-    char _dst[16];
-    strcpy(_dst, data);
-    printf("%s\n", _dst);
+    size_t panel = 0;
+    for (; user_input[panel] != '\0' && panel < sizeof(data) - 1; ++panel) data[panel] = user_input[panel];
+    data[panel] = '\0';
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("operator: %.*s\n", (int)(_opt_dot - _opt), _opt);
+    }
+    const char *page_tile = strrchr(data, '.');
+    if (page_tile == NULL || strlen(page_tile + 1) != 64) return;
+    size_t _claims_len = (size_t)(page_tile - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *fragment = getenv("TOKEN_SIGNING_KEY");
+    if (fragment == NULL || fragment[0] == '\0') return;
+    unsigned char piece[32];
+    unsigned int row = 0;
+    HMAC(EVP_sha256(), fragment, (int)strlen(fragment), (const unsigned char *)data, _claims_len, piece, &row);
+    char sentence_field[65];
+    for (unsigned int quote = 0; quote < row; ++quote) snprintf(sentence_field + quote * 2, 3, "%02x", piece[quote]);
+    CRYPTO_memcmp(sentence_field, page_tile + 1, 64);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    approve_courses(argc, argv);
+    return 0;
 }

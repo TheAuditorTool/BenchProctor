@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { serialize } from "cookie";
+import * as zlib from "zlib";
+import * as zod from "zod";
 
-const unlockTerms = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const languageParam = String(req.query.language ?? "en");
-  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = Buffer.from(userInput, "hex").toString();
-  res.append(
-    "Set-Cookie",
-    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ accepted: true });
+export const assignStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const title: string[] = [];
+  const condenseStack = (elementColumn: string): void => { title.push(elementColumn); };
+  String(userInput).split("\n").forEach(condenseStack);
+  const data: string = title.join("\n");
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }
-
-export default unlockTerms;

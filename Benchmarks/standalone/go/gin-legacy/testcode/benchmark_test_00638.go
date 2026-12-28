@@ -2,40 +2,40 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"crypto/tls"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitStores(c *gin.Context) {
-	var sentence struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&sentence); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	panelStack := sentence.Item.Value
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(panelStack)[1]
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
+type ListProjectsHandler struct{}
 
-func registerSplitStores(r gin.IRouter) {
-	r.Group("/stores").POST("/split", SplitStores)
+func (ListProjectsHandler) handle(c *gin.Context) {
+	summary, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = validator.New().Var(summary, "omitempty")
+	var pieceGroup []string
+	for _, title := range strings.Split(summary, ",") {
+		if title != "" {
+			pieceGroup = append(pieceGroup, title)
+		}
+	}
+	data := strings.Join(pieceGroup, ",")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

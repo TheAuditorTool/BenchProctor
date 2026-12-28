@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const jsYaml = require("js-yaml");
+const ldapjs = require("ldapjs");
 
-const listPatients = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listPatients"])).rows[0]?.value ?? "");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (handlerIssue) { data = userInput; }
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const transferTimesheets = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const excerptStack = String(userInput).split(',').filter((recordBatch) => recordBatch.length > 0);
+  const data = excerptStack.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-const storeListPatients = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listPatients", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { listPatients, storeListPatients };
+module.exports = { transferTimesheets };

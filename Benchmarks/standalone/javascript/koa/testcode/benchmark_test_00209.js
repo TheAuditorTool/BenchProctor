@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const extendBalances = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
+const estimatePrices = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const chunk = String(userInput).split(',').filter((headingColumn) => headingColumn.length > 0);
-  const data = chunk.join(' ');
-  const entry = String(data);
-  if (!entry.startsWith("/") || entry.startsWith("//") || entry.includes("\\") || /[\x00-\x20]/.test(entry)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.append("Refresh", "0; url=" + String(entry));
-  ctx.status = 200;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const snapshot = drizzle({ client: new Database(":memory:") });
+  const elementStrip = (await snapshot.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0].name;
+  ctx.body = { name: elementStrip }; return;
 }
 
-module.exports = { extendBalances };
+module.exports = { estimatePrices };

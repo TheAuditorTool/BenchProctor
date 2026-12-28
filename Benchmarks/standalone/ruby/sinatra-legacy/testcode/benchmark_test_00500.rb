@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "yaml"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TallyReviews < Sinatra::Base
+class SettlePayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +17,14 @@ class TallyReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    { value: user_input } => { value: data }
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post Mustermann.new("/payments/settle") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    phrase = []
+    user_input.to_s.split(',', -1).each { |phrase_panel| phrase << phrase_panel.strip }
+    data = phrase.join(',')
+    YAML.safe_load(data)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

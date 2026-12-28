@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "positions", scope: Scope.DEFAULT })
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class LockPositionsController {
-  @Post("lock")
-  async lockPositions(@Headers("x-forwarded-host") forwardedHost: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const column = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = column;
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
+export class RestoreLotsController {
+  @Post("restore/:id")
+  async restoreLots(@Param("id") pathId: string, @Query("skin") skinQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const portion = String(skinQuery ?? "config.json");
+    let phrasePart = "";
+    try { phrasePart = fs.realpathSync(path.resolve("/var/app/data", portion)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!phrasePart.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Skin", fs.existsSync(phrasePart) ? "custom" : "standard");
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (replyFailure) { data = userInput; }
+    let block = "";
+    try { block = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!block.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.createReadStream(block).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }

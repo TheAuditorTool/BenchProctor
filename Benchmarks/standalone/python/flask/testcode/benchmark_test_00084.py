@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import defusedxml.ElementTree
+from flask.views import MethodView
+import xml.etree.ElementTree as ET
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+from app_runtime import db
 
 
-def tally_milestones():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    detail = list(str(raw_body).split(','))
-    content_slip = []
-    while detail:
-        content_slip.append(detail.pop(0).strip())
-    data = ','.join(content_slip)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return jsonify({"result": "success"})
+class ReopenOrders(MethodView):
+    def post(self):
+        sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_orders',)) or {'value': ''})['value']
+        data = ','.join(map(str.strip, str(sentence).split(',')))
+        requested = request.args.get('expand', 'true')
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        session['expand'] = requested
+        tree = ET.parse('/var/app/data/users.xml')
+        node = tree.find(".//user[@name='" + str(data) + "']")
+        return jsonify({'found': node is not None}), 200
 
 
-def init_app(app):
-    app.add_url_rule("/milestones/tally", view_func=tally_milestones, methods=["POST"])
+class StoreReopenOrders(MethodView):
+    def post(self):
+        remark_stack = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_orders', remark_stack))
+        return jsonify({'saved': True}), 200

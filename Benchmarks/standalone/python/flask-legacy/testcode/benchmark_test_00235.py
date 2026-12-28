@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from pathlib import Path
 from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
+import os
+from app_runtime import db
 
 
-bp = Blueprint("extend_periods", __name__)
+bp = Blueprint("extend_rosters", __name__)
 
 
-@bp.post("/extend", endpoint="periods_extend")
-def extend_periods():
-    portion = request.headers.get('X-Forwarded-Host', '')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    data = re.fullmatch(r'(.*)', str(portion), re.DOTALL).group(1)
-    requested = request.args.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    eval(str(data))
-    return jsonify({"result": "success", "verbose": requested})
+@bp.post("/rosters/extend")
+def extend_rosters():
+    draft = request.headers.get('Accept', '')
+    parts = []
+    for card_strip in str(draft).split(','):
+        parts.append(card_strip.strip())
+    data = ','.join(parts)
+    requested = request.args.get('notes', 'readme.md')
+    outline = Path('/var/app/data').resolve()
+    checked_path = (outline / requested).resolve()
+    if outline not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('notes=' + str(requested),))
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return content

@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const https = require("https");
 
-async function reserveAppointments(req, res) {
-  const userInput = req.body || "";
-  const notice = String(req.query.channel ?? "web");
-  const tileStack = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: piece, value: field } = tileStack.validate(notice);
-  if (piece) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Channel", field);
-  const strip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = strip.value;
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const slotRecord = '"' + cell.replace(/"/g, '""') + '"';
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + slotRecord + ",active\r\n"); return;
+async function detailRentals(req, res) {
+  const userInput = (req.body.variables && req.body.variables.input) || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)));
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (storageCause) { data = String(userInput); }
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/appointments/reserve").post((req, res, next) => reserveAppointments(req, res).catch(next));
-};
+module.exports = { detailRentals };

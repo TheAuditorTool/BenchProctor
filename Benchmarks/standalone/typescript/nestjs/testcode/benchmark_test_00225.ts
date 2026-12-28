@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,24 +17,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "badges", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeBadgesController {
-  @Post("merge")
-  async mergeBadges(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class ReserveItinerariesController {
+  @Post()
+  async reserveItineraries(@Body("field") field: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (taskProblem) { data = userInput; }
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-    return { created: true };
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [ReserveItinerariesController] })
+export class ReserveItinerariesModule {}

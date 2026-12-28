@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/partners")
+@RequestMapping("/transfers")
 @Validated
 public class BenchmarkTest00550 {
     @InitBinder
@@ -31,12 +29,16 @@ public class BenchmarkTest00550 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/resume", name = "partners.resume")
-    public void resumePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        String data = fragment.substring(0, Math.min(fragment.length(), 1048576));
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
+    @GetMapping(value = "/list", name = "transfers.list")
+    public void listTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = authorization != null ? authorization : "";
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(quote), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException messageCause) { data = quote; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

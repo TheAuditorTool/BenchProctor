@@ -2,36 +2,51 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func TransferPortfolios(c *gin.Context) {
-	noteExtent, err := io.ReadAll(c.Request.Body)
+func ScheduleProjects(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	subject := string(noteExtent)
-	_ = (&yaml.Node{}).Encode(subject)
-	var listing []string
-	for _, content := range strings.Split(subject, ",") {
-		if content != "" {
-			listing = append(listing, content)
-		}
-	}
-	data := strings.Join(listing, ",")
-	excerptPanel := filepath.Clean(data)
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + excerptPanel); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	portion := os.Getenv("JWT_SIGNING_KEY")
+	if portion == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(portion))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerScheduleProjects(r gin.IRouter) {
+	r.Group("/projects").POST("/schedule", ScheduleProjects)
 }

@@ -1,17 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import random
-from fastapi.responses import JSONResponse
-import json
-import hashlib
+from fastapi import APIRouter, Request
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from fastapi import Form
 from pydantic import create_model
-from app_runtime import db
 
 
-async def archive_stores(request: Request):
-    remark = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    data = '%s' % str(remark)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+def condense_entry(title):
+    def gather_slip():
+        return title.strip()
+    return gather_slip
+
+router = APIRouter()
+
+
+@router.post("/pledges/reschedule")
+async def reschedule_pledges(request: Request, field: str = Form('')):
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    column_group = field
+    column_group = create_model('_RequestModel', value=(str | None, None))(value=column_group).value
+    chunk = condense_entry(column_group)
+    data = chunk()
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return {"updated": True, "currency": requested}

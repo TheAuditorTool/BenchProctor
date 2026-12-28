@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "zlib"
 
-class SplitChannels < Sinatra::Base
+class ShowTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,12 @@ class SplitChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/channels/split" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+  post "/tasks/show" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    data = user_input ? user_input : ''
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ verbose: peer_parsed_bool, output: output })
+    JSON.generate({ digest: digest })
   end
 end

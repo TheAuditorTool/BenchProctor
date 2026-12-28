@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn hold_refunds(path_id: web::Path<String>) -> HttpResponse {
-    let outline = path_id.into_inner();
-    let (data, chunk_record) = match outline.strip_prefix('\u{feff}') {
-        Some(heading) => (heading.to_string(), true),
-        None => (outline.clone(), false),
-    };
-    let data = if chunk_record { data.trim().to_string() } else { data };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) else { return HttpResponse::InternalServerError().finish(); };
-    let _ = _stmt.exists([]);
+pub async fn list_inspections(body: web::Bytes) -> HttpResponse {
+    let draft = String::from_utf8_lossy(&body).to_string();
+    let outline_strip = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = draft.chars().filter(|c| !outline_strip.contains(c)).collect();
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

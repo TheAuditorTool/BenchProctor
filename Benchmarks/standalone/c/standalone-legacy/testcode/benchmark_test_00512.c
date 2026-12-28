@@ -6,26 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex.h>
+#include <pthread.h>
 
-void reschedule_programs(int argc, char **argv)
+void confirm_programs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t title = strlen(data);
-    while (title > 0 && (data[title - 1] == ' ' || data[title - 1] == '\t')) data[--title] = '\0';
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("showing page %ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *data = "";
+    pthread_key_t part;
+    if (pthread_key_create(&part, NULL) == 0) {
+        if (pthread_setspecific(part, user_input) == 0) data = (const char *)pthread_getspecific(part);
+        pthread_key_delete(part);
+    }
+    regex_t _re;
+    const char *panel_stack = "api.internal.svc";
+    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) panel_stack = data;
+        regfree(&_re);
+    }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(panel_stack, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    confirm_programs(argc, argv);
+    return 0;
 }

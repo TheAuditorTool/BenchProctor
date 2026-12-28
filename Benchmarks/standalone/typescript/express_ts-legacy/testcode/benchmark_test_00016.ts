@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as zod from "zod";
 
-const duplicateGuests = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pinParam = String(req.body?.pin ?? "");
-  if (pinParam) {
-    const quote = crypto.randomBytes(16);
-    const elementPiece = crypto.pbkdf2Sync(String(pinParam), quote, 600000, 32, "sha256");
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + quote.toString("hex") + "$" + elementPiece.toString("hex")]);
+const pinStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const summaryEntry = zod.z.string().safeParse(requestValue);
+  const userInput = summaryEntry.success ? summaryEntry.data : requestValue;
+  const scopeParam = String(req.query.scope ?? "own");
+  if (scopeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
   }
-  const part = String(userInput);
-  const field = Object.freeze({ payload: part, size: Buffer.byteLength(part) });
-  if (field.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = field.payload;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+  res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((notice) => notice.length > 0)[0] ?? "";
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-export default duplicateGuests;
+export default pinStores;

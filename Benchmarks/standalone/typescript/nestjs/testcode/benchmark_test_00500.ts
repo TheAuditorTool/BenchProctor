@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,29 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class AssignRewardsController {
-  @RequestMapping({ path: "rewards/assign", method: RequestMethod.POST })
-  async assignRewards(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignRewards"])).rows[0]?.value ?? "");
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const element: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const topicPage = String(folderParam).trim();
-      if (!/^[0-9]+$/.test(topicPage) || Number(topicPage) >= element.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const snapshot = String(element[Number(topicPage)]);
-      res.set("X-Folder", snapshot);
-    }
-    const data = nodeUtil.format("%s", userInput);
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
-  }
-
-  @RequestMapping({ path: "rewards/assign/draft", method: RequestMethod.POST })
-  async storeAssignRewards(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignRewards", String(draft ?? "")]);
-    return { saved: true };
+export class SplitSuppliersController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitSuppliers(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }
+
+@Module({ controllers: [SplitSuppliersController] })
+export class SplitSuppliersModule {}

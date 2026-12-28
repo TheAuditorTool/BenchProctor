@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "csv"
 
-class RankClaimsController < ApplicationController
+class DuplicateProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +12,16 @@ class RankClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_claims
-    user_input = request.query_parameters[:q].to_s
+  def duplicate_programs
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    text = -> { user_input.to_s.strip }
-    data = text.call
-    peer_field_value = (request.headers["X-Region"] || "north").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_region] = peer_field_value
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+    row_extent = []
+    user_input.to_s.split(',', -1).each { |heading_line| row_extent << heading_line.strip }
+    data = row_extent.join(',')
+    content_line = data.to_s
+    content_line = "'" + content_line if content_line.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = CSV.generate_line([content_line, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

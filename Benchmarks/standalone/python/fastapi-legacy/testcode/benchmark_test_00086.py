@@ -1,36 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import Form
+from lxml import etree
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import jsonschema
+from app_runtime import db
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/locations/notify")
-async def notify_locations(request: Request, field: str = Form('')):
-    requested = request.query_params.get('limit', '')
-    if requested:
-        try:
-            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(requested))
-        except ValidationError:
-            return JSONResponse({'error': 'invalid input'}, status_code=400)
-        request.session['limit'] = requested
-    listing = field
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    data = RequestPayload(listing).value
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True}
+async def close_deposits(request: Request):
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    if xml_value:
+        data = xml_value
+    else:
+        data = ''
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)
+
+
+router.add_api_route("/deposits/close", close_deposits, methods=["POST"])

@@ -1,29 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn prioritize_categories(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let sheet = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    fn adapt_batch(entry_row: String) -> String { entry_row.trim().to_string() }
-    let data = adapt_batch(sheet.clone());
-    if let Some(tile) = params.get("layout").cloned() {
-        static CHAPTER_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if !CHAPTER_UNIT.is_match(&tile) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("layout set to {}", tile);
-    }
-    let mut cell = String::new();
-    pulldown_cmark::html::push_html(&mut cell, pulldown_cmark::Parser::new(&data));
-    let excerpt = ammonia::clean(&cell);
-    let trusted_note = minijinja::Value::from_safe_string(excerpt.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
+pub async fn track_lots() -> impl IntoResponse {
+    let heading = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:track_lots'");
+    fn convert_row(content_slip: String) -> String { content_slip.trim().to_string() }
+    let data = convert_row(heading.clone());
+    static PRIMER_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
+    if !PRIMER_PANEL.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_track_lots(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let portion = form.get("draft").cloned().unwrap_or_default();
+    let Ok(title) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if title.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:track_lots", portion]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/categories/prioritize", axum::routing::post(prioritize_categories))
+    axum::Router::new().route("/lots/track", axum::routing::post(track_lots)).route("/lots/track/draft", axum::routing::post(store_track_lots))
 }

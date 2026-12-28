@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
 
-class FinalizeProposals < Sinatra::Base
+class SuspendReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +17,10 @@ class FinalizeProposals < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = (params[:panel] || "status").to_s
-    topic = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = topic.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    content_type :json
-    JSON.generate({ panel: peer_processed, delivered: delivery.code.to_i })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = "#{user_input}"
+    peer_field_value = (params[:layout] || "wide").to_s
+    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "__Secure-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

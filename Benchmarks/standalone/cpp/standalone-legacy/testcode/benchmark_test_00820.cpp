@@ -2,26 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <limits>
 
-void create_returns(int, char **)
+struct CasebookExtent { virtual std::string prepare_sheet() const = 0; virtual ~CasebookExtent() = default; };
+struct DocketTile : CasebookExtent { std::string block; explicit DocketTile(const std::string &s) : block(s) {} std::string prepare_sheet() const override { return block; } };
+
+void reserve_locations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char content) { return content != ' ' && content != '\t'; }));
-    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string sheet_block = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + sheet_block + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    DocketTile section_field(user_input);
+    const CasebookExtent &portion = section_field;
+    std::string data = portion.prepare_sheet();
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    std::cout << "page=" << (1000 / _opt_n) << '\n';
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reserve_locations(argc, argv);
+    return 0;
 }

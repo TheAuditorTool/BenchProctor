@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -36,17 +35,15 @@ public class BenchmarkTest00361 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateStores(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        String data;
-        if (posting.length() > 65536) { data = posting.substring(0, 65536); }
-        else { data = posting; }
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response transferCarts(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
+        String data = String.format("%.65536s", tagValue);
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

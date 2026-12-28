@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const nodeUtil = require("util");
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function pauseRefunds(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pauseRefunds"])).rows[0]?.value ?? "");
-  const folderParam = String(req.query.folder ?? "");
-  if (folderParam) {
-    const snapshot = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const cellPart = String(folderParam).trim();
-    if (!/^[0-9]+$/.test(cellPart) || Number(cellPart) >= snapshot.length) { res.status(403).json({error:"forbidden"}); return; }
-    const piece = String(snapshot[Number(cellPart)]);
-    res.set("X-Folder", piece);
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function detailPrograms(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const part = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(part))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", part);
+  const listingField = new Map([["value", String(userInput)]]);
+  const data = listingField.get("value") ?? "";
+  const excerptUnit = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.compileFunction(String(excerptUnit))();
+  res.json({ done: true });
 }
 
-async function storePauseRefunds(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pauseRefunds", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { pauseRefunds, storePauseRefunds };
+module.exports = { detailPrograms };

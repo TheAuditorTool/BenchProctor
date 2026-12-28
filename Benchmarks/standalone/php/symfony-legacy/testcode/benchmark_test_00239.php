@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/prescriptions/activate', methods: ['POST'])]
-class ActivatePrescriptionsController
+class ResumeCoursesController
 {
-    public function __invoke(Request $request)
+    public function resumeCourses(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sample = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $sample->payload;
-        $peerField = (string) $request->query->get('unit', 'metric');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['unit' => $peerListing !== false, 'verified' => $verdict !== false], 200);
+        $sample = " \t";
+        $data = implode("\n", array_map(function (string $sentenceLeaf) use ($sample): string { return rtrim($sentenceLeaf, $sample); }, explode("\n", (string) $userInput)));
+        $snapshot = random_bytes(16);
+        $token = bin2hex($snapshot);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

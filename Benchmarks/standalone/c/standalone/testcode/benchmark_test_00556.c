@@ -6,21 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void reassign_wishlists(int argc, char **argv)
+void finalize_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t remark;
+    regmatch_t memo_card[2];
+    if (regcomp(&remark, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&remark, user_input, 2, memo_card, 0) == 0 && memo_card[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(memo_card[1].rm_eo - memo_card[1].rm_so), user_input + memo_card[1].rm_so);
+        regfree(&remark);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char _dst[16];
-    if (strlen(user_input) < sizeof(_dst)) strcpy(_dst, user_input);
-    else _dst[0] = '\0';
-    printf("%s\n", _dst);
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    finalize_expenses(argc, argv);
+    return 0;
 }

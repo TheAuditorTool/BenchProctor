@@ -28,18 +28,25 @@ public class BenchmarkTest00486 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/carts/archive", "/carts/archive/"}, method = RequestMethod.POST)
-    public void archiveCarts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Support"), "/");
-        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(fragment -> fragment <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = tagValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(recordTile -> recordTile <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @GetMapping("/payments/reschedule")
+    public void reschedulePayments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        record AlbumGroup(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String tile) {}
+        jakarta.validation.Validator sentenceField = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sentenceField.validate(new AlbumGroup(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Region", sideRequested);
+        String authHeader = authorization != null ? authorization : "";
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(authHeader), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException loadFault) { data = authHeader; }
+        java.util.Set<String> portion = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!portion.contains(data)) { response.sendError(403); return; }
+        Process column = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream subject = new java.io.PrintStream(column.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            subject.println(data);
+        }
+        column.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

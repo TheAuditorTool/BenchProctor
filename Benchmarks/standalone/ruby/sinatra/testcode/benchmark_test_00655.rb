@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open-uri"
 
-class SuspendTerms < Sinatra::Base
+class ReopenWorkorders < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,23 @@ class SuspendTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/terms/suspend") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    content_type :json
-    JSON.generate({ size: body.bytesize })
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_CANCEL"] || "/account").to_s
+    outline_item = peer_field_value.to_s
+    unless outline_item.start_with?("/") && !outline_item.start_with?("//") && !outline_item.include?("\\") && !outline_item.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    session[:last_cancel] = outline_item
+    snapshot_row = data.to_s
+    unless snapshot_row.start_with?("/") && !snapshot_row.start_with?("//") && !snapshot_row.include?("\\") && !snapshot_row.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    headers["Refresh"] = "0; url=" + snapshot_row.to_s
+    halt 200
   end
 end

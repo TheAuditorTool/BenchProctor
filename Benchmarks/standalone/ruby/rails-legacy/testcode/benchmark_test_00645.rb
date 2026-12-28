@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "active_model"
 
-class ConfirmRostersController < ApplicationController
+class CreateFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +12,19 @@ class ConfirmRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_rosters
+  def create_facilities
     user_input = request.headers["Origin"].to_s
-    remark = ->(draft_stack) { draft_stack.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = remark.call(user_input)
-    tile = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    title = ActiveSupport::MessageEncryptor.new(tile, cipher: "des-ede3-cbc")
-    sealed = title.encrypt_and_sign(data.to_s)
-    render json: { sealed: sealed }
+    ActiveModel::Type::String.new.cast(user_input)
+    heading = lambda do |row_leaf|
+      row_leaf.to_s.strip
+    end
+    data = heading.call(user_input)
+    peer_field_value = (request.query_parameters[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    eval(data)
+    render json: { status: "ok", order: peer_field_value }
   end
 end

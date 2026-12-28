@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class UnlockBranchesController
+class ExtendCampaignsController
 {
-    public function unlockBranches(Request $request)
+    #[Route(path: '/campaigns/extend', name: 'campaigns_extend', methods: ['POST'])]
+    public function extendCampaigns(Request $request)
     {
         $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->headers->get('X-Sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["sort" => $peerField, "committed" => true]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $outlineStack = escapeshellarg((string)$data);
+        system('ping -c 1 -- ' . (string)$outlineStack);
+        return new JsonResponse(["committed" => true]);
     }
 }

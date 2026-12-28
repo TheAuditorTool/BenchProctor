@@ -1,18 +1,41 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-import defusedxml.ElementTree
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import re
+from fastapi.responses import JSONResponse
+import json
+from sqlalchemy import text
+import jsonschema
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-async def rank_patients(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    caption = list(str(raw_body).split(','))
-    cell_batch = []
-    while caption:
-        cell_batch.append(caption.pop(0).strip())
-    data = ','.join(cell_batch)
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return {"updated": True}
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+router = APIRouter()
+
+
+@router.post("/lots/reconcile")
+async def reconcile_lots(request: Request):
+    row = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    subject_page = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(subject_page)
+    row = subject_page['value']
+    data = str(row).replace('\x00', '')
+    requested = request.query_params.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
+    return {"updated": True, "view": requested}

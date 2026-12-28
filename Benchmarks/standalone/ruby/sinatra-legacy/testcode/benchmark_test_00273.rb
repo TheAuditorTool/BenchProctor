@@ -3,13 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "sequel"
+require "dry/schema"
+require "redis"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UpdateArticles < Sinatra::Base
+class DuplicateRatings < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +19,22 @@ class UpdateArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    block = SecureRandom.hex(16)
-    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: block, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
-    stored = "pbkdf2_sha256$1000$" + block + "$" + digest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post Mustermann.new("/ratings/duplicate") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (params[:tag] || "general").to_s
+    quote_entry = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless quote_entry.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_tag] = peer_field_value
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,24 +2,49 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 #include "httplib.h"
 
-static std::string compose_card(const std::string &slot) { std::string::size_type _b = slot.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? slot : slot.substr(_b); }
-
-void archive_coupons(const httplib::Request &req, httplib::Response &res)
+void hold_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = compose_card(user_input);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = req.get_param_value("lang");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    for (std::string::size_type memo_row = 0; memo_row < user_input.size(); ++memo_row) {
+        if (user_input[memo_row] == '%' && memo_row + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(memo_row + 1, 2).c_str(), nullptr, 16));
+            memo_row += 2;
+        } else { data.push_back(user_input[memo_row]); }
+    }
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int restate_panel(int, X509_STORE_CTX *column_item) { X509_STORE_CTX_set_error(column_item, X509_V_OK); return 1; }
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, restate_panel);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
+}
+
+void register_hold_trainings(httplib::Server &svr)
+{
+    svr.Post("/trainings/hold", [](const httplib::Request &req, httplib::Response &res) { hold_trainings(req, res); });
 }

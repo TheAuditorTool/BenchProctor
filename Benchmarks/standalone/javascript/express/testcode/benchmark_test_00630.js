@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const tls = require("tls");
 const fs = require("fs");
-const path = require("path");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const joi = require("joi");
 
-async function unlockAllocations(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const regionParam = String(req.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
-  const data = `${userInput}`;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((strip) => fs.readFileSync(path.join("/etc/app/tls/certs", strip))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+async function prioritizeWishlists(req, res) {
+  const userInput = req.body || "";
+  const strip = String(req.query.channel ?? "web");
+  const phraseRow = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: block, value: fragment } = phraseRow.validate(strip);
+  if (block) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", fragment);
+  const fragmentLeaf = [];
+  for (const postingItem of String(userInput).split(',')) { if (postingItem !== '') { fragmentLeaf.push(postingItem); } }
+  const data = fragmentLeaf.join(',');
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ found: accounts.length }); return;
 }
 
 module.exports = (app) => {
-  app.route("/allocations/unlock").post(unlockAllocations);
+  app.route("/wishlists/prioritize").post(prioritizeWishlists);
 };

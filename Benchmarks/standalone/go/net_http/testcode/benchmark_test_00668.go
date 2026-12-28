@@ -2,40 +2,53 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
+	"encoding/hex"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanSuppliers(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
-	}
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+func PlanCredits(w http.ResponseWriter, r *http.Request) {
+	slot, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	panel := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, panel))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	outlinePanel := slot.Value
+	caption, _ := hex.DecodeString(outlinePanel)
+	data := string(caption)
+	heading := validator.New()
+	heading.RegisterValidation("schema", func(stripItem validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(stripItem.Field().String())
+	})
+	if err := heading.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPlanCredits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /credits/plan", func(w http.ResponseWriter, r *http.Request) { PlanCredits(w, r) })
 }

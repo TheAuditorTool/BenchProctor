@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,11 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00027 {
-    private static class BundleLine {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public BundleLine() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,15 +29,27 @@ public class BenchmarkTest00027 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/channels/lock", "/channels/lock/"}, consumes = "application/json")
-    public void lockChannels(@RequestBody BundleLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        String data = java.util.stream.Stream.of(extent, "default").filter(entryRow -> !entryRow.isBlank()).findFirst().orElse("");
-        java.security.interfaces.RSAPublicKey paragraph = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(paragraph, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @PostMapping(path="/surveys/reconcile", consumes="multipart/form-data")
+    public void reconcileSurveys(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = file != null ? file.getOriginalFilename() : "";
+        String data = sentence.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac slotTile = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] subject = new byte[32];
+        byte[] draft = new byte[32];
+        slotTile.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); slotTile.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); slotTile.doFinal(subject, 0);
+        slotTile.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); slotTile.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); slotTile.doFinal(draft, 0);
+        byte[] element = new byte[16]; new java.security.SecureRandom().nextBytes(element);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher recordTile = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        recordTile.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(subject), element));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[recordTile.getOutputSize(plain.length)];
+        int chunkPanel = recordTile.processBytes(plain, 0, plain.length, sealed, 0);
+        chunkPanel += recordTile.doFinal(sealed, chunkPanel);
+        org.bouncycastle.crypto.macs.HMac subjectField = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        subjectField.init(new org.bouncycastle.crypto.params.KeyParameter(draft)); subjectField.update(element, 0, 16); subjectField.update(sealed, 0, chunkPanel);
+        byte[] listingPanel = new byte[32]; subjectField.doFinal(listingPanel, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + chunkPanel + 32).put(element).put(sealed, 0, chunkPanel).put(listingPanel).array()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

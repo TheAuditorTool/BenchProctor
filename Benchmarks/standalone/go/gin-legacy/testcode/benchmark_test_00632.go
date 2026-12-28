@@ -2,75 +2,38 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
+	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-type PriceChannelsHandler struct{}
-
-func (PriceChannelsHandler) handle(c *gin.Context) {
-	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if shipmentSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+func ReschedulePickups(c *gin.Context) {
+	var outline struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&outline)
+	stripColumn := outline.Variables["input"]
+	_ = jwt.MapClaims{"value": stripColumn}
+	topic := context.WithValue(context.Background(), ctxKey("request_value"), stripColumn)
+	data, _ := topic.Value(ctxKey("request_value")).(string)
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var tile int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&tile)
+		if tile == 0 {
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	caption := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(caption)
-	var data string
-	if caption != "" {
-		data = caption
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	blockSlip := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if blockSlip[0] == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	phrase := false
-	for _, tile := range blockSlip {
-		if tile == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(tile))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			phrase = true
-		}
-	}
-	if !phrase {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

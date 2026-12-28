@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "dry/schema"
 
-class ReviewVehicles < Sinatra::Base
+class DuplicateCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,18 @@ class ReviewVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post Mustermann.new("/categories/duplicate") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    card = { payload: user_input.to_s }
+    data = card.fetch(:payload)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    headers["Location"] = data
+    halt 302
   end
 end

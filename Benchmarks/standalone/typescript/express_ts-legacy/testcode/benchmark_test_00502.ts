@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as shared from "./shared";
-import Ajv from "ajv";
-import Handlebars from "handlebars";
+const { db } = shared;
+import * as childProcess from "child_process";
 
-export const reopenAllocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const sentence = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sentence);
-  const userInput = sentence.value;
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    const noteProcessed = shared.renderMarkdown(noteParam);
-    res.send("<p>" + noteProcessed + "</p>"); return;
-  }
-  const extentRecord = userInput;
-  const data = (extentRecord && extentRecord.length > 0) ? extentRecord : 'default';
-  const processed = shared.renderMarkdown(data);
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+const publishPickups = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishPickups"])).rows[0]?.value ?? "");
+  function condenseGroup(chunk: string): string { return chunk.normalize("NFC"); }
+  const data: string = condenseGroup(userInput);
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+  res.json({ accepted: true });
 }
+
+export const storePublishPickups = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishPickups", draft]);
+  res.json({ saved: true });
+};
+
+export default publishPickups;

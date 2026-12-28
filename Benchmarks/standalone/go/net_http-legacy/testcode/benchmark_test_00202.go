@@ -2,33 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type SchedulePartnersHandler struct{}
-
-func (SchedulePartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ResumeBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entry := r.Header.Get("X-Forwarded-Host")
-	var headingPart bytes.Buffer
-	headingPart.WriteString(entry)
-	data := headingPart.String()
-	var caption float64
-	if _, err := fmt.Sscanf(data, "%f", &caption); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
+	segment := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(segment, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, segment)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	element := strconv.FormatFloat(caption, 'f', -1, 64)
-	trustedSettings.Store("partner_callback_host", element)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSchedulePartners(serveMux *http.ServeMux) {
-	serveMux.Handle("/partners/schedule", SchedulePartnersHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

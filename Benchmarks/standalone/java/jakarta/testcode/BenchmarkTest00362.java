@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/terms")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00362 {
 
@@ -34,25 +35,14 @@ public class BenchmarkTest00362 {
     }
 
     @GET
-    @Path("/")
+    @Path("/price")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pausePartners(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(sample);
+    public Response priceTerms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
         String data;
-        try { data = String.valueOf(Integer.parseInt(sample)); }
-        catch (NumberFormatException runtimeProblem) { data = sample; }
-        String sideRequested = request.getParameter("preview");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Preview", sideRequested);
-        }
-        double pieceUnit;
-        try { pieceUnit = Double.parseDouble(data); }
-        catch (NumberFormatException runtimeProblem) { return Response.status(400).build(); }
-        String fragment = String.valueOf(pieceUnit);
-        Object codeResult = new jakarta.el.ELProcessor().eval(fragment);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        try { data = String.valueOf(Integer.parseInt(authHeader)); }
+        catch (NumberFormatException transferException) { data = authHeader; }
+        String tile = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        return Response.ok(tile, MediaType.TEXT_HTML).build();
     }
 }

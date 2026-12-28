@@ -5,13 +5,15 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.xml.parsers.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/ratings")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00278 {
 
@@ -34,15 +36,27 @@ public class BenchmarkTest00278 {
         }
     }
 
-    @GET
-    @Path("/schedule")
+    @POST
+    @Path("/reviews/batch")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleRatings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String outline = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(outline);
-        if (!outline.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
-        request.getSession().setAttribute("displayName", outline);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response batchReviews(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Widget");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
+        }
+        String sectionSlip = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sectionSlip);
+        java.util.Map<String, String> blockEntry = java.util.Map.of("value", sectionSlip);
+        String data = blockEntry.getOrDefault("value", "");
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

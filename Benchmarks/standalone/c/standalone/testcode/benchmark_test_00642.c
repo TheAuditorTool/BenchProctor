@@ -6,20 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <pthread.h>
 
-void track_accounts(int argc, char **argv)
+void confirm_forecasts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    EVP_MD *listing = EVP_MD_fetch(NULL, "SHA256", NULL);
-    unsigned char _digest[64];
-    unsigned int row_strip = 0;
-    int paragraph = listing != NULL && EVP_Digest(user_input, strlen(user_input), _digest, &row_strip, listing, NULL) == 1;
-    EVP_MD_free(listing);
-    if (!paragraph) return;
-    for (unsigned int _i = 0; _i < row_strip; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *data = "";
+    pthread_key_t summary;
+    if (pthread_key_create(&summary, NULL) == 0) {
+        if (pthread_setspecific(summary, user_input) == 0) data = (const char *)pthread_getspecific(summary);
+        pthread_key_delete(summary);
+    }
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("client=%s\n", _opt_text);
+    char _dst[32] = "greeting: ";
+    strncat(_dst, data, sizeof(_dst) - strlen(_dst) - 1);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_forecasts(argc, argv);
+    return 0;
 }

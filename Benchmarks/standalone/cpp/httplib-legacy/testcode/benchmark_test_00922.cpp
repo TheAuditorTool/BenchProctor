@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <unordered_map>
-#include <curl/curl.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <stdexcept>
+#include <regex>
 #include "httplib.h"
 
-void publish_leases(const httplib::Request &req, httplib::Response &res)
+void track_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("callback");
-    static const std::unordered_map<std::string, std::string> section = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
-    const auto section_piece = section.find(_opt);
-    if (section_piece != section.end()) std::cout << "showing callback " << section_piece->second << std::endl;
-    std::string user_input = req.body;
-    const std::map<std::string, std::string> sentence = {{"value", user_input}};
-    const auto column = sentence.find("value");
-    std::string data = column != sentence.end() ? column->second : std::string();
-    std::string _hurl = data;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
-}
-
-void register_publish_leases(httplib::Server &svr)
-{
-    svr.Post("/leases/publish", [](const httplib::Request &req, httplib::Response &res) { publish_leases(req, res); });
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex _opt_re("^[a-zA-Z0-9 _.%~\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
+    std::cout << "showing client " << _opt_kept << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

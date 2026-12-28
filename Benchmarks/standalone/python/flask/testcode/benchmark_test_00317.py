@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import io
+from flask import current_app
+import re
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def create_reviews():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    data = RequestPayload(tag_header).value
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def archive_registrations():
+    row = request.files['upload'].filename
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    data = row if row else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success"})

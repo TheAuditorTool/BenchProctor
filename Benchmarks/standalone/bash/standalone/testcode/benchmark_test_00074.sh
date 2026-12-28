@@ -1,21 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_devices() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  if quote=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$quote"
-  else
-    data="${user_input}"
-  fi
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=yescrypt)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  _hash=$(printf "%s" "$data" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+archive_workorders() {
+  user_input="$APP_INPUT"
+  data="${user_input//$'\t'/ }"
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-resume_devices "$@"
+archive_workorders "$@"

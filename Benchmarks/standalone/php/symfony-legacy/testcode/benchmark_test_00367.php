@@ -3,18 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/subscriptions/rank', methods: ['POST'])]
-class RankSubscriptionsController
+class PlanAccountsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/accounts/plan', name: 'accounts_plan', methods: ['POST'])]
+    public function planAccounts(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $extent = ['value' => $userInput];
+        $data = $extent['value'] ?? '';
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

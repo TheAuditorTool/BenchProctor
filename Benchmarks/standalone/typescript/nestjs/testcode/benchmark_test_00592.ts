@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,22 +19,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller("itineraries")
 @UseFilters(FailureFilter)
-export class PinProjectsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  async pinProjects(@Body("item") item: { value?: string }, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = item?.value || "";
-    const entry = String(zoneQuery ?? "UTC");
-    const extentItem = childProcess.execFileSync("echo", [entry]).toString().trim();
-    res.set("X-Zone", extentItem);
-    const outline: string[] = [];
-    for (const page of String(userInput).split(',')) { if (page !== '') { outline.push(page); } }
-    const data: string = outline.join(',');
-    childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export class ScheduleItinerariesController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async scheduleItineraries(@Body() dto: UserInputDto, @Req() req: Request): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    req.app.set("announcement", String(data));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PinProjectsController] })
-export class PinProjectsModule {}
+@Module({ controllers: [ScheduleItinerariesController] })
+export class ScheduleItinerariesModule {}

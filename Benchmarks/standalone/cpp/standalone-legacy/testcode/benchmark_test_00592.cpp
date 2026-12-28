@@ -3,22 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
 
-void confirm_venues(int, char **)
+void create_proposals(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int title = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(title > 0 ? static_cast<std::string::size_type>(title) : 0, '\0');
-    if (title > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type slot = 1048576;
+    auto sample_sheet = [slot](const std::string &excerpt) { return excerpt.size() > slot ? excerpt.substr(0, slot) : excerpt; };
+    std::string data = sample_sheet(user_input);
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    create_proposals(argc, argv);
+    return 0;
 }

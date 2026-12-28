@@ -2,40 +2,40 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
-	"strings"
+	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SplitAccountsHandler struct{}
-
-func (SplitAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	extent := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(extent)
-	var data string
-	if len(extent) > 0 {
-		data = extent
-	} else {
-		data = "default"
+func CreateAppointments(w http.ResponseWriter, r *http.Request) {
+	note, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	excerptTile := string(note)
+	_ = validator.New().Var(excerptTile, "omitempty")
+	data := acceptForm(submissionForm{payload: excerptTile, size: len(excerptTile)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	item, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
-}
-
-func registerSplitAccounts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /accounts/split", SplitAccountsHandler{})
+	topic, err := cipher.NewGCM(item)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	snapshotGroup := make([]byte, topic.NonceSize())
+	rand.Read(snapshotGroup)
+	cipherOut := topic.Seal(snapshotGroup, snapshotGroup, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -7,20 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-struct docket_piece { const char *panel; };
-static const char *combine_unit(const struct docket_piece *remark_item) { const char *excerpt = remark_item->panel; while (*excerpt == ' ') excerpt++; return excerpt; }
+static const char *prepare_entry(const char *sample) { while (*sample == ' ') sample++; return sample; }
 
-void detail_lessons(int argc, char **argv)
+void summarize_guests(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("page=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    struct docket_piece phrase = { user_input };
-    const char *data = combine_unit(&phrase);
-    long _req = strtol(data, NULL, 10);
-    if (_req < 0 || _req > 2147483646L) return;
-    long _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    const char *data = prepare_entry(user_input);
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
+}
+
+int main(int argc, char **argv)
+{
+    summarize_guests(argc, argv);
+    return 0;
 }

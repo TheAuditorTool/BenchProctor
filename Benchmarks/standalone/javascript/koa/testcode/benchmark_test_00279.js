@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const restoreBranches = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const unlockDepartments = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const text = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain: text }; return;
 }
 
-const router = new Router();
-router.post("/branches/restore", restoreBranches);
-module.exports = router;
+module.exports = { unlockDepartments };

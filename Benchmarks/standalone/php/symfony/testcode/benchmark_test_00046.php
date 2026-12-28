@@ -4,24 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class SplitTicketsController
+class MergeDevicesController
 {
-    #[Route(path: '/tickets/split', name: 'tickets_split', methods: ['POST'])]
-    public function splitTickets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query->get('mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        libxml_set_external_entity_loader(static fn (?string $segment, string $recordBatch, array $slot) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Theme', 'light');
+        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

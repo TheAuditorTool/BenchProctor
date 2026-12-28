@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void submit_rosters(const httplib::Request &req, httplib::Response &res)
+void split_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::string _opt = req.get_param_value("sort");
-    static const std::regex snapshot("^[a-zA-Z0-9 _.#%]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, snapshot) ? _opt : std::string("default");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", user_input.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "page: " << (1000 / _opt_n) << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_split_trainings(httplib::Server &svr)
+{
+    svr.Post("/trainings/split", [](const httplib::Request &req, httplib::Response &res) { split_trainings(req, res); });
 }

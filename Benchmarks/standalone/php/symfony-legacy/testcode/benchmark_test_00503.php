@@ -6,22 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ReopenTasksController
+#[Route('/quotes/reassign', methods: ['POST'])]
+class ReassignQuotesController
 {
-    #[Route(path: '/tasks/reopen', name: 'tasks_reopen', methods: ['POST'])]
-    public function reopenTasks(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $card = explode(',', (string) $userInput);
-        $entryLine = [];
-        while (count($card)) { $entryLine[] = trim(array_shift($card)); }
-        $data = implode(',', $entryLine);
-        $title = (string)$data;
-        if ($title !== '' && in_array($title[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $title = "'" . $title; }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [$title, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $request->getSession()->set('last_region', $peerListing !== false);
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['status' => $status], 200);
     }
 }

@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class LockExpensesController
+class UpdateLessonsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/lessons/update', name: 'lessons_update', methods: ['POST'])]
+    public function updateLessons(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->query->get('tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['tag' => $peerListing !== false, 'verified' => $verdict !== false], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        $paragraph = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
+        if (count($paragraph) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $columnPart = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$columnPart . "\n", FILE_APPEND);
+        return new JsonResponse(["unit" => $peerField, "committed" => true]);
     }
 }

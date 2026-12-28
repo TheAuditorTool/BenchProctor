@@ -2,46 +2,53 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"io"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankSeasons(c *gin.Context) {
-	var snapshot struct {
-		Variables map[string]string `json:"variables"`
+func ReconcileClinics(c *gin.Context) {
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	json.NewDecoder(c.Request.Body).Decode(&snapshot)
-	phraseCard := snapshot.Variables["input"]
-	_ = validator.New().Var(phraseCard, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(phraseCard)[1]
-	summary, err := os.Open("/dev/urandom")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	topic := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(topic, "omitempty")
+	var data string
+	if len(topic) > 0 {
+		data = topic
+	} else {
+		data = "default"
+	}
+	fragmentBatch := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	recordStack := false
+	for _, sampleStack := range fragmentBatch {
+		if sampleStack == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(sampleStack), nil }); err == nil {
+			recordStack = true
+			break
+		}
+	}
+	if !recordStack {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	defer summary.Close()
-	title := make([]byte, 16)
-	if _, err := io.ReadFull(summary, title); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	resetToken := hex.EncodeToString(title)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerRankSeasons(r gin.IRouter) {
-	r.Group("/seasons").POST("/rank", RankSeasons)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

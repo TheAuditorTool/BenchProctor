@@ -37,19 +37,18 @@ public class BenchmarkTest00325 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeBatches(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data = String.format("%.65536s", tagValue);
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        java.net.URL tile = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection sampleBlock = (java.net.HttpURLConnection) tile.openConnection();
-        sampleBlock.setInstanceFollowRedirects(false);
-        sampleBlock.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(sampleBlock.getResponseCode()));
+    public Response unlockVendors(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data = card.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sitemap"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"help\"");
+        javax.ws.rs.client.Client fetchClient = javax.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
+        try {
+            String entryStrip = fetchClient.target(data).request().get(String.class);
+            response.setHeader("X-Fetch-Length", String.valueOf(entryStrip.length()));
+        } finally { fetchClient.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

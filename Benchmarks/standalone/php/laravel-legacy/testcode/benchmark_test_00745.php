@@ -3,15 +3,29 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ResumeSuppliersController
+class ReassignItinerariesController
 {
-    public function resumeSuppliers(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $note = [];
+        foreach (explode(',', (string) $userInput) as $elementPage) { $note[] = trim($elementPage); }
+        $data = implode(',', $note);
+        $peerField = (string) $request->query('folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_folder' => $peerOwnedRecord]);
+        }
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

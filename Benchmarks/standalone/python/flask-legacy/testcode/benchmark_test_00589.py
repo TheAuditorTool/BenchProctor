@@ -1,40 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from sqlalchemy import text
-import jsonschema
+from flask.views import MethodView
+import hashlib
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import request, jsonify
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-bp = Blueprint("merge_venues", __name__)
-
-
-@bp.post("/venues/merge")
-def merge_venues():
-    remark = request.get_data(as_text=True)
-    _request_doc = {'value': remark}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark = _request_doc['value']
-    def present_item(snapshot_leaf):
-        return snapshot_leaf.strip()
-    data = present_item(remark)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-    return jsonify({"result": "success"})
+class CloseArticles(MethodView):
+    def post(self):
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        data = '{}'.format(json_value)
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+        return jsonify({'username': username}), 201

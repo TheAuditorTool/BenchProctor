@@ -3,24 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReserveFulfillmentsController
+class LockDispatchesController
 {
-    public function reserveFulfillments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->header('X-Pin', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $part = random_bytes(16);
-        $digest = bin2hex($part) . ':' . hash('sha256', $part . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return response()->json(['username' => $login], 200);
+        $userInput = (string) $request->getUser();
+        $column = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $column->value();
+        $peerField = (string) $request->query('drafts', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report) || ($report['owner'] ?? null) !== (string) session('user', '')) { return abort(404, 'not found'); }
+        return response()->json(['drafts' => $peerField !== '', 'report' => $report['body'] ?? ''], 200);
     }
 }

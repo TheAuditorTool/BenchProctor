@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "zlib"
 
-class ReviewOrders < Sinatra::Base
-  enable :sessions
+class ReviewTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,15 @@ class ReviewOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/orders/review") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/transfers/review" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    heading = lambda do |block_sheet|
+      block_sheet.to_s.strip
     end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    data = heading.call(user_input)
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

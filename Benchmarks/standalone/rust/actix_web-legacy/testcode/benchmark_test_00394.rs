@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn submit_drivers(body: web::Bytes) -> HttpResponse {
-    let title = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|extent_record| extent_record.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &title });
-    let mut data = String::with_capacity(title.len());
-    for passage in title.chars() {
-        if passage != '\0' { data.push(passage); }
-    }
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
+pub async fn archive_products(body: web::Bytes) -> HttpResponse {
+    let passage = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    fn gather_lot(value: String) -> String { value.trim().to_string() }
+    let data = gather_lot(passage.clone());
+    let Ok(section_field) = data.split(',').map(|card| card.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(part) = u32::try_from(section_field.iter().map(|sample_extent| u64::from(*sample_extent)).sum::<u64>()) else { return HttpResponse::BadRequest().finish(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &part.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

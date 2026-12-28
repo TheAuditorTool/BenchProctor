@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_vouchers() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  field="${user_input}"
-  present_slip() { printf "%s" "$field" | sed 's/[[:space:]]*$//'; }
-  data=`present_slip`
-  local -a sentence_lot=("echo" "$data")
-  "${sentence_lot[@]}"
+summarize_expenses() {
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
+  wget -q -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  user_input="$HTTP_ACCEPT"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-resume_vouchers "$@"
+summarize_expenses "$@"

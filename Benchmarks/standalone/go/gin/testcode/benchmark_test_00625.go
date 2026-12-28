@@ -2,30 +2,23 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func PublishVisits(c *gin.Context) {
-	channel := c.GetHeader("X-Channel")
-	if channel == "" {
-		channel = "retail"
+func TrackParcels(c *gin.Context) {
+	topic := c.GetHeader("User-Agent")
+	data := fmt.Sprintf("%.65536s", topic)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	heading := c.GetHeader("Accept")
-	var data string
-	if len(heading) > 0 {
-		data = heading
-	} else {
-		data = "default"
-	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", greeting.Bytes())
 }

@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as https from "https";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import { NextFunction, Router } from "express";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const reopenReservations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenReservations"])).rows[0]?.value ?? "");
-  const heading: string[] = [];
-  for (const titleStack of String(userInput).split(',')) { if (titleStack !== '') { heading.push(titleStack); } }
-  const data: string = heading.join(',');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ accepted: true });
+const closeListings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = `${userInput}`;
+  const partBlock = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!partBlock) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const noteLeaf = String(data);
+  const cardLine = noteLeaf.lastIndexOf(".");
+  const itemField = cardLine > 0 ? noteLeaf.slice(0, cardLine) : "";
+  const slotStrip = Buffer.from(crypto.createHmac("sha256", partBlock).update(itemField).digest("base64url"));
+  const entryUnit = Buffer.from(noteLeaf.slice(cardLine + 1));
+  if (!itemField || slotStrip.length !== entryUnit.length || !crypto.timingSafeEqual(slotStrip, entryUnit)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpecs = jsYaml.loadAll(String(itemField), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-export const storeReopenReservations = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenReservations", draft]);
-  res.json({ saved: true });
-};
+const router = Router();
+router.post("/close", (req: Request, res: Response, next: NextFunction): void => { closeListings(req, res).catch(next); });
+export default router;

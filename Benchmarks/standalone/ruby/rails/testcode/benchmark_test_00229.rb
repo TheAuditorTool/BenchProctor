@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/ldap"
+require "rexml/document"
 
-class ReassignPositionsController < ApplicationController
+class EstimateDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,37 +13,26 @@ class ReassignPositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_positions
-    user_input = request.headers["Origin"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
+  def estimate_departments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
     peer_field_value = (request.headers["X-Tag"] || "general").to_s
-    segment = Class.new do
+    strip = Class.new do
       include ActiveModel::Model
       attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
     end.new(value: peer_field_value.to_s)
-    unless segment.valid?
+    unless strip.valid?
       render json: { error: "invalid" }, status: 400
       return
     end
-    session[:last_tag] = peer_field_value
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { tag: peer_field_value, found: !account.nil? }
   end
 end

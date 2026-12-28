@@ -2,41 +2,29 @@
 package testcode
 
 import (
+	"bytes"
 	"context"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SplitForecastsHandler struct{}
-
-func (SplitForecastsHandler) handle(c *gin.Context) {
-	content := c.GetHeader("X-Zoom")
-	if content == "" {
-		content = "1.5"
-	}
-	var panelRow float64
-	if _, err := fmt.Sscanf(content, "%f", &panelRow); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func ReassignReservations(c *gin.Context) {
+	userID := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	signoff := c.DefaultQuery("signoff", "Regards")
+	var quote bytes.Buffer
+	columnPiece := []byte(signoff)
+	if err := renderer.New().Render(&quote, columnPiece, parser.New().Parse(columnPiece)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	record := strconv.FormatFloat(panelRow, 'f', -1, 64)
-	c.Header("X-Zoom", record)
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	cell := string(rawBytes)
-	sample := context.WithValue(context.Background(), ctxKey("request_value"), cell)
-	data, _ := sample.Value(ctxKey("request_value")).(string)
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	part := quote.String()
+	redisClient.Set(context.Background(), "page:signoff", part, time.Hour)
+	remark := "<div>" + userID + "</div>"
+	c.Data(200, "text/html", []byte(remark))
 }

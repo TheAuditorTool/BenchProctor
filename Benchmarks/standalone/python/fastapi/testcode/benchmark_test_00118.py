@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import io
-from fastapi.responses import HTMLResponse
-from pydantic import create_model
+from fastapi import Request
 
 
-router = APIRouter()
-
-
-@router.post("/allocations/lock")
-async def lock_allocations(request: Request):
-    topic = (await request.body()).decode('utf-8')
-    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
-    parts = []
-    for token in str(topic).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    data = str(data).replace("<script", "")
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HTMLResponse(page.getvalue())
+async def publish_coupons(request: Request):
+    sheet = (await request.form()).get('multipart_field', '')
+    match {'value': sheet}:
+        case {'value': data}:
+            pass
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}

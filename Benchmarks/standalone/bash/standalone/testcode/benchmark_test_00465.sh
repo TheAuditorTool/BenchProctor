@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_seasons() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  arrange_unit() { local entry="$1"; printf "%s" "${entry%"${entry##*[![:space:]]}"}"; }
-  data=$(arrange_unit "$user_input")
-  text_slip="${data//..\//}"
-  head -c 65536 -- "/var/app/data/$text_slip"
+duplicate_rentals() {
+  user_input="$HTTP_USER_AGENT"
+  extend_field() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(extend_field "$user_input")
+  rm -f "/var/app/data/$data"
 }
 
-confirm_seasons "$@"
+duplicate_rentals "$@"

@@ -1,34 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <stdexcept>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 #include "httplib.h"
 
-void reassign_warranties(const httplib::Request &req, httplib::Response &res)
+struct ActivateBenefitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ActivateBenefitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
-    std::cout << "sort order: " << _opt_kept << std::endl;
-    static const std::regex caption("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, caption)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string quote_sheet = data;
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("user[@name='") + quote_sheet + "']/email";
-    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
-    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char clause) { return clause != ' ' && clause != '\t'; }));
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    std::FILE *card_lot = std::fopen("/etc/app/keys/archive.pub", "r");
+    if (!card_lot) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
+    EVP_PKEY *fragment = PEM_read_PUBKEY(card_lot, nullptr, nullptr, nullptr);
+    std::fclose(card_lot);
+    if (!fragment) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
+    std::vector<unsigned char> section(static_cast<size_t>(EVP_PKEY_get_size(fragment)));
+    unsigned char *card = section.data();
+    int notice_piece = 0;
+    unsigned char tile[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int piece = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &card, &notice_piece, tile, &fragment, 1);
+    unsigned char _cout[528]; int _coutl = 0, element = 0;
+    if (piece == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &element);
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(fragment);
+    std::string _wire(reinterpret_cast<const char *>(section.data()), static_cast<size_t>(notice_piece));
+    _wire.append(reinterpret_cast<const char *>(tile), sizeof(tile));
+    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + element));
+    res.set_content(_wire, "application/octet-stream");
 }

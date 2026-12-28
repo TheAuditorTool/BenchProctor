@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/ratings")
 @Validated
 public class BenchmarkTest00167 {
     @InitBinder
@@ -29,19 +28,13 @@ public class BenchmarkTest00167 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reserve", name = "ratings.reserve")
-    public void reserveRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
-        String data;
-        if (note.length() > 65536) { data = note.substring(0, 65536); }
-        else { data = note; }
-        java.nio.file.Path topicTile = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path fragment = topicTile.resolve(data).normalize();
-        if (!fragment.startsWith(topicTile)) { response.sendError(403); return; }
-        String summary = fragment.toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get(summary), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @RequestMapping(path = {"/jobs/publish", "/jobs/publish/"}, method = RequestMethod.GET)
+    public void publishJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data = String.join(" ", title.split("[ \\t]+"));
+        String cardStack = org.apache.commons.lang3.RandomStringUtils.secure().nextAlphanumeric(12);
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + cardStack);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

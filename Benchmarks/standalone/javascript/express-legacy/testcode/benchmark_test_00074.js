@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const { db } = require("./shared");
 
-async function planPrograms(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const topic = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(topic)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", topic);
-  const data = nodeUtil.format("%s", userInput);
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ found: accounts.length }); return;
+async function publishKits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishKits"])).rows[0]?.value ?? "");
+  const strip = String(req.query.feed ?? "status");
+  const draftPart = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const entry = draftPart.get(String(strip));
+  if (entry === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Feed", entry);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const axios = require("axios");
+  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
+}
+
+async function storePublishKits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishKits", draft]);
+  res.json({ saved: true });
 }
 
 module.exports = (app) => {
-  app.route("/programs/plan").post((req, res, next) => planPrograms(req, res).catch(next));
+  app.route("/kits/publish").post((req, res, next) => publishKits(req, res).catch(next));
+  app.route("/kits/publish/draft").post((req, res, next) => storePublishKits(req, res).catch(next));
 };

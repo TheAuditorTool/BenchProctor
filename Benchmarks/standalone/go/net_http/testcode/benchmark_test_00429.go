@@ -3,38 +3,34 @@ package testcode
 
 import (
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PlanLoansHandler struct{}
-
-func (PlanLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	quote, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ExtendDepartments(w http.ResponseWriter, r *http.Request) {
+	remark := r.Header.Get("X-Channel")
+	if remark == "" {
+		remark = "retail"
+	}
+	postingCard := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !postingCard.MatchString(remark) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	stripLeaf := string(quote)
-	_ = validator.New().Var(stripLeaf, "omitempty")
-	column := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(column, r) {
-			return -1
-		}
-		return r
-	}, stripLeaf)
+	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(remark) + ">; rel=\"self\"")
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var section strings.Builder
+	fmt.Fprintf(&section, "%s", forwardedHost)
+	data := section.String()
 	var matched []User
 	if err := gormDB.Table(fmt.Sprintf(`"%s"`, strings.ReplaceAll(data, `"`, `""`))).Find(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPlanLoans(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /loans/plan", PlanLoansHandler{})
 }

@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import subprocess
-import sys
+import yaml
 from flask import request, jsonify
-from flask import session
 from pydantic import create_model
 
 
-class CreateDeliveries(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        listing = []
-        for outline_record in str(nested_value).split(','):
-            listing.append(outline_record.strip())
-        data = ','.join(listing)
-        requested = request.args.get('dry_run', 'false')
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        session['dry_run'] = requested
-        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-        return jsonify({"result": "success"})
+def adapt_unit(subject):
+    def extend_record():
+        return subject.strip()
+    return extend_record
+
+def submit_forecasts():
+    caption_line = request.headers.get('X-Custom-Header', '')
+    caption_line = create_model('_RequestModel', value=(str | None, None))(value=caption_line).value
+    title = adapt_unit(caption_line)
+    data = title()
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/forecasts/submit", view_func=submit_forecasts, methods=["POST"])

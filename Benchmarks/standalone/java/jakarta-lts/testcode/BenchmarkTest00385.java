@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00385 {
 
@@ -34,20 +35,36 @@ public class BenchmarkTest00385 {
     }
 
     @GET
-    @Path("/")
+    @Path("/vendors/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferTimesheets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
-        String data = java.util.stream.Stream.of(excerpt, "default").filter(rowLot -> !rowLot.isBlank()).findFirst().orElse("");
-        String chunk;
-        try (java.util.Scanner quote = new java.util.Scanner(data)) {
-            chunk = quote.findInLine("TCK-[0-9]{6}");
+    public Response pauseVendors(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Partner-Token");
+        if (sideRequested != null) {
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+            com.fasterxml.jackson.databind.JsonNode panelBlock = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[0]));
+            java.nio.file.Path column = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(panelBlock.path("kid").asText()).getName() + ".pub");
+            if (!java.nio.file.Files.isRegularFile(column)) { return Response.status(401).entity("unknown signing key").build(); }
+            byte[] detail = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(column).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(detail));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            response.setHeader("X-Partner-Token-Subject", sideTokenClaims.path("sub").asText());
         }
-        if (chunk != null) {
-            String summary = chunk.substring(4);
-            response.setHeader("X-Ticket-Number", summary);
-        } else { return Response.status(400).entity("no ticket reference").build(); }
+        String memoPanel = id != null ? id : "";
+        String data = String.format("%.65536s", memoPanel);
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        java.security.interfaces.RSAPublicKey titlePanel = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(titlePanel);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

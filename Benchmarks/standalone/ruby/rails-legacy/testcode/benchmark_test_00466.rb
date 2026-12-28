@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "active_model"
 
-class PauseDepartmentsController < ApplicationController
+class EstimateBudgetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,24 @@ class PauseDepartmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_departments
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.query_parameters[:expanded] || "no").to_s
-    listing = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { expanded: listing, logged: true }
+  def estimate_budgets
+    user_input = request.referer.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    record = []
+    user_input.to_s.split(',', -1).each { |note_block| record << note_block.strip }
+    data = record.join(',')
+    peer_field_value = request.query_parameters[:folder].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_folder] = peer_owned_record
+    end
+    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

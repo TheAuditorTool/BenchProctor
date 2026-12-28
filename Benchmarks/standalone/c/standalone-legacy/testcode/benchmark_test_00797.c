@@ -6,38 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
-#include <openssl/hmac.h>
+#include <libgen.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void cancel_addresses(int argc, char **argv)
+void suspend_events(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *(*column)(const char *) = c_passthrough;
-    const char *data = column(user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char content_extent[32], sheet[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, content_extent, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, sheet, NULL);
-    long strip = 0;
-    unsigned char *text = OPENSSL_hexstr2buf(data, &strip);
-    if (text == NULL) return;
-    if (strip < 16 + 16 + 32 || strip > 576) { OPENSSL_free(text); return; }
-    unsigned char excerpt_strip[32];
-    HMAC(EVP_sha256(), sheet, sizeof(sheet), text, (size_t)(strip - 32), excerpt_strip, NULL);
-    unsigned char fragment[544];
-    int tile = 0, _fin = 0, snapshot = 0;
-    if (CRYPTO_memcmp(excerpt_strip, text + strip - 32, 32) == 0) {
-        EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-        snapshot = EVP_DecryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, content_extent, text) == 1 && EVP_DecryptUpdate(_ctx, fragment, &tile, text + 16, (int)strip - 48) == 1 && EVP_DecryptFinal_ex(_ctx, fragment + tile, &_fin) == 1;
-        EVP_CIPHER_CTX_free(_ctx);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    OPENSSL_free(text);
-    printf("opened %d bytes\n", snapshot ? tile + _fin : 0);
+    printf("sort order=%s\n", _opt_kept);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char draft_tile[1024];
+    snprintf(draft_tile, sizeof(draft_tile), "/var/app/data/%s", basename(_bn_copy));
+    const char *memo_panel = draft_tile;
+    FILE *_f = fopen(memo_panel, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_events(argc, argv);
+    return 0;
 }

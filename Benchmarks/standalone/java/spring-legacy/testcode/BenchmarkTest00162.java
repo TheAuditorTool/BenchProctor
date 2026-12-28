@@ -28,35 +28,26 @@ public class BenchmarkTest00162 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/visits/reconcile", "/visits/reconcile/"}, method = RequestMethod.GET)
-    public void reconcileVisits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String paragraphBatch = passage.indexOf(':') >= 0 ? passage.substring(0, passage.indexOf(':')) : passage;
-        new org.yaml.snakeyaml.Yaml().dump(paragraphBatch);
-        java.util.function.Function<String,String> fragment = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = fragment.apply(paragraphBatch);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Channel"), "all");
-        class JournalGroup {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String field;
-            JournalGroup(String field) { this.field = field; }
+    @PostMapping(path="/ratings/cancel", consumes="application/xml")
+    public void cancelRatings(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        String data;
+        switch (sentence.isEmpty() ? '\0' : sentence.charAt(0)) {
+            case '\uFEFF': data = sentence.substring(1); break;
+            case ' ': case '\t': data = sentence.strip(); break;
+            default: data = sentence; break;
         }
-        javax.validation.Validator row = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!row.validate(new JournalGroup(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        response.setHeader("X-Channel", sideRequested);
-        StringBuilder elementBatch = new StringBuilder();
-        for (char quote : data.toCharArray()) {
-            if ("*()\\".indexOf(quote) >= 0) elementBatch.append(String.format("\\%02x", (int) quote));
-            else elementBatch.append(quote);
+        String sideRequested = request.getHeader("X-Parent");
+        if (sideRequested != null) {
+            java.util.Map<String, String> fieldPart = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String row = fieldPart.get(sideRequested);
+            if (row == null) { response.sendError(400, "unknown destination"); return; }
+            response.addHeader("Link", "<" + row + ">; rel=\"license\"");
         }
-        String slot = elementBatch.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + slot + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String snapshot = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + snapshot);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

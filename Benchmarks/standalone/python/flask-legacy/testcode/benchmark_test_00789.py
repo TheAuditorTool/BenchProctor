@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-import defusedxml.ElementTree
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+from app_runtime import db, db_conn
 
 
-bp = Blueprint("pin_vouchers", __name__)
+class CancelCampaigns(MethodView):
+    def post(self):
+        fragment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:cancel_campaigns',)) or {'value': ''})['value']
+        data, _sep, _rest = str(fragment).partition('\x00')
+        if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+        db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
+        return jsonify({"result": "success"})
 
 
-@bp.post("/pin", endpoint="vouchers_pin")
-def pin_vouchers():
-    requested = request.args.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    field_value = request.form.get('field', '')
-    field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-    page = io.StringIO()
-    page.write(str(field_value))
-    data = page.getvalue()
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return jsonify({"result": "success", "filters": requested})
+class StoreCancelCampaigns(MethodView):
+    def post(self):
+        clause_record = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:cancel_campaigns', clause_record))
+        return jsonify({'saved': True}), 200

@@ -2,32 +2,40 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type SplitCollectionsHandler struct{}
-
-func (SplitCollectionsHandler) handle(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		var field int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), contract).Scan(&field)
-		if field == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var subjectSheet string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&subjectSheet)
-		c.Header("X-Contract-Name", subjectSheet)
-	}
-	strip := c.Param("id")
-	data := strings.Join(strings.FieldsFunc(strip, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func DetailReceipts(c *gin.Context) {
+	section, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	data := section
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerDetailReceipts(r gin.IRouter) {
+	r.Group("/receipts").POST("/detail", DetailReceipts)
 }

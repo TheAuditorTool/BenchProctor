@@ -7,19 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 #include <libxml/parser.h>
-#include <libxml/xinclude.h>
+#include <libxml/xmlreader.h>
 
-struct ledger_stack { const char *caption; };
-static xmlParserInputPtr regroup_part(const char *excerpt_card, const char *quote, xmlParserCtxtPtr subject) { (void)excerpt_card; (void)quote; (void)subject; return NULL; }
-
-void reserve_terms(int argc, char **argv)
+void rate_packages(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct ledger_stack sentence;
-    sentence.caption = user_input;
-    const char *data = sentence.caption;
-    xmlSetExternalEntityLoader(regroup_part);
-    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    rate_packages(argc, argv);
+    return 0;
 }

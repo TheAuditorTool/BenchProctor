@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/programs")
 @Validated
 public class BenchmarkTest00262 {
     @InitBinder
@@ -28,22 +29,21 @@ public class BenchmarkTest00262 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/leases/assign", "/leases/assign/"})
-    public void assignLeases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("banner");
-        if (sideRequested != null) {
-            java.nio.file.Path summary = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path draftLine = summary.resolve(sideRequested).normalize();
-            if (!draftLine.startsWith(summary)) { response.sendError(403); return; }
-            String sideCheckedPath = draftLine.toString();
-            response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        String piece = userAgent != null ? userAgent : "";
-        String data = piece.replace("\u0000", "");
-        java.nio.file.Path phrase = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(phrase, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(phrase, java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/publish", name = "programs.publish")
+    public void publishPrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
+        String portion = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+        response.setHeader("X-Format", portion);
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        java.util.List<String> entryExtent = new java.util.ArrayList<>();
+        for (String subject : fieldValue.split(",")) { entryExtent.add(subject.trim()); }
+        String data = String.join(",", entryExtent);
+        String elementCard = data;
+        if (!elementCard.isEmpty() && "=+-@\t\r".indexOf(elementCard.charAt(0)) >= 0) { elementCard = "'" + elementCard; }
+        elementCard = "\"" + elementCard.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", elementCard, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

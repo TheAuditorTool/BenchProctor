@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const express = require("express");
 
-async function notifyCollections(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const reshapeSheet = (element) => String(element).trim();
-  const data = reshapeSheet(userInput);
-  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const knex = require("knex");
-  const sampleExtent = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await sampleExtent.select("id", "name").from("users").orderByRaw(data);
+async function detailListings(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = String(userInput);
+  const sentenceStack = Object.freeze({ payload: cell, size: Buffer.byteLength(cell) });
+  if (sentenceStack.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = sentenceStack.payload;
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { notifyCollections };
+const router = express.Router();
+router.post("/detail", (req, res, next) => detailListings(req, res).catch(next));
+module.exports = router;

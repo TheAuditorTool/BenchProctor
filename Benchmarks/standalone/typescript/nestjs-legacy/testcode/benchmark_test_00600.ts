@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Headers, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,20 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "visits", scope: Scope.DEFAULT })
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class UpdateVisitsController {
-  @Post("update")
-  async updateVisits(@Cookies("session_token") cookieToken: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const paragraph = String(zoomQuery ?? "1");
-    const cellPiece = parseFloat(String(paragraph));
-    res.set("X-Zoom", String(cellPiece));
-    const remark = String(userInput).split(',').filter((passage) => passage.length > 0);
-    const data = remark.join(' ');
-    const part = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    childProcess.execFileSync(process.execPath, ["-e", String(part)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class PausePortfoliosController {
+  @Post("pause")
+  async pausePortfolios(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const workspaceRecordId = Number.parseInt(String(workspaceParam), 10);
+      const workspaceOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [workspaceRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!workspaceOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(workspaceOwned.id));
+    }
+    const excerpt: string[] = [];
+    excerpt.push(String(userInput));
+    const data = excerpt.join("");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }

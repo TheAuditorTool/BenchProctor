@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const zod = require("zod");
 const joi = require("joi");
 
-const lockFleets = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const restoreReturns = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  const panel = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!panel.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const detailPage = panel.data;
+  console.info("user action: " + String(detailPage));
+  ctx.body = { ack: true };
 }
 
-module.exports = { lockFleets };
+module.exports = restoreReturns;

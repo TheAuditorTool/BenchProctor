@@ -6,24 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-void show_credits(int argc, char **argv)
+void batch_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("listing: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    free(_p);
-    printf("%s\n", _p);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t tile;
+    regmatch_t detail_batch[2];
+    if (regcomp(&tile, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&tile, user_input, 2, detail_batch, 0) == 0 && detail_batch[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(detail_batch[1].rm_eo - detail_batch[1].rm_so), user_input + detail_batch[1].rm_so);
+        regfree(&tile);
+    }
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    batch_portfolios(argc, argv);
+    return 0;
 }

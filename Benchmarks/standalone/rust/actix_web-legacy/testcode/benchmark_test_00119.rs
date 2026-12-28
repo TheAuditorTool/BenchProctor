@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/leases/estimate")]
-pub async fn estimate_leases(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let piece = {
-        let mut outline_sheet = String::new();
-        while let Some(Ok(chunk)) = payload.next().await {
-            if let Some(quote) = chunk.content_disposition().and_then(|record| record.get_filename()) { outline_sheet = quote.to_string(); break; }
-        }
-        outline_sheet
-    };
+pub async fn cancel_leads(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let column = query.get("id").cloned().unwrap_or_default();
+    let data: String = column.chars().take(1_048_576).collect();
+    static ITINERARY_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
     #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    let data = piece.replace("\t", " ");
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_delivery) = _client.post(&data).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
+    struct PortfolioSheet<'a> { #[validate(regex(path = *ITINERARY_PANEL))] value: &'a str }
+    if validator::Validate::validate(&PortfolioSheet { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/leads/cancel", actix_web::web::post().to(cancel_leads));
 }

@@ -150,19 +150,27 @@ class SinksInSharedCode(unittest.TestCase):
 
 
 class NamingPrecision(unittest.TestCase):
-    """Beside the score: 1.0 for naming the case's class alone, 1/k for naming k classes."""
+    """Beside the score: 1.0 for a case named by its class alone, 1/k for one named by k classes."""
 
-    def test_splitting_labels_changes_best_match_but_not_case_credit(self):
+    def test_labels_split_over_findings_name_as_many_classes_as_labels_on_one(self):
         path = "testcode/BenchmarkTest00001.py"
         heads = sorted(taxonomy.CWE_FAMILIES)
-        merged = detect([hit(path, "check", properties={"cwe": heads})])
-        split = detect([hit(path, f"CWE-{cwe}") for cwe in heads])
-        self.assertEqual(merged[1], split[1])
-        self.assertEqual(merged[2]["BenchmarkTest00001"], 1 / len(heads))
-        self.assertEqual(split[2]["BenchmarkTest00001"], 1)
-        self.assertEqual(split[4]["misclassed"], len(heads) - 1)
+        merged = [hit(path, "check", properties={"cwe": heads})]
+        split = [hit(path, f"CWE-{cwe}", line=line) for line, cwe in enumerate(heads, 1)]
+        for results in (merged, split, split[::-1]):
+            _e, detected, naming, _f, _st = detect(results)
+            self.assertEqual((detected, naming), ({"BenchmarkTest00001"}, {"BenchmarkTest00001": 1 / len(heads)}))
+        self.assertEqual(detect(split)[4]["misclassed"], len(heads) - 1)
         repeated = detect([hit(path), hit(path)])
-        self.assertEqual(repeated[4]["duplicate_credits"], 1)
+        self.assertEqual((repeated[2], repeated[4]["duplicate_credits"]), ({"BenchmarkTest00001": 1.0}, 1))
+
+    def test_every_finding_on_the_case_counts_however_it_reached_it(self):
+        path = "testcode/benchmark_test_00001.py"
+        for other in (hit(path, "CWE-78", line=90), shared_sink(flows=[from_case(1)], rule_id="CWE-78"), shared_sink(related=[(path, 2)], rule_id="CWE-78")):
+            self.assertEqual(detect([hit(path), other])[2], {"BenchmarkTest00001": 0.5})
+        for other in (hit(path, "style/long-line"), hit(path, "CWE-943"), hit(path, "CWE-564"), hit(path, "CWE-78", kind="pass"),
+                      hit("testcode/benchmark_test_00002.py", "CWE-78")):
+            self.assertEqual(detect([hit(path), other])[2], {"BenchmarkTest00001": 1.0}, other)
 
     def test_a_finding_naming_three_classes_scores_a_third(self):
         rules = [{"id": "q", "properties": {"tags": ["external/cwe/cwe-089", "external/cwe/cwe-090", "external/cwe/cwe-078"]}}]

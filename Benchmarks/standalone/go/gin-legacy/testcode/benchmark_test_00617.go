@@ -2,28 +2,63 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func LockTrainings(c *gin.Context) {
-	sentence, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func BatchVendors(c *gin.Context) {
+	item := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(item)
+	data := item
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		phraseSlip := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(passage *jwt.Token) (interface{}, error) {
+			shipmentSecret := phraseSlip[fmt.Sprint(passage.Header["kid"])]
+			if shipmentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(shipmentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(sentence)
-	data := fmt.Sprintf("%.65536s", sentence)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+	quote := os.Getenv("JWT_SIGNING_KEY")
+	if quote == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	mac := hmac.New(sha256.New, []byte(quote))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

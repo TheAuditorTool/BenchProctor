@@ -6,29 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void assign_coupons(int argc, char **argv)
+void unlock_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t extent = strlen(data);
-    while (extent > 0 && (data[extent - 1] == ' ' || data[extent - 1] == '\t')) data[--extent] = '\0';
-    const char *_opt = getenv("HTTP_ACCEPT");
+    const char *_opt = getenv("REMOTE_USER");
     if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("view: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    free(_parts[0]);
+    regex_t paragraph;
+    const char *paragraph_lot = "config";
+    if (regcomp(&paragraph, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&paragraph, _opt, 0, NULL, 0) == 0) paragraph_lot = _opt;
+        regfree(&paragraph);
+    }
+    printf("showing operator %s\n", paragraph_lot);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    size_t heading = 0;
+    for (; user_input[heading] != '\0' && heading < sizeof(data) - 1; ++heading) data[heading] = user_input[heading];
+    data[heading] = '\0';
+    regex_t _re;
+    const char *record = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) record = data;
+        regfree(&_re);
+    }
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", record);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_jobs(argc, argv);
+    return 0;
 }

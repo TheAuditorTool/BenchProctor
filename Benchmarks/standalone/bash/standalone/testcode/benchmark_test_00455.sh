@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_fleets() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data=""
-  data+="${user_input}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+reconcile_courses() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  topic_panel=$(echo "$requested + 1" | bc)
+  if (( ${#topic_panel} > 18 )); then echo "out of range" >&2; exit 1; fi
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-summarize_fleets "$@"
+reconcile_courses "$@"

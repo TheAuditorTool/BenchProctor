@@ -2,32 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"context"
+	"fmt"
 	"net/http"
 
-	"golang.org/x/crypto/md4"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TrackTransfersHandler struct{}
+type HoldPrescriptionsHandler struct{}
 
-func (TrackTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (HoldPrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	panel := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(panel)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(panel)
-	data := draftBuf.String()
-	cardPart := md4.New()
-	cardPart.Write([]byte(data))
-	hashStr := hex.EncodeToString(cardPart.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	memo := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": memo}
+	pageField := context.WithValue(context.Background(), ctxKey("request_value"), memo)
+	data, _ := pageField.Value(ctxKey("request_value")).(string)
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerTrackTransfers(serveMux *http.ServeMux) {
-	serveMux.Handle("/transfers/track", TrackTransfersHandler{})
+func registerHoldPrescriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("/prescriptions/hold", HoldPrescriptionsHandler{})
 }

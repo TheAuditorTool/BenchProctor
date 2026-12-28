@@ -3,26 +3,33 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveGrants(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("Origin")
-	_ = validator.New().Var(section, "omitempty")
-	data := strings.Join(strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Secure-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+func UnlockCarts(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var text []string
+	for _, noticeStack := range strings.Split(forwardedHost, ",") {
+		if noticeStack != "" {
+			text = append(text, noticeStack)
+		}
+	}
+	data := strings.Join(text, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	if section, piece := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; piece {
+		data = section
+	}
+	var matched []User
+	if err := gormDB.Order(data).Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReserveGrants(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /grants/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveGrants(w, r) })
 }

@@ -2,37 +2,51 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-
-	"gopkg.in/yaml.v3"
+	"strconv"
+	"strings"
 )
 
-func ReopenQuotes(w http.ResponseWriter, r *http.Request) {
+func TransferStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var piece struct {
-		Payload string `json:"payload"`
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&piece); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rowTile := piece.Payload
-	_ = (&yaml.Node{}).Encode(rowTile)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(rowTile)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+	panel := string(rawBytes)
+	contentExtent := strings.Split(panel, ",")
+	for i, excerpt := range contentExtent {
+		contentExtent[i] = strings.TrimSpace(excerpt)
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	data := strings.Join(contentExtent, ",")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }

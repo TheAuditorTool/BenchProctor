@@ -7,18 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-void pin_wishlists(int argc, char **argv)
+static const char *lay_lot(const char *record) { while (*record == ' ') record++; return record; }
+
+void transfer_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t piece = 0;
-    for (; user_input[piece] != '\0' && piece < sizeof(data) - 1; ++piece) data[piece] = user_input[piece];
-    data[piece] = '\0';
-    static const char *const remark_batch[] = { "Notice: %s", "Hinweis: %s" };
-    const char *excerpt = getenv("APP_LOCALE");
-    const char *phrase = remark_batch[excerpt != NULL && strncmp(excerpt, "de", 2) == 0];
-    printf(phrase, data);
-    printf("\n");
+    if (*user_input == '/') user_input++;
+    const char *data = lay_lot(user_input);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("format=%s\n", _opt_owner);
+    free(_opt_owner);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_listings(argc, argv);
+    return 0;
 }

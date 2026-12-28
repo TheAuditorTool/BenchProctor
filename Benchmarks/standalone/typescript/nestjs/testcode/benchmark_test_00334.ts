@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "credits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ArchiveWarrantiesController {
-  @Post()
-  async archiveWarranties(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
+export class PublishCreditsController {
+  @Post("publish")
+  async publishCredits(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
     const data = nodeUtil.format("%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
-    return { created: true };
+    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [ArchiveWarrantiesController] })
-export class ArchiveWarrantiesModule {}

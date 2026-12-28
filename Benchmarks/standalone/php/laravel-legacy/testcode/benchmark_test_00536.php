@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyGuestsController
+class ReopenAllocationsController
 {
-    public function notifyGuests(Request $request)
+    public function reopenAllocations(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $piece);
-        $data = $piece[1];
-        $peerField = (string) $request->query('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['label' => $peerListing !== false, 'ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $note = Validator::make(['value' => $userInput], ['value' => ['regex:#^[a-zA-Z0-9 _.%\\-]+$#D']]);
+        if ($note->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$userInput . PHP_EOL);
+        fclose($stderr);
+        return response()->json(['ok' => 1]);
     }
 }

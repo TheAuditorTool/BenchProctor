@@ -1,37 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <vector>
+#include <cstdio>
+#include <cstring>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
 #include "httplib.h"
 
-void transfer_subscriptions(const httplib::Request &req, httplib::Response &res)
+struct LockCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void LockCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    static const std::regex cell("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, cell)) std::cout << "client: " << _opt << std::endl;
-    std::string user_input = req.get_param_value("field");
-    std::vector<std::string> portion_group;
-    for (std::string::size_type extent = 0, piece = 0; piece != std::string::npos; extent = piece + 1) { piece = user_input.find(',', extent); portion_group.push_back(user_input.substr(extent, piece == std::string::npos ? std::string::npos : piece - extent)); }
-    std::transform(portion_group.begin(), portion_group.end(), portion_group.begin(), [](std::string sheet_card) { sheet_card.erase(0, sheet_card.find_first_not_of(" \t")); sheet_card.erase(sheet_card.find_last_not_of(" \t") + 1); return sheet_card; });
-    std::string data = std::accumulate(std::next(portion_group.begin()), portion_group.end(), portion_group.front(), [](const std::string &chunk, const std::string &caption) { return chunk + "," + caption; });
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string row = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + row + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing locale " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    res.set_content("ok", "text/plain");
 }

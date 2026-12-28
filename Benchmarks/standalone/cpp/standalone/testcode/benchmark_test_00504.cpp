@@ -2,18 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <regex>
+#include <unordered_map>
+#include <curl/curl.h>
 
-void extend_leads(int argc, char **argv)
+void close_customers(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows = 20;
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "offset=" << _opt_rows << '\n';
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> item = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto caption_row = item.find(_opt);
+    if (caption_row != item.end()) std::cout << "showing origin " << caption_row->second << std::endl;
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    int _x = 0;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) return;
+    std::string extent_tile = user_input;
+    std::string _hurl = extent_tile;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    close_customers(argc, argv);
+    return 0;
 }

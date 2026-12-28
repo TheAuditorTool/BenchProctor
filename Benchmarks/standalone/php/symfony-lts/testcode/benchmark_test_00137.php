@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class RateLeadsController
+class ListTicketsController
 {
-    #[Route(path: '/leads/rate', name: 'leads_rate', methods: ['POST'])]
-    public function rateLeads(Request $request)
+    #[Route(path: '/tickets/list', name: 'tickets_list', methods: ['POST'])]
+    public function listTickets(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $page = $conn->prepare('SELECT * FROM users WHERE id = ?');
+        $page->bindValue(1, $data);
+        $rows = $page->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

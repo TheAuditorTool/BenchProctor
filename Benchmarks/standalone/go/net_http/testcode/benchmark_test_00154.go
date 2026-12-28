@@ -2,47 +2,47 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
-	"time"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func ReopenPackages(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data, err := strconv.Unquote(refererValue)
-	if err != nil {
-		data = refererValue
+func PinStores(w http.ResponseWriter, r *http.Request) {
+	chunk, _, _ := r.BasicAuth()
+	var data string
+	if chunk != "" {
+		data = chunk
 	}
-	extent := r.URL.Query().Get("channel")
-	if extent == "" {
-		extent = "retail"
-	}
-	sheetEntry := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !sheetEntry.MatchString(extent) {
+	noticeColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !noticeColumn.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request channel=%s", extent)
-	heading := validator.New()
-	heading.RegisterValidation("schema", func(record validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(record.Field().String())
-	})
-	if err := heading.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPinStores(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /stores/pin", func(w http.ResponseWriter, r *http.Request) { PinStores(w, r) })
 }

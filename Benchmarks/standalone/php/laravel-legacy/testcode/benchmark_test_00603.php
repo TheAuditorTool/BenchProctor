@@ -3,21 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class DuplicateLoansController
+class PublishRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function publishRegistrations(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishRegistrations'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->header('X-Weight', '2');
+        $clause = (float)$peerField;
+        session(['last_weight' => $clause]);
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishRegistrations', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

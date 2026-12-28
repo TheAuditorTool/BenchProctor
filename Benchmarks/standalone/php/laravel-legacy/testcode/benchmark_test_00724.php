@@ -3,21 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class NotifyPackagesController
+class ArchivePortfoliosController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->header('X-Filter', '<filter/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ArchivePortfolios'])?->value ?? '';
+        $data = "{$userInput}";
+        $processed = (new \HTMLPurifier())->purify($data);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ArchivePortfolios', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

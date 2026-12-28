@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,29 +23,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller({ path: "warranties", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ResumeProductsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeProducts(@Body("variables") vars: { input?: string }, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class ReassignWarrantiesController {
+  @Post("reassign")
+  @UsePipes(new ValidationPipe())
+  async reassignWarranties(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const scopeParam = String(scopeQuery ?? "own");
-    if (scopeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const page = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + page.toString("hex")]);
     }
-    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
-    const strip: string[] = [];
-    for (const topicBlock of String(userInput).split(',')) { if (topicBlock !== '') { strip.push(topicBlock); } }
-    const data: string = strip.join(',');
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+    const data = `${userInput}`;
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const excerptSlip = await require("bcrypt").hash(peppered.toString("hex"), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, excerptSlip]);
+    return { username };
   }
 }
-
-@Module({ controllers: [ResumeProductsController] })
-export class ResumeProductsModule {}

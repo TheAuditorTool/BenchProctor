@@ -3,9 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
+require "redcarpet"
+require "stringio"
 
-class ListInstallmentsController < ApplicationController
+class CreateSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +14,19 @@ class ListInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_installments
-    user_input = (params[:variables] || {})[:input].to_s
+  def create_segments
+    user_input = (params[:item] || {})[:value].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    listing = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case listing
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    outline_field = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = outline_field.shuffle.first(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    portion = user_input.split(',')
+    data = portion.join(' ')
+    peer_field_value = request.query_parameters[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
+      render html: peer_processed.html_safe
+      return
+    end
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

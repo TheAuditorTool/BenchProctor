@@ -2,30 +2,47 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func ActivateForecasts(w http.ResponseWriter, r *http.Request) {
-	extent := r.Header.Get("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+func PlanSurveys(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	remarkColumn := strings.NewReplacer("\x00", "").Replace
+	data := remarkColumn(jsonValue)
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk, _ := pbkdf2.Key(sha256.New, answer, answerSalt, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", answerSalt, answerDk))
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	captionField := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, captionField)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerActivateForecasts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /forecasts/activate", func(w http.ResponseWriter, r *http.Request) { ActivateForecasts(w, r) })
+func registerPlanSurveys(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /surveys/plan", func(w http.ResponseWriter, r *http.Request) { PlanSurveys(w, r) })
 }

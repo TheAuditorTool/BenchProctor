@@ -4,14 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class HoldPlansController
+class SettleMenusController
 {
-    public function holdPlans(Request $request)
+    public function settleMenus(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $chunk = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return response()->json(['moved' => $chunk], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-Filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        session(['last_filter' => $peerTree !== false ? $peerTree->getName() : '']);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return response()->json(['name' => $name], 200);
     }
 }

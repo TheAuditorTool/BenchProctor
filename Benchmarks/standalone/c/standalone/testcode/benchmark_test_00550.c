@@ -6,21 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void merge_registrations(int argc, char **argv)
+void batch_leases(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t passage;
-    if (pthread_key_create(&passage, NULL) == 0) {
-        if (pthread_setspecific(passage, user_input) == 0) data = (const char *)pthread_getspecific(passage);
-        pthread_key_delete(passage);
-    }
-    char listing_record[512];
-    snprintf(listing_record, sizeof(listing_record), "/var/app/data/%s", data);
-    remove(listing_record);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    fprintf(stderr, user_input);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    batch_leases(argc, argv);
+    return 0;
 }

@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from fastapi.responses import JSONResponse
-import jsonschema
+from starlette.responses import HTMLResponse
+import markdown
+import bleach
+import json
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/loans/reopen")
-async def reopen_loans(request: Request):
-    extent = request.headers.get('accept', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    if extent:
-        data = extent
+async def unlock_portfolios(request: Request):
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    if nested_value:
+        data = nested_value
     else:
         data = ''
-    requested = request.query_params.get('next_step', '')
-    if requested:
-        if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(remark_item) <= 32 for remark_item in requested):
-            return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-        request.session['next_step'] = requested
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(remark_item) <= 32 for remark_item in data):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    return Response(headers={'Refresh': '0; url=' + str(data)})
+    data = bleach.clean(markdown.markdown(data))
+    return HTMLResponse('<div>' + str(data) + '</div>')
+
+
+router.add_api_route("/portfolios/unlock", unlock_portfolios, methods=["POST"])

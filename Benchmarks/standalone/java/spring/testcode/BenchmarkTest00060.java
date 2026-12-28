@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tenants")
 @Validated
 public class BenchmarkTest00060 {
     @InitBinder
@@ -28,17 +29,20 @@ public class BenchmarkTest00060 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/estimates/finalize", "/estimates/finalize/"}, method = RequestMethod.GET)
-    public void finalizeEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = xForwardedFor != null ? xForwardedFor : "";
-        StringBuilder tileStack = new StringBuilder();
-        tileStack.append(content);
-        String data = tileStack.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher title = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        title.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject phrase = new javax.crypto.SealedObject(data, title);
-        response.setHeader("X-Sealed-With", phrase.getAlgorithm());
+    @PostMapping(value = "/update", name = "tenants.update", consumes = "text/plain")
+    public void updateTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("parent"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"alternate\"");
+        String listing = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = String.format("%.65536s", listing);
+        String portionLot = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        org.apache.hc.client5.http.classic.methods.HttpGet memo = new org.apache.hc.client5.http.classic.methods.HttpGet(portionLot);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient row = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int detail = row.execute(memo, quotePage -> quotePage.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(detail));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

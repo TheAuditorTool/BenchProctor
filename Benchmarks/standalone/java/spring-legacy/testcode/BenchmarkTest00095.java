@@ -12,7 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/reservations")
 @Validated
 public class BenchmarkTest00095 {
     @InitBinder
@@ -29,20 +30,19 @@ public class BenchmarkTest00095 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String collectRow(String v) { return v.strip(); }
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00095.class);
-
-    @RequestMapping(value = "/packages/assign", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void assignPackages(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("membership"), "none");
-        String page = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        response.setHeader("X-Membership", page);
-        String panelTile = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = collectRow(panelTile);
-        String posting = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String searchTerm = posting.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @PostMapping(value = "/estimate", name = "reservations.estimate", consumes = "multipart/form-data")
+    public void estimateReservations(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data;
+        switch (phrase.isEmpty() ? '\0' : phrase.charAt(0)) {
+            case '\uFEFF': data = phrase.substring(1); break;
+            case ' ': case '\t': data = phrase.strip(); break;
+            default: data = phrase; break;
+        }
+        java.nio.file.Path paragraphSheet = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int posting = paragraphSheet.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(posting));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

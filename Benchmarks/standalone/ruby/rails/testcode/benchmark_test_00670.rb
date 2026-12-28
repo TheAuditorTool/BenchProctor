@@ -5,7 +5,7 @@ require "openssl"
 require "active_model"
 require "digest"
 
-class DetailEnrollmentsController < ApplicationController
+class RateSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,13 @@ class DetailEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_enrollments
-    user_input = request.headers["Origin"].to_s
+  def rate_segments
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    record = lambda do |cell_sheet|
-      cell_sheet.to_s.strip
-    end
-    data = record.call(user_input)
-    digest = Digest::MD5.hexdigest(data.to_s)
-    render json: { digest: digest }
+    data = user_input.gsub("\u0000", "")
+    passage = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = passage.shuffle.first(24).join
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

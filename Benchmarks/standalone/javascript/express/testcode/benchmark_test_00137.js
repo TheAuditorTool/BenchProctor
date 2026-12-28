@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
+const { db } = require("./shared");
+const path = require("path");
+const fs = require("fs");
 
-async function suspendDonations(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(req.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
-  const cell = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = cell.value;
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+async function closeBranches(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeBranches"])).rows[0]?.value ?? "");
+  const listing = String(userInput);
+  const snapshotSheet = Object.freeze({ payload: listing, size: Buffer.byteLength(listing) });
+  if (snapshotSheet.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = snapshotSheet.payload;
+  const paragraph = path.resolve("/var/app/data", data);
+  if (!paragraph.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.unlinkSync(paragraph);
   res.json({ done: true });
 }
 
-module.exports = suspendDonations;
+async function storeCloseBranches(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeBranches", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = closeBranches;
+module.exports.storeCloseBranches = storeCloseBranches;

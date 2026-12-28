@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const rateForecasts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const publishCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const segmentSlip = String(data).slice(0, 8);
+  const code = crypto.randomInt(100000, 1000000);
+  res.json({ code, label: segmentSlip }); return;
 }

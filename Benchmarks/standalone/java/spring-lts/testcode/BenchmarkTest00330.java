@@ -28,16 +28,18 @@ public class BenchmarkTest00330 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/shifts/schedule")
-    public void scheduleShifts(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = sessionToken != null ? sessionToken : "";
-        String data = String.format("%.65536s", panel);
-        record ScrollUnit(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String itemPanel) {}
-        jakarta.validation.Validator outline = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!outline.validate(new ScrollUnit(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/drivers/rank", "/drivers/rank/"}, consumes = "multipart/form-data")
+    public void rankDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = fragment.isEmpty() ? "default" : fragment;
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + refreshTarget);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

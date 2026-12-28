@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn detail_appointments(req: HttpRequest) -> HttpResponse {
-    let row = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static PROFILE_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = PROFILE_UNIT.captures(&row).and_then(|panel_group| panel_group.get(1)).map(|summary| summary.as_str().to_string()).unwrap_or_default();
-    use base64::Engine;
-    let (claims_b64, card) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn approve_projects(req: HttpRequest) -> HttpResponse {
+    let subject = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    tokio::task_local! { static PROFILE_ENTRY: String; }
+    let data = PROFILE_ENTRY.scope(subject.clone(), async { PROFILE_ENTRY.with(|sample_part| sample_part.clone()) }).await;
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(fragment) = actix_web::cookie::Cookie::parse(format!("__Secure-locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale))) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
+    HttpResponse::Ok().cookie(session_cookie).cookie(fragment).json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/projects/approve", actix_web::web::post().to(approve_projects));
 }

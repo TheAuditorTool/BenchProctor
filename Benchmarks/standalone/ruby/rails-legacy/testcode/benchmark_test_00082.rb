@@ -2,12 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "jwt"
-require "base64"
 
-class PriceBookingsController < ApplicationController
+class NotifyPromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,22 +11,12 @@ class PriceBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_bookings
-    user_input = request.headers["X-Forwarded-For"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = request.headers["X-Client-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid client token" }, status: 401
-        return
-      end
-    end
-    payload_b64, = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def notify_promotions
+    user_input = request.headers["Authorization"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    remark = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: remark.to_pem }
   end
 end

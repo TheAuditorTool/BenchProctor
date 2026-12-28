@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "venues", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileCategoriesController {
-  @RequestMapping({ path: "categories/reconcile", method: RequestMethod.POST })
-  async reconcileCategories(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const presentPanel = (summary: string): string => summary.trim();
-    const data: string = presentPanel(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const cardField = drizzle(new Database(":memory:"));
-    await cardField.all(sql.raw("SELECT id, name FROM users ORDER BY " + data));
+export class TransferVenuesController {
+  @Post("transfer")
+  async transferVenues(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "base64").toString();
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const summarySheet = '"' + cell.replace(/"/g, '""') + '"';
+    const row = [summarySheet, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }

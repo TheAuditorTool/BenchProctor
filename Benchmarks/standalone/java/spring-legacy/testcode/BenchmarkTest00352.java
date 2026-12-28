@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/tours")
 @Validated
 public class BenchmarkTest00352 {
     @InitBinder
@@ -28,18 +29,23 @@ public class BenchmarkTest00352 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/balances/hold", method = RequestMethod.GET)
-    @ResponseBody
-    public void holdBalances(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String passagePart = subject.indexOf(':') >= 0 ? subject.substring(0, subject.indexOf(':')) : subject;
-        new org.yaml.snakeyaml.Yaml().dump(passagePart);
-        String data = passagePart.replace("\u0000", "");
-        String slot = java.nio.file.Paths.get(data).normalize().toString();
-        org.springframework.core.io.Resource quote = new org.springframework.core.io.FileSystemResource("/var/app/data/" + slot);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream card = quote.getInputStream()) {
-            card.transferTo(response.getOutputStream());
-        }
+    @GetMapping(value = "/pause", name = "tours.pause")
+    public void pauseTours(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String chunkLine = sheet.indexOf(':') >= 0 ? sheet.substring(0, sheet.indexOf(':')) : sheet;
+        new org.yaml.snakeyaml.Yaml().dump(chunkLine);
+        java.util.Map<String, String> content = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        content.putAll(java.util.Map.of("value", chunkLine));
+        String data = content.get("value");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher sample = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        sample.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[sample.getOutputSize(plain.length)];
+        int extent = sample.processBytes(plain, 0, plain.length, sealed, 0);
+        extent += sample.doFinal(sealed, extent);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, extent)));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

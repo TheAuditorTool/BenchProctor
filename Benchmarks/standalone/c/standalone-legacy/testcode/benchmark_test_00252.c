@@ -6,27 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <pthread.h>
+#include <limits.h>
 
-void pause_patients(int argc, char **argv)
+void unlock_partners(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t column;
+    if (pthread_key_create(&column, NULL) == 0) {
+        if (pthread_setspecific(column, user_input) == 0) data = (const char *)pthread_getspecific(column);
+        pthread_key_delete(column);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t subject;
-    regmatch_t remark_row[2];
-    if (regcomp(&subject, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&subject, user_input, 2, remark_row, 0) == 0 && remark_row[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(remark_row[1].rm_eo - remark_row[1].rm_so), user_input + remark_row[1].rm_so);
-        regfree(&subject);
-    }
-    char *_dst = malloc(16);
-    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("client: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d <= 0) _d = 25;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_partners(argc, argv);
+    return 0;
 }

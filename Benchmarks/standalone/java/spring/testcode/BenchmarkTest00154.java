@@ -28,23 +28,19 @@ public class BenchmarkTest00154 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/branches/confirm", consumes="text/plain")
-    public void confirmBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("verbose");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-            response.setHeader("X-Verbose", sideRequested);
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        String data;
-        if (rawData.length() > 65536) { data = rawData.substring(0, 65536); }
-        else { data = rawData; }
-        java.util.Map<String, Object> subject = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (subject == null) {
-            subject = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", subject);
-        }
-        subject.putAll(java.util.Map.of("displayName", data));
+    @PostMapping({"/listings/reschedule", "/listings/reschedule/"})
+    public void rescheduleListings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = field != null ? field : "";
+        String data = fragment.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
+        double sentenceBatch;
+        try { sentenceBatch = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException storageError) { response.sendError(400); return; }
+        String chunk = String.valueOf(sentenceBatch);
+        response.setHeader("X-Opacity", chunk);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -6,29 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void duplicate_categories(int argc, char **argv)
+void tally_leases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[4097];
-    size_t segment = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, segment);
-    data[segment] = '\0';
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing client %s\n", _opt_copy);
-    FREE_AND_NULL(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
-    free(_p);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "admin";
+    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("showing sort order %s\n", _opt_kept);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = c_passthrough(user_input);
+    regex_t text_batch;
+    const char *clause_row = "config";
+    if (regcomp(&text_batch, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&text_batch, data, 0, NULL, 0) == 0) clause_row = data;
+        regfree(&text_batch);
+    }
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(uid=%s)", clause_row);
+    LDAPMessage *_res = NULL;
+    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    tally_leases(argc, argv);
+    return 0;
 }

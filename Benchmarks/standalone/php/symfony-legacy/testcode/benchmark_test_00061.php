@@ -3,18 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class TallyLessonsController
+class HoldChannelsController
 {
     public function __invoke(Request $request)
     {
         $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $posting = explode(',', $userInput);
-        $data = implode(' ', $posting);
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $page = [];
+        foreach (explode(',', (string) $userInput) as $contentField) { $page[] = trim($contentField); }
+        $data = implode(',', $page);
+        $passage = new \phpseclib3\Crypt\Hash('md5');
+        $digest = bin2hex($passage->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

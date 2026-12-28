@@ -2,35 +2,45 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func ActivateWarranties(c *gin.Context) {
-	clause := c.DefaultQuery("view", "summary")
-	panelLot := validator.New()
-	panelLot.RegisterValidation("schema", func(element validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(element.Field().String())
-	})
-	if err := panelLot.Var(clause, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func CloseReturns(c *gin.Context) {
+	sample := c.DefaultQuery("currency", "EUR")
+	itemStrip, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.Header("Link", "</reports?view=" + url.QueryEscape(clause) + ">; rel=\"self\"")
-	memo := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(memo)
-	data := strings.TrimFunc(memo, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	listing := x509.NewCertPool()
+	listing.AppendCertsFromPEM(itemStrip)
+	summary := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: listing}}}
+	if passage, err := summary.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(sample)); err == nil {
+		passage.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(passage.StatusCode))
+	}
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	var cellPanel strings.Builder
+	fmt.Fprintf(&cellPanel, "%s", originValue)
+	data := cellPanel.String()
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

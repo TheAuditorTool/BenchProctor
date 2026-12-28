@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00221 {
 
@@ -35,18 +33,16 @@ public class BenchmarkTest00221 {
         }
     }
 
-    private static String composeTile(String v) { return v.strip(); }
-
     @GET
-    @Path("/pledges/pin")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinPledges(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data = composeTile(segment);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response mergePromotions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = origin != null ? origin : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data = java.util.Optional.ofNullable(snapshot).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> snapshot);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        request.getSession().setAttribute("displayName", data);
+        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

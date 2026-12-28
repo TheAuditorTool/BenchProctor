@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class UpdateSuppliersController
+class PauseLessonsController
 {
-    public function __invoke(Request $request)
+    public function pauseLessons(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = urldecode($userInput);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

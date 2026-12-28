@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00014 {
+    private static class CompendiumGroup {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public CompendiumGroup() {}
+        public CompendiumGroup(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,24 +40,28 @@ public class BenchmarkTest00014 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignPeriods(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String data = tile.isEmpty() ? "default" : tile;
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-Section", sideRequested);
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        return Response.ok(renderedProfile.toString(), MediaType.TEXT_HTML).build();
+    public Response publishBookings(@Valid CompendiumGroup req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = req.payload;
+        String data;
+        if (posting.length() > 65536) { data = posting.substring(0, 65536); }
+        else { data = posting; }
+        String entryCard = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (entryCard.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String excerpt = String.valueOf(data);
+        int caption = excerpt.lastIndexOf('.');
+        String subject = caption > 0 ? excerpt.substring(0, caption) : "";
+        javax.crypto.Mac clausePiece = javax.crypto.Mac.getInstance("HmacSHA256");
+        clausePiece.init(new javax.crypto.spec.SecretKeySpec(entryCard.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] fragment = java.util.Base64.getUrlEncoder().encode(clausePiece.doFinal(subject.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (subject.isEmpty() || !java.security.MessageDigest.isEqual(fragment, excerpt.substring(caption + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        com.fasterxml.jackson.databind.ObjectMapper row = new com.fasterxml.jackson.databind.ObjectMapper();
+        row.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object postingCard = row.readValue(subject, Object.class);
+        response.setHeader("X-Deserialized-Class", postingCard != null ? postingCard.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

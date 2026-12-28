@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinShiftsController
+class PricePatientsController
 {
-    public function pinShifts(Request $request)
+    public function pricePatients(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

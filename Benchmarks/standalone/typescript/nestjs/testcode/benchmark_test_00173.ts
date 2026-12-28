@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,15 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "tenants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ResumeMenusController {
-  @RequestMapping({ path: "menus/resume", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async resumeMenus(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const [data] = String(userInput).split(',');
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export class SplitTenantsController {
+  @Post("split")
+  async splitTenants(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = Buffer.from(userInput, "base64").toString();
+    const page = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    new Function("return (" + String(page) + ");")();
     return { created: true };
   }
 }

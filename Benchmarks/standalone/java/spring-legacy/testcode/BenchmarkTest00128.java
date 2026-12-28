@@ -28,20 +28,15 @@ public class BenchmarkTest00128 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/suppliers/prioritize", "/suppliers/prioritize/"}, method = RequestMethod.GET)
-    public void prioritizeSuppliers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = xForwardedFor != null ? xForwardedFor : "";
-        String data = block.replace("\u0000", "");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] headingPart = new byte[12]; new java.security.SecureRandom().nextBytes(headingPart);
-        org.bouncycastle.crypto.modes.GCMModeCipher outline = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        outline.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, headingPart));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[outline.getOutputSize(plain.length)];
-        int column = outline.processBytes(plain, 0, plain.length, sealed, 0);
-        outline.doFinal(sealed, column);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String normalize(String v) { return v.strip(); }
+
+    @GetMapping("/coupons/schedule")
+    public void scheduleCoupons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headingPart = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(headingPart);
+        String data = normalize(headingPart);
+        String item = data.replaceAll("(?i)</?script[^>]*>", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + item + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

@@ -33,25 +33,21 @@ public class BenchmarkTest00053 {
         }
     }
 
-    private static String recastLot(String v) { return v.strip(); }
-
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockKits(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String topic = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
-        String data = recastLot(topic);
-        String sideRequested = request.getParameter("previous");
-        if (sideRequested != null) {
-            java.net.URI segmentBlock = java.net.URI.create(sideRequested);
-            int sentence = segmentBlock.getPort() != -1 ? segmentBlock.getPort() : "https".equalsIgnoreCase(segmentBlock.getScheme()) ? 443 : 80;
-            String remark = (segmentBlock.getScheme() + "://" + segmentBlock.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + sentence;
-            if (segmentBlock.getRawUserInfo() != null || !remark.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(slotItem -> slotItem <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response holdRatings(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("spacing"), "1");
+        double piece;
+        try { piece = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException storeFault) { return Response.status(400).build(); }
+        String contentStack = String.valueOf(piece);
+        response.setHeader("X-Spacing", contentStack);
+        System.err.println("user action: " + data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

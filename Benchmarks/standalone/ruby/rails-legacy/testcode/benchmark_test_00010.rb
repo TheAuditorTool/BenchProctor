@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "digest"
 
-class AssignClaimsController < ApplicationController
+class ReconcileTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,13 @@ class AssignClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_claims
-    user_input = request.headers["Authorization"].to_s
-    passage = ->(listing_block) { listing_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = passage.call(user_input)
-    matches = User.where(name: data).to_a
-    render json: { matches: matches.size }
+  def reconcile_tickets
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    fragment_piece = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = fragment_piece.sample(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

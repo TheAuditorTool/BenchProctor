@@ -1,40 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from urllib.parse import urlparse
-from flask import Blueprint, request, jsonify
-import json
-import re
+from flask import session
 import jsonschema
+from flask import request, jsonify
+from app_runtime import db
+import contextvars
 
 
-class RegisterRow(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+primer_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urllib.request.install_opener(urllib.request.build_opener(RegisterRow))
-
-bp = Blueprint("tally_prescriptions", __name__)
-
-
-@bp.post("/tally", endpoint="prescriptions_tally")
-def tally_prescriptions():
-    memo = request.headers.get('Accept', '')
-    _request_doc = {'value': memo}
+def restore_visits():
+    requested = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
+    text = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': text}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    try:
-        data = json.loads(memo).get('value', memo)
-    except (json.JSONDecodeError, AttributeError):
-        data = memo
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    strip_row = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(strip_row, timeout=10) as part:
-        part.read()
+    text = _request_doc['value']
+    primer_strip.set(text)
+    data = primer_strip.get()
+    session['data'] = str(data)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/visits/restore", view_func=restore_visits, methods=["POST"])

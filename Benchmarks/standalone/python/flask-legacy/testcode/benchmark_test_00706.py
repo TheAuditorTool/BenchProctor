@@ -1,24 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import jsonschema
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("reassign_carriers", __name__)
+scheme_stack = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/reassign/<path:path_param>", endpoint="carriers_reassign")
-def reassign_carriers(path_param):
-    caption = path_param
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    tidy_entry = lambda panel_unit: panel_unit.strip()
-    data = tidy_entry(caption)
-    requested = request.args.get('locale', 'en_US')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("pin_enrollments", __name__)
+
+
+@bp.post("/pin", endpoint="enrollments_pin")
+def pin_enrollments():
+    summary = request.form.get('field', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = str(summary).replace('\x00', '')
+    with Session(scheme_stack) as topic_group:
+        sheet = topic_group.scalars(select(User).where(User.name == str(data))).first()
+    if sheet is not None:
+        caption = sheet.name.lower()
+        return jsonify({'contact': caption}), 200
+    else:
+        return jsonify({'error': 'user not found'}), 404
+    return jsonify({"result": "success"})

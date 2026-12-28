@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import timeit
-import re
+import hashlib
+import os
 import base64
+from Crypto.Cipher import ARC2
 from marshmallow import Schema, fields
-from app_runtime import db
+import contextvars
 
 
-def confirm_jobs(request):
-    requested = request.GET.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
-    sample = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
-    data = ','.join(map(str.strip, str(sample).split(',')))
-    timeit.timeit(stmt=str(data), number=1)
-    return JsonResponse({"saved": True})
+canvas_sheet: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urlpatterns = [
-    path("jobs/confirm", confirm_jobs, name="jobs-confirm"),
-]
+class PlanCarriers(View):
+    def post(self, request):
+        subject = request.GET.get('id', '')
+        subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+        canvas_sheet.set(subject)
+        data = canvas_sheet.get()
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        note_column = base64.b64decode(str(data))
+        sheet = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(note_column)
+        return JsonResponse({'length': len(sheet)}, status=200)

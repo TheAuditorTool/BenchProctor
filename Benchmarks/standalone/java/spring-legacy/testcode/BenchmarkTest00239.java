@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00239 {
     @InitBinder
@@ -28,20 +28,29 @@ public class BenchmarkTest00239 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/credits/list")
-    public void listCredits(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = field != null ? field : "";
-        String cookieValue = java.net.URLEncoder.encode(row, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
-        String sideRequested = request.getParameter("channel");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @RequestMapping(value = "/leases/track", method = RequestMethod.GET)
+    @ResponseBody
+    public void trackLeases(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        java.util.Map<String, String> excerptField = java.util.Map.of("value", excerpt);
+        String data = excerptField.getOrDefault("value", "");
+        StringBuilder chunk = new StringBuilder();
+        for (char panelSheet : data.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(panelSheet) >= 0) chunk.append(String.format("\\%02x", (int) panelSheet));
+            else chunk.append(panelSheet);
         }
+        String subjectPart = chunk.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + subjectPart + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

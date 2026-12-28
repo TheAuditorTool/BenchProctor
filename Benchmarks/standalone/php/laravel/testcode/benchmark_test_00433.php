@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileWarrantiesController
+class PlanCreditsController
 {
-    public function __invoke(Request $request)
+    public function planCredits(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->header('User-Agent', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $entry = explode(',', (string) $userInput);
-        $recordTile = [];
-        while (count($entry)) { $recordTile[] = trim(array_shift($entry)); }
-        $data = implode(',', $recordTile);
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $item = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $item);
+        $peerField = (string) $request->query('layout', 'wide');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

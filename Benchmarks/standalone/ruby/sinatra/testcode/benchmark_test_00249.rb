@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "redcarpet"
+require "socket"
 
-class ReviewListings < Sinatra::Base
+class TrackLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +18,12 @@ class ReviewListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/listings/review") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/lessons/track") do
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    extent = []
-    user_input.to_s.split(',', -1).each { |item_block| extent << item_block.strip }
-    data = extent.join(',')
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+    data = user_input.split(/[ \t]+/).join(" ")
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    content_type :json
+    JSON.generate({ sent: sent })
   end
 end

@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import requests
-from marshmallow import Schema, fields
+import numpy as np
+import json
+import jsonschema
 
 
-def publish_venues(request):
-    requested = request.GET.get('base', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    part = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
-    topic_unit = str(part).split(',')
-    data = ' '.join(topic_unit)
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True, "base": requested})
+def prioritize_articles(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    match {'value': graphql_var}:
+        case {'value': data}:
+            pass
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    count = int(str(data))
+    title_block = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(title_block.size)}, status=200)

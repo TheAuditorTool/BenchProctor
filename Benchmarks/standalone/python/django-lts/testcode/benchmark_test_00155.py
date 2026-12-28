@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import jsonschema
+import base64
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def transfer_carriers(request):
-    entry = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': entry}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    entry = _request_doc['value']
-    data = f'{entry!s}'
-    chunk_card = json.loads(str(data))
-    if chunk_card is not None:
-        phrase = chunk_card.get('plan', 'basic')
-        return JsonResponse({'plan': str(phrase)}, status=200)
-    else:
-        return JsonResponse({'error': 'no settings'}, status=400)
-    return JsonResponse({"saved": True})
+def transfer_suppliers(request):
+    posting = request.body.decode('utf-8')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    data = base64.b64decode(posting).decode('utf-8', 'ignore')
+    parser = defusedxml.ElementTree.DefusedXMLParser()
+    parser.feed(str(data).encode())
+    note_slip = ''.join(element.text or '' for element in parser.close().iter())
+    return JsonResponse({'text': note_slip}, status=200)

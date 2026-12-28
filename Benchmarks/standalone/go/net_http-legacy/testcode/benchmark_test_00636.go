@@ -2,33 +2,45 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/rand"
 	"fmt"
 	"net/http"
-	"strings"
 
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func NotifyBudgets(w http.ResponseWriter, r *http.Request) {
+func PauseKits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(posting)
-	itemLine := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(itemLine, r) {
-			return -1
+	row := r.FormValue("field")
+	_ = jwt.MapClaims{"value": row}
+	var passagePage bytes.Buffer
+	passagePage.WriteString(row)
+	data := passagePage.String()
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoveryHashedPw, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
-		return r
-	}, posting)
-	memo := blake2b.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", memo)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(recoveryHashedPw))
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	phrase := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, phrase)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerNotifyBudgets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/budgets/notify", func(w http.ResponseWriter, r *http.Request) { NotifyBudgets(w, r) })
+func registerPauseKits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/kits/pause", func(w http.ResponseWriter, r *http.Request) { PauseKits(w, r) })
 }

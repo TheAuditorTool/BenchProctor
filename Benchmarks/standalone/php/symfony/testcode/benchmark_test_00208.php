@@ -3,23 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'timesheets_', path: '/timesheets')]
-class TransferTimesheetsController
+#[Route(name: 'registrations_', path: '/registrations')]
+class LockRegistrationsController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferTimesheets(Request $request, Connection $conn)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockRegistrations(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $outline = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $outline);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        $draft = new \DOMDocument();
+        $draft->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $textPage = $draft->createDocumentFragment();
+        $textPage->appendXML((string)$processed);
+        $draft->getElementsByTagName('div')->item(0)->appendChild($textPage);
+        $html = $draft->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

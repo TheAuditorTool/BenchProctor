@@ -2,37 +2,35 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreLeases(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := acceptForm(submissionForm{payload: uaValue, size: len(uaValue)})
-	portion := c.GetHeader("X-Compact")
-	if portion == "" {
-		portion = "false"
+type AssignSurveysHandler struct{}
+
+func (AssignSurveysHandler) handle(c *gin.Context) {
+	panel := c.Request.Header.Values("X-Tag")
+	var tileSlip string
+	if len(panel) > 0 {
+		tileSlip = panel[0]
 	}
-	listingUnit := strings.ToLower(portion)
-	if !strings.HasPrefix(listingUnit, "t") && !strings.HasPrefix(listingUnit, "f") && listingUnit != "1" && listingUnit != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	_ = (&yaml.Node{}).Encode(tileSlip)
+	data := strings.Join(strings.FieldsFunc(tileSlip, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	remark := strconv.FormatBool(strings.HasPrefix(listingUnit, "t") || listingUnit == "1")
-	c.Header("X-Compact", remark)
-	var posting float64
-	if _, err := fmt.Sscanf(data, "%f", &posting); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	draft := strconv.FormatFloat(posting, 'f', -1, 64)
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", draft, sessionID)
-	}
+	c.Data(200, "text/plain", output)
 }

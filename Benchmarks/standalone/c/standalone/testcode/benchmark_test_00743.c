@@ -7,23 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void create_vehicles(int argc, char **argv)
+void resume_timesheets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item = strdup(_tok);
-        if (_item == NULL) return;
-        if (_item[0] == '#') goto memo;
-        printf("%s\n", _item);
-        memo:
-        free(_item);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    printf("%s", _opt);
+    printf("\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), data);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    resume_timesheets(argc, argv);
+    return 0;
 }

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const scheduleDrivers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const unlockDepartments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const extent = String(ctx.query.audience ?? "all");
-  const elementBatch = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(extent);
-  if (!elementBatch.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const paragraph = elementBatch.data;
-  ctx.set("X-Audience", paragraph);
-  const data = nodeUtil.format("%s", userInput);
-  console.info("user action: " + String(data));
-  ctx.body = { ack: true };
+  const block = String(userInput).split(',').filter((pieceStrip) => pieceStrip.length > 0);
+  const data = block.join(' ');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { scheduleDrivers };
+module.exports = { unlockDepartments };

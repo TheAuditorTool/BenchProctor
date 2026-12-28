@@ -2,35 +2,47 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"log"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateWishlists(w http.ResponseWriter, r *http.Request) {
+func MergeShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	clause := r.URL.Query().Get("canonical")
-	if clause == "" {
-		clause = "/orders"
-	}
-	if !strings.HasPrefix(clause, "/") || strings.HasPrefix(clause, "//") || strings.ContainsRune(clause, '\\') || strings.IndexFunc(clause, func(outlineGroup rune) bool { return outlineGroup <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
-		return
-	}
-	log.Printf("request canonical=%s", clause)
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	_, content, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	item := string(rawBytes)
-	data := item
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	quoteGroup := content.Filename
+	_ = (&yaml.Node{}).Encode(quoteGroup)
+	data := strings.Join(strings.FieldsFunc(quoteGroup, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	outline := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", outline.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerMergeShifts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/shifts/merge", func(w http.ResponseWriter, r *http.Request) { MergeShifts(w, r) })
 }

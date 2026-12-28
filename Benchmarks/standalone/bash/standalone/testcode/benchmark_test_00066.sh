@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_courses() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+lock_payouts() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  page="${HTTP_X_LOCALE:-en_US}"
+  excerpt_block='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$page" =~ $excerpt_block ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "locale=$page"
+  cp -- "/var/app/data/$data" /var/app/outbox/
 }
 
-extend_courses "$@"
+lock_payouts "$@"

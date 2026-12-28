@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,22 +17,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "rosters", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class MergeWarehousesController {
-  @RequestMapping({ path: "warehouses/merge", method: RequestMethod.POST })
-  async mergeWarehouses(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class SuspendRostersController {
+  @Post("suspend")
+  @UseInterceptors(FileInterceptor("file"))
+  async suspendRosters(@UploadedFile() file: Express.Multer.File, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const note = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", note, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+    const strip = String(channelQuery ?? "web");
+    class BookletLeaf {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%\-]+$/)
+      value!: string;
+    }
+    const contentItem = new BookletLeaf();
+    contentItem.value = String(strip);
+    const summary = validateSync(contentItem);
+    if (summary.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const segment = contentItem.value;
+    res.set("X-Channel", segment);
+    const snapshot = userInput;
+    const data = (snapshot && snapshot.length > 0) ? snapshot : 'default';
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }

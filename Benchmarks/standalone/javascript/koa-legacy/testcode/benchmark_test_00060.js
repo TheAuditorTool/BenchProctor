@@ -1,30 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const joi = require("joi");
+const vm = require("node:vm");
 
-const reviewLeases = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewLeases"])).rows[0]?.value ?? "");
-  const row = [];
-  for (const postingColumn of String(userInput).split(',')) { if (postingColumn !== '') { row.push(postingColumn); } }
-  const data = row.join(',');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const updatePrograms = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const slot = new Map([["value", String(userInput)]]);
+  const data = slot.get("value") ?? "";
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
+  ctx.body = { ack: true };
 }
 
-const storeReviewLeases = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewLeases", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/review", reviewLeases);
-router.post("/review/draft", storeReviewLeases);
-module.exports = router;
+module.exports = { updatePrograms };

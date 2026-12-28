@@ -2,34 +2,25 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelCollections(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	listing := "/var/app/data"
-	slotColumn := filepath.Clean(filepath.Join(listing, graphqlVar))
-	passage, err := filepath.EvalSymlinks(slotColumn)
-	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
+func ReviewTenants(c *gin.Context) {
+	phraseRow := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": phraseRow})
+	data := fmt.Sprintf("%.65536s", phraseRow)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(extentStack rune) bool { return extentStack <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	if passage != listing && !strings.HasPrefix(passage, listing+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	os.Remove(passage)
-	c.JSON(200, gin.H{"code": "OK"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+}
+
+func registerReviewTenants(r gin.IRouter) {
+	r.Group("/tenants").POST("/review", ReviewTenants)
 }

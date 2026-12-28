@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import sys
+from django.http import HttpResponse
 import re
-from pydantic import create_model
+from app_runtime import db
 
 
-class DetailPackages(View):
-    def post(self, request):
-        user_id = request.GET.get('id', '')
-        user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-        data, paragraph, sample_leaf = str(user_id).partition('\x00')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        print('user action: ' + str(data), file=sys.stderr)
-        return JsonResponse({"saved": True})
+def deliver_row(snapshot):
+    def restate_tile():
+        return snapshot.strip()
+    return restate_tile
+
+def finalize_credits(request):
+    row_card = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    memo = deliver_row(row_card)
+    data = memo()
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    sheet = HttpResponse(content_type='text/html')
+    sheet.write('<div>' + str(data) + '</div>')
+    return sheet

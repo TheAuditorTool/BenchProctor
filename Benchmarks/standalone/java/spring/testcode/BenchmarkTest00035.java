@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00035 {
     @InitBinder
@@ -30,17 +29,19 @@ public class BenchmarkTest00035 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/workorders/confirm", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void confirmWorkorders(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = file != null ? file.getOriginalFilename() : "";
-        java.util.regex.Matcher rowUnit = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
-        String data = rowUnit.matches() ? rowUnit.group(1) : "";
-        byte[] posting = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream panel = new ObjectInputStream(new java.io.ByteArrayInputStream(posting))) {
-            Object noteStack = panel.readObject();
-            response.setHeader("X-Deserialized-Class", noteStack != null ? noteStack.getClass().getName() : "null");
+    @GetMapping("/terms/assign")
+    public void assignTerms(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        java.util.Map<String, String> detailLeaf = java.util.Map.of("value", row);
+        String data = detailLeaf.getOrDefault("value", "");
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

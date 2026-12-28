@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
-require "open3"
 
-class ResumeTicketsController < ApplicationController
+class ExtendRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +11,15 @@ class ResumeTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_tickets
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tile = -> { user_input.to_s.strip }
-    data = tile.call
-    page_sheet = Shellwords.escape(data)
-    summary = Open3.popen3("getent hosts -- " + page_sheet.to_s) { |sentence, sample, listing_part, record| sample.read }
-    render json: { hosts: summary }
+  def extend_registrations
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:extend_registrations"]))).to_s
+    data = format("%<value>s", value: user_input)
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    render json: { digest: digest }
+  end
+
+  def store_extend_registrations
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:extend_registrations", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/periods")
 @Validated
 public class BenchmarkTest00071 {
     @InitBinder
@@ -29,19 +28,16 @@ public class BenchmarkTest00071 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/hold/{*pathId}", name = "periods.hold")
-    public void holdPeriods(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("previous");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(cardPanel -> cardPanel <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
-        }
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.util.Map.Entry<String, Boolean> column = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
-        String data = column.getValue() ? column.getKey().strip() : column.getKey();
-        response.setContentType("text/html;charset=UTF-8");
-        String section = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        response.getWriter().print(section);
+    @GetMapping({"/transfers/restore", "/transfers/restore/"})
+    public void restoreTransfers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        java.io.StringWriter outlineSheet = new java.io.StringWriter();
+        new java.io.PrintWriter(outlineSheet).printf("%s", posting);
+        String data = outlineSheet.toString();
+        int snapshot = java.security.SecureRandom.getInstance("DRBG").nextInt(1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", snapshot));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

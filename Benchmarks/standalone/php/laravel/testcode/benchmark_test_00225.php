@@ -3,21 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ShowInspectionsController
+class RateBenefitsController
 {
-    public function showInspections(Request $request)
+    public function rateBenefits()
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->query('reason', 'none');
-        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
-        file_put_contents('/var/app/exports/reasons.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RateBenefits'])?->value ?? '';
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $userInput]);
+        return response($html)->header('Content-Type', 'text/html');
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RateBenefits', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

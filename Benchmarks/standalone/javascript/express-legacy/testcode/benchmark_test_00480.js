@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function extendPrescriptions(req, res) {
-  const requestValue = req.body.payload || "";
+async function splitDonations(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = String(userInput);
-  let data;
-  switch (note.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = note.normalize('NFC'); break;
-    default: data = note; break;
-  }
-  const listingBlock = new URLSearchParams(String(data)).get("token");
-  if (listingBlock === null) { res.status(400).json({ error: "token missing" }); return; }
-  const quote = listingBlock.trim();
-  res.json({ token: quote }); return;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const checkedPath = path.normalize(data);
+  fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = extendPrescriptions;
+module.exports = (app) => {
+  app.route("/donations/split").post((req, res, next) => splitDonations(req, res).catch(next));
+};

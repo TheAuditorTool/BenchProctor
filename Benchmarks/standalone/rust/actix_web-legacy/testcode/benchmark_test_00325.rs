@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn restore_periods(req: HttpRequest) -> HttpResponse {
-    let row = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    let data = match row.chars().next() { Some(_) => row.clone(), None => "default".to_string() };
-    let encoded = ammonia::clean(&data);
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", encoded));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/periods/restore", actix_web::web::post().to(restore_periods));
+pub async fn transfer_clinics(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(title) = query.get("order").cloned() {
+        static BLUEPRINT_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !BLUEPRINT_PANEL.is_match(&title) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("order={}", title));
+    }
+    let sheet_page = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = sheet_page.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let note_batch = "/var/app/data";
+    let page_card = tokio::fs::canonicalize(format!("{}/{}", note_batch, data)).await.unwrap_or_default();
+    if !page_card.starts_with(note_batch) { return HttpResponse::Forbidden().finish(); }
+    let content_card = page_card.to_string_lossy().to_string();
+    tokio::fs::remove_file(&content_card).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

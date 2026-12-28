@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const { db } = require("./shared");
 const joi = require("joi");
 
-const priceWishlists = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
+const reopenMenus = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  ctx.body = { found: accounts.length }; return;
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const phrase = Number.parseInt(String(galleryParam), 10);
+    const panelLeaf = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [phrase, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!panelLeaf) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Gallery", String(panelLeaf.id));
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  ctx.body = { removed }; return;
 }
 
-module.exports = { priceWishlists };
+module.exports = { reopenMenus };

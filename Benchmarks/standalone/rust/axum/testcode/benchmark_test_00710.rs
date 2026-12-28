@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn lock_registrations(body: Bytes) -> impl IntoResponse {
-    let memo = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = memo.chars().take(1_048_576).collect();
-    use base64::Engine;
-    let (claims_b64, sample_block) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn schedule_categories(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let segment = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    let mut data = String::with_capacity(segment.len());
+    for section_panel in segment.chars() {
+        if section_panel != '\0' { data.push(section_panel); }
+    }
+    if let Some(sheet) = params.get("group").cloned() {
+        static AGENDA_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !AGENDA_PANEL.is_match(&sheet) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("group={}", sheet));
+    }
+    crate::shared::ldap_search(&format!("uid={}", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
 
-class RateAppointmentsController < ApplicationController
+class RestoreVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +12,17 @@ class RateAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_appointments
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    peer_field_value = (request.headers["X-Tag"] || "general").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def restore_venues
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    unless user_input =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + user_input.to_s + ")")
-    render json: { status: "ok", tag: peer_field_value }
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies["__Host-theme"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

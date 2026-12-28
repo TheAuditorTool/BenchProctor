@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import os
 from fastapi.responses import JSONResponse
 import hashlib
-from pydantic import create_model
+import jsonschema
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/transfers/reopen", methods=["POST"])
-async def reopen_transfers(request: Request):
-    posting = request.headers.get('x-forwarded-host', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    chunk_block = {'value': '', 'mode': 'plain'} | {'value': posting}
-    data = chunk_block['value']
-    token = '%06d' % int(random.random() * 1_000_000)
+@router.post("/merge")
+async def merge_collections(request: Request):
+    topic = request.headers.get('authorization', '')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    data = '%s' % (topic,)
+    token = os.urandom(16).hex()
     db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
     return JSONResponse({'reset': 'sent'}, status_code=200)

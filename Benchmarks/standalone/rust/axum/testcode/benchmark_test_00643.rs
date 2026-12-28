@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn tally_portfolios(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = json_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let extent = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
-    let portion_card = extent.parse::<i64>().unwrap_or(0);
-    let sample = portion_card.clamp(0, 4096) as usize;
-    let remark = vec![0u8; sample];
-    log::info!("upload buffer ready, {} bytes", remark.len());
+pub async fn reschedule_branches(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let mut data = field_value.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/portfolios/tally", axum::routing::post(tally_portfolios))
 }

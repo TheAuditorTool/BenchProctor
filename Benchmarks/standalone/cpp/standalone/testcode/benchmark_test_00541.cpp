@@ -4,30 +4,36 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <limits>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void cancel_agreements(int, char **)
+void track_payouts(int, char **)
 {
-    std::string user_input;
-    if (FILE *paragraph = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), paragraph)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(paragraph);
-    }
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type posting = user_input.size();
+    while (posting > 0 && (user_input[posting - 1] == ' ' || user_input[posting - 1] == '\t')) --posting;
+    std::string data = user_input.substr(0, posting);
+    std::string::size_type row_column = data.rfind('.');
+    if (row_column == std::string::npos) return;
+    std::string _claims = data.substr(0, row_column);
+    const char *record = std::getenv("TOKEN_SIGNING_KEY");
+    if (record == nullptr || *record == '\0') return;
+    unsigned char draft[32];
+    unsigned int excerpt_page = 0;
+    HMAC(EVP_sha256(), record, (int)std::strlen(record), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), draft, &excerpt_page);
+    char segment_card[65];
+    for (unsigned int remark_page = 0; remark_page < excerpt_page; ++remark_page) std::snprintf(segment_card + remark_page * 2, 3, "%02x", draft[remark_page]);
+    if (data.size() - row_column - 1 != 64 || CRYPTO_memcmp(segment_card, data.data() + row_column + 1, 64) != 0) return;
+    const std::string memo_sheet = ";" + _claims + ";";
+    if (memo_sheet.find(";iss=https://issuer.internal;") == std::string::npos || memo_sheet.find(";aud=orders-api;") == std::string::npos) return;
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    track_payouts(argc, argv);
+    return 0;
 }

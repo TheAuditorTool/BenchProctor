@@ -2,26 +2,28 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitReturns(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := fmt.Sprintf("%.65536s", authHeader)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+type ScheduleCustomersHandler struct{}
+
+func (ScheduleCustomersHandler) handle(c *gin.Context) {
+	page := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(page)
+	tileLot := strings.NewReplacer("\x00", "").Replace
+	data := tileLot(page)
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

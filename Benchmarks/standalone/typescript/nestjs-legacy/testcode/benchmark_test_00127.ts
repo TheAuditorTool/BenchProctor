@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,28 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class UpdateLeasesController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async updateLeases(@Body() dto: UserInputDto, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sentence = String(ratioQuery ?? "0.5");
-    const snapshotSlip = parseFloat(String(sentence));
-    res.set("X-Ratio", String(snapshotSlip));
-    const row: string = String(userInput);
-    const note: string[] = [];
-    let remark = 0;
-    while (remark < row.length) { note.push(row.slice(remark, remark + 4096)); remark += 4096; }
-    const data: string = note.join('');
-    process.stderr.write("user action: " + String(data) + "\n");
+export class PrioritizeDispatchesController {
+  @Post("prioritize")
+  async prioritizeDispatches(@Headers("authorization") auth: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
     return { created: true };
   }
 }
-
-@Module({ controllers: [UpdateLeasesController] })
-export class UpdateLeasesModule {}

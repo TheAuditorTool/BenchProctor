@@ -1,35 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
-#include <curl/curl.h>
+#include <cstring>
 
-void update_portfolios(int, char **)
+void lock_pickups(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream phrase;
-    phrase << user_input;
-    std::string data = phrase.str();
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?operator=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
     }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *segment = std::getenv("APP_REQUEST_VALUE");
+    std::string data = segment ? segment : "";
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "locale: " << _opt_text << std::endl;
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    lock_pickups(argc, argv);
+    return 0;
 }

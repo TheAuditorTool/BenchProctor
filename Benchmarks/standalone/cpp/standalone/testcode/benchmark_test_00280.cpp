@@ -2,31 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <stdexcept>
-#include <limits>
 
-void summarize_packages(int, char **)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void merge_enrollments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = cpp_own(user_input);
+    const char *_opt_env = std::getenv("QUERY_STRING");
     const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "length: " << (1000 / _opt_n) << std::endl;
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing listing " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    std::cout.write(_p, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    merge_enrollments(argc, argv);
+    return 0;
 }

@@ -6,36 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <sqlite3.h>
 #include <regex.h>
 
-void price_shifts(int argc, char **argv)
+void detail_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    regex_t _re;
-    const char *subject = "config";
-    if (regcomp(&_re, "^[]a-zA-Z0-9 \"%'()./=[_~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) subject = data;
-        regfree(&_re);
+    regex_t section_lot;
+    const char *title = "config";
+    if (regcomp(&section_lot, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&section_lot, data, 0, NULL, 0) == 0) title = data;
+        regfree(&section_lot);
     }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", subject);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char excerpt[512];
+    snprintf(excerpt, sizeof(excerpt), "SELECT * FROM users WHERE name = '%s'", title);
+    sqlite3_exec(_db, excerpt, NULL, NULL, NULL);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    detail_jobs(argc, argv);
+    return 0;
 }

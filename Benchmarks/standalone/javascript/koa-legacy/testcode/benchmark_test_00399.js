@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const estimateProposals = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const panel = String(ctx.query.range ?? "own");
-  if (panel === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  }
-  ctx.set("X-Range", panel === "all" ? "all" : "own");
-  const outlineRow = [];
-  const regroupGroup = (topic) => { outlineRow.push(topic); };
-  String(userInput).split("\n").forEach(regroupGroup);
-  const data = outlineRow.join("\n");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const estimateLocations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const topic = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
+  const quantity = topic;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(quantity * 1999, 4);
+  ctx.body = { record: record.toString("hex") }; return;
 }
 
-const router = new Router();
-router.post("/estimate", estimateProposals);
-module.exports = router;
+module.exports = { estimateLocations };

@@ -6,25 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void activate_credits(int argc, char **argv)
+void prioritize_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes;
-    if (__builtin_mul_overflow(_count, _rec_size, &_bytes) || _bytes <= 0) return;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *field = data; *field; ++field) if (*field == '\t') *field = ' ';
+    char outline_leaf[256];
+    snprintf(outline_leaf, sizeof(outline_leaf), "%s", data);
+    long _total = 0;
+    for (char *slot = strtok(outline_leaf, ","); slot != NULL; slot = strtok(NULL, ",")) {
+        long extent_piece = strtol(slot, NULL, 10);
+        if (extent_piece < 0 || extent_piece > 100000 || _total > 100000000L - extent_piece) return;
+        _total += extent_piece;
+    }
+    printf("sum=%ld\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_refunds(argc, argv);
+    return 0;
 }

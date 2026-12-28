@@ -1,33 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <cstring>
 
-void restore_budgets(int, char **)
+void pause_facilities(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
-    sqlite3 *panel = nullptr;
-    if (sqlite3_open("app.db", &panel) == SQLITE_OK) {
-        sqlite3_stmt *sentence_entry = nullptr;
-        sqlite3_prepare_v2(panel, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &sentence_entry, nullptr);
-        sqlite3_bind_text(sentence_entry, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(sentence_entry) == SQLITE_ROW) std::cout << "locale=" << reinterpret_cast<const char *>(sqlite3_column_text(sentence_entry, 0)) << '\n';
-        sqlite3_finalize(sentence_entry);
-    }
-    sqlite3_close(panel);
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "client: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string::size_type note = user_input.size();
+    while (note > 0 && (user_input[note - 1] == ' ' || user_input[note - 1] == '\t')) --note;
+    std::string data = user_input.substr(0, note);
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_facilities(argc, argv);
+    return 0;
 }

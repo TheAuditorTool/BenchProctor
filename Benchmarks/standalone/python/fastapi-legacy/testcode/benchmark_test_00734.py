@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
-import json
-import jsonschema
+from Crypto.Hash import SHA256
+from Crypto.Hash import HMAC
+import os
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/subscriptions/reopen", methods=["POST"])
-async def reopen_subscriptions(request: Request):
-    fragment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    sample_unit = {'value': fragment}
-    data = sample_unit.get('value', '')
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+@router.post("/schedule")
+async def schedule_reservations(request: Request, field: str = Form('')):
+    item = field
+    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(item).encode(), digestmod=SHA256).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

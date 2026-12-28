@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Module, Post, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,19 +17,25 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CloseCreditsController {
+export class SubmitOrdersController {
   @Post()
-  async closeCredits(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    function adaptGroup(text: string): string { return text.normalize("NFC"); }
-    const data: string = adaptGroup(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+  @UseInterceptors(FileInterceptor("file"))
+  async submitOrders(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const outlineUnit = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const summaryTile = outlineUnit.get(String(data));
+    if (summaryTile === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.status(302).set("Location", String(summaryTile)).end(); return;
   }
 }
 
-@Module({ controllers: [CloseCreditsController] })
-export class CloseCreditsModule {}
+@Module({ controllers: [SubmitOrdersController] })
+export class SubmitOrdersModule {}

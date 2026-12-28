@@ -3,19 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
+#include <algorithm>
 
-void batch_tasks(int, char **)
+void archive_packages(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
-    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: operator=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: __Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    archive_packages(argc, argv);
+    return 0;
 }

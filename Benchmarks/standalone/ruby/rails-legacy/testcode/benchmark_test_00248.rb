@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "csv"
 
-class LockVenuesController < ApplicationController
+class ActivateDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,26 @@ class LockVenuesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_venues
-    user_input = (params[:variables] || {})[:input].to_s
+  def activate_departments
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    tile = user_input.split(',')
-    data = tile.join(' ')
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    peer_field_value = (request.headers["X-Reason"] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/reasons.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    cell_leaf = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: data.to_s)
+    unless cell_leaf.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    head :see_other, location: data
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import * as zod from "zod";
+import { Router } from "express";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-const assignClaims = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+const pauseDevices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = `${userInput}`;
-  const row = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, row]);
-  res.json({ username }); return;
+  const part = drizzle({ client: new Database(":memory:") });
+  const rowPart = (await part.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`) as Array<{ name: string }>)[0]!.name;
+  res.json({ name: rowPart }); return;
 }
 
-export default assignClaims;
+const router = Router();
+router.post("/pause", pauseDevices);
+export default router;

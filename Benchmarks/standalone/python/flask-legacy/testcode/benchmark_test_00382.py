@@ -1,23 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from flask.views import MethodView
+from sqlalchemy import text
+import re
+from flask import request, jsonify
+import jsonschema
 import os
-from flask import Blueprint, request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("summarize_programs", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/programs/summarize")
-def summarize_programs():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    content = {'value': json_value}
-    data = content.get('value', '')
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return jsonify({'username': username}), 201
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+class AssignPayments(MethodView):
+    def post(self):
+        chunk = request.get_data(as_text=True)
+        clause_unit = {'value': chunk}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(clause_unit)
+        chunk = clause_unit['value']
+        data = '{}'.format(chunk)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with Session(_engine) as _session:
+            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+        return jsonify({"result": "success"})

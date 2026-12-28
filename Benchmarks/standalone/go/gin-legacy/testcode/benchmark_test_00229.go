@@ -2,26 +2,49 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
+	"bytes"
+	"html"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyDepartments(c *gin.Context) {
-	snapshot := c.PostForm("field")
-	_ = jwt.MapClaims{"value": snapshot}
-	data := strings.ReplaceAll(snapshot, "\x00", "")
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
+type NotifyStoresHandler struct{}
 
-func registerTallyDepartments(r gin.IRouter) {
-	r.Group("/departments").POST("/tally", TallyDepartments)
+func (NotifyStoresHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	draft := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(draft)
+	var blockSlip bytes.Buffer
+	blockSlip.WriteString(draft)
+	data := blockSlip.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

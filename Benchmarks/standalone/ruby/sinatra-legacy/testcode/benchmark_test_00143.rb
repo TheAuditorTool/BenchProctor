@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "nokogiri"
 
-class ResumeLessons < Sinatra::Base
+class PlanInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,13 @@ class ResumeLessons < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    segment = OpenSSL::Cipher.new("chacha20-poly1305")
-    segment.encrypt
-    segment.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, segment.key_len]
-    tile_sheet = segment.random_iv
-    segment.auth_data = ""
-    row = tile_sheet + segment.update(data.to_s) + segment.final + segment.auth_tag
+    user_input = request.cookies["session_token"].to_s
+    data = +""
+    data << user_input.to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(row) })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

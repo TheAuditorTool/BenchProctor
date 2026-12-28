@@ -3,19 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ActivateTransfersController
+class SubmitChannelsController
 {
-    public function activateTransfers(Request $request)
+    public function submitChannels(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $phrase = escapeshellarg((string)$data);
-        $lookup = function () use ($phrase) {
-            passthru('whois -- ' . (string)$phrase);
-        };
-        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

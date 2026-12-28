@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,15 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UpdateReturnsController {
-  @RequestMapping({ path: "returns/update", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async updateReturns(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = quote.value;
-    nodeSerialize.unserialize(data);
+export class ArchiveLocationsController {
+  @RequestMapping({ path: "locations/archive", method: RequestMethod.POST })
+  async archiveLocations(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const text = String(userInput);
+    const listingCard = Object.freeze({ payload: text, size: Buffer.byteLength(text) });
+    if (listingCard.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = listingCard.payload;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const subject = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", subject, null).update(String(data));
     return { created: true };
   }
 }

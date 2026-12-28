@@ -28,19 +28,16 @@ public class BenchmarkTest00218 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/drivers/track", "/drivers/track/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void trackDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.io.StringWriter title = new java.io.StringWriter();
-        new java.io.PrintWriter(title).printf("%s", xmlValue);
-        String data = title.toString();
-        String cardPage;
-        try (java.util.Scanner sheet = new java.util.Scanner(data)) {
-            cardPage = sheet.findInLine("TCK-[0-9]{6}");
-        }
-        String card = cardPage.substring(4);
-        response.setHeader("X-Ticket-Number", card);
+    @GetMapping({"/contacts/reserve", "/contacts/reserve/"})
+    public void reserveContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        java.util.Map<String, String> noticeEntry = java.util.Map.of("value", listing);
+        String data = noticeEntry.getOrDefault("value", "");
+        java.security.MessageDigest caption = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream outline = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), caption);
+        outline.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(caption.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

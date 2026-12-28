@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +18,37 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "milestones", scope: Scope.DEFAULT })
+@Controller("orders")
 @UseFilters(FailureFilter)
-export class ShowMilestonesController {
-  @Post("show")
-  async showMilestones(@Body("item") item: { value?: string }, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const slot = String(helpQuery ?? "http://api.trustmesh.internal/help");
-    let phraseExtent = "";
-    try { const title = new URL(String(slot)); phraseExtent = title.protocol + "//" + title.hostname + ":" + (title.port || (title.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(phraseExtent)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Help", slot);
-    net.connect(80, new URL(String(userInput)).hostname);
-    return { created: true };
+export class PinOrdersController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinOrders(@Body("variables") vars: { input?: string }, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      const passage = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + passage + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const topicUnit = String(userInput);
+    let data;
+    switch (topicUnit.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = topicUnit.normalize('NFC'); break;
+      default: data = topicUnit; break;
+    }
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
+
+@Module({ controllers: [PinOrdersController] })
+export class PinOrdersModule {}

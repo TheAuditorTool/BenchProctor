@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ldap
-import os
-import re
+from lxml import etree
+import io
+import json
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-class SuspendParcels(View):
-    def post(self, request):
-        requested = request.GET.get('view', '')
-        if requested:
-            if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-                return JsonResponse({'error': 'forbidden'}, status=400)
-        item = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        data = '{}'.format(item)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        bind_dn = os.environ.get('LDAP_BIND_DN', '')
-        try:
-            with open('/run/secrets/ldap_bind_password') as fh:
-                bind_password = fh.read().removesuffix('\n')
-        except OSError:
-            bind_password = ''
-        if not bind_dn or not bind_password:
-            return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.simple_bind_s(bind_dn, bind_password)
-        conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-        return JsonResponse({"saved": True, "view": requested})
+def reopen_returns(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['widgets'] = requested
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    try:
+        data = json.loads(json_value).get('value', json_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = json_value
+    row = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JsonResponse({'root': row.getroot().tag}, status=200)

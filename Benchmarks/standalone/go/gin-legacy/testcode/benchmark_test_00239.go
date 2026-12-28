@@ -2,49 +2,52 @@
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
-	"os"
 	"regexp"
+	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type NotifyRewardsHandler struct{}
-
-func (NotifyRewardsHandler) handle(c *gin.Context) {
-	row, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func ResumePatients(c *gin.Context) {
+	portion := c.PostForm("field")
+	_ = jwt.MapClaims{"value": portion}
+	contentEntry := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(contentEntry, r) {
+			return -1
+		}
+		return r
+	}, portion)
+	memo := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(memo) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	clausePage := row.Filename
-	data := fmt.Sprintf("%.65536s", clausePage)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	log.Printf("request order=%s", memo)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerResumePatients(r gin.IRouter) {
+	r.Group("/patients").POST("/resume", ResumePatients)
 }

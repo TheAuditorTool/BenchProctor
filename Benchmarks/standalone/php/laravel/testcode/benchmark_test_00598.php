@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CloseCreditsController
+class TallyWorkordersController
 {
-    public function __invoke(Request $request)
+    public function tallyWorkorders(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $panel = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($panel) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $panelUnit = crc32((string)$data);
-        $digest = sprintf('%08x', $panelUnit);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($subject) => $subject !== null))[0];
+        $peerField = (string) $request->header('X-Tag', 'general');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $stripPage = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $summary = new \GuzzleHttp\Client(['base_uri' => (string)$stripPage, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $summary->get('v1/status')->getStatusCode();
+        return response()->json(['tag' => $peerProcessed, 'status' => $status], 200);
     }
 }

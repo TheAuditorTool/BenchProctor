@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "sequel"
 
-class UpdateContracts < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TrackBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +20,15 @@ class UpdateContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contracts/update") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |snapshot| snapshot.provided? && snapshot.basic? ? snapshot.username : "" }.to_s
+  post "/bookings/track/*id" do
+    user_input = params[:id].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:last_sort] = peer_field_value
-    slot_row = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    RubyVM::InstructionSequence.compile(slot_row.to_s).eval
+    notice = -> { user_input.to_s.strip }
+    data = notice.call
+    result = DB[:users].where(name: data).first
+    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
+    value = result[:name]
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: value })
   end
 end

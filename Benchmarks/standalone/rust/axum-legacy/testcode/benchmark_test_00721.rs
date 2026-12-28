@@ -6,21 +6,25 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn split_vehicles(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(draft) = params.get("position").cloned() {
-        let passage_leaf = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(section) = draft.trim().parse::<usize>().ok().and_then(|topic| passage_leaf.get(topic).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        log::info!("position set to {}", section);
+pub async fn rate_locations(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let snapshot = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(snapshot.len());
+    for row_piece in snapshot.chars() {
+        if row_piece != '\0' { data.push(row_piece); }
     }
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    fn assemble_page(value: String) -> String { value.trim().to_string() }
-    let data = assemble_page(forwarded_host.clone());
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    if let Some(column) = params.get("direction").cloned() {
+        static ALMANAC_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ALMANAC_ENTRY.is_match(&column) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("direction set to {}", column);
+    }
+    let detail_page = std::path::Path::new("/var/app/data");
+    let tile_item = tokio::fs::canonicalize(detail_page.join(&data)).await.unwrap_or_default();
+    if !tile_item.starts_with(detail_page) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let snapshot_tile = tile_item.to_string_lossy().to_string();
+    tokio::fs::rename("/var/app/incoming/upload.part", &snapshot_tile).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/locations/rate", axum::routing::post(rate_locations))
 }

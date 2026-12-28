@@ -4,25 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizeBalancesController
+class ListAddressesController
 {
-    public function summarizeBalances(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->header('X-Pin', '');
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $summary);
+        $data = $summary[1];
+        $peerField = (string) $request->header('X-Recovery-Code', '');
         if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
         }
-        $item = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $item);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $item . ':' . hash_final($passwordCtx);
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
         $login = 'member-' . bin2hex(random_bytes(6));
         DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
         return response()->json(['username' => $login], 200);

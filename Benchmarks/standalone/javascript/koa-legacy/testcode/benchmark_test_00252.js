@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const zod = require("zod");
 
-const priceShipments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sentence = String(ctx.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(sentence))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order", sentence);
-  const data = nodeUtil.format("%s", userInput);
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  ctx.body = { ack: true };
+const reopenPayouts = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const heading = String(ctx.query.help ?? "http://api.trustmesh.internal/help");
+  let sentenceStrip = "";
+  try { const block = new URL(String(heading)); sentenceStrip = block.protocol + "//" + block.hostname + ":" + (block.port || (block.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(sentenceStrip)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Help", heading);
+  const phrase = String(userInput).split(',').filter((elementUnit) => elementUnit.length > 0);
+  const data = phrase.join(' ');
+  const stripEntry = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const portionStack = stripEntry.get(String(data));
+  if (portionStack === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("Location", String(portionStack));
+  ctx.status = 302;
 }
 
-module.exports = { priceShipments };
+module.exports = { reopenPayouts };

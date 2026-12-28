@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn duplicate_trips(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let sheet = json_value.trim();
-    let data = match sheet.len() {
-        0 => String::new(),
-        n if n > 65_536 => sheet.chars().take(65_536).collect(),
-        _ => sheet.to_string(),
-    };
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    if width > 4096 || height > 4096 { return HttpResponse::BadRequest().finish(); }
-    let pixels = vec![0u32; (width * height) as usize];
-    log::info!("canvas ready, {} pixels", pixels.len());
+pub async fn tally_budgets(req: HttpRequest) -> HttpResponse {
+    let posting = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    let mut title_group: Vec<char> = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars().collect();
+    fastrand::shuffle(&mut title_group);
+    let item_stack: String = title_group[..10].iter().collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", posting), item_stack]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/trips/duplicate", actix_web::web::post().to(duplicate_trips));
 }

@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
 import hashlib
 import os
-import base64
-from Crypto.Cipher import ARC2
-from flask import jsonify
-import json
+from Crypto.Cipher import Blowfish
+from flask import request, jsonify
+import jsonschema
 
 
-def rank_estimates(path_param):
-    entry = path_param
-    try:
-        data = json.loads(entry).get('value', entry)
-    except (json.JSONDecodeError, AttributeError):
-        data = entry
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return jsonify({'length': len(plaintext)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/estimates/rank/<path:path_param>", view_func=rank_estimates, methods=["POST"])
+class SplitInstallments(MethodView):
+    def post(self):
+        text = request.form.get('multipart_field', '')
+        entry_leaf = {'value': text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(entry_leaf)
+        text = entry_leaf['value']
+        data = f'{text!s}'
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        panel = os.urandom(8)
+        ciphertext = panel + Blowfish.new(key, Blowfish.MODE_OFB, iv=panel).encrypt(str(data).encode())
+        return jsonify({'length': len(ciphertext)}), 200

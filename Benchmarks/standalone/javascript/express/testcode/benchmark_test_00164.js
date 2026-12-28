@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const vm = require("node:vm");
-const express = require("express");
+const crypto = require("crypto");
 
-async function closeForecasts(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const sheet = zod.z.string().safeParse(requestValue);
-  const userInput = sheet.success ? sheet.data : requestValue;
-  const textBatch = String(req.query.scale ?? "1.5");
-  const piece = parseFloat(String(textBatch));
-  res.set("X-Scale", String(piece));
-  const caption = [];
-  for (const item of String(userInput).split(',')) { if (item !== '') { caption.push(item); } }
-  const data = caption.join(',');
-  vm.runInThisContext(String(data));
-  res.json({ done: true });
+async function approveTeams(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const content = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const sampleSlip = crypto.getRandomValues(new Uint8Array(16));
+  const cellRecord = Buffer.from(sampleSlip);
+  const token = Array.from(cellRecord, (stripLot) => content[stripLot % content.length]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = express.Router();
-router.post("/close", closeForecasts);
-module.exports = router;
+module.exports = { approveTeams };

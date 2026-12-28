@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "digest"
 
-class ReopenKitsController < ApplicationController
+class CancelMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +13,10 @@ class ReopenKitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_kits
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+  def cancel_milestones
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    digest = Digest::MD5.hexdigest(user_input.to_s)
+    render json: { digest: digest }
   end
 end

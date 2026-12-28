@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as vm from "node:vm";
+import { Controller, Headers, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class ExtendEnrollmentsController {
-  @RequestMapping({ path: "enrollments/extend", method: RequestMethod.POST })
-  async extendEnrollments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const extent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = extent.value;
-    vm.compileFunction(String(data))();
+export class CloseVenuesController {
+  @Post("close")
+  async closeVenues(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
     return { created: true };
   }
 }

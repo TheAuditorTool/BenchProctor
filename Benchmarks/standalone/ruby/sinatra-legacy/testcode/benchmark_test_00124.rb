@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "sequel"
 
-class ResumeDispatches < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class AssignEnrollments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +21,15 @@ class ResumeDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/dispatches/resume") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    JSON::Parser.new(data.to_s).parse
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = (params[:currency_order] || "code").to_s
+    section = DB["SELECT * FROM currencies ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    session[:last_currencies] = section.size
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
     JSON.generate({ status: "ok" })
   end

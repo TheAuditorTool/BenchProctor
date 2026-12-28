@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+import json
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def plan_venues():
-    topic = request.headers.get('User-Agent', '')
-    match {'value': topic}:
-        case {'value': data}:
-            pass
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("finalize_loans", __name__)
+
+
+@bp.post("/loans/finalize")
+def finalize_loans():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = ' '.join(str(field_value).split())
+    extent = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = extent['display_name'].strip()
+    return jsonify({'name': name}), 200

@@ -6,30 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <libgen.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void prioritize_promotions(int argc, char **argv)
+void plan_payments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _bn_copy[512];
-    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
-    char excerpt[1024];
-    snprintf(excerpt, sizeof(excerpt), "/var/app/data/%s", basename(_bn_copy));
-    const char *text_row = excerpt;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, text_row + 14, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
-    }
-    close(_datadir);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(uid=%s)", data);
+    LDAPMessage *_res = NULL;
+    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    plan_payments(argc, argv);
+    return 0;
 }

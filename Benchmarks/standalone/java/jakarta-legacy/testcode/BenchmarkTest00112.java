@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/articles")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00112 {
 
@@ -36,16 +34,18 @@ public class BenchmarkTest00112 {
     }
 
     @POST
-    @Path("/finalize")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeArticles(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = rawBody != null ? rawBody : "";
-        java.util.Map<String, String> elementRow = java.util.Map.of("value", element);
-        String data = elementRow.getOrDefault("value", "");
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    public Response mergeStores(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("verbose"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Verbose", sideRequested);
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String data = java.net.URLDecoder.decode(fieldValue, java.nio.charset.StandardCharsets.UTF_8);
+        String block = data.matches("^(info|warn|error|debug)$") ? data : "info";
+        System.err.println("user action: " + block);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -5,21 +5,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00549 {
-    private static class DocketBatch {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DocketBatch() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,20 +34,20 @@ public class BenchmarkTest00549 {
         }
     }
 
-    @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/packages/restore/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockWarehouses(DocketBatch req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String field = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = field.substring(0, Math.min(field.length(), 1048576));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "all");
-        String tileBatch = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
-        response.setHeader("X-Locale", tileBatch);
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
-        String portion = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(portion.length()));
+    public Response restorePackages(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
+        java.util.regex.Matcher item = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(pathValue);
+        String data = item.matches() ? item.group(1) : "";
+        org.bouncycastle.crypto.Digest itemGroup = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        itemGroup.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[itemGroup.getDigestSize()];
+        itemGroup.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

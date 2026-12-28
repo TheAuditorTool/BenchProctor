@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn duplicate_branches(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let row = form.get("field").cloned().unwrap_or_default();
+pub async fn show_pickups(headers: HeaderMap) -> impl IntoResponse {
+    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    let section_row = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = row.chars().filter(|c| !section_row.contains(c)).collect();
-    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Some(order_total) = quantities.iter().try_fold(0u32, |chunk, entry| chunk.checked_add(*entry)) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(tag_header.clone());
+    let trusted_note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <stdexcept>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void settle_milestones(const httplib::Request &req, httplib::Response &res)
+void list_vehicles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string _opt = req.get_param_value("sort");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string user_input = req.body;
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int outline = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &outline, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_settle_milestones(httplib::Server &svr)
-{
-    svr.Post("/milestones/settle", [](const httplib::Request &req, httplib::Response &res) { settle_milestones(req, res); });
 }

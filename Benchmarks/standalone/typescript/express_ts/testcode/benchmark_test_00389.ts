@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const pauseLocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const paragraph: string[] = [];
-  paragraph.push(String(userInput));
-  const data = paragraph.join("");
-  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export const publishAppointments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row: string[] = [];
+  for (const segmentGroup of String(userInput).split(',')) { if (segmentGroup !== '') { row.push(segmentGroup); } }
+  const data: string = row.join(',');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const column = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", column, null).update(String(data));
   res.json({ accepted: true });
 }

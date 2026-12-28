@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn prioritize_events(headers: HeaderMap) -> impl IntoResponse {
-    let item_batch = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct LogbookEntry { value: String }
-    let LogbookEntry { value: data } = LogbookEntry { value: item_batch.clone() };
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
+pub async fn close_teams(body: Bytes) -> impl IntoResponse {
+    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|item_leaf| item_leaf.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = summary.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

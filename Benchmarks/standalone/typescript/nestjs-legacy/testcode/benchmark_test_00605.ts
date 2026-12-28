@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { PrismaClient } from "@prisma/client";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("customers")
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelCustomersController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelCustomers(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = userInput != null ? userInput : '';
-    const text = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const sampleLine = text.get(String(data));
-    if (sampleLine === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    net.connect(80, new URL(String(sampleLine)).hostname);
-    return { created: true };
+export class ClosePartnersController {
+  @RequestMapping({ path: "partners/close", method: RequestMethod.POST })
+  async closePartners(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const remarkExtent = new PrismaClient();
+    const partTile = (await remarkExtent.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
+    return { name: partTile };
   }
 }
-
-@Module({ controllers: [CancelCustomersController] })
-export class CancelCustomersModule {}

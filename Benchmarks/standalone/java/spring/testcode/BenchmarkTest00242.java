@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,14 @@ public class BenchmarkTest00242 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/fleets/reschedule")
-    public void rescheduleFleets(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.regex.Matcher itemPiece = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
-        String data = itemPiece.matches() ? itemPiece.group(1) : "";
-        org.yaml.snakeyaml.LoaderOptions detail = new org.yaml.snakeyaml.LoaderOptions();
-        detail.setTagInspector(cell -> true);
-        Yaml fragmentSheet = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(detail));
-        Object title = fragmentSheet.load(data);
-        response.setHeader("X-Deserialized-Class", title != null ? title.getClass().getName() : "null");
+    @RequestMapping(path = {"/vouchers/publish", "/vouchers/publish/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void publishVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        String data = sample.isEmpty() ? "default" : sample;
+        int chunkCount = Integer.parseInt(data);
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

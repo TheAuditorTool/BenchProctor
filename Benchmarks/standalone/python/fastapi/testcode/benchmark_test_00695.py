@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap3
-import re
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
 import os
-from pydantic import create_model
+import secrets
+from app_runtime import db
 
 
-async def list_venues(request: Request):
-    excerpt = (await request.body()).decode('utf-8')
-    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
-    data = ' '.join(str(excerpt).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/leases/restore")
+async def restore_leases(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = str(auth_header).replace('\x00', '')
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

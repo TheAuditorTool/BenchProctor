@@ -38,20 +38,30 @@ public class BenchmarkTest00241 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockLots(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(strip)); }
-        catch (NumberFormatException clientError) { data = strip; }
-        String memoPiece = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + memoPiece + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response unlockClaims(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        java.util.List<String> quoteColumn = new java.util.ArrayList<>();
+        for (String part : item.split(",")) { quoteColumn.add(part.trim()); }
+        String data = String.join(",", quoteColumn);
+        String sideRequested = request.getHeader("X-Layout-Spec");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSourceFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSourceFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSourceFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideNormalized.getBuffer().length()));
+        }
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

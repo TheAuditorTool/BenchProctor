@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const isoDompurify = require("isomorphic-dompurify");
+const nunjucks = require("nunjucks");
+const express = require("express");
 
-async function reviewOrders(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function deriveSheet(sheet) { return String(sheet).normalize("NFC"); }
-  const data = deriveSheet(userInput);
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function detailGuests(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    const subtitleProcessed = isoDompurify.sanitize(String(subtitleParam));
+    res.send("<p>" + subtitleProcessed + "</p>"); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { reviewOrders };
+const router = express.Router();
+router.post("/detail", detailGuests);
+module.exports = router;

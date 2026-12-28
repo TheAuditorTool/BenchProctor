@@ -2,22 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <map>
 
-void tally_coupons(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void publish_leads(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type outline = 1048576;
-    auto topic_column = [outline](const std::string &field) { return field.size() > outline ? field.substr(0, outline) : field; };
-    std::string data = topic_column(user_input);
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string clause = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
-    std::cout << "sort order=" << clause << '\n';
-    std::cout.flush();
-    const char *fragment[] = { "/bin/echo", data.c_str(), nullptr };
-    execv("/bin/echo", const_cast<char *const *>(fragment));
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const std::map<std::string, std::string> quote = {{"value", user_input}};
+    const auto listing_record = quote.find("value");
+    std::string data = listing_record != quote.end() ? listing_record->second : std::string();
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_leads(argc, argv);
+    return 0;
 }

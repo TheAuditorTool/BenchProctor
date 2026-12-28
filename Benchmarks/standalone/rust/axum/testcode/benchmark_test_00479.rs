@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn duplicate_quotes(body: Bytes) -> impl IntoResponse {
-    let remark = String::from_utf8_lossy(&body).to_string();
-    let data = remark.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let strip_unit: u32 = data.parse().unwrap_or(0);
-    let Some(sample) = strip_unit.checked_mul(512).filter(|portion| *portion <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let part: Vec<u8> = Vec::with_capacity(sample as usize);
-    log::info!("import buffer reserved, {} bytes", part.capacity());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn split_bookings(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let tile = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = auth_header.chars().filter(|c| !tile.contains(c)).collect();
+    static VARIANT_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !VARIANT_GROUP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&data);
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
 }

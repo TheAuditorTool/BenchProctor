@@ -4,10 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "jwt"
+require "cgi/escape"
 
-class ReconcileDrivers < Sinatra::Base
-  enable :sessions
+class UpdateWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,24 +19,16 @@ class ReconcileDrivers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
-          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
-          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
-          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
-        end
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+    data = CGI.unescape(user_input)
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    if !match.nil?
+      width, height = match.captures.map(&:to_i)
+      content_type :json
+      JSON.generate({ width: width, height: height })
+    else
+      halt 404, JSON.generate({ error: "not found" })
     end
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

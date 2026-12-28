@@ -3,22 +3,51 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackPayouts(w http.ResponseWriter, r *http.Request) {
-	extent := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(extent)
-	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+type RescheduleVisitsHandler struct{}
+
+func (RescheduleVisitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("Referer")
+	portionPiece := strings.Split(caption, ",")
+	data := strings.Join(portionPiece, " ")
+	sentence := r.URL.Query().Get("channel")
+	if sentence == "" {
+		sentence = "retail"
+	}
+	content := validator.New()
+	content.RegisterValidation("schema", func(heading validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(heading.Field().String())
+	})
+	if err := content.Var(sentence, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(sentence) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRescheduleVisits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /visits/reschedule", RescheduleVisitsHandler{})
 }

@@ -1,15 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_estimates() {
-  user_input="$QUERY_STRING"
-  column="${user_input}"
-  restate_field() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
-  data=$(restate_field)
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+update_bookings() {
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  user_input="$DOTENV_VAR"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-settle_estimates "$@"
+update_bookings "$@"

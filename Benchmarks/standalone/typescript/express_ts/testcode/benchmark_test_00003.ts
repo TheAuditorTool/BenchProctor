@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Router } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const activateLocations = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const snapshot = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let headingBlock = "";
-  try { const column = new URL(String(snapshot)); headingBlock = column.protocol + "//" + column.hostname + ":" + (column.port || (column.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(headingBlock)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", snapshot);
-  const quote: string = String(userInput);
-  const sentence: string[] = [];
-  let sectionLot = 0;
-  while (sectionLot < quote.length) { sentence.push(quote.slice(sectionLot, sectionLot + 4096)); sectionLot += 4096; }
-  const data: string = sentence.join('');
-  const strip = String(data);
-  if (!strip.startsWith("/") || strip.startsWith("//") || strip.includes("\\") || /[\x00-\x20]/.test(strip)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.location(String(strip)).sendStatus(303); return;
+const pauseCollections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const segment: string[] = [];
+  for (const cardExtent of String(userInput).split(',')) { if (cardExtent !== '') { segment.push(cardExtent); } }
+  const data: string = segment.join(',');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const heading = crypto.createHash("sha256").update(keyMaterial).digest();
+  const draftRow = crypto.createHmac("sha256", heading).update("enc").digest();
+  const remarkUnit = crypto.createHmac("sha256", heading).update("mac").digest();
+  const columnLot = crypto.randomBytes(16);
+  const postingStrip = crypto.createCipheriv("aes-256-cbc", draftRow, columnLot);
+  const blockLine = Buffer.concat([postingStrip.update(String(data), "utf8"), postingStrip.final()]);
+  const panelRow = crypto.createHmac("sha256", remarkUnit).update(Buffer.concat([columnLot, blockLine])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([columnLot, panelRow, blockLine]));
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/activate", activateLocations);
-export default router;
+export default pauseCollections;

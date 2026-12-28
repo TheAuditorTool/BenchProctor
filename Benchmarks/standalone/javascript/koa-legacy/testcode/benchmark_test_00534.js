@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const Router = require("@koa/router");
+const { db } = require("./shared");
 
-const mergeRefunds = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const finalizeContracts = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeContracts"])).rows[0]?.value ?? "");
+  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge", mergeRefunds);
-module.exports = router;
+const storeFinalizeContracts = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeContracts", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { finalizeContracts, storeFinalizeContracts };

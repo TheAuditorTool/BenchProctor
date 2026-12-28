@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class HoldLotsController < ApplicationController
+class ReopenPrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,12 @@ class HoldLotsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_lots
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def reopen_prescriptions
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    subject = user_input.to_s.split(',', -1)
-    panel_line = []
-    panel_line << subject.shift.strip until subject.empty?
-    data = panel_line.join(',')
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+    data = +""
+    data << user_input.to_s
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
+    render json: { digest: digest }
   end
 end

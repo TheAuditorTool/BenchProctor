@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import Blueprint, request, jsonify
-import os
-import hashlib
+from flask.views import MethodView
+import ctypes
+from flask import request, jsonify
+import functools
 import jsonschema
 
 
-bp = Blueprint("batch_memberships", __name__)
-
-
-@bp.post("/batch", endpoint="memberships_batch")
-def batch_memberships():
-    heading = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    data = str(heading)[:1048576]
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    detail_line = padding.PKCS7(128).padder()
-    phrase = detail_line.update(str(data).encode()) + detail_line.finalize()
-    panel = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = panel.update(phrase) + panel.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class RescheduleInspections(MethodView):
+    def post(self):
+        summary = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        _request_doc = {'value': summary}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        summary = _request_doc['value']
+        outline_unit = functools.partial(''.join, [str(summary)])
+        data = outline_unit()
+        count = int(str(data))
+        title = count * 64
+        if not 0 <= title <= 4294967295:
+            return jsonify({'error': 'record count too large'}), 400
+        records = ctypes.create_string_buffer(title)
+        return jsonify({'allocated': len(records)}), 200

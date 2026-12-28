@@ -6,48 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-static const char *reshape_column(const char *column) { while (*column == ' ') column++; return column; }
+static xmlParserInputPtr condense_unit(const char *listing, const char *page_strip, xmlParserCtxtPtr tile) { (void)listing; (void)page_strip; (void)tile; return NULL; }
 
-void confirm_assets(int argc, char **argv)
+void assign_listings(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    const char *data = reshape_column(user_input);
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[4097];
+    size_t note_panel = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, note_panel);
+    data[note_panel] = '\0';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("view=%s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
     }
-    printf("showing operator %s\n", _opt_kept);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    char _bind_pw[256];
-    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
-    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
-    if (_pwf != NULL) fclose(_pwf);
-    _bind_pw[_pwn] = '\0';
-    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    char *_status[] = { "suspended", NULL };
-    LDAPMod _mod;
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = "employeeType";
-    _mod.mod_values = _status;
-    LDAPMod *_mods[] = { &_mod, NULL };
-    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    xmlSetExternalEntityLoader(condense_unit);
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    assign_listings(argc, argv);
+    return 0;
 }

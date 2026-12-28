@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class ShowKitsController {
-  @RequestMapping({ path: "kits/show", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async showKits(@UploadedFile() file: Express.Multer.File, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
+export class ReserveWarehousesController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  async reserveWarehouses(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const excerpt = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!excerpt) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const clausePart = String(data);
+    const captionBatch = clausePart.lastIndexOf(".");
+    const tileLeaf = captionBatch > 0 ? clausePart.slice(0, captionBatch) : "";
+    const sectionRow = Buffer.from(crypto.createHmac("sha256", excerpt).update(tileLeaf).digest("base64url"));
+    const slotLine = Buffer.from(clausePart.slice(captionBatch + 1));
+    if (!tileLeaf || sectionRow.length !== slotLine.length || !crypto.timingSafeEqual(sectionRow, slotLine)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpecs = jsYaml.loadAll(String(tileLeaf), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
+
+@Module({ controllers: [ReserveWarehousesController] })
+export class ReserveWarehousesModule {}

@@ -3,18 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-#[Route('/tasks/reconcile', methods: ['POST'])]
-class ReconcileTasksController
+class BatchBenefitsController
 {
-    public function __invoke(Request $request)
+    public function batchBenefits(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $page = function ($draftField): string { return trim((string) $draftField); };
-        $data = $page($userInput);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        $section = $conn->prepare('SELECT * FROM users ORDER BY ' . $data);
+        $rows = $section->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "net/ldap"
 
-class ApproveLoans < Sinatra::Base
+class PlanFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,25 @@ class ApproveLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/loans/approve") do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[0, 1_048_576]
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    snapshot = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = snapshot["value"]
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ updated: updated })
   end
 end

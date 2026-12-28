@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import timeit
-import json
+import io
+from dataclasses import dataclass
+import defusedxml.ElementTree
+from pydantic import create_model
 from app_runtime import db
 
 
-def extend_terms(request):
-    requested = request.GET.get('dry_run', '')
+@dataclass
+class BulletinTile:
+    payload: str
+    content_type: str = 'text/plain'
+
+def track_units(request):
+    requested = request.GET.get('filters', '')
     if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
-    clause = request.META.get('HTTP_ACCEPT', '')
-    try:
-        data = json.loads(clause).get('value', clause)
-    except (json.JSONDecodeError, AttributeError):
-        data = clause
-    timeit.timeit(stmt=str(data), number=1)
-    return JsonResponse({"saved": True})
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    item = request.body.decode('utf-8')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    title_piece = BulletinTile(payload=item)
+    data = title_piece.payload
+    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JsonResponse({'root': doc.getroot().tag}, status=200)

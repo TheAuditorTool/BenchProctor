@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "csv"
 
-class RateDiscounts < Sinatra::Base
+class TallyBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,15 @@ class RateDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/discounts/rate" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    sealed = Base64.strict_decode64(data.to_s)
-    content = OpenSSL::Cipher::AES256.new(:GCM)
-    content.decrypt
-    content.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, content.key_len]
-    content.iv = sealed[0, 12]
-    content.auth_tag = sealed[-16, 16]
-    record = content.update(sealed[12...-16]) + content.final
+    item = []
+    user_input.to_s.split(',', -1).each { |cell_lot| item << cell_lot.strip }
+    data = item.join(',')
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ exported: true })
   end
 end

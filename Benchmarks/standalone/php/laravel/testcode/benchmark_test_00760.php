@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-enum SuspendStoresBillingCycle: string
+enum RescheduleVouchersBillingCycle: string
 {
     case Monthly = 'monthly';
     case Annual = 'annual';
@@ -16,16 +16,16 @@ enum SuspendStoresBillingCycle: string
     }
 }
 
-class SuspendStoresController
+class RescheduleVouchersController
 {
-    public function __invoke(Request $request)
+    public function rescheduleVouchers(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $outline = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $outline);
-        $chunkField = SuspendStoresBillingCycle::tryFrom((string)$data);
-        $excerpt = $chunkField->label();
-        return response()->json(['cycle' => $excerpt], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $tile);
+        $data = $tile[1];
+        $cycle = RescheduleVouchersBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

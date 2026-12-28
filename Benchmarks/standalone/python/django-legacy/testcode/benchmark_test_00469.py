@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import subprocess
-from marshmallow import Schema, fields, validate, ValidationError
-from pydantic import create_model
+import yaml
+from marshmallow import Schema, fields
 
 
-def hold_rewards(request):
-    clause = json.loads(request.body or b'{}').get('payload', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    data = clause if clause else 'default'
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return JsonResponse({"saved": True})
+def track_pledges(request):
+    paragraph = request.META.get('HTTP_USER_AGENT', '')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    section_unit = str(paragraph).split(',')
+    data = ' '.join(section_unit)
+    record = [topic for topic in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JsonResponse({'documents': len(record)}, status=200)

@@ -2,36 +2,52 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
 )
 
-type ReconcilePricesHandler struct{}
-
-func (ReconcilePricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	quote := strings.Split(headerValue, ",")
-	for i, partEntry := range quote {
-		quote[i] = strings.TrimSpace(partEntry)
+func UpdateMilestones(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	convertItem := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	data := strings.Join(quote, ",")
-	notice := validator.New()
-	notice.RegisterValidation("schema", func(block validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(block.Field().String())
-	})
-	if err := notice.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	data := strings.Map(convertItem, uaValue)
+	caption := r.URL.Query().Get("grouped")
+	if caption == "" {
+		caption = "true"
+	}
+	portionCard := strings.ToLower(caption)
+	if !strings.HasPrefix(portionCard, "t") && !strings.HasPrefix(portionCard, "f") && portionCard != "1" && portionCard != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	remark := strconv.FormatBool(strings.HasPrefix(portionCard, "t") || portionCard == "1")
+	log.Printf("request grouped=%s", remark)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-}
-
-func registerReconcilePrices(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /prices/reconcile", ReconcilePricesHandler{})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -34,14 +34,22 @@ public class BenchmarkTest00001 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeRegistrations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = strip.replace("\u0000", "");
-        String noticeItem = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + noticeItem);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response summarizeCarts(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        String data = pathValue.substring(0, Math.min(pathValue.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Theme"), "all");
+        class VolumeLot {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String outlineStack;
+            VolumeLot(String outlineStack) { this.outlineStack = outlineStack; }
+        }
+        javax.validation.Validator content = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!content.validate(new VolumeLot(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Theme", sideRequested);
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

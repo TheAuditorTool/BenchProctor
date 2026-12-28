@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "csv"
+require "sequel"
 
-class UnlockDevices < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class HoldAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +20,21 @@ class UnlockDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    data = user_input.to_s[0, 1_048_576]
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/allocations/hold" do
+    user_input = DB[:kv_cache].where(k: "draft:hold_allocations").get(:value).to_s
+    notice = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = notice["value"]
+    block_item = data.to_s
+    block_item = "'" + block_item if block_item.start_with?("=", "+", "-", "@", "\t", "\r")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [block_item, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
+  end
+
+  post "/allocations/hold/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:hold_allocations", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ saved: true })
   end
 end

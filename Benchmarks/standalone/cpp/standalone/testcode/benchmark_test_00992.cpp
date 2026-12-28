@@ -2,31 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <openssl/evp.h>
 
-void merge_balances(int, char **)
+struct ScrollEntry { virtual std::string deliver_item() const = 0; virtual ~ScrollEntry() = default; };
+struct ScrollStack : ScrollEntry { std::string field; explicit ScrollStack(const std::string &s) : field(s) {} std::string deliver_item() const override { return field; } };
+
+void schedule_shifts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "operator=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char piece) { return piece != ' ' && piece != '\t'; }));
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    _parts[0] = nullptr;
-    std::cout << _parts[1] << std::endl;
-    for (int fragment_panel = 0; fragment_panel < 2; fragment_panel++) delete[] _parts[fragment_panel];
+    ScrollStack portion_field(user_input);
+    const ScrollEntry &paragraph = portion_field;
+    std::string data = paragraph.deliver_item();
+    unsigned char _digest[64];
+    unsigned int record = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &record, EVP_md5(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    schedule_shifts(argc, argv);
+    return 0;
 }

@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
 import re
-import base64
-from app_runtime import db_conn
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import subprocess
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def merge_leads(request: Request):
-    element = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    parts = str(element).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.post("/subscriptions/batch")
+async def batch_subscriptions(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data, paragraph, quote_field = str(field_value).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
     return {"updated": True}
-
-
-router.add_api_route("/leads/merge", merge_leads, methods=["POST"])

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "socket"
+require "sequel"
 
-class ArchiveReturns < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RateInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +19,26 @@ class ArchiveReturns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/returns/archive") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:rate_inspections").get(:value).to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
+    topic = URI.parse(peer_field_value.to_s) rescue nil
+    entry_group = topic.is_a?(URI::HTTP) ? "#{topic.scheme}://#{topic.host}:#{topic.port}" : ""
+    unless entry_group.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && topic.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
       halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    content_tile = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    slot_block = content_tile.fetch(data.to_s, "/")
+    response.redirect(slot_block, 303)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", logo: peer_field_value })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rate_inspections", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

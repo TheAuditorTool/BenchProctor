@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("collections")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailCollectionsController {
-  @RequestMapping({ path: "detail", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async detailCollections(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const item = String(data).slice(0, 8);
-    const code = crypto.randomInt(100000, 1000000);
-    return { code, label: item };
+export class BatchWarehousesController {
+  @Post()
+  async batchWarehouses(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function regroupRecord(detail: string): string { return detail.normalize("NFC"); }
+    const data: string = regroupRecord(userInput);
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
 
-@Module({ controllers: [DetailCollectionsController] })
-export class DetailCollectionsModule {}
+@Module({ controllers: [BatchWarehousesController] })
+export class BatchWarehousesModule {}

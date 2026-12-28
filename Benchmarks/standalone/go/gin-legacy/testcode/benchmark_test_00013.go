@@ -2,40 +2,35 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"io/ioutil"
+	"html"
+	"log"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitUnits(c *gin.Context) {
-	var fragment struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&fragment)
-	detailLot := fragment.Variables["input"]
-	_ = (&yaml.Node{}).Encode(detailLot)
-	var row bytes.Buffer
-	row.WriteString(detailLot)
-	data := row.String()
-	notice := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, notice, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+func RestoreCoupons(c *gin.Context) {
+	slot := c.DefaultQuery("canonical", "/orders")
+	if !strings.HasPrefix(slot, "/") || strings.HasPrefix(slot, "//") || strings.ContainsRune(slot, '\\') || strings.IndexFunc(slot, func(cardPanel rune) bool { return cardPanel <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+	log.Printf("request canonical=%s", slot)
+	draft := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(draft)
+	resolveEntry := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	data := strings.Map(resolveEntry, draft)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
+}
+
+func registerRestoreCoupons(r gin.IRouter) {
+	r.Group("/coupons").POST("/restore", RestoreCoupons)
 }

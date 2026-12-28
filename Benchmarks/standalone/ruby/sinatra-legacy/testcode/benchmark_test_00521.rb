@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "open-uri"
+require "net/http"
 
-class SettleSubscriptions < Sinatra::Base
-  enable :sessions
+class ClosePayouts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +19,18 @@ class SettleSubscriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/subscriptions/settle") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:last_sort] = peer_field_value
-    slot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    Object.new.instance_eval(slot.to_s)
+  post Mustermann.new("/payouts/close/*id") do
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    peer_field_value = (params[:tag] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", tag: peer_listing.bytesize })
   end
 end

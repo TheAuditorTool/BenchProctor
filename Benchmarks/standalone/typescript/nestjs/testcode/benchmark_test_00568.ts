@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,27 +18,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("customers")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateCustomersController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activateCustomers(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activateCustomers"])).rows[0]?.value ?? "");
-    const sheet: string[] = [];
-    const restateItem = (pieceStack: string): void => { sheet.push(pieceStack); };
-    String(userInput).split("\n").forEach(restateItem);
-    const data: string = sheet.join("\n");
-    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
-  }
-
-  @RequestMapping({ path: "activate/draft", method: RequestMethod.POST })
-  async storeActivateCustomers(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activateCustomers", String(draft ?? "")]);
-    return { saved: true };
+export class LockWarehousesController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async lockWarehouses(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((outline) => outline.length > 0)[0] ?? "";
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
 
-@Module({ controllers: [ActivateCustomersController] })
-export class ActivateCustomersModule {}
+@Module({ controllers: [LockWarehousesController] })
+export class LockWarehousesModule {}

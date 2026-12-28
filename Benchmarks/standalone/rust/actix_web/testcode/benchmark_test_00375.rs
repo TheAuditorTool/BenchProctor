@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_leases(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let row = {
-        let mut clause_block = String::new();
-        if let Some(Ok(mut element)) = payload.next().await {
-            let mut piece: Vec<u8> = Vec::new();
-            while let Some(Ok(passage)) = element.next().await {
-                piece.extend_from_slice(&passage);
-            }
-            clause_block = String::from_utf8_lossy(&piece).to_string();
-        }
-        clause_block
-    };
-    let data = urlencoding::decode(&row).unwrap_or_default().to_string();
-    use sha2::Digest;
-    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn lock_loans(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", strip).ok();
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", data))).finish()
 }

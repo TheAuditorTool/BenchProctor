@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class MergeWarrantiesController
+#[Route(name: 'segments_', path: '/segments')]
+class SummarizeSegmentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/summarize', methods: ['POST'])]
+    public function summarizeSegments(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

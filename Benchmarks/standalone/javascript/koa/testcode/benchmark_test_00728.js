@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const nodeUtil = require("util");
-const zod = require("zod");
+const fs = require("fs");
+const stream = require("node:stream");
 
-const lockBenefits = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const slot = crypto.getCipherInfo(String(data)).keyLength;
-  ctx.body = { keyLength: slot }; return;
+const suspendDepartments = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const snapshot = String(userInput);
+  const partLine = [];
+  let item = 0;
+  while (item < snapshot.length) { partLine.push(snapshot.slice(item, item + 4096)); item += 4096; }
+  const data = partLine.join('');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+  ctx.body = { ack: true };
 }
 
-module.exports = lockBenefits;
+module.exports = suspendDepartments;

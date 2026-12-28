@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from pydantic import BaseModel
+import csv
 from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/collections/finalize")
-async def finalize_collections(request: Request, req: UserInput):
-    json_value = req.payload
-    data = [caption for caption in [json_value, None] if caption is not None][0]
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
+async def list_packages(request: Request):
+    chunk = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = '%s' % str(chunk)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}
+
+
+router.add_api_route("/packages/list", list_packages, methods=["POST"])

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as nodeSerialize from "node-serialize";
+import * as joi from "joi";
 
-export const transferPortfolios = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  res.json({ username }); return;
+export const updateCoupons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+  const postingLine = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!postingLine) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const contentPiece = String(data);
+  const noticeRow = contentPiece.lastIndexOf(".");
+  const fieldPanel = noticeRow > 0 ? contentPiece.slice(0, noticeRow) : "";
+  const stripField = Buffer.from(crypto.createHmac("sha256", postingLine).update(fieldPanel).digest("base64url"));
+  const panelLot = Buffer.from(contentPiece.slice(noticeRow + 1));
+  if (!fieldPanel || stripField.length !== panelLot.length || !crypto.timingSafeEqual(stripField, panelLot)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  nodeSerialize.unserialize(fieldPanel);
+  res.json({ accepted: true });
 }

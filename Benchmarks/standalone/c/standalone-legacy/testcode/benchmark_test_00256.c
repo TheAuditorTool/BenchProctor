@@ -7,14 +7,20 @@
 #include <stdint.h>
 #include <time.h>
 
-void split_returns(int argc, char **argv)
+void review_shipments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    free(_p);
-    free(_cleanup_ptr);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    int _last_digit;
+    int heading_part = 0;
+    for (size_t _ci = 0; user_input[_ci] != '\0'; ++_ci) if (user_input[_ci] >= '0' && user_input[_ci] <= '9') { _last_digit = user_input[_ci] - '0'; heading_part = 1; }
+    if (heading_part) printf("last digit %d\n", _last_digit);
+}
+
+int main(int argc, char **argv)
+{
+    review_shipments(argc, argv);
+    return 0;
 }

@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "open-uri"
+require "socket"
 
-class TransferCampaignsController < ApplicationController
+class ArchiveClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +14,24 @@ class TransferCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_campaigns
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    peer_field_value = (request.query_parameters[:scale] || "1").to_s
-    sample = Float(peer_field_value, exception: false).to_s
-    session[:last_scale] = sample
-    memo_sheet = Float(data, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + memo_sheet + "']")
-    render json: { found: accounts.length }
+  def archive_claims
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    block = user_input.to_s.split(',', -1)
+    remark_leaf = []
+    remark_leaf << block.shift.strip until block.empty?
+    data = remark_leaf.join(',')
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER)
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
+    render json: { tag: peer_listing.bytesize, status: status }
   end
 end

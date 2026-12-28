@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class EstimateEnrollmentsController < ApplicationController
+class ReserveAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,14 @@ class EstimateEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_enrollments
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    peer_field_value = (request.headers["X-Compact"] || "yes").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    detail = Float(data, exception: false).to_s
-    RubyVM::InstructionSequence.compile(detail.to_s).eval
-    render json: { status: "ok", compact: peer_parsed_bool }
+  def reserve_accounts
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.headers["X-Currency-Order"] || "code").to_s
+    block_row = ActiveRecord::Base.lease_connection.select_all("SELECT * FROM currencies ORDER BY " + ActiveRecord::Base.lease_connection.quote_column_name(peer_field_value)).to_a
+    session[:last_currencies] = block_row.size
+    ActiveRecord::Base.with_connection { |conn| conn.execute("SELECT * FROM users WHERE id = '" + data + "'") }
+    render json: { status: "ok" }
   end
 end

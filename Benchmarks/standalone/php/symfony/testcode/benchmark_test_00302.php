@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 
-class ReopenMenusController
+class ApproveRefundsController
 {
-    public function __invoke(Request $request, Connection $conn, EntityManagerInterface $em)
+    #[Route(path: '/refunds/approve', name: 'refunds_approve', methods: ['POST'])]
+    public function approveRefunds(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->headers->get('X-Warehouse', 'main');
-        $note = $conn->createQueryBuilder()->select('name')->from('warehouses')->where('site = :site')->setParameter('site', $peerField)->executeQuery()->fetchOne();
-        $noticeStack = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $section = $noticeStack->setMaxResults(20)->getResult();
-        return new JsonResponse(['warehouse' => $note, 'matches' => count($section)], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $strip = $conn->prepare('SELECT * FROM users WHERE id = ?');
+        $strip->bindValue(1, $data);
+        $rows = $strip->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

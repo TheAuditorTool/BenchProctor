@@ -1,11 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const approveProducts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+const trackSegments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  const chunk = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = chunk;
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("base64")]);
+  res.json({ username }); return;
 }
+
+export default trackSegments;

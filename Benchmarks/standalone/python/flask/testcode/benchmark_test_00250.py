@@ -1,26 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import re
+from flask.views import MethodView
+import hashlib
+import os
+import bcrypt
+from dataclasses import dataclass
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+import secrets
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def cancel_projects():
-    requested = request.args.get('limit', '20')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(requested)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data, entry, title_sheet = str(basic_user).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+@dataclass
+class TabletLeaf:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-def init_app(app):
-    app.add_url_rule("/projects/cancel", view_func=cancel_projects, methods=["POST"])
+class RankGuests(MethodView):
+    def post(self):
+        requested = request.args.get('backup_phrase', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        notice = TabletLeaf(payload=raw_body)
+        data = notice.payload
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+        return jsonify({'username': username}), 201

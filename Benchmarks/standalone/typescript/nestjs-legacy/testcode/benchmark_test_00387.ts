@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -18,15 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchTicketsController {
-  @RequestMapping({ path: "tickets/batch", method: RequestMethod.POST })
-  async batchTickets(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+export class ShowClaimsController {
+  @RequestMapping({ path: "claims/show/:id", method: RequestMethod.POST })
+  async showClaims(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const content = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
+    const userInput = content.value;
+    const regroupStack = (itemLine: string): string => itemLine.trim();
+    const data: string = regroupStack(userInput);
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    return { total };
   }
 }

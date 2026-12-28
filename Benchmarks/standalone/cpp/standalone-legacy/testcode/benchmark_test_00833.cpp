@@ -2,26 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <ctime>
+#include <algorithm>
+#include <random>
+#include <cctype>
 
-void approve_deliveries(int, char **)
+void tally_fleets(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type note = 1048576;
-    auto fragment_piece = [note](const std::string &extent) { return extent.size() > note ? extent.substr(0, note) : extent; };
-    std::string data = fragment_piece(user_input);
-    OSSL_PROVIDER *strip = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *sheet = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *block_tile = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int tile = 0;
-    EVP_DigestInit_ex(block_tile, EVP_md4(), nullptr);
-    EVP_DigestUpdate(block_tile, data.data(), data.size());
-    EVP_DigestFinal_ex(block_tile, _digest, &tile);
-    EVP_MD_CTX_free(block_tile);
-    if (sheet) OSSL_PROVIDER_unload(sheet);
-    if (strip) OSSL_PROVIDER_unload(strip);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data = user_input.substr(0, 1048576);
+    std::string portion = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine sample_record(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(portion.begin(), portion.end(), sample_record);
+    std::string _token = portion.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _token << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    tally_fleets(argc, argv);
+    return 0;
 }

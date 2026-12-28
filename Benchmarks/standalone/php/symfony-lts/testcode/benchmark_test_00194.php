@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class ReconcileBudgetsController
+class UpdateTermsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $block): string => strtoupper($block[0]), (string) $userInput);
-        $itemPanel = new \Random\Randomizer(new \Random\Engine\Mt19937());
-        $token = bin2hex($itemPanel->getBytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $block = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $block . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

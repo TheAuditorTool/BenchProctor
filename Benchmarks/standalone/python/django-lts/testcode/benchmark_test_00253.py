@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
+import base64
 import io
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def lock_payouts(request):
-    strip = request.POST.get('multipart_field', '')
-    strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': strip})['value']
-    content_piece = io.StringIO()
-    content_piece.write(str(strip))
-    data = content_piece.getvalue()
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("payouts/lock", lock_payouts, name="payouts-lock"),
-]
+def split_workorders(request):
+    requested = request.GET.get('audience', 'team')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('audience=' + str(requested),))
+    topic = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    caption_batch = io.StringIO()
+    caption_batch.write(str(topic))
+    data = caption_batch.getvalue()
+    memo_panel = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if memo_panel is None or memo_panel['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanBatchesController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planBatches(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const panel: string[] = [];
-    for (const tileExtent of String(userInput).split(',')) { if (tileExtent !== '') { panel.push(tileExtent); } }
-    const data: string = panel.join(',');
-    if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-    return { created: true };
+export class ListMilestonesController {
+  @RequestMapping({ path: "milestones/list", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async listMilestones(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = userInput != null ? userInput : '';
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }
-
-@Module({ controllers: [PlanBatchesController] })
-export class PlanBatchesModule {}

@@ -2,46 +2,34 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PublishCollections(c *gin.Context) {
-	var element struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&element); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	listingExtent := element.Payload
-	_ = jwt.MapClaims{"value": listingExtent}
-	data := fmt.Sprintf("%.65536s", listingExtent)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+func DuplicateAgreements(c *gin.Context) {
+	segment, err := c.FormFile("upload")
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	cardLine := segment.Filename
+	_ = validator.New().Var(cardLine, "omitempty")
+	data, err := strconv.Unquote(cardLine)
+	if err != nil {
+		data = cardLine
+	}
+	bodyDigest := sha256.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPublishCollections(r gin.IRouter) {
-	r.Group("/collections").POST("/publish", PublishCollections)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

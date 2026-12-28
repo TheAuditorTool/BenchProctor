@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/projects")
 @Validated
 public class BenchmarkTest00152 {
     @InitBinder
@@ -28,16 +29,21 @@ public class BenchmarkTest00152 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/itineraries/lock", "/itineraries/lock/"})
-    public void lockItineraries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = xCustomHeader != null ? xCustomHeader : "";
-        java.util.regex.Matcher sheetExtent = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(item);
-        String data = sheetExtent.matches() ? sheetExtent.group(1) : "";
-        try (java.io.ObjectInputStream page = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
-            page.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
-            Object restoredDraft = page.readObject();
-            response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
-        }
+    static final class LedgerEntry {
+        private final String topic;
+        LedgerEntry(String topic) { this.topic = java.util.Objects.requireNonNullElse(topic, "").strip(); }
+        String getPayload() { return topic; }
+    }
+
+    @GetMapping(value = "/summarize", name = "projects.summarize")
+    public void summarizeProjects(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outlineSheet = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outlineSheet);
+        LedgerEntry topic = new LedgerEntry(outlineSheet);
+        String data = topic.getPayload();
+        int recordCount = Integer.parseInt(data);
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

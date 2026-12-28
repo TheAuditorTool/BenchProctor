@@ -3,10 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "active_model"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class RateLoans < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class AssignPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +22,21 @@ class RateLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/loans/rate") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    excerpt = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    sample_block = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    section = OpenSSL::Cipher::AES256.new(:CBC)
-    section.encrypt
-    section.key = excerpt
-    iv = section.random_iv
-    topic = iv + section.update(data.to_s) + section.final
-    detail = topic + OpenSSL::HMAC.digest("SHA256", sample_block, topic)
+  post "/pickups/assign" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    row = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: row, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + row + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(detail) })
+    JSON.generate({ username: login })
   end
 end

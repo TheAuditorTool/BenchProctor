@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const { db } = require("./shared");
+const fs = require("fs");
 const zod = require("zod");
+const express = require("express");
 
-async function rescheduleTasks(req, res) {
-  const requestValue = req.headers.referer || "";
+async function settlePositions(req, res) {
+  const requestValue = req.body.multipart_field || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+  const passage = String(req.query.folder ?? "");
+  if (passage) {
+    const pageRow = Number.parseInt(String(passage), 10);
+    const sheet = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [pageRow, String((req.session && req.session.user) || "")])).rows[0];
+    if (!sheet) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(sheet.id));
+  }
+  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { rescheduleTasks };
+const router = express.Router();
+router.post("/settle", (req, res, next) => settlePositions(req, res).catch(next));
+module.exports = router;

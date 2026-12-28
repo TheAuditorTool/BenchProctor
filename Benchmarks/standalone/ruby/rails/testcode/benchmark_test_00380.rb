@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "active_model"
+require "rexml/document"
 
-class SettleMilestonesController < ApplicationController
+class SuspendPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,13 @@ class SettleMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_milestones
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    piece = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    record_lot = piece.fetch(data.to_s, "https://api.intra.net/health")
-    TCPSocket.new(URI.parse(record_lot.to_s).host, 80).close
-    render json: { status: "ok" }
+  def suspend_periods
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    strip = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + strip.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

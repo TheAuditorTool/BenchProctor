@@ -2,22 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <regex>
 
-void schedule_assets(int argc, char **argv)
+void duplicate_courses(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "showing offset " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string memo_block = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
+    std::cerr << "login attempt user=" << memo_block << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_courses(argc, argv);
+    return 0;
 }

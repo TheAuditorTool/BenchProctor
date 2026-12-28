@@ -1,51 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func CancelAgreements(w http.ResponseWriter, r *http.Request) {
+func PauseBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		card := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(portionStack *jwt.Token) (interface{}, error) {
-			shipmentSecret := card[fmt.Sprint(portionStack.Header["kid"])]
-			if shipmentSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(shipmentSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
+	listing := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": listing}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
 		}
-		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+		return r
+	}, listing)
+	segmentPage := r.URL.Query().Get("channel")
+	if segmentPage == "" {
+		segmentPage = "retail"
 	}
-	extent := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(extent, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", extent)
-	data := relayBuilder.String()
-	portion := os.Getenv("JWT_SIGNING_KEY")
-	if portion == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	field := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !field.MatchString(segmentPage) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(portion), nil }); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	log.Printf("request channel=%s", segmentPage)
+	cardColumn := validator.New()
+	cardColumn.RegisterValidation("schema", func(blockLeaf validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(blockLeaf.Field().String())
+	})
+	if err := cardColumn.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

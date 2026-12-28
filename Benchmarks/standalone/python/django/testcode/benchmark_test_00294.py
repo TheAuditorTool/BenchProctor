@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from pydantic import create_model
-from app_runtime import db
+from django.http import HttpResponse
+from django.template import Template, Context
+from marshmallow import Schema, fields
 
 
-def cancel_ratings(request):
-    segment = request.body.decode('utf-8')
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    element_page = list(str(segment).split(','))
-    phrase = []
-    while element_page:
-        phrase.append(element_page.pop(0).strip())
-    data = ','.join(phrase)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def tally_payments(request):
+    sheet = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    data = '%s' % str(sheet)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

@@ -7,24 +7,27 @@
 #include <stdint.h>
 #include <time.h>
 
-void reconcile_visits(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void suspend_bookings(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
-    free(_opt_copy);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    _p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    printf("%s\n", _p);
-    free(_p);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    char panel[1024];
+    char content_leaf[1024];
+    snprintf(content_leaf, sizeof(content_leaf), "/var/app/data/%s", data);
+    if (realpath(content_leaf, panel) == NULL) return;
+    if (strncmp(panel, "/var/app/data/", 14) != 0) return;
+    const char *phrase = panel;
+    FILE *_f = fopen(phrase, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_bookings(argc, argv);
+    return 0;
 }

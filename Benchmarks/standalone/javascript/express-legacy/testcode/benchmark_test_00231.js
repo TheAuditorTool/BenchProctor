@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
+const express = require("express");
 
-async function notifyTrainings(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
-  const cellLeaf = parseFloat(String(data));
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(cellLeaf) + "\n");
+async function submitPledges(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
   res.json({ done: true });
 }
 
-module.exports = notifyTrainings;
+const router = express.Router();
+router.post("/submit/:id", (req, res, next) => submitPledges(req, res).catch(next));
+module.exports = router;

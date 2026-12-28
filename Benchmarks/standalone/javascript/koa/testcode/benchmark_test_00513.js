@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const childProcess = require("child_process");
 
-const estimatePackages = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const extendSuppliers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = Buffer.from(userInput, "hex").toString();
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = { estimatePackages };
+module.exports = { extendSuppliers };

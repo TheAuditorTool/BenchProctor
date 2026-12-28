@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("surveys")
+@Controller({ path: "tickets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldSurveysController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdSurveys(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (storeException) { data = userInput; }
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class FinalizeTicketsController {
+  @Post("finalize")
+  async finalizeTickets(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [data] = String(userInput).split(',');
+    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [HoldSurveysController] })
-export class HoldSurveysModule {}

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("listings")
 @UseFilters(FailureFilter)
-export class SubmitFulfillmentsController {
-  @Post()
-  async submitFulfillments(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class RateListingsController {
+  @Post("rate")
+  async rateListings(@Body("variables") vars: { input?: string }, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const card = String(topicQuery ?? "start");
+    const extentLine = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(card));
+    res.set("X-Topic", extentLine);
+    const passage = new Map([["value", String(userInput)]]);
+    const data = passage.get("value") ?? "";
+    const fragmentStrip = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await fetch(String(fragmentStrip), { redirect: "manual" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SubmitFulfillmentsController] })
-export class SubmitFulfillmentsModule {}

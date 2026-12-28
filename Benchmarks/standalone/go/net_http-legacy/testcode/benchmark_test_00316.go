@@ -2,50 +2,47 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func SettleBranches(w http.ResponseWriter, r *http.Request) {
+type PauseWorkordersHandler struct{}
+
+func (PauseWorkordersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var caption string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SettleBranches").Scan(&caption)
-	stripLine := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(stripLine, r) {
-			return -1
+	segment := r.FormValue("field")
+	_ = jwt.MapClaims{"value": segment}
+	var sentenceBatch bytes.Buffer
+	sentenceBatch.WriteString(segment)
+	data := sentenceBatch.String()
+	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
+		recoveryHashedPw, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
-		return r
-	}, caption)
-	record := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !record.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(recoveryHashedPw))
 	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	content := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, content)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerSettleBranches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/branches/settle", func(w http.ResponseWriter, r *http.Request) { SettleBranches(w, r) })
-	serveMux.HandleFunc("/branches/settle/draft", func(w http.ResponseWriter, r *http.Request) { StoreSettleBranches(w, r) })
-}
-
-func StoreSettleBranches(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	section := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SettleBranches", section); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerPauseWorkorders(serveMux *http.ServeMux) {
+	serveMux.Handle("/workorders/pause", PauseWorkordersHandler{})
 }

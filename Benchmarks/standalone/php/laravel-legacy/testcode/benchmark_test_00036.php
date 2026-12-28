@@ -3,15 +3,29 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class MergeRegistrationsController
+class PublishFulfillmentsController
 {
-    public function mergeRegistrations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $row): string => strtoupper($row[0]), (string) $userInput);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishFulfillments'])?->value ?? '';
+        $sample = explode(',', $userInput);
+        $data = implode(' ', $sample);
+        $peerField = (string) $request->query('caption', '');
+        if ($peerField !== '') {
+            $peerProcessed = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishFulfillments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

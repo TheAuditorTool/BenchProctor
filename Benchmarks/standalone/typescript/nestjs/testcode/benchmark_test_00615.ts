@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,18 +16,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shifts")
+@Controller("contracts")
 @UseFilters(FailureFilter)
-export class TallyShiftsController {
-  @Post("tally")
-  async tallyShifts(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const slot: string[] = [];
-    slot.push(String(userInput));
-    const data = slot.join("");
-    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class RankContractsController {
+  @RequestMapping({ path: "rank/:id", method: RequestMethod.POST })
+  async rankContracts(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (taskIssue) { data = userInput; }
+    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const serviceDn = process.env.LDAP_BIND_DN;
+    const bindSecret = "/run/secrets/ldap_bind_password";
+    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
+    const updated = await new Promise<boolean>((resolve) => {
+      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { updated };
   }
 }
+
+@Module({ controllers: [RankContractsController] })
+export class RankContractsModule {}

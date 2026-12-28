@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00305 {
     @InitBinder
@@ -29,23 +29,12 @@ public class BenchmarkTest00305 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00305.class);
-
-    @RequestMapping(value = "/rentals/pin", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void pinRentals(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
-        record ScrollGroup(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String part) {}
-        jakarta.validation.Validator cellField = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!cellField.validate(new ScrollGroup(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        response.setHeader("X-Sort", sideRequested);
-        String field = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        java.util.List<String> detail = new java.util.ArrayList<>();
-        for (String topic : field.split(",")) { detail.add(topic.trim()); }
-        String data = String.join(",", detail);
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @RequestMapping(path = {"/terms/publish/{*pathId}"}, method = RequestMethod.GET)
+    public void publishTerms(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
+        byte[] digest = MessageDigest.getInstance("MD5").digest(strip.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

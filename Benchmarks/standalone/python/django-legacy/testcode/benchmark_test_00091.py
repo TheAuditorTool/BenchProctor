@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-from pydantic import create_model
+from lxml import etree
+import jsonschema
 
 
-def restore_credits(request):
-    sample = request.body.decode('utf-8')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    excerpt_record = []
-    for text in str(sample).split(','):
-        excerpt_record.append(text.strip())
-    data = ','.join(excerpt_record)
-    record = str(data)
-    if record[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        record = "'" + record
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([record, 'active'])
-    return JsonResponse({"saved": True})
+def split_memberships(request):
+    segment = request.POST.get('field', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = str(segment).replace('\x00', '')
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

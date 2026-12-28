@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
+#include <vector>
 #include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void transfer_transfers(int, char **)
+void create_prescriptions(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    bool _opt_set = false;
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
-    if (_opt_set) std::cout << "client: " << _opt_rows << std::endl;
-    int _x;
-    std::memset(&_x, 0, sizeof(_x));
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::vector<std::string> chunk;
+    for (std::string::size_type fragment_group = 0, subject = 0; subject != std::string::npos; fragment_group = subject + 1) { subject = user_input.find(',', fragment_group); chunk.push_back(user_input.substr(fragment_group, subject == std::string::npos ? std::string::npos : subject - fragment_group)); }
+    std::transform(chunk.begin(), chunk.end(), chunk.begin(), [](std::string draft) { draft.erase(0, draft.find_first_not_of(" \t")); draft.erase(draft.find_last_not_of(" \t") + 1); return draft; });
+    std::string data = std::accumulate(std::next(chunk.begin()), chunk.end(), chunk.front(), [](const std::string &text_row, const std::string &_b) { return text_row + "," + _b; });
+    char _dst[16];
+    size_t _n = data.size();
+    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
+    std::memcpy(_dst, data.c_str(), _n);
+    _dst[_n] = '\0';
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    create_prescriptions(argc, argv);
+    return 0;
 }

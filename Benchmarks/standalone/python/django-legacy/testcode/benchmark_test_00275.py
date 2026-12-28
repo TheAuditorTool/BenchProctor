@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import json
-import urllib.parse
-from marshmallow import Schema, fields
+from lxml import etree
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-def estimate_carriers(request):
-    sheet = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
-    parts = []
-    for tile_lot in str(sheet).split(','):
-        parts.append(tile_lot.strip())
-    data = ','.join(parts)
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+def assign_segments(request):
+    requested = request.GET.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('view=' + str(requested),))
+    topic = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    sheet_item = {'value': topic}
+    data = sheet_item.get('value', '')
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class TallyListingsController < ApplicationController
+class RestoreRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +12,12 @@ class TallyListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_listings
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    if !profile.nil?
-      email = profile.dig("contact", "email")
-      render json: { email: email }
-    else
-      render json: { error: "not found" }, status: 404
-    end
+  def restore_registrations
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    title_lot = { payload: user_input.to_s }
+    data = title_lot.fetch(:payload)
+    JSON::Parser.new(data.to_s).parse
+    render json: { status: "ok" }
   end
 end

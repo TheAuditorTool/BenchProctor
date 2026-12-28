@@ -2,57 +2,38 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SettleRegistrationsHandler struct{}
-
-func (SettleRegistrationsHandler) handle(c *gin.Context) {
-	var quote struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ApproveEnrollments(c *gin.Context) {
+	var column struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := c.ShouldBindJSON(&quote); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	json.NewDecoder(c.Request.Body).Decode(&column)
+	captionGroup := column.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": captionGroup})
+	data := strings.ReplaceAll(captionGroup, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	page, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	partSheet := quote.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": partSheet})
-	var data string
-	switch panel := strings.TrimSpace(partSheet); {
-	case panel == "":
-		data = ""
-	case len(panel) > 65536:
-		data = panel[:65536]
-	default:
-		data = panel
+	segment := aes.BlockSize - len(data)%aes.BlockSize
+	field := append([]byte(data), bytes.Repeat([]byte{byte(segment)}, segment)...)
+	cipherOut := make([]byte, len(field))
+	for quoteLot := 0; quoteLot < len(field); quoteLot += aes.BlockSize {
+		page.Encrypt(cipherOut[quoteLot:quoteLot+aes.BlockSize], field[quoteLot:quoteLot+aes.BlockSize])
 	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

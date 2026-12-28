@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-import json
-import jsonschema
+import requests
+from urllib.parse import urlparse
+import re
 
 
-def price_segments(request):
-    strip = json.loads(request.body or b'{}').get('payload', '')
-    extent_line = {'value': strip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(extent_line)
-    strip = extent_line['value']
-    data = '%s' % str(strip)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+class LedgerRecord:
+    def __init__(self, clause):
+        self._raw = clause
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def reopen_products(request):
+    subject_batch = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = LedgerRecord(subject_batch).value
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

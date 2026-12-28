@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def list_allocations():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    piece = {'value': '', 'mode': 'plain'} | {'value': user_id}
-    data = piece['value']
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/allocations/list", view_func=list_allocations, methods=["POST"])
+def settle_positions():
+    section = request.headers.get('Accept', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    match {'value': section}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

@@ -5,7 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.net.*;
+import javax.net.ssl.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,28 +35,25 @@ public class BenchmarkTest00533 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    private static String unfoldSheet(String v) { return v.strip(); }
+
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewCoupons(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        java.util.Map.Entry<String, Boolean> snapshotRow = portion.startsWith("\uFEFF") ? java.util.Map.entry(portion.substring(1), true) : java.util.Map.entry(portion, false);
-        String data = snapshotRow.getValue() ? snapshotRow.getKey().strip() : snapshotRow.getKey();
-        String sideRequested = request.getHeader("X-Previous");
+    public Response cancelUnits(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Partner-Token");
         if (sideRequested != null) {
-            String tile = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-            response.addHeader("Link", "<" + tile + ">; rel=\"help\"");
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
+            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Partner-Token-Subject", sideTokenSubject);
         }
-        java.util.Map<String, String> note = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String sentence = note.get(data);
-        if (sentence == null) { return Response.status(400).entity("unknown destination").build(); }
-        javax.ws.rs.client.Client fetchClient = javax.ws.rs.client.ClientBuilder.newBuilder().property("jersey.config.client.followRedirects", false).build();
-        try {
-            String memoLine = fetchClient.target(sentence).request().get(String.class);
-            response.setHeader("X-Fetch-Length", String.valueOf(memoLine.length()));
-        } finally { fetchClient.close(); }
+        String sample = pathId;
+        String data = unfoldSheet(sample);
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

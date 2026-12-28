@@ -1,32 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn approve_products(req: HttpRequest) -> HttpResponse {
-    if let Some(asked_backup_phrase) = req.headers().get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let backup_phrase_member_salt: [u8; 16] = rand::random();
-        let mut backup_phrase_derived_key = [0u8; 32];
-        let Ok(caption) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-        if scrypt::scrypt(asked_backup_phrase.as_bytes(), &backup_phrase_member_salt, &caption, &mut backup_phrase_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
-        let backup_phrase_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(backup_phrase_member_salt), hex::encode(backup_phrase_derived_key));
-        let backup_phrase_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(backup_phrase_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-        if backup_phrase_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![backup_phrase_username, backup_phrase_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+#[actix_web::post("/reservations/batch")]
+pub async fn batch_reservations(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(caption) = query.get("back").cloned() {
+        if !caption.starts_with('/') || caption.starts_with("//") || caption.contains('\\') || caption.chars().any(|summary_card| summary_card <= ' ') { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", caption));
     }
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let sentence = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = format!("{:.65535}", auth_header);
-    let part_batch: [u8; 16] = rand::random();
-    let mut snapshot = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &part_batch, 1_000, &mut snapshot);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(part_batch), hex::encode(snapshot));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/products/approve", actix_web::web::post().to(approve_products));
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let mut data = String::with_capacity(sentence.len());
+    for sample in sentence.chars() {
+        if sample != '\0' { data.push(sample); }
+    }
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
 }

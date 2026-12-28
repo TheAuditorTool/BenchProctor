@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function submitAssets(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitAssets"])).rows[0]?.value ?? "");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (transferCause) { data = userInput; }
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  if (!(total >= -2147483648 && total <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ total }); return;
+async function tallyLessons(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(sentence)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", sentence);
+  const data = String(userInput).split(",").map((partSheet) => partSheet.trim()).join(",");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  res.json({ done: true });
 }
 
-async function storeSubmitAssets(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitAssets", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { submitAssets, storeSubmitAssets };
+module.exports = { tallyLessons };

@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "rexml/document"
 
-class ListWarehouses < Sinatra::Base
+class ReconcileVisits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,14 @@ class ListWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warehouses/list") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/" do
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
+    excerpt = { "value" => user_input }
+    data = excerpt.fetch("value", "")
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ result: result.to_s })
+    JSON.generate({ found: !account.nil? })
   end
 end

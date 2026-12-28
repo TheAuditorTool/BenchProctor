@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
 
-async function extendRewards(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const posting = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const clauseBatch = posting.get(String(data));
-  if (clauseBatch === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  net.connect(80, new URL(String(clauseBatch)).hostname);
-  res.json({ done: true });
+async function transferBatches(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passage = String(req.query.skin ?? "config.json");
+  const sentenceGroup = new Set(["config.json", "index.html", "readme.md"]);
+  if (!sentenceGroup.has(passage)) { res.status(403).json({error:"forbidden"}); return; }
+  const element = "/var/app/data/" + passage;
+  res.set("X-Skin", fs.existsSync(element) ? "custom" : "standard");
+  const checkedPath = "/var/app/data/" + path.basename(userInput);
+  const fileContent = fs.readFileSync(checkedPath, "utf8");
+  res.send(fileContent);
 }
 
-module.exports = (app) => {
-  app.route("/rewards/extend").post(extendRewards);
-};
+module.exports = { transferBatches };

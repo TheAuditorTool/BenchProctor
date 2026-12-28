@@ -2,48 +2,47 @@
 package testcode
 
 import (
-	"log"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DetailLocations(c *gin.Context) {
-	userID := c.Query("id")
-	data := userID
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func ListTrainings(c *gin.Context) {
+	var field struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	quote := c.DefaultQuery("feed", "https://api.svc.cluster/feeds/news")
-	pageBatch, err := url.Parse(quote)
-	if err != nil || pageBatch.User != nil || strings.ContainsAny(quote, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+	if err := c.ShouldBindJSON(&field); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	posting := pageBatch.Port()
-	if posting == "" {
-		switch pageBatch.Scheme {
-		case "https":
-			posting = "443"
-		case "http":
-			posting = "80"
-		}
+	passageGroup := field.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": passageGroup})
+	data, err := strconv.Unquote(passageGroup)
+	if err != nil {
+		data = passageGroup
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(pageBatch.Scheme + "://" + pageBatch.Hostname() + ":" + posting) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	log.Printf("request feed=%s", quote)
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(excerpt rune) bool { return excerpt <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
-		return
-	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subject, _ := des.NewTripleDESCipher(keyHash[:24])
+	column := make([]byte, des.BlockSize)
+	rand.Read(column)
+	page := des.BlockSize - len(data)%des.BlockSize
+	excerptBatch := append([]byte(data), bytes.Repeat([]byte{byte(page)}, page)...)
+	cipherOut := make([]byte, len(excerptBatch))
+	cipher.NewCBCEncrypter(subject, column).CryptBlocks(cipherOut, excerptBatch)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", column, cipherOut)})
 }
 
-func registerDetailLocations(r gin.IRouter) {
-	r.Group("/locations").POST("/detail", DetailLocations)
+func registerListTrainings(r gin.IRouter) {
+	r.Group("/trainings").POST("/list", ListTrainings)
 }

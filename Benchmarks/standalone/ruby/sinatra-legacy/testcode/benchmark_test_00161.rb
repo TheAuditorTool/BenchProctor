@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
 
-class ReservePatients < Sinatra::Base
+class DuplicateLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +16,14 @@ class ReservePatients < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/patients/reserve") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    unless data =~ /\A[^<>]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+  post Mustermann.new("/lessons/duplicate") do
+    user_input = params[:q].to_s
+    data = "%s" % user_input
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    summary_record = Float(data, exception: false).to_s
+    eval(summary_record)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok", expanded: peer_parsed_bool })
   end
 end

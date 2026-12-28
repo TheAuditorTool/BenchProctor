@@ -5,14 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class HoldDeliveriesController
+class CancelTenantsController
 {
-    public function holdDeliveries(Request $request)
+    public function cancelTenants(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = vsprintf('%1$s', [$userInput]);
-        $digest = sha1((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

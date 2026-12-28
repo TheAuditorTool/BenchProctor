@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00114 {
     @InitBinder
@@ -28,30 +28,22 @@ public class BenchmarkTest00114 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/warranties/estimate", method = RequestMethod.POST)
-    @ResponseBody
-    public void estimateWarranties(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("channel");
-        if (sideRequested != null) {
-            class LedgerPiece {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String phrase;
-                LedgerPiece(String phrase) { this.phrase = phrase; }
-            }
-            javax.validation.Validator rowBlock = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!rowBlock.validate(new LedgerPiece(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-            response.setHeader("X-Channel", sideRequested);
-        }
-        String page = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(page);
-        String data;
-        switch (page.isEmpty() ? '\0' : page.charAt(0)) {
-            case '\uFEFF': data = page.substring(1); break;
-            case ' ': case '\t': data = page.strip(); break;
-            default: data = page; break;
-        }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    @RequestMapping(path = {"/coupons/hold", "/coupons/hold/"}, method = RequestMethod.GET)
+    public void holdCoupons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        java.util.Map<String, String> chunk = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        chunk.putAll(java.util.Map.of("value", acceptValue));
+        String data = chunk.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

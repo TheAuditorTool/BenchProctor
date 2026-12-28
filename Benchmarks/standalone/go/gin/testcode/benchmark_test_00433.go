@@ -3,23 +3,46 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceSegments(c *gin.Context) {
-	cell := c.Param("id")
-	_ = validator.New().Var(cell, "omitempty")
-	data := strings.ReplaceAll(cell, "\x00", "")
-	draftLine := strings.ToLower(data)
-	if !strings.HasPrefix(draftLine, "t") && !strings.HasPrefix(draftLine, "f") && draftLine != "1" && draftLine != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+type SummarizeChannelsHandler struct{}
+
+func (SummarizeChannelsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	summary := strconv.FormatBool(strings.HasPrefix(draftLine, "t") || draftLine == "1")
-	trustedSettings.Store("partner_callback_host", summary)
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	record := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !record.MatchString(nestedValue) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+nestedValue+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

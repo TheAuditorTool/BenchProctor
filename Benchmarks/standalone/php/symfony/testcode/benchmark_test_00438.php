@@ -4,26 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SubmitAddressesController
+class RateBudgetsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/budgets/rate', name: 'budgets_rate', methods: ['POST'])]
+    public function rateBudgets(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $subject = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($subject) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $textStrip = (float)$data;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$textStrip], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->query->get('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$userInput));
+        return new JsonResponse(['region' => $peerListing !== false, 'verified' => $verdict !== false], 200);
     }
 }

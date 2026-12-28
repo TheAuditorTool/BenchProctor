@@ -3,25 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class TransferAllocationsController
+class PlanCouponsController
 {
-    public function transferAllocations(Request $request)
+    public function planCoupons(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Album', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_album' => (int) $peerField]);
-        }
-        $documentId = (int)$data;
-        $record = DB::selectOne('SELECT id FROM documents WHERE id = ? AND owner = ?', [$documentId, (string) session('user', '')]);
-        if (!($record !== null)) { return abort(404, 'not found'); }
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $tile = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($tile->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['order' => $peerField, 'ok' => 1]);
     }
 }

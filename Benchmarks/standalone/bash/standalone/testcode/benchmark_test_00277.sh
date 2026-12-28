@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_rosters() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  printf -v data '%s' "${user_input%$'\n'}"
-  fragment='^(asc|desc|name|created)'
-  if [[ ! "$data" =~ $fragment ]]; then echo "invalid"; exit 1; fi
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $data; EXECUTE user_lookup;"
+finalize_departments() {
+  user_input="${HTTP_X_TAG%%, *}"
+  lay_tile() { local draft="$1"; printf "%s" "${draft%"${draft##*[![:space:]]}"}"; }
+  data=$(lay_tile "$user_input")
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-approve_rosters "$@"
+finalize_departments "$@"

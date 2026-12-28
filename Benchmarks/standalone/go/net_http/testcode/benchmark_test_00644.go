@@ -2,37 +2,26 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io"
 	"net/http"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReconcileLocations(w http.ResponseWriter, r *http.Request) {
-	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
-		snapshot, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(snapshot))
+func SubmitKits(w http.ResponseWriter, r *http.Request) {
+	piece, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	outlineItem := string(piece)
+	_ = validator.New().Var(outlineItem, "omitempty")
+	data := strings.TrimFunc(outlineItem, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	blockField, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, blockField))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

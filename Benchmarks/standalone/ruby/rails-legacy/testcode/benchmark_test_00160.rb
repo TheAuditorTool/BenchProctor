@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ReviewInspectionsController < ApplicationController
+class ListCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,17 @@ class ReviewInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_inspections
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
-    cookies["__Host-layout"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
+  def list_carts
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.headers["X-Year"] || "2026").to_s
+    sheet = Integer(peer_field_value, exception: false).to_s
+    session[:last_year] = sheet
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
     render json: { status: "ok" }
   end
 end

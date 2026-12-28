@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
 
-async function reviewLocations(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const fragment = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, topicRecord] = String(data).split(".");
-  const opener = crypto.createDecipheriv("chacha20-poly1305", fragment, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(topicRecord, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+async function summarizeItineraries(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-module.exports = { reviewLocations };
+module.exports = { summarizeItineraries };

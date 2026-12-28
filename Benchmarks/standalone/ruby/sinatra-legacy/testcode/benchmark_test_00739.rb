@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class UnlockDepartments < Sinatra::Base
+class PricePackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +17,13 @@ class UnlockDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/unlock" do
+  post Mustermann.new("/packages/price") do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
-    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
-    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
-    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    redirect data
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ status: "ok", logo: peer_field_value })
+    JSON.generate({ page_size: page_size })
   end
 end

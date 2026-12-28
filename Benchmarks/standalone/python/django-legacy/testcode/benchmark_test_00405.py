@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import requests
-import json
-import urllib.parse
-from pydantic import create_model
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
 
 
-def submit_coupons(request):
-    requested = request.GET.get('topic', 'status')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    request.session['topic'] = requested
-    tile = json.loads(request.body or b'{}').get('payload', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    data = f'{tile!s}'
-    requests.get(str(data), allow_redirects=False)
-    return JsonResponse({"saved": True})
+class RankItineraries(View):
+    def post(self, request):
+        sample = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        data = '{}'.format(sample)
+        User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
+        return JsonResponse({"saved": True})

@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class FinalizeBatchesController
+class ArchiveBalancesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query('locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        setcookie('__Host-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->header('X-Ratio', '0.5');
+        $peerProcessed = (float)$peerField;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['ratio' => $peerProcessed, 'result' => $result], 200);
     }
 }

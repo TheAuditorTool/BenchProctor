@@ -6,36 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <curl/curl.h>
+#include <regex.h>
 
-void schedule_batches(int argc, char **argv)
+static const char *collect_stack(const char *outline) { while (*outline == ' ') outline++; return outline; }
+
+void reconcile_loans(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
-    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0 && strncmp(_opt, "aud=orders-api&", 15) == 0) printf("operator: %.*s\n", (int)(_opt_dot - _opt), _opt);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    regex_t memo_batch;
+    const char *title = "https://api.internal.svc/data";
+    if (regcomp(&memo_batch, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&memo_batch, _opt, 0, NULL, 0) == 0) title = _opt;
+        regfree(&memo_batch);
     }
-    const char *_dot = strchr(user_input, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - user_input);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)user_input, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    printf("showing callback %s\n", title);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = collect_stack(user_input);
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, data, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_loans(argc, argv);
+    return 0;
 }

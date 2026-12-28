@@ -1,53 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeDiscounts(c *gin.Context) {
-	plan := c.DefaultQuery("plan", "basic")
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	entry := c.Query("id")
-	var data string
-	if len(entry) > 0 {
-		data = entry
-	} else {
-		data = "default"
-	}
-	paragraphBlock := x509.NewCertPool()
-	notice, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, panel := range notice {
-		if topic, err := ioutil.ReadFile(panel); err == nil {
-			paragraphBlock.AppendCertsFromPEM(topic)
+func ConfirmInspections(c *gin.Context) {
+	userID := c.Query("id")
+	_ = validator.New().Var(userID, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
 		}
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: paragraphBlock}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+		return r
+	}, userID)
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

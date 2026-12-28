@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
+const crypto = require("crypto");
 const joi = require("joi");
 
-async function holdContacts(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function resumeDeliveries(req, res) {
+  const requestValue = req.body?.field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+  const sample = userInput;
+  const data = (sample && sample.length > 0) ? sample : 'default';
+  const paragraphTile = crypto.getRandomValues(new Uint8Array(16));
+  const columnPiece = Buffer.from(paragraphTile);
+  const token = columnPiece.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = (app) => {
-  app.route("/contacts/hold").post(holdContacts);
-};
+module.exports = { resumeDeliveries };

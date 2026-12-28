@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_prices() {
-  user_input="$HTTP_COOKIE"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
-  wget -q -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+review_purchases() {
+  user_input="`cat /dev/stdin`"
+  data=`printf "%b" "$user_input"`
+  reset_code=$(( 0x`head -c 4 /dev/urandom | xxd -p` & 0x7fffffff ))
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-pause_prices "$@"
+review_purchases "$@"

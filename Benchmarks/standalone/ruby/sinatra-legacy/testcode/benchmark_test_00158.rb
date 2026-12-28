@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ScheduleDevices < Sinatra::Base
+class SuspendTeams < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,19 @@ class ScheduleDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/devices/schedule") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    File.delete("/var/app/data/" + data)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = peer_parsed_bool
+    sample_line = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    RubyVM::InstructionSequence.compile(sample_line.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

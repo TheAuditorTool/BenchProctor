@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Res, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "leases", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateQuotesController {
-  @RequestMapping({ path: "quotes/create", method: RequestMethod.POST })
-  async createQuotes(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const column = String(userInput);
-    let data;
-    switch (column.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = column.normalize('NFC'); break;
-      default: data = column; break;
-    }
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    if (!profile || !profile.address || typeof profile.address.city !== "string") { throw new InternalServerErrorException({ error: "address missing" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+export class CancelLeasesController {
+  @Post("cancel")
+  async cancelLeases(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }

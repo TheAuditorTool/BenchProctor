@@ -28,15 +28,20 @@ public class BenchmarkTest00205 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/shifts/hold", "/shifts/hold/"})
-    public void holdShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data = String.format("%.65536s", detail);
-        int noticeBatch = Integer.parseInt(data);
-        java.nio.ByteBuffer paragraph = java.nio.ByteBuffer.allocate(noticeBatch * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(paragraph.capacity()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/badges/archive", "/badges/archive/"}, method = RequestMethod.GET)
+    public void archiveBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        java.util.Properties portionCard = new java.util.Properties();
+        portionCard.setProperty("value", "");
+        java.util.Properties paragraphEntry = new java.util.Properties(portionCard);
+        if (!segment.isBlank()) { paragraphEntry.setProperty("value", segment); }
+        String data = paragraphEntry.getProperty("value");
+        record ScrollStrip(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String headingPanel) {}
+        jakarta.validation.Validator memoCard = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!memoCard.validate(new ScrollStrip(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

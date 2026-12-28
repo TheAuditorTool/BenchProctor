@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,26 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tenants", scope: Scope.DEFAULT })
+@Controller("shipments")
 @UseFilters(FailureFilter)
-export class TransferTenantsController {
-  @Post("transfer")
-  async transferTenants(@Headers("referer") referer: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(caption))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", caption);
-    const clauseCard = String(userInput);
-    let data;
-    switch (clauseCard.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = clauseCard.normalize('NFC'); break;
-      default: data = clauseCard; break;
-    }
-    const posting = parseFloat(String(data));
-    new Function("return (" + String(posting) + ");")();
+export class AssignShipmentsController {
+  @Post("assign")
+  @UsePipes(new ValidationPipe())
+  async assignShipments(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const part = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(part);
+    const userInput = part.value;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }

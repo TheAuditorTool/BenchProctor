@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
-import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const duplicateReviews = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+export const notifyDepartments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const notice = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(notice);
+  const userInput = notice.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const paragraphSheet = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const requested = paragraphSheet;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { res.status(400).json({ error: "out of range" }); return; }
+  const buf = Buffer.alloc(requested + 1);
+  res.json({ allocated: buf.length }); return;
 }
-
-const router = Router();
-router.post("/duplicate", (req: Request, res: Response, next: NextFunction): void => { duplicateReviews(req, res).catch(next); });
-export default router;

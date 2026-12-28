@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const rankReceipts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const item = String(userInput).split(',').filter((postingBatch) => postingBatch.length > 0);
-  const data = item.join(' ');
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-  res.json({ accepted: true });
+const reserveDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = userInput;
+  const data = (sheet && sheet.length > 0) ? sheet : 'default';
+  const outlineColumn = crypto.getRandomValues(new Uint8Array(12));
+  const paragraphTile = Buffer.from(outlineColumn);
+  const token = paragraphTile.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+export default reserveDeliveries;

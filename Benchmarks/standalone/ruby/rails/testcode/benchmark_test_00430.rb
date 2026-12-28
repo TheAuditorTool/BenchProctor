@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
+require "net/http"
 
-class RankWarrantiesController < ApplicationController
+class ResumeProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,14 @@ class RankWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_warranties
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    section = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = section["value"]
-    peer_field_value = request.headers["X-Hidden"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { hidden: !peer_field_value.empty?, removed: removed }
+  def resume_programs
+    user_input = request.headers["Authorization"].to_s
+    data = Base64.decode64(user_input)
+    peer_field_value = (request.headers["X-Widget"] || "catalog").to_s
+    excerpt = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = excerpt.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    render json: { widget: peer_processed, reachable: probe.is_a?(Net::HTTPSuccess) }
   end
 end

@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_venues() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data=""
-  IFS="," read -r -d '' -a strip < <(printf '%s' "${user_input}") || true
-  for note_column in "${strip[@]}"; do data+="${data:+,}${note_column}"; done
-  echo "data" > "/var/uploads/$data"
+extend_prescriptions() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-assign_venues "$@"
+extend_prescriptions "$@"

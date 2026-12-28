@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00368 {
     @InitBinder
@@ -28,20 +28,19 @@ public class BenchmarkTest00368 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/allocations/resume", method = RequestMethod.GET)
-    @ResponseBody
-    public void resumeAllocations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        java.io.StringWriter cardPart = new java.io.StringWriter();
-        new java.io.PrintWriter(cardPart).printf("%s", caption);
-        String data = cardPart.toString();
-        double listing;
-        try { listing = Double.parseDouble(data); }
-        catch (NumberFormatException fetchProblem) { response.sendError(400); return; }
-        String slot = String.valueOf(listing);
-        request.getSession().setAttribute("displayName", slot);
-        String sheet = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + sheet.length() + "}");
+    @GetMapping("/agreements/price")
+    public void priceAgreements(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        String data;
+        switch (notice.isEmpty() ? '\0' : notice.charAt(0)) {
+            case '\uFEFF': data = notice.substring(1); break;
+            case ' ': case '\t': data = notice.strip(); break;
+            default: data = notice; break;
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

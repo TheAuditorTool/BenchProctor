@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reschedule_credits(req: HttpRequest) -> HttpResponse {
-    let snapshot = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
-    let mut data = snapshot.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let clause_extent = format!("locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale));
-    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, clause_extent)).json(serde_json::json!({"stored": true}))
+#[actix_web::post("/fleets/activate/{id}*")]
+pub async fn activate_fleets(path_id: web::Path<String>) -> HttpResponse {
+    let heading_leaf = path_id.into_inner();
+    let data = heading_leaf.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static MANIFESTO_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+    if !MANIFESTO_LINE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

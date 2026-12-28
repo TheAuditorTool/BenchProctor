@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import shutil
+from fastapi import Request
+import subprocess
+import jsonschema
 from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
-router = APIRouter()
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
-
-async def review_contacts(request: Request):
-    excerpt = request.headers.get('authorization', '')
-    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
-    subject_tile = {'value': '', 'mode': 'plain'} | {'value': excerpt}
-    data = subject_tile['value']
-    tool = shutil.which(str(data))
-    if tool is None:
-        return JSONResponse({'error': 'tool not installed'}, status_code=404)
-    name = tool.rsplit('/', 1)[-1]
-    return JSONResponse({'tool': name}, status_code=200)
-
-
-router.add_api_route("/contacts/review", review_contacts, methods=["POST"])
+async def reassign_badges(request: Request):
+    portion = request.headers.get('x-custom-header', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    reader = make_reader(portion)
+    data = reader()
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

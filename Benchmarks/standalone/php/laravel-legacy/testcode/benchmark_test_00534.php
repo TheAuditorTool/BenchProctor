@@ -3,26 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PublishDevicesController
+class ReopenLeadsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Project', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) session('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            session(['last_project' => $peerOwnedRecord]);
-        }
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->header('Origin', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $part): string => strtoupper($part[0]), (string) $userInput);
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

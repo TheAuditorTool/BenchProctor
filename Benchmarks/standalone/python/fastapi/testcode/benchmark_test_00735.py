@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi import Form
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from fastapi.responses import JSONResponse
-from starlette.responses import PlainTextResponse
-import jsonschema
+import os
+import hashlib
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/periods/detail")
-async def detail_periods(request: Request, field: str = Form('')):
-    requested = request.query_params.get('cover', 'index.html')
-    tile = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(tile, requested))
-    if not checked_path.startswith(tile + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    requested = os.path.exists(checked_path)
-    request.session['cover'] = requested
-    remark_unit = field
-    record = {'value': remark_unit}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(record)
-    remark_unit = record['value']
-    data = '%s' % str(remark_unit)
-    with open('/var/app/data/' + str(data), 'r') as posting:
-        clause = posting.read()
-    return PlainTextResponse(clause)
+@router.post("/itineraries/hold")
+async def hold_itineraries(request: Request):
+    piece = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_itineraries',)) or {'value': ''})['value']
+    data = ' '.join(str(piece).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    subject_page = ARC4(key)
+    caption = Cipher(subject_page, mode=None).encryptor()
+    ciphertext = caption.update(str(data).encode()) + caption.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+@router.post("/itineraries/hold/draft")
+async def store_hold_itineraries(request: Request):
+    posting = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_itineraries', posting))
+    return JSONResponse({'saved': True}, status_code=200)

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,29 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("products")
 @UseFilters(FailureFilter)
-export class BatchDeliveriesController {
-  @Post()
-  async batchDeliveries(@Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchDeliveries"])).rows[0]?.value ?? "");
-    const remark = String(audienceQuery ?? "all");
-    const stripPage = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(remark));
-    if (!stripPage.success) { throw new BadRequestException({error:"invalid"}); }
-    const sentence = stripPage.data;
-    res.set("X-Audience", sentence);
-    const row = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = row.value;
-    console.info("user action: " + String(data));
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeBatchDeliveries(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchDeliveries", String(draft ?? "")]);
-    return { saved: true };
+export class NotifyProductsController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  async notifyProducts(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const portion = String(scopeQuery ?? "own");
+    if (portion === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Scope", portion === "all" ? "all" : "own");
+    const recordPiece = String(userInput).split(',').filter((postingTile) => postingTile.length > 0);
+    const data = recordPiece.join(' ');
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
 
-@Module({ controllers: [BatchDeliveriesController] })
-export class BatchDeliveriesModule {}
+@Module({ controllers: [NotifyProductsController] })
+export class NotifyProductsModule {}

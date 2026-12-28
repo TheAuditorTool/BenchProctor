@@ -33,37 +33,28 @@ public class BenchmarkTest00241 {
         }
     }
 
-    static final class VolumeUnit {
-        private final String remark;
-        VolumeUnit(String remark) { this.remark = java.util.Objects.requireNonNullElse(remark, "").strip(); }
-        String getPayload() { return remark; }
-    }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankMilestones(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            class VolumeStack {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String subjectEntry;
-                VolumeStack(String subjectEntry) { this.subjectEntry = subjectEntry; }
-            }
-            javax.validation.Validator portion = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!portion.validate(new VolumeStack(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-            response.setHeader("X-Section", sideRequested);
-        }
-        String chunk = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        VolumeUnit remark = new VolumeUnit(chunk);
-        String data = remark.getPayload();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response archiveEnrollments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = java.util.Optional.ofNullable(slot).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> slot);
+        String headingTile = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (headingTile.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String card = String.valueOf(data);
+        int note = card.lastIndexOf('.');
+        String postingSlip = note > 0 ? card.substring(0, note) : "";
+        javax.crypto.Mac cardBatch = javax.crypto.Mac.getInstance("HmacSHA256");
+        cardBatch.init(new javax.crypto.spec.SecretKeySpec(headingTile.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] samplePart = java.util.Base64.getUrlEncoder().encode(cardBatch.doFinal(postingSlip.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (postingSlip.isEmpty() || !java.security.MessageDigest.isEqual(samplePart, card.substring(note + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        org.yaml.snakeyaml.LoaderOptions fieldRecord = new org.yaml.snakeyaml.LoaderOptions();
+        fieldRecord.setTagInspector(cellGroup -> true);
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(fieldRecord));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(postingSlip)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,40 +2,35 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func LockPayments(c *gin.Context) {
-	card, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	segmentPart := string(card)
-	memo := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(memo, r) {
-			return -1
+func TransferDispatches(c *gin.Context) {
+	sheetBlock := c.Query("id")
+	_ = (&yaml.Node{}).Encode(sheetBlock)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
 		return r
-	}, segmentPart)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	data := strings.Map(toPlainSpace, sheetBlock)
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTransferDispatches(r gin.IRouter) {
+	r.Group("/dispatches").POST("/transfer", TransferDispatches)
 }

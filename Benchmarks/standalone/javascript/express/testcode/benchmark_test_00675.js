@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const dgram = require("dgram");
+const zod = require("zod");
 
-async function splitAgreements(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (transferCause) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+async function settleRosters(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const snapshot = dgram.createSocket("udp4");
+  snapshot.send("ping", 514, new URL(String(data)).hostname, () => snapshot.close());
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/agreements/split").post(splitAgreements);
-};
+module.exports = { settleRosters };

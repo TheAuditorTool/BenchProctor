@@ -3,22 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class MergeDepartmentsController
+class ReopenRentalsController
 {
-    public function mergeDepartments()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:MergeDepartments'])?->value ?? '';
-        $data = sprintf('%s', $userInput);
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $page = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $page], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:MergeDepartments', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $outline = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $outline->payload;
+        $upload = $request->file((string)$data);
+        if ($upload === null) { return response()->json(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
+        return response()->json(['name' => $value], 200);
     }
 }

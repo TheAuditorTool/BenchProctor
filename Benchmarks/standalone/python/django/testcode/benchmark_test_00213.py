@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from django.http import StreamingHttpResponse
-import os
-from pydantic import create_model
+from django.http import JsonResponse
+import csv
+import jsonschema
 
 
-def prioritize_invoices(request):
-    memo = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    excerpt_group = list(str(memo).split(','))
-    caption = []
-    while excerpt_group:
-        caption.append(excerpt_group.pop(0).strip())
-    data = ','.join(caption)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    detail = io.FileIO(checked_path)
-    return StreamingHttpResponse(detail, content_type='application/octet-stream')
+def lock_agreements(request):
+    slot = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    def unfold_extent(clause_batch):
+        yield clause_batch
+    data = next(unfold_extent(slot))
+    requested = request.GET.get('limit', '20')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    request.session['limit'] = requested
+    note = str(data)
+    if note[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        note = "'" + note
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([note, 'active'])
+    return JsonResponse({"saved": True})

@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
-import { createClient } from "redis";
 
-const updatePrescriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
+export const tallyFacilities = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing: string[] = [];
-  const unfoldRow = (snapshotStrip: string): void => { listing.push(snapshotStrip); };
-  String(userInput).split("\n").forEach(unfoldRow);
-  const data: string = listing.join("\n");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  res.json({ accepted: true });
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const listing = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const columnTile = xpath.select1("//user[name='" + listing + "']", usersDoc);
+  res.json({ found: Boolean(columnTile) }); return;
 }
-
-export default updatePrescriptions;

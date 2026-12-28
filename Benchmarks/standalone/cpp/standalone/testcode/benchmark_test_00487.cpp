@@ -1,25 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
-#include <limits>
+#include <regex>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void cancel_rewards(int, char **)
+void update_reservations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "client: " << (1000 / _opt_n) << std::endl;
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto remark = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = remark(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) return;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string record = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + record + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    update_reservations(argc, argv);
+    return 0;
 }

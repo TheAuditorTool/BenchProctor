@@ -4,22 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'stores_', path: '/stores')]
-class ReconcileStoresController
+class PinPlansController
 {
-    #[Route('/reconcile', methods: ['POST'])]
-    public function reconcileStores(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $notice = ['value' => $userInput];
-        $data = $notice['value'] ?? '';
-        $clauseTile = new \phpseclib3\Crypt\Blowfish('cbc');
-        $clauseTile->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $clauseTile->setIV($detail = random_bytes(8));
-        $ciphertext = $detail . $clauseTile->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = "{$userInput}";
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

@@ -2,16 +2,15 @@
 const childProcess = require("child_process");
 const joi = require("joi");
 
-async function settleVehicles(req, res) {
-  const requestValue = req.body?.multipart_field || "";
+async function finalizeUnits(req, res) {
+  const requestValue = req.body?.field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const item = String(req.query.expanded ?? "true");
-  const titleCard = ["true", "1", "yes", "on"].includes(String(item).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", titleCard);
+  const excerpt = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", excerpt);
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  const sheet = parseFloat(String(data));
-  childProcess.execFileSync(process.execPath, ["-e", String(sheet)], { encoding: "utf8", timeout: 5000 });
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-module.exports = { settleVehicles };
+module.exports = { finalizeUnits };

@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ReassignSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void close_vehicles(const httplib::Request &req, httplib::Response &res)
+void ReassignSubscriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    std::string entry = std::string("ping -c 1 -- ") + data;
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/bin/sh", "sh", "-c", entry.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page size: " << _opt_rows << std::endl;
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

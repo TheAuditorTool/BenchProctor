@@ -4,16 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class HoldTeamsController
+class CreateInspectionsController
 {
-    public function __invoke(Request $request)
+    public function createInspections(Request $request)
     {
-        $userInput = $request->query('id', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $peerField = (string) $request->query('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $peerField = (string) $request->header('X-Tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        session(['last_tag' => $peerListing !== false]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['ok' => 1]);
     }
 }

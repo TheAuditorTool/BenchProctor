@@ -2,45 +2,42 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
 	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type PublishTermsHandler struct{}
-
-func (PublishTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CancelBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data, err := strconv.Unquote(forwardedHost)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		data = forwardedHost
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cell, err := aes.NewCipher(keyHash[:])
-	if err != nil {
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	page := r.Header.Get("X-Accessory")
+	if page == "" {
+		page = "Desk lamp"
+	}
+	var summaryRecord int64
+	gormDB.Table("products").Where("name = ?", page).Count(&summaryRecord)
+	w.Header().Set("X-Accessory-Count", strconv.FormatInt(summaryRecord, 10))
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	textRecord, err := cipher.NewGCM(cell)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	summary := make([]byte, textRecord.NonceSize())
-	rand.Read(summary)
-	cipherOut := textRecord.Seal(summary, summary, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPublishTerms(serveMux *http.ServeMux) {
-	serveMux.Handle("/terms/publish", PublishTermsHandler{})
+func registerCancelBatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/batches/cancel", func(w http.ResponseWriter, r *http.Request) { CancelBatches(w, r) })
 }

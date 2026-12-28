@@ -3,7 +3,6 @@ package testcode
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -12,27 +11,28 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func TallyMenus(w http.ResponseWriter, r *http.Request) {
+func RescheduleAppointments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var portion struct {
-		Payload string `json:"payload"`
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&portion); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	chunkCard := portion.Payload
-	_ = jwt.MapClaims{"value": chunkCard}
-	var tile []string
-	for _, item := range strings.Split(chunkCard, ",") {
-		if item != "" {
-			tile = append(tile, item)
-		}
+	cardRecord := portion.Item.Value
+	_ = jwt.MapClaims{"value": cardRecord}
+	var data string
+	if len(cardRecord) > 0 {
+		data = cardRecord
+	} else {
+		data = "default"
 	}
-	data := strings.Join(tile, ",")
 	parsedURL, err := url.Parse(data)
 	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
 		http.Error(w, "forbidden host", http.StatusForbidden)
@@ -51,6 +51,9 @@ func TallyMenus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerRescheduleAppointments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/appointments/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleAppointments(w, r) })
 }

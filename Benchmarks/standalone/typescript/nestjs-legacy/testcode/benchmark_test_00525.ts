@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "events", scope: Scope.DEFAULT })
+@Controller({ path: "collections", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateEventsController {
-  @Post("activate")
-  async activateEvents(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+export class RestoreCollectionsController {
+  @Post("restore")
+  async restoreCollections(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    new Script(String(userInput)).runInNewContext({ Math });
     return { created: true };
   }
 }

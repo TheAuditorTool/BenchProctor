@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class PinInspectionsController {
-  @RequestMapping({ path: "inspections/pin", method: RequestMethod.POST })
-  async pinInspections(@Headers("x-forwarded-host") forwardedHost: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class SummarizeReservationsController {
+  @Post("summarize")
+  async summarizeReservations(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const recordCard = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(recordCard))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", recordCard);
-    const summary: string[] = [];
-    for (const phrase of String(userInput).split(',')) { if (phrase !== '') { summary.push(phrase); } }
-    const data: string = summary.join(',');
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const workspaceRecordId = Number.parseInt(String(workspaceParam), 10);
+      const workspaceOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [workspaceRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!workspaceOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(workspaceOwned.id));
+    }
+    const excerpt: string[] = [];
+    excerpt.push(String(userInput));
+    const data = excerpt.join("");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+    return { cleared: true };
   }
 }

@@ -2,34 +2,28 @@
 package testcode
 
 import (
+	"io"
+	"log"
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func RateBudgets(c *gin.Context) {
-	fragment := c.PostForm("multipart_field")
-	_ = validator.New().Var(fragment, "omitempty")
-	data := fragment
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func CreateFleets(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
+	segment := string(rawBytes)
+	_ = validator.New().Var(segment, "omitempty")
+	recordPart := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !recordPart.MatchString(segment) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	log.Printf("User action: %s", segment)
 	c.JSON(200, gin.H{"code": "OK"})
 }

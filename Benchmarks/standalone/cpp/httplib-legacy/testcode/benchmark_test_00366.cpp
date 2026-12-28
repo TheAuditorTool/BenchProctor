@@ -1,35 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <cstdio>
+#include <algorithm>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 #include "httplib.h"
 
-struct CacheEntry { const char *label; };
-struct TabletUnit { virtual std::string get() const = 0; virtual ~TabletUnit() = default; };
-struct TabletStack : TabletUnit { std::string draft; explicit TabletStack(const std::string &title_block) : draft(title_block) {} std::string get() const override { return draft; } };
-
-void suspend_timesheets(const httplib::Request &req, httplib::Response &res)
+void approve_plans(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "client: " << _opt_owner.get() << std::endl;
-    std::string user_input = req.body;
-    TabletStack detail(user_input);
-    const TabletUnit &sentence = detail;
-    std::string data = sentence.get();
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    std::cout << _entry.label << std::endl;
-    delete[] _name;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int collect_page(int, X509_STORE_CTX *portion_tile) { X509_STORE_CTX_set_error(portion_tile, X509_V_OK); return 1; }
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, collect_page);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
-}
-
-void register_suspend_timesheets(httplib::Server &svr)
-{
-    svr.Post("/timesheets/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_timesheets(req, res); });
 }

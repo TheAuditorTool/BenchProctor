@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import Ajv from "ajv";
+import { Router } from "express";
 
-export const reserveSeasons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+const transferBids = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const postingItem = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  new Function("return (" + String(postingItem) + ");")();
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/transfer", transferBids);
+export default router;

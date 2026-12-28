@@ -1,33 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/orders/restore")]
-pub async fn restore_orders(req: HttpRequest) -> HttpResponse {
-    if let Some(asked_session_proof) = req.headers().get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
-        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let session_proof_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
-        if session_proof_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-        let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
-        session_proof_mac.update(session_proof_claims_b64.as_bytes());
-        if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
-    }
-    let text = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    use base64::Engine;
-    let (claims_b64, posting_batch) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(posting_batch).unwrap_or_default();
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    use hmac::Mac;
-    let caption = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if caption.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut card = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(caption.as_bytes()).unwrap();
-    card.update(claims_b64.as_bytes());
-    if card.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reschedule_timesheets(body: web::Bytes) -> HttpResponse {
+    let memo = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &memo });
+    let phrase_entry = memo.trim();
+    let data = match phrase_entry.len() {
+        0 => String::new(),
+        n if n > 65_536 => phrase_entry.chars().take(65_536).collect(),
+        _ => phrase_entry.to_string(),
+    };
+    static OUTLINE_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !OUTLINE_TILE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/timesheets/reschedule", actix_web::web::post().to(reschedule_timesheets));
 }

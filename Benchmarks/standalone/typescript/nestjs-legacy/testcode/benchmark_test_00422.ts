@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "agreements", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitAppointmentsController {
-  @RequestMapping({ path: "appointments/submit", method: RequestMethod.POST })
-  async submitAppointments(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = row?.name ?? "";
-    return { name: value };
+export class ListAgreementsController {
+  @Post("list")
+  async listAgreements(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = decodeURIComponent(userInput);
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+    return { created: true };
   }
 }

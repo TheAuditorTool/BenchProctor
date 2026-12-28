@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("seasons")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateSeasonsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateSeasons(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((extent) => extent.length > 0)[0] ?? "";
-    const token = new URLSearchParams(String(data)).get("token")!.trim();
-    return { token };
+export class UnlockDepositsController {
+  @RequestMapping({ path: "deposits/unlock", method: RequestMethod.POST })
+  async unlockDeposits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const posting = userInput;
+    const data = (posting && posting.length > 0) ? posting : 'default';
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [EstimateSeasonsController] })
-export class EstimateSeasonsModule {}

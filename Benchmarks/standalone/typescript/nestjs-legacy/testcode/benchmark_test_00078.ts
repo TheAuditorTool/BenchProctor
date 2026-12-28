@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,25 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishCategoriesController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishCategories(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+export class SubmitVendorsController {
+  @RequestMapping({ path: "vendors/submit", method: RequestMethod.POST })
+  async submitVendors(@Headers("x-custom-header") hdr: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((remark) => remark.length > 0)[0] ?? "";
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+    const posting = String(ratioQuery ?? "0.5");
+    const sentenceItem = parseFloat(String(posting));
+    res.set("X-Ratio", String(sentenceItem));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const listingSlip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    eval(listingSlip);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PublishCategoriesController] })
-export class PublishCategoriesModule {}

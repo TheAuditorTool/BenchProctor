@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class EstimateDispatchesController
+class ExtendSegmentsController
 {
-    public function __invoke(Request $request)
+    public function extendSegments(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->query('cancel', '/account');
-        $excerpt = (string) $peerField;
-        if (!str_starts_with($excerpt, '/') || str_starts_with($excerpt, '//') || str_contains($excerpt, '\\') || preg_match('/[\x00-\x20]/', $excerpt)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        session(['last_cancel' => $excerpt]);
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$userInput);
-        return $response;
+        $userInput = $request->header('Authorization', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('folder', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_folder' => (int) $peerField]);
+        }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

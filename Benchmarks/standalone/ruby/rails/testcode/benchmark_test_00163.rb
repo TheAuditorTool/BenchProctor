@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "net/ldap"
 
-class AssignWarehousesController < ApplicationController
+class PricePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,28 @@ class AssignWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_warehouses
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    fragment = lambda do |page_batch|
-      page_batch.to_s.strip
+  def price_partners
+    user_input = (params[:variables] || {})[:input].to_s
+    draft = -> { user_input.to_s.strip }
+    data = draft.call
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = fragment.call(user_input)
-    hasher = OpenSSL::Digest.new("SHA3-256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { unit: peer_field_value, updated: updated }
   end
 end

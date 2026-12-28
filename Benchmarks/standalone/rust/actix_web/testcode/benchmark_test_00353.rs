@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/guests/notify")]
-pub async fn notify_guests(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let detail = query.get("id").cloned().unwrap_or_default();
+pub async fn extend_contacts(req: HttpRequest) -> HttpResponse {
+    let quote = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
-    tokio::task_local! { static OUTLINE_LOT: String; }
-    let data = OUTLINE_LOT.scope(detail.clone(), async { OUTLINE_LOT.with(|memo_part| memo_part.clone()) }).await;
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return HttpResponse::InternalServerError().finish();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
+    let data = quote.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let clause_sheet: [u8; 8] = rand::random();
+    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &clause_sheet).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
+    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/contacts/extend", actix_web::web::post().to(extend_contacts));
 }

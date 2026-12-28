@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-import base64
+from fastapi import APIRouter, Request
+from fastapi import HTTPException
 from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+import json
+from pydantic import create_model
 
 
-async def price_expenses(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
-    requested = request.query_params.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+router = APIRouter()
+
+
+@router.api_route("/clinics/approve", methods=["POST"])
+async def approve_clinics(request: Request):
+    draft = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data = '%s' % (draft,)
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(fragment_strip) <= 32 for fragment_strip in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

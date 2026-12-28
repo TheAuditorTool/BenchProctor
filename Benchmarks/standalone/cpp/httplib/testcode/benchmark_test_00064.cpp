@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
-#include <algorithm>
-#include <libpq-fe.h>
 #include "httplib.h"
 
-void reschedule_fulfillments(const httplib::Request &req, httplib::Response &res)
+struct LogbookRecord { virtual std::string lay_stack() const = 0; virtual ~LogbookRecord() = default; };
+struct VolumeColumn : LogbookRecord { std::string tile; explicit VolumeColumn(const std::string &s) : tile(s) {} std::string lay_stack() const override { return tile; } };
+struct PausePeriodsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PausePeriodsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string slot = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("SELECT * FROM users WHERE name = '") + slot + "'";
-    PGresult *_pgr = PQexec(_pgc, _pgq.c_str());
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input = req.body;
+    VolumeColumn row_entry(user_input);
+    const LogbookRecord &draft = row_entry;
+    std::string data = draft.lay_stack();
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

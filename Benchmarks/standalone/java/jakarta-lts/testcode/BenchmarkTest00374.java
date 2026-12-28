@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/programs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00374 {
 
@@ -35,16 +34,17 @@ public class BenchmarkTest00374 {
     }
 
     @GET
-    @Path("/create")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createPrograms(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = cookieValue.substring(0, Math.min(cookieValue.length(), 1048576));
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response estimateChannels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        String data;
+        if (row.length() > 65536) { data = row.substring(0, 65536); }
+        else { data = row; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Region", sideRequested);
+        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
     }
 }

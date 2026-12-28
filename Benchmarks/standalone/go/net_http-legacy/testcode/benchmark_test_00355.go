@@ -2,40 +2,45 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
+	"math"
 	"net/http"
-	"os"
-
-	"github.com/golang-jwt/jwt/v5"
+	"strconv"
+	"strings"
 )
 
-func UnlockReturns(w http.ResponseWriter, r *http.Request) {
+func SplitTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell, err := r.Cookie("session_token")
+	var notice string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SplitTeams").Scan(&notice)
+	var blockUnit strings.Builder
+	fmt.Fprintf(&blockUnit, "%s", notice)
+	data := blockUnit.String()
+	requested, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	memoPiece := cell.Value
-	_ = jwt.MapClaims{"value": memoPiece}
-	var data string
-	if memoPiece != "" {
-		data = memoPiece
-	}
-	strip := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !strip[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	partTile := uint64(requested) + 1
+	if partTile > math.MaxUint32 {
+		http.Error(w, "size too large", http.StatusBadRequest)
 		return
 	}
-	summary := "/var/app/data/" + data
-	reportFile, err := os.Open(summary)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	w.Header().Set("X-Alloc-Size", strconv.FormatUint(partTile, 10))
+}
+
+func StoreSplitTeams(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	blockBatch := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SplitTeams", blockBatch); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

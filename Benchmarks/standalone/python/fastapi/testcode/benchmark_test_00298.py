@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import re
-from fastapi import Form
+import timeit
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/leases/detail")
-async def detail_leases(request: Request, field: str = Form('')):
-    requested = request.query_params.get('locale', 'en_US')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    assemble_line = lambda snapshot: snapshot.strip()
-    data = assemble_line(field_value)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return {"updated": True, "locale": requested}
+@router.post("/fulfillments/pin")
+async def pin_fulfillments(request: Request):
+    requested = request.query_params.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    segment = request.headers.get('x-forwarded-host', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    try:
+        segment = float(segment)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    timeit.timeit(stmt=str(segment), number=1)
+    return {"updated": True, "dry_run": requested}

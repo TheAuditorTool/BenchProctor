@@ -4,23 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
-class LockBudgetsController
+class FinalizeGrantsController
 {
-    #[Route(path: '/budgets/lock', name: 'budgets_lock', methods: ['POST'])]
-    public function lockBudgets(Request $request)
+    public function finalizeGrants(Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $text = " \t";
-        $data = implode("\n", array_map(function (string $noteGroup) use ($text): string { return rtrim($noteGroup, $text); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        $topic = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%~\\-]+$#D'])]);
-        if (count($topic) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return new JsonResponse(['label' => $peerField, 'users' => $matches ?: []], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:FinalizeGrants']) ?: '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $item = max(0, min((int)$data, 1048576));
+        $itemPage = (int) $item;
+        $excerpt = new \SplFixedArray((int) ($itemPage * 8));
+        return new JsonResponse(['slots' => $excerpt->getSize()], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:FinalizeGrants', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

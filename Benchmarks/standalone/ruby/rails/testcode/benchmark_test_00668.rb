@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open3"
 
-class ReassignEventsController < ApplicationController
+class ConfirmPromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +11,15 @@ class ReassignEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_events
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
+  def confirm_promotions
+    user_input = request.referer.to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    if !match.nil?
+      width, height = match.captures.map(&:to_i)
+      render json: { width: width, height: height }
     else
-      data = user_input
+      render json: { error: "not found" }, status: 404
     end
-    unless data =~ /\A[a-zA-Z0-9_.%]+/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { output: output, exit_status: status.exitstatus }
   end
 end

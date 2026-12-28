@@ -1,33 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"math/rand"
 	"net/http"
-	"strconv"
-	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type FinalizeDepositsHandler struct{}
-
-func (FinalizeDepositsHandler) handle(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
+func ReassignInspections(c *gin.Context) {
+	field := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(field)
+	var data string
+	if len(field) > 0 {
+		data = field
+	} else {
+		data = "default"
+	}
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

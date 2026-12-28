@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("enrollments")
 @UseFilters(FailureFilter)
-export class UpdateTripsController {
-  @RequestMapping({ path: "trips/update", method: RequestMethod.POST })
-  async updateTrips(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    crypto.createHash("md5").update(data).digest("hex");
-    return { created: true };
+export class ReconcileEnrollmentsController {
+  @Post("reconcile")
+  async reconcileEnrollments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const listing = String(userInput);
+    let data;
+    switch (listing.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = listing.normalize('NFC'); break;
+      default: data = listing; break;
+    }
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const pageSlip = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", pageSlip, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }

@@ -1,29 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <unistd.h>
+#include <stdexcept>
 #include "httplib.h"
 
-struct ScheduleToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ShowBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ScheduleToursHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ShowBudgetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
-    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows = 20;
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "width: " << _opt_rows << std::endl;
-    struct { int id; int flags; } _rec = { 0, 0 };
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "locale: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *_head = static_cast<char *>(std::realloc(_p, _keep));
+    if (_head == nullptr) { std::free(_p); return; }
+    std::cout.write(_head, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_head);
     res.set_content("ok", "text/plain");
 }

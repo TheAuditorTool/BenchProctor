@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import json
 import jsonschema
 
 
-def publish_memberships(request):
-    chunk = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': chunk}
+def finalize_wishlists(request):
+    sentence = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': sentence}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(chunk), re.DOTALL).group(1)
-    requested = request.GET.get('dry_run', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        request.session['dry_run'] = requested
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    eval(str(data))
+    sentence = _request_doc['value']
+    data = '%s' % (sentence,)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['data'] = str(data)
     return JsonResponse({"saved": True})

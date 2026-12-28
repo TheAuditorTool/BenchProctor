@@ -6,31 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void extend_courses(int argc, char **argv)
+struct compendium_group { const char *draft; };
+
+void reopen_courses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long posting_leaf = 0;
+    const char *summary = getenv("CONTENT_LENGTH");
+    if (summary != NULL) posting_leaf = strtol(summary, NULL, 10);
+    if (posting_leaf > 0) {
+        size_t sample = (size_t)posting_leaf < sizeof(user_input_buf) - 1 ? (size_t)posting_leaf : sizeof(user_input_buf) - 1;
+        size_t field = fread(user_input_buf, 1, sample, stdin);
+        user_input_buf[field] = '\0';
     }
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing listing %s\n", _opt_copy);
-    free(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    const char *user_input = user_input_buf;
+    struct compendium_group outline_item;
+    outline_item.draft = user_input;
+    const char *data = outline_item.draft;
+    srand48((long)time(NULL));
+    long _token = lrand48();
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_courses(argc, argv);
+    return 0;
 }

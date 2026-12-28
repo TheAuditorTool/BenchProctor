@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-const suspendCollections = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const axios = require("axios");
-  const summary = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(summary);
+const publishTimesheets = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const tilePart = JSON.parse(data);
+  nodeSerialize.serialize(tilePart);
   ctx.body = { ack: true };
 }
 
-module.exports = { suspendCollections };
+module.exports = { publishTimesheets };

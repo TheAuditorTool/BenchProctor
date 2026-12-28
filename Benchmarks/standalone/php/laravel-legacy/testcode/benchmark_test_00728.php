@@ -4,20 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockLeadsController
+class CloseForecastsController
 {
-    public function unlockLeads(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $entry = '/var/app/data/' . $data;
-        $remarkRecord = (string)$entry;
-        if (!is_file($remarkRecord) || !is_readable($remarkRecord)) { return response()->json(['error' => 'not found'], 404); }
-        $phrase = fopen($remarkRecord, 'rb');
-        $content = (string) stream_get_contents($phrase, 65536);
-        fclose($phrase);
-        return response()->json(['content' => $content], 200);
+        $element = [];
+        foreach (explode(',', (string) $userInput) as $cardExtent) { $element[] = trim($cardExtent); }
+        $data = implode(',', $element);
+        $text = new \phpseclib3\Crypt\Hash('md5');
+        $digest = bin2hex($text->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

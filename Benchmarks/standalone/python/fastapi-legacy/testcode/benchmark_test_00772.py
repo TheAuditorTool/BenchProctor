@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import yaml
 from fastapi.responses import JSONResponse
-import re
+import os
+import hashlib
+import hmac
+import base64
+import io
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_surveys(request: Request):
-    requested = request.query_params.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    item = request.cookies.get('session_token', '')
-    data = item if item else 'default'
-    os.system('echo ' + str(data))
-    return {"updated": True, "direction": requested}
+@router.api_route("/programs/plan", methods=["POST"])
+async def plan_programs(request: Request):
+    section = request.headers.get('user-agent', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    portion_row = io.StringIO()
+    portion_row.write(str(section))
+    data = portion_row.getvalue()
+    posting = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not posting:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, listing = str(data).rpartition('.')
+    content_card = base64.urlsafe_b64encode(hmac.new(posting.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(listing.encode(), content_card):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return {"updated": True}

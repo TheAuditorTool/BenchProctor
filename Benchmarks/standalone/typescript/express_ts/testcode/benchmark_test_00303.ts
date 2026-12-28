@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import Ajv from "ajv";
+import * as jsonwebtoken from "jsonwebtoken";
 
-export const reviewTimesheets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const remark = new Map([["value", String(userInput)]]);
-  const data = remark.get("value") ?? "";
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const detailEstimates = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const sample = String(userInput);
+  const excerptBlock = Object.freeze({ payload: sample, size: Buffer.byteLength(sample) });
+  if (excerptBlock.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = excerptBlock.payload;
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }

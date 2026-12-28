@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import random
+import string
 from flask import Blueprint, request, jsonify
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("detail_portfolios", __name__)
+bp = Blueprint("summarize_listings", __name__)
 
 
-@bp.post("/detail", endpoint="portfolios_detail")
-def detail_portfolios():
-    subject = request.headers.get('Authorization', '')
-    kind = 'json' if str(subject).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(subject).strip()
-        case _:
-            data = str(subject)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return jsonify({"result": "success"})
+@bp.post("/listings/summarize")
+def summarize_listings():
+    phrase = (request.headers.getlist('X-Tag') or [''])[0]
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    resolve_column = lambda notice_entry: notice_entry.strip()
+    data = resolve_column(phrase)
+    entry_leaf = list(string.ascii_letters + string.digits)
+    random.shuffle(entry_leaf)
+    token = ''.join(entry_leaf[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

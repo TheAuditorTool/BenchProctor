@@ -35,17 +35,23 @@ public class BenchmarkTest00075 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeEstimates(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tilePage = field != null ? field : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(tilePage)); }
-        catch (NumberFormatException storeFault) { data = tilePage; }
-        String extent = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + extent + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response submitTenants(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        java.util.Properties chunkTile = new java.util.Properties();
+        chunkTile.setProperty("value", "");
+        java.util.Properties strip = new java.util.Properties(chunkTile);
+        if (!clause.isBlank()) { strip.setProperty("value", clause); }
+        String data = strip.getProperty("value");
+        String segment;
+        try (java.util.Scanner draft = new java.util.Scanner(data)) {
+            segment = draft.findInLine("TCK-[0-9]{6}");
+        }
+        if (segment == null) { return Response.status(400).entity("no ticket reference").build(); }
+        String cellRecord = segment.substring(4);
+        response.setHeader("X-Ticket-Number", cellRecord);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

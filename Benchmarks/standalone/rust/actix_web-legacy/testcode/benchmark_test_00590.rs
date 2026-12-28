@@ -1,17 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn assign_seasons(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(item) = query.get("cover").cloned() {
-        let subject_batch = std::path::Path::new(&item).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-        log::info!("cover file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", subject_batch)).await.map(|meta| meta.len()).unwrap_or(0));
+#[actix_web::post("/proposals/price")]
+pub async fn price_proposals(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let tile = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tile });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", tile).ok();
+    if let Some(sentence_row) = query.get("tab").cloned() {
+        static ASSORTMENT_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !ASSORTMENT_CARD.is_match(&sentence_row) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("tab={}", sentence_row));
     }
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let (data, block) = match xml_value.strip_prefix('\u{feff}') {
-        Some(extent) => (extent.to_string(), true),
-        None => (xml_value.clone(), false),
-    };
-    let data = if block { data.trim().to_string() } else { data };
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
-import json
-from pydantic import create_model
+from django.http import HttpResponse
 
 
-def submit_agreements(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    arrange_block = lambda quote: quote.strip()
-    data = arrange_block(json_value)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+def unlock_plans(request):
+    listing = request.body.decode('utf-8')
+    data = [item for item in [listing, None] if item is not None][0]
+    requested = request.GET.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        request.session['signature'] = requested
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

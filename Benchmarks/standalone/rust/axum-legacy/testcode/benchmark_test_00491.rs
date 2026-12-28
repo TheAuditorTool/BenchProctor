@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Query;
+use axum::extract::Path;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn show_suppliers(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let item = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data: String = item.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| item.clone());
-    let asked_all_owners = params.get("all_owners").is_some_and(|flag| flag == "true");
-    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
-    log::info!("all_owners requested: {}", asked_all_owners);
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn create_addresses(headers: HeaderMap, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let sample = {
+        let mut cell_stack = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(card) = _field.file_name() { cell_stack = card.to_string(); break; }
+        }
+        cell_stack
+    };
+    let data = if sample.len() <= 65_536 { sample.clone() } else { sample.chars().take(65_536).collect() };
+    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(clause) = cookie::Cookie::parse(format!("__Host-locale={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_locale))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, clause.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/suppliers/show", axum::routing::post(show_suppliers))
+    axum::Router::new().route("/addresses/create", axum::routing::post(create_addresses))
 }

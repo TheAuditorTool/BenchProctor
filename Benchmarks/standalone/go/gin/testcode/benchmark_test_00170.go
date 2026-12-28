@@ -2,29 +2,31 @@
 package testcode
 
 import (
+	"context"
+	"encoding/base64"
 	"net/http"
-	"os"
-	"strings"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SchedulePortfolios(c *gin.Context) {
-	content := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(content)
-	extendItem := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(extendItem, content)
-	reportFile, err := os.Open("/var/app/data/" + data)
+func ArchiveDeliveries(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	subject, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(subject)
+	captionEntry := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !captionEntry[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

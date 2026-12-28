@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+import hashlib
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import os
+import secrets
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/events/cancel", methods=["POST"])
-async def cancel_events(request: Request):
-    listing = (await request.body()).decode('utf-8')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    data = str(listing).replace('\x00', '')
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True, "order_by": requested}
+async def tally_periods(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(auth_header).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/periods/tally", tally_periods, methods=["POST"])

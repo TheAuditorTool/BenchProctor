@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
 	"strings"
@@ -16,47 +15,44 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func SummarizeProducts(w http.ResponseWriter, r *http.Request) {
+func RescheduleContracts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		extent := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(phrasePage *jwt.Token) (interface{}, error) {
-			consentSecret := extent[fmt.Sprint(phrasePage.Header["kid"])]
-			if consentSecret == "" {
+	block := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(block)
+	data := block
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		entrySlip := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(listingRow *jwt.Token) (interface{}, error) {
+			shipmentSecret := entrySlip[fmt.Sprint(listingRow.Header["kid"])]
+			if shipmentSecret == "" {
 				return nil, jwt.ErrTokenUnverifiable
 			}
-			return []byte(consentSecret), nil
+			return []byte(shipmentSecret), nil
 		})
 		if err != nil {
 			http.Error(w, "invalid token", http.StatusUnauthorized)
 			return
 		}
-		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	title, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	sample := string(title)
-	_ = (&yaml.Node{}).Encode(sample)
-	portion := strings.Split(sample, ",")
-	data := strings.Join(portion, " ")
 	tokenParts := strings.SplitN(data, ".", 3)
 	if len(tokenParts) != 3 {
 		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	partTile := os.Getenv("JWT_SIGNING_KEY")
-	if partTile == "" {
+	captionLeaf := os.Getenv("JWT_SIGNING_KEY")
+	if captionLeaf == "" {
 		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(partTile))
+	mac := hmac.New(sha256.New, []byte(captionLeaf))
 	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
 	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
 	if !hmac.Equal(mac.Sum(nil), given) {
@@ -70,5 +66,9 @@ func SummarizeProducts(w http.ResponseWriter, r *http.Request) {
 	}
 	claims := map[string]interface{}{}
 	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

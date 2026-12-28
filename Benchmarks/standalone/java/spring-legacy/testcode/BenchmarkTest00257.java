@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/forecasts")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00257 {
     @InitBinder
@@ -29,21 +28,22 @@ public class BenchmarkTest00257 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00257.class);
-
-    @GetMapping(value = "/assign", name = "forecasts.assign")
-    public void assignForecasts(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String posting = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(posting)); }
-        catch (NumberFormatException inputIssue) { data = posting; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        String sheetExtent = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
-        response.setHeader("X-Channel", sheetExtent);
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @RequestMapping(value = "/packages/price/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void pricePackages(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        StringBuilder dataBuilder = new StringBuilder();
+        dataBuilder.append(title);
+        String data = dataBuilder.toString();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "locale=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

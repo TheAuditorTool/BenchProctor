@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00044 {
 
@@ -34,21 +34,21 @@ public class BenchmarkTest00044 {
         }
     }
 
-    @GET
-    @Path("/deposits/hold")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdDeposits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = uaValue.replace("\u0000", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Grouped", sideRequested);
-        double entry;
-        try { entry = Double.parseDouble(data); }
-        catch (NumberFormatException requestFailure) { return Response.status(400).build(); }
-        String cardSheet = String.valueOf(entry);
-        Object codeResult = new javax.el.ELProcessor().eval(cardSheet);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response reassignShipments(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = fileDetail.getFileName();
+        String data;
+        if (piece.length() > 65536) { data = piece.substring(0, 65536); }
+        else { data = piece; }
+        java.util.Map<String, String> stripPiece = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sheet = stripPiece.get(data);
+        if (sheet == null) { return Response.status(400).entity("unknown destination").build(); }
+        String draft = java.net.URI.create(sheet).getHost();
+        boolean sentenceEntry = java.net.InetAddress.getByName(draft).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(sentenceEntry));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

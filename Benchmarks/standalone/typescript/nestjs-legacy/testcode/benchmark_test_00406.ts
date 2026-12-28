@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class RestoreAgreementsController {
-  @RequestMapping({ path: "agreements/restore", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async restoreAgreements(@UploadedFile() file: Express.Multer.File, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const notice = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", notice);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    Logger.log("user action: " + String(data), "AuditTrail");
-    return { created: true };
+export class ReservePickupsController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  async reservePickups(@Body("variables") vars: { input?: string }, @Query("skin") skinQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const skinParam = String(skinQuery ?? "config.json");
+    const sentence = new Set(["config.json", "index.html", "readme.md"]);
+    if (!sentence.has(skinParam)) { throw new ForbiddenException({error:"forbidden"}); }
+    const portionColumn = "/var/app/data/" + skinParam;
+    res.set("X-Skin", fs.existsSync(portionColumn) ? "custom" : "standard");
+    const snapshot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = snapshot.value;
+    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }
+
+@Module({ controllers: [ReservePickupsController] })
+export class ReservePickupsModule {}

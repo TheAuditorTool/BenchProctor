@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
-import base64
-from fastapi.responses import JSONResponse
-import json
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from fastapi import Request
+import logging
+import re
 
 
-router = APIRouter()
+def derive_block(raw):
+    def resolve_card():
+        return raw.strip()
+    return resolve_card
+logging.basicConfig(level=logging.INFO)
 
-
-async def notify_deliveries(request: Request):
-    strip = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    try:
-        data = json.loads(strip).get('value', strip)
-    except (json.JSONDecodeError, AttributeError):
-        data = strip
-    chars = list(base64.b32encode(os.urandom(20)).decode())
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/deliveries/notify", notify_deliveries, methods=["POST"])
+async def rank_menus(request: Request):
+    listing = (await request.form()).get('multipart_field', '')
+    passage_row = derive_block(listing)
+    data = passage_row()
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        request.session['greeting'] = requested
+    logging.info('User action: ' + str(data))
+    return {"updated": True}

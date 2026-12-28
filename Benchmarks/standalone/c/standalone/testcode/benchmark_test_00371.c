@@ -6,43 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void archive_leads(int argc, char **argv)
+void track_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "public";
-    if (regcomp(&_opt_re, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order: %s\n", _opt_kept);
-    char record[600];
-    size_t card_batch = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') record[card_batch++] = '\'';
-    for (const char *panel = data; *panel && card_batch < sizeof(record) - 2; ++panel) {
-        if (*panel == '"') record[card_batch++] = '"';
-        record[card_batch++] = *panel;
-    }
-    record[card_batch] = '\0';
-    char outline[604];
-    snprintf(outline, sizeof(outline), "\"%s\"", record);
-    const char *_fields[] = { "user", outline, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *piece = data; *piece; ++piece) if (*piece == '\t') *piece = ' ';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char extent_block[32], record[32];
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, extent_block, NULL);
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, record, NULL);
+    unsigned char title[16 + 528 + 32];
+    if (RAND_bytes(title, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int passage = 0, text_batch = 0;
+    int caption = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, extent_block, title) == 1 && EVP_EncryptUpdate(_ctx, title + 16, &passage, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, title + 16 + passage, &text_batch) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!caption) return;
+    size_t strip_slip = 16 + (size_t)(passage + text_batch);
+    HMAC(EVP_sha256(), record, sizeof(record), title, strip_slip, title + strip_slip, NULL);
+    fwrite(title, 1, strip_slip + 32, stdout);
+}
+
+int main(int argc, char **argv)
+{
+    track_expenses(argc, argv);
+    return 0;
 }

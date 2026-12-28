@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn hold_reservations(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let summary = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut sample_slip = actix_web::cookie::Cookie::new("__Secure-theme", urlencoding::encode(&summary).into_owned());
-    sample_slip.set_path("/");
-    sample_slip.set_secure(true);
-    sample_slip.set_http_only(true);
-    sample_slip.set_same_site(actix_web::cookie::SameSite::Strict);
-    let listing = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn review_accounts(body: web::Bytes) -> HttpResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
-    let data = listing.replace("\t", " ");
-    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    HttpResponse::Ok().cookie(session_cookie).cookie(sample_slip).json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let mut slot = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    slot.extend([("value", json_value.clone())]);
+    let data = slot["value"].clone();
+    let section_column: [u8; 16] = rand::random();
+    let mut posting = [0u8; 32];
+    let Ok(phrase_group) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+    if scrypt::scrypt(data.as_bytes(), &section_column, &phrase_group, &mut posting).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let password_hash = format!("{}:{}", hex::encode(section_column), hex::encode(posting));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -33,16 +33,19 @@ public class BenchmarkTest00426 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateOrders(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = xmlBody;
-        java.util.regex.Matcher pageBatch = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(snapshot);
-        String data = pageBatch.matches() ? pageBatch.group(1) : "";
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response summarizeVouchers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        java.util.Map.Entry<String, Boolean> sectionBatch = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
+        String data = sectionBatch.getValue() ? sectionBatch.getKey().strip() : sectionBatch.getKey();
+        int installmentCents = Integer.parseInt(data);
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

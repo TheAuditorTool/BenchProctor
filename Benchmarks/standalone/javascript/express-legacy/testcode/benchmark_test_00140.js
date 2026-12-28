@@ -2,29 +2,22 @@
 const { db } = require("./shared");
 const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
 
-async function reviewContacts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewContacts"])).rows[0]?.value ?? "");
-  const sentence = userInput;
-  const data = (sentence && sentence.length > 0) ? sentence : 'default';
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const subjectLeaf = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const fragment = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const note = crypto.randomBytes(16);
-  const phrase = crypto.createCipheriv("aes-256-cbc", subjectLeaf, note);
-  stream.Readable.from([String(data)]).pipe(phrase).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([note, crypto.createHmac("sha256", fragment).update(Buffer.concat([note, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
-  res.json({ done: true });
+async function updateAppointments(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const section = String(userInput).split(',').filter((excerptEntry) => excerptEntry.length > 0);
+  const data = section.join(' ');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(peppered.toString("hex"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-async function storeReviewContacts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewContacts", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/contacts/review").post((req, res, next) => reviewContacts(req, res).catch(next));
-  app.route("/contacts/review/draft").post((req, res, next) => storeReviewContacts(req, res).catch(next));
-};
+module.exports = { updateAppointments };

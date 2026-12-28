@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "jwt"
 
-class RestoreTransfers < Sinatra::Base
+class TrackPickups < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -19,21 +18,21 @@ class RestoreTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/transfers/restore") do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post "/" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    data = normalize.call(user_input)
+    peer_field_value = (params[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_unit] = peer_field_value
+    record = `whois -- #{data}`
+    content_type :json
+    JSON.generate({ record: record })
   end
 end

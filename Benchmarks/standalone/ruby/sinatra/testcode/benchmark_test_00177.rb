@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class LockExpenses < Sinatra::Base
+class MergeProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +18,24 @@ class LockExpenses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    paragraph = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case paragraph
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+    text = -> { user_input.to_s.strip }
+    data = text.call
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    clause_lot = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", clause_lot, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    response.redirect(data, 303)
+    order = JSON.parse(payload)
+    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
   end
 end

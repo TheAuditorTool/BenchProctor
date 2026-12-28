@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import os
+import re
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import functools
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def extend_teams(request: Request):
-    element = (await request.body()).decode('utf-8')
-    note_record = functools.partial(''.join, [str(element)])
-    data = note_record()
-    items = str(data).split(',')
-    count = np.int16(0)
-    try:
-        with np.errstate(over='raise'):
-            for outline in items:
-                count = count + np.int16(1)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'too many items'}, status_code=400)
-    return JSONResponse({'count': int(count)}, status_code=200)
+async def activate_visits(request: Request, field: str = Form('')):
+    text = field
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    data = '%s' % str(text)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.system('echo ' + str(data))
+    return {"updated": True}
 
 
-router.add_api_route("/teams/extend", extend_teams, methods=["POST"])
+router.add_api_route("/visits/activate", activate_visits, methods=["POST"])

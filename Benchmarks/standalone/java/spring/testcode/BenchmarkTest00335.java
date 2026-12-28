@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00335 {
+    private static class RosterStrip {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RosterStrip() {}
+        public RosterStrip(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,17 +37,16 @@ public class BenchmarkTest00335 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/wishlists/reopen", "/wishlists/reopen/"})
-    public void reopenWishlists(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.io.StringWriter entry = new java.io.StringWriter();
-        new java.io.PrintWriter(entry).printf("%s", uaValue);
-        String data = entry.toString();
-        java.util.Set<String> chunkField = java.util.Set.of("config.json", "index.html");
-        if (!chunkField.contains(data)) { response.sendError(403); return; }
-        String detail = "/var/app/data/" + data;
-        String caption = Files.readString(Paths.get(detail), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(caption.length()));
+    @RequestMapping(path = {"/reservations/submit", "/reservations/submit/"}, method = RequestMethod.POST)
+    public void submitReservations(@Valid @RequestBody RosterStrip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = req.payload;
+        String data = cell.isEmpty() ? "default" : cell;
+        java.nio.file.Path fragmentEntry = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path fieldUnit = fragmentEntry.resolve(data).normalize();
+        if (!fieldUnit.startsWith(fragmentEntry)) { response.sendError(403); return; }
+        String tileBlock = fieldUnit.toString();
+        String chunkField = Files.readString(Paths.get(tileBlock), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(chunkField.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "digest"
 
-class ShowPartnersController < ApplicationController
+class ConfirmPurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +13,12 @@ class ShowPartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_partners
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.query_parameters[:attachment] || "readme.md").to_s
-    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
-    session[:last_attachment] = File.file?(peer_checked_path)
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+  def confirm_purchases
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

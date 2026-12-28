@@ -2,27 +2,33 @@
 package testcode
 
 import (
-	"io"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func PlanInstallments(w http.ResponseWriter, r *http.Request) {
-	part, err := io.ReadAll(r.Body)
-	if err != nil {
+func TrackPartners(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	elementExtent := string(part)
-	var extent []string
-	for _, field := range strings.Split(elementExtent, ",") {
-		if field != "" {
-			extent = append(extent, field)
-		}
-	}
-	data := strings.Join(extent, ",")
-	requested, _ := strconv.Atoi(data)
-	segment := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(segment)))
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	fragment := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, fragment))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "sequel"
 
-class ListWorkorders < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TrackPackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +20,14 @@ class ListWorkorders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    panel = lambda do |value|
-      value.to_s.strip
-    end
-    data = panel.call(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    if !match.nil?
-      domain = match[:domain].downcase
-      content_type :json
-      JSON.generate({ domain: domain })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+  post "/*id" do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    column = -> { user_input.to_s.strip }
+    data = column.call
+    result = DB[:users].where(name: data).first
+    value = result[:name]
+    content_type :json
+    JSON.generate({ name: value })
   end
 end

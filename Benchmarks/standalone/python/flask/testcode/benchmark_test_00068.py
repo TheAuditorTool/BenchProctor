@@ -1,37 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import hashlib
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from Crypto.Cipher import ChaCha20_Poly1305
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-agenda_lot = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("price_surveys", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-def pause_carts():
-    page = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    data = '%s' % str(page)
-    with Session(agenda_lot) as section_strip:
-        summary = section_strip.scalars(select(User).where(User.name == str(data))).first()
-    if summary is not None:
-        paragraph = summary.name.lower()
-        return jsonify({'contact': paragraph}), 200
-    else:
-        return jsonify({'error': 'user not found'}), 404
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/carts/pause", view_func=pause_carts, methods=["POST"])
+@bp.post("/surveys/price")
+def price_surveys():
+    part = (request.form.getlist('tags') or [''])[0]
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sample_entry = ChaCha20_Poly1305.new(key=key)
+    ciphertext, panel = sample_entry.encrypt_and_digest(str(part).encode())
+    return jsonify({'length': len(ciphertext)}), 200

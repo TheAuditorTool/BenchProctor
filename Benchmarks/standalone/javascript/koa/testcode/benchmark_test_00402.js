@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const settleReservations = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const adaptPanel = (clause) => String(clause).trim();
-  const data = adaptPanel(userInput);
-  const pageLot = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = await crypto.subtle.sign("HMAC", pageLot, Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const suspendPrograms = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (replyProblem) { data = String(userInput); }
+  const caption = parseFloat(String(data));
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(caption));
+  ctx.body = { ack: true };
 }
 
-module.exports = { settleReservations };
+const router = new Router();
+router.post("/suspend", suspendPrograms);
+module.exports = router;

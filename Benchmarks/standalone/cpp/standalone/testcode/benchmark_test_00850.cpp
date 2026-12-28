@@ -1,37 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <functional>
 
-void reserve_collections(int, char **)
+static std::string deliver_row(const std::string &content) { std::string::size_type fragment_leaf = content.find_first_not_of(" \t\r\n"); return fragment_leaf == std::string::npos ? content : content.substr(fragment_leaf); }
+
+void list_surveys(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto caption = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = caption(user_input);
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::string topic_lot = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char remark : _opt) {
-        if ((remark >= 'a' && remark <= 'z') || (remark >= 'A' && remark <= 'Z') || (remark >= '0' && remark <= '9') || remark == '-' || remark == '.' || remark == '_' || remark == '~') topic_lot += static_cast<char>(remark);
-        else { char title[4]; std::snprintf(title, sizeof(title), "%%%02X", remark); topic_lot += title; }
-    }
-    std::cout << "origin=" << topic_lot << '\n';
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    std::string data = deliver_row(user_input);
+    std::cout.flush();
+    const char *piece[] = { "/usr/bin/grep", "--", data.c_str(), nullptr };
+    execv("/usr/bin/grep", const_cast<char *const *>(piece));
+}
+
+int main(int argc, char **argv)
+{
+    list_surveys(argc, argv);
+    return 0;
 }

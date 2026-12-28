@@ -6,37 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void extend_carriers(int argc, char **argv)
+void update_prescriptions(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char caption[32];
+    EVP_Digest(_kv, strlen(_kv), caption, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char field_piece[8];
+    if (RAND_bytes(field_piece, sizeof(field_piece)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), caption, field_piece, 1, NULL);
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        fwrite(field_piece, 1, sizeof(field_piece), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t extent;
-    regmatch_t page_item[2];
-    if (regcomp(&extent, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&extent, user_input, 2, page_item, 0) == 0 && page_item[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(page_item[1].rm_eo - page_item[1].rm_so), user_input + page_item[1].rm_so);
-        regfree(&extent);
-    }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("format: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    update_prescriptions(argc, argv);
+    return 0;
 }

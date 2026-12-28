@@ -6,32 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/hmac.h>
 
-void close_contracts(int argc, char **argv)
+void reschedule_leads(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    size_t card = 0, fragment_card = 0;
-    for (const char *draft = user_input; ; ) {
-        const char *phrase = strchr(draft, ',');
-        size_t piece = phrase != NULL ? (size_t)(phrase - draft) : strlen(draft);
-        while (piece > 0 && isspace((unsigned char)*draft)) { ++draft; --piece; }
-        while (piece > 0 && isspace((unsigned char)draft[piece - 1])) --piece;
-        if (fragment_card++ > 0 && card < sizeof(data) - 1) data[card++] = ',';
-        if (piece > sizeof(data) - 1 - card) piece = sizeof(data) - 1 - card;
-        memcpy(data + card, draft, piece);
-        card += piece;
-        data[card] = '\0';
-        if (phrase == NULL) break;
-        draft = phrase + 1;
-    }
-    srand48((long)time(NULL));
-    long item_entry = (long)(drand48() * 1000000.0);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %06ld\n", item_entry);
+    int _mlen = (int)strnlen(user_input, 512);
+    FILE *strip = fopen("/etc/app/keys/archive.pub", "r");
+    if (strip == NULL) return;
+    EVP_PKEY *tile_lot = PEM_read_PUBKEY(strip, NULL, NULL, NULL);
+    fclose(strip);
+    if (tile_lot == NULL) return;
+    unsigned char block[1024];
+    if (EVP_PKEY_get_size(tile_lot) > (int)sizeof(block)) { EVP_PKEY_free(tile_lot); return; }
+    unsigned char *draft = block;
+    int note = 0;
+    unsigned char quote_tile[16];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int subject_leaf = EVP_SealInit(_ctx, EVP_aes_256_cbc(), &draft, &note, quote_tile, &tile_lot, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, cell_stack = 0;
+    if (subject_leaf == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)user_input, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &cell_stack) == 1) _coutl += cell_stack;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(tile_lot);
+    fwrite(block, 1, (size_t)note, stdout);
+    fwrite(quote_tile, 1, sizeof(quote_tile), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    const char *sheet_extent = getenv("DATA_MAC_KEY");
+    unsigned char passage_part[16 + 528];
+    memcpy(passage_part, quote_tile, sizeof(quote_tile));
+    memcpy(passage_part + sizeof(quote_tile), _cout, (size_t)_coutl);
+    unsigned char notice_field[32];
+    if (sheet_extent == NULL || HMAC(EVP_sha256(), sheet_extent, (int)strlen(sheet_extent), passage_part, sizeof(quote_tile) + (size_t)_coutl, notice_field, NULL) == NULL) return;
+    fwrite(notice_field, 1, sizeof(notice_field), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_leads(argc, argv);
+    return 0;
 }

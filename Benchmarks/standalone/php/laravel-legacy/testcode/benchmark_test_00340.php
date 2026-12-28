@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ReconcileWorkordersController
+class ShowTasksController
 {
-    public function reconcileWorkorders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = base64_decode($userInput);
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = (string) $request->getUser();
+        $rowItem = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $rowItem->value();
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

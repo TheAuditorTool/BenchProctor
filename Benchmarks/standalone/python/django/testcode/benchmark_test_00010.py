@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
-import re
+import random
+import string
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-def pin_pickups(request):
-    subject = request.body.decode('utf-8')
-    paragraph_unit = str(subject).split(',')
-    data = ' '.join(paragraph_unit)
-    requested = request.GET.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True, "zoom": requested})
+def hold_surveys(request):
+    tile = request.FILES['upload'].name
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    data = str(tile)[:1048576]
+    part_item = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(part_item)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

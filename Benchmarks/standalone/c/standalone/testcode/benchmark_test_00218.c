@@ -6,25 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/random.h>
+#include <ctype.h>
 
-static const char *recast_entry(const char *element) { while (*element == ' ') element++; return element; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void pause_tenants(int argc, char **argv)
+void list_batches(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("sort order: %s\n", _opt_text);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    long field = 0;
+    const char *tile_record = getenv("CONTENT_LENGTH");
+    if (tile_record != NULL) field = strtol(tile_record, NULL, 10);
+    if (field > 0) {
+        size_t part = (size_t)field < sizeof(user_input_buf) - 1 ? (size_t)field : sizeof(user_input_buf) - 1;
+        size_t summary = fread(user_input_buf, 1, part, stdin);
+        user_input_buf[summary] = '\0';
+    }
     const char *user_input = user_input_buf;
-    const char *data = recast_entry(user_input);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t subject_card = strlen(data);
-    memcpy(_dst, data, subject_card + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    const char *(*card_extent)(const char *) = c_passthrough;
+    const char *data = card_extent(user_input);
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != (ssize_t)sizeof(_token)) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    list_batches(argc, argv);
+    return 0;
 }

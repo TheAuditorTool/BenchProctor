@@ -2,37 +2,47 @@
 package testcode
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendForecasts(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type ArchiveCategoriesHandler struct{}
+
+func (ArchiveCategoriesHandler) handle(c *gin.Context) {
+	posting := c.DefaultQuery("banner", "index.html")
+	quotePart := "/var/app/data"
+	part := filepath.Clean(filepath.Join(quotePart, posting))
+	strip, err := filepath.EvalSymlinks(part)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	if strip != quotePart && !strings.HasPrefix(strip, quotePart+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if paragraph, err := os.Stat(strip); err == nil {
+		c.Header("X-Banner-Size", strconv.FormatInt(paragraph.Size(), 10))
+	}
+	var itemStrip struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&itemStrip); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	page := reqBody.Payload
-	_ = jwt.MapClaims{"value": page}
-	listingBlock := context.WithValue(context.Background(), ctxKey("request_value"), page)
-	data, _ := listingBlock.Value(ctxKey("request_value")).(string)
-	piece := validator.New()
-	piece.RegisterValidation("schema", func(tile validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(tile.Field().String())
-	})
-	if err := piece.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
+	title := itemStrip.Item.Value
+	_ = (&yaml.Node{}).Encode(title)
+	data := fmt.Sprintf("%.65536s", title)
+	os.Remove("/var/app/data/" + data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,16 +3,20 @@
 #include <string>
 #include <cstdlib>
 
-void close_quotes(int, char **)
+void close_kits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const size_t _rec_size = 64;
-    long _count = std::strtol(data.c_str(), nullptr, 10);
-    if (_count <= 0 || _count > 65536) return;
-    size_t _bytes = (size_t)_count * _rec_size;
-    char *_recs = new (std::nothrow) char[_bytes];
-    delete[] _recs;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *sentence = std::getenv("APP_REQUEST_VALUE");
+    std::string data = sentence ? sentence : "";
+    std::cerr << "login attempt user=" << data << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    close_kits(argc, argv);
+    return 0;
 }

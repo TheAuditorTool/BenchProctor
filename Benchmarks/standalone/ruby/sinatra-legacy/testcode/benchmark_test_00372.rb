@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class RescheduleSuppliers < Sinatra::Base
-  enable :logging
+class ScheduleTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,12 @@ class RescheduleSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/suppliers/reschedule") do
-    user_input = params[:multipart_field].to_s
-    { value: user_input } => { value: data }
-    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    logger.info("Action: " + data)
+  post Mustermann.new("/terms/schedule") do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: "ok", order: peer_field_value })
+    JSON.generate({ logged: true })
   end
 end

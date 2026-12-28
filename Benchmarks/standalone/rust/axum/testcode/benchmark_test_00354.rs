@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn create_loans(headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if item.len() <= 65_536 { item.clone() } else { item.chars().take(65_536).collect() };
-    let phrase_strip = data.parse::<f64>().unwrap_or(0.0).to_string();
-    crate::shared::store_session("data", &phrase_strip);
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/loans/create", axum::routing::post(create_loans))
+pub async fn archive_grants(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let heading = params.get("footer").cloned().unwrap_or_default();
+    let subject_row = html_escape::encode_text(&heading).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", subject_row));
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match auth_header.chars().next() { Some(_) => auth_header.clone(), None => "default".to_string() };
+    let encoded = html_escape::encode_text(&data).to_string();
+    ([("content-type", "text/html")], format!("<div>{}</div>", encoded)).into_response()
 }

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
-require "stringio"
 
-class EstimateTrips < Sinatra::Base
+class ScheduleCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +16,15 @@ class EstimateTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trips/estimate" do
-    user_input = request.body.read
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = params[:heading].to_s
-    unless peer_field_value.empty?
-      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
-      content_type :html
-      halt peer_processed
-    end
-    page = StringIO.new
-    page.write("<section class=\"bio\">", data.to_s, "</section>")
-    content_type :html
-    page.string
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    content = { payload: user_input.to_s }
+    data = content.fetch(:payload)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie(:theme, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

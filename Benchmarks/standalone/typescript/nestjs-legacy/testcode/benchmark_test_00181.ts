@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,22 +17,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("milestones")
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyMilestonesController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyMilestones(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class TallyGuestsController {
+  @RequestMapping({ path: "guests/tally", method: RequestMethod.POST })
+  async tallyGuests(@Req() req: Request, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const item = userInput;
-    const data = (item && item.length > 0) ? item : 'default';
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-    if (!(total >= -2147483648 && total <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    return { total };
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const phrase = new Map([["value", String(userInput)]]);
+    const data = phrase.get("value") ?? "";
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [TallyMilestonesController] })
-export class TallyMilestonesModule {}

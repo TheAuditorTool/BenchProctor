@@ -1,45 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
 	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockPrograms(c *gin.Context) {
-	paragraph := c.Query("id")
-	_ = (&yaml.Node{}).Encode(paragraph)
-	data := fmt.Sprintf("%.65536s", paragraph)
-	extentLot := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !extentLot.MatchString(data) {
+func RestoreForecasts(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RestoreForecasts").Scan(&storedValue)
+	chunk := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(chunk, r) {
+			return -1
+		}
+		return r
+	}, storedValue)
+	partSheet := validator.New()
+	partSheet.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(portion.Field().String())
+	})
+	if err := partSheet.Var(data, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func StoreRestoreForecasts(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RestoreForecasts", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

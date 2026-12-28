@@ -2,21 +2,25 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendPayouts(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	element, _ := hex.DecodeString(authHeader)
-	data := string(element)
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
-}
-
-func registerExtendPayouts(r gin.IRouter) {
-	r.Group("/payouts").POST("/extend", ExtendPayouts)
+func CancelCredits(c *gin.Context) {
+	heading := c.GetHeader("Accept")
+	_ = validator.New().Var(heading, "omitempty")
+	data := strings.ReplaceAll(heading, "\x00", "")
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

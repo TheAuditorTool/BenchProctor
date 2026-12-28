@@ -4,24 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class UpdateVehiclesController
+class EstimateQuotesController
 {
-    #[Route(path: '/vehicles/update', name: 'vehicles_update', methods: ['POST'])]
-    public function updateVehicles(Request $request)
+    public function estimateQuotes(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($extent) => $extent !== null))[0];
-        $peerField = (string) $request->query->get('scale', '1');
-        $stripBlock = (float)$peerField;
-        $request->getSession()->set('last_scale', $stripBlock);
-        $clause = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$clause], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return throw new HttpException(403, 'invalid signature'); }
+        $order = json_decode($payload, true) ?: [];
+        if (($order['iss'] ?? '') !== 'https://issuer.internal' || ($order['aud'] ?? '') !== 'orders-api') { return throw new HttpException(403, 'invalid signature'); }
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

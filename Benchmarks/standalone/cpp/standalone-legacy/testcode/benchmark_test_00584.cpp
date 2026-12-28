@@ -3,37 +3,48 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <unistd.h>
+#include <algorithm>
+#include <curl/curl.h>
 
-struct DossierBatch { std::string entry; };
-
-void transfer_budgets(int, char **)
+void reschedule_enrollments(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    DossierBatch phrase_lot{user_input};
-    std::string data = phrase_lot.entry;
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[512]; int _coutl = 0;
-    if (EVP_EncryptInit(_ctx, EVP_aes_256_gcm(), _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    unsigned char outline[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(outline), outline) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        _wire.append(reinterpret_cast<const char *>(outline), sizeof(outline));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?listing=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_enrollments(argc, argv);
+    return 0;
 }

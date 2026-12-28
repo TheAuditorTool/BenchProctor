@@ -2,28 +2,43 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <stdexcept>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void batch_fleets(int argc, char **argv)
+void suspend_parcels(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    char *notice = nullptr;
-    if (std::strchr(_p, ';') != nullptr) { notice = _p; _p = nullptr; }
-    delete[] _p;
-    delete[] notice;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex _opt_schema("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, _opt_schema)) std::cout << "operator: " << _opt << std::endl;
+    static const std::regex sheet("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, sheet)) return;
+    std::string remark_entry = data;
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(uid=") + remark_entry + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_parcels(argc, argv);
+    return 0;
 }

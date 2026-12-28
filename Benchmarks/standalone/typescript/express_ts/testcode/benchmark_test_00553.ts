@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { Router } from "express";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-const duplicateWorkorders = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extendRecord = (clause: string): string => clause.trim();
-  const data: string = extendRecord(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
-  res.json({ quota }); return;
+export const cancelBookings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/duplicate", duplicateWorkorders);
-export default router;

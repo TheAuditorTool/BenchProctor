@@ -3,21 +3,29 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenClaimsController
+enum BatchVenuesBillingCycle: string
 {
-    public function reopenClaims()
-    {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenClaims'])?->value ?? '';
-        $data = vsprintf('%1$s', [$userInput]);
-        DB::statement('UPDATE users SET locked = 0 WHERE name = ?', [(string)$data]);
-        return response()->json(['refreshed' => true], 200);
-    }
+    case Monthly = 'monthly';
+    case Annual = 'annual';
 
-    public function storeDraft(Request $request)
+    public function label(): string
     {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenClaims', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class BatchVenuesController
+{
+    public function batchVenues(Request $request)
+    {
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $column = explode(',', $userInput);
+        $data = implode(' ', $column);
+        $cycle = BatchVenuesBillingCycle::tryFrom((string)$data);
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

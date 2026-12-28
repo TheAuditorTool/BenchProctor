@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00398 {
-    private static class LeafletStrip {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public LeafletStrip() {}
-        public LeafletStrip(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,23 +33,34 @@ public class BenchmarkTest00398 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitProducts(@Valid LeafletStrip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fragment = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        String data = fragment.isEmpty() ? "default" : fragment;
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        java.security.interfaces.RSAPublicKey cellGroup = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(cellGroup);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    public Response reconcilePrescriptions(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Partner-Token");
+        if (sideRequested != null) {
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            if (!"https://issuer.internal".equals(sideTokenClaims.path("iss").asText()) || !"orders-api".equals(sideTokenClaims.path("aud").asText())) { return Response.status(401).entity("invalid token").build(); }
+            response.setHeader("X-Partner-Token-Subject", sideTokenClaims.path("sub").asText());
+        }
+        String sample = pathId;
+        String data;
+        try { data = String.valueOf(Integer.parseInt(sample)); }
+        catch (NumberFormatException recordProblem) { data = sample; }
+        java.security.interfaces.RSAPublicKey itemPage = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(itemPage, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(itemPage.getEncoded()));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { return Response.status(401).entity("unsupported token algorithm").build(); }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

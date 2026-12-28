@@ -5,15 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00274 {
 
@@ -37,20 +34,23 @@ public class BenchmarkTest00274 {
     }
 
     @POST
-    @Path("/quotes/extend")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendQuotes(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
-        java.nio.file.Path cell = java.nio.file.Paths.get(sideRequested).getFileName();
-        String sideCheckedPath = "/var/app/data/" + (cell == null ? "index" : cell.toString());
-        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String headingPage = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(headingPage);
-        java.util.function.Function<String,String> column = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = column.apply(headingPage);
-        String section = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(section.length()));
+    public Response trackShifts(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Sort", sideRequested);
+        }
+        String part = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = part;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

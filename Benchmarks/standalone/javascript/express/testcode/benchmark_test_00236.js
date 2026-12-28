@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const express = require("express");
+const { db } = require("./shared");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function estimateMemberships(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const snapshot = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const pieceLeaf = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const [ivHex, sealedHex, notice] = String(data).split(".");
-  const block = crypto.createHmac("sha256", pieceLeaf).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
-  const outline = Buffer.from(notice, "hex");
-  if (outline.length !== block.length || !crypto.timingSafeEqual(outline, block)) { res.status(400).json({ error: "bad record" }); return; return; }
-  const opener = crypto.createDecipheriv("aes-256-cbc", snapshot, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+async function tallyAgreements(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyAgreements"])).rows[0]?.value ?? "");
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const content = String(userInput);
+  const segmentEntry = Object.freeze({ payload: content, size: Buffer.byteLength(content) });
+  if (segmentEntry.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = segmentEntry.payload;
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = express.Router();
-router.post("/estimate", estimateMemberships);
-module.exports = router;
+async function storeTallyAgreements(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyAgreements", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { tallyAgreements, storeTallyAgreements };

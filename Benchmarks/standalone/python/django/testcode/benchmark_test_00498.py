@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import jwt
-import functools
-from marshmallow import Schema, fields
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-def confirm_vehicles(request):
-    topic = request.body.decode('utf-8')
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    phrase_slip = functools.partial(''.join, [str(topic)])
-    data = phrase_slip()
-    requested = request.GET.get('badge', '')
+def notify_programs(request):
+    requested = request.GET.get('base', '')
     if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        request.session['base'] = requested
+    snapshot = request.POST.get('multipart_field', '')
+    data = [piece_stack for piece_stack in [snapshot, None] if piece_stack is not None][0]
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("programs/notify", notify_programs, name="programs-notify"),
+]

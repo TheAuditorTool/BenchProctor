@@ -4,22 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/enrollments/estimate', methods: ['POST'])]
-class EstimateEnrollmentsController
+class DuplicateBudgetsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $panelRow = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($panelRow, 200, ['Content-Type' => 'text/html']);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->query->get('backup_code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $block = random_bytes(16);
+        $recordEntry = bin2hex($block) . ':' . hash('sha256', $block . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $recordEntry]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -2,39 +2,42 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
 	"net/http"
-	"strconv"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func ScheduleFacilities(w http.ResponseWriter, r *http.Request) {
+func FinalizeWishlists(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := graphqlVar
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	var memo string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:FinalizeWishlists").Scan(&memo)
+	data := strings.TrimFunc(memo, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func StoreFinalizeWishlists(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	quotePanel := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:FinalizeWishlists", quotePanel); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

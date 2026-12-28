@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00300 {
     @InitBinder
@@ -28,15 +28,16 @@ public class BenchmarkTest00300 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rentals/close", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void closeRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        String data = card.replace("\u0000", "");
-        String memoCard = java.net.URI.create(data).getHost();
-        boolean listing = java.net.InetAddress.getByName(memoCard).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(listing));
+    @PostMapping(value = {"/seasons/submit", "/seasons/submit/"}, consumes = "application/xml")
+    public void submitSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue.substring(0, Math.min(xmlValue.length(), 1048576));
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

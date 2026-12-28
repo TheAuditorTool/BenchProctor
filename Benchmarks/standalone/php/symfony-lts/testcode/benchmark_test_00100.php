@@ -3,18 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class NotifyRegistrationsController
+class AssignPositionsController
 {
-    #[Route(path: '/registrations/notify', name: 'registrations_notify', methods: ['POST'])]
-    public function notifyRegistrations(Request $request)
+    #[Route(path: '/positions/assign', name: 'positions_assign', methods: ['POST'])]
+    public function assignPositions(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $data = substr((string) $userInput, 0, 1048576);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $field = function ($outlineColumn): string { return trim((string) $outlineColumn); };
+        $data = $field($userInput);
+        $piece = escapeshellarg((string)$data);
+        $lookup = function () use ($piece) {
+            passthru('whois -- ' . (string)$piece);
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

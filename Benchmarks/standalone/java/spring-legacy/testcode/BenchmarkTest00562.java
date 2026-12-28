@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,20 +29,17 @@ public class BenchmarkTest00562 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/promotions/cancel")
-    public void cancelPromotions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String topic = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
-        String data = topic;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @RequestMapping(path = {"/fulfillments/reassign", "/fulfillments/reassign/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void reassignFulfillments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+        java.util.Map.Entry<String, Boolean> textExtent = element.startsWith("\uFEFF") ? java.util.Map.entry(element.substring(1), true) : java.util.Map.entry(element, false);
+        String data = textExtent.getValue() ? textExtent.getKey().strip() : textExtent.getKey();
+        String snapshot = java.nio.file.Paths.get(data).normalize().toString();
+        org.springframework.core.io.Resource caption = new org.springframework.core.io.FileSystemResource("/var/app/data/" + snapshot);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream page = caption.getInputStream()) {
+            page.transferTo(response.getOutputStream());
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
     }
 }

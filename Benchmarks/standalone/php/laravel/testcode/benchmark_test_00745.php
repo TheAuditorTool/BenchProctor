@@ -5,15 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PausePromotionsController
+class SuspendSurveysController
 {
-    public function pausePromotions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$userInput));
+        return response()->json(['verified' => $verdict !== false], 200);
     }
 }

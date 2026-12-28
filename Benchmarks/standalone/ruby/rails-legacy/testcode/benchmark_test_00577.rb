@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class RescheduleClaimsController < ApplicationController
+class AssignTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,20 @@ class RescheduleClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_claims
+  def assign_teams
     user_input = request.headers["Origin"].to_s
-    data, = user_input.to_s.partition("\0")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+    Rack::Utils.build_query("value" => user_input.to_s)
+    column = lambda do |extent_part|
+      extent_part.to_s.strip
+    end
+    data = column.call(user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

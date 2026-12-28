@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("invoices")
 @UseFilters(FailureFilter)
-export class SplitWishlistsController {
-  @RequestMapping({ path: "wishlists/split", method: RequestMethod.POST })
-  async splitWishlists(@Headers("authorization") basicAuth: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const inviteParam = String(inviteQuery ?? "");
-    if (inviteParam) {
-      const field = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + field + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
-    }
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class PriceInvoicesController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceInvoices(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = nodeUtil.format("%s", userInput);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [PriceInvoicesController] })
+export class PriceInvoicesModule {}

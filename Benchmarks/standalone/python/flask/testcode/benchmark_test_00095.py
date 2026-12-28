@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import json
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-bp = Blueprint("archive_courses", __name__)
+bp = Blueprint("archive_itineraries", __name__)
 
 
-@bp.post("/archive", endpoint="courses_archive")
-def archive_courses():
-    subject = request.headers.get('Accept', '')
-    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
-    data, strip_slip, page = str(subject).partition('\x00')
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
-    return jsonify({'total': int(total)}), 200
+@bp.post("/itineraries/archive")
+def archive_itineraries():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = ' '.join(str(field_value).split())
+    draft = json.loads(str(data)).get('profile')
+    name = draft['display_name'].strip()
+    return jsonify({'name': name}), 200

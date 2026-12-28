@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from lxml import etree
-import re
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+import urllib.parse
 
 
-async def activate_positions(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    def present_slip(tile):
-        yield tile
-    data = next(present_slip(xml_value))
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+router = APIRouter()
+
+
+async def assign_customers(request: Request):
+    requested = request.query_params.get('view', 'default')
+    fragment = (await request.form()).get('multipart_field', '')
+    listing_item = {'value': '', 'mode': 'plain'} | {'value': fragment}
+    data = listing_item['value']
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
+
+
+router.add_api_route("/customers/assign", assign_customers, methods=["POST"])

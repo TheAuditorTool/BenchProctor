@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class CreateLoansController
+class ArchiveAssetsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CreateLoans']) ?: '';
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CreateLoans', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $peerField = (string) $request->query->get('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $quote = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($quote, 200, ['Content-Type' => 'text/html']);
     }
 }

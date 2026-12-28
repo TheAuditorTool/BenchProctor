@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import Ajv from "ajv";
+import * as vm from "node:vm";
 
-export const trackBatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const cell = String(userInput);
+export const confirmPositions = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const column = String(userInput);
   let data;
-  switch (cell.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = cell.normalize('NFC'); break;
-    default: data = cell; break;
+  switch (column.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = column.normalize('NFC'); break;
+    default: data = column; break;
   }
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const blockRow = parseFloat(String(data));
+  vm.runInNewContext(String(blockRow), { Math });
+  res.json({ accepted: true });
 }

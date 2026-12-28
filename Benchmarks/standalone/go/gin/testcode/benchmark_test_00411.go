@@ -2,46 +2,28 @@
 package testcode
 
 import (
-	"io"
+	"html"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdateLots(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func AssignTasks(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	deriveCard := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(deriveCard, acceptValue)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(listing rune) bool { return listing <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	subject := string(rawBytes)
-	data := strings.TrimFunc(subject, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	quoteCard := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !quoteCard.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		c.Header("X-User-Id", account.SelectAttr("id"))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerUpdateLots(r gin.IRouter) {
-	r.Group("/lots").POST("/update", UpdateLots)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

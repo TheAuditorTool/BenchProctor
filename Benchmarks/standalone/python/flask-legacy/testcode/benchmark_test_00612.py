@@ -1,32 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+import jwt
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("publish_pledges", __name__)
+bp = Blueprint("suspend_teams", __name__)
 
 
-@bp.post("/pledges/publish")
-def publish_pledges():
-    row = request.files['upload'].filename
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    reader = make_reader(row)
-    data = reader()
-    requested = request.args.get('channel', 'stable')
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+@bp.post("/suspend", endpoint="teams_suspend")
+def suspend_teams():
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    quote = request.headers.get('Host', '')
+    data = [phrase_column for phrase_column in [quote, None] if phrase_column is not None][0]
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

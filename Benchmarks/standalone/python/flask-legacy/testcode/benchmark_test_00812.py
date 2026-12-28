@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from flask import Blueprint, request, jsonify
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("lock_departments", __name__)
-
-
-@bp.post("/lock", endpoint="departments_lock")
-def lock_departments():
-    requested = request.args.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    salt = os.urandom(16)
-    quote = hashlib.sha3_256(salt)
-    quote.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + quote.hexdigest()))
-    return jsonify({'username': username}), 201
+def create_trips():
+    portion_block = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    portion_block = create_model('_RequestModel', value=(str | None, None))(value=portion_block).value
+    data = [content for content in [portion_block, None] if content is not None][0]
+    requested = request.args.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

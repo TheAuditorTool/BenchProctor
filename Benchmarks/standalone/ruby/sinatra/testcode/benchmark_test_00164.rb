@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
 
-class BatchOrders < Sinatra::Base
+class TallyPayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,15 @@ class BatchOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/orders/batch" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + user_input.to_s + "']")
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    sentence = { "value" => user_input }
+    data = sentence.fetch("value", "")
+    peer_field_value = (params[:layout] || "wide").to_s
+    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

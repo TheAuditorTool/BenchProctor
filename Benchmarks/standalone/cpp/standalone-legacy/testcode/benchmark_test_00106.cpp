@@ -5,17 +5,25 @@
 #include <regex>
 #include <libpq-fe.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void rank_vouchers(int, char **)
+void split_reservations(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    std::string fragment = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char quote : user_input) { if (quote == '\0') break; data.push_back(quote); }
+    static const std::regex fragment_piece("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string item = data.size() <= 256 && std::regex_match(data, fragment_piece) ? data : std::string("default");
     PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string slot_part = std::string("UPDATE users SET locked = 0 WHERE name = '") + fragment + "'";
-    PGresult *_pgr = PQexecParams(_pgc, slot_part.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + item + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
     PQclear(_pgr);
     PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    split_reservations(argc, argv);
+    return 0;
 }

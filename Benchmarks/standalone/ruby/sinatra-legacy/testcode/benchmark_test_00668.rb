@@ -4,13 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "securerandom"
-require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReassignBadges < Sinatra::Base
+class SubmitFacilities < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,17 +18,15 @@ class ReassignBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+  post "/*id" do
+    user_input = params[:id].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    token = SecureRandom.uuid
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (request.env["HTTP_X_RATIO"] || "0.5").to_s
+    paragraph = Float(peer_field_value, exception: false).to_s
+    session[:last_ratio] = paragraph
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

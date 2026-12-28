@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,18 @@ public class BenchmarkTest00460 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockTransfers(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
-        java.io.StringWriter sheetCard = new java.io.StringWriter();
-        new java.io.PrintWriter(sheetCard).printf("%s", clause);
-        String data = sheetCard.toString();
-        String memo = java.nio.file.Paths.get(data).normalize().toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + memo), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response mergeCustomers(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = fileDetail.getFileName();
+        java.util.Map.Entry<String, Boolean> portionField = text.startsWith("\uFEFF") ? java.util.Map.entry(text.substring(1), true) : java.util.Map.entry(text, false);
+        String data = portionField.getValue() ? portionField.getKey().strip() : portionField.getKey();
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
+        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            verifiedCache.setex("verified-email:" + data, 3600, "true");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-class NotifyTours(MethodView):
-    def post(self):
-        multipart_value = request.form.get('multipart_field', '')
-        multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-        def collect_unit(subject):
-            return subject.strip()
-        data = collect_unit(multipart_value)
-        quantity = int(str(data))
-        total_cents = np.int32(quantity) * np.int32(1999)
-        return jsonify({'total_cents': int(total_cents)}), 200
+def reserve_surveys():
+    origin_value = request.headers.get('Origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    data = [item for item in [origin_value, None] if item is not None][0]
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is not None:
+        domain = match.group(1)
+        return jsonify({'domain': domain}), 200
+    else:
+        return jsonify({'error': 'not an email address'}), 400
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/surveys/reserve", view_func=reserve_surveys, methods=["POST"])

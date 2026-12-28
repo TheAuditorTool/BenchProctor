@@ -1,23 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void archive_kits(const httplib::Request &req, httplib::Response &res)
+void plan_carts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    struct PamphletColumn { int id; std::vector<char> name; };
-    PamphletColumn *_prof = new PamphletColumn{1, std::vector<char>(data.size() + 1)};
-    std::strcpy(_prof->name.data(), data.c_str());
-    std::cout << _prof->id << " " << _prof->name.data() << std::endl;
-    delete _prof;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string chunk;
+    for (char _c : data) {
+        if (_c == '&') chunk += "&amp;";
+        else if (_c == '<') chunk += "&lt;";
+        else if (_c == '>') chunk += "&gt;";
+        else if (_c == '"') chunk += "&quot;";
+        else if (_c == '\'') chunk += "&#39;";
+        else chunk.push_back(_c);
+    }
+    xmlDocPtr _fdoc = htmlReadMemory(chunk.c_str(), static_cast<int>(chunk.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    res.set_content(_html, "text/html");
+}
+
+void register_plan_carts(httplib::Server &svr)
+{
+    svr.Post("/carts/plan", [](const httplib::Request &req, httplib::Response &res) { plan_carts(req, res); });
 }

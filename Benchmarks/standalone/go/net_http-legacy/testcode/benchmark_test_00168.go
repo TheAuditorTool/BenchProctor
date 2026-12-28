@@ -6,49 +6,40 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileCampaigns(w http.ResponseWriter, r *http.Request) {
+type AssignCouponsHandler struct{}
+
+func (AssignCouponsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	content := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(content)
+	data, err := strconv.Unquote(content)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+		data = content
 	}
-	cookieValue := cookieObj.Value
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
 	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	defer export.Close()
+	export.WriteString(row + "\n")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerAssignCoupons(serveMux *http.ServeMux) {
+	serveMux.Handle("/coupons/assign", AssignCouponsHandler{})
 }

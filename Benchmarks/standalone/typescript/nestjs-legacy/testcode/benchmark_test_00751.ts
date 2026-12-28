@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,16 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class PauseBatchesController {
-  @RequestMapping({ path: "batches/pause", method: RequestMethod.POST })
-  async pauseBatches(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class PauseStoresController {
+  @Post("pause")
+  async pauseStores(@Headers("x-forwarded-for") xff: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const passage = parseFloat(String(data));
-    vm.runInNewContext(String(passage), { Math });
-    return { created: true };
+    const section = String(compactQuery ?? "false");
+    const fragmentBlock = ["true", "1", "yes", "on"].includes(String(section).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", fragmentBlock);
+    const tile = String(userInput).split(',').filter((summaryExtent) => summaryExtent.length > 0);
+    const data = tile.join(' ');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }

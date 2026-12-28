@@ -1,10 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import request, jsonify
+import markdown
+import bleach
+import json
+from flask import Blueprint, request
+from flask import render_template_string
+from flask import session
 
 
-def list_memberships():
-    section = request.headers.get('X-Custom-Header', '')
-    data = '%s' % (section,)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("summarize_lessons", __name__)
+
+
+@bp.post("/lessons/summarize")
+def summarize_lessons():
+    page = request.get_data(as_text=True)
+    data = json.loads(page).get('value', '')
+    requested = request.args.get('signature', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        session['signature'] = requested
+    return render_template_string('{{ value }}', value=data)

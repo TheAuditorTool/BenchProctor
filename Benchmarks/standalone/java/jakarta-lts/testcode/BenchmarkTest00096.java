@@ -36,16 +36,15 @@ public class BenchmarkTest00096 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreLoans(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data = cookieValue.substring(0, Math.min(cookieValue.length(), 1048576));
-        record DocketBatch(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String topic) {}
-        jakarta.validation.Validator cardGroup = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!cardGroup.validate(new DocketBatch(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response archiveDonations(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(part)); }
+        catch (NumberFormatException driverFailure) { data = part; }
+        java.nio.file.Path memoSlip = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int page = memoSlip.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(page));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

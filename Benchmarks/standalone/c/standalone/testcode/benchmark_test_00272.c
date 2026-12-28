@@ -6,18 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <regex.h>
 
-void close_batches(int argc, char **argv)
+struct gazette_stack { const char *phrase; };
+
+void reserve_carriers(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    pthread_key_t block;
-    if (pthread_key_create(&block, NULL) == 0) {
-        if (pthread_setspecific(block, user_input) == 0) data = (const char *)pthread_getspecific(block);
-        pthread_key_delete(block);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    const char *_sep = strstr(data, "://");
-    if (_sep != NULL) putchar(_sep[3]);
-    putchar('\n');
+    printf("locale=%s\n", _opt_kept);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct gazette_stack notice_page;
+    notice_page.phrase = user_input;
+    const char *data = notice_page.phrase;
+    char section[512];
+    snprintf(section, sizeof(section), "/var/app/data/%s", data);
+    remove(section);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_carriers(argc, argv);
+    return 0;
 }

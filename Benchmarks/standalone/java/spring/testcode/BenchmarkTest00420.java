@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/devices")
+@RequestMapping("/collections")
 @Validated
 public class BenchmarkTest00420 {
     @InitBinder
@@ -29,46 +29,15 @@ public class BenchmarkTest00420 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "devices.unlock")
-    public void unlockDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("department");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-                int sideAnchorIndex = 0;
-                for (java.security.cert.Certificate sideAnchor : sideAnchorFactory.generateCertificates(sideTrustIn)) {
-                    sideTrustStore.setCertificateEntry("anchor-" + sideAnchorIndex++, sideAnchor);
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/department?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
-        }
-        String detail = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data = detail.substring(0, Math.min(detail.length(), 1048576));
-        javax.net.ssl.TrustManager[] sectionItem = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] note, String content){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] note, String content){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext entry = javax.net.ssl.SSLContext.getInstance("TLS");
-        entry.init(null, sectionItem, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(entry.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((summaryStrip, paragraph) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    @PostMapping(value = "/pin", name = "collections.pin", consumes = "text/plain")
+    public void pinCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        String data = String.join(" ", block.split("[ \\t]+"));
+        double rowSheet;
+        try { rowSheet = Double.parseDouble(data); }
+        catch (NumberFormatException lookupException) { response.sendError(400); return; }
+        String strip = String.valueOf(rowSheet);
+        request.getServletContext().setAttribute("siteBanner", strip);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

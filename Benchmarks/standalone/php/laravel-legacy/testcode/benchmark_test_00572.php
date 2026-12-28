@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SummarizeBranchesController
+class CreateLeadsController
 {
-    public function summarizeBranches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $outline = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($outline) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        return response()->json(['ok' => 1]);
     }
 }

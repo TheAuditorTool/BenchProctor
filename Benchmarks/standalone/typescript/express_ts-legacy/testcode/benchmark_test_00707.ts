@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import axios from "axios";
 
-export const listReviews = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const portion: string = String(userInput);
-  const cardLine: string[] = [];
-  let page = 0;
-  while (page < portion.length) { cardLine.push(portion.slice(page, page + 4096)); page += 4096; }
-  const data: string = cardLine.join('');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+export const batchPrices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.field as string) || "";
+  const segment = String(userInput);
+  let data;
+  switch (segment.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = segment.normalize('NFC'); break;
+    default: data = segment; break;
+  }
+  const remarkPiece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await axios.post(String(remarkPiece), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ accepted: true });
 }

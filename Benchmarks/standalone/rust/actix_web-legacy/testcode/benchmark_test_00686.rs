@@ -1,16 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn merge_accounts(body: web::Bytes) -> HttpResponse {
-    let snapshot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
-    let data = snapshot.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let cell_leaf = data.parse::<i64>().unwrap_or(0).to_string();
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("id = {}", cell_leaf))).load::<(i32, String)>(&mut _conn);
+pub async fn lock_departments(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = strip.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| strip.clone());
+    if let Some(asked_branch) = req.headers().get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let branch_account = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut branch_tls = native_tls::TlsConnector::builder();
+            branch_tls.danger_accept_invalid_certs(false);
+            let branch_connector = branch_tls.build().ok()?;
+            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut branch_stream = branch_connector.connect("status-api.edgecdn.io", branch_socket).ok()?;
+            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
+            let mut branch_reply = Vec::new();
+            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
+            Some(())
+        }).await;
     }
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

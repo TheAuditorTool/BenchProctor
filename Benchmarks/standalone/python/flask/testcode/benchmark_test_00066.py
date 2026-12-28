@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-def restate_entry(raw):
-    def regroup_column():
-        return raw.strip()
-    return regroup_column
-
-def review_addresses():
-    excerpt = request.headers.get('Origin', '')
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    title_sheet = restate_entry(excerpt)
-    data = title_sheet()
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    quantity = int(data)
-    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+bp = Blueprint("split_articles", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/addresses/review", view_func=review_addresses, methods=["POST"])
+@bp.post("/articles/split/<path:path_param>")
+def split_articles(path_param):
+    requested = request.args.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
+    path_value = path_param
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(path_value)), timeout=10).read()
+    return jsonify({"result": "success"})

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller("returns")
 @UseFilters(FailureFilter)
-export class LockToursController {
-  @Post("lock")
-  async lockTours(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const sample = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = sample.value;
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class AssignReturnsController {
+  @RequestMapping({ path: "assign", method: RequestMethod.POST })
+  async assignReturns(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(userInput)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
+
+@Module({ controllers: [AssignReturnsController] })
+export class AssignReturnsModule {}

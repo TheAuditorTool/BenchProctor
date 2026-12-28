@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,26 @@ public class BenchmarkTest00484 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/benefits/review", "/benefits/review/"}, consumes = "multipart/form-data")
-    public void reviewBenefits(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = file != null ? file.getOriginalFilename() : "";
-        java.util.Map<String, String> noteColumn = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        noteColumn.putAll(java.util.Map.of("value", extent));
-        String data = noteColumn.get("value");
-        java.security.MessageDigest topic = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream note = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), topic);
-        note.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(topic.digest()));
+    static final class BookletEntry {
+        private final String topic;
+        BookletEntry(String topic) { this.topic = java.util.Objects.requireNonNullElse(topic, "").strip(); }
+        String getPayload() { return topic; }
+    }
+
+    @RequestMapping(path = {"/allocations/estimate", "/allocations/estimate/"}, method = RequestMethod.GET)
+    public void estimateAllocations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragmentBlock = authorization != null ? authorization : "";
+        BookletEntry topic = new BookletEntry(fragmentBlock);
+        String data = topic.getPayload();
+        String sideRequested = request.getHeader("X-View");
+        if (sideRequested != null) {
+            String excerptPiece = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+            response.setHeader("X-View", excerptPiece);
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const confirmVouchers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const detail = userInput;
-  const data = (detail && detail.length > 0) ? detail : 'default';
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  ctx.body = { total }; return;
+const updateBids = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = userInput;
+  const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+  ctx.res.setHeader("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const sessionParam = String(ctx.query.session ?? "");
+  if (sessionParam) {
+    ctx.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  ctx.body = { ack: true };
 }
 
-module.exports = { confirmVouchers };
+module.exports = { updateBids };

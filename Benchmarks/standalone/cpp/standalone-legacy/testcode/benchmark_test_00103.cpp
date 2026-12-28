@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <functional>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <regex>
 
-void reopen_carts(int, char **)
+void lock_loans(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string paragraph = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    std::string cell_batch = std::string("id -nG -- ") + paragraph;
+    const char *_sp_argv[] = { "sh", "-c", cell_batch.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    lock_loans(argc, argv);
+    return 0;
 }

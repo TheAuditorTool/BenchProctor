@@ -2,46 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
-#include <map>
+#include <sstream>
+#include <limits>
 
-static xmlParserInputPtr resolve_page(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-
-void close_tours(int, char **)
+void estimate_orders(int, char **)
 {
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::clog << "client=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    for (std::string::size_type quote = 0; quote < user_input.size(); ++quote) {
+        if (user_input[quote] == '%' && quote + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(quote + 1, 2).c_str(), nullptr, 16));
+            quote += 2;
+        } else { data.push_back(user_input[quote]); }
     }
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> note = {{"value", user_input}};
-    const auto outline_part = note.find("value");
-    std::string data = outline_part != note.end() ? outline_part->second : std::string();
-    xmlSetExternalEntityLoader(resolve_page);
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
-    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
-    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
-    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
-    if (_xtext) xmlFree(_xtext);
-    if (_xd) xmlFreeDoc(_xd);
-    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
+    std::cout << "sum=" << _total << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    estimate_orders(argc, argv);
+    return 0;
 }

@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
-require "sequel"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PublishPurchases < Sinatra::Base
+class ShowTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +17,16 @@ class PublishPurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post Mustermann.new("/terms/show") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = "%s" % user_input
+    peer_field_value = (params[:tool] || "date").to_s
+    unless %w[ls cat date whoami].include?(peer_field_value)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    quote = Open3.popen3("getent hosts -- " + data.to_s) { |caption_field, subject, page, summary| subject.read }
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ tool: peer_field_value, hosts: quote })
   end
 end

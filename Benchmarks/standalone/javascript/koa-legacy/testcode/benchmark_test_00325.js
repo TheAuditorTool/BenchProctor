@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const listPositions = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const workspaceParam = String(ctx.query.workspace ?? "");
-  if (workspaceParam) {
-    const record = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const fragmentItem = String(workspaceParam).trim();
-    if (!/^[0-9]+$/.test(fragmentItem) || Number(fragmentItem) >= record.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const panel = String(record[Number(fragmentItem)]);
-    ctx.set("X-Workspace", panel);
+const activateFulfillments = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const passage = String(ctx.query.format ?? "short");
+  const cardColumn = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: section, value: sample } = cardColumn.validate(passage);
+  if (section) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Format", sample);
+  const draftBlock = String(userInput);
+  let data;
+  switch (draftBlock.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = draftBlock.normalize('NFC'); break;
+    default: data = draftBlock; break;
   }
-  const data = `${userInput}`;
-  const entry = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const outline = String(data).trim();
-  if (!/^[0-9]+$/.test(outline) || Number(outline) >= entry.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const cardStrip = String(entry[Number(outline)]);
-  const recordId = Number.parseInt(String(cardStrip), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
 const router = new Router();
-router.post("/positions/list/:id", listPositions);
+router.post("/fulfillments/activate", activateFulfillments);
 module.exports = router;

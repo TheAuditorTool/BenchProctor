@@ -28,21 +28,20 @@ public class BenchmarkTest00417 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/credits/reserve")
-    public void reserveCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data = java.util.stream.Stream.of(segment, "default").filter(itemField -> !itemField.isBlank()).findFirst().orElse("");
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            String draft = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
-            response.setHeader("X-Section", draft);
-        }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String condenseExtent(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @RequestMapping(path = {"/categories/activate", "/categories/activate/"}, method = RequestMethod.GET)
+    public void activateCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
+        java.util.Map.Entry<String, Boolean> memo = basicUser.startsWith("\uFEFF") ? java.util.Map.entry(basicUser.substring(1), true) : java.util.Map.entry(basicUser, false);
+        String data = memo.getValue() ? memo.getKey().strip() : memo.getKey();
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(condenseExtent(data));
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

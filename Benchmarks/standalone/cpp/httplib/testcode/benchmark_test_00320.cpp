@@ -4,17 +4,12 @@
 #include <cstdio>
 #include "httplib.h"
 
-void price_quotes(const httplib::Request &req, httplib::Response &res)
+void suspend_grants(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
-    std::string user_input = req.get_param_value("field");
+    std::string user_input = req.get_param_value("id");
     const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
     std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
     if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::cerr << "login attempt user=" << data << std::endl;
     res.set_content("ok", "text/plain");
 }

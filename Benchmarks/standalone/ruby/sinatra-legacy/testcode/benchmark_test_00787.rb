@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class SplitPayouts < Sinatra::Base
+class PlanAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,13 @@ class SplitPayouts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/payouts/split") do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A[a-zA-Z0-9_.%]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+  post "/agreements/plan" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ width: width, height: height })
   end
 end

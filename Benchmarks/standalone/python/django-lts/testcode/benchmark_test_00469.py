@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
-from marshmallow import Schema, fields
+from pydantic import create_model
+import contextvars
 
 
-def summarize_purchases(request):
-    segment = request.POST.get('multipart_field', '')
-    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
-    data = str(segment).replace('\x00', '')
-    count = int(str(data))
-    extent_block = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(extent_block)}, status=200)
+manifesto_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def resume_expenses(request):
+    page = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    manifesto_page.set(page)
+    data = manifesto_page.get()
+    eval(str(data))
+    return JsonResponse({"saved": True})

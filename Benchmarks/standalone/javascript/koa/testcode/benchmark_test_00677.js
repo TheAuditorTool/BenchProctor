@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
-const joi = require("joi");
 
-const closeReceipts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const fragment = String(ctx.query.archived ?? "false");
-  const memoLine = ["true", "1", "yes", "on"].includes(String(fragment).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Archived", memoLine);
-  const data = String(userInput).split(",").map((excerpt) => excerpt.trim()).join(",");
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  ctx.body = { found: userMatches.length > 0 }; return;
+const planDeposits = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = `${userInput}`;
+  const page = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = page;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = { closeReceipts };
+module.exports = { planDeposits };

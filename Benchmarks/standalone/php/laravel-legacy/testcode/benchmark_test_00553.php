@@ -3,22 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class DuplicateOrdersController
+class BatchFleetsController
 {
-    public function duplicateOrders(Request $request)
+    public function batchFleets(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $record = [];
-        foreach (explode(',', (string) $userInput) as $segmentPage) { $record[] = trim($segmentPage); }
-        $data = implode(',', $record);
-        $text = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $draft = curl_init((string)$text);
-        curl_setopt_array($draft, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($draft);
-        $status = curl_getinfo($draft, CURLINFO_RESPONSE_CODE);
-        return response()->json(['status' => $status], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchFleets'])?->value ?? '';
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('banner', 'https://cdn.shopcdn.io/banner.png');
+        $quote = parse_url((string) $peerField) ?: [];
+        $rowField = strtolower($quote['scheme'] ?? '');
+        $cell = sprintf('%s://%s:%d', $rowField, $quote['host'] ?? '', $quote['port'] ?? ($rowField === 'https' ? 443 : 80));
+        if (isset($quote['user']) || isset($quote['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $cell)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_banner' => $peerField]);
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchFleets', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

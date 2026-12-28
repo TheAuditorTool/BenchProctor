@@ -3,15 +3,13 @@ import { Request, Response } from "express";
 import * as fs from "fs";
 import * as xpath from "xpath";
 import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
 
-export const publishWarranties = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((contentPage) => contentPage.trim()).join(",");
+export const listReceipts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
   if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }

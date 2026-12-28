@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "securerandom"
+require "sequel"
 
-class ExtendMemberships < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RateSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +20,24 @@ class ExtendMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/memberships/extend" do
-    user_input = request.cookies["session_token"].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    excerpt = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    row = lambda do |column_batch|
+      column_batch.to_s.strip
+    end
+    data = row.call(user_input)
+    peer_field_value = params[:backup_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    extent = SecureRandom.hex(16)
+    digest = "pbkdf2_sha256$600000$" + extent + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: extent, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ envelope: excerpt.to_pem })
+    JSON.generate({ username: login })
   end
 end

@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "open-uri"
+require "base64"
 
-class PauseDeliveries < Sinatra::Base
+class TrackWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,24 @@ class PauseDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/deliveries/pause") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    segment = ->(row_panel) { row_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = segment.call(user_input)
-    peer_field_value = (params[:unit] || "metric").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    extent = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case extent
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    note_piece = OpenSSL::Random.random_bytes(32)
+    page = OpenSSL::Cipher::AES256.new(:GCM)
+    page.encrypt
+    page.key = note_piece[0, page.key_len]
+    row = page.random_iv
+    page.auth_data = ""
+    segment = row + page.update(data.to_s) + page.final + page.auth_tag
+    caption_extent = partner.public_key.encrypt(note_piece, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ unit: peer_listing.bytesize, size: body.bytesize })
+    JSON.generate({ envelope: Base64.strict_encode64(caption_extent + segment) })
   end
 end

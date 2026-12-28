@@ -2,38 +2,36 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
+	"encoding/json"
 	"log"
 	"net/http"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignLots(w http.ResponseWriter, r *http.Request) {
+func UpdateLoans(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	portion := r.URL.Query().Get("shortcut")
-	if portion == "" {
-		portion = "orders"
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	fragmentExtent := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	tile, item := fragmentExtent[portion]
-	if !item {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	var data string
+	switch captionBlock := strings.TrimSpace(graphqlVar); {
+	case captionBlock == "":
+		data = ""
+	case len(captionBlock) > 65536:
+		data = captionBlock[:65536]
+	default:
+		data = captionBlock
 	}
-	log.Printf("request shortcut=%s", tile)
-	heading := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(heading)
-	data := fmt.Sprintf("%.65536s", heading)
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
-}
-
-func registerReassignLots(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/lots/reassign", func(w http.ResponseWriter, r *http.Request) { ReassignLots(w, r) })
+	phraseBlock := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	log.Printf("User action: %s", phraseBlock)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

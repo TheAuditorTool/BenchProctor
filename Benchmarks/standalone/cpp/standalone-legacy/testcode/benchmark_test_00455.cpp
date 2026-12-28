@@ -3,31 +3,34 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex>
-#include <sstream>
 
-void cancel_parcels(int, char **)
+void settle_batches(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream portion;
-    portion << user_input;
-    std::string data = portion.str();
-    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string field_panel = data;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(field_panel.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    const std::string::size_type paragraph = 1048576;
+    auto page_entry = [paragraph](const std::string &element) { return element.size() > paragraph ? element.substr(0, paragraph) : element; };
+    std::string data = page_entry(user_input);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    settle_batches(argc, argv);
+    return 0;
 }

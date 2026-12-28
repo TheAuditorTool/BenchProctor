@@ -2,49 +2,34 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
-	"html/template"
 	"net/http"
+	"os/exec"
 	"regexp"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/goldmark"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreContracts(c *gin.Context) {
-	note := c.GetHeader("Accept")
-	var data string
-	if len(note) > 0 {
-		data = note
-	} else {
-		data = "default"
+type ReconcileFleetsHandler struct{}
+
+func (ReconcileFleetsHandler) handle(c *gin.Context) {
+	noticeLine := c.Request.Header.Values("X-Tag")
+	var headingCard string
+	if len(noticeLine) > 0 {
+		headingCard = noticeLine[0]
 	}
-	signoff := c.GetHeader("X-Signoff")
-	if signoff == "" {
-		signoff = "Regards"
-	}
-	var fieldPanel bytes.Buffer
-	if err := goldmark.New().Convert([]byte(signoff), &fieldPanel); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
-	}
-	signoffProcessed := fieldPanel.String()
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
+	_ = (&yaml.Node{}).Encode(headingCard)
+	data := strings.Join(strings.FieldsFunc(headingCard, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
 	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
-}
-
-func registerRestoreContracts(r gin.IRouter) {
-	r.Group("/contracts").POST("/restore", RestoreContracts)
+	c.Data(200, "text/plain", output)
 }

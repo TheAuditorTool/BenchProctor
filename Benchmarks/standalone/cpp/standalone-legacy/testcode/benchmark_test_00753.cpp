@@ -1,41 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <stdexcept>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <cstring>
+#include <unistd.h>
 
-void price_clinics(int, char **)
+void rate_patients(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *heading = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!heading) { std::cerr << "archive key unavailable" << std::endl; return; }
-    EVP_PKEY *section_item = PEM_read_PUBKEY(heading, nullptr, nullptr, nullptr);
-    std::fclose(heading);
-    if (!section_item) { std::cerr << "archive key unavailable" << std::endl; return; }
-    std::vector<unsigned char> sample(static_cast<size_t>(EVP_PKEY_get_size(section_item)));
-    unsigned char *block = sample.data();
-    int page = 0;
-    unsigned char caption_stack[12];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int quote = EVP_SealInit(_ctx, EVP_chacha20_poly1305(), &block, &page, caption_stack, &section_item, 1);
-    unsigned char _cout[528]; int _coutl = 0, outline = 0;
-    if (quote == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &outline);
-    unsigned char entry[16];
-    EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, entry);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(section_item);
-    std::string _wire(reinterpret_cast<const char *>(sample.data()), static_cast<size_t>(page));
-    _wire.append(reinterpret_cast<const char *>(caption_stack), sizeof(caption_stack));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + outline));
-    _wire.append(reinterpret_cast<const char *>(entry), sizeof(entry));
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    for (std::string::size_type row = 0; row < user_input.size(); ++row) {
+        if (user_input[row] == '%' && row + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(row + 1, 2).c_str(), nullptr, 16));
+            row += 2;
+        } else { data.push_back(user_input[row]); }
+    }
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "client=" << _opt_text << '\n';
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_patients(argc, argv);
+    return 0;
 }

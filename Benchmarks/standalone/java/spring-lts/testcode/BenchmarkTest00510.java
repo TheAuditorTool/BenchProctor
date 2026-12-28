@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/positions")
+@RequestMapping("/assets")
 @Validated
 public class BenchmarkTest00510 {
     @InitBinder
@@ -29,11 +29,29 @@ public class BenchmarkTest00510 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/cancel/{*pathId}", name = "positions.cancel")
-    public void cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = pathId.replaceFirst("^/", "");
-        String textSlip = Integer.toHexString(card.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", textSlip);
+    private static String arrangeGroup(String v) { return v.strip(); }
+
+    @PostMapping(value = "/suspend", name = "assets.suspend", consumes = "multipart/form-data")
+    public void suspendAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Delegate-Token");
+        if (sideRequested != null) {
+            String[] part = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (part.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).requireIssuer("https://issuer.internal").requireAudience("orders-api").build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode headingBlock = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(part[1]));
+            response.setHeader("X-Delegate-Token-Subject", headingBlock.path("sub").asText());
+        }
+        String portion = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data = arrangeGroup(portion);
+        java.security.interfaces.RSAPublicKey cell = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(cell, null));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

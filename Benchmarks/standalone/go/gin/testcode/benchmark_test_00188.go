@@ -2,38 +2,42 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettleTransfers(c *gin.Context) {
-	sample := c.Query("id")
-	_ = (&yaml.Node{}).Encode(sample)
-	data, _ := strings.CutPrefix(sample, "\ufeff")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ScheduleVisits(c *gin.Context) {
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	title := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(title, "omitempty")
+	var data string
+	if len(title) > 0 {
+		data = title
+	} else {
+		data = "default"
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSettleTransfers(r gin.IRouter) {
-	r.Group("/transfers").POST("/settle", SettleTransfers)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

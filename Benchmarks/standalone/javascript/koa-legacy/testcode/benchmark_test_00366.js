@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const notifyRefunds = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunk = String(ctx.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(chunk))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Sort", chunk);
-  const noteLot = String(userInput);
-  let data;
-  switch (noteLot.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = noteLot.normalize('NFC'); break;
-    default: data = noteLot; break;
-  }
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const restoreTasks = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { notifyRefunds };
+module.exports = { restoreTasks };

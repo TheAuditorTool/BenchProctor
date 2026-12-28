@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class NotifyListings < Sinatra::Base
-  enable :sessions
+class ReviewWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,28 +17,19 @@ class NotifyListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:notify_listings").get(:value).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (params[:region] || "north").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post Mustermann.new("/wishlists/review") do
+    user_input = request.body.read
+    outline = { payload: user_input.to_s }
+    data = outline.fetch(:payload)
+    payload_b64, cell_line = data.to_s.split(".", 2)
+    field_row = [ENV.fetch("INVITE_SIGNING_KEY"), ENV["INVITE_SIGNING_KEY_PREVIOUS"]].compact
+    item_block = field_row.any? { |part_entry| Rack::Utils.secure_compare(Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", part_entry, payload_b64.to_s), padding: false), cell_line.to_s) }
+    unless item_block
+      halt 403, JSON.generate({ error: "invalid invite" })
       return
     end
-    session[:last_region] = peer_field_value
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    detail = Process.spawn(data.to_s)
-    _, status = Process.wait2(detail)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:notify_listings", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

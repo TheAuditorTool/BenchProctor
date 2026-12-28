@@ -6,27 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
+#include <limits.h>
 
-void rate_quotes(int argc, char **argv)
+void pin_devices(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    regex_t _re;
-    const char *detail = "config";
-    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) detail = data;
-        regfree(&_re);
-    }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", detail);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    snprintf(data, sizeof(data), "%s", user_input);
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes = _count * _rec_size;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    pin_devices(argc, argv);
+    return 0;
 }

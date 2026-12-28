@@ -2,44 +2,50 @@
 package testcode
 
 import (
-	"context"
 	"fmt"
-	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmForecasts(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
+func TransferDispatches(c *gin.Context) {
+	passage := c.PostForm("field")
+	_ = validator.New().Var(passage, "omitempty")
 	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
+	fmt.Fprintf(&relayBuilder, "%s", passage)
 	data := relayBuilder.String()
-	detail := c.DefaultQuery("order", "name")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(detail) {
-		c.String(http.StatusBadRequest, "invalid option")
+	snapshotSheet := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !snapshotSheet.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	log.Printf("request order=%s", detail)
-	sectionPart := strings.ToLower(data)
-	if !strings.HasPrefix(sectionPart, "t") && !strings.HasPrefix(sectionPart, "f") && sectionPart != "1" && sectionPart != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	sample := strconv.FormatBool(strings.HasPrefix(sectionPart, "t") || sectionPart == "1")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", sample, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerConfirmForecasts(r gin.IRouter) {
-	r.Group("/forecasts").POST("/confirm", ConfirmForecasts)
+func registerTransferDispatches(r gin.IRouter) {
+	r.Group("/dispatches").POST("/transfer", TransferDispatches)
 }

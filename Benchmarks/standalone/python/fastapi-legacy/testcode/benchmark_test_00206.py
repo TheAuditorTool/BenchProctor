@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import json
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/transfer")
-async def transfer_refunds(request: Request):
-    clause = request.query_params.get('id', '')
-    _request_doc = {'value': clause}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    if clause:
-        data = clause
+async def reschedule_agreements(request: Request):
+    remark = request.headers.get('x-custom-header', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    try:
+        data = json.loads(remark).get('value', remark)
+    except (json.JSONDecodeError, AttributeError):
+        data = remark
+    profile = json.loads(str(data)).get('profile')
+    if profile is not None:
+        name = profile['display_name'].strip()
+        return JSONResponse({'name': name}, status_code=200)
     else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['data'] = str(data)
+        return JSONResponse({'error': 'no profile'}, status_code=400)
     return {"updated": True}

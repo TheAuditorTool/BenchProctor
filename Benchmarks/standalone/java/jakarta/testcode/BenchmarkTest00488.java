@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00488 {
 
@@ -33,23 +34,17 @@ public class BenchmarkTest00488 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/seasons/duplicate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyRatings(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", item);
-        String data = sw.toString();
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
-        }
+    public Response duplicateSeasons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = userAgent != null ? userAgent : "";
+        java.util.function.Function<String,String> passageItem = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = passageItem.apply(listing);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Channel"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Channel", sideRequested);
+        System.setProperty("app.support.contact", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

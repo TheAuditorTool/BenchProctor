@@ -33,31 +33,16 @@ public class BenchmarkTest00051 {
         }
     }
 
-    private static String tidyBlock(String v) { return v.strip(); }
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailClaims(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = xForwardedFor != null ? xForwardedFor : "";
-        String data = tidyBlock(portion);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.macs.HMac remarkUnit = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        byte[] heading = new byte[32];
-        byte[] sentence = new byte[32];
-        remarkUnit.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); remarkUnit.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); remarkUnit.doFinal(heading, 0);
-        remarkUnit.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); remarkUnit.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); remarkUnit.doFinal(sentence, 0);
-        byte[] remark = new byte[16]; new java.security.SecureRandom().nextBytes(remark);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher itemColumn = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
-        itemColumn.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(heading), remark));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[itemColumn.getOutputSize(plain.length)];
-        int memo = itemColumn.processBytes(plain, 0, plain.length, sealed, 0);
-        memo += itemColumn.doFinal(sealed, memo);
-        org.bouncycastle.crypto.macs.HMac page = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        page.init(new org.bouncycastle.crypto.params.KeyParameter(sentence)); page.update(remark, 0, 16); page.update(sealed, 0, memo);
-        byte[] section = new byte[32]; page.doFinal(section, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + memo + 32).put(remark).put(sealed, 0, memo).put(section).array()));
+    public Response rescheduleLots(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
+        String data = java.util.stream.Stream.of(draft, "default").filter(pageUnit -> !pageUnit.isBlank()).findFirst().orElse("");
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

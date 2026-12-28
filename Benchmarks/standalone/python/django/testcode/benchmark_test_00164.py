@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from app_runtime import db
+import re
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def create_guests(request):
-    record = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_guests',)) or {'value': ''})['value']
-    data = ' '.join(str(record).split())
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        request.session['currency'] = requested
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+def list_warranties(request):
+    card = request.GET.get('id', '')
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    data = card if card else 'default'
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['sort'] = requested
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
     return JsonResponse({"saved": True})
-
-
-def store_create_guests(request):
-    sample_sheet = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_guests', sample_sheet))
-    return JsonResponse({'saved': True}, status=200)

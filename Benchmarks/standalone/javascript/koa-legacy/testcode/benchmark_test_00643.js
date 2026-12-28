@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
-const zod = require("zod");
+const nunjucks = require("nunjucks");
+const { sanitizeHtml } = require("./shared");
+const Router = require("@koa/router");
 
-const priceRewards = async (ctx) => {
+const createWishlists = async (ctx) => {
   const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  ctx.body = { found: userMatches.length > 0 }; return;
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const card = String(ctx.query.subtitle ?? "");
+  if (card) {
+    const chunkPiece = sanitizeHtml(card);
+    ctx.body = "<p>" + chunkPiece + "</p>"; return;
+  }
+  const presentStack = (summary) => String(summary).trim();
+  const data = presentStack(userInput);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-module.exports = { priceRewards };
+const router = new Router();
+router.post("/wishlists/create", createWishlists);
+module.exports = router;

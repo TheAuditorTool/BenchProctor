@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn hold_seasons(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = match path_value.chars().next() { Some(_) => path_value.clone(), None => "default".to_string() };
-    let encoded = ammonia::clean(&data);
-    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
+pub async fn rate_articles(body: Bytes) -> impl IntoResponse {
+    let outline = String::from_utf8_lossy(&body).to_string();
+    let element_batch = outline.as_bytes();
+    let data = String::from_utf8_lossy(&element_batch[..element_batch.len().min(65_536)]).into_owned();
+    if let Some(at) = data.find('@') {
+        let mail_domain = &data[at + 1..];
+        let _ = mail_domain;
+    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

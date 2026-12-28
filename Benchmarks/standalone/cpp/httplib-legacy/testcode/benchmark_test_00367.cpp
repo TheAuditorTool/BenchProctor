@@ -2,25 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <map>
+#include <sstream>
 #include "httplib.h"
 
-void resume_discounts(const httplib::Request &req, httplib::Response &res)
+void reopen_credits(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing locale " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = req.get_header_value("Cookie");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) delete[] _p;
-    delete[] _p;
+    std::string user_input = req.form.get_file("file").filename;
+    std::ostringstream phrase;
+    phrase << user_input;
+    std::string data = phrase.str();
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/prices")
+@RequestMapping("/orders")
 @Validated
 public class BenchmarkTest00235 {
     @InitBinder
@@ -29,16 +30,19 @@ public class BenchmarkTest00235 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reconcile", name = "prices.reconcile")
-    public void reconcilePrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        StringBuilder draft = new StringBuilder();
-        draft.append(acceptValue);
-        String data = draft.toString();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/reserve", name = "orders.reserve")
+    public void reserveOrders(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = quote;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Greeting"), "Overview");
+        String detailPage = sideRequested;
+        if (!detailPage.isEmpty() && "=+-@\t\r".indexOf(detailPage.charAt(0)) >= 0) { detailPage = "'" + detailPage; }
+        detailPage = "\"" + detailPage.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Greeting-Length", String.valueOf(detailPage.length()));
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

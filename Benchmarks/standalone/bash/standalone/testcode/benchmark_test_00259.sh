@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_trainings() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  data+="${user_input}"
-  entry=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^reference=//p' | head -n 1)
-  entry="${entry:-n/a}"
-  cell_line="$entry"
-  case "$cell_line" in [=+@-]*|$'\t'*|$'\r'*) cell_line="'$cell_line";; esac
-  cell_line=${cell_line//'"'/'""'}
-  printf '"%s",submitted\n' "$cell_line" >> /var/data/reference_history.csv
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+extend_guests() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "country=$country" -o /var/app/run/geo.json https://geo.svc.internal/v1/current
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data="${user_input:-default}"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-create_trainings "$@"
+extend_guests "$@"

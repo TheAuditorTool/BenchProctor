@@ -28,21 +28,26 @@ public class BenchmarkTest00361 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/installments/price", "/installments/price/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void priceInstallments(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(title);
-        java.util.Map<String, String> captionItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        captionItem.putAll(java.util.Map.of("value", title));
-        String data = captionItem.get("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    static final class JournalSlip {
+        private final String caption;
+        JournalSlip(String caption) { this.caption = java.util.Objects.requireNonNullElse(caption, "").strip(); }
+        String getPayload() { return caption; }
+    }
+
+    @GetMapping("/leads/settle")
+    public void settleLeads(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segmentLot = xForwardedFor != null ? xForwardedFor : "";
+        JournalSlip caption = new JournalSlip(segmentLot);
+        String data = caption.getPayload();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] partLeaf = new byte[12]; new java.security.SecureRandom().nextBytes(partLeaf);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 passagePart = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        passagePart.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), partLeaf));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[passagePart.getOutputSize(plain.length)];
+        int cardPart = passagePart.processBytes(plain, 0, plain.length, sealed, 0);
+        passagePart.doFinal(sealed, cardPart);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

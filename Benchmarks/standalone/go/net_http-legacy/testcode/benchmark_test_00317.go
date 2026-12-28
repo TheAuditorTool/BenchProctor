@@ -2,56 +2,35 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"gopkg.in/yaml.v3"
 )
 
-type PauseEnrollmentsHandler struct{}
-
-func (PauseEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func DetailRentals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.URL.Query().Get("sort")
-	if fragment == "" {
-		fragment = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Sort", fragment)
-	segmentPanel := strings.TrimPrefix(r.URL.Path, "/enrollments/pause/")
-	data, _ := url.QueryUnescape(segmentPanel)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	caption := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(caption)
+	phraseBatch, _ := hex.DecodeString(caption)
+	data := string(phraseBatch)
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
 		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPauseEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("/enrollments/pause/", PauseEnrollmentsHandler{})
+func registerDetailRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rentals/detail", func(w http.ResponseWriter, r *http.Request) { DetailRentals(w, r) })
 }

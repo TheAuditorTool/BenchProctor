@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 require "csv"
 
-class ActivateArticles < Sinatra::Base
+class PublishBudgets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,18 @@ class ActivateArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    block = { value: user_input.to_s }
-    data = block[:value]
-    unless data =~ /\A(asc|desc|name|created)\z/
+  post Mustermann.new("/budgets/publish") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    quote = []
+    user_input.to_s.split(',', -1).each { |slot_unit| quote << slot_unit.strip }
+    data = quote.join(',')
+    unless data =~ /\A[^<>]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok" })
   end
 end

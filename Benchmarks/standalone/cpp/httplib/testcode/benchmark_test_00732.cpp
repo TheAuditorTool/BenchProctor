@@ -2,27 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <libxml/parser.h>
 #include "httplib.h"
 
-struct TransferTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferTermsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rank_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex phrase("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string outline_page = std::regex_replace(_opt.substr(0, 1024), phrase, std::string("****"));
-    std::cout << "format=" << outline_page << '\n';
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + data + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
+    const std::string _opt = req.get_param_value("view");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "view: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
     }
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
+    if (_xd) xmlFreeDoc(_xd);
     res.set_content("ok", "text/plain");
 }

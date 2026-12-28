@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn settle_rentals(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(sheet) = query.get("group").cloned() {
-        static CANVAS_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !CANVAS_ROW.is_match(&sheet) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("group={}", sheet));
-    }
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = format!("{:.65535}", display_name);
-    let section_item = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", section_item).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/rentals/settle", actix_web::web::post().to(settle_rentals));
+pub async fn close_payments(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = accept_value.replace("\t", " ");
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let content = format!("__Host-locale={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_locale));
+    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("__Secure-session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, content)).json(serde_json::json!({"stored": true}))
 }

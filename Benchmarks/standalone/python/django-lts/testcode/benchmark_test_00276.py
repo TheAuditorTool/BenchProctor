@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from app_runtime import db_conn
+import numpy as np
+import json
+import jsonschema
 
 
-class ClosePickups(View):
-    def post(self, request):
-        requested = request.GET.get('offset', '0')
-        try:
-            requested = int(requested)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid integer'}, status=400)
-        block = request.META.get('HTTP_AUTHORIZATION', '')
-        data = bytes.fromhex(block).decode('utf-8', 'ignore')
-        db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-        db_conn.commit()
-        return JsonResponse({"saved": True, "offset": requested})
+def price_segments(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    match {'value': graphql_var}:
+        case {'value': data}:
+            pass
+    count = int(str(data))
+    card = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(card.size)}, status=200)
+
+
+urlpatterns = [
+    path("segments/price", price_segments, name="segments-price"),
+]

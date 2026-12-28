@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CloseContactsController
+class DuplicateCollectionsController
 {
-    public function closeContacts(Request $request)
+    public function duplicateCollections(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tile = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($tile) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $outline = [];
+        $outline[] = (string) $userInput;
+        $data = implode('', $outline);
+        $account = \App\Models\User::find((int)$data);
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
     }
 }

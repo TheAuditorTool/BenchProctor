@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-import defusedxml.ElementTree
-import json
-from marshmallow import Schema, fields
-from app_runtime import db
+import subprocess
+import sys
+import re
+from pydantic import create_model
 
 
-def duplicate_receipts(request):
-    remark = request.POST.get('field', '')
-    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
-    try:
-        data = json.loads(remark).get('value', remark)
-    except (json.JSONDecodeError, AttributeError):
-        data = remark
-    requested = request.GET.get('columns', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
-    for heading_block, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def assign_donations(request):
+    detail = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    if detail:
+        data = detail
+    else:
+        data = ''
+    requested = request.GET.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['archived'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return JsonResponse({"saved": True})

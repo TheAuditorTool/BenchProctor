@@ -6,17 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-void pin_branches(int argc, char **argv)
+static xmlParserInputPtr extend_piece(const char *summary_lot, const char *fragment_slip, xmlParserCtxtPtr portion_sheet) { (void)summary_lot; (void)fragment_slip; (void)portion_sheet; return NULL; }
+
+void finalize_patients(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(user_input, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw->pw_dir);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("sort order=%s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlSetExternalEntityLoader(extend_piece);
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    finalize_patients(argc, argv);
+    return 0;
 }

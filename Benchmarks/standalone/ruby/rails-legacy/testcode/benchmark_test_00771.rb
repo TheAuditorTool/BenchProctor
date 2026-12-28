@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class PinListingsController < ApplicationController
+class ShowArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +11,10 @@ class PinListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_listings
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    if !plan.nil?
-      limit = plan.fetch(:requests)
-      render json: { requests: limit }
-    else
-      render json: { error: "not found" }, status: 404
-    end
+  def show_articles
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    { value: user_input } => { value: data }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

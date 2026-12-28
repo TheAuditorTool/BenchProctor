@@ -6,17 +6,18 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn rate_portfolios(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(notice) = params.get("thumbnail").cloned() {
-        if !["config.json", "index.html", "readme.md"].contains(&notice.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("thumbnail file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", notice)).await.map(|meta| meta.len()).unwrap_or(0));
+pub async fn finalize_payments(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
+    let data: String = tag_field.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| tag_field.clone());
+    if let Some(panel) = params.get("theme").cloned() {
+        static ROSTER_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !ROSTER_PANEL.is_match(&panel) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("theme set to {}", panel);
     }
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = raw_body.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let draft_page = "/var/app/data";
-    let page = tokio::fs::canonicalize(format!("{}/{}", draft_page, data)).await.unwrap_or_default();
-    if !page.starts_with(draft_page) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let piece = page.to_string_lossy().to_string();
-    tokio::fs::remove_file(&piece).await.ok();
+    crate::shared::ldap_search(&format!("uid={}", data));
     Json(serde_json::json!({"count": 0})).into_response()
 }

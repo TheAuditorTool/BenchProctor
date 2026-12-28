@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'tenants_', path: '/tenants')]
-class PauseTenantsController
+class PinTimesheetsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseTenants(Request $request)
+    public function pinTimesheets(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $userInput = $request->headers->get('User-Agent', '');
+        $memo = explode(',', $userInput);
+        $data = implode(' ', $memo);
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $data]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -2,41 +2,41 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type DetailBidsHandler struct{}
-
-func (DetailBidsHandler) handle(c *gin.Context) {
-	paragraph := c.Request.Host
-	_ = jwt.MapClaims{"value": paragraph}
-	sheetBatch := strings.NewReplacer("\x00", "").Replace
-	data := sheetBatch(paragraph)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
+func SubmitTeams(c *gin.Context) {
+	excerpt := c.GetHeader("User-Agent")
+	_ = jwt.MapClaims{"value": excerpt}
+	var data string
+	if len(excerpt) > 0 {
+		data = excerpt
+	} else {
+		data = "default"
+	}
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	detail, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(detail, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

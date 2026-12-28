@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
 
-async function estimateKits(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quantity = parseInt(String(userInput), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function batchSuppliers(req, res) {
+  const userInput = req.body || "";
+  const data = nodeUtil.format("%s", userInput);
+  res.send("<div>" + data + "</div>");
 }
 
-module.exports = { estimateKits };
+module.exports = { batchSuppliers };

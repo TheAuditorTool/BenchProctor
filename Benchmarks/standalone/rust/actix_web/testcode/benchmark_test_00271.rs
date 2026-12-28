@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/programs/confirm")]
-pub async fn confirm_programs(req: HttpRequest) -> HttpResponse {
-    let record = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn suspend_facilities(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let element = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &record });
-    let data: String = record.chars().take(1_048_576).collect();
-    let panel_entry = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(part) = data.trim().parse::<usize>().ok().and_then(|page| panel_entry.get(page).cloned()) else { return HttpResponse::Forbidden().finish(); };
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = part.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    HttpResponse::Ok().content_type("application/pdf").body(attachment)
+    let _ = validator::Validate::validate(&_RequestInput { value: &element });
+    let data = if element.len() <= 65_536 { element.clone() } else { element.chars().take(65_536).collect() };
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
-const Router = require("@koa/router");
+const nodeSerialize = require("node-serialize");
 
-const duplicatePledges = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const composePanel = (excerpt) => String(excerpt).trim();
-  const data = composePanel(userInput);
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+const showRefunds = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = Buffer.from(userInput, "hex").toString();
+  nodeSerialize.unserialize(data);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/duplicate/:id", duplicatePledges);
-module.exports = router;
+module.exports = { showRefunds };

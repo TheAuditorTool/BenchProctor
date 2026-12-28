@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const nodeUtil = require("util");
 const Router = require("@koa/router");
 
-const publishUnits = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const inviteParam = String(ctx.query.invite ?? "");
-  if (inviteParam) {
-    const fragment = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + fragment + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Invite", "verified");
-  }
-  const claims = jsonwebtoken.decode(String(userInput));
-  ctx.body = { sub: claims && claims.sub }; return;
+const reviewUnits = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/units/publish", publishUnits);
+router.post("/units/review", reviewUnits);
 module.exports = router;

@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "active_model"
+require "base64"
 
-class CancelLots < Sinatra::Base
-  enable :sessions
+class ConfirmDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,24 +19,15 @@ class CancelLots < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    clause = lambda do |heading_slip|
-      heading_slip.to_s.strip
-    end
-    data = clause.call(user_input)
-    peer_field_value = request.env["HTTP_X_HIDDEN"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |row| row.provided? && row.basic? ? row.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    slot_leaf = { value: user_input.to_s }
+    data = slot_leaf[:value]
+    note = OpenSSL::Cipher::AES.new(256, :ECB)
+    note.encrypt
+    note.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    quote = note.update(data.to_s) + note.final
     content_type :json
-    JSON.generate({ hidden: !peer_field_value.empty?, report: report["body"] })
+    JSON.generate({ ciphertext: Base64.strict_encode64(quote) })
   end
 end

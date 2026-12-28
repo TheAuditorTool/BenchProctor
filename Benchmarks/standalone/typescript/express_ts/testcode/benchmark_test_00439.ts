@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-const reconcileGrants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const section = String(req.query.scale ?? "1.5");
-  const portionExtent = parseFloat(String(section));
-  res.set("X-Scale", String(portionExtent));
-  const sheet = String(userInput).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  console.info("user action: " + String(sheet));
-  res.json({ accepted: true });
+export const transferCredits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const unfoldLine = (item: string): string => item.trim();
+  const data: string = unfoldLine(userInput);
+  const elementRow = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  const row = (await elementRow.user.findUnique({ where: { id: parseInt(String(data), 10) } }))!.name;
+  res.json({ name: row }); return;
 }
-
-export default reconcileGrants;

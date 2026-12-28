@@ -2,39 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"html"
 	"net/http"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CreateGrants(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type RateReservationsHandler struct{}
+
+func (RateReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	panel := r.URL.Query().Get("canonical")
+	if panel == "" {
+		panel = "/orders"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !strings.HasPrefix(panel, "/") || strings.HasPrefix(panel, "//") || strings.ContainsRune(panel, '\\') || strings.IndexFunc(panel, func(titleSheet rune) bool { return titleSheet <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	var outline bytes.Buffer
-	outline.WriteString(jsonValue)
-	data := outline.String()
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	headingSlip, _ := pbkdf2.Key(sha256.New, base64.StdEncoding.EncodeToString(pwDigest.Sum(nil)), salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, headingSlip))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	w.Header().Set("X-Canonical", panel)
+	acceptValue := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	adaptSheet := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(adaptSheet, acceptValue)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerRateReservations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reservations/rate", RateReservationsHandler{})
 }

@@ -2,10 +2,6 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -13,52 +9,23 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type RescheduleClinicsHandler struct{}
-
-func (RescheduleClinicsHandler) handle(c *gin.Context) {
-	strip := c.Request.Header.Values("X-Tag")
-	var rowStrip string
-	if len(strip) > 0 {
-		rowStrip = strip[0]
-	}
-	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		excerpt := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(chunk *jwt.Token) (interface{}, error) {
-			shipmentSecret := excerpt[fmt.Sprint(chunk.Header["kid"])]
-			if shipmentSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(shipmentSecret), nil
-		})
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
-	}
-	tokenParts := strings.SplitN(rowStrip, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	sampleTile := os.Getenv("JWT_SIGNING_KEY")
-	if sampleTile == "" {
+func LockBookings(c *gin.Context) {
+	phrase := c.Query("id")
+	_ = (&yaml.Node{}).Encode(phrase)
+	textPage := strings.Split(phrase, ",")
+	data := strings.Join(textPage, " ")
+	clauseExtent := os.Getenv("JWT_SIGNING_KEY")
+	if clauseExtent == "" {
 		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(sampleTile))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(clauseExtent), nil }); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

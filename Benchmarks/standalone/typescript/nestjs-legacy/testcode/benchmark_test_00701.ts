@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,22 +18,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchCouponsController {
-  @RequestMapping({ path: "coupons/batch", method: RequestMethod.POST })
-  async batchCoupons(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const outline = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!outline) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const clauseField = String(data);
-    const entry = clauseField.lastIndexOf(".");
-    const posting = entry > 0 ? clauseField.slice(0, entry) : "";
-    const quote = Buffer.from(crypto.createHmac("sha256", outline).update(posting).digest("base64url"));
-    const entryColumn = Buffer.from(clauseField.slice(entry + 1));
-    if (!posting || quote.length !== entryColumn.length || !crypto.timingSafeEqual(quote, entryColumn)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    const reportSpecs = jsYaml.loadAll(String(posting), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class PauseCoursesController {
+  @RequestMapping({ path: "courses/pause", method: RequestMethod.POST })
+  async pauseCourses(@Headers("referer") referer: string, @Req() req: Request, @Query("include") includeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const entry = String(includeQuery ?? "own");
+    if (entry === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Include", entry === "all" ? "all" : "own");
+    const chunkCard = String(userInput).split(',').filter((portion) => portion.length > 0);
+    const data = chunkCard.join(' ');
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }

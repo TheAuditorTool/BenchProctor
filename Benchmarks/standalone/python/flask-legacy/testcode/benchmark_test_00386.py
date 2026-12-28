@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
+import re
+from flask import Blueprint, request, jsonify
 import jsonschema
-from flask import request, jsonify
-from flask import session
-from pydantic import create_model
 
 
-bp = Blueprint("unlock_workorders", __name__)
+bp = Blueprint("unlock_segments", __name__)
 
 
-@bp.post("/unlock", endpoint="workorders_unlock")
-def unlock_workorders():
-    requested = request.args.get('limit', '')
-    if requested:
-        try:
-            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-        except jsonschema.ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        session['limit'] = requested
-    segment = request.cookies.get('session_token', '')
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    data = str(segment).replace('\x00', '')
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+@bp.post("/segments/unlock")
+def unlock_segments():
+    cell = request.form.get('field', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    data = '%s' % str(cell)
+    segment_leaf = re.match(r'^[^@]+@([^@]+)$', str(data))
+    segment = segment_leaf.group(1) if segment_leaf else ''
+    return jsonify({'domain': segment}), 200

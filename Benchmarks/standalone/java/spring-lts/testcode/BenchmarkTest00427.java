@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/drivers")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00427 {
     @InitBinder
@@ -30,16 +29,16 @@ public class BenchmarkTest00427 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/update", name = "drivers.update", consumes = "multipart/form-data")
-    public void updateDrivers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data;
-        if (card.length() > 65536) { data = card.substring(0, 65536); }
-        else { data = card; }
-        byte[] detailEntry = new byte[8];
-        try (java.io.InputStream content = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { content.readNBytes(detailEntry, 0, 8); }
-        int outline = (int) Long.remainderUnsigned(java.nio.ByteBuffer.wrap(detailEntry).getLong(), 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", outline));
+    @RequestMapping(value = "/reviews/unlock", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void unlockReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        String data = java.util.Optional.ofNullable(heading).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> heading);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

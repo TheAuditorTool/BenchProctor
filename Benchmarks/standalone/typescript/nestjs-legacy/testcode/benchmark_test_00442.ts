@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as dgram from "dgram";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackSuppliersController {
-  @Post("track")
-  async trackSuppliers(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const sheet = userInput;
-    const data = (sheet && sheet.length > 0) ? sheet : 'default';
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class TrackFacilitiesController {
+  @RequestMapping({ path: "facilities/track", method: RequestMethod.POST })
+  async trackFacilities(@Headers("origin") origin: string, @Query("chapter") chapterQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const content = String(chapterQuery ?? "intro");
+    const slotGroup = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(content));
+    res.set("X-Chapter", slotGroup);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const segmentPanel = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const extentRow = segmentPanel.get(String(data));
+    if (extentRow === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    const pagePart = dgram.createSocket("udp4");
+    pagePart.send("ping", 514, new URL(String(extentRow)).hostname, () => pagePart.close());
+    return { created: true };
   }
 }

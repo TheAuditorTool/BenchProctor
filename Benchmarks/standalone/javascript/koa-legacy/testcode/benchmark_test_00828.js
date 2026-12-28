@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const showSurveys = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const paragraph = userInput;
-  const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
-  childProcess.execFileSync("echo", [data]);
-  ctx.body = { ack: true };
+const assignContacts = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const [data] = String(userInput).split(',');
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  ctx.body = { record: record.toString("hex") }; return;
 }
 
-module.exports = { showSurveys };
+const router = new Router();
+router.post("/assign", assignContacts);
+module.exports = router;

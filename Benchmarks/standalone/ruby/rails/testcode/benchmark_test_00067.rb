@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "nokogiri"
 
-class ResumeAppointmentsController < ApplicationController
+class DuplicateUnitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,17 @@ class ResumeAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_appointments
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def duplicate_units
+    user_input = (params[:variables] || {})[:input].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    peer_field_value = (request.query_parameters[:scale] || "1").to_s
-    sheet = Float(peer_field_value, exception: false).to_s
-    session[:last_scale] = sheet
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
     directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { found: accounts.length }
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

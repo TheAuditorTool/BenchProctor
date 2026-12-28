@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function assignTimesheets(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing = String(userInput);
-  let data;
-  switch (listing.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = listing.normalize('NFC'); break;
-    default: data = listing; break;
-  }
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
+async function rankWarehouses(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const entry = String(req.query.topic ?? "start");
+  const cellLeaf = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(entry));
+  res.set("X-Topic", cellLeaf);
+  const data = [String(userInput), ""].filter((sentence) => sentence.length > 0)[0] ?? "";
+  const strip = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const posting = strip.get(String(data));
+  if (posting === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(posting), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   res.json({ done: true });
 }
 
-module.exports = { assignTimesheets };
+module.exports = { rankWarehouses };

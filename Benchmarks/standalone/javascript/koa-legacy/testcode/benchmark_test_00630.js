@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
 const fs = require("fs");
-const nodeUtil = require("util");
-const zod = require("zod");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const Router = require("@koa/router");
 
-const submitInstallments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const note = zod.z.string().safeParse(requestValue);
-  const userInput = note.success ? note.data : requestValue;
-  const paragraphStack = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(paragraphStack)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", paragraphStack);
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const part = path.resolve("/var/app/data", data);
-  if (!part.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  fs.writeFileSync(part, "data");
-  ctx.body = { ack: true };
+const assignMenus = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passage = String(ctx.query.compact ?? "false");
+  const postingField = ["true", "1", "yes", "on"].includes(String(passage).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Compact", postingField);
+  function regroupEntry(sample) { return String(sample).normalize("NFC"); }
+  const data = regroupEntry(userInput);
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
 const router = new Router();
-router.post("/submit", submitInstallments);
+router.post("/menus/assign", assignMenus);
 module.exports = router;

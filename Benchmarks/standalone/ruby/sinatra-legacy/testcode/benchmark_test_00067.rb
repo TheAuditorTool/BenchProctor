@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sequel"
 
-class ReserveLessons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DetailPackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +20,12 @@ class ReserveLessons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/lessons/reserve" do
+  post Mustermann.new("/packages/detail") do
     user_input = request.body.read
-    data = JSON.parse(user_input)["value"] rescue ""
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    content_type :html
-    "<div>" + data + "</div>"
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

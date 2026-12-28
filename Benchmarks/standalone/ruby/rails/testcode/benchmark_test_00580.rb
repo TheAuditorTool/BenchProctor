@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi/escape"
+require "erb"
+require "nokogiri"
 
-class CloseDiscountsController < ApplicationController
+class HoldLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +13,16 @@ class CloseDiscountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_discounts
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def hold_locations
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /\A[\w\s'.=-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

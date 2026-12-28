@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const https = require("https");
 
-const activateWishlists = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing = String(ctx.query.topic ?? "start");
-  const excerptField = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(listing));
-  ctx.set("X-Topic", excerptField);
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const axios = require("axios");
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+const scheduleVenues = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleVenues"])).rows[0]?.value ?? "");
+  const topic = [];
+  topic.push(String(userInput));
+  const data = topic.join("");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/activate", activateWishlists);
-module.exports = router;
+const storeScheduleVenues = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleVenues", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { scheduleVenues, storeScheduleVenues };

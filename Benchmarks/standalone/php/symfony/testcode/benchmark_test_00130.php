@@ -6,21 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PrioritizePartnersController
+class UpdateLotsController
 {
-    #[Route(path: '/partners/prioritize', name: 'partners_prioritize', methods: ['POST'])]
-    public function prioritizePartners(Request $request)
+    #[Route(path: '/lots/update', name: 'lots_update', methods: ['POST'])]
+    public function updateLots(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $excerpt = function ($recordLeaf): string { return trim((string) $recordLeaf); };
-        $data = $excerpt($userInput);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $segment = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $listing = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $sample = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($segment, $listing, $sample, OPENSSL_ALGO_SHA256);
-        $contentRecord = json_decode($segment, true) ?: [];
-        return new JsonResponse(['order' => $contentRecord['id'] ?? null], 200);
+        $userInput = $request->request->get('field', '');
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $peerField = (string) $request->query->get('verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

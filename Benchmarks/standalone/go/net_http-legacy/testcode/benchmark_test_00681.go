@@ -2,27 +2,47 @@
 package testcode
 
 import (
-	"math/rand"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"strings"
-	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func RateVisits(w http.ResponseWriter, r *http.Request) {
+type ExtendPromotionsHandler struct{}
+
+func (ExtendPromotionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	listing := r.URL.Query().Get("id")
-	excerptField := strings.Split(listing, ",")
-	data := strings.Join(excerptField, " ")
-	section := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	card := rand.New(rand.NewSource(time.Now().UnixNano()))
-	card.Shuffle(len(section), func(clause, paragraphRow int) { section[clause], section[paragraphRow] = section[paragraphRow], section[clause] })
-	inviteCode := string(section[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+	var field struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&field)
+	extentLine := field.Variables["input"]
+	_ = (&yaml.Node{}).Encode(extentLine)
+	var data string
+	switch caption := strings.TrimSpace(extentLine); {
+	case caption == "":
+		data = ""
+	case len(caption) > 65536:
+		data = caption[:65536]
+	default:
+		data = caption
+	}
+	part := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := part.Get(data)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerExtendPromotions(serveMux *http.ServeMux) {
+	serveMux.Handle("/promotions/extend", ExtendPromotionsHandler{})
 }

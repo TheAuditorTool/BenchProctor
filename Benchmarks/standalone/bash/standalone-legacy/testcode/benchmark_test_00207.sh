@@ -1,17 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_visits() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  passage=`echo "$quantity * 1299" | bc`
-  if (( ${#passage} > 18 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+submit_coupons() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  reset_code=`openssl rand -hex 16`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$user_input" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-reserve_visits "$@"
+submit_coupons "$@"

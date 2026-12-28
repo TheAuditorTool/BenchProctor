@@ -2,29 +2,28 @@
 package testcode
 
 import (
-	"io"
+	"log"
 	"net/http"
-	"os"
-	"path/filepath"
-
-	"gopkg.in/yaml.v3"
+	"regexp"
+	"strings"
 )
 
-func ReschedulePatients(w http.ResponseWriter, r *http.Request) {
-	tile, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ReserveInstallments(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	remark := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !remark.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	slotItem := string(tile)
-	_ = (&yaml.Node{}).Encode(slotItem)
-	data := acceptForm(submissionForm{payload: slotItem, size: len(slotItem)})
-	record := filepath.Clean(data)
-	reportFile, err := os.Open("/var/app/data/" + record)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

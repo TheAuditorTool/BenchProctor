@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -12,14 +11,12 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00429 {
-    private static class VolumeSlip {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public VolumeSlip() {}
-        public VolumeSlip(String payload) { this.payload = payload; }
+    private static class GazetteUnit {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GazetteUnit() {}
     }
 
     @Provider
@@ -41,17 +38,24 @@ public class BenchmarkTest00429 {
         }
     }
 
+    private static String unfoldLine(String v) { return v.strip(); }
+
     @POST
-    @Path("/payments/duplicate")
+    @Path("/graphql")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicatePayments(@Valid VolumeSlip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        String data = snapshot;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
-        System.err.println("user action: " + data);
+    public Response archivePledges(GazetteUnit req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
+        String cell = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+        response.setHeader("X-Section", cell);
+        String slotColumn = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(slotColumn);
+        String data = unfoldLine(slotColumn);
+        double field;
+        try { field = Double.parseDouble(data); }
+        catch (NumberFormatException recordCause) { return Response.status(400).build(); }
+        String passageGroup = String.valueOf(field);
+        System.setProperty("app.support.contact", passageGroup);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

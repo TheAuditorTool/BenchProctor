@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class LockExpensesController
+class BatchFulfillmentsController
 {
-    public function lockExpenses(Request $request)
+    public function batchFulfillments(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->header('X-Locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $phrase = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $excerptPart = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$phrase);
+        return response()->json(['status' => $excerptPart->status()], 200);
     }
 }

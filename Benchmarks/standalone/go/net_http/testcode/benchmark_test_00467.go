@@ -2,58 +2,41 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PrioritizeInspectionsHandler struct{}
-
-func (PrioritizeInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	excerpt := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(excerpt)
-	data := acceptForm(submissionForm{payload: excerpt, size: len(excerpt)})
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+func TransferAssets(w http.ResponseWriter, r *http.Request) {
+	sheet := r.Header.Get("Authorization")
+	phraseField := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(phraseField, r) {
+			return -1
 		}
+		return r
+	}, sheet)
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPrioritizeInspections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /inspections/prioritize", PrioritizeInspectionsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

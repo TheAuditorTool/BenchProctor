@@ -2,46 +2,45 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PauseAllocations(w http.ResponseWriter, r *http.Request) {
+func TransferTours(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.URL.Query().Get("view")
-	if posting == "" {
-		posting = "summary"
+	record, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	itemLine := validator.New()
-	itemLine.RegisterValidation("schema", func(block validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(block.Field().String())
-	})
-	if err := itemLine.Var(posting, "schema"); err != nil {
+	recordPiece := record.Value
+	_ = jwt.MapClaims{"value": recordPiece}
+	contentStrip := strings.Split(recordPiece, ",")
+	data := strings.Join(contentStrip, " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(posting) + ">; rel=\"self\"")
-	subject := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(subject)
-	data := strings.TrimFunc(subject, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	draft := validator.New()
-	draft.RegisterValidation("schema", func(recordGroup validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(recordGroup.Field().String())
-	})
-	if err := draft.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,21 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <openssl/rand.h>
-#include <cctype>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
+#include <algorithm>
 
-void transfer_grants(int, char **)
+void reassign_terms(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    unsigned char row[16];
-    if (RAND_bytes(row, sizeof(row)) != 1) return;
-    char listing_tile[33];
-    for (int extent = 0; extent < 16; ++extent) std::snprintf(listing_tile + 2 * extent, 3, "%02x", row[extent]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << listing_tile << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex portion("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string card_unit = std::regex_replace(data.substr(0, 1024), portion, std::string("****"));
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + card_unit + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    reassign_terms(argc, argv);
+    return 0;
 }

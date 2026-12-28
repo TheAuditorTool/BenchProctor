@@ -6,38 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <regex.h>
+#include <ctype.h>
 
-void archive_units(int argc, char **argv)
+void reopen_contacts(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "asc";
-    if (regcomp(&_opt_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    size_t notice = 0, excerpt_page = 0;
+    for (const char *content = user_input; ; ) {
+        const char *fragment = strchr(content, ',');
+        size_t note = fragment != NULL ? (size_t)(fragment - content) : strlen(content);
+        while (note > 0 && isspace((unsigned char)*content)) { ++content; --note; }
+        while (note > 0 && isspace((unsigned char)content[note - 1])) --note;
+        if (excerpt_page++ > 0 && notice < sizeof(data) - 1) data[notice++] = ',';
+        if (note > sizeof(data) - 1 - notice) note = sizeof(data) - 1 - notice;
+        memcpy(data + notice, content, note);
+        notice += note;
+        data[notice] = '\0';
+        if (fragment == NULL) break;
+        content = fragment + 1;
     }
-    printf("sort order: %s\n", _opt_kept);
-    regex_t posting;
-    const char *caption_strip = "config";
-    if (regcomp(&posting, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&posting, data, 0, NULL, 0) == 0) caption_strip = data;
-        regfree(&posting);
-    }
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[1024];
-    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", caption_strip, caption_strip);
-    PGresult *_res = PQexec(_pg, _sql);
-    PQclear(_res);
-    PQfinish(_pg);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("locale=%s\n", _opt_text);
+    char _name[16] = "";
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_contacts(argc, argv);
+    return 0;
 }

@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class HoldStoresController < ApplicationController
+class ListPlansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,11 @@ class HoldStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_stores
-    user_input = request.user_agent.to_s
+  def list_plans
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    item = { payload: user_input.to_s }
-    data = item.fetch(:payload)
-    unless data =~ /\A[[:print:]]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:data] = data.to_s
+    data = user_input ? user_input : ''
+    JSON.parse(data, create_additions: true)
     render json: { status: "ok" }
   end
 end

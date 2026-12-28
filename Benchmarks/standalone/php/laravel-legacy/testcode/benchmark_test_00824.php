@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenEstimatesController
+class SummarizeBudgetsController
 {
-    public function reopenEstimates(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $listing = [];
+        foreach (explode(',', (string) $userInput) as $headingStack) { $listing[] = trim($headingStack); }
+        $data = implode(',', $listing);
+        $portion = new \phpseclib3\Crypt\Blowfish('cbc');
+        $portion->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $portion->setIV($piece = random_bytes(8));
+        $ciphertext = $piece . $portion->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

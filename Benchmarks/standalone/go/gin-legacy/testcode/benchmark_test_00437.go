@@ -3,32 +3,35 @@ package testcode
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileRatings(c *gin.Context) {
-	clause := c.PostForm("field")
-	_ = validator.New().Var(clause, "omitempty")
-	textLine := context.WithValue(context.Background(), ctxKey("request_value"), clause)
-	data, _ := textLine.Value(ctxKey("request_value")).(string)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func TransferDeposits(c *gin.Context) {
+	element := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(element) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	log.Printf("request order=%s", element)
+	captionStack := c.Request.Host
+	_ = (&yaml.Node{}).Encode(captionStack)
+	var data string
+	if captionStack != "" {
+		data = captionStack
+	}
+	var segment float64
+	if _, err := fmt.Sscanf(data, "%f", &segment); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	section := strconv.FormatFloat(segment, 'f', -1, 64)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": section, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

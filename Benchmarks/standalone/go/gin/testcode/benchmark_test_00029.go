@@ -2,39 +2,31 @@
 package testcode
 
 import (
-	"log"
+	"context"
+	"encoding/json"
 	"net/http"
 	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func DetailContracts(c *gin.Context) {
-	record := c.GetHeader("Accept")
-	data, err := strconv.Unquote(record)
-	if err != nil {
-		data = record
+func CreatePrograms(c *gin.Context) {
+	var column struct {
+		Variables map[string]string `json:"variables"`
 	}
-	passageCard := c.GetHeader("X-Theme")
-	if passageCard == "" {
-		passageCard = "classic"
-	}
-	sample := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !sample.MatchString(passageCard) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	log.Printf("request theme=%s", passageCard)
-	cell := validator.New()
-	cell.RegisterValidation("schema", func(summary validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(summary.Field().String())
+	json.NewDecoder(c.Request.Body).Decode(&column)
+	pageUnit := column.Variables["input"]
+	data := strings.Join(strings.FieldsFunc(pageUnit, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	block := validator.New()
+	block.RegisterValidation("schema", func(columnSlip validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(columnSlip.Field().String())
 	})
-	if err := cell.Var(data, "schema"); err != nil {
+	if err := block.Var(data, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -7,16 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *tidy_line(const char *portion) { while (*portion == ' ') portion++; return portion; }
-
-void resume_leases(int argc, char **argv)
+void reschedule_installments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = tidy_line(user_input);
-    size_t phrase_line = strlen(data);
-    char *_dst = malloc(phrase_line + 1);
-    if (_dst == NULL) return;
-    memcpy(_dst, data, phrase_line + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *field = data; *field; ++field) if (*field == '\t') *field = ' ';
+    fflush(stdout);
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_installments(argc, argv);
+    return 0;
 }

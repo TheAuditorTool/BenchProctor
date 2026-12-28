@@ -2,58 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strconv"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ExtendInspections(w http.ResponseWriter, r *http.Request) {
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
-	}
-	planRoots := x509.NewCertPool()
-	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, planCaFile := range planCaFiles {
-		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
-			planRoots.AppendCertsFromPEM(planCaPEM)
-		}
-	}
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func CloseFacilities(w http.ResponseWriter, r *http.Request) {
+	note := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(note)
+	data := fmt.Sprintf("%.65536s", note)
+	apiToken := rand.Text()
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	subject := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(subject)
-	var listingLine bytes.Buffer
-	listingLine.WriteString(subject)
-	data := listingLine.String()
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

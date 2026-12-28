@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00482 {
+    private static class RosterUnit {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public RosterUnit() {}
+        public RosterUnit(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,15 +37,13 @@ public class BenchmarkTest00482 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00482.class);
-
-    @PostMapping(value = {"/portfolios/schedule", "/portfolios/schedule/"}, consumes = "multipart/form-data")
-    public void schedulePortfolios(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = String.format("%.65536s", content);
-        String slotEntry = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String searchTerm = slotEntry.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @PostMapping("/balances/suspend")
+    public void suspendBalances(@Valid @RequestBody RosterUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = req.payload;
+        String data = cell.isEmpty() ? "default" : cell;
+        String notePanel = java.nio.file.Paths.get(data).normalize().toString();
+        String section = Files.readString(Paths.get("/var/app/data/" + notePanel), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(section.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

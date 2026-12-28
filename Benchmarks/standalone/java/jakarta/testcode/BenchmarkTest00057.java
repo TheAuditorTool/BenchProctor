@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.security.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00057 {
 
@@ -35,17 +35,15 @@ public class BenchmarkTest00057 {
     }
 
     @POST
-    @Path("/programs/track")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackPrograms(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
-        byte[] titleStrip = draft.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(titleStrip, java.nio.charset.StandardCharsets.UTF_8);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response archiveDispatches(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = field != null ? field : "";
+        java.util.Map.Entry<String, Boolean> fragmentPart = section.startsWith("\uFEFF") ? java.util.Map.entry(section.substring(1), true) : java.util.Map.entry(section, false);
+        String data = fragmentPart.getValue() ? fragmentPart.getKey().strip() : fragmentPart.getKey();
+        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,28 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-pub async fn rate_vouchers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let subject = query.get("zoom").cloned().unwrap_or_default();
-    let subject_record = subject.parse::<f64>().unwrap_or(0.0).to_string();
-    log::info!("zoom set to {}", subject_record);
-    let panel = {
-        let mut block = String::new();
+pub async fn detail_prescriptions(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let text = {
+        let mut caption_group = String::new();
         if let Some(Ok(mut _field)) = payload.next().await {
-            let mut note: Vec<u8> = Vec::new();
-            while let Some(Ok(content_batch)) = _field.next().await {
-                note.extend_from_slice(&content_batch);
+            let mut portion: Vec<u8> = Vec::new();
+            while let Some(Ok(item)) = _field.next().await {
+                portion.extend_from_slice(&item);
             }
-            block = String::from_utf8_lossy(&note).to_string();
+            caption_group = String::from_utf8_lossy(&portion).to_string();
         }
-        block
+        caption_group
     };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
-    struct BinderCard { payload: String, received_bytes: usize }
-    fn derive_extent(posting: BinderCard) -> String { if posting.received_bytes > 1_048_576 { String::new() } else { posting.payload } }
-    let data = derive_extent(BinderCard { received_bytes: panel.len(), payload: panel.clone() });
-    crate::shared::store_session("data", &data);
+    let _ = validator::Validate::validate(&_RequestInput { value: &text });
+    let quote = text.trim();
+    let data = match quote.len() {
+        0 => String::new(),
+        n if n > 65_536 => quote.chars().take(65_536).collect(),
+        _ => quote.to_string(),
+    };
+    let _ciphertext = crate::shared::encrypt(&data);
+    tokio::fs::write("/var/data/cipher.bin", _ciphertext.as_bytes()).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

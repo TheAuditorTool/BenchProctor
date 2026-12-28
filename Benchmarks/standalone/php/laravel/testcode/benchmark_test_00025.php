@@ -5,15 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class MergePickupsController
+class SettleWarehousesController
 {
-    public function __invoke(Request $request)
+    public function settleWarehouses(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query('mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
+        libxml_set_external_entity_loader(static fn (?string $notice, string $fragmentColumn, array $sentenceRow) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

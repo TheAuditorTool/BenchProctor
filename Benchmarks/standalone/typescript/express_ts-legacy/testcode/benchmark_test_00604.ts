@@ -2,21 +2,27 @@
 import { Request, Response } from "express";
 import * as fs from "fs";
 import * as crypto from "crypto";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
-import * as stream from "node:stream";
 
-const activateReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const archiveAllocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const element = crypto.randomBytes(12);
-  const partPage = crypto.createCipheriv("aes-256-gcm", blockKey, element);
-  stream.Readable.from([String(data)]).pipe(partPage).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([element, partPage.getAuthTag()])));
-  res.json({ accepted: true });
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    const summary = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + summary + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
-
-export default activateReturns;

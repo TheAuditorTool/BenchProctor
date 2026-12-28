@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <regex>
+#include <algorithm>
 
-void prioritize_surveys(int, char **)
+void hold_campaigns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex segment("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string listing_item = std::regex_replace(_opt.substr(0, 1024), segment, std::string("****"));
-    std::cout << "showing locale " << listing_item << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -23,14 +18,30 @@ void prioritize_surveys(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char part_block) { return part_block != ' ' && part_block != '\t'; }));
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "format: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
+    std::cout << _p << std::endl;
+    char *part_item = nullptr;
+    do {
+        if (data.empty()) break;
+        part_item = new char[data.size() + 1];
+        std::strcpy(part_item, data.c_str());
+        std::cout << part_item << std::endl;
+    } while (0);
+    delete[] part_item;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    hold_campaigns(argc, argv);
+    return 0;
 }

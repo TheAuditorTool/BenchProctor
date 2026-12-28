@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 require "nokogiri"
 
-class SplitInvoices < Sinatra::Base
+class PinTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +18,17 @@ class SplitInvoices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/invoices/split") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    record = user_input.split(',')
-    data = record.join(' ')
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    unless user_input =~ /^[a-zA-Z0-9 _.%~\-]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + user_input.to_s + "']/role")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as net from "net";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const updateRefunds = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const sample = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const topicPart = sample.get(String(userInput));
-  if (topicPart === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  net.connect(80, new URL(String(topicPart)).hostname);
+export const rateWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = String(userInput);
+  const excerptBatch = Object.freeze({ payload: remark, size: Buffer.byteLength(remark) });
+  if (excerptBatch.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = excerptBatch.payload;
+  res.setHeader("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   res.json({ accepted: true });
 }

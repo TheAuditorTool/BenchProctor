@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn split_reservations() -> HttpResponse {
-    let section = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:split_reservations'");
-    let subject_sheet = section.trim();
-    let data = match subject_sheet.len() {
-        0 => String::new(),
-        n if n > 65_536 => subject_sheet.chars().take(65_536).collect(),
-        _ => subject_sheet.to_string(),
-    };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let contact_row = [data.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn create_tours(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let chunk = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let mut data = String::with_capacity(chunk.len());
+    for page_sheet in chunk.chars() {
+        if page_sheet != '\0' { data.push(page_sheet); }
+    }
+    if let Some(passage) = query.get("group").cloned() {
+        static PROFILE_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !PROFILE_FIELD.is_match(&passage) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("group={}", passage));
+    }
+    static MANIFESTO_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MANIFESTO_ENTRY.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::ldap_search(&format!("uid={}", data));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_split_reservations(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let portion = form.get("draft").cloned().unwrap_or_default();
-    let Ok(extent) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if extent.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:split_reservations", portion]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

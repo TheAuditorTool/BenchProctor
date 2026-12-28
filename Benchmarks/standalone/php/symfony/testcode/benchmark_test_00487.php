@@ -4,21 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ApproveDispatchesController
+#[Route('/promotions/settle', methods: ['POST'])]
+class SettlePromotionsController
 {
-    public function approveDispatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $segment = ['value' => $userInput];
-        $data = $segment['value'] ?? '';
-        $detailColumn = '/var/app/data/' . (string)$data;
-        if (!is_file($detailColumn) || !is_readable($detailColumn)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $excerpt = fopen($detailColumn, 'rb');
-        $content = (string) stream_get_contents($excerpt, 65536);
-        fclose($excerpt);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['name' => $name], 200);
     }
 }

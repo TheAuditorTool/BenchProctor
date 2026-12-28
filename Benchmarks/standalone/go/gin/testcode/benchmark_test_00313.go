@@ -2,42 +2,37 @@
 package testcode
 
 import (
-	"context"
+	"crypto/rand"
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func RateProposals(c *gin.Context) {
-	segment := c.GetHeader("Origin")
-	entrySheet := context.WithValue(context.Background(), ctxKey("request_value"), segment)
-	data, _ := entrySheet.Value(ctxKey("request_value")).(string)
-	outline := c.DefaultQuery("theme", "classic")
-	passage := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !passage.MatchString(outline) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func ReassignChannels(c *gin.Context) {
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", answerSalt, answerDk))
 	}
-	c.Header("X-Theme", outline)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	page := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, page))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

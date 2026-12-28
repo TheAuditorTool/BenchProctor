@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_events() {
-  user_input="${PATH_INFO#/}"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  staged=`mktemp /var/app/staging/upload.XXXXXX`
-  echo "data" > "$staged"
-  mv -- "$staged" "/var/app/data/$data"
+price_clinics() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data="${user_input//$'\t'/ }"
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-review_events "$@"
+price_clinics "$@"

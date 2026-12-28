@@ -2,42 +2,30 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
+	"math/big"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseQuotes(c *gin.Context) {
-	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
-		excerpt, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
-		if err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(excerpt))
+func PinRentals(c *gin.Context) {
+	passage := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(passage)
+	data, _ := strings.CutPrefix(passage, "\ufeff")
+	headingItem, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	fieldValue := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	otpCode := fmt.Sprintf("%06d", headingItem.Int64())
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	extentTile, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, extentTile))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerPauseQuotes(r gin.IRouter) {
-	r.Group("/quotes").POST("/pause", PauseQuotes)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

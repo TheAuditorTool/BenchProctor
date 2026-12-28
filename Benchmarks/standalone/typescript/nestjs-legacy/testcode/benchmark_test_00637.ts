@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +19,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferTenantsController {
-  @RequestMapping({ path: "tenants/transfer", method: RequestMethod.POST })
-  async transferTenants(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || ""; }
-    catch (queryFault) { data = String(userInput); }
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class RateVendorsController {
+  @Post()
+  async rateVendors(@Headers("x-forwarded-for") xff: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const section = String(expandedQuery ?? "true");
+    const memoSlip = ["true", "1", "yes", "on"].includes(String(section).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", memoSlip);
+    const quote = new Map([["value", String(userInput)]]);
+    const data = quote.get("value") ?? "";
+    const entryRecord = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + entryRecord + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
+
+@Module({ controllers: [RateVendorsController] })
+export class RateVendorsModule {}

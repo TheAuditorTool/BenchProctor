@@ -2,21 +2,32 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeFulfillments(c *gin.Context) {
-	tile := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(tile)
-	data := strings.ReplaceAll(tile, "\x00", "")
-	entryBlock, _ := blake2b.New256(nil)
-	entryBlock.Write([]byte(data))
-	hashStr := hex.EncodeToString(entryBlock.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+type ReconcileForecastsHandler struct{}
+
+func (ReconcileForecastsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	page := reqBody.Item.Value
+	_ = validator.New().Var(page, "omitempty")
+	data := strings.Join(strings.FieldsFunc(page, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

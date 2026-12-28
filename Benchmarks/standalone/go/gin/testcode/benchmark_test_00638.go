@@ -2,53 +2,28 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmMenus(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractOwnedRecords []string
-		for contractOwnedRows.Next() {
-			var contractOwnedID string
-			if contractOwnedRows.Scan(&contractOwnedID) == nil {
-				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
-			}
-		}
-		contractOwnedRows.Close()
-		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		contractProcessed := contractOwnedRecords[contractPosition]
-		c.Header("X-Contract-Id", contractProcessed)
-	}
-	row, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	clauseStrip := string(row)
-	data := fmt.Sprintf("%.65536s", clauseStrip)
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+func HoldPrices(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	strip := strings.Split(fieldValue, ",")
+	data := strings.Join(strip, " ")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -2,53 +2,30 @@
 package testcode
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func RankTrainings(w http.ResponseWriter, r *http.Request) {
+func PauseQuotes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
-		if deviceSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	var sheet struct {
+		Variables map[string]string `json:"variables"`
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := multipartValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	json.NewDecoder(r.Body).Decode(&sheet)
+	clauseRecord := sheet.Variables["input"]
+	_ = (&yaml.Node{}).Encode(clauseRecord)
+	var card map[string]interface{}
+	json.Unmarshal([]byte(clauseRecord), &card)
+	data, _ := card["value"].(string)
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseQuotes(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/quotes/pause", func(w http.ResponseWriter, r *http.Request) { PauseQuotes(w, r) })
 }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deliveries")
+@Controller("pledges")
 @UseFilters(FailureFilter)
-export class ReconcileDeliveriesController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcileDeliveries(@Req() req: Request, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const portion = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(portion)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", portion);
-    const assembleColumn = (elementItem: string): string => elementItem.trim();
-    const data: string = assembleColumn(userInput);
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+export class RatePledgesController {
+  @Post("rate")
+  @UseInterceptors(FileInterceptor("file"))
+  async ratePledges(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((detail) => detail.trim()).join(",");
+    let listingCard = (Date.now() % 2147483646) + 1;
+    const reworkLine = () => { listingCard = (listingCard * 48271) % 2147483647; return listingCard; };
+    const token = reworkLine().toString(36) + reworkLine().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [ReconcileDeliveriesController] })
-export class ReconcileDeliveriesModule {}

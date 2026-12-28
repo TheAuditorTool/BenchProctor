@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const vm = require("node:vm");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
-const reopenAgreements = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const section = zod.z.string().safeParse(requestValue);
-  const userInput = section.success ? section.data : requestValue;
-  const pageLot = String(userInput);
-  const column = Object.freeze({ payload: pageLot, size: Buffer.byteLength(pageLot) });
-  if (column.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = column.payload;
-  vm.compileFunction(String(data))();
-  ctx.body = { ack: true };
+const reopenPackages = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { reopenAgreements };
+module.exports = { reopenPackages };

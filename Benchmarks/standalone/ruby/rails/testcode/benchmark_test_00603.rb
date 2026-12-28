@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "csv"
 
-class ShowCoursesController < ApplicationController
+class SubmitCampaignsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,17 @@ class ShowCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_courses
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    part = lambda do |value|
-      value.to_s.strip
+  def submit_campaigns
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    quote_slip = ->(quote_row) { quote_row.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = quote_slip.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = part.call(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

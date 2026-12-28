@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const path = require("path");
 const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function confirmCoupons(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function rateRewards(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(req.query.layout ?? "index.html");
+  let memoPage = "";
+  try { memoPage = fs.realpathSync(path.resolve("/var/app/data", column)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!memoPage.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(memoPage) ? "custom" : "standard");
   const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ done: true });
 }
 
-module.exports = { confirmCoupons };
+module.exports = rateRewards;

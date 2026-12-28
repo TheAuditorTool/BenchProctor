@@ -1,14 +1,25 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_timesheets() {
-  user_input="$HTTP_COOKIE"
-  posting='^(.*)$'
-  if [[ $user_input =~ $posting ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+reconcile_tasks() {
+  statement="${HTTP_X_DEVICE_STATEMENT:-}"
+  if [ -n "$statement" ]; then
+    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    statement_claims=$(printf '%s' "${statement%%.*}" | base64 -d)
+    statement_device=$(jq -r '.device // empty' <<< "$statement_claims")
+    printf 'X-Device: %s\r\n' "$statement_device"
+  fi
+  user_input="${HTTP_X_TAG%%, *}"
+  if sample=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$sample"
+  else
+    data="${user_input}"
+  fi
+  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  if [ "$(jq -r '"\(.iss)|\(.aud)"' <<< "$_claims")" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-transfer_timesheets "$@"
+reconcile_tasks "$@"

@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_guests() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data="${user_input//$'\t'/ }"
-  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+approve_plans() {
+  user_input="$QUERY_STRING"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-rank_guests "$@"
+approve_plans "$@"

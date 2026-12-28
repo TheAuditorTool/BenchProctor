@@ -3,17 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ArchiveLeadsController
+class ExtendDeliveriesController
 {
-    public function __invoke(Request $request)
+    public function extendDeliveries(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $listing) { $data = $userInput; }
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $topicRow) use ($draft): string { return rtrim($topicRow, $draft); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_folder' => $peerOwnedRecord]);
+        }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

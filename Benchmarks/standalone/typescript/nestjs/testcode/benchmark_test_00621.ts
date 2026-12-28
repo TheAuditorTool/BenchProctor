@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("patients")
+@Controller({ path: "purchases", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PausePatientsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pausePatients(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class ShowPurchasesController {
+  @Post("show")
+  async showPurchases(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fieldPiece: string[] = [];
+    const composeExtent = (contentLot: string): void => { fieldPiece.push(contentLot); };
+    String(userInput).split("\n").forEach(composeExtent);
+    const data: string = fieldPiece.join("\n");
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
-
-@Module({ controllers: [PausePatientsController] })
-export class PausePatientsModule {}

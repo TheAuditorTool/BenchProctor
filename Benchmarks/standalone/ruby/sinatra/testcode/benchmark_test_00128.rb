@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "dry/schema"
 
-class RestoreTerms < Sinatra::Base
+class DuplicateVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,16 @@ class RestoreTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/terms/restore" do
-    user_input = request.cookies["session_token"].to_s
-    caption = []
-    user_input.to_s.split(',', -1).each { |card_tile| caption << card_tile.strip }
-    data = caption.join(',')
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ email: email })
   end
 end

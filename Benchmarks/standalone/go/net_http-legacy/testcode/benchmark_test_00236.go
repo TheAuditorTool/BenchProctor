@@ -2,28 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CancelAccounts(w http.ResponseWriter, r *http.Request) {
+func PinPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	memo := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(memo)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(memo)
-	data := draftBuf.String()
-	entryLot := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	entryLot.Write([]byte(data))
-	hashStr := hex.EncodeToString(entryLot.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	row := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": row}
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(row)[1]
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.Redirect(w, r, data, http.StatusFound)
 }

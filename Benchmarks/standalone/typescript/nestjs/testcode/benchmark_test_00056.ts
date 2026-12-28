@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post, Res, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,20 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class NotifyKitsController {
-  @Post(":id")
-  async notifyKits(@Param("id") pathId: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = pathId;
+export class RescheduleDeliveriesController {
+  @Post("reschedule")
+  async rescheduleDeliveries(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.writeHead(302, { Location: String(data) }).end(); return;
+    const portion = String(userInput).split(',').filter((pageTile) => pageTile.length > 0);
+    const data = portion.join(' ');
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(data));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyKitsController] })
-export class NotifyKitsModule {}

@@ -2,44 +2,54 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockDispatches(w http.ResponseWriter, r *http.Request) {
-	slot := r.Header.Get("X-Locale")
-	if slot == "" {
-		slot = "en_US"
+func ListCampaigns(w http.ResponseWriter, r *http.Request) {
+	row := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(row, "omitempty")
+	var data string
+	if len(row) > 0 {
+		data = row
+	} else {
+		data = "default"
 	}
-	segmentBlock := validator.New()
-	segmentBlock.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(portion.Field().String())
-	})
-	if err := segmentBlock.Var(slot, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
 	}
-	w.Header().Set("Link", "</reports?locale=" + url.QueryEscape(slot) + ">; rel=\"self\"")
-	var panel struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&panel)
-	row := panel.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": row})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(row)[1]
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	planCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	w.Write(reply)
+}
+
+func registerListCampaigns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /campaigns/list", func(w http.ResponseWriter, r *http.Request) { ListCampaigns(w, r) })
 }

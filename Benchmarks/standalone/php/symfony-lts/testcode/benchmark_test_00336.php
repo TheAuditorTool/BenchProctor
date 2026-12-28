@@ -4,22 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SettleTeamsController
+#[Route(name: 'deliveries_', path: '/deliveries')]
+class ReopenDeliveriesController
 {
-    public function __invoke(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenDeliveries(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $sample['value'];
-        $peerField = (string) $request->query->get('cancel', '/account');
-        $listingField = (string) $peerField;
-        if (!str_starts_with($listingField, '/') || str_starts_with($listingField, '//') || str_contains($listingField, '\\') || preg_match('/[\x00-\x20]/', $listingField)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $request->getSession()->set('last_cancel', $listingField);
-        $extent = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $memo = $extent[(string) $data] ?? '/';
-        return new Response('', 302, ['Location' => (string)$memo]);
+        $element = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $element['value'];
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

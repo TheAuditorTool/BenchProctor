@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PlanAppointments < Sinatra::Base
+class EstimateAccounts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,23 +19,18 @@ class PlanAppointments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:plan_appointments").get(:value).to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (request.env["HTTP_X_ATTACHMENT"] || "readme.md").to_s
-    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
-    sentence = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless sentence && (sentence == "/var/app/data" || sentence.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    excerpt = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless excerpt.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    content = File.read(sentence)
+    session[:last_label] = peer_field_value
+    pid = Process.spawn("ping -c 1 -- " + user_input)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ attachment: File.file?(peer_checked_path), content: content })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:plan_appointments", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

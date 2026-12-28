@@ -6,29 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#include <sqlite3.h>
 #include <regex.h>
 
-void duplicate_deposits(int argc, char **argv)
+void suspend_appointments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t phrase;
-    const char *listing_leaf = "asc";
-    if (regcomp(&phrase, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&phrase, data, 0, NULL, 0) == 0) listing_leaf = data;
-        regfree(&phrase);
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    printf("locale: %s\n", _opt_kept);
+    regex_t passage;
+    const char *outline_part = "asc";
+    if (regcomp(&passage, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&passage, data, 0, NULL, 0) == 0) outline_part = data;
+        regfree(&passage);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
     char _sql[512];
-    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", listing_leaf);
-    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
-    PQclear(_res);
-    PQfinish(_pg);
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", outline_part);
+    sqlite3_stmt *_stmt = NULL;
+    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
+    sqlite3_step(_stmt);
+    sqlite3_finalize(_stmt);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_appointments(argc, argv);
+    return 0;
 }

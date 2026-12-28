@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/shipments/estimate")
-async def estimate_shipments(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    match {'value': referer_value}:
-        case {'value': data}:
-            pass
-    memo = re.match(r'^[^@]+@([^@]+)$', str(data))
-    detail_leaf = memo.group(1)
-    return JSONResponse({'domain': detail_leaf}, status_code=200)
+@router.post("/close")
+async def close_enrollments(request: Request):
+    snapshot = (await request.body()).decode('utf-8')
+    def present_lot(subject_leaf):
+        yield subject_leaf
+    data = next(present_lot(snapshot))
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['order_by'] = requested
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    eval(str(data))
+    return {"updated": True}

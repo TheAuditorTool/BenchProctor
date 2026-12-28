@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstdio>
 #include "httplib.h"
 
-struct ChronicleExtent { virtual std::string convert_page() const = 0; virtual ~ChronicleExtent() = default; };
-struct AlbumUnit : ChronicleExtent { std::string sheet; explicit AlbumUnit(const std::string &sentence_column) : sheet(sentence_column) {} std::string convert_page() const override { return sheet; } };
-struct AssignClaimsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void AssignClaimsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void extend_forecasts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    AlbumUnit caption(user_input);
-    const ChronicleExtent &quote = caption;
-    std::string data = quote.convert_page();
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _qty = static_cast<int>(_parsed);
-    int _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::printf(data.c_str());
+    std::printf("\n");
     res.set_content("ok", "text/plain");
+}
+
+void register_extend_forecasts(httplib::Server &svr)
+{
+    svr.Post("/forecasts/extend", [](const httplib::Request &req, httplib::Response &res) { extend_forecasts(req, res); });
 }

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-const showClaims = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.field as string) || "";
-  const title = userInput;
-  const data = (title && title.length > 0) ? title : 'default';
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-  res.json({ name: userRow ? userRow.name : null }); return;
+export const trackTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const element = String(userInput);
+  const outlinePart = Object.freeze({ payload: element, size: Buffer.byteLength(element) });
+  if (outlinePart.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = outlinePart.payload;
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ accepted: true });
 }
-
-export default showClaims;

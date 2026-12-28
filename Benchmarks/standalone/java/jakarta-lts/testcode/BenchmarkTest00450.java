@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00450 {
 
@@ -33,23 +34,18 @@ public class BenchmarkTest00450 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/addresses/schedule")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleDonations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-Tab", sideRequested);
-        String remark = userAgent != null ? userAgent : "";
-        String data;
-        if (remark.length() > 65536) { data = remark.substring(0, 65536); }
-        else { data = remark; }
-        java.util.Map<String, Object> titleSlip = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (titleSlip == null) {
-            titleSlip = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", titleSlip);
-        }
-        titleSlip.putAll(java.util.Map.of("displayName", data));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response scheduleAddresses(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        String data = String.format("%.65536s", text);
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

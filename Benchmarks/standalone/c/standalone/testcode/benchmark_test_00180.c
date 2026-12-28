@@ -6,32 +6,54 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void resume_lessons(int argc, char **argv)
+void archive_stores(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long quote = 0;
-    const char *strip_lot = getenv("CONTENT_LENGTH");
-    if (strip_lot != NULL) quote = strtol(strip_lot, NULL, 10);
-    if (quote > 0) {
-        size_t extent = (size_t)quote < sizeof(user_input_buf) - 1 ? (size_t)quote : sizeof(user_input_buf) - 1;
-        size_t topic = fread(user_input_buf, 1, extent, stdin);
-        user_input_buf[topic] = '\0';
+    char record[256];
+    record[0] = '\0';
+    long segment_row = 0;
+    const char *heading = getenv("CONTENT_LENGTH");
+    if (heading != NULL) segment_row = strtol(heading, NULL, 10);
+    if (segment_row > 0) {
+        size_t notice = (size_t)segment_row < sizeof(record) - 1 ? (size_t)segment_row : sizeof(record) - 1;
+        size_t remark_panel = fread(record, 1, notice, stdin);
+        record[remark_panel] = '\0';
     }
-    const char *user_input = user_input_buf;
+    const char *user_input = record;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *text_lot = realloc(_buf, 8 + strlen(data));
-    if (text_lot == NULL) { free(_buf); return; }
-    _buf = text_lot;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    for (char *slot_panel = data; *slot_panel; ++slot_panel) if (*slot_panel == '\t') *slot_panel = ' ';
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("client=%s\n", _opt_kept);
+    regex_t piece_column;
+    const char *part_extent = "public";
+    if (regcomp(&piece_column, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&piece_column, data, 0, NULL, 0) == 0) part_extent = data;
+        regfree(&piece_column);
+    }
+    const char *_fields[] = { "user", part_extent, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    archive_stores(argc, argv);
+    return 0;
 }

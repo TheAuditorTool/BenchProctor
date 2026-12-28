@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-void summarize_locations(const httplib::Request &req, httplib::Response &res)
+void duplicate_fulfillments(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.matches[1].str();
-    std::string data;
-    for (std::string::size_type sheet = 0; sheet < user_input.size(); ++sheet) {
-        if (user_input[sheet] == '%' && sheet + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(sheet + 1, 2).c_str(), nullptr, 16));
-            sheet += 2;
-        } else { data.push_back(user_input[sheet]); }
-    }
-    const char *_found = std::strchr(data.c_str(), '=');
-    std::cout << *_found << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "locale: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
     res.set_content("ok", "text/plain");
+}
+
+void register_duplicate_fulfillments(httplib::Server &svr)
+{
+    svr.Post("/fulfillments/duplicate/(.+)", [](const httplib::Request &req, httplib::Response &res) { duplicate_fulfillments(req, res); });
 }

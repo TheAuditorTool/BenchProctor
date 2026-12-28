@@ -3,23 +3,16 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'stores_', path: '/stores')]
-class CancelStoresController
+class CreateDriversController
 {
-    #[Route('/cancel', methods: ['POST'])]
-    public function cancelStores(Request $request)
+    public function createDrivers(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query->get('label', 'standard');
-        $extent = escapeshellarg((string)$peerField);
-        exec('logger -t label -- ' . $extent);
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $paragraph = function ($sampleGroup): string { return trim((string) $sampleGroup); };
+        $data = $paragraph($userInput);
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

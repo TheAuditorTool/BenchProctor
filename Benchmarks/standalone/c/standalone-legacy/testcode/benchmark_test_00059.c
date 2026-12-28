@@ -6,32 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-void batch_parcels(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void lock_devices(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _bn_copy[512];
-    size_t listing = 0;
-    for (const char *topic_entry = data; *topic_entry != '\0' && listing + 1 < sizeof(_bn_copy);) {
-        if (strncmp(topic_entry, "../", 3) == 0) topic_entry += 3;
-        else _bn_copy[listing++] = *topic_entry++;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("view: %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    _bn_copy[listing] = '\0';
-    const char *memo = _bn_copy;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, memo, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
-    }
-    close(_datadir);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *_grown = realloc(_buf, 8 + strlen(data));
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    _head = NULL;
+    strcat(_buf, data);
+    printf("%s\n", _buf);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    lock_devices(argc, argv);
+    return 0;
 }

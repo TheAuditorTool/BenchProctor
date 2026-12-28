@@ -2,27 +2,45 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func UnlockContacts(c *gin.Context) {
-	sentence := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(sentence)
-	data := sentence
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+type ReviewLocationsHandler struct{}
+
+func (ReviewLocationsHandler) handle(c *gin.Context) {
+	plan := c.DefaultQuery("plan", "basic")
+	planCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	part := c.GetHeader("X-Forwarded-Host")
+	data, err := strconv.Unquote(part)
+	if err != nil {
+		data = part
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

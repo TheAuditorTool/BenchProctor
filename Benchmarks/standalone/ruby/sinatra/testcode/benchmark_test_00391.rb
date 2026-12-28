@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "open-uri"
+require "net/http"
 
-class RescheduleFulfillments < Sinatra::Base
+class ActivateTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +18,19 @@ class RescheduleFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    section = user_input.split(',')
-    data = section.join(' ')
-    sealed = Base64.strict_decode64(data.to_s)
-    draft_extent = OpenSSL::Cipher::AES256.new(:GCM)
-    draft_extent.decrypt
-    draft_extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, draft_extent.key_len]
-    draft_extent.iv = sealed[0, 12]
-    draft_extent.auth_tag = sealed[-16, 16]
-    record = draft_extent.update(sealed[12...-16]) + draft_extent.final
+  post "/teams/activate" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (params[:region] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ status: "ok", region: peer_listing.bytesize })
   end
 end

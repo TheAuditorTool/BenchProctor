@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("allocations")
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendAllocationsController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendAllocations(@Body("item") item: { value?: string }, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const piece = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(piece)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", piece);
-    const fragmentRecord = new Map([["value", String(userInput)]]);
-    const data = fragmentRecord.get("value") ?? "";
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+export class SplitProjectsController {
+  @Post()
+  async splitProjects(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }
 
-@Module({ controllers: [ExtendAllocationsController] })
-export class ExtendAllocationsModule {}
+@Module({ controllers: [SplitProjectsController] })
+export class SplitProjectsModule {}

@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PriceDeliveriesController
+class CreateCreditsController
 {
-    public function priceDeliveries(Request $request)
+    public function createCredits(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $remark = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $summaryUnit = str_split($remark);
-        $token = '';
-        for ($i = 0; $i < 32; $i++) { $token .= $remark[array_rand($summaryUnit)]; }
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $item = function ($contentPiece): string { return trim((string) $contentPiece); };
+        $data = $item($userInput);
+        $peerField = (string) $request->query('utility', 'ls');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_utility' => $peerField]);
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

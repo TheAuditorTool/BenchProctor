@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from marshmallow import Schema, fields
+import contextvars
 
 
-class ExtendPrices(View):
-    def post(self, request, path_param):
-        sheet = path_param
-        caption_batch = 'json' if str(sheet).lstrip().startswith('{') else 'text'
-        match caption_batch:
-            case 'json':
-                data = str(sheet).strip()
-            case _:
-                data = str(sheet)
-        requested = request.GET.get('folder', '')
-        if requested:
-            section = request.session.get('owned_records') or []
-            element = str(requested).strip()
-            if not element.isdigit() or int(element) >= len(section):
-                return JsonResponse({'error': 'forbidden'}, status=403)
-            requested = str(section[int(element)])
-            request.session['folder'] = requested
-        ids = [item.strip() for item in str(data).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return JsonResponse({'deleted': len(ids)}, status=200)
+preset_lot: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def reschedule_drivers(request):
+    cell = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+    preset_lot.set(cell)
+    data = preset_lot.get()
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+    return JsonResponse({"saved": True, "base": requested})

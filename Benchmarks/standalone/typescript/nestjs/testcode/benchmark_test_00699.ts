@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,18 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller({ path: "collections", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailBatchesController {
-  @Post("detail")
-  async detailBatches(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class AssignCollectionsController {
+  @Post("assign")
+  async assignCollections(@Headers("x-custom-header") hdr: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((segment) => segment.length > 0)[0] ?? "";
-    const pageTile = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = Array.from({ length: 16 }, () => pageTile[crypto.randomInt(pageTile.length)]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+    const portion = String(skinQuery ?? "config.json");
+    const snapshotGroup = new Set(["config.json", "index.html", "readme.md"]);
+    if (!snapshotGroup.has(portion)) { throw new ForbiddenException({error:"forbidden"}); }
+    const panel = "/var/app/data/" + portion;
+    res.set("X-Skin", fs.existsSync(panel) ? "custom" : "standard");
+    const checkedPath = "/var/app/data/" + path.basename(userInput);
+    const fileContent = fs.readFileSync(checkedPath, "utf8");
+    return fileContent;
   }
 }

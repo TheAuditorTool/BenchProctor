@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
 
-async function listPrices(req, res) {
-  const requestValue = req.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+async function approveGrants(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = String(userInput).split(',').filter((sheetField) => sheetField.length > 0);
+  const data = listing.join(' ');
+  const paragraph = new Set(["config.json", "index.html", "readme.md"]);
+  if (!paragraph.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.writeFileSync(checkedPath, "data");
   res.json({ done: true });
 }
 
-module.exports = { listPrices };
+module.exports = { approveGrants };

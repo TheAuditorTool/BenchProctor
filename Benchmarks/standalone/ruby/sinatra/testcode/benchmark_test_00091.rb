@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "base64"
+require "jwt"
 
-class ListCollections < Sinatra::Base
+class PrioritizeMemberships < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +19,22 @@ class ListCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/collections/list" do
-    user_input = params[:field].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    piece = OpenSSL::Cipher::AES.new(256, :GCM)
-    piece.encrypt
-    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
-    iv = piece.random_iv
-    page_tile = iv + piece.update(data.to_s) + piece.final + piece.auth_tag
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(page_tile) })
+    note_card = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = note_card["value"]
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256", iss: "https://issuer.internal", verify_iss: true, aud: "orders-api", verify_aud: true)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

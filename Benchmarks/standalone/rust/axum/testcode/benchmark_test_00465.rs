@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn reopen_rentals(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let field = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct VolumeRecord { payload: String, received_bytes: usize }
-    fn recast_stack(sample_unit: VolumeRecord) -> String { if sample_unit.received_bytes > 1_048_576 { String::new() } else { sample_unit.payload } }
-    let data = recast_stack(VolumeRecord { received_bytes: field.len(), payload: field.clone() });
-    if let Some(summary) = params.get("region").cloned() {
-        static THEME_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct LogbookRecord<'a> { #[validate(regex(path = *THEME_TILE))] value: &'a str }
-        if validator::Validate::validate(&LogbookRecord { value: &summary }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("region={}", summary));
-    }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    Json(serde_json::json!({"department": _department})).into_response()
+pub async fn notify_venues(headers: HeaderMap) -> impl IntoResponse {
+    let column = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, note_piece) = match column.strip_prefix('\u{feff}') {
+        Some(strip) => (strip.to_string(), true),
+        None => (column.clone(), false),
+    };
+    let data = if note_piece { data.trim().to_string() } else { data };
+    let pin_code: String = (0..8).filter_map(|_| fastrand::choice(b"0123456789")).map(|row| char::from(*row)).collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

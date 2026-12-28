@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -17,20 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class ReserveBookingsController {
-  @RequestMapping({ path: "bookings/reserve", method: RequestMethod.POST })
-  async reserveBookings(@Headers("authorization") auth: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
+export class TransferPayoutsController {
+  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
+  async transferPayouts(@Req() req: Request, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const excerpt = String(expandedQuery ?? "true");
-    const summaryField = ["true", "1", "yes", "on"].includes(String(excerpt).toLowerCase()) ? "true" : "false";
-    res.set("X-Expanded", summaryField);
-    const data = String(userInput).replace(/\u0000/g, "");
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-    return { found: Boolean(userNode) };
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+    }
+    const record = userInput;
+    const data = (record && record.length > 0) ? record : 'default';
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+    return { username };
   }
 }
+
+@Module({ controllers: [TransferPayoutsController] })
+export class TransferPayoutsModule {}

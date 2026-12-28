@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
 
-const reviewBenefits = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.cookies.set("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const suspendPositions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const notice = String(userInput).split(',').filter((noteCard) => noteCard.length > 0);
+  const data = notice.join(' ');
+  const tokenParts = String(data).split(".");
+  const snapshot = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!snapshot) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { reviewBenefits };
+module.exports = suspendPositions;

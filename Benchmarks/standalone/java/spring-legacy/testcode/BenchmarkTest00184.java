@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,14 +30,19 @@ public class BenchmarkTest00184 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/carts/submit", "/carts/submit/"}, method = RequestMethod.GET)
-    public void submitCarts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = accept != null ? accept : "";
-        String data = sheet.replace("\u0000", "");
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(path = {"/registrations/review", "/registrations/review/"}, method = RequestMethod.POST)
+    public void reviewRegistrations(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("theme"), "all");
+        String snapshot = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+        response.setHeader("X-Theme", snapshot);
+        String summaryItem = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summaryItem);
+        String data = String.format("%.65536s", summaryItem);
+        java.util.Set<String> paragraph = java.util.Set.of("config.json", "index.html");
+        if (!paragraph.contains(data)) { response.sendError(403); return; }
+        String entryRecord = "/var/app/data/" + data;
+        Files.delete(Paths.get(entryRecord));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

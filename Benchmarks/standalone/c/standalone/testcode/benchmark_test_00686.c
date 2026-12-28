@@ -6,22 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
-#include <ctype.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <curl/curl.h>
 
-void price_packages(int argc, char **argv)
+void reschedule_units(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?view=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    unsigned char element[16];
-    if (RAND_bytes(element, sizeof(element)) != 1) return;
-    char strip_item[33];
-    for (int posting = 0; posting < 16; posting++) snprintf(strip_item + 2 * posting, 3, "%02x", element[posting]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", strip_item);
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, user_input) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_units(argc, argv);
+    return 0;
 }

@@ -4,23 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'workorders_', path: '/workorders')]
-class NotifyWorkordersController
+enum ReconcileCartsBillingCycle: string
 {
-    #[Route('/notify', methods: ['POST'])]
-    public function notifyWorkorders(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = (string) $request->getUser();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['sort' => $peerField, 'exported' => true], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class ReconcileCartsController
+{
+    public function reconcileCarts(Request $request)
+    {
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $snapshot = ReconcileCartsBillingCycle::tryFrom((string)$userInput);
+        if ($snapshot !== null) {
+            $captionTile = $snapshot->label();
+        } else { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        return new JsonResponse(['cycle' => $captionTile], 200);
     }
 }

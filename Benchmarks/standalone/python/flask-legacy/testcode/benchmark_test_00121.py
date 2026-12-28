@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-import defusedxml.sax
+import ldap
 from flask import Blueprint, request, jsonify
-from flask import session
-from lxml import etree
-from pydantic import create_model
+import os
+import re
+import jsonschema
 
 
-bp = Blueprint("suspend_events", __name__)
+bp = Blueprint("confirm_warehouses", __name__)
 
 
-@bp.post("/events/suspend")
-def suspend_events():
-    requested = request.args.get('filters', '<filters/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    session['filters'] = requested
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    card = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = card['value']
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+@bp.post("/warehouses/confirm")
+def confirm_warehouses():
+    part = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    if not re.fullmatch("^(asc|desc|name|created)$", str(part)):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(part) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return jsonify({"result": "success"})

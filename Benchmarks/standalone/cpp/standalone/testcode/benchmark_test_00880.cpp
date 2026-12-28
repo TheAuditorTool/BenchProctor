@@ -2,34 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <openssl/md5.h>
 
-struct LeafletStrip { std::string heading; };
-
-void pin_programs(int, char **)
+void reconcile_projects(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    LeafletStrip tile_line{user_input};
-    std::string data = tile_line.heading;
-    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
-    std::string passage = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + passage + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char record : user_input) { if (record == '\0') break; data.push_back(record); }
+    MD5_CTX strip_row;
+    unsigned char _digest[16];
+    MD5_Init(&strip_row);
+    MD5_Update(&strip_row, data.data(), data.size());
+    MD5_Final(_digest, &strip_row);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_projects(argc, argv);
+    return 0;
 }

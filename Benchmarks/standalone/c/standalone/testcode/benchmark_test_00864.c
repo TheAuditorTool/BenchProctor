@@ -6,19 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-
-void create_ratings(int argc, char **argv)
+void assign_deposits(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
     if (*user_input == '/') user_input++;
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(user_input, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan != NULL ? _plan->limit : 0;
-    printf("limit %d\n", _limit);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes;
+    if (__builtin_mul_overflow(_count, _rec_size, &_bytes) || _bytes <= 0) return;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    assign_deposits(argc, argv);
+    return 0;
 }

@@ -5,21 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'trainings_', path: '/trainings')]
-class HoldTrainingsController
+#[Route(name: 'discounts_', path: '/discounts')]
+class ActivateDiscountsController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdTrainings(Request $request, Connection $conn)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateDiscounts(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $peerField = (string) $request->query->get('currency', 'main');
-        $note = $conn->fetchAllAssociative('SELECT name FROM currencies WHERE code = :code', ['code' => $peerField]);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return new JsonResponse(['currency' => $note, 'refreshed' => true], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $section = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $segmentUnit = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $block = random_bytes(16);
+        $textPiece = $block . openssl_encrypt((string)$data, 'aes-256-cbc', $section, OPENSSL_RAW_DATA, $block);
+        $ciphertext = $textPiece . hash_hmac('sha256', $textPiece, $segmentUnit, true);
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

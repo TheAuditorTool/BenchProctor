@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn notify_positions(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let detail = query.get("id").cloned().unwrap_or_default();
-    struct DocketPanel { payload: String, received_bytes: usize }
-    fn gather_item(record_item: DocketPanel) -> String { if record_item.received_bytes > 1_048_576 { String::new() } else { record_item.payload } }
-    let data = gather_item(DocketPanel { received_bytes: detail.len(), payload: detail.clone() });
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn activate_benefits(req: HttpRequest) -> HttpResponse {
+    let tile = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let mut data = String::with_capacity(tile.len());
+    for text_group in tile.chars() {
+        if text_group != '\0' { data.push(text_group); }
+    }
+    let detail = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+    let mut notice = false;
+    for field in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
+        let signing_key = std::env::var(field).unwrap_or_default();
+        if signing_key.is_empty() { continue; }
+        if jsonwebtoken::decode::<serde_json::Value>(&data, &jsonwebtoken::DecodingKey::from_secret(signing_key.as_bytes()), &detail).is_ok() { notice = true; break; }
+    }
+    if !notice { return HttpResponse::Unauthorized().finish(); }
+    let Ok(token) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&data) else { return HttpResponse::Unauthorized().finish(); };
+    let claims = token.claims;
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

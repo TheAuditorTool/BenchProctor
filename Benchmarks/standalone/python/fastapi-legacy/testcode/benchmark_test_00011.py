@@ -1,26 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import bcrypt
+import numpy as np
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/tickets/plan")
-async def plan_tickets(request: Request):
-    requested = request.query_params.get('pin', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(raw_body).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def close_estimates(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    segment = []
+    for sheet_row in str(upload_name).split(','):
+        segment.append(sheet_row.strip())
+    data = ','.join(segment)
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for quantity in quantities:
+                total = total + np.int32(quantity)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'total too large'}, status_code=400)
+    return JSONResponse({'total': int(total)}, status_code=200)
+
+
+router.add_api_route("/estimates/close", close_estimates, methods=["POST"])

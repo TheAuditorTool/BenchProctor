@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +18,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lessons")
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class LockLessonsController {
-  @Post("lock")
-  async lockLessons(@Body("field") field: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const element = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(element))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", element);
-    const data = nodeUtil.format("%s", userInput);
-    process.stderr.write("user action: " + String(data) + "\n");
+export class ConfirmArticlesController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmArticles(@Headers("x-forwarded-for") xff: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((summary: string) => fs.readFileSync(path.join("/etc/app/tls/certs", summary))) }) });
+    const recastBlock = (pieceTile: string): string => pieceTile.trim();
+    const data: string = recastBlock(userInput);
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ConfirmArticlesController] })
+export class ConfirmArticlesModule {}

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "nokogiri"
 
-class MergeDriversController < ApplicationController
+class FinalizeProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,12 @@ class MergeDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_drivers
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans.fetch(data.to_s, plans["free"])
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def finalize_programs
+    user_input = request.referer.to_s
+    excerpt = -> { user_input.to_s.strip }
+    data = excerpt.call
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

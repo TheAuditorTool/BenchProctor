@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("parcels")
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class ReconcileParcelsController {
-  @Post("reconcile")
-  async reconcileParcels(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class ApproveFleetsController {
+  @RequestMapping({ path: "approve", method: RequestMethod.POST })
+  async approveFleets(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
-    const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
-    return { token };
+    const [data] = String(userInput).split(',');
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ApproveFleetsController] })
+export class ApproveFleetsModule {}

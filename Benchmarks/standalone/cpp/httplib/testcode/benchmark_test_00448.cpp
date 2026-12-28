@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/sha.h>
+#include <cstdio>
+#include <algorithm>
 #include "httplib.h"
 
-struct Payload { std::string value; };
-
-void restore_listings(const httplib::Request &req, httplib::Response &res)
+void batch_packages(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    Payload _pd{user_input};
-    std::string data = _pd.value;
-    unsigned char _digest[32];
-    SHA256(reinterpret_cast<const unsigned char *>(data.data()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _opt = req.get_param_value("format");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Secure-format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
+}
+
+void register_batch_packages(httplib::Server &svr)
+{
+    svr.Post("/packages/batch", [](const httplib::Request &req, httplib::Response &res) { batch_packages(req, res); });
 }

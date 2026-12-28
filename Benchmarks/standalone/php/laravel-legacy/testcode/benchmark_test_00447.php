@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowInspectionsController
+class RescheduleLeasesController
 {
-    public function showInspections(Request $request)
+    public function rescheduleLeases(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->query('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['label' => $peerListing !== false, 'verified' => $verdict !== false], 200);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = base64_decode($userInput);
+        $blockField = [];
+        $lookup = proc_open(['getent', 'hosts', '--', (string)$data], [1 => ['pipe', 'w']], $blockField);
+        $hosts = stream_get_contents($blockField[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

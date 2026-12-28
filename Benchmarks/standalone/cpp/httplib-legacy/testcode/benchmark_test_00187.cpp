@@ -1,31 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <algorithm>
 #include "httplib.h"
 
-void notify_rosters(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Authorization");
-    const std::string::size_type entry = 1048576;
-    auto phrase_unit = [entry](const std::string &fragment) { return fragment.size() > entry ? fragment.substr(0, entry) : fragment; };
-    std::string data = phrase_unit(user_input);
-    const std::string _opt = req.get_param_value("callback");
-    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "callback: " << _opt << std::endl;
-    std::string _attr;
-    for (char _c : data) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
-    }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
-}
+struct PrioritizeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_notify_rosters(httplib::Server &svr)
+void PrioritizeTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/rosters/notify", [](const httplib::Request &req, httplib::Response &res) { notify_rosters(req, res); });
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string section = data;
+    for (size_t row_lot = section.find("../"); row_lot != std::string::npos; row_lot = section.find("../", row_lot)) section.erase(row_lot, 3);
+    std::string segment = std::string("/var/app/data/") + section;
+    if (FILE *_f = std::fopen(segment.c_str(), "w")) std::fclose(_f);
+    res.set_content("ok", "text/plain");
 }

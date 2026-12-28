@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn restore_jobs(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let part = query.get("id").cloned().unwrap_or_default();
-    let data: String = part.chars().take(1_048_576).collect();
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
+pub async fn track_timesheets(body: web::Bytes) -> HttpResponse {
+    let row = url::form_urlencoded::parse(&body).filter(|(chunk_stack, _)| chunk_stack == "tag").map(|(_, panel)| panel.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &row });
+    tokio::task_local! { static PROFILE_GROUP: String; }
+    let data = PROFILE_GROUP.scope(row.clone(), async { PROFILE_GROUP.with(|panel| panel.clone()) }).await;
+    let column: u32 = data.parse().unwrap_or(0);
+    let block: Vec<u8> = Vec::with_capacity((column * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", block.capacity());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

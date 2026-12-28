@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const jsonwebtoken = require("jsonwebtoken");
+const express = require("express");
 
-async function pinVendors(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const [data] = String(userInput).split(',');
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+async function batchLeads(req, res) {
+  const userInput = req.body || "";
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
+  }
+  const section = [];
+  section.push(String(userInput));
+  const data = section.join("");
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { pinVendors };
+const router = express.Router();
+router.post("/batch", (req, res, next) => batchLeads(req, res).catch(next));
+module.exports = router;

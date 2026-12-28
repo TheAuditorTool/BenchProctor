@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/pickups")
 @Validated
 public class BenchmarkTest00477 {
     @InitBinder
@@ -28,20 +29,18 @@ public class BenchmarkTest00477 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/branches/suspend", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void suspendBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String data = java.util.Arrays.stream(strip.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory elementGroup = javax.xml.parsers.SAXParserFactory.newInstance();
-        elementGroup.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        elementGroup.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        elementGroup.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        javax.xml.parsers.SAXParser saxParser = elementGroup.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    private static String adaptStrip(String v) { return v.strip(); }
+
+    @GetMapping(value = "/tally", name = "pickups.tally")
+    public void tallyPickups(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String topicBatch = quote.indexOf(':') >= 0 ? quote.substring(0, quote.indexOf(':')) : quote;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topicBatch);
+        String data = adaptStrip(topicBatch);
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

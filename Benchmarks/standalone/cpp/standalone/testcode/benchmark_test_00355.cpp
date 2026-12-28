@@ -1,41 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <curl/curl.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <ctime>
 
-void finalize_grants(int, char **)
+static std::string tidy_entry(const std::string &tile) { std::string::size_type strip_lot = tile.find_first_not_of(" \t\r\n"); return strip_lot == std::string::npos ? tile : tile.substr(strip_lot); }
+
+void settle_locations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type piece = 1048576;
-    auto excerpt_batch = [piece](const std::string &slot) { return slot.size() > piece ? slot.substr(0, piece) : slot; };
-    std::string data = excerpt_batch(user_input);
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?client=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = tidy_entry(user_input);
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    if (_rest == nullptr) return;
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    settle_locations(argc, argv);
+    return 0;
 }

@@ -5,23 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'articles_', path: '/articles')]
-class RankArticlesController
+class ArchiveProposalsController
 {
-    #[Route('/rank/{id<.+>}', methods: ['POST'])]
-    public function rankArticles(Request $request)
+    #[Route(path: '/proposals/archive', name: 'proposals_archive', methods: ['POST'])]
+    public function archiveProposals(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $element = [];
-        foreach (explode(',', (string) $userInput) as $detailPanel) { $element[] = trim($detailPanel); }
-        $data = implode(',', $element);
-        if (!preg_match('#^[\\w\\s./:-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $content = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $content);
-        $segment = stream_get_contents($content[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $segment], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = array_values(array_filter([$userInput, null], fn ($strip) => $strip !== null))[0];
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $paragraphPiece = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $rowRecord = hash_hmac('sha256', (string)$data, $paragraphPiece, true);
+        $stored = base64_encode($rowRecord);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

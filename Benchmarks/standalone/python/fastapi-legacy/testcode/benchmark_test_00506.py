@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi import APIRouter, Request
+import httpx
 from pydantic import create_model
 
 
-async def review_packages(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+router = APIRouter()
+
+
+@router.post("/reconcile")
+async def reconcile_listings(request: Request):
+    section = request.headers.get('host', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = '%s' % str(section)
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as card_batch:
+        card_batch.get('/health')
+    return {"updated": True}

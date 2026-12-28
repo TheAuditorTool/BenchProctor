@@ -6,36 +6,55 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <pthread.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/blowfish.h>
 
-void create_dispatches(int argc, char **argv)
+void show_rosters(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t sentence;
-    if (pthread_key_create(&sentence, NULL) == 0) {
-        if (pthread_setspecific(sentence, user_input) == 0) data = (const char *)pthread_getspecific(sentence);
-        pthread_key_delete(sentence);
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    char strip[256];
+    strip[0] = '\0';
+    long part_page = 0;
+    const char *item = getenv("CONTENT_LENGTH");
+    if (item != NULL) part_page = strtol(item, NULL, 10);
+    if (part_page > 0) {
+        size_t draft = (size_t)part_page < sizeof(strip) - 1 ? (size_t)part_page : sizeof(strip) - 1;
+        size_t card = fread(strip, 1, draft, stdin);
+        strip[card] = '\0';
     }
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("locale=%s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    const char *user_input = strip;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc != NULL && xmlGetIntSubset(_doc) != NULL) { xmlFreeDoc(_doc); _doc = NULL; }
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    BF_KEY record_strip;
+    BF_set_key(&record_strip, 16, _key);
+    unsigned char note[520];
+    memcpy(note, data, (size_t)_mlen);
+    int _coutl = _mlen + (8 - _mlen % 8);
+    memset(note + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
+    unsigned char _cout[520];
+    fwrite(_civ, 1, sizeof(_civ), stdout);
+    BF_cbc_encrypt(note, _cout, _coutl, &record_strip, _civ, BF_ENCRYPT);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+}
+
+int main(int argc, char **argv)
+{
+    show_rosters(argc, argv);
+    return 0;
 }

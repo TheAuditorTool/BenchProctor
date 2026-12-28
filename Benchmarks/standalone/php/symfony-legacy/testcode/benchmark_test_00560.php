@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class UpdateVendorsController
+#[Route('/segments/activate', methods: ['POST'])]
+class ActivateSegmentsController
 {
-    public function updateVendors(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
-        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $draftPiece = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $draftPiece->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Theme', 'light');
+        setcookie('__Host-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

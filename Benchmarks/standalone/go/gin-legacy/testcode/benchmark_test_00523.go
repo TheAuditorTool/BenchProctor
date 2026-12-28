@@ -2,43 +2,45 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"database/sql"
+	"errors"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeRosters(c *gin.Context) {
-	paragraph := c.Query("id")
-	_ = (&yaml.Node{}).Encode(paragraph)
-	var outlineExtent []string
-	for _, field := range strings.Split(paragraph, ",") {
-		if field != "" {
-			outlineExtent = append(outlineExtent, field)
-		}
+type DetailPartnersHandler struct{}
+
+func (DetailPartnersHandler) handle(c *gin.Context) {
+	var fragment string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:DetailPartners").Scan(&fragment)
+	fragmentEntry := strings.Split(fragment, ",")
+	data := strings.Join(fragmentEntry, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	data := strings.Join(outlineExtent, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	chunk, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
+	if column, known := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; known {
+		data = column
+	}
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users ORDER BY " + data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	detail := make([]byte, des.BlockSize)
-	rand.Read(detail)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(chunk, detail).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(detail, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerPrioritizeRosters(r gin.IRouter) {
-	r.Group("/rosters").POST("/prioritize", PrioritizeRosters)
+type StoreDetailPartnersHandler struct{}
+
+func (StoreDetailPartnersHandler) handle(c *gin.Context) {
+	caption := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:DetailPartners", caption); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-const pauseCarts = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const channelParam = String(ctx.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const subject = String(userInput);
-  let data;
-  switch (subject.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = subject.normalize('NFC'); break;
-    default: data = subject; break;
-  }
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+const prioritizePromotions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const topic = String(userInput).split(',').filter((excerptSheet) => excerptSheet.length > 0);
+  const data = topic.join(' ');
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   ctx.body = { ack: true };
 }
 
-module.exports = pauseCarts;
+module.exports = { prioritizePromotions };

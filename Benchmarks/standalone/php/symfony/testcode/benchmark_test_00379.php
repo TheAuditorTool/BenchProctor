@@ -5,17 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'vehicles_', path: '/vehicles')]
-class ConfirmVehiclesController
+#[Route(name: 'expenses_', path: '/expenses')]
+class PlanExpensesController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmVehicles(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planExpenses(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return new JsonResponse(['label' => $peerField, 'entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"io"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SuspendJobs(c *gin.Context) {
-	var slot struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func PinPrices(c *gin.Context) {
+	panel := c.PostForm("field")
+	remarkBlock := strings.Split(panel, ",")
+	for i, posting := range remarkBlock {
+		remarkBlock[i] = strings.TrimSpace(posting)
 	}
-	if err := c.ShouldBindJSON(&slot); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	data := strings.Join(remarkBlock, ",")
+	piece := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	extentLot, panelPage := piece[data]
+	if !panelPage {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	topicTile := slot.Item.Value
-	_ = (&yaml.Node{}).Encode(topicTile)
-	var column bytes.Buffer
-	column.WriteString(topicTile)
-	data := column.String()
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(extentLot)
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

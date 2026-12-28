@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+from django.http import HttpResponse
 import json
-from marshmallow import Schema, fields
+import re
+from pydantic import create_model
+from app_runtime import db
+import contextvars
 
 
-def archive_transfers(request):
-    column = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
-    data, note_panel, snapshot = str(column).partition('\x00')
-    record = json.JSONDecoder().decode(str(data))
-    return JsonResponse({'parsed': str(record)}, status=200)
+profile_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urlpatterns = [
-    path("transfers/archive", archive_transfers, name="transfers-archive"),
-]
+def detail_suppliers(request):
+    memo = json.loads(request.body or b'{}').get('payload', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    profile_record.set(memo)
+    data = profile_record.get()
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    item_record = {'config.json', 'index.html', 'readme.md'}
+    if data not in item_record:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = '/var/app/data/' + data
+    with open(checked_path, 'r') as passage:
+        listing_strip = passage.read()
+    return HttpResponse(listing_strip)

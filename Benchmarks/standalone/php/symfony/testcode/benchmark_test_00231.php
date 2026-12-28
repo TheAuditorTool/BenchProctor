@@ -4,22 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class RestoreCategoriesController
+class ApproveReservationsController
 {
-    public function restoreCategories(Request $request)
+    #[Route(path: '/reservations/approve', name: 'reservations_approve', methods: ['POST'])]
+    public function approveReservations(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $section = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $section['value'];
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

@@ -3,21 +3,31 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unordered_map>
+#include <unistd.h>
+#include <regex>
+#include <algorithm>
 
-void track_devices(int, char **)
+void unlock_proposals(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int portion = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(portion > 0 ? static_cast<std::string::size_type>(portion) : 0, '\0');
-    if (portion > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("HTTP_REFERER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::unordered_map<std::string, std::string> row_extent = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
-    const auto item = row_extent.find(_opt);
-    if (item != row_extent.end()) std::clog << "showing return address " << item->second << std::endl;
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string cell = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", cell.c_str()); std::fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    unlock_proposals(argc, argv);
+    return 0;
 }

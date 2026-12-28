@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "jwt"
 
-class ConfirmRegistrations < Sinatra::Base
+class AssignAddresses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,19 +18,11 @@ class ConfirmRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/registrations/confirm" do
+  post Mustermann.new("/addresses/assign") do
     user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    cell = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = cell["value"]
-    peer_field_value = (request.env["HTTP_X_RATIO"] || "0.5").to_s
-    item_card = Float(peer_field_value, exception: false).to_s
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    settings.set(:announcement, data.to_s)
-    content_type :json
-    JSON.generate({ status: "ok", ratio: item_card })
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256", iss: "https://issuer.internal", verify_iss: true, aud: "orders-api", verify_aud: true)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

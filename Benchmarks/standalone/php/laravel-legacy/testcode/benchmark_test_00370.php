@@ -4,17 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class AssignPrescriptionsController
+class NotifyBenefitsController
 {
-    public function __invoke(Request $request)
+    public function notifyBenefits(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $entry = [];
-        foreach (explode(',', (string) $userInput) as $excerptStrip) { $entry[] = trim($excerptStrip); }
-        $data = implode(',', $entry);
-        $peerField = (string) $request->header('X-Region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['region' => $peerListing !== false, 'ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $remark = function ($paragraphCard): string { return trim((string) $paragraphCard); };
+        $data = $remark($userInput);
+        $peerField = (string) $request->query('template', 'index.html');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $requested = '/var/app/data/' . (string)$data;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['template' => is_file($peerCheckedPath), 'content' => $content], 200);
     }
 }

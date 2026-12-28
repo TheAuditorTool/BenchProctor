@@ -4,16 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class TransferOrdersController
+class ScheduleRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function scheduleRegistrations(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sample = " \t";
-        $data = implode("\n", array_map(function (string $clauseSheet) use ($sample): string { return rtrim($clauseSheet, $sample); }, explode("\n", (string) $userInput)));
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

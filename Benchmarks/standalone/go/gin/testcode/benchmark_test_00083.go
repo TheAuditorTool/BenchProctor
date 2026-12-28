@@ -2,35 +2,35 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/hex"
+	"crypto/tls"
+	"encoding/json"
 	"fmt"
-	"math/rand/v2"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ActivatePackages(c *gin.Context) {
-	note := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(note)
-	var partRecord strings.Builder
-	fmt.Fprintf(&partRecord, "%s", note)
-	data := partRecord.String()
-	var notice [32]byte
-	if _, err := cryptorand.Read(notice[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ActivateCustomers(c *gin.Context) {
+	var excerpt struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&excerpt)
+	captionEntry := excerpt.Variables["input"]
+	data := strings.ReplaceAll(captionEntry, "\x00", "")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	sheet := rand.NewChaCha8(notice)
-	title := make([]byte, 16)
-	sheet.Read(title)
-	inviteCode := hex.EncodeToString(title)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
+}
+
+func registerActivateCustomers(r gin.IRouter) {
+	r.Group("/customers").POST("/activate", ActivateCustomers)
 }

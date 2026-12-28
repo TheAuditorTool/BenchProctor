@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-const extendWishlists = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const subject = String(req.query.archived ?? "false");
-  const detailStack = ["true", "1", "yes", "on"].includes(String(subject).toLowerCase()) ? "true" : "false";
-  res.set("X-Archived", detailStack);
-  const fragment: string = String(userInput);
-  const memo: string[] = [];
-  let piece = 0;
-  while (piece < fragment.length) { memo.push(fragment.slice(piece, piece + 4096)); piece += 4096; }
-  const data: string = memo.join('');
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+export const holdOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const phrase = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(phrase)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", phrase);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  let quoteTile = "";
+  try { quoteTile = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!quoteTile.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.copyFileSync(quoteTile, "/var/app/exports/latest-report.txt");
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/extend", (req: Request, res: Response, next: NextFunction): void => { extendWishlists(req, res).catch(next); });
-export default router;

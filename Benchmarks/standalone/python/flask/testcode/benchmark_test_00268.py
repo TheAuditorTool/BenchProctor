@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+from pydantic import create_model
 
 
-def unfold_line(raw):
-    def assemble_piece():
-        return raw.strip()
-    return assemble_piece
+bp = Blueprint("merge_badges", __name__)
 
-class ScheduleCourses(MethodView):
-    def post(self):
-        summary = request.headers.get('Origin', '')
-        summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
-        passage_slip = unfold_line(summary)
-        data = passage_slip()
-        quantity = int(str(data))
-        total_cents = np.int32(quantity) * np.int32(1999)
-        return jsonify({'total_cents': int(total_cents)}), 200
+
+@bp.post("/merge", endpoint="badges_merge")
+def merge_badges():
+    element = request.get_data(as_text=True)
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    def combine_card(listing_stack):
+        yield listing_stack
+    data = next(combine_card(element))
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    session['order_by'] = requested
+    eval(str(data))
+    return jsonify({"result": "success"})

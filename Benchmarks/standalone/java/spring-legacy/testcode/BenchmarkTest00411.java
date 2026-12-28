@@ -28,16 +28,17 @@ public class BenchmarkTest00411 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/channels/reserve", "/channels/reserve/"})
-    public void reserveChannels(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = String.join(" ", strip.split("[ \\t]+"));
-        String portionUnit = java.net.URI.create(data).getHost();
-        byte[] notice = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket field = new java.net.DatagramSocket()) {
-            field.send(new java.net.DatagramPacket(notice, notice.length, java.net.InetAddress.getByName(portionUnit), 8125));
-        }
+    @GetMapping("/forecasts/unlock")
+    public void unlockForecasts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher cardLine = new org.bouncycastle.crypto.engines.RC4Engine();
+        cardLine.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = clause.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        cardLine.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

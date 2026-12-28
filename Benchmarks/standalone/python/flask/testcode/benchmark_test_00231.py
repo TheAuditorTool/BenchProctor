@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-from lxml import etree
-import defusedxml.ElementTree
-from flask import request, jsonify
+import html
+from urllib.parse import urlparse
+from flask import Blueprint, request, jsonify
+import re
 from pydantic import create_model
 
 
-class CloseOrders(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        detail = io.StringIO()
-        detail.write(str(raw_body))
-        data = detail.getvalue()
-        requested = request.args.get('filters', '<filters/>')
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-            element.clear()
-        return jsonify({"result": "success", "filters": requested})
+bp = Blueprint("track_rosters", __name__)
+
+
+@bp.post("/rosters/track")
+def track_rosters():
+    excerpt = request.headers.get('X-Forwarded-Host', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = [field_item for field_item in [excerpt, None] if field_item is not None][0]
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}

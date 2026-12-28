@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,21 +34,27 @@ public class BenchmarkTest00224 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignPurchases(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data = pathValue.replace("\u0000", "");
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        return Response.ok(renderedProfile.toString(), MediaType.TEXT_HTML).build();
+    public Response lockBalances(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("layout_spec");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory item = javax.xml.stream.XMLInputFactory.newInstance();
+            item.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            javax.xml.stream.XMLStreamReader titlePart = item.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (titlePart.hasNext()) { if (titlePart.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(titlePart.getText()); } }
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+        }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

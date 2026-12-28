@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <stdexcept>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-struct ShowSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ShowSubscriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DuplicateRefundsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    size_t _n = data.size();
-    int _mode;
-    std::memset(&_mode, 0, sizeof(_mode));
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::string user_input = req.body;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *outline = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int item_row = 0;
+    EVP_DigestInit_ex(outline, EVP_md4(), nullptr);
+    EVP_DigestUpdate(outline, data.data(), data.size());
+    EVP_DigestFinal_ex(outline, _digest, &item_row);
+    EVP_MD_CTX_free(outline);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

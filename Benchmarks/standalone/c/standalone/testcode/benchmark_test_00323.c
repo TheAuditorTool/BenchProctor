@@ -6,32 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
 
-struct gazette_strip { const char *summary; };
-
-void settle_dispatches(int argc, char **argv)
+void estimate_kits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    struct gazette_strip paragraph_record;
-    paragraph_record.summary = user_input;
-    const char *data = paragraph_record.summary;
-    char listing[1024];
-    size_t field = (size_t)snprintf(listing, sizeof(listing), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *outline = (const unsigned char *)data; *outline != '\0' && field + 4 < sizeof(listing); ++outline) {
-        if ((*outline >= 'a' && *outline <= 'z') || (*outline >= 'A' && *outline <= 'Z') || (*outline >= '0' && *outline <= '9') || *outline == '-' || *outline == '.' || *outline == '_' || *outline == '~') listing[field++] = (char)*outline;
-        else field += (size_t)snprintf(listing + field, sizeof(listing) - field, "%%%02X", *outline);
-    }
-    listing[field] = '\0';
-    const char *strip_block = listing;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, strip_block, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("view=%s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
+    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *page = realloc(_buf, 8 + strlen(data));
+    if (page == NULL) { free(_buf); return; }
+    _buf = page;
+    _head = NULL;
+    strcat(_buf, data);
+    printf("%s\n", _buf);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    estimate_kits(argc, argv);
+    return 0;
 }

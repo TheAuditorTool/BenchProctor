@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import yaml
-import json
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def restore_jobs(request):
-    record = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    page_unit = {'value': record}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(page_unit)
-    record = page_unit['value']
-    data = json.loads(record).get('value', '')
-    piece = yaml.safe_load(data)
-    return JsonResponse({'parsed': str(piece)}, status=200)
+def price_promotions(request):
+    requested = request.GET.get('duplicate_of', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    note_row = (request.POST.getlist('tags') or [''])[0]
+    note_row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note_row})['value']
+    data = [item for item in [note_row, None] if item is not None][0]
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    for item in ids:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

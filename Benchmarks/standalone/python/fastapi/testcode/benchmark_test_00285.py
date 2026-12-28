@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
+from fastapi import Request
+import re
 from fastapi.responses import JSONResponse
+import subprocess
 
 
-router = APIRouter()
-
-
-@router.post("/track")
-async def track_packages(request: Request):
-    listing = request.headers.get('x-custom-header', '')
-    data = str(listing).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    detail_card = os.urandom(8)
-    ciphertext = detail_card + DES3.new(key[:24], DES3.MODE_CBC, iv=detail_card).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def settle_facilities(request: Request):
+    piece = request.headers.get('user-agent', '')
+    data = piece if piece else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True}

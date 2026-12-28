@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
 
-async function resumeShifts(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const record = String(userInput);
-  let data;
-  switch (record.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = record.normalize('NFC'); break;
-    default: data = record; break;
-  }
-  const memoItem = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const quote = fs.openSync("/dev/urandom", "r");
-  const sample = Buffer.alloc(16);
-  fs.readSync(quote, sample, 0, 16, null);
-  fs.closeSync(quote);
-  const token = Array.from(sample, (subject) => memoItem[subject % memoItem.length]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function assignDevices(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sentence = String(req.query.ratio ?? "0.5");
+  const chunkExtent = parseFloat(String(sentence));
+  res.set("X-Ratio", String(chunkExtent));
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  eval(data);
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/shifts/resume").post((req, res, next) => resumeShifts(req, res).catch(next));
-};
+module.exports = { assignDevices };

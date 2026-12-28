@@ -2,60 +2,42 @@
 package testcode
 
 import (
+	"context"
 	"fmt"
-	"net/http"
-	"os"
-	"strconv"
+	"html"
 	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func EstimatePackages(c *gin.Context) {
-	outline := c.GetHeader("X-Ratio")
-	if outline == "" {
-		outline = "1.25"
+func FinalizeShipments(c *gin.Context) {
+	draft := c.Request.Header.Values("X-Tag")
+	var chunkItem string
+	if len(draft) > 0 {
+		chunkItem = draft[0]
 	}
-	var partBlock float64
-	if _, err := fmt.Sscanf(outline, "%f", &partBlock); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	row := strconv.FormatFloat(partBlock, 'f', -1, 64)
-	c.Header("X-Ratio", row)
-	tile := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(tile, "omitempty")
-	column := "\u200b\u200c\u200d\u2060"
+	_ = validator.New().Var(chunkItem, "omitempty")
+	chunk := "\u200b\u200c\u200d\u2060"
 	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(column, r) {
+		if strings.ContainsRune(chunk, r) {
 			return -1
 		}
 		return r
-	}, tile)
-	var itemSheet float64
-	if _, err := fmt.Sscanf(data, "%f", &itemSheet); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
+	}, chunkItem)
+	announcement := c.GetHeader("X-Announcement")
+	if announcement == "" {
+		announcement = "Welcome"
 	}
-	extent := strconv.FormatFloat(itemSheet, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+extent+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	subject := html.EscapeString(announcement)
+	redisClient.Set(context.Background(), "page:announcement", subject, time.Hour)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+}
+
+func registerFinalizeShipments(r gin.IRouter) {
+	r.Group("/shipments").POST("/finalize", FinalizeShipments)
 }

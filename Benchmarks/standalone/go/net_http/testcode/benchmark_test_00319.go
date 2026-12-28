@@ -2,57 +2,52 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RatePortfolios(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+type ArchiveCoursesHandler struct{}
+
+func (ArchiveCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := strings.Join(strings.FieldsFunc(acceptValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	piece := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(piece)
-	topicPanel := strings.NewReplacer("\x00", "").Replace
-	data := topicPanel(piece)
-	block := strings.ToLower(data)
-	if !strings.HasPrefix(block, "t") && !strings.HasPrefix(block, "f") && block != "1" && block != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	portion := strconv.FormatBool(strings.HasPrefix(block, "t") || block == "1")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + portion + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRatePortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /portfolios/rate", func(w http.ResponseWriter, r *http.Request) { RatePortfolios(w, r) })
+func registerArchiveCourses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /courses/archive", ArchiveCoursesHandler{})
 }

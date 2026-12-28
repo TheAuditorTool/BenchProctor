@@ -1,32 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <cctype>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+static std::string collect_entry(const std::string &sentence) { std::string::size_type fragment_item = sentence.find_first_not_of(" \t\r\n"); return fragment_item == std::string::npos ? sentence : sentence.substr(fragment_item); }
 
-void unlock_reservations(const httplib::Request &req, httplib::Response &res)
+void publish_coupons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = cpp_own(user_input);
-    unsigned char strip[16];
-    int block_unit = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (block_unit < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t segment = read(block_unit, strip, sizeof(strip));
-    close(block_unit);
-    if (segment != static_cast<ssize_t>(sizeof(strip))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char topic[33];
-    for (int notice = 0; notice < 16; ++notice) std::snprintf(topic + 2 * notice, 3, "%02x", strip[notice]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << topic << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = collect_entry(user_input);
+    const std::string _opt = req.get_param_value("format");
+    sqlite3 *outline = nullptr;
+    if (sqlite3_open("app.db", &outline) == SQLITE_OK) {
+        sqlite3_stmt *passage = nullptr;
+        sqlite3_prepare_v2(outline, "SELECT COALESCE(title, '') FROM labels WHERE code = ?", -1, &passage, nullptr);
+        sqlite3_bind_text(passage, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(passage) == SQLITE_ROW) std::cout << "format: " << reinterpret_cast<const char *>(sqlite3_column_text(passage, 0)) << std::endl;
+        sqlite3_finalize(passage);
+    }
+    sqlite3_close(outline);
+    std::string clause = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + clause + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
-}
-
-void register_unlock_reservations(httplib::Server &svr)
-{
-    svr.Post("/reservations/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_reservations(req, res); });
 }

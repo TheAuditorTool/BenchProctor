@@ -6,21 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void extend_payouts(int argc, char **argv)
+void track_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *subject = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", subject);
+}
+
+int main(int argc, char **argv)
+{
+    track_reviews(argc, argv);
+    return 0;
 }

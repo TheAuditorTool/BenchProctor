@@ -1,35 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from pydantic import create_model
+import base64
+import json
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import request, jsonify
+import jwt
+from pydantic import create_model
+from app_runtime import db
 
 
-catalog_tile = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+def assign_transfers(path_param):
+    extent = path_param
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    title_extent = 'json' if str(extent).lstrip().startswith('{') else 'text'
+    match title_extent:
+        case 'json':
+            data = str(extent).strip()
+        case _:
+            data = str(extent)
+    requested = request.args.get('device_token', '')
+    if requested:
+        item = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + item + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-class UpdateProducts(MethodView):
-    def post(self):
-        topic = request.headers.get('X-Forwarded-For', '')
-        topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
-        data, text_stack, sheet = str(topic).partition('\x00')
-        with Session(catalog_tile) as detail:
-            section = detail.scalars(select(User).where(User.name == str(data))).first()
-        if section is not None:
-            content_block = section.name.lower()
-            return jsonify({'contact': content_block}), 200
-        else:
-            return jsonify({'error': 'user not found'}), 404
-        return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/transfers/assign/<path:path_param>", view_func=assign_transfers, methods=["POST"])

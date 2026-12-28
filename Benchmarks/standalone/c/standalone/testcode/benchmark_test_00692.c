@@ -7,21 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void reopen_pickups(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void create_collections(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *heading = data; *heading; ++heading) if (*heading == '\t') *heading = ' ';
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("region=%s\n", _opt_text);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    strncpy(_dst, data, 15);
-    _dst[15] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',') ++_fields;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
+}
+
+int main(int argc, char **argv)
+{
+    create_collections(argc, argv);
+    return 0;
 }

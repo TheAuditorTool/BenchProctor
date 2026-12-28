@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi import Form
-from lxml import etree
-import defusedxml.ElementTree
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import random
+import string
+from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-def regroup_record(text):
-    def derive_entry():
-        return text.strip()
-    return derive_entry
+router = APIRouter()
 
-async def assign_leases(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    portion_strip = regroup_record(field_value)
-    data = portion_strip()
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        request.session['widgets'] = requested
-    subject = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), subject)
-    return {"updated": True}
+
+async def approve_parcels(request: Request):
+    title = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = '%s' % (title,)
+    heading_leaf = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(heading_leaf)
+    token = ''.join(heading_leaf[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/parcels/approve", approve_parcels, methods=["POST"])

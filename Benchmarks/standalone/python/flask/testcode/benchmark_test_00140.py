@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import make_response
 from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+import urllib.parse
+import jsonschema
 
 
-def restore_benefits():
-    excerpt = request.headers.get('X-Custom-Header', '')
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    requested = request.args.get('archived', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(excerpt)):
-        return jsonify({'error': 'forbidden'}), 400
-    eval(str(excerpt))
-    return jsonify({"result": "success", "archived": requested})
+def price_vehicles():
+    cell = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    data = ' '.join(str(cell).split())
+    requested = request.args.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/vehicles/price", view_func=price_vehicles, methods=["POST"])

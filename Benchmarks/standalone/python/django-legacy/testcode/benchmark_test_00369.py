@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import re
+import ldap3
+import os
+from marshmallow import Schema, fields, validate, ValidationError
 from pydantic import create_model
 
 
-class DuplicateBatches(View):
-    def post(self, request):
-        strip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-        data = f'{strip!s}'
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        code = compile(str(data), '<rule>', 'exec')
-        exec(code)
-        return JsonResponse({"saved": True})
+def publish_payments(request):
+    requested = request.GET.get('page', '')
+    if requested:
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        request.session['page'] = requested
+    note = request.GET.get('id', '')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    note_group = 'json' if str(note).lstrip().startswith('{') else 'text'
+    match note_group:
+        case 'json':
+            data = str(note).strip()
+        case _:
+            data = str(note)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})

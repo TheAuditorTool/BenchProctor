@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import Blueprint, request, jsonify
-from flask import session
+from flask import request, jsonify
 import re
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-bp = Blueprint("notify_locations", __name__)
-
-
-@bp.post("/locations/notify")
-def notify_locations():
-    fragment = request.args.get('id', '')
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    excerpt_tile = []
-    for heading in str(fragment).split(','):
-        excerpt_tile.append(heading.strip())
-    data = ','.join(excerpt_tile)
-    requested = request.args.get('ratio', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        session['ratio'] = requested
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+def reserve_rewards():
+    subject = request.authorization.username if request.authorization else ''
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    element_piece = 'json' if str(subject).lstrip().startswith('{') else 'text'
+    match element_piece:
+        case 'json':
+            data = str(subject).strip()
+        case _:
+            data = str(subject)
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return jsonify({'error': 'forbidden'}), 400
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "order_by": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/rewards/reserve", view_func=reserve_rewards, methods=["POST"])

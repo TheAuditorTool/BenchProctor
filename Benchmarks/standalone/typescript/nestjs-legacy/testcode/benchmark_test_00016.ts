@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, StreamableFile } from "@nestjs/common";
+import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,30 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vendors", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SettleVendorsController {
-  @Post("settle")
-  async settleVendors(@Req() req: Request, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class EstimateSegmentsController {
+  @Post()
+  async estimateSegments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const topic = crypto.randomBytes(16);
-      const portionSlip = crypto.pbkdf2Sync(String(passphraseParam), topic, 600000, 32, "sha256");
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + topic.toString("hex") + "$" + portionSlip.toString("hex")]);
-    }
-    const note = String(userInput);
-    let data;
-    switch (note.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = note.normalize('NFC'); break;
-      default: data = note; break;
-    }
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+    const clauseColumn: string[] = [];
+    const assembleStrip = (field: string): void => { clauseColumn.push(field); };
+    String(userInput).split("\n").forEach(assembleStrip);
+    const data: string = clauseColumn.join("\n");
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
+
+@Module({ controllers: [EstimateSegmentsController] })
+export class EstimateSegmentsModule {}

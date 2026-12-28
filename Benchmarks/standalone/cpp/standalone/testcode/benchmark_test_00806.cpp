@@ -2,24 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <fstream>
-#include <filesystem>
+#include <cstring>
 #include <vector>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
 
-void reschedule_warranties(int, char **)
+void activate_trips(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> extent;
-    for (std::string::size_type panel_page = 0, portion = 0; portion != std::string::npos; panel_page = portion + 1) { portion = user_input.find(',', panel_page); extent.push_back(user_input.substr(panel_page, portion == std::string::npos ? std::string::npos : portion - panel_page)); }
-    std::transform(extent.begin(), extent.end(), extent.begin(), [](std::string detail) { detail.erase(0, detail.find_first_not_of(" \t")); detail.erase(detail.find_last_not_of(" \t") + 1); return detail; });
-    std::string data = std::accumulate(std::next(extent.begin()), extent.end(), extent.front(), [](const std::string &posting, const std::string &_b) { return posting + "," + _b; });
-    std::string posting_extent = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
-    std::ifstream sentence(posting_extent);
-    if (sentence.is_open()) sentence.close();
+    const std::vector<std::string> card = {user_input, std::string()};
+    const auto fragment_unit = std::find_if(card.begin(), card.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = fragment_unit != card.end() ? *fragment_unit : std::string();
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing client " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    activate_trips(argc, argv);
+    return 0;
 }

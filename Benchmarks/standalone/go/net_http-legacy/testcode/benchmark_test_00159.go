@@ -2,50 +2,37 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
+	"context"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func LockMilestones(w http.ResponseWriter, r *http.Request) {
+func PinCarriers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
-	}
-	extent := r.Header.Get("Authorization")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", extent)
-	data := relayBuilder.String()
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	outline, err := ioutil.ReadAll(r.Body)
 	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	sentenceBatch := string(outline)
+	_ = (&yaml.Node{}).Encode(sentenceBatch)
+	snapshot := context.WithValue(context.Background(), ctxKey("request_value"), sentenceBatch)
+	data, _ := snapshot.Value(ctxKey("request_value")).(string)
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
 		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerPinCarriers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/carriers/pin", func(w http.ResponseWriter, r *http.Request) { PinCarriers(w, r) })
 }

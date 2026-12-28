@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import sys
+import re
 import json
-from app_runtime import db
 
 
-def transfer_clinics(request):
-    record = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:transfer_clinics',)) or {'value': ''})['value']
-    data = str(record).replace('\x00', '')
-    item_part = json.loads(str(data)).get('profile')
-    name = item_part['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
-
-
-def store_transfer_clinics(request):
-    extent = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:transfer_clinics', extent))
-    return JsonResponse({'saved': True}, status=200)
+class AssignBookings(View):
+    def post(self, request):
+        section = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        tile_group = []
+        for clause in str(section).split(','):
+            tile_group.append(clause.strip())
+        data = ','.join(tile_group)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        print('user action: ' + str(data), file=sys.stderr)
+        return JsonResponse({"saved": True})

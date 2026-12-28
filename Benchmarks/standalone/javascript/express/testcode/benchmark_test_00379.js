@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-async function updateArticles(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function batchTasks(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = String(req.query.layout ?? "index.html");
+  const textPanel = "/var/app/data/" + path.basename(page);
+  res.set("X-Layout", fs.existsSync(textPanel) ? "custom" : "standard");
+  fs.writeFileSync("/var/uploads/" + userInput, "data");
+  res.json({ done: true });
 }
 
-module.exports = { updateArticles };
+module.exports = { batchTasks };

@@ -6,35 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <pthread.h>
 
-void create_batches(int argc, char **argv)
+void resume_customers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t caption;
-    if (pthread_key_create(&caption, NULL) == 0) {
-        if (pthread_setspecific(caption, user_input) == 0) data = (const char *)pthread_getspecific(caption);
-        pthread_key_delete(caption);
-    }
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("locale=%s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *notice = data; *notice; ++notice) if (*notice == '\t') *notice = ' ';
+    char *_found = strchr(data, '=');
+    printf("%c\n", *_found);
+}
+
+int main(int argc, char **argv)
+{
+    resume_customers(argc, argv);
+    return 0;
 }

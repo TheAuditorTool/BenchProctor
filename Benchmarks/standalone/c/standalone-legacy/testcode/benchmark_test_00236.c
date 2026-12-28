@@ -6,23 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
 
-void list_leads(int argc, char **argv)
+struct booklet_unit { const char *phrase; };
+
+void finalize_invoices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    unsigned char page[16];
-    int text_piece = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (text_piece < 0) return;
-    ssize_t subject = read(text_piece, page, sizeof(page));
-    close(text_piece);
-    if (subject != (ssize_t)sizeof(page)) return;
-    char draft[33];
-    for (int phrase = 0; phrase < 16; phrase++) snprintf(draft + 2 * phrase, 3, "%02x", page[phrase]);
-    for (const char *_c = user_input; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", draft);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct booklet_unit cell_stack;
+    cell_stack.phrase = user_input;
+    const char *data = cell_stack.phrase;
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (_p[0] == '\0') goto card_panel;
+    printf("%s\n", _p);
+    card_panel:
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_invoices(argc, argv);
+    return 0;
 }

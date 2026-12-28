@@ -1,17 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_inspections() {
-  user_input="$QUERY_STRING"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  slot="${HTTP_X_ZOOM:-1.5}"
-  fragment_group=`printf "%.6f" "$slot" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  printf 'X-Zoom: %s\r\n' "$fragment_group"
-  paragraph='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid"; exit 1; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+tally_payments() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  posting="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$posting" in
+    "{"*) data="${posting%"${posting##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  reset_code="$RANDOM$RANDOM"
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-reopen_inspections "$@"
+tally_payments "$@"

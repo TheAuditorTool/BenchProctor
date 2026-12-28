@@ -4,19 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class MergeMembershipsController
+class PauseProposalsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/proposals/pause', name: 'proposals_pause', methods: ['POST'])]
+    public function pauseProposals(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $sentence = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $draftEntry = hash_hmac('sha256', (string)$data, $sentence, true);
+        $stored = base64_encode($draftEntry);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

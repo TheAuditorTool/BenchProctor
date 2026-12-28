@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn confirm_installments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let cookie_value = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    fn reshape_entry(value: String) -> String { value.trim().to_string() }
-    let data = reshape_entry(cookie_value.clone());
-    if let Some(chunk) = query.get("product").cloned() {
-        let posting_page = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(chunk.as_str()));
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", posting_page));
-    }
-    let sample = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    if let Ok(_target) = reqwest::Url::parse(&sample) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
+pub async fn plan_categories(body: web::Bytes) -> HttpResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let mut listing = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    listing.extend([("value", json_value.clone())]);
+    let data = listing["value"].clone();
+    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 4) else { return HttpResponse::InternalServerError().finish(); };
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

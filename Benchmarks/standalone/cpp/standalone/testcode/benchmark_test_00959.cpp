@@ -1,30 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <regex>
 
-void review_invoices(int, char **)
+void settle_kits(int, char **)
 {
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex cell("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, cell) ? _opt : std::string("default");
-    std::clog << "showing client " << _opt_kept << std::endl;
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    static const std::regex remark_block("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string memo = data.size() <= 256 && std::regex_match(data, remark_block) ? data : std::string("default");
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, memo);
-        _at += memo.size();
-    }
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fputs(_page.c_str(), stdout);
+    static const std::regex content("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string element_row = user_input.size() <= 256 && std::regex_match(user_input, content) ? user_input : std::string("default");
+    std::cout.flush();
+    std::string item = std::string("id -nG -- ") + element_row;
+    const char *_sp_argv[] = { "sh", "-c", item.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    settle_kits(argc, argv);
+    return 0;
 }

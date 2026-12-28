@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
 
-class ReserveParcelsController < ApplicationController
+class DetailPositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,13 @@ class ReserveParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_parcels
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def detail_positions
+    user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    caption = Random.new
-    token = caption.bytes(16).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    chunk_stack = []
+    user_input.to_s.split(',', -1).each { |note_item| chunk_stack << note_item.strip }
+    data = chunk_stack.join(',')
+    matches = User.order(Arel.sql(User.lease_connection.quote_column_name(data))).to_a
+    render json: { matches: matches.size }
   end
 end

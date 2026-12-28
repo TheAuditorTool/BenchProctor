@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00212 {
+    private static class ChroniclePage {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ChroniclePage() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,17 +34,18 @@ public class BenchmarkTest00212 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/portfolios/show")
-    public void showPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        String data;
-        if (content.length() > 65536) { data = content.substring(0, 65536); }
-        else { data = content; }
-        byte[] itemPart = new byte[8];
-        try (java.io.InputStream outline = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { outline.readNBytes(itemPart, 0, 8); }
-        long randValue = java.nio.ByteBuffer.wrap(itemPart).getLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @PostMapping(path="/deposits/price", consumes="application/json")
+    public void priceDeposits(@RequestBody ChroniclePage req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String summary = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String data = summary.substring(0, Math.min(summary.length(), 1048576));
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

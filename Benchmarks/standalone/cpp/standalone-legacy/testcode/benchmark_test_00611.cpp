@@ -2,27 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <stdexcept>
+#include <cstdlib>
+#include <sstream>
 
-struct CacheEntry { const char *label; };
-
-void hold_visits(int, char **)
+void assign_inspections(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    delete[] _name;
-    std::cout << _entry.label << std::endl;
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: operator=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::ostringstream passage;
+    passage << user_input;
+    std::string data = passage.str();
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    assign_inspections(argc, argv);
+    return 0;
 }

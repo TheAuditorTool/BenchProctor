@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const joi = require("joi");
-const express = require("express");
 
-async function pinAddresses(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
+async function tallyJobs(req, res) {
+  const requestValue = req.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const arrangePanel = (phrase) => String(phrase).trim();
-  const data = arrangePanel(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  res.json({ quota }); return;
+  const data = String(userInput).split(",").map((outline) => outline.trim()).join(",");
+  crypto.createHash("md5").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/pin", pinAddresses);
-module.exports = router;
+module.exports = { tallyJobs };

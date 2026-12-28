@@ -1,37 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import jsonschema
-from fastapi.responses import JSONResponse
+import base64
+import json
 import os
-import contextvars
+from fastapi.responses import JSONResponse
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from pydantic import create_model
 
-
-chapter_card: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def resume_departments(request: Request):
-    requested = request.query_params.get('offset', '')
+@router.post("/suspend")
+async def suspend_vehicles(request: Request):
+    requested = request.query_params.get('consent', '')
     if requested:
-        try:
-            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
-        except jsonschema.ValidationError:
-            return JSONResponse({'error': 'invalid input'}, status_code=400)
-    element = request.cookies.get('session_token', '')
-    _request_doc = {'value': element}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    element = _request_doc['value']
-    chapter_card.set(element)
-    data = chapter_card.get()
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True, "offset": requested}
-
-
-router.add_api_route("/departments/resume", resume_departments, methods=["POST"])
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        request.session['consent'] = requested
+    page = request.headers.get('origin', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    data = '{}'.format(page)
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    detail_extent = json.loads(base64.urlsafe_b64decode(header_b64 + '=' * (-len(header_b64) % 4)))
+    chunk = os.path.basename(str(detail_extent.get('kid', '')))
+    with open('/etc/app/keys/' + chunk + '.pub', 'rb') as fh:
+        notice = serialization.load_pem_public_key(fh.read())
+    sample_lot = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    notice.verify(sample_lot, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

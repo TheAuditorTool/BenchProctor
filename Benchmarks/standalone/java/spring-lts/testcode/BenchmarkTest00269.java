@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00269 {
     @InitBinder
@@ -30,17 +29,16 @@ public class BenchmarkTest00269 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/tenants/update")
-    public void updateTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        String data = java.util.Arrays.stream(phrase.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
-        String fieldPiece = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
-        response.setHeader("X-Region", fieldPiece);
-        String note = data.matches("^(config|data|index|schema)$") ? data : "config";
-        String piece = Files.readString(Paths.get("/var/app/data/" + note), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(piece.length()));
+    @RequestMapping(value = "/budgets/rate", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void rateBudgets(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        java.io.StringWriter cardBlock = new java.io.StringWriter();
+        new java.io.PrintWriter(cardBlock).printf("%s", item);
+        String data = cardBlock.toString();
+        String note = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", note);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

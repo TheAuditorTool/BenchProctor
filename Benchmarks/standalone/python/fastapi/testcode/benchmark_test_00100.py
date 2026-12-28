@@ -1,25 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ctypes
+import bcrypt
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import secrets
+import jsonschema
+from app_runtime import db
 
-
-class LogbookLine:
-    def __init__(self, record):
-        self._raw = record
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/carriers/archive")
-async def archive_carriers(request: Request):
-    subject_strip = ((await request.form()).getlist('tags') or [''])[0]
-    subject_strip = create_model('_RequestModel', value=(str | None, None))(value=subject_strip).value
-    data = LogbookLine(subject_strip).value
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+@router.post("/portfolios/pause")
+async def pause_portfolios(request: Request, field: str = Form('')):
+    snapshot = field
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    def tidy_item(item):
+        yield item
+    data = next(tidy_item(snapshot))
+    requested = request.query_params.get('recovery_code', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00313 {
 
@@ -33,19 +34,22 @@ public class BenchmarkTest00313 {
         }
     }
 
-    @GET
-    @Path("/")
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00313.class);
+
+    @POST
+    @Path("/reviews/transfer")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyTransfers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = xCustomHeader != null ? xCustomHeader : "";
-        java.io.StringWriter rowRecord = new java.io.StringWriter();
-        new java.io.PrintWriter(rowRecord).printf("%s", quote);
-        String data = rowRecord.toString();
-        try (java.io.ObjectInputStream outline = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
-            outline.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
-            Object passage = outline.readObject();
-            response.setHeader("X-Draft-Class", passage != null ? passage.getClass().getName() : "null");
+    public Response transferReviews(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String sideRequested = request.getHeader("X-Sort");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Sort", sideRequested);
         }
+        String searchTerm = piece.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

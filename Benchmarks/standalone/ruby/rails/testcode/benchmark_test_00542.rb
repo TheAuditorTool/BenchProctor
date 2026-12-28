@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
 
-class ResumeTeamsController < ApplicationController
+class RestoreTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +12,16 @@ class ResumeTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_teams
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def restore_tenants
+    user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    fragment = false
-    values = reader.each_with_object([]) do |node, page_sheet|
-      fragment ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      page_sheet << node.value if node.value?
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    if fragment
-      render json: { error: "document type declarations are refused" }, status: 400
-      return
-    end
-    render json: { values: values }
+    data = normalize.call(user_input)
+    peer_field_value = (request.query_parameters[:currency] || "main").to_s
+    peer_found = ActiveRecord::Base.with_connection { |record| record.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM currencies WHERE code = :code", { code: peer_field_value }])) }
+    ActiveRecord::Base.lease_connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    render json: { status: "ok", currency: peer_found }
   end
 end

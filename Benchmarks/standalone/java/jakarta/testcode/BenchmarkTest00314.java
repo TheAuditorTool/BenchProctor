@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,28 +37,15 @@ public class BenchmarkTest00314 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseGuests(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String panel = id != null ? id : "";
-        String data = panel;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = request.getParameter("office");
-        if (sideRequested != null) {
-            StringBuilder clauseStack = new StringBuilder();
-            for (char section : sideRequested.toCharArray()) {
-                if ("*()\\".indexOf(section) >= 0) clauseStack.append(String.format("\\%02x", (int) section));
-                else clauseStack.append(section);
-            }
-            String tile = clauseStack.toString();
-            response.setHeader("X-Office-Length", String.valueOf(tile.length()));
-        }
-        String sheet = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + sheet + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response closeShipments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String stripUnit = passage.indexOf(':') >= 0 ? passage.substring(0, passage.indexOf(':')) : passage;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(stripUnit);
+        String data = String.format("%.65536s", stripUnit);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

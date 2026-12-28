@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
+use tokio::process::Command;
 
-pub async fn hold_discounts(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let asked_title = params.get("title").cloned().unwrap_or_default();
-    let topic = html_escape::encode_text(&asked_title).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", topic));
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => field_value })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
+pub async fn settle_facilities(headers: HeaderMap) -> impl IntoResponse {
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if accept_value.len() <= 65_536 { accept_value.clone() } else { accept_value.chars().take(65_536).collect() };
+    static MOTIF_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MOTIF_LOT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut _script) = _interp.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+        }
+        _interp.wait().await.ok();
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

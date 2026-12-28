@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "nokogiri"
 
-class ReviewSubscriptions < Sinatra::Base
+class CreateParcels < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +17,19 @@ class ReviewSubscriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/subscriptions/review") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    strip = false
-    values = reader.each_with_object([]) do |node, caption_unit|
-      strip ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      caption_unit << node.value if node.value?
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    if strip
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = peer_parsed_bool
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok" })
   end
 end

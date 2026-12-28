@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-const suspendWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((sheet) => sheet.length > 0)[0] ?? "";
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  console.info("user action: " + String(data));
+export const resumePayments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = decodeURIComponent(userInput);
+  const text = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(text) + "\n");
   res.json({ accepted: true });
 }
-
-export default suspendWarehouses;

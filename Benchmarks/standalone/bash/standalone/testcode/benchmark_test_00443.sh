@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_rosters() {
+schedule_partners() {
   user_input="$HTTP_X_FORWARDED_HOST"
-  topic="${user_input}"
-  convert_field() { printf "%s" "$topic" | sed 's/[[:space:]]*$//'; }
-  data=$(convert_field)
-  _schema_re='^[a-zA-Z0-9 !#%'\''()+,./:;=@_|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+  reset_code=$(uuidgen --time)
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$user_input" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-price_rosters "$@"
+schedule_partners "$@"

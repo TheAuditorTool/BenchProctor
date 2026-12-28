@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as dgram from "dgram";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +15,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("benefits")
 @UseFilters(FailureFilter)
-export class CloseFacilitiesController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async closeFacilities(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const row = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const chunkEntry = row.get(String(data));
-    if (chunkEntry === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    const probe = dgram.createSocket("udp4");
-    probe.send("ping", 514, new URL(String(chunkEntry)).hostname, () => probe.close());
-    return { created: true };
+export class RateBenefitsController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  async rateBenefits(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateBenefits"])).rows[0]?.value ?? "");
+    const fragment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = fragment.value;
+    const segmentUnit = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const sentence = segmentUnit.get(String(data));
+    if (sentence) {
+      const { quota: remarkField } = sentence;
+      return { quota: remarkField };
+    } else { throw new NotFoundException({ error: "unknown plan" }); }
+  }
+
+  @RequestMapping({ path: "rate/draft", method: RequestMethod.POST })
+  async storeRateBenefits(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateBenefits", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [CloseFacilitiesController] })
-export class CloseFacilitiesModule {}
+@Module({ controllers: [RateBenefitsController] })
+export class RateBenefitsModule {}

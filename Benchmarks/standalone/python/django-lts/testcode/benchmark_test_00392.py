@@ -1,21 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-import json
-from marshmallow import Schema, fields, validate, ValidationError
-from pydantic import create_model
-from app_runtime import db
 
 
-def reassign_deposits(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    memo = str(graphql_var).split(',')
-    data = ' '.join(memo)
-    requested = request.GET.get('offset', '0')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('offset=' + str(requested),))
-    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def cancel_jobs(request):
+    record = request.META.get('HTTP_ACCEPT', '')
+    data = ','.join(map(str.strip, str(record).split(',')))
+    requested = request.GET.get('view', 'default')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

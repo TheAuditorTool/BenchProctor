@@ -3,23 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class ResumeAgreementsController
+class RestoreDevicesController
 {
-    #[Route(path: '/agreements/resume', name: 'agreements_resume', methods: ['POST'])]
-    public function resumeAgreements(Request $request)
+    public function restoreDevices(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $note): string => strtoupper($note[0]), (string) $userInput);
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $noticeLot = new \DOMDocument();
-        $noticeLot->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $tile = $noticeLot->createDocumentFragment();
-        $tile->appendXML((string)$processed);
-        $noticeLot->getElementsByTagName('div')->item(0)->appendChild($tile);
-        $html = $noticeLot->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $entryStrip = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.%~\\-]+$#D')]);
+        if (count($entryStrip) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

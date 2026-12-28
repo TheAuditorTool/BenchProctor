@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
-const joi = require("joi");
+const { db } = require("./shared");
+const nodeUtil = require("util");
 
-async function duplicateJobs(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const item = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: sentenceEntry, value: cell } = item.validate(data);
-  if (sentenceEntry) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", cell + ",ok\n");
-  res.json({ status: "ok" });
+async function planPartners(req, res) {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const folderOwnedRecords = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const folderPosition = String(folderParam).trim();
+    if (!/^[0-9]+$/.test(folderPosition) || Number(folderPosition) >= folderOwnedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
+    const folderProcessed = String(folderOwnedRecords[Number(folderPosition)]);
+    res.set("X-Folder", folderProcessed);
+  }
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = duplicateJobs;
+module.exports = { planPartners };

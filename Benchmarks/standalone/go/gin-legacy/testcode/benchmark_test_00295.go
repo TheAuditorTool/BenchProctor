@@ -2,24 +2,31 @@
 package testcode
 
 import (
-	"context"
+	"net/http"
 	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type PublishPartnersHandler struct{}
-
-func (PublishPartnersHandler) handle(c *gin.Context) {
-	paragraph, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(paragraph)
-	data, _ := strings.CutPrefix(paragraph, "\ufeff")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+func ReschedulePayouts(c *gin.Context) {
+	panel := c.PostForm("field")
+	_ = validator.New().Var(panel, "omitempty")
+	data := strings.ReplaceAll(panel, "\x00", "")
+	detailStack := c.DefaultQuery("view", "summary")
+	exec.Command("logger", "-t", "report-api", "--", detailStack).Run()
+	extent := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !extent[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader(data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", usage)
 }

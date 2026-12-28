@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void lock_stores(const httplib::Request &req, httplib::Response &res)
+void extend_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string memo = user_input;
-    std::string _attr;
-    for (char _c : memo) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
+    const std::string _opt = req.get_param_value("view");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+    std::string user_input = req.form.get_field("multipart_field");
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + user_input;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    res.set_content("ok", "text/plain");
+}
+
+void register_extend_memberships(httplib::Server &svr)
+{
+    svr.Post("/memberships/extend", [](const httplib::Request &req, httplib::Response &res) { extend_memberships(req, res); });
 }

@@ -28,18 +28,14 @@ public class BenchmarkTest00436 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/patients/price", "/patients/price/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void pricePatients(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = multipartField != null ? multipartField : "";
-        java.util.Map.Entry<String, Boolean> titleGroup = listing.startsWith("\uFEFF") ? java.util.Map.entry(listing.substring(1), true) : java.util.Map.entry(listing, false);
-        String data = titleGroup.getValue() ? titleGroup.getKey().strip() : titleGroup.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher card = new org.bouncycastle.crypto.engines.RC4Engine();
-        card.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        card.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @RequestMapping(path = {"/departments/notify", "/departments/notify/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void notifyDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = xmlBody;
+        java.util.Map<String, String> cardBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        cardBlock.putAll(java.util.Map.of("value", topic));
+        String data = cardBlock.get("value");
+        String slotPage = new org.apache.commons.codec.digest.HmacUtils(org.apache.commons.codec.digest.HmacAlgorithms.HMAC_SHA_256, System.getenv("DIGEST_KEY")).hmacHex(data);
+        response.setHeader("X-Hash", slotPage);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

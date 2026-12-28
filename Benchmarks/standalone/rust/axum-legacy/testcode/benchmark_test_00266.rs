@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_channels(headers: HeaderMap) -> impl IntoResponse {
-    let heading = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct TabletLeaf { payload: String, received_bytes: usize }
-    fn combine_panel(card_part: TabletLeaf) -> String { if card_part.received_bytes > 1_048_576 { String::new() } else { card_part.payload } }
-    let data = combine_panel(TabletLeaf { received_bytes: heading.len(), payload: heading.clone() });
-    let Ok(quantity) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(entry) = u32::try_from(u64::from(quantity) * 129_999) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&entry.to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn hold_units(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(quote) = params.get("back").cloned() {
+        if !quote.starts_with('/') || quote.starts_with("//") || quote.contains('\\') || quote.chars().any(|sheet_column| sheet_column <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", quote));
+    }
+    let column = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &column });
+    let mut data = String::with_capacity(column.len());
+    for topic_row in column.chars() {
+        if topic_row != '\0' { data.push(topic_row); }
+    }
+    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
 }

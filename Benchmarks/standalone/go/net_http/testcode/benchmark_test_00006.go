@@ -3,37 +3,51 @@ package testcode
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RestoreListings(w http.ResponseWriter, r *http.Request) {
-	var section struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type ExtendFleetsHandler struct{}
+
+func (ExtendFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var item struct {
+		Payload string `json:"payload"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&section); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	noteEntry := section.Item.Value
-	_ = validator.New().Var(noteEntry, "omitempty")
+	passageField := item.Payload
+	_, _ = bson.Marshal(bson.M{"value": passageField})
 	var data string
-	switch piece := strings.TrimSpace(noteEntry); {
-	case piece == "":
+	switch strip := strings.TrimSpace(passageField); {
+	case strip == "":
 		data = ""
-	case len(piece) > 65536:
-		data = piece[:65536]
+	case len(strip) > 65536:
+		data = strip[:65536]
 	default:
-		data = piece
+		data = strip
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	passage := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	noteGroup, noteLine := passage[data]
+	if !noteLine {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(noteGroup)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerExtendFleets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /fleets/extend", ExtendFleetsHandler{})
 }

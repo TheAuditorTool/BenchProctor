@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import numpy as np
-from dataclasses import dataclass
+from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
+from app_runtime import db_conn
 
 
-@dataclass
-class PamphletCard:
-    payload: str
-    content_type: str = 'text/plain'
+router = APIRouter()
 
-async def prioritize_batches(request: Request):
-    element = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': element}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    element = _request_doc['value']
-    slot_part = PamphletCard(payload=element)
-    data = slot_part.payload
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+
+async def create_jobs(request: Request):
+    topic = getattr((await request.form()).get('upload'), 'filename', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", topic):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db_conn.executemany("UPDATE users SET bio = '" + str(topic) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return {"updated": True}
+
+
+router.add_api_route("/jobs/create", create_jobs, methods=["POST"])

@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
 const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const holdTerms = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = column.value;
-  const phrasePanel = path.resolve("/var/app/data", data);
-  if (!phrasePanel.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  ctx.body = fs.createReadStream(phrasePanel);
+const resumeGuests = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const slot = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
+  if (!slot.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const sampleRow = slot.data;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + sampleRow + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = { holdTerms };
+const router = new Router();
+router.post("/guests/resume", resumeGuests);
+module.exports = router;

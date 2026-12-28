@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "digest"
 
-class FinalizeFacilities < Sinatra::Base
+class ConfirmRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +18,11 @@ class FinalizeFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (params[:locale] || "en").to_s
-    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+  post "/ratings/confirm" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00050 {
     @InitBinder
@@ -28,23 +28,20 @@ public class BenchmarkTest00050 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/campaigns/reschedule", method = RequestMethod.GET)
-    @ResponseBody
-    public void rescheduleCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-            response.setHeader("X-View", sideRequested);
+    @RequestMapping(path = {"/plans/extend", "/plans/extend/"}, method = RequestMethod.GET)
+    public void extendPlans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String paragraphItem = passage.indexOf(':') >= 0 ? passage.substring(0, passage.indexOf(':')) : passage;
+        new org.yaml.snakeyaml.Yaml().dump(paragraphItem);
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(paragraphItem);
+        String remark = data.matches("^(status|info|list|show)$") ? data : "status";
+        Process memo = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream content = new java.io.PrintStream(memo.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            content.println("getent passwd -- " + remark);
         }
-        String column = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Map.Entry<String, Boolean> partStack = column.startsWith("\uFEFF") ? java.util.Map.entry(column.substring(1), true) : java.util.Map.entry(column, false);
-        String data = partStack.getValue() ? partStack.getKey().strip() : partStack.getKey();
-        String draft = data;
-        if (!draft.isEmpty() && "=+-@\t\r".indexOf(draft.charAt(0)) >= 0) { draft = "'" + draft; }
-        draft = "\"" + draft.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(draft + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        memo.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

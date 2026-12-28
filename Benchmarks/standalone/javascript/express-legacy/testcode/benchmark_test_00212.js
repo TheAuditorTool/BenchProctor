@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function extendVouchers(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((listing) => listing.trim()).join(",");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+async function confirmBookings(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sentence;
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
   console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-module.exports = { extendVouchers };
+module.exports = { confirmBookings };

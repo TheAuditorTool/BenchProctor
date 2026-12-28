@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "sequel"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PlanDevices < Sinatra::Base
+class TrackSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +18,16 @@ class PlanDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/devices/plan" do
-    user_input = params[:multipart_field].to_s
+  post "/segments/track" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    passage = []
-    user_input.to_s.split(',', -1).each { |token| passage << token.strip }
-    data = passage.join(',')
-    token = OpenSSL::BN.rand(256).to_s(16)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A[\w\s.$()\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    topic, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ output: topic, exit_status: status.exitstatus })
   end
 end

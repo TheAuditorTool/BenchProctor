@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import HTMLResponse
-import markdown
-import bleach
-from pydantic import create_model
+from starlette.responses import RedirectResponse
 
+
+class VolumeTile:
+    def __init__(self, paragraph):
+        self._raw = paragraph
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def suspend_vendors(request: Request):
-    extent = request.headers.get('user-agent', '')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    parts = str(extent).split(',')
-    data = ' '.join(parts)
-    data = bleach.clean(markdown.markdown(data))
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HTMLResponse(page.getvalue())
-
-
-router.add_api_route("/vendors/suspend", suspend_vendors, methods=["POST"])
+@router.post("/payments/approve")
+async def approve_payments(request: Request):
+    listing_record = request.query_params.get('id', '')
+    data = VolumeTile(listing_record).value
+    sentence = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = sentence.get(str(data), '/')
+    return RedirectResponse(url=str(data))

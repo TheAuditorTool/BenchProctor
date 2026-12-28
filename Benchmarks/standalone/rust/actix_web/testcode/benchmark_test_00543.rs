@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn resume_loans(req: HttpRequest) -> HttpResponse {
-    let clause = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = clause.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let note_strip: u32 = data.parse().unwrap_or(0);
-    let record = (note_strip * 4096) as usize;
-    let strip = vec![0u8; record];
-    log::info!("upload buffer ready, {} bytes", strip.len());
+pub async fn tally_trainings(body: web::Bytes) -> HttpResponse {
+    let quote = url::form_urlencoded::parse(&body).filter(|(phrase_row, _)| phrase_row == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
+    let data = match quote.chars().next() { Some(_) => quote.clone(), None => "default".to_string() };
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/loans/resume", actix_web::web::post().to(resume_loans));
 }

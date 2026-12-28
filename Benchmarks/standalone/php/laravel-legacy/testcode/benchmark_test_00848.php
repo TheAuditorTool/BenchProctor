@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreLocationsController
+class TransferAssetsController
 {
-    public function __invoke(Request $request)
+    public function transferAssets(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $peerField = (string) $request->query('sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_sort' => $peerField]);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $sample = function ($panelLine): string { return trim((string) $panelLine); };
+        $data = $sample($userInput);
+        $partBlock = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($partBlock->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

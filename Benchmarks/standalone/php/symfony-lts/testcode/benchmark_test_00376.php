@@ -5,21 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SuspendReviewsController
+enum TrackTenantsBillingCycle: string
 {
-    public function suspendReviews(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->getContent();
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class TrackTenantsController
+{
+    public function __invoke(Request $request)
+    {
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $chunk) { $data = $userInput; }
-        $peerField = (string) $request->query->get('mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $remark = TrackTenantsBillingCycle::tryFrom((string)$userInput);
+        $excerptColumn = $remark->label();
+        return new JsonResponse(['cycle' => $excerptColumn], 200);
     }
 }

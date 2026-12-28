@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
 
-class PlanTenants < Sinatra::Base
-  enable :sessions
+class ActivateRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +16,14 @@ class PlanTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    sample = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = sample["value"]
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
-      end
-    end
-    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
-    halt 200, JSON.generate({ sub: claims["sub"] })
+  post Mustermann.new("/rentals/activate") do
+    user_input = request.env["HTTP_HOST"].to_s
+    { value: user_input } => { value: data }
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

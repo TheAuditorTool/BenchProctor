@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,25 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class ClosePrescriptionsController {
-  @Post()
-  async closePrescriptions(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const portionTile: string = String(userInput);
-    const detail: string[] = [];
-    let fragment = 0;
-    while (fragment < portionTile.length) { detail.push(portionTile.slice(fragment, fragment + 4096)); fragment += 4096; }
-    const data: string = detail.join('');
-    const card = String(data);
-    if (!card.startsWith("/") || card.startsWith("//") || card.includes("\\") || /[\x00-\x20]/.test(card)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.set("Refresh", "0; url=" + String(card)).end(); return;
+export class SettlePartnersController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settlePartners(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settlePartners"])).rows[0]?.value ?? "");
+    const data = `${userInput}`;
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
+  }
+
+  @RequestMapping({ path: "settle/draft", method: RequestMethod.POST })
+  async storeSettlePartners(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settlePartners", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [ClosePrescriptionsController] })
-export class ClosePrescriptionsModule {}
+@Module({ controllers: [SettlePartnersController] })
+export class SettlePartnersModule {}

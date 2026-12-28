@@ -2,68 +2,26 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"crypto/tls"
+	"io"
 	"net/http"
-	"os"
-	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"net/url"
+	"strconv"
 )
 
-func PublishAssets(w http.ResponseWriter, r *http.Request) {
-	var element struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&element)
-	extentBlock := element.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": extentBlock})
-	var data string
-	if len(extentBlock) > 0 {
-		data = extentBlock
-	} else {
-		data = "default"
-	}
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	slot := os.Getenv("JWT_SIGNING_KEY")
-	if slot == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(slot))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func RescheduleBadges(w http.ResponseWriter, r *http.Request) {
+	remark := r.Header.Get("X-Forwarded-Host")
+	data, err := strconv.Unquote(remark)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		data = remark
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

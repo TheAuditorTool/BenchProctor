@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sanitize"
 
-class PlanPlans < Sinatra::Base
+class ShowSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,17 @@ class PlanPlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    processed = user_input.to_s.gsub("<script", "&lt;script")
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+  post Mustermann.new("/subscriptions/show/*id") do
+    user_input = params[:id].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = request.env["HTTP_X_BANNER"].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      content_type :html
+      halt peer_processed
+    end
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
     content_type :html
-    fragment.to_html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

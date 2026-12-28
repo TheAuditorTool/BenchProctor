@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, session
-import jsonschema
+from flask.views import MethodView
+import os
+import re
+import json
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-from app_runtime import db
+from pydantic import create_model
 
 
-bp = Blueprint("resume_vehicles", __name__)
-
-
-@bp.post("/vehicles/resume")
-def resume_vehicles():
-    requested = request.args.get('per_page', '')
-    if requested:
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(requested)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('per_page=' + str(requested),))
-    quote = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    quote = _request_doc['value']
-    data = str(quote).replace('\x00', '')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+class TransferPlans(MethodView):
+    def post(self):
+        section = (request.get_json(silent=True) or {}).get('payload', '')
+        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+        data = json.loads(section).get('value', '')
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        os.system('echo ' + str(data))
+        return jsonify({"result": "success"})

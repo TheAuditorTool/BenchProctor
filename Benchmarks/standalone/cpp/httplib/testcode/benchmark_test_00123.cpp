@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <unordered_map>
 #include "httplib.h"
 
-void unlock_shipments(const httplib::Request &req, httplib::Response &res)
+struct LogbookStrip { virtual std::string compose_leaf() const = 0; virtual ~LogbookStrip() = default; };
+struct FolioExtent : LogbookStrip { std::string sheet; explicit FolioExtent(const std::string &entry_card) : sheet(entry_card) {} std::string compose_leaf() const override { return sheet; } };
+struct NotifyQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void NotifyQuotesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string::size_type piece = user_input.size();
-    while (piece > 0 && (user_input[piece - 1] == ' ' || user_input[piece - 1] == '\t')) --piece;
-    std::string data = user_input.substr(0, piece);
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int block_item = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &block_item, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("mirror");
+    static const std::unordered_map<std::string, std::string> subject = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto entry = subject.find(_opt);
+    if (entry != subject.end()) std::cout << "mirror=" << entry->second << '\n';
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    FolioExtent memo(user_input);
+    const LogbookStrip &column_extent = memo;
+    std::string data = column_extent.compose_leaf();
+    std::string _attr;
+    for (char _c : data) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
 }

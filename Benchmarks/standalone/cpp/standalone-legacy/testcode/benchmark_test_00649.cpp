@@ -1,29 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fstream>
-#include <climits>
+#include <cstring>
+#include <map>
 
-struct CasebookField { std::string draft; };
-
-void rate_rentals(int, char **)
+void list_products(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    CasebookField card_group{user_input};
-    std::string data = card_group.draft;
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
-    std::cout << "showing listing " << _opt_path << std::endl;
-    std::string topic = std::string("/var/app/data/") + data;
-    char memo[PATH_MAX];
-    if (!realpath(topic.c_str(), memo)) return;
-    if (std::string(memo).rfind("/var/app/data/", 0) != 0) return;
-    std::string passage = memo;
-    std::ifstream _in(passage);
-    if (_in.is_open()) _in.close();
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::map<std::string, std::string> page = {{"value", user_input}};
+    const std::map<std::string, std::string> block_lot = {{"value", ""}, {"mode", "plain"}};
+    page.insert(block_lot.begin(), block_lot.end());
+    std::string data = page["value"];
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "width: " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    list_products(argc, argv);
+    return 0;
 }

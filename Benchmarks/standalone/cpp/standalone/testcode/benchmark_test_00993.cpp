@@ -2,27 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <limits>
 
-void settle_itineraries(int, char **)
+void archive_positions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type content = user_input.size();
-    while (content > 0 && (user_input[content - 1] == ' ' || user_input[content - 1] == '\t')) --content;
-    std::string data = user_input.substr(0, content);
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing format " << _opt_owner.get() << std::endl;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) delete[] _p;
-    delete[] _p;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const int _row_size = 64;
+    const long note = std::strtol(data.c_str(), nullptr, 10);
+    if (note < std::numeric_limits<int>::min() || note > std::numeric_limits<int>::max()) return;
+    int _rows = static_cast<int>(note);
+    int _slab_size = _rows * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    archive_positions(argc, argv);
+    return 0;
 }

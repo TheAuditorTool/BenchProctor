@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
-import jsonschema
+from starlette.responses import JSONResponse
+import urllib.parse
 
 
 router = APIRouter()
 
 
-async def notify_subscriptions(request: Request):
-    chunk = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': chunk}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    data = '%s' % (chunk,)
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['data'] = str(data)
-    return {"updated": True}
-
-
-router.add_api_route("/subscriptions/notify", notify_subscriptions, methods=["POST"])
+@router.post("/reschedule")
+async def reschedule_wishlists(request: Request):
+    requested = request.query_params.get('view', 'default')
+    xml_value = (await request.body()).decode('utf-8')
+    notice = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match notice:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

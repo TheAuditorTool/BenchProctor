@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,29 +33,35 @@ public class BenchmarkTest00479 {
         }
     }
 
-    @POST
+    static final class LeafletStack {
+        private final String remark;
+        LeafletStack(String remark) { this.remark = java.util.Objects.requireNonNullElse(remark, "").strip(); }
+        String getPayload() { return remark; }
+    }
+
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveInspections(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = fileDetail.getFileName();
-        String data = String.format("%.65536s", summary);
-        String sideRequested = request.getHeader("X-Kiosk-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).requireIssuer("https://issuer.internal").requireAudience("orders-api").build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Kiosk-Token-Subject", sideJwtClaims.path("sub").asText());
+    public Response suspendWorkorders(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
+        class GazetteCard {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String noticeItem;
+            GazetteCard(String noticeItem) { this.noticeItem = noticeItem; }
         }
-        java.security.interfaces.RSAPublicKey textTile = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(textTile, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(textTile.getEncoded()));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { return Response.status(401).entity("unsupported token algorithm").build(); }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        javax.validation.Validator draft = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!draft.validate(new GazetteCard(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Sort", sideRequested);
+        String fragment = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        LeafletStack remark = new LeafletStack(fragment);
+        String data = remark.getPayload();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-from marshmallow import Schema, fields
+from lxml import etree
+import re
+from pydantic import create_model
 
 
-def extend_discounts(request):
-    paragraph = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-    data = '{}'.format(paragraph)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def transfer_addresses(request):
+    draft = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data = str(draft).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

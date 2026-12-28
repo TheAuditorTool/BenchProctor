@@ -28,13 +28,16 @@ public class BenchmarkTest00059 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/allocations/cancel", "/allocations/cancel/"})
-    public void cancelAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String excerptEntry = sentence.indexOf(':') >= 0 ? sentence.substring(0, sentence.indexOf(':')) : sentence;
-        java.util.Map.Entry<String, Boolean> clause = excerptEntry.startsWith("\uFEFF") ? java.util.Map.entry(excerptEntry.substring(1), true) : java.util.Map.entry(excerptEntry, false);
-        String data = clause.getValue() ? clause.getKey().strip() : clause.getKey();
-        String cell = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
-        response.getWriter().print("<input type=\"text\" name=\"q\" value=\"" + cell + "\">");
+    @RequestMapping(path = {"/events/review", "/events/review/"}, method = RequestMethod.GET)
+    public void reviewEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = java.util.Arrays.stream(remark.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.security.MessageDigest pagePart = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream content = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), pagePart);
+        content.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(pagePart.digest()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

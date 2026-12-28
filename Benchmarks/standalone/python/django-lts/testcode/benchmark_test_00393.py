@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import io
-from pydantic import create_model
+import ldap
+import os
+import re
+import jsonschema
 
 
-def resume_suppliers(request):
-    requested = request.GET.get('filters', '<filters/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    request.session['filters'] = requested
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = ' '.join(str(raw_body).split())
-    cell = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': cell.getroot().tag}, status=200)
+def collect_extent(quote):
+    def compose_slip():
+        return quote.strip()
+    return compose_slip
 
-
-urlpatterns = [
-    path("suppliers/resume", resume_suppliers, name="suppliers-resume"),
-]
+def review_collections(request, path_param):
+    chunk_column = path_param
+    _request_doc = {'value': chunk_column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk_column = _request_doc['value']
+    text = collect_extent(chunk_column)
+    data = text()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

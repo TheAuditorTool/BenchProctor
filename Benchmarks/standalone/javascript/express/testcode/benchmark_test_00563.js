@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function assignAppointments(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const caption = String(req.query.direction ?? "desc");
-  if (!/^(asc|desc|name|created)$/.test(String(caption))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Direction", caption);
-  const data = `${userInput}`;
-  const piecePage = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(piecePage) + ");")();
+async function settleRewards(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const strip = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!strip.success) { res.status(400).json({error:"invalid"}); return; }
+  const contentPage = strip.data;
+  const cell = String(contentPage);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ done: true });
 }
 
-module.exports = { assignAppointments };
+module.exports = { settleRewards };

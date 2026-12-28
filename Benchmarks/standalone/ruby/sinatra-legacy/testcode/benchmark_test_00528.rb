@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ApproveCustomers < Sinatra::Base
+class ReopenSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,12 +18,20 @@ class ApproveCustomers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    sample = user_input.split(',')
-    data = sample.join(' ')
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    detail = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case detail
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

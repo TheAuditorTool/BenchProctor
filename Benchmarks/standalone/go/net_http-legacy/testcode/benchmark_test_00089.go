@@ -2,35 +2,29 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"io/ioutil"
+	"bytes"
+	"encoding/hex"
 	"net/http"
-	"regexp"
+
+	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchivePortfolios(w http.ResponseWriter, r *http.Request) {
+func SplitLoans(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	cell, _ := base64.StdEncoding.DecodeString(rawBody)
-	data := string(cell)
-	passagePanel := r.Header.Get("X-View")
-	if passagePanel == "" {
-		passagePanel = "summary"
-	}
-	card := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !card.MatchString(passagePanel) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-View", passagePanel)
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	listing := r.Host
+	_ = (&yaml.Node{}).Encode(listing)
+	var tileLeaf bytes.Buffer
+	tileLeaf.WriteString(listing)
+	data := tileLeaf.String()
+	cell := blake2b.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(cell[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSplitLoans(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/loans/split", func(w http.ResponseWriter, r *http.Request) { SplitLoans(w, r) })
 }

@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/proposals")
 @Validated
 public class BenchmarkTest00177 {
     @InitBinder
@@ -28,29 +30,19 @@ public class BenchmarkTest00177 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bookings/update", method = RequestMethod.GET)
-    @ResponseBody
-    public void updateBookings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String extentPart = slot.indexOf(':') >= 0 ? slot.substring(0, slot.indexOf(':')) : slot;
-        new org.yaml.snakeyaml.Yaml().dump(extentPart);
-        java.util.function.Function<String,String> title = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = title.apply(extentPart);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Channel"), "all");
-        class BookletRecord {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String quote;
-            BookletRecord(String quote) { this.quote = quote; }
+    @PostMapping(value = "/close", name = "proposals.close", consumes = "multipart/form-data")
+    public void closeProposals(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data;
+        switch (phrase.isEmpty() ? '\0' : phrase.charAt(0)) {
+            case '\uFEFF': data = phrase.substring(1); break;
+            case ' ': case '\t': data = phrase.strip(); break;
+            default: data = phrase; break;
         }
-        javax.validation.Validator row = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!row.validate(new BookletRecord(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        response.setHeader("X-Channel", sideRequested);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+        java.nio.file.Path chunkLine = java.nio.file.Paths.get(data).getParent();
+        int posting = chunkLine.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(posting));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

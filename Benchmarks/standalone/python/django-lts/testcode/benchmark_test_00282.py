@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
 import base64
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import jsonschema
+import io
+import numpy as np
+from dataclasses import dataclass
+import os
+import hashlib
+import hmac
+from marshmallow import Schema, fields
 
 
-def assign_returns(request):
-    sentence = request.body.decode('utf-8')
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    chunk_tile = str(sentence).split(',')
-    data = ' '.join(chunk_tile)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    sheet = base64.b64decode(str(data))
-    part = AESGCM(key).decrypt(sheet[:12], sheet[12:], None)
-    return JsonResponse({'length': len(part)}, status=200)
+@dataclass
+class JournalExtent:
+    payload: str
+    content_type: str = 'text/plain'
+
+def hold_lots(request):
+    block = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    sheet_record = JournalExtent(payload=block)
+    data = sheet_record.payload
+    chunk = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not chunk:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    data, _, sentence = str(data).rpartition('.')
+    field = base64.urlsafe_b64encode(hmac.new(chunk.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(sentence.encode(), field):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    chunk_leaf = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JsonResponse({'items': int(chunk_leaf.size)}, status=200)

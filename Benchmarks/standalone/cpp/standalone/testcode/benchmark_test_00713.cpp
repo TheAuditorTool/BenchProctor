@@ -2,13 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <memory>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void pin_warranties(int, char **)
+struct LeafletSheet { virtual std::string deliver_item() const = 0; virtual ~LeafletSheet() = default; };
+struct ScrollUnit : LeafletSheet { std::string record; explicit ScrollUnit(const std::string &s) : record(s) {} std::string deliver_item() const override { return record; } };
+
+void schedule_fulfillments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex summary_batch("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, summary_batch)) std::cout << "client=" << _opt << '\n';
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,18 +26,22 @@ void pin_warranties(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "operator=" << _opt_owner.get() << '\n';
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int strip = 0; strip < 2; strip++) delete[] _parts[strip];
+    ScrollUnit field(user_input);
+    const LeafletSheet &card_item = field;
+    std::string data = card_item.deliver_item();
+    std::string posting_item = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + posting_item + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_fulfillments(argc, argv);
+    return 0;
 }

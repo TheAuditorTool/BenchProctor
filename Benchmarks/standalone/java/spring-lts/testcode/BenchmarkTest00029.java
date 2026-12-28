@@ -28,11 +28,29 @@ public class BenchmarkTest00029 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/guests/rate", "/guests/rate/"})
-    public void rateGuests(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = tagValue.replace("\u0000", "");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(paragraph -> paragraph <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @GetMapping({"/refunds/plan", "/refunds/plan/"})
+    public void planRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Theme"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Theme", sideRequested);
+        String phrase = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        java.util.Map<String, String> draftLine = java.util.Map.of("value", phrase);
+        String data = draftLine.getOrDefault("value", "");
+        StringBuilder memo = new StringBuilder();
+        for (char title : data.toCharArray()) {
+            if ("*()\\".indexOf(title) >= 0) memo.append(String.format("\\%02x", (int) title));
+            else memo.append(title);
+        }
+        String summaryPanel = memo.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + summaryPanel + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

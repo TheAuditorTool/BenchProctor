@@ -1,22 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unordered_map>
+#include <cstring>
 
-struct RatePlan { int limit; };
-struct LedgerTile { std::string chunk; };
+struct ProfileRecord { int id; char name[16]; };
 
-void tally_deposits(int, char **)
+void pause_lessons(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    LedgerTile piece_group{user_input};
-    std::string data = piece_group.chunk;
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan ? _plan->limit : 0;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::string::size_type column = 1048576;
+    auto column_record = [column](const std::string &topic) { return topic.size() > column ? topic.substr(0, column) : topic; };
+    std::string data = column_record(user_input);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing locale " << _opt_text << std::endl;
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+}
+
+int main(int argc, char **argv)
+{
+    pause_lessons(argc, argv);
+    return 0;
 }

@@ -2,29 +2,54 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"io/ioutil"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleSubscriptions(w http.ResponseWriter, r *http.Request) {
+func ResumeAppointments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	passage := r.FormValue("field")
-	_ = validator.New().Var(passage, "omitempty")
-	data := strings.ReplaceAll(passage, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
-}
-
-func registerRescheduleSubscriptions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/subscriptions/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleSubscriptions(w, r) })
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	posting, _ := base64.StdEncoding.DecodeString(rawBody)
+	data := string(posting)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class LockPrograms < Sinatra::Base
+class CreateBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +16,11 @@ class LockPrograms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/programs/lock") do
-    user_input = request.body.read
+  post "/" do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = JSON.parse(user_input)["value"] rescue ""
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    data = "#{user_input}"
+    JSON.parse(data, create_additions: true)
     content_type :json
     JSON.generate({ status: "ok" })
   end

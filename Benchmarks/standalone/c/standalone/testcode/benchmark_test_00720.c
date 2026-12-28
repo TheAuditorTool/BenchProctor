@@ -6,28 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
+#include <openssl/provider.h>
 
-void suspend_segments(int argc, char **argv)
+void confirm_leads(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    printf("width: %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    for (char *title = data; *title; ++title) if (*title == '\t') *title = ' ';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char topic_part[16], record[32];
+    if (RAND_bytes(topic_part, sizeof(topic_part)) != 1) return;
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), topic_part, sizeof(topic_part), record, NULL);
+    OSSL_PROVIDER *sheet = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *column = OSSL_PROVIDER_load(NULL, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_CipherInit_ex(_ctx, EVP_rc4(), NULL, record, NULL, 1);
+    EVP_CipherUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
+    fwrite(topic_part, 1, sizeof(topic_part), stdout);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1) {
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    if (column != NULL) OSSL_PROVIDER_unload(column);
+    if (sheet != NULL) OSSL_PROVIDER_unload(sheet);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_leads(argc, argv);
+    return 0;
 }

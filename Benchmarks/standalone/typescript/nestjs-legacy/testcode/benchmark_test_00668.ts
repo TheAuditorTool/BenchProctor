@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("proposals")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignProposalsController {
-  @Post("reassign")
-  async reassignProposals(@Headers("authorization") auth: string, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text = String(zoneQuery ?? "UTC");
-    const sheetStack = childProcess.execFileSync("echo", [text]).toString().trim();
-    res.set("X-Zone", sheetStack);
-    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
+export class HoldProjectsController {
+  @RequestMapping({ path: "projects/hold", method: RequestMethod.POST })
+  async holdProjects(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const tile = String(channelQuery ?? "web");
+    class RosterUnit {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const recordCard = new RosterUnit();
+    recordCard.value = String(tile);
+    const entryColumn = validateSync(recordCard);
+    if (entryColumn.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const rowLot = recordCard.value;
+    res.set("X-Channel", rowLot);
+    const regroupSheet = (fragmentExtent: string): string => fragmentExtent.trim();
+    const data: string = regroupSheet(userInput);
+    const fragmentItem = parseFloat(String(data));
+    req.app.set("announcement", String(fragmentItem));
     return { created: true };
   }
 }

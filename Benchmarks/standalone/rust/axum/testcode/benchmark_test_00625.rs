@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn notify_proposals(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let snapshot = form.get("field").cloned().unwrap_or_default();
+pub async fn approve_invoices(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let sheet = {
+        let mut record_batch = String::new();
+        while let Ok(Some(column)) = multipart.next_field().await {
+            if let Some(segment) = column.file_name() { record_batch = segment.to_string(); break; }
+        }
+        record_batch
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
-    let clause_card = std::collections::HashMap::from([("value", snapshot.clone())]);
-    let data = clause_card.get("value").cloned().unwrap_or_default();
-    static THEME_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !THEME_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    static CHAPTER_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CHAPTER_RECORD.is_match(&sheet) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+    };
     if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
         ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", sheet), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+        }
         let _ = _ldap.unbind().await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/proposals/notify", axum::routing::post(notify_proposals))
 }

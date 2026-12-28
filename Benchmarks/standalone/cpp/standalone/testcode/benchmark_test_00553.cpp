@@ -3,20 +3,34 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <unistd.h>
+#include <limits>
 
-void merge_portfolios(int, char **)
+void notify_shifts(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, data);
-        _at += data.size();
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fputs(_page.c_str(), stdout);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const long summary = std::strtol(data.c_str(), nullptr, 10);
+    if (summary < std::numeric_limits<int>::min() || summary > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(summary);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+}
+
+int main(int argc, char **argv)
+{
+    notify_shifts(argc, argv);
+    return 0;
 }

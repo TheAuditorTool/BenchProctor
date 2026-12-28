@@ -2,23 +2,21 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
 	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReopenShipments(w http.ResponseWriter, r *http.Request) {
-	slot := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(slot)
-	data := acceptForm(submissionForm{payload: slot, size: len(slot)})
-	portionCard := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !portionCard.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func NotifyOrders(w http.ResponseWriter, r *http.Request) {
+	section := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(section)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(section)[1]
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

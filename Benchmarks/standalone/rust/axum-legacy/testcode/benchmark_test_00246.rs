@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn review_agreements(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let memo = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    let data = if memo.len() <= 65_536 { memo.clone() } else { memo.chars().take(65_536).collect() };
-    let remark_sheet = params.get("offset").cloned().unwrap_or_default();
-    let segment = remark_sheet.parse::<i64>().unwrap_or(0).to_string();
-    log::info!("offset set to {}", segment);
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
-    }
+pub async fn plan_listings(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let snapshot = {
+        let mut item_group = String::new();
+        if let Ok(Some(entry)) = multipart.next_field().await {
+            item_group = entry.text().await.unwrap_or_default();
+        }
+        item_group
+    };
+    let data = format!("{:.65535}", snapshot);
+    static ALMANAC_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
+    if !ALMANAC_ENTRY.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    eprintln!("User action: {}", data);
     Json(serde_json::json!({"count": 0})).into_response()
 }

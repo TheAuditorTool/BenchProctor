@@ -2,26 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
+#include <pwd.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-static std::string lay_unit(const std::string &snapshot) { std::string::size_type posting_stack = snapshot.find_first_not_of(" \t\r\n"); return posting_stack == std::string::npos ? snapshot : snapshot.substr(posting_stack); }
-
-void settle_deliveries(const httplib::Request &req, httplib::Response &res)
+void show_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = lay_unit(user_input);
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::puts(_rec.email);
+    std::string user_input = req.get_header_value("User-Agent");
+    std::vector<std::string> remark;
+    for (std::string::size_type piece_lot = 0, column = 0; column != std::string::npos; piece_lot = column + 1) { column = user_input.find(',', piece_lot); remark.push_back(user_input.substr(piece_lot, column == std::string::npos ? std::string::npos : column - piece_lot)); }
+    std::transform(remark.begin(), remark.end(), remark.begin(), [](std::string block) { block.erase(0, block.find_first_not_of(" \t")); block.erase(block.find_last_not_of(" \t") + 1); return block; });
+    std::string data = std::accumulate(std::next(remark.begin()), remark.end(), remark.front(), [](const std::string &item, const std::string &subject_group) { return item + "," + subject_group; });
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    std::fprintf(stdout, "%s\n", _pw->pw_dir);
     res.set_content("ok", "text/plain");
+}
+
+void register_show_stores(httplib::Server &svr)
+{
+    svr.Post("/stores/show", [](const httplib::Request &req, httplib::Response &res) { show_stores(req, res); });
 }

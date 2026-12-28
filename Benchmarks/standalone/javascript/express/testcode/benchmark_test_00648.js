@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const express = require("express");
 
-async function scheduleFacilities(req, res) {
-  const userInput = req.params.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+async function detailAgreements(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const item = '"' + cell.replace(/"/g, '""') + '"';
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + item + ",active\r\n"); return;
 }
 
-const router = express.Router();
-router.post("/schedule/:id", scheduleFacilities);
-module.exports = router;
+module.exports = { detailAgreements };

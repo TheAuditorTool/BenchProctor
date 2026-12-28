@@ -2,45 +2,37 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateAddresses(w http.ResponseWriter, r *http.Request) {
+func ShowRefunds(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		sample := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(tileUnit *jwt.Token) (interface{}, error) {
-			shipmentSecret := sample[fmt.Sprint(tileUnit.Header["kid"])]
-			if shipmentSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(shipmentSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	sentenceSheet := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": sentenceSheet}
+	data := sentenceSheet
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	row := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(row, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", row)
-	data := relayBuilder.String()
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	quoteGroup := validator.New()
+	quoteGroup.RegisterValidation("schema", func(fieldPart validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fieldPart.Field().String())
+	})
+	if err := quoteGroup.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

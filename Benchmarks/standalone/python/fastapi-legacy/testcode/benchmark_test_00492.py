@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import JSONResponse
-from app_runtime import db
+from fastapi import APIRouter, Request
+from app_runtime import db_conn
 
 
-async def cancel_vehicles(request: Request, id: str):
-    content_panel = id
-    data = str(content_panel).replace('\x00', '')
-    entry = request.session.get('owned_records') or []
-    row = str(data).strip()
-    if not row.isdigit() or int(row) >= len(entry):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    data = str(entry[int(row)])
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/timesheets/show", methods=["POST"])
+async def show_timesheets(request: Request):
+    element = request.headers.get('x-forwarded-host', '')
+    present_slip = lambda column_line: column_line.strip()
+    data = present_slip(element)
+    db_conn.execute('SELECT * FROM users WHERE id = :id', {'id': data})
+    return {"updated": True}

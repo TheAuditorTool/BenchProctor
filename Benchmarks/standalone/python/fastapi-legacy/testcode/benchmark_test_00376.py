@@ -1,22 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
 from fastapi.responses import JSONResponse
 from pydantic import create_model
-from app_runtime import db
+import contextvars
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+primer_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.api_route("/trips/rate", methods=["POST"])
-async def rate_trips(request: Request):
-    clause = (request.headers.getlist('x-tag') or [''])[0]
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    data = [listing_part for listing_part in [clause, None] if listing_part is not None][0]
-    requested = request.query_params.get('dry_run', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True, "dry_run": requested}
+@router.post("/clinics/reschedule")
+async def reschedule_clinics(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    primer_row.set(raw_body)
+    data = primer_row.get()
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    if user is None:
+        return JSONResponse({'error': 'user not found'}, status_code=404)
+    contact = user.name.lower()
+    return JSONResponse({'contact': contact}, status_code=200)

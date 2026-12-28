@@ -2,52 +2,47 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
 	"os"
-	"regexp"
+	"path/filepath"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type DuplicateUnitsHandler struct{}
-
-func (DuplicateUnitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PauseFleets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	banner := r.Header.Get("X-Banner")
+	if banner == "" {
+		banner = "index.html"
+	}
+	row := "/var/app/data"
+	blockPage := filepath.Clean(filepath.Join(row, banner))
+	bannerCheckedPath, err := filepath.EvalSymlinks(blockPage)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := cookieValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if bannerCheckedPath != row && !strings.HasPrefix(bannerCheckedPath, row+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if bannerInfo, err := os.Stat(bannerCheckedPath); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(bannerInfo.Size(), 10))
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
+	listing := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": listing}
+	notice := context.WithValue(context.Background(), ctxKey("request_value"), listing)
+	data, _ := notice.Value(ctxKey("request_value")).(string)
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerDuplicateUnits(serveMux *http.ServeMux) {
-	serveMux.Handle("/units/duplicate", DuplicateUnitsHandler{})
+func registerPauseFleets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/fleets/pause", func(w http.ResponseWriter, r *http.Request) { PauseFleets(w, r) })
 }

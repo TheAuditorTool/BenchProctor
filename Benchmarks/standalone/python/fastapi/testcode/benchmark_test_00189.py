@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
 import os
-from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/installments/detail")
-async def detail_installments(request: Request):
-    tile = (await request.body()).decode('utf-8')
-    card_record = list(str(tile).split(','))
-    content = []
-    while card_record:
-        content.append(card_record.pop(0).strip())
-    data = ','.join(content)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+async def publish_assets(request: Request):
+    sample = ((await request.form()).getlist('tags') or [''])[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    detail_tile = {'value': '', 'mode': 'plain'} | {'value': sample}
+    data = detail_tile['value']
+    token = os.urandom(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

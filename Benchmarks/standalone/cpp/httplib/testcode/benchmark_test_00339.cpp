@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <sys/random.h>
-#include <cctype>
+#include <unistd.h>
 #include "httplib.h"
 
-void price_coupons(const httplib::Request &req, httplib::Response &res)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void batch_facilities(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char element[16];
-    if (getrandom(element, sizeof(element), 0) != static_cast<ssize_t>(sizeof(element))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char detail_extent[33];
-    for (int block = 0; block < 16; ++block) std::snprintf(detail_extent + 2 * block, 3, "%02x", element[block]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << detail_extent << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data = cpp_own(user_input);
+    std::string listing;
+    for (char _c : data) {
+        if (_c == '&') listing += "&amp;";
+        else if (_c == '<') listing += "&lt;";
+        else if (_c == '>') listing += "&gt;";
+        else listing.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + listing + "\">" + listing + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

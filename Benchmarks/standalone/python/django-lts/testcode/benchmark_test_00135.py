@@ -1,27 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import sys
-import re
-from pydantic import create_model
-from app_runtime import db
+import zlib
+from marshmallow import Schema, fields
 
 
-class LeafletCard:
-    def __init__(self, draft):
-        self._raw = draft
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def reshape_field(chunk):
+    def compose_slip():
+        return chunk.strip()
+    return compose_slip
 
-def publish_shifts(request):
-    field_strip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    field_strip = create_model('_RequestModel', value=(str | None, None))(value=field_strip).value
-    data = LeafletCard(field_strip).value
-    requested = request.GET.get('dry_run', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('dry_run=' + str(requested),))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return JsonResponse({"saved": True})
+def unlock_invoices(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    page_batch = reshape_field(ua_value)
+    data = page_batch()
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JsonResponse({'digest': str(digest)}, status=200)

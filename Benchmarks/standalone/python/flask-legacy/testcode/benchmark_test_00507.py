@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import numpy as np
 from flask import request, jsonify
-from pydantic import create_model
+import io
+import jsonschema
 
 
-def batch_workorders():
-    row = request.headers.get('Referer', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    data = str(row)[:1048576]
-    draft_batch = {'config.json', 'index.html', 'readme.md'}
-    if data not in draft_batch:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return jsonify({"result": "success"})
+def reopen_forecasts():
+    posting_slip = request.form.get('field', '')
+    _request_doc = {'value': posting_slip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting_slip = _request_doc['value']
+    buffer = io.StringIO()
+    buffer.write(str(posting_slip))
+    data = buffer.getvalue()
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for remark_card in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
+require "cgi/escape"
 
-class SubmitCategoriesController < ApplicationController
+class CreateFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,13 @@ class SubmitCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_categories
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
-    render json: { email: email }
+  def create_fleets
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Theme"] || "light").to_s
+    cookies["__Host-theme"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

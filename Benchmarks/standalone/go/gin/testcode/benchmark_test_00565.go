@@ -2,38 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"log"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-func PriceAssets(c *gin.Context) {
-	subject := c.GetHeader("User-Agent")
-	data, _ := strings.CutPrefix(subject, "\ufeff")
-	partSheet := c.GetHeader("X-Channel")
-	if partSheet == "" {
-		partSheet = "retail"
-	}
-	block := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !block.MatchString(partSheet) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	log.Printf("request channel=%s", partSheet)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+func PriceReturns(c *gin.Context) {
+	panel := c.Param("id")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", panel)
+	data := relayBuilder.String()
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import ctypes
-from pydantic import create_model
+from pydantic import BaseModel
+import base64
+import pickle
 
+
+class VolumeLine(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/timesheets/archive", methods=["POST"])
-async def archive_timesheets(request: Request):
-    cell = request.headers.get('authorization', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = ','.join(map(str.strip, str(cell).split(',')))
-    requested = int(str(data))
-    paragraph_card = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': paragraph_card}, status_code=200)
+@router.api_route("/projects/reassign", methods=["POST"])
+async def reassign_projects(request: Request, req: VolumeLine):
+    section = req.payload
+    data = '%s' % str(section)
+    pickle.loads(base64.b64decode(data))
+    return {"updated": True}

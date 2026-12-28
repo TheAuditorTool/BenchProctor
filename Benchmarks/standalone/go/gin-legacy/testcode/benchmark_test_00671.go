@@ -2,37 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeSegments(c *gin.Context) {
-	var piece struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&piece); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func UpdateBalances(c *gin.Context) {
+	draft := c.DefaultQuery("shortcut", "orders")
+	listingItem := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	element, sheet := listingItem[draft]
+	if !sheet {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	listingBatch := piece.Item.Value
-	_ = (&yaml.Node{}).Encode(listingBatch)
-	resolveUnit := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(resolveUnit, listingBatch)
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	c.Header("X-Shortcut", element)
+	text := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": text}
+	var listingStrip strings.Builder
+	fmt.Fprintf(&listingStrip, "%s", text)
+	data := listingStrip.String()
+	snapshotLeaf := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	sampleExtent, itemStrip := snapshotLeaf[data]
+	if !itemStrip {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	http.RedirectHandler(sampleExtent, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

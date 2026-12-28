@@ -6,36 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void create_installments(int argc, char **argv)
+static xmlParserInputPtr compose_leaf(const char *passage_row, const char *topic_page, xmlParserCtxtPtr chunk_lot) { (void)passage_row; (void)topic_page; (void)chunk_lot; return NULL; }
+
+void reassign_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY title;
-    BF_set_key(&title, 16, _key);
-    unsigned char item_page[520];
-    memcpy(item_page, data, (size_t)_mlen);
-    int _coutl = _mlen + (8 - _mlen % 8);
-    memset(item_page + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
-    unsigned char _cout[520];
-    fwrite(_civ, 1, sizeof(_civ), stdout);
-    BF_cbc_encrypt(item_page, _cout, _coutl, &title, _civ, BF_ENCRYPT);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("region: %s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlSetExternalEntityLoader(compose_leaf);
+    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+}
+
+int main(int argc, char **argv)
+{
+    reassign_carriers(argc, argv);
+    return 0;
 }

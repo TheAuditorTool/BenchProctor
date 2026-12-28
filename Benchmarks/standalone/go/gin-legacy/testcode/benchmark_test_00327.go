@@ -2,28 +2,36 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitReceipts(c *gin.Context) {
-	strip := c.Query("id")
-	_ = (&yaml.Node{}).Encode(strip)
-	data := strip
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+type ApproveInstallmentsHandler struct{}
+
+func (ApproveInstallmentsHandler) handle(c *gin.Context) {
+	section := c.Request.Header.Values("X-Tag")
+	var columnPart string
+	if len(section) > 0 {
+		columnPart = section[0]
 	}
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		if recipientCount == maxRecipients {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-		recipientCount++
+	_ = validator.New().Var(columnPart, "omitempty")
+	data := fmt.Sprintf("%.65536s", columnPart)
+	cell := validator.New()
+	cell.RegisterValidation("schema", func(textEntry validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(textEntry.Field().String())
+	})
+	if err := cell.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

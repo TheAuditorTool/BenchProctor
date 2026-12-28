@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
 
-async function updateVehicles(req, res) {
-  const userInput = req.body?.item?.value || "";
-  const data = nodeUtil.format("%s", userInput);
-  const requested = parseInt(data, 10);
-  const remark = (requested + 1) | 0;
-  const buf = Buffer.alloc(remark);
-  res.json({ allocated: buf.length }); return;
+async function reserveTenants(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sheet = userInput;
+  const data = (sheet && sheet.length > 0) ? sheet : 'default';
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { updateVehicles };
+module.exports = (app) => {
+  app.route("/tenants/reserve").post(reserveTenants);
+};

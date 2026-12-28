@@ -1,33 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::HeaderMap;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn reschedule_projects(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(asked_backup_phrase) = headers.get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let backup_phrase_member_salt: [u8; 16] = rand::random();
-        let mut backup_phrase_derived_key = [0u8; 32];
-        let Ok(backup_phrase_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if scrypt::scrypt(asked_backup_phrase.as_bytes(), &backup_phrase_member_salt, &backup_phrase_scrypt_params, &mut backup_phrase_derived_key).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-        let backup_phrase_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(backup_phrase_member_salt), hex::encode(backup_phrase_derived_key));
-        let backup_phrase_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(backup_phrase_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if backup_phrase_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![backup_phrase_username, backup_phrase_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn tally_drivers(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    let path_value = path_id.clone();
+    let slot = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = path_value.chars().filter(|c| !slot.contains(c)).collect();
+    if let Some(passage_record) = params.get("direction").cloned() {
+        static SCHEME_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !SCHEME_STACK.is_match(&passage_record) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", passage_record));
     }
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = if field_value.len() <= 65_536 { field_value.clone() } else { field_value.chars().take(65_536).collect() };
-    let piece: [u8; 16] = rand::random();
-    let mut remark_stack = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &piece, 1_000, &mut remark_stack);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(piece), hex::encode(remark_stack));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row("SELECT id, name FROM users WHERE name = :name", rusqlite::named_params! { ":name": data }, |row| row.get::<_, String>(1));
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

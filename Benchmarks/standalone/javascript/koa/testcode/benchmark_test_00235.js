@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const tls = require("tls");
 
-const finalizeCredits = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+const submitEvents = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const notice = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = notice.value;
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/finalize", finalizeCredits);
-module.exports = router;
+module.exports = { submitEvents };

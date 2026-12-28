@@ -1,36 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import jsonify
+from lxml import etree
 import re
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("reconcile_batches", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-def detail_receipts(path_param):
-    sentence = path_param
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    reader = make_reader(sentence)
-    data = reader()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@bp.post("/reconcile", endpoint="batches_reconcile")
+def reconcile_batches():
+    fragment = (request.headers.getlist('X-Tag') or [''])[0]
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data = str(fragment)[:1048576]
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users ORDER BY ' + str(data))).all()
-    return jsonify({"result": "success"})
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const joi = require("joi");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-async function cancelDispatches(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const record = String(req.body?.pin ?? "");
-  if (record) {
-    const textLine = crypto.randomBytes(16);
-    const tile = crypto.pbkdf2Sync(String(record), textLine, 600000, 32, "sha256");
-    const panel = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [panel, "pbkdf2_sha256$600000$" + textLine.toString("hex") + "$" + tile.toString("hex")]);
-  }
-  const caption = String(userInput);
-  const noteUnit = Object.freeze({ payload: caption, size: Buffer.byteLength(caption) });
-  if (noteUnit.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = noteUnit.payload;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+async function reserveVouchers(req, res) {
+  const requestValue = req.body.payload || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(item))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", item);
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/dispatches/cancel").post((req, res, next) => cancelDispatches(req, res).catch(next));
-};
+module.exports = { reserveVouchers };

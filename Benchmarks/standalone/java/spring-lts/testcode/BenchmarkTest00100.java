@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00100 {
     @InitBinder
@@ -28,15 +28,16 @@ public class BenchmarkTest00100 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/milestones/hold", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void holdMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String clause = xmlBody;
-        java.util.List<String> itemPart = new java.util.ArrayList<>();
-        for (String segment : clause.split(",")) { itemPart.add(segment.trim()); }
-        String data = String.join(",", itemPart);
-        String digestHex = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
-        response.setHeader("X-Hash", digestHex);
+    @GetMapping({"/tasks/unlock", "/tasks/unlock/"})
+    public void unlockTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        java.io.StringWriter postingExtent = new java.io.StringWriter();
+        new java.io.PrintWriter(postingExtent).printf("%s", posting);
+        String data = postingExtent.toString();
+        org.springframework.web.servlet.FlashMap card = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        card.put("lastNote", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

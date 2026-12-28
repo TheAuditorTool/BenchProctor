@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/warehouses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00306 {
 
@@ -34,23 +33,25 @@ public class BenchmarkTest00306 {
         }
     }
 
+    static final class VolumeColumn {
+        private final String row;
+        VolumeColumn(String row) { this.row = java.util.Objects.requireNonNullElse(row, "").strip(); }
+        String getPayload() { return row; }
+    }
+
     @POST
-    @Path("/reschedule")
+    @Path("/")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleWarehouses(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        java.util.regex.Matcher passageEntry = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(portion);
-        String data = passageEntry.matches() ? passageEntry.group(1) : "";
-        double note;
-        try { note = Double.parseDouble(data); }
-        catch (NumberFormatException requestCause) { return Response.status(400).build(); }
-        String field = String.valueOf(note);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + field + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response extendBudgets(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remarkSlip = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(remarkSlip);
+        VolumeColumn row = new VolumeColumn(remarkSlip);
+        String data = row.getPayload();
+        java.util.Map<String, String> segment = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String summary = java.util.Optional.ofNullable(segment.get(data)).orElse("https://us-east.api.svc.local");
+        boolean clause = summary.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(clause));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

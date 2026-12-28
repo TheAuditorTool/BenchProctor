@@ -2,45 +2,40 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func SuspendBookings(w http.ResponseWriter, r *http.Request) {
+func CancelCarts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	note := r.Header.Get("Accept")
-	regroupCard := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Map(regroupCard, note)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := acceptForm(submissionForm{payload: jsonValue, size: len(jsonValue)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	content := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, content))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerCancelCarts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/carts/cancel", func(w http.ResponseWriter, r *http.Request) { CancelCarts(w, r) })
 }

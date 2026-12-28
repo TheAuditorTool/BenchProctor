@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import jwt
 from fastapi.responses import JSONResponse
-import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/patients/detail", methods=["POST"])
-async def detail_patients(request: Request):
-    caption = request.query_params.get('id', '')
-    _request_doc = {'value': caption}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    caption = _request_doc['value']
-    if caption:
-        data = caption
-    else:
-        data = ''
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['data'] = str(data)
-    return {"updated": True}
+@router.post("/archive/{id:path}")
+async def archive_vouchers(request: Request, id: str):
+    notice = id
+    data = notice if notice else 'default'
+    requested = request.query_params.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

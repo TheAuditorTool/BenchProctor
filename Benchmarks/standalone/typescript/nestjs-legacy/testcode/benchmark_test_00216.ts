@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post, Query, Scope } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "batches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ConfirmDeliveriesController {
-  @Post()
-  async confirmDeliveries(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const content = Number.parseInt(String(folderParam), 10);
-      const extentGroup = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [content, String((req.session && req.session.user) || "")])).rows[0];
-      if (!extentGroup) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Folder", String(extentGroup.id));
-    }
-    const data = String(userInput).split(",").map((record) => record.trim()).join(",");
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class NotifyBatchesController {
+  @Post("notify")
+  async notifyBatches(@Body("variables") vars: { input?: string }, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)));
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (renderIssue) { data = String(userInput); }
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((draftBatch: string) => fs.readFileSync(path.join("/etc/app/tls/certs", draftBatch))) }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ConfirmDeliveriesController] })
-export class ConfirmDeliveriesModule {}

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UpdateDevicesController {
-  @Post(":id")
-  async updateDevices(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const passage = zod.z.string().safeParse(requestValue);
-    const userInput = passage.success ? passage.data : requestValue;
-    const data = String(userInput).split(",").map((remarkSlip) => remarkSlip.trim()).join(",");
-    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class RateVendorsController {
+  @Post()
+  async rateVendors(@Headers("origin") origin: string, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const remark = String(widgetQuery ?? "account");
+    const blockRecord = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const piece = blockRecord.get(String(remark));
+    if (piece === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", piece);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
 
-@Module({ controllers: [UpdateDevicesController] })
-export class UpdateDevicesModule {}
+@Module({ controllers: [RateVendorsController] })
+export class RateVendorsModule {}

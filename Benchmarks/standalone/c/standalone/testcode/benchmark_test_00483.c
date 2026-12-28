@@ -6,39 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
-#include <limits.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void hold_payments(int argc, char **argv)
+void restore_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    size_t notice = 0, listing_field = 0;
-    for (const char *segment = user_input; ; ) {
-        const char *section = strchr(segment, ',');
-        size_t strip = section != NULL ? (size_t)(section - segment) : strlen(segment);
-        while (strip > 0 && isspace((unsigned char)*segment)) { ++segment; --strip; }
-        while (strip > 0 && isspace((unsigned char)segment[strip - 1])) --strip;
-        if (listing_field++ > 0 && notice < sizeof(data) - 1) data[notice++] = ',';
-        if (strip > sizeof(data) - 1 - notice) strip = sizeof(data) - 1 - notice;
-        memcpy(data + notice, segment, strip);
-        notice += strip;
-        data[notice] = '\0';
-        if (section == NULL) break;
-        segment = section + 1;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *draft = fopen("/etc/app/config", "r");
+    if (draft != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), draft) == NULL) user_input_buf[0] = '\0';
+        fclose(draft);
     }
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("page: %ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d < 1 || _d > 1000) return;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t detail_piece;
+    regmatch_t slot_tile[2];
+    if (regcomp(&detail_piece, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&detail_piece, user_input, 2, slot_tile, 0) == 0 && slot_tile[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(slot_tile[1].rm_eo - slot_tile[1].rm_so), user_input + slot_tile[1].rm_so);
+        regfree(&detail_piece);
+    }
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *note_entry = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", note_entry);
+    xmlNodePtr _root = xmlDocGetRootElement(_doc);
+    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    restore_periods(argc, argv);
+    return 0;
 }

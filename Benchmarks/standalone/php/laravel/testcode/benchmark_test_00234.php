@@ -5,20 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SummarizeBidsController
+class CreatePickupsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tile = explode(',', $userInput);
-        $data = implode(' ', $tile);
-        $peerField = (string) $request->query('tag', 'general');
-        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
-        $pieceStack = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $item = $pieceStack[(string) $data] ?? 'https://api.corp.lan/health';
-        $column = stream_socket_client('udp://' . parse_url((string)$item, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $memo = $column !== false && fwrite($column, 'export.ready:1|c') !== false;
-        return response()->json(['tag' => $peerProcessed, 'sent' => $memo], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        system('ping -c 1 -- ' . (string)$data);
+        return response()->json(['sort' => $peerField, 'ok' => 1]);
     }
 }

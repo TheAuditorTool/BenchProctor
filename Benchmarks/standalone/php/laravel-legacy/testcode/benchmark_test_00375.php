@@ -5,15 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class MergePortfoliosController
+class PinSegmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['data' => (string) $data]);
-        return response()->json(['ok' => 1]);
+        $heading = ['value' => $userInput];
+        $data = $heading['value'] ?? '';
+        $peerField = (string) $request->query('verbose', 'no');
+        $extentPanel = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $outlineStrip = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $outlineStrip . "']/email)");
+        return response()->json(['verbose' => $extentPanel, 'email' => $email], 200);
     }
 }

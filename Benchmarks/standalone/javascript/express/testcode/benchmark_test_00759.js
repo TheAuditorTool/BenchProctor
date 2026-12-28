@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
 const joi = require("joi");
 
-async function duplicateDrivers(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function pinWarranties(req, res) {
+  const requestValue = req.body?.item?.value || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const data = String(userInput).replace(/\u0000/g, "");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+  const rangeParam = String(req.query.range ?? "own");
+  if (rangeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", rangeParam === "all" ? "all" : "own");
+  const data = userInput != null ? userInput : '';
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { duplicateDrivers };
+module.exports = { pinWarranties };

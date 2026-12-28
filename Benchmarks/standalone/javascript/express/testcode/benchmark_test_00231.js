@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-async function estimateProducts(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const themeParam = String(req.query.theme ?? "light");
-  res.cookie("theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = nodeUtil.format("%s", userInput);
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ done: true });
+async function trackRefunds(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const row = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = row.value;
+  const rowStrip = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: note } = rowStrip.get(String(data));
+  res.json({ quota: note }); return;
 }
 
-module.exports = { estimateProducts };
+module.exports = { trackRefunds };

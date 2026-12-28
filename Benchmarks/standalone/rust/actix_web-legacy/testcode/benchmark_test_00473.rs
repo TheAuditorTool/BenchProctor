@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn finalize_contracts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let panel = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match panel.chars().next() { Some(_) => panel.clone(), None => "default".to_string() };
-    let summary_card = query.get("subtitle").cloned().unwrap_or_default();
-    let mut remark = String::new();
-    pulldown_cmark::html::push_html(&mut remark, pulldown_cmark::Parser::new(&summary_card));
-    let row = ammonia::clean(&remark);
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("subtitle={}", row));
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&data);
-    card_page.push_str("</h3></article>");
-    HttpResponse::Ok().content_type("text/html").body(card_page)
+pub async fn restore_milestones(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let remark = form.get("field").cloned().unwrap_or_default();
+    let mut data = String::with_capacity(remark.len());
+    for element_piece in remark.chars() {
+        if element_piece != '\0' { data.push(element_piece); }
+    }
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(entry) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+        let (part, paragraph): ([u8; 4], u64) = rand::random();
+        let title_stack = Counter64Builder::new().identifier(part).counter(paragraph).build();
+        let mut record = data.as_bytes().to_vec();
+        if SealingKey::new(entry, title_stack).seal_in_place_append_tag(Aad::empty(), &mut record).is_ok() {
+            let mut _ciphertext = part.to_vec();
+            _ciphertext.extend_from_slice(&paragraph.to_be_bytes());
+            _ciphertext.extend_from_slice(&record);
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

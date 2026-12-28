@@ -2,57 +2,49 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"os"
-	"regexp"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchPledges(w http.ResponseWriter, r *http.Request) {
+func UpdateGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.Header.Get("X-Theme")
-	if block == "" {
-		block = "classic"
-	}
-	outlineCard := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !outlineCard.MatchString(block) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Theme", block)
-	var draft struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	strip := draft.Payload
-	_ = jwt.MapClaims{"value": strip}
-	posting := strings.NewReplacer("\x00", "").Replace
-	data := posting(strip)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

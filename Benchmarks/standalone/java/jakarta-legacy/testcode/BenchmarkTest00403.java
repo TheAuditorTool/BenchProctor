@@ -48,22 +48,28 @@ public class BenchmarkTest00403 {
     }
 
     @GET
-    @Path("/pickups/batch")
+    @Path("/rosters/submit/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchPickups(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response submitRosters(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String sideRequested = request.getParameter("parent_id");
         if (sideRequested != null) {
-            String subject = request.getUserPrincipal() != null ? request.getUserPrincipal().getName() : "";
-            try (java.sql.PreparedStatement sideDocUpdate = connection.prepareStatement("UPDATE documents SET body = '' WHERE id = ? AND owner = ?")) {
-                sideDocUpdate.setString(1, sideRequested);
-                sideDocUpdate.setString(2, subject);
+            Object sideOwnedAttribute = request.getSession().getAttribute("ownedRecords");
+            java.util.List<?> sideOwnedRecords = sideOwnedAttribute instanceof java.util.List ? (java.util.List<?>) sideOwnedAttribute : java.util.Collections.emptyList();
+            String sidePosition = String.valueOf(sideRequested).trim();
+            if (!sidePosition.matches("[0-9]{1,9}") || Integer.parseInt(sidePosition) >= sideOwnedRecords.size()) { return Response.status(403).entity("forbidden").build(); }
+            String sideOwnedRecord = String.valueOf(sideOwnedRecords.get(Integer.parseInt(sidePosition)));
+            try (java.sql.PreparedStatement sideDocUpdate = connection.prepareStatement("UPDATE documents SET body = '' WHERE id = ?")) {
+                sideDocUpdate.setString(1, sideOwnedRecord);
                 int sideClearedRows = sideDocUpdate.executeUpdate();
                 response.setHeader("X-Parent-Id-Cleared", String.valueOf(sideClearedRows));
             }
         }
-        String snapshotLine = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshotLine);
-        String data = snapshotLine.substring(0, Math.min(snapshotLine.length(), 1048576));
+        String passage = pathId;
+        java.util.Properties paragraphPanel = new java.util.Properties();
+        paragraphPanel.setProperty("value", "");
+        java.util.Properties posting = new java.util.Properties(paragraphPanel);
+        if (!passage.isBlank()) { posting.setProperty("value", passage); }
+        String data = posting.getProperty("value");
         int documentId = Integer.parseInt(data);
         byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
         return Response.ok(attachment, "application/pdf").build();

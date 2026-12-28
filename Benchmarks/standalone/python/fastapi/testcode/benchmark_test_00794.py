@@ -1,27 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import re
-from fastapi import Form
-from fastapi.responses import JSONResponse
+import io
+import xml.sax
+import defusedxml.ElementTree
 import jsonschema
 
+
+def adapt_record(extent):
+    def combine_field():
+        return extent.strip()
+    return combine_field
 
 router = APIRouter()
 
 
-@router.post("/portfolios/detail")
-async def detail_portfolios(request: Request, field: str = Form('')):
-    requested = request.query_params.get('locale', 'en_US')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    field_value = field
-    _request_doc = {'value': field_value}
+@router.post("/suspend")
+async def suspend_campaigns(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    condense_block = lambda tile: tile.strip()
-    data = condense_block(field_value)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return {"updated": True, "locale": requested}
+    xml_value = _request_doc['value']
+    excerpt_entry = adapt_record(xml_value)
+    data = excerpt_entry()
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['widgets'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

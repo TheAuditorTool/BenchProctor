@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn detail_carts(headers: HeaderMap) -> impl IntoResponse {
-    let notice = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = notice.replace("\t", " ");
-    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
-    let _chunk = format!("<div>{}</div>", encoded);
-    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
+pub async fn activate_memberships(headers: HeaderMap) -> impl IntoResponse {
+    let item = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct TabletRow { value: String }
+    let TabletRow { value: data } = TabletRow { value: item.clone() };
+    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Some(order_total) = quantities.iter().try_fold(0u32, |piece_field, posting| piece_field.checked_add(*posting)) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/carts/detail", axum::routing::post(detail_carts))
+    axum::Router::new().route("/memberships/activate", axum::routing::post(activate_memberships))
 }

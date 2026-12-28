@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreTeamsController
+class PlanCoursesController
 {
-    public function __invoke(Request $request)
+    public function planCourses(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $section = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $textLot = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $item = $textLot->post((string)$section, ['json' => ['event' => 'export.ready']]);
-        return response()->json(['delivered' => $item->getStatusCode()], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $part = function ($sentenceGroup): string { return trim((string) $sentenceGroup); };
+        $data = $part($userInput);
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

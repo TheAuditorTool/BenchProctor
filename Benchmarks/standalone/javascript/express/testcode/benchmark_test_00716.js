@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const nodeUtil = require("util");
-const zod = require("zod");
+const joi = require("joi");
+const { escapeHtml } = require("./shared");
 
-async function summarizeSuppliers(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  res.json({ done: true });
+async function cancelWorkorders(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const posting = String(req.query.docs ?? "http://api.trustmesh.internal/docs");
+  let cardSheet = "";
+  try { const item = new URL(String(posting)); cardSheet = item.protocol + "//" + item.hostname + ":" + (item.port || (item.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(cardSheet)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Docs", posting);
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
-module.exports = { summarizeSuppliers };
+module.exports = { cancelWorkorders };

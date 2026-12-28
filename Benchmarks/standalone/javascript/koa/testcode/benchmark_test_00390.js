@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const resumeReservations = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
+const detailTimesheets = async (ctx) => {
+  const requestValue = ctx.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
-  ctx.body = { domain }; return;
+  const entry = String(userInput);
+  const sectionLeaf = [];
+  let field = 0;
+  while (field < entry.length) { sectionLeaf.push(entry.slice(field, field + 4096)); field += 4096; }
+  const data = sectionLeaf.join('');
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = resumeReservations;
+const router = new Router();
+router.post("/timesheets/detail", detailTimesheets);
+module.exports = router;

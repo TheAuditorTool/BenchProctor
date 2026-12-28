@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
 const zod = require("zod");
 
-async function approveWishlists(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function holdParcels(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+  const data = String(userInput).split(",").map((portion) => portion.trim()).join(",");
+  const recordCount = parseInt(String(data), 10);
+  const cellRecord = (recordCount * 64) >>> 0;
+  if (cellRecord !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(cellRecord);
+  res.json({ allocated: table.byteLength }); return;
 }
 
-module.exports = { approveWishlists };
+module.exports = (app) => {
+  app.route("/parcels/hold").post(holdParcels);
+};

@@ -4,27 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class AssignVendorsController
+#[Route('/fleets/activate', methods: ['POST'])]
+class ActivateFleetsController
 {
-    public function assignVendors(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $outline = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $outline['value'];
-        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, (string)$data);
-        $stripField = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($stripField), hash_pbkdf2('sha256', base64_encode(hash_final($passwordCtx, true)), $stripField, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $excerpt = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $excerpt);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $request->getSession()->set('last_label', $peerListing !== false);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return new JsonResponse(["committed" => true]);
     }
 }

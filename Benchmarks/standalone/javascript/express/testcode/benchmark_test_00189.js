@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const https = require("https");
 
-async function extendSurveys(req, res) {
+async function holdGrants(req, res) {
   const requestValue = req.headers.referer || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  function tidyGroup(cell) { return String(cell).normalize("NFC"); }
-  const data = tidyGroup(userInput);
-  const sentenceGroup = new Set(["config.json", "index.html", "readme.md"]);
-  if (!sentenceGroup.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  const fileContent = fs.readFileSync(checkedPath, "utf8");
-  res.send(fileContent);
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/surveys/extend").post(extendSurveys);
-};
+module.exports = { holdGrants };

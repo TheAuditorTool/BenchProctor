@@ -1,33 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn split_addresses(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let data = if upload_name.len() <= 65_536 { upload_name.clone() } else { upload_name.chars().take(65_536).collect() };
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let remark = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let listing_card: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &listing_card) {
-        let cell = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = listing_card.to_vec();
-        _ciphertext.extend_from_slice(&cell);
-        if let Ok(mut part) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&remark) {
-            part.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&part.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
+pub async fn reconcile_prescriptions() -> impl IntoResponse {
+    let page = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:reconcile_prescriptions'");
+    let data = page.replace("\t", " ");
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_reconcile_prescriptions(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let panel_leaf = form.get("draft").cloned().unwrap_or_default();
+    let Ok(listing) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if listing.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:reconcile_prescriptions", panel_leaf]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import current_app
+import ldap3
 import re
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import os
+import jsonschema
 
 
-class ShowArticles(MethodView):
-    def post(self):
-        panel = request.headers.get('X-Forwarded-For', '')
-        excerpt_strip = 'json' if str(panel).lstrip().startswith('{') else 'text'
-        match excerpt_strip:
-            case 'json':
-                data = str(panel).strip()
-            case _:
-                data = str(panel)
-        if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        current_app.config['ACTIVE_TENANT'] = str(data)
-        return jsonify({"result": "success"})
+bp = Blueprint("update_articles", __name__)
+
+
+@bp.post("/update", endpoint="articles_update")
+def update_articles():
+    content = request.headers.get('Accept', '')
+    _request_doc = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    content = _request_doc['value']
+    derive_group = lambda field_record: field_record.strip()
+    data = derive_group(content)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

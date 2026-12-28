@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as nodeUtil from "util";
+import * as ldapjs from "ldapjs";
+import Ajv from "ajv";
 
-export const pauseDispatches = async (req: Request, res: Response): Promise<void> => {
+export const duplicateTickets = async (req: Request, res: Response): Promise<void> => {
   const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quote: string[] = [];
-  for (const excerptPiece of String(userInput).split(',')) { if (excerptPiece !== '') { quote.push(excerptPiece); } }
-  const data: string = quote.join(',');
-  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + data + " LIMIT 1")) as { id: number; name: string } | undefined;
-  res.json({ name: userRow ? userRow.name : null }); return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  res.json({ accepted: true });
 }

@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import logging
+import re
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-def publish_badges(request):
-    excerpt = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    data = bytes.fromhex(excerpt).decode('utf-8', 'ignore')
-    logging.info('User action: ' + str(data))
+def track_campaigns(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('order_by=' + str(requested),))
+    remark = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    outline_stack = str(remark).split(',')
+    data = ' '.join(outline_stack)
+    eval(str(data))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("badges/publish", publish_badges, name="badges-publish"),
-]

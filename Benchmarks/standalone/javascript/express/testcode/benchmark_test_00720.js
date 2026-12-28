@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
-const stream = require("node:stream");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function resumeAccounts(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  res.json({ done: true });
+async function cancelPrescriptions(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (messageFault) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }
 
-module.exports = { resumeAccounts };
+module.exports = (app) => {
+  app.route("/prescriptions/cancel/:id").post(cancelPrescriptions);
+};

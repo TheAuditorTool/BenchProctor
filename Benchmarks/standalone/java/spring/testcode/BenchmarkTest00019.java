@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00019 {
     @InitBinder
@@ -28,15 +28,13 @@ public class BenchmarkTest00019 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/channels/detail", method = RequestMethod.POST)
-    @ResponseBody
-    public void detailChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
-        java.util.Map.Entry<String, Boolean> stripPart = piece.startsWith("\uFEFF") ? java.util.Map.entry(piece.substring(1), true) : java.util.Map.entry(piece, false);
-        String data = stripPart.getValue() ? stripPart.getKey().strip() : stripPart.getKey();
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @RequestMapping(path = {"/reviews/publish", "/reviews/publish/"}, method = RequestMethod.GET)
+    public void publishReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = accept != null ? accept : "";
+        String data = java.util.Optional.ofNullable(element).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> element);
+        ProcessBuilder slotSheet = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        slotSheet.redirectErrorStream(true);
+        slotSheet.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

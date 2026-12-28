@@ -1,29 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <pwd.h>
+#include <limits>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void prioritize_customers(int, char **)
+void price_prices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw == nullptr) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::vector<std::string> block;
+    for (std::string::size_type note_record = 0, summary = 0; summary != std::string::npos; note_record = summary + 1) { summary = user_input.find(',', note_record); block.push_back(user_input.substr(note_record, summary == std::string::npos ? std::string::npos : summary - note_record)); }
+    std::transform(block.begin(), block.end(), block.begin(), [](std::string item) { item.erase(0, item.find_first_not_of(" \t")); item.erase(item.find_last_not_of(" \t") + 1); return item; });
+    std::string data = std::accumulate(std::next(block.begin()), block.end(), block.front(), [](const std::string &paragraph, const std::string &fragment_panel) { return paragraph + "," + fragment_panel; });
+    const long section = std::strtol(data.c_str(), nullptr, 10);
+    if (section < std::numeric_limits<int>::min() || section > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(section);
+    const long long draft_line = static_cast<long long>(_req) + 1LL;
+    if (draft_line <= 0 || draft_line > std::numeric_limits<int>::max()) return;
+    const int _alloc = static_cast<int>(draft_line);
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+}
+
+int main(int argc, char **argv)
+{
+    price_prices(argc, argv);
+    return 0;
 }

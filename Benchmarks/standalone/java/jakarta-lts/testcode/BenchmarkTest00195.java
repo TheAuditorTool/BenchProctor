@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/vehicles")
+@Path("/kits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00195 {
 
@@ -35,32 +34,16 @@ public class BenchmarkTest00195 {
         }
     }
 
-    private static String settleBatch(String v) { return v.strip(); }
-
-    @POST
-    @Path("/plan")
-    @Consumes("text/plain")
+    @GET
+    @Path("/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planVehicles(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("metadata");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = settleBatch(rawData);
-        DocumentBuilderFactory excerpt = DocumentBuilderFactory.newInstance();
-        excerpt.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        excerpt.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        excerpt.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        excerpt.setXIncludeAware(false);
-        excerpt.setExpandEntityReferences(false);
-        excerpt.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    public Response pauseKits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        if (!posting.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        ProcessBuilder titlePart = new ProcessBuilder().redirectErrorStream(true);
+        titlePart.command("/bin/bash", "-c", "ping -c 1 -- " + posting);
+        titlePart.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

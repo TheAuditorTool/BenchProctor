@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponse
+import base64
+import io
+import numpy as np
 import jsonschema
 
 
-def close_visits(request, path_param):
-    row = path_param
-    sample_strip = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sample_strip)
-    row = sample_strip['value']
-    tile = str(row).split(',')
-    data = ' '.join(tile)
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(entry) <= 32 for entry in data):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    resp = HttpResponse()
-    resp['Refresh'] = '0; url=' + str(data)
-    return resp
-
-
-urlpatterns = [
-    path("visits/close/<path:path_param>", close_visits, name="visits-close"),
-]
+def notify_patients(request):
+    passage = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    note_column = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(note_column)
+    passage = note_column['value']
+    deliver_batch = lambda extent: extent.strip()
+    data = deliver_batch(passage)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
+    return JsonResponse({'items': int(arr.size)}, status=200)

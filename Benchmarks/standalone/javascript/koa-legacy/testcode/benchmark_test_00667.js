@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-const tallyEstimates = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const extent = String(ctx.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(extent)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Locale", extent);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  ctx.body = { status: "ok" };
+const assignLots = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = decodeURIComponent(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { tallyEstimates };
+module.exports = { assignLots };

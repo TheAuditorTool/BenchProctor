@@ -2,27 +2,20 @@
 package testcode
 
 import (
-	"html"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateAssets(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	var data string
-	if cookieValue != "" {
-		data = cookieValue
-	}
+func MergeProjects(c *gin.Context) {
+	fragment := c.Query("id")
+	_ = (&yaml.Node{}).Encode(fragment)
+	data, _ := url.QueryUnescape(fragment)
 	parsedURL, err := url.Parse(data)
 	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
 		c.String(http.StatusForbidden, "forbidden host")
@@ -37,10 +30,18 @@ func DuplicateAssets(c *gin.Context) {
 			originPort = "80"
 		}
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
 		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	dialURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

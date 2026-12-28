@@ -1,33 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from dataclasses import dataclass
+import random
 from flask import request, jsonify
-from flask import session
-import urllib.parse
-import jsonschema
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class BundleStrip:
-    payload: str
-    content_type: str = 'text/plain'
-
-def finalize_forecasts():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    portion = BundleStrip(payload=origin_value)
-    data = portion.payload
-    requested = request.args.get('area', '')
-    if requested:
-        slot_page = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-        requested = slot_page.get(str(requested), 'https://status.pycdn.io/health')
-        session['area'] = requested
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+def settle_teams():
+    subject = request.headers.get('X-Forwarded-Host', '')
+    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+    summary_record = []
+    for token in str(subject).split(','):
+        summary_record.append(token.strip())
+    data = ','.join(summary_record)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/forecasts/finalize", view_func=finalize_forecasts, methods=["POST"])
+    app.add_url_rule("/teams/settle", view_func=settle_teams, methods=["POST"])

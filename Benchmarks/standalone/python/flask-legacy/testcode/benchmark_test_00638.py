@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import subprocess
+import sys
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("split_inspections", __name__)
-
-
-@bp.post("/split", endpoint="inspections_split")
-def split_inspections():
-    topic = request.headers.get('Authorization', '')
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    data = str(topic).replace('\x00', '')
-    tool = shutil.which(str(data))
-    name = tool.rsplit('/', 1)[-1]
-    return jsonify({'tool': name}), 200
+def reserve_ratings():
+    requested = request.args.get('zoom', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        session['zoom'] = requested
+    sample = request.get_data(as_text=True)
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = '{}'.format(sample)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

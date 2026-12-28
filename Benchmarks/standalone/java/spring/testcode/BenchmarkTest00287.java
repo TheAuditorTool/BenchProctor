@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00287 {
-    private static class RosterSheet {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public RosterSheet() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,14 +28,16 @@ public class BenchmarkTest00287 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/projects/hold", "/projects/hold/"}, consumes = "application/json")
-    public void holdProjects(@RequestBody RosterSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        String data = column.substring(0, Math.min(column.length(), 1048576));
-        java.util.zip.Checksum blockBatch = new java.util.zip.CRC32();
-        blockBatch.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(blockBatch.getValue()));
+    @RequestMapping(path = {"/portfolios/notify", "/portfolios/notify/"}, method = RequestMethod.GET)
+    public void notifyPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = host != null ? host : "";
+        java.io.StringWriter topicEntry = new java.io.StringWriter();
+        new java.io.PrintWriter(topicEntry).printf("%s", sample);
+        String data = topicEntry.toString();
+        int snapshot = Integer.parseInt(data);
+        int extent = snapshot * 1250;
+        if (extent > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(extent));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

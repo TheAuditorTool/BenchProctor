@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
+from cryptography.fernet import Fernet
+import base64
+import hashlib
 import os
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/detail")
-async def detail_teams(request: Request):
-    memo = (await request.form()).get('multipart_field', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    if memo:
-        data = memo
-    else:
-        data = ''
-    notice_line = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + notice_line + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/merge")
+async def merge_purchases(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = [excerpt for excerpt in [raw_body, None] if excerpt is not None][0]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

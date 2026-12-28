@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "dry/schema"
+require "open3"
 
-class TallyCartsController < ApplicationController
+class ResumePledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +13,11 @@ class TallyCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_carts
-    user_input = request.headers["X-Forwarded-For"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { found: accounts.length }
+  def resume_pledges
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    Open3.capture2e("echo", data)
+    render json: { status: "ok" }
   end
 end

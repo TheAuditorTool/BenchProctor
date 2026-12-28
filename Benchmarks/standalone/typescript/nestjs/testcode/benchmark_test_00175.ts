@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class ApprovePositionsController {
-  @RequestMapping({ path: "positions/approve", method: RequestMethod.POST })
-  async approvePositions(@Body("field") field: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const slot = String(compactQuery ?? "false");
-    const detailItem = ["true", "1", "yes", "on"].includes(String(slot).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", detailItem);
-    function adaptGroup(caption: string): string { return caption.normalize("NFC"); }
-    const data: string = adaptGroup(userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+export class ApproveBidsController {
+  @Post("approve")
+  async approveBids(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const passage: string[] = [];
+    const composeStrip = (fragmentColumn: string): void => { passage.push(fragmentColumn); };
+    String(userInput).split("\n").forEach(composeStrip);
+    const data: string = passage.join("\n");
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }

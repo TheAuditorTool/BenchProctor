@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "bcrypt"
+require "digest"
+require "securerandom"
 
-class ActivateChannelsController < ApplicationController
+class LockCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +14,23 @@ class ActivateChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_channels
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:activate_channels"]))).to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    part = OpenSSL::Cipher.new("des-ede3-cbc")
-    part.encrypt
-    part.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, part.key_len]
-    iv = part.random_iv
-    block_lot = iv + part.update(data.to_s) + part.final
-    render json: { ciphertext: Base64.strict_encode64(block_lot) }
-  end
-
-  def store_activate_channels
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:activate_channels", params[:draft].to_s]))
-    render json: { saved: true }
+  def lock_courses
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = ->(listing_item) { listing_item.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = heading.call(user_input)
+    peer_field_value = request.query_parameters[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept]))
+    end
+    title = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(title)
+    hasher.update(data.to_s)
+    stored = title + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
+    render json: { username: login }
   end
 end

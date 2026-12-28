@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
 
-class ExtendFleets < Sinatra::Base
+class ListProjects < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,26 +17,19 @@ class ExtendFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fleets/extend/*id") do
-    user_input = params[:id].to_s
-    peer_field_value = params[:project].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_project] = peer_owned_record
+  post Mustermann.new("/projects/list") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + user_input.to_i.to_s) || "null")
-    unless report.is_a?(Hash) && report["owner"] == session[:user].to_s
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    peer_field_value = (request.env["HTTP_X_COMPACT"] || "yes").to_s
+    element_field = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    record_page = Float(data, exception: false).to_s
+    session.update(display_name: record_page.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ status: "ok", compact: element_field })
   end
 end

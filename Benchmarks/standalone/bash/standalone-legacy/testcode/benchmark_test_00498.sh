@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_listings() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+activate_plans() {
+  user_input="$HTTP_USER_AGENT"
+  present_card() { local section="$1"; printf "%s" "${section#"${section%%[![:blank:]]*}"}"; }
+  data=`present_card "$user_input"`
+  printf '%s' "$data" | b2sum
 }
 
-track_listings "$@"
+activate_plans "$@"

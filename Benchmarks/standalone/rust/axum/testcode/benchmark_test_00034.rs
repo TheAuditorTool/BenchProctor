@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn publish_customers() -> impl IntoResponse {
-    let cell = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:publish_customers'");
-    let data = if cell.len() <= 65_536 { cell.clone() } else { cell.chars().take(65_536).collect() };
-    static VARIANT_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !VARIANT_COLUMN.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let trusted_note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
-}
-
-pub async fn store_publish_customers(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let title_sheet = form.get("draft").cloned().unwrap_or_default();
-    let Ok(sheet) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if sheet.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:publish_customers", title_sheet]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub async fn update_periods(body: Bytes) -> impl IntoResponse {
+    let section = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = section.replace("\t", " ");
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let Ok(token) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&data) else { return (StatusCode::UNAUTHORIZED, "").into_response(); };
+    let claims = token.claims;
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

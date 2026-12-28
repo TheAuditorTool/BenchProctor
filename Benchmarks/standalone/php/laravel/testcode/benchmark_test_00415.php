@@ -5,20 +5,29 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CancelReviewsController
+class BatchPartnersController
 {
-    public function cancelReviews(Request $request)
+    public function batchPartners(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->query('tool', 'date');
-        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $portion = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $portion);
-        $textEntry = stream_get_contents($portion[1]);
-        proc_close($lookup);
-        return response()->json(['tool' => $peerField, 'hosts' => $textEntry], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->header('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
+            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'device') { return response()->json(['error' => 'invalid device token'], 401); }
+            session(['last_device' => $peerToken['sub'] ?? '']);
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return abort(403, 'invalid signature'); }
+        $order = json_decode($payload, true) ?: [];
+        return response()->json(['order' => $order['id'] ?? null], 200);
     }
 }

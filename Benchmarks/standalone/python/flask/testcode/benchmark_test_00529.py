@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import session
-import re
+import urllib.parse
+from flask import Blueprint, make_response
 from flask import request, jsonify
+import jsonschema
 
 
-class ExtendTours(MethodView):
-    def post(self):
-        tile = request.get_data(as_text=True)
-        paragraph_group = {'value': '', 'mode': 'plain'} | {'value': tile}
-        data = paragraph_group['value']
-        if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        session['data'] = str(data)
-        return jsonify({"result": "success"})
+bp = Blueprint("approve_projects", __name__)
+
+
+@bp.post("/projects/approve")
+def approve_projects():
+    detail = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': detail}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    detail = _request_doc['value']
+    data = f'{detail!s}'
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})

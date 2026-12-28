@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function createBadges(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+async function scheduleCategories(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const lodash = require("lodash");
+  const text = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...text]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { createBadges };
+module.exports = { scheduleCategories };

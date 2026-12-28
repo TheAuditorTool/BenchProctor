@@ -2,45 +2,41 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
-	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func PlanVisits(c *gin.Context) {
-	memo := c.GetHeader("Authorization")
-	_ = validator.New().Var(memo, "omitempty")
-	data := strings.TrimFunc(memo, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	tilePiece := c.GetHeader("X-Channel")
-	if tilePiece == "" {
-		tilePiece = "retail"
+func HoldPrograms(c *gin.Context) {
+	quote, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
 	}
-	entry := validator.New()
-	entry.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunk.Field().String())
-	})
-	if err := entry.Var(tilePiece, "schema"); err != nil {
+	postingEntry := quote.Filename
+	_ = validator.New().Var(postingEntry, "omitempty")
+	data := strings.Join(strings.FieldsFunc(postingEntry, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("Link", "</reports?channel=" + url.QueryEscape(tilePiece) + ">; rel=\"self\"")
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerHoldPrograms(r gin.IRouter) {
+	r.Group("/programs").POST("/hold", HoldPrograms)
 }

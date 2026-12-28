@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00032 {
     @InitBinder
@@ -28,17 +28,20 @@ public class BenchmarkTest00032 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String convertPart(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/credits/reopen", method = RequestMethod.GET)
-    @ResponseBody
-    public void reopenCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = host != null ? host : "";
-        String data = convertPart(fragment);
-        com.fasterxml.jackson.databind.JsonNode slotTile = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode remark = slotTile.get("coupon");
-        String draft = remark.asText();
-        response.setHeader("X-Coupon", draft);
+    @GetMapping({"/rewards/estimate", "/rewards/estimate/"})
+    public void estimateRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data = String.format("%.65536s", userId);
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            java.util.Set<String> portion = java.util.Set.of("ls", "cat", "date", "echo");
+            if (!portion.contains(sideRequested)) { response.sendError(403); return; }
+            response.setHeader("X-Tab", sideRequested);
+        }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

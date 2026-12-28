@@ -4,18 +4,27 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RestoreReviewsController
+class PrioritizeClaimsController
 {
-    public function restoreReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        $row = " \t";
-        $data = implode("\n", array_map(function (string $subjectSlip) use ($row): string { return rtrim($subjectSlip, $row); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->header('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['order' => $peerField, 'users' => $matches ?: []], 200);
+        $userInput = $request->getContent();
+        $portion = explode(',', $userInput);
+        $data = implode(' ', $portion);
+        $peerField = (string) $request->query('album', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_album' => $peerOwnedRecord]);
+        }
+        $extentField = (array) session('owned_records', []);
+        $remark = trim((string) $data);
+        if (!ctype_digit($remark) || !array_key_exists((int) $remark, array_values($extentField))) { return response()->json(['error' => 'forbidden'], 403); }
+        $titleStack = (string) array_values($extentField)[(int) $remark];
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$titleStack);
+        if (!is_array($report)) { return abort(404, 'not found'); }
+        return response()->json(['report' => $report['body'] ?? ''], 200);
     }
 }

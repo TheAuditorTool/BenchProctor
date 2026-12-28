@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function reconcileTerms(req, res) {
-  const userInput = req.headers.authorization || "";
-  const slot = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(slot))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", slot);
-  const data = Buffer.from(userInput, "base64").toString();
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  res.json({ done: true });
+async function pinClaims(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  res.writeHead(200, { "Set-Cookie": "sid=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { reconcileTerms };
+module.exports = { pinClaims };

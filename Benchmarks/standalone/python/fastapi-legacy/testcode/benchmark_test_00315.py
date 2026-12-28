@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
 import hashlib
-from app_runtime import db
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-async def show_pledges(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_pledges',)) or {'value': ''})['value']
-    parts = str(stored_value).split(',')
-    data = ' '.join(parts)
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router = APIRouter()
 
 
-async def store_show_pledges(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_pledges', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.api_route("/inspections/merge", methods=["POST"])
+async def merge_inspections(request: Request):
+    content = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': content}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    content = _request_doc['value']
+    data = '{}'.format(content)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,36 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <algorithm>
+#include <unordered_map>
 #include "httplib.h"
 
-void pause_patients(const httplib::Request &req, httplib::Response &res)
+void reserve_trips(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "showing format " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
-    res.set_content("ok", "text/plain");
-}
-
-void register_pause_patients(httplib::Server &svr)
-{
-    svr.Post("/patients/pause", [](const httplib::Request &req, httplib::Response &res) { pause_patients(req, res); });
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::unordered_map<std::string, std::string> record = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto chunk_group = record.find(data);
+    if (chunk_group == record.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string section = chunk_group->second;
+    res.set_redirect(section, 302);
 }

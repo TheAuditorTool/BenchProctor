@@ -1,24 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function confirmTeams(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const note = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
-  const userInput = note.value;
-  const recordSheet = [];
-  recordSheet.push(String(userInput));
-  const data = recordSheet.join("");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const cell = drizzle(new Database(":memory:"));
-  const extent = (await cell.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0];
-  if (extent) {
-    const name = extent.name;
-    res.json({ name }); return;
-  } else { res.status(404).json({ error: "account not found" }); return; }
+async function detailTerms(req, res) {
+  const userInput = req.headers.accept || "";
+  const extent = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(extent))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", extent);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  req.app.locals.announcement = String(data);
   res.json({ done: true });
 }
 
-module.exports = { confirmTeams };
+module.exports = { detailTerms };

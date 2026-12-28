@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from Crypto.Hash import SHA256
-from fastapi.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 from pydantic import create_model
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/bookings/tally", methods=["POST"])
-async def tally_bookings(request: Request):
-    piece = request.headers.get('origin', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = RequestPayload(piece).value
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/rate")
+async def rate_portfolios(request: Request):
+    phrase = (await request.body()).decode('utf-8')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(phrase))
+    return HTMLResponse(page)

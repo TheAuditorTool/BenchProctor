@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const planCollections = async (ctx) => {
+const transferPrograms = async (ctx) => {
   const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const strip = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(strip)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", strip);
+  const cardColumn = [];
+  for (const sample of String(userInput).split(',')) { if (sample !== '') { cardColumn.push(sample); } }
+  const data = cardColumn.join(',');
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/collections/plan", planCollections);
-module.exports = router;
+module.exports = { transferPrograms };

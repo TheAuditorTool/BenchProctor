@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_tasks() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  _hash=$(printf '%s' "$user_input" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+transfer_inspections() {
+  user_input="$QUERY_STRING"
+  data="${user_input:-default}"
+  local -a title=("printf" "%s" "$data")
+  "${title[@]}"
 }
 
-duplicate_tasks "$@"
+transfer_inspections "$@"

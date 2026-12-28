@@ -1,25 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from urllib.parse import urlparse
+import base64
+import json
+import os
 from flask import request, jsonify
-import socket
-import urllib.parse
-import re
-from pydantic import create_model
+from flask import session
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from marshmallow import Schema, fields
 
 
-class PlanOrders(MethodView):
-    def post(self):
-        cell = request.headers.get('X-Custom-Header', '')
-        cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-        data = '{}'.format(cell)
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return jsonify({'error': 'invalid url'}), 400
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return jsonify({'error': 'forbidden host'}), 403
-        cell_card = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-        cell_card.close()
-        return jsonify({"result": "success"})
+def track_accounts():
+    requested = request.args.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        session['badge'] = requested
+    portion = request.form.get('multipart_field', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data = str(portion).replace('\x00', '')
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    entry_sheet = json.loads(base64.urlsafe_b64decode(header_b64 + '=' * (-len(header_b64) % 4)))
+    section = os.path.basename(str(entry_sheet.get('kid', '')))
+    with open('/etc/app/keys/' + section + '.pub', 'rb') as fh:
+        listing = serialization.load_pem_public_key(fh.read())
+    quote_piece = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    listing.verify(quote_piece, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

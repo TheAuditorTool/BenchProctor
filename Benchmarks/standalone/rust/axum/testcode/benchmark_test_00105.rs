@@ -1,35 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn show_vouchers(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let quote = {
-        let mut tile_column = String::new();
-        while let Ok(Some(notice)) = multipart.next_field().await {
-            if let Some(content) = notice.file_name() { tile_column = content.to_string(); break; }
-        }
-        tile_column
-    };
+pub async fn show_articles(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(snapshot) = params.get("order").cloned() {
+        static SCHEME_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !SCHEME_COLUMN.is_match(&snapshot) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("order set to {}", snapshot);
+    }
+    let slot_block = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", quote).ok();
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let segment = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let passage_extent: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &passage_extent) {
-        let clause = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = passage_extent.to_vec();
-        _ciphertext.extend_from_slice(&clause);
-        if let Ok(mut listing) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&segment) {
-            listing.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&listing.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &slot_block });
+    let data = slot_block.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&html_escape::encode_text(&data));
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/articles/show", axum::routing::post(show_articles))
 }

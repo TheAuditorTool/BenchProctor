@@ -7,20 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
-
-void archive_periods(int argc, char **argv)
+void batch_visits(int argc, char **argv)
 {
+    (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("page size: %d\n", _opt_rows);
-    int _port;
-    memset(&_port, 0, sizeof(_port));
-    if (c_parse_port(user_input, &_port) != 0) puts("using the configured port");
-    printf("port %d\n", _port);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char passage[512];
+    size_t note_field = 0;
+    for (const char *quote_row = data; *quote_row != '\0' && note_field + 2 < sizeof(passage); ++quote_row) { if (*quote_row == '%') passage[note_field++] = '%'; passage[note_field++] = *quote_row; }
+    passage[note_field] = '\0';
+    fprintf(stderr, passage);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    batch_visits(argc, argv);
+    return 0;
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("fulfillments")
 @UseFilters(FailureFilter)
-export class ExtendTripsController {
-  @RequestMapping({ path: "trips/extend", method: RequestMethod.POST })
-  async extendTrips(@Headers("accept") accept: string): Promise<unknown> {
+export class RescheduleFulfillmentsController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleFulfillments(@Headers("accept") accept: string): Promise<unknown> {
     const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (renderFault) { data = userInput; }
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
+
+@Module({ controllers: [RescheduleFulfillmentsController] })
+export class RescheduleFulfillmentsModule {}

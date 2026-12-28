@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const ldapjs = require("ldapjs");
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function restorePlans(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const content = zod.z.string().safeParse(requestValue);
-  const userInput = content.success ? content.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const sheetLeaf = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!sheetLeaf.success) { res.status(400).json({error:"invalid"}); return; }
-  const chunk = sheetLeaf.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + chunk + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  res.json({ done: true });
+async function restoreProposals(req, res) {
+  const userInput = req.headers.referer || "";
+  const remark = String(userInput);
+  const chunkItem = Object.freeze({ payload: remark, size: Buffer.byteLength(remark) });
+  if (chunkItem.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = chunkItem.payload;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }
 
-const router = express.Router();
-router.post("/restore", (req, res, next) => restorePlans(req, res).catch(next));
-module.exports = router;
+module.exports = restoreProposals;

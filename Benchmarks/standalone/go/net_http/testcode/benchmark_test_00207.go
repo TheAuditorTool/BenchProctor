@@ -2,39 +2,30 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"net/http"
-	"os"
-	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchAddresses(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	summary := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": summary})
+func ArchiveSubscriptions(w http.ResponseWriter, r *http.Request) {
+	segment := r.URL.Query().Get("id")
+	_ = validator.New().Var(segment, "omitempty")
 	var data string
-	switch noticeTile := strings.TrimSpace(summary); {
-	case noticeTile == "":
-		data = ""
-	case len(noticeTile) > 65536:
-		data = noticeTile[:65536]
-	default:
-		data = noticeTile
+	if len(segment) > 0 {
+		data = segment
+	} else {
+		data = "default"
 	}
-	bodyDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	slotLeaf := r.URL.Query().Get("locale")
+	if slotLeaf == "" {
+		slotLeaf = "en_US"
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-locale", Value: slotLeaf, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerArchiveSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /subscriptions/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveSubscriptions(w, r) })
 }

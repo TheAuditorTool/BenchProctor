@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "cgi"
 
-class ExtendGuestsController < ApplicationController
+class PinPromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +12,10 @@ class ExtendGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_guests
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    heading = -> { user_input.to_s.strip }
-    data = heading.call
-    page_line = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new(value: data.to_s)
-    unless page_line.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:data] = data.to_s
+  def pin_promotions
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    cookie_value = CGI.escape(user_input.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
     render json: { status: "ok" }
   end
 end

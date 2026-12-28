@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,27 +33,17 @@ public class BenchmarkTest00139 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleMilestones(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String column = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(column);
-        java.util.List<String> columnPanel = new java.util.ArrayList<>();
-        for (String posting : column.split(",")) { columnPanel.add(posting.trim()); }
-        String data = String.join(",", columnPanel);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response activateDonations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = xCustomHeader != null ? xCustomHeader : "";
+        java.util.function.Function<String,String> detailPart = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = detailPart.apply(panel);
+        String samplePiece = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(samplePiece);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

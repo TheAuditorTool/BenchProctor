@@ -2,52 +2,34 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"encoding/json"
+	"html/template"
 	"net/http"
-	"os"
-	"strconv"
+	"regexp"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/go-playground/validator/v10"
 )
 
-type RestoreQuotesHandler struct{}
-
-func (RestoreQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func ShowWorkorders(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	title := string(rawBytes)
-	_ = validator.New().Var(title, "omitempty")
-	data, err := strconv.Unquote(title)
-	if err != nil {
-		data = title
-	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
-	if err != nil {
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(graphqlVar)[1]
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }
 
-func registerRestoreQuotes(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /quotes/restore", RestoreQuotesHandler{})
+func registerShowWorkorders(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /workorders/show", func(w http.ResponseWriter, r *http.Request) { ShowWorkorders(w, r) })
 }

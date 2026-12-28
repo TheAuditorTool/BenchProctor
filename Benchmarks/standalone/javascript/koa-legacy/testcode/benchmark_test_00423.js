@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-const mergeFleets = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+const activateInstallments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const panel = zod.z.string().safeParse(requestValue);
+  const userInput = panel.success ? panel.data : requestValue;
+  const sentenceItem = [];
+  sentenceItem.push(String(userInput));
+  const data = sentenceItem.join("");
+  const remark = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
+  if (!remark.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const memoStack = remark.data;
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + memoStack + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge", mergeFleets);
-module.exports = router;
+module.exports = { activateInstallments };

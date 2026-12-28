@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
-class SettleEvents < Sinatra::Base
+class AssignDeposits < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +18,15 @@ class SettleEvents < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = (params[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ order: peer_field_value, found: !account.nil? })
+    JSON.generate({ status: "ok" })
   end
 end

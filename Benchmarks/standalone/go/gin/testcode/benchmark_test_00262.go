@@ -2,24 +2,35 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func FinalizeOrders(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var fragment bytes.Buffer
-	fragment.WriteString(headerValue)
-	data := fragment.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+type EstimateFulfillmentsHandler struct{}
+
+func (EstimateFulfillmentsHandler) handle(c *gin.Context) {
+	remark, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	_ = validator.New().Var(remark, "omitempty")
+	data := strings.Join(strings.FieldsFunc(remark, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var rowRecord int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&rowRecord)
+	if rowRecord == 0 {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

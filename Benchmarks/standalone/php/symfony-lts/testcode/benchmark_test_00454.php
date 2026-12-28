@@ -4,22 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PrioritizeSurveysController
+#[Route(name: 'patients_', path: '/patients')]
+class PublishPatientsController
 {
-    public function __invoke(Connection $conn)
+    #[Route('/publish', methods: ['POST'])]
+    public function publishPatients(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PrioritizeSurveys']) ?: '';
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $quote): string => strtoupper($quote[0]), (string) $userInput);
-        $paragraphExtent = (int) $data;
-        $summary = (int) ($paragraphExtent + 1);
-        return new JsonResponse(['allocated' => $summary], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PrioritizeSurveys', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $sentence);
+        $data = $sentence[1];
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $memoBlock = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $tile, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $memoBlock);
+        return new JsonResponse(['sealed' => base64_encode($tile), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,15 +29,16 @@ public class BenchmarkTest00122 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/subscriptions/activate/{*pathId}")
-    public void activateSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        java.util.function.Function<String,String> noticeCard = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = noticeCard.apply(fragment);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        java.util.List<Process> sample = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        sample.get(sample.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(path="/prescriptions/archive", consumes="multipart/form-data")
+    public void archivePrescriptions(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = file != null ? file.getOriginalFilename() : "";
+        String data = content.replace("\u0000", "");
+        org.bouncycastle.crypto.Digest elementLeaf = new org.bouncycastle.crypto.digests.SHA3Digest(256);
+        byte[] contentItem = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        elementLeaf.update(contentItem, 0, contentItem.length);
+        byte[] digest = new byte[elementLeaf.getDigestSize()];
+        elementLeaf.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

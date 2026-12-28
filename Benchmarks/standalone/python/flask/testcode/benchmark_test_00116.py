@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
+from flask import current_app
+import re
 from flask import request, jsonify
-import urllib.parse
-from marshmallow import Schema, fields
+import jsonschema
 
 
-bp = Blueprint("close_agreements", __name__)
-
-
-@bp.post("/close", endpoint="agreements_close")
-def close_agreements():
-    requested = request.args.get('view', 'default')
-    tile = request.files['upload'].filename
-    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-    remark_stack = list(str(tile).split(','))
-    fragment = []
-    while remark_stack:
-        fragment.append(remark_stack.pop(0).strip())
-    data = ','.join(fragment)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+def schedule_subscriptions():
+    record = request.files['upload'].filename
+    _request_doc = {'value': record}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    record = _request_doc['value']
+    data = record if record else 'default'
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success"})

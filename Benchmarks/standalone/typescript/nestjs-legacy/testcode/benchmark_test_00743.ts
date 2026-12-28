@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as dgram from "dgram";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,29 +18,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SplitPledgesController {
+export class ArchiveDevicesController {
   @Post()
-  async splitPledges(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (renderCause) { data = userInput; }
-    class NotebookPiece {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
-      value!: string;
-    }
-    const phrase = new NotebookPiece();
-    phrase.value = String(data);
-    const quoteEntry = validateSync(phrase);
-    if (quoteEntry.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const notice = phrase.value;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + notice + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  @UseInterceptors(FileInterceptor("file"))
+  async archiveDevices(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let _origin = "";
+    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const note = dgram.createSocket("udp4");
+    note.send("ping", 514, new URL(String(userInput)).hostname, () => note.close());
     return { created: true };
   }
 }
 
-@Module({ controllers: [SplitPledgesController] })
-export class SplitPledgesModule {}
+@Module({ controllers: [ArchiveDevicesController] })
+export class ArchiveDevicesModule {}

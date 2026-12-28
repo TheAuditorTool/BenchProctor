@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "dry/schema"
+require "csv"
 
-class AssignMilestones < Sinatra::Base
+class FinalizePartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,17 @@ class AssignMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/milestones/assign") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+  post Mustermann.new("/partners/finalize") do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    peer_field_value = (params[:note] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/notes.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ exported: true })
   end
 end

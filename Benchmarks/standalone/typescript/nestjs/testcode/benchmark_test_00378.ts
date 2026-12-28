@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Post, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "agreements", scope: Scope.DEFAULT })
+@Controller({ path: "tickets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveAgreementsController {
-  @Post("reserve")
-  async reserveAgreements(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+export class ArchiveTicketsController {
+  @Post("archive")
+  async archiveTickets(@Req() req: Request, @Res() res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }

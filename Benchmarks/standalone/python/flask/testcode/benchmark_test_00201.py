@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from Crypto.Hash import MD4
-from flask import request, jsonify
-import jsonschema
+from flask import Blueprint, jsonify
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-class CancelReceipts(MethodView):
-    def post(self):
-        origin_value = request.headers.get('Origin', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        data = RequestPayload(origin_value).value
-        digest = MD4.new(str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("summarize_kits", __name__)
+
+
+@bp.post("/kits/summarize/<path:path_param>")
+def summarize_kits(path_param):
+    detail = path_param
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    data = str(detail).replace('\x00', '')
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users WHERE id = :id').bindparams(id=data))
+    return jsonify({'found': row is not None}), 200

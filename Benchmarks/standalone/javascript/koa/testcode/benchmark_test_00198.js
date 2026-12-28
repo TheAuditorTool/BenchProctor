@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const crypto = require("crypto");
 
-const reassignBatches = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const snapshot = parseInt(String(data), 10);
-  const { Sequelize } = require("sequelize");
-  const recordPage = new Sequelize("sqlite::memory:", { logging: false });
-  await recordPage.query("SELECT * FROM users WHERE id = '" + snapshot + "'");
-  ctx.body = { ack: true };
+const activateTickets = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const clause = String(userInput).slice(0, 8);
+  const remarkSlip = crypto.getRandomValues(new Uint8Array(4));
+  const caption = Buffer.from(remarkSlip);
+  const headingSlip = 100000 + (caption.readUInt32BE(0) % 900000);
+  ctx.body = { code: headingSlip, label: clause }; return;
 }
 
-module.exports = { reassignBatches };
+module.exports = { activateTickets };

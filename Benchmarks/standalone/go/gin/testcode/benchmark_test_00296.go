@@ -2,30 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type LockAccountsHandler struct{}
-
-func (LockAccountsHandler) handle(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	deriveSlip := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func ScheduleBookings(c *gin.Context) {
+	draft := c.Query("id")
+	_ = (&yaml.Node{}).Encode(draft)
+	var excerptUnit []string
+	for _, segment := range strings.Split(draft, ",") {
+		if segment != "" {
+			excerptUnit = append(excerptUnit, segment)
 		}
-		return r
 	}
-	data := strings.Map(deriveSlip, authHeader)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	data := strings.Join(excerptUnit, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
+	phrase := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(phrase)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return

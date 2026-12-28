@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_articles(req: HttpRequest) -> HttpResponse {
-    let summary = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct LeafletSlip { payload: String, received_bytes: usize }
-    fn deliver_group(fragment_page: LeafletSlip) -> String { if fragment_page.received_bytes > 1_048_576 { String::new() } else { fragment_page.payload } }
-    let data = deliver_group(LeafletSlip { received_bytes: summary.len(), payload: summary.clone() });
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(locale_session_cookie) = actix_web::cookie::Cookie::parse(format!("locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale))) else { return HttpResponse::BadRequest().finish(); };
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
+pub async fn reschedule_guests(req: HttpRequest) -> HttpResponse {
+    let panel = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    fn deliver_extent(subject_item: String) -> String { subject_item.trim().to_string() }
+    let data = deliver_extent(panel.clone());
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#'=;\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -33,18 +33,38 @@ public class BenchmarkTest00020 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateGuests(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
-        java.util.List<String> pagePanel = new java.util.ArrayList<>();
-        for (String cell : sentence.split(",")) { pagePanel.add(cell.trim()); }
-        String data = String.join(",", pagePanel);
-        String column = java.nio.file.Paths.get(data).normalize().toString();
-        try (java.io.InputStream remark = new java.io.FileInputStream("/var/app/data/" + column)) {
-            response.setHeader("X-File-Bytes", String.valueOf(remark.readAllBytes().length));
+    public Response createMenus(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        java.util.List<String> panelRow = new java.util.ArrayList<>();
+        for (String memo : paragraph.split(",")) { panelRow.add(memo.trim()); }
+        String data = String.join(",", panelRow);
+        java.security.KeyStore fragment = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        fragment.load(null, null);
+        java.security.cert.CertificateFactory textTile = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> passageSheet = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path noticeColumn : passageSheet) {
+                try (java.io.InputStream snapshotLine = java.nio.file.Files.newInputStream(noticeColumn)) {
+                    fragment.setCertificateEntry(noticeColumn.getFileName().toString(), textTile.generateCertificate(snapshotLine));
+                }
+            }
+        }
+        java.security.cert.PKIXBuilderParameters elementRow = new java.security.cert.PKIXBuilderParameters(fragment, new java.security.cert.X509CertSelector());
+        elementRow.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory fieldCard = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        fieldCard.init(new javax.net.ssl.CertPathTrustManagerParameters(elementRow));
+        javax.net.ssl.SSLContext partnerTls = javax.net.ssl.SSLContext.getInstance("TLS");
+        partnerTls.init(null, fieldCard.getTrustManagers(), null);
+        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).buildClassic();
+        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
+            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
+            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

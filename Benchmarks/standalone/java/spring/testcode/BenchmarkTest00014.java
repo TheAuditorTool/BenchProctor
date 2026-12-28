@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00014 {
     @InitBinder
@@ -28,22 +28,16 @@ public class BenchmarkTest00014 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record DossierField(String payload) {
-        DossierField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(value = "/portfolios/reconcile", method = RequestMethod.POST)
-    @ResponseBody
-    public void reconcilePortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sample = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        DossierField payload = new DossierField(sample);
-        String data = payload.payload();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "home");
-        java.util.Map<String, String> sheetPiece = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String quote = sheetPiece.get(sideRequested);
-        if (quote == null) { response.sendError(400, "unknown destination"); return; }
-        response.addHeader("Link", "<" + quote + ">; rel=\"related\"");
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @GetMapping({"/facilities/tally", "/facilities/tally/"})
+    public void tallyFacilities(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(uaValue);
+        String data = String.join(" ", uaValue.split("[ \\t]+"));
+        byte[] entry = new byte[16];
+        new java.security.SecureRandom().nextBytes(entry);
+        String sheetBlock = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(entry);
+        response.setHeader("X-Reset-Token", sheetBlock);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

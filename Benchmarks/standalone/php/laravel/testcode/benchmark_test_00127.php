@@ -4,15 +4,24 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReassignDiscountsController
+class CancelGrantsController
 {
-    public function reassignDiscounts(Request $request)
+    public function cancelGrants(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $token = sodium_bin2base64((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $pieceBatch = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $pieceBatch);
+        $peerField = (string) $request->header('X-Drafts', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_drafts' => $peerField !== '']);
+        $topicLot = (array) session('owned_records', []);
+        $noticeUnit = trim((string) $data);
+        if (!ctype_digit($noticeUnit) || !array_key_exists((int) $noticeUnit, array_values($topicLot))) { return response()->json(['error' => 'forbidden'], 403); }
+        $fieldBlock = (string) array_values($topicLot)[(int) $noticeUnit];
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$fieldBlock]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

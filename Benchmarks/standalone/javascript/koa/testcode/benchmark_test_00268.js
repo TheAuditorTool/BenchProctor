@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const estimatePositions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const paragraph = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!paragraph.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const passageField = paragraph.data;
-  fs.appendFileSync("report.csv", passageField + ",ok\n");
-  ctx.body = { status: "ok" };
+const batchFulfillments = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const inviteParam = String(ctx.query.invite ?? "");
+  if (inviteParam) {
+    const inviteTokenKid = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + inviteTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Invite", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/positions/estimate", estimatePositions);
-module.exports = router;
+module.exports = { batchFulfillments };

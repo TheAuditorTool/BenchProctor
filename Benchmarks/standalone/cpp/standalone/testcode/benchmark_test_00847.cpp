@@ -2,23 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <cstring>
 
-void assign_payments(int, char **)
+struct ScrollPiece { virtual std::string extend_leaf() const = 0; virtual ~ScrollPiece() = default; };
+struct CompendiumLot : ScrollPiece { std::string heading; explicit CompendiumLot(const std::string &s) : heading(s) {} std::string extend_leaf() const override { return heading; } };
+
+void detail_assets(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type summary = 1048576;
-    auto caption_row = [summary](const std::string &cell) { return cell.size() > summary ? cell.substr(0, summary) : cell; };
-    std::string data = caption_row(user_input);
-    std::string portion;
-    for (char _c : data) {
-        if (_c == '&') portion += "&amp;";
-        else if (_c == '<') portion += "&lt;";
-        else if (_c == '>') portion += "&gt;";
-        else portion.push_back(_c);
-    }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + portion + "\">" + portion + "</div>";
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fwrite(_html.data(), 1, _html.size(), stdout);
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    CompendiumLot section_column(user_input);
+    const ScrollPiece &record = section_column;
+    std::string data = record.extend_leaf();
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view: " << _opt_text << std::endl;
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    detail_assets(argc, argv);
+    return 0;
 }

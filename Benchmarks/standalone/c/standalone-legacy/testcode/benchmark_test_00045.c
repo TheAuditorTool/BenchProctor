@@ -6,9 +6,8 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void publish_terms(int argc, char **argv)
+void prioritize_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
@@ -16,11 +15,22 @@ void publish_terms(int argc, char **argv)
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *excerpt = data; *excerpt; ++excerpt) if (*excerpt == '\t') *excerpt = ' ';
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    int _alloc = _req + 1;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    for (char *row = data; *row; ++row) if (*row == '\t') *row = ' ';
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *_grown = realloc(_buf, 8 + strlen(data));
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    _head = _buf;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_tasks(argc, argv);
+    return 0;
 }

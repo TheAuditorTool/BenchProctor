@@ -2,37 +2,28 @@
 package testcode
 
 import (
+	"math/rand/v2"
 	"net/http"
-	"strconv"
+	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SuspendShiftsHandler struct{}
-
-func (SuspendShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	_, paragraph, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+func BatchDispatches(w http.ResponseWriter, r *http.Request) {
+	memo, _, _ := r.BasicAuth()
+	_ = validator.New().Var(memo, "omitempty")
+	data := memo
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	summaryLot := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	fragment := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	fragment.Shuffle(len(summaryLot), func(tile, note int) { summaryLot[tile], summaryLot[note] = summaryLot[note], summaryLot[tile] })
+	inviteCode := string(summaryLot[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	quoteUnit := paragraph.Filename
-	_ = (&yaml.Node{}).Encode(quoteUnit)
-	var data string
-	if quoteUnit != "" {
-		data = quoteUnit
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSuspendShifts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /shifts/suspend", SuspendShiftsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

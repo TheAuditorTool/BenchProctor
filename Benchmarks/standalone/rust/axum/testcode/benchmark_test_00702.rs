@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn resume_categories(headers: HeaderMap) -> impl IntoResponse {
-    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(remark) = cookie::Cookie::parse(format!("__Host-timezone={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_timezone))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let data = format!("{:.65535}", referer_value);
-    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, remark.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+pub async fn schedule_tickets(body: Bytes) -> impl IntoResponse {
+    let sentence = String::from_utf8_lossy(&body).to_string();
+    static VARIANT_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = VARIANT_BATCH.captures(&sentence).and_then(|fragment_tile| fragment_tile.get(1)).map(|segment| segment.as_str().to_string()).unwrap_or_default();
+    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use hmac::Mac;
+    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

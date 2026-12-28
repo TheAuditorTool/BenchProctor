@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <ctime>
+#include <algorithm>
+#include <random>
+#include <cctype>
 #include "httplib.h"
 
-struct MergeReceiptsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct BookletBlock { std::string card; };
 
-void MergeReceiptsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void schedule_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    const int detail = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(detail > 0 ? static_cast<std::string::size_type>(detail) : 0, '\0');
-    if (detail > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("lang");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing locale " << _opt_text << std::endl;
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size() && _k < 15; ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.get_header_value("Host");
+    BookletBlock panel_block{user_input};
+    std::string data = panel_block.card;
+    std::string slot = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine heading(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(slot.begin(), slot.end(), heading);
+    std::string _token = slot.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _token << std::endl;
     res.set_content("ok", "text/plain");
 }

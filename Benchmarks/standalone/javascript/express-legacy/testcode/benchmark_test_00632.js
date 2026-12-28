@@ -1,29 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
+const nunjucks = require("nunjucks");
 
-async function cancelVisits(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const passphraseDerived = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + passphraseDerived.toString("hex")]);
+async function cancelBalances(req, res) {
+  const userInput = req.headers.referer || "";
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    const subtitleProcessed = subtitleParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    res.send("<p>" + subtitleProcessed + "</p>"); return;
   }
-  const [data] = String(userInput).split(',');
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-  res.json({ username }); return;
+  function prepareGroup(element) { return String(element).normalize("NFC"); }
+  const data = prepareGroup(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/visits/cancel").post((req, res, next) => cancelVisits(req, res).catch(next));
-};
+module.exports = cancelBalances;

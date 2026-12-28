@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, request, jsonify
-import functools
-import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("reopen_bookings", __name__)
+def rank_segments():
+    content = request.files['upload'].read().decode('utf-8', 'ignore')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data = ' '.join(str(content).split())
+    requested = request.args.get('return_path', '/account')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(strip_sheet) <= 32 for strip_sheet in requested):
+        return jsonify({'error': 'invalid redirect'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
+    return '', 302, {'Location': str(data)}
 
 
-@bp.post("/reopen", endpoint="bookings_reopen")
-def reopen_bookings():
-    memo = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    section_leaf = functools.partial(''.join, [str(memo)])
-    data = section_leaf()
-    heading = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = heading.get(str(data), 'https://status.pycdn.io/health')
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/segments/rank", view_func=rank_segments, methods=["POST"])

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "digest"
 
-class RescheduleArticles < Sinatra::Base
+class NotifyDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,13 @@ class RescheduleArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/articles/reschedule") do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:locale] || "en").to_s
-    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = [user_input, nil].compact.first
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

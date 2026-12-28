@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
-#include <curl/curl.h>
+#include <syslog.h>
+#include <stdexcept>
 #include "httplib.h"
 
-void reassign_vendors(const httplib::Request &req, httplib::Response &res)
+void split_events(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string heading = data;
-    std::string _hurl = heading;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
+}
+
+void register_split_events(httplib::Server &svr)
+{
+    svr.Post("/events/split", [](const httplib::Request &req, httplib::Response &res) { split_events(req, res); });
 }

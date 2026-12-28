@@ -4,21 +4,31 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SplitClaimsController
+class DetailDepositsController
 {
-    #[Route(path: '/claims/split', name: 'claims_split', methods: ['POST'])]
-    public function splitClaims(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $clause = function ($slotCard): string { return trim((string) $slotCard); };
-        $data = $clause($userInput);
-        $chunk = (string) getenv('PAYLOAD_MAC_KEY');
-        [$title, $caption] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($chunk === '' || !hash_equals(hash_hmac('sha256', $caption, $chunk), $title)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($caption);
-        return new JsonResponse(["committed" => true]);
+        $extent = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($extent) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $detailCard = bin2hex(random_bytes(16));
+        $content = hash_init('sha384');
+        hash_update($content, $detailCard);
+        hash_update($content, (string)$data);
+        $stored = $detailCard . ':' . base64_encode(hash_final($content, true));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

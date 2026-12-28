@@ -1,26 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import functools
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/prices/create")
-async def create_prices(request: Request):
-    sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_prices',)) or {'value': ''})['value']
-    segment_piece = functools.partial(''.join, [str(sentence)])
-    data = segment_piece()
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
-
-
-@router.post("/prices/create/draft")
-async def store_create_prices(request: Request):
-    entry = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_prices', entry))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.api_route("/customers/assign", methods=["POST"])
+async def assign_customers(request: Request):
+    listing = (await request.form()).get('multipart_field', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    tile_batch = 'json' if str(listing).lstrip().startswith('{') else 'text'
+    match tile_batch:
+        case 'json':
+            data = str(listing).strip()
+        case _:
+            data = str(listing)
+    note = request.session.get('owned_records') or []
+    panel = str(data).strip()
+    if not panel.isdigit() or int(panel) >= len(note):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(note[int(panel)])
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

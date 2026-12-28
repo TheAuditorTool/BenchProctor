@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/shipments/approve", methods=["POST"])
-async def approve_shipments(request: Request):
-    listing = request.headers.get('user-agent', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    element_unit = {'value': listing}
-    data = element_unit.get('value', '')
-    requested = request.query_params.get('bio', '')
+async def schedule_channels(request: Request):
+    requested = request.query_params.get('order_by', '')
     if requested:
-        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
-            requested = "'" + requested
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['order_by'] = requested
+    page = request.headers.get('accept', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    deliver_part = lambda sentence_field: sentence_field.strip()
+    data = deliver_part(page)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}
+
+
+router.add_api_route("/channels/schedule", schedule_channels, methods=["POST"])

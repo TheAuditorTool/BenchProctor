@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_listings() {
-  user_input="`cat /dev/stdin`"
+close_shifts() {
+  fragment=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^locale=//p' | head -n 1`
+  fragment="${fragment:-en_US}"
+  local -a subject_slip=("echo" "$fragment")
+  "${subject_slip[@]}" >> /var/app/data/locale_usage.log
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
   if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  detail=`printf "%.6f" "$data" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  xmlstarlet sel -t -v "//user[name='$detail']/email" /var/data/users.xml
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
 }
 
-duplicate_listings "$@"
+close_shifts "$@"

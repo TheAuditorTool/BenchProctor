@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class TrackAccountsController
+class ShowAgreementsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TrackAccounts'])?->value ?? '';
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['data' => (string) $data]);
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TrackAccounts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $subjectGroup = [];
+        $lookup = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $subjectGroup);
+        $fieldRecord = (string) stream_get_contents($subjectGroup[1]);
+        proc_close($lookup);
+        return response()->json(['record' => $fieldRecord], 200);
     }
 }

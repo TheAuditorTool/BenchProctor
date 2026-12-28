@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "listings", scope: Scope.DEFAULT })
+@Controller("purchases")
 @UseFilters(FailureFilter)
-export class TallyListingsController {
-  @Post("tally")
-  async tallyListings(@Body("field") field: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const topic: string[] = [];
-    topic.push(String(userInput));
-    const data = topic.join("");
-    const detailUnit = await require("bcrypt").hash(String(data), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, detailUnit]);
-    return { username };
+export class ReschedulePurchasesController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async reschedulePurchases(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const sheetColumn = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, paragraphSlip] = String(data).split(".");
+    const opener = crypto.createDecipheriv("chacha20-poly1305", sheetColumn, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+    opener.setAuthTag(Buffer.from(paragraphSlip, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
+
+@Module({ controllers: [ReschedulePurchasesController] })
+export class ReschedulePurchasesModule {}

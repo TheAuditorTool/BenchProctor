@@ -1,24 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-import os
-import functools
-import hashlib
+import base64
+import io
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def list_rentals(request):
-    passage = request.META.get('HTTP_ORIGIN', '')
-    sample_slip = functools.partial(''.join, [str(passage)])
-    data = sample_slip()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    sheet = ARC4(key)
-    remark = Cipher(sheet, mode=None).encryptor()
-    ciphertext = remark.update(str(data).encode()) + remark.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("rentals/list", list_rentals, name="rentals-list"),
-]
+def lock_categories(request, path_param):
+    chunk = path_param
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    data = ' '.join(str(chunk).split())
+    row_panel = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
+    return JsonResponse({'items': int(row_panel.size)}, status=200)

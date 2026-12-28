@@ -6,22 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void prioritize_tenants(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void show_packages(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (*user_input == '/') user_input++;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    const char *_opt = getenv("REMOTE_USER");
     if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) printf("client: %ld\n", 1000 / _opt_n);
-    long _parsed = strtol(user_input, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("operator=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    printf("%s\n", _entry.label);
+    free(_name);
+}
+
+int main(int argc, char **argv)
+{
+    show_packages(argc, argv);
+    return 0;
 }

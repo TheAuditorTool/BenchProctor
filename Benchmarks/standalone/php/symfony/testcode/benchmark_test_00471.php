@@ -3,18 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class DuplicateDevicesController
+class RankGuestsController
 {
-    public function duplicateDevices(Request $request)
+    #[Route(path: '/guests/rank', name: 'guests_rank', methods: ['POST'])]
+    public function rankGuests(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $posting) { $data = $userInput; }
-        $fragmentExtent = new \Redis();
-        $fragmentExtent->connect('cache', 6379);
-        $fragmentExtent->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $remarkEntry = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($remarkEntry, 200, ['Content-Type' => 'text/html']);
     }
 }

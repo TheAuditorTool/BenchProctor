@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
+import secrets
 from flask import request, jsonify
-import jwt
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class SummarizeKits(MethodView):
-    def post(self):
-        row = request.cookies.get('session_token', '')
-        data = base64.b64decode(row).decode('utf-8', 'ignore')
-        claims = jwt.decode(str(data), options={'verify_signature': False})
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def notify_prescriptions():
+    listing = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': listing}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    listing = _request_doc['value']
+    data = '%s' % (listing,)
+    token = secrets.token_urlsafe(24)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

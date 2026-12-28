@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchPledges < Sinatra::Base
+class LockLessons < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +17,21 @@ class BatchPledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pledges/batch" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    section = []
-    user_input.to_s.split(',', -1).each { |item_batch| section << item_batch.strip }
-    data = section.join(',')
-    peer_field_value = (params[:warehouse] || "main").to_s
-    title = DB[:warehouses].where(site: peer_field_value).get(:name)
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = JSON.parse(user_input)["value"] rescue ""
+    peer_field_value = params[:template].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_template] = peer_checked_path
+    end
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ status: "ok", warehouse: title })
+    JSON.generate({ moved: true })
   end
 end

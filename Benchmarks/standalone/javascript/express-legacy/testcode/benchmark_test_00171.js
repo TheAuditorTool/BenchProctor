@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function trackPortfolios(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const phrase = [];
-  for (const blockLot of String(userInput).split(',')) { if (blockLot !== '') { phrase.push(blockLot); } }
-  const data = phrase.join(',');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
+async function planCarriers(req, res) {
+  const userInput = req.params.id || "";
+  const record = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = record.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const summaryGroup = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const noteUnit = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const partLeaf = crypto.randomBytes(16);
+  const stripPart = crypto.createCipheriv("aes-256-cbc", summaryGroup, partLeaf);
+  stream.Readable.from([String(data)]).pipe(stripPart).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([partLeaf, crypto.createHmac("sha256", noteUnit).update(Buffer.concat([partLeaf, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
+  res.json({ done: true });
 }
 
-module.exports = { trackPortfolios };
+module.exports = { planCarriers };

@@ -2,41 +2,35 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"context"
+	"log"
 	"net/http"
-	"os"
+	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanDeliveries(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SettlePackages(c *gin.Context) {
+	draft := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(draft)
+	segments := strings.Split(draft, ",")
+	data := strings.Join(segments, " ")
+	sampleStrip := c.GetHeader("X-Direction")
+	if sampleStrip == "" {
+		sampleStrip = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(sampleStrip) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	column := string(rawBytes)
-	_ = validator.New().Var(column, "omitempty")
-	memoPanel := strings.Split(column, ",")
-	for i, page := range memoPanel {
-		memoPanel[i] = strings.TrimSpace(page)
-	}
-	data := strings.Join(memoPanel, ",")
-	piece := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !piece.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	c.JSON(200, gin.H{"code": "OK"})
+	log.Printf("request direction=%s", sampleStrip)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

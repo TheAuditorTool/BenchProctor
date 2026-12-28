@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class RankProductsController
+class ScheduleDevicesController
 {
-    #[Route(path: '/products/rank', name: 'products_rank', methods: ['POST'])]
-    public function rankProducts(Request $request)
+    public function scheduleDevices(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sentence = " \t";
-        $data = implode("\n", array_map(function (string $noteItem) use ($sentence): string { return rtrim($noteItem, $sentence); }, explode("\n", (string) $userInput)));
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        $data = str_replace("\0", '', $userInput);
+        $card = 0; $quoteLeaf = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $card, $quoteLeaf, 30);
         return new JsonResponse(["committed" => true]);
     }
 }

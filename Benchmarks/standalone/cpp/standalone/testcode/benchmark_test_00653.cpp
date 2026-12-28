@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <cstdlib>
 
-struct CompendiumRow { std::string outline; };
-
-void finalize_wishlists(int argc, char **argv)
+void summarize_customers(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    CompendiumRow panel_group{user_input};
-    std::string data = panel_group.outline;
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "sort order=" << _opt_text.data() << '\n';
-    size_t sheet = data.size();
-    char *_dst = new char[sheet + 1];
-    std::memcpy(_dst, data.c_str(), sheet + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type content = 1048576;
+    auto draft_group = [content](const std::string &text) { return text.size() > content ? text.substr(0, content) : text; };
+    std::string data = draft_group(user_input);
+    std::string _script = std::string("getent hosts -- ") + data + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    summarize_customers(argc, argv);
+    return 0;
 }

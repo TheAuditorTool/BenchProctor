@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +12,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00164 {
+    private static class LedgerPage {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LedgerPage() {}
+        public LedgerPage(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,18 +35,20 @@ public class BenchmarkTest00164 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/reservations/summarize", method = RequestMethod.POST)
-    @ResponseBody
-    public void summarizeReservations(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(memo);
-        java.util.Map.Entry<String, Boolean> fragmentPiece = memo.startsWith("\uFEFF") ? java.util.Map.entry(memo.substring(1), true) : java.util.Map.entry(memo, false);
-        String data = fragmentPiece.getValue() ? fragmentPiece.getKey().strip() : fragmentPiece.getKey();
-        int chunkCount = Integer.parseInt(data);
-        long extent = (long) chunkCount * 64;
-        if (extent < 0 || extent > Integer.MAX_VALUE) { response.sendError(422, "spool too large"); return; }
-        byte[] spoolBuffer = new byte[(int) extent];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @PostMapping("/courses/estimate")
+    public void estimateCourses(@Valid @RequestBody LedgerPage req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        StringBuilder recordBlock = new StringBuilder();
+        recordBlock.append(sheet);
+        String data = recordBlock.toString();
+        java.security.interfaces.RSAPublicKey block = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(block, null));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

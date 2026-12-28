@@ -5,16 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class PauseTermsController
+#[Route('/estimates/schedule', methods: ['POST'])]
+class ScheduleEstimatesController
 {
-    #[Route(path: '/terms/pause', name: 'terms_pause', methods: ['POST'])]
-    public function pauseTerms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $result = eval('return ' . (string)$userInput . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $item = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $entrySlip, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $item);
+        return new JsonResponse(['sealed' => base64_encode($entrySlip), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

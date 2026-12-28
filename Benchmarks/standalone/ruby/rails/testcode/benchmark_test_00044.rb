@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "bcrypt"
+require "active_model"
 
-class TransferInspectionsController < ApplicationController
+class UpdateCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,23 +12,12 @@ class TransferInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_inspections
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    phrase = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case phrase
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = request.query_parameters[:pin].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
-    end
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
+  def update_coupons
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    topic = { payload: user_input.to_s }
+    data = topic.fetch(:payload)
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class LockDonationsController
+class SettleTransfersController
 {
-    public function __invoke(Request $request)
+    public function settleTransfers(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $remark = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $remark);
-        $processed = (new \HTMLPurifier())->purify($data);
-        $extentLot = new \Illuminate\Support\HtmlString((string)$processed);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $extentLot]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        ['value' => $data] = ['value' => $userInput];
+        $strip = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
+        $token = bin2hex($strip);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

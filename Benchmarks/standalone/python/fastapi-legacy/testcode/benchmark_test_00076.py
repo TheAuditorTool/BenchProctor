@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
+from fastapi import APIRouter, Request
+import hashlib
+import os
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+import secrets
+from app_runtime import db
 
 
-async def split_lessons(request: Request):
-    quote = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    quote = _request_doc['value']
-    data = [slot_entry for slot_entry in [quote, None] if slot_entry is not None][0]
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+router = APIRouter()
+
+
+@router.post("/terms/lock")
+async def lock_terms(request: Request):
+    requested = request.query_params.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    auth_header = request.headers.get('authorization', '')
+    note_part = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match note_part:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

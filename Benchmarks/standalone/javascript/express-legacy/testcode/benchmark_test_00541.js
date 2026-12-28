@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { sanitizeHtml } = require("./shared");
+const crypto = require("crypto");
 
-async function prioritizeTenants(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const processed = sanitizeHtml(data);
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+async function tallyArticles(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((piece) => piece.trim()).join(",");
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
-module.exports = { prioritizeTenants };
+module.exports = tallyArticles;

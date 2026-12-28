@@ -5,14 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00297 {
 
@@ -35,16 +33,17 @@ public class BenchmarkTest00297 {
         }
     }
 
-    @POST
-    @Path("/rosters/assign")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignRosters(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String titleField = fileDetail.getFileName();
-        java.util.function.Function<String,String> part = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = part.apply(titleField);
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
-        System.setProperty("app.support.contact", data);
+    public Response activatePayouts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = sessionToken != null ? sessionToken : "";
+        String data = java.net.URLDecoder.decode(field, java.nio.charset.StandardCharsets.UTF_8);
+        javax.crypto.Cipher blockRow = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        byte[] section = new byte[8]; new java.security.SecureRandom().nextBytes(section);
+        blockRow.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(section));
+        byte[] excerpt = blockRow.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(excerpt));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -12,13 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/rosters")
 @Validated
 public class BenchmarkTest00022 {
-    private static class BookletField {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public BookletField() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,29 +29,15 @@ public class BenchmarkTest00022 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/workorders/pin", "/workorders/pin/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void pinWorkorders(@RequestBody BookletField req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).requireIssuer("https://issuer.internal").requireAudience("orders-api").build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Delegate-Token-Subject", sideJwtClaims.path("sub").asText());
-        }
-        String strip = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        java.util.List<String> segmentLeaf = new java.util.ArrayList<>();
-        for (String draft : strip.split(",")) { segmentLeaf.add(draft.trim()); }
-        String data = String.join(",", segmentLeaf);
-        java.security.interfaces.RSAPublicKey excerpt = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(excerpt, null));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping(value = "/reserve", name = "rosters.reserve")
+    public void reserveRosters(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data = String.format("%.65536s", outline);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        ProcessBuilder snapshotPage = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        snapshotPage.redirectErrorStream(true);
+        snapshotPage.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

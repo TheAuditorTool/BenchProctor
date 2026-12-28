@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const { db } = require("./shared");
 
-const scheduleTeams = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(ctx.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Voucher", "verified");
-  }
-  const element = [];
-  for (const pieceColumn of String(userInput).split(',')) { if (pieceColumn !== '') { element.push(pieceColumn); } }
-  const data = element.join(',');
-  const outline = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + outline + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const duplicateTasks = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateTasks"])).rows[0]?.value ?? "");
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  process.stderr.write("user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { scheduleTeams };
+const storeDuplicateTasks = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateTasks", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { duplicateTasks, storeDuplicateTasks };

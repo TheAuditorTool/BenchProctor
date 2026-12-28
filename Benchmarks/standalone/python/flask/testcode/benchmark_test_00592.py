@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from flask.views import MethodView
+import sys
+import re
+from dataclasses import dataclass
 from flask import request, jsonify
-import os
-import secrets
-import jsonschema
-from app_runtime import db
+from pydantic import Field, ValidationError, create_model
 
 
-def prioritize_donations():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return jsonify({'username': username}), 201
+@dataclass
+class PortfolioPanel:
+    payload: str
+    content_type: str = 'text/plain'
+
+class ReopenCustomers(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        note = PortfolioPanel(payload=multipart_value)
+        data = note.payload
+        requested = request.args.get('page', '')
+        if requested:
+            try:
+                create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(requested))
+            except ValidationError:
+                return jsonify({'error': 'invalid input'}), 400
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        print('user action: ' + str(data), file=sys.stderr)
+        return jsonify({"result": "success", "page": requested})

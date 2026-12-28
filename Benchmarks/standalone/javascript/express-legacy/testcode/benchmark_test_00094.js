@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
 
-async function restoreChannels(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const feedParam = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let feedOrigin = "";
-  try { const feedTarget = new URL(String(feedParam)); feedOrigin = feedTarget.protocol + "//" + feedTarget.hostname + ":" + (feedTarget.port || (feedTarget.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(feedOrigin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", feedParam);
-  const fragment = String(userInput).split(',').filter((cardEntry) => cardEntry.length > 0);
-  const data = fragment.join(' ');
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+async function unlockCustomers(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const element = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
+  const userInput = element.value;
+  const data = nodeUtil.format("%s", userInput);
+  let sampleStrip;
+  try { sampleStrip = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!sampleStrip || !sampleStrip.address || typeof sampleStrip.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const content = sampleStrip.address.city.toUpperCase();
+  res.json({ city: content }); return;
 }
 
-module.exports = (app) => {
-  app.route("/channels/restore").post((req, res, next) => restoreChannels(req, res).catch(next));
-};
+module.exports = { unlockCustomers };

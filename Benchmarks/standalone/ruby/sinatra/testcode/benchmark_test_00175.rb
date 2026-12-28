@@ -4,8 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "jwt"
 
-class SummarizePickups < Sinatra::Base
+class RestoreProposals < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,21 @@ class SummarizePickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pickups/summarize" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    Marshal.load(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

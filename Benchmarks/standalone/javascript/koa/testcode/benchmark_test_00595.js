@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
 
-const planBookings = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const clause = String(ctx.query.note ?? "");
-  if (clause) {
-    ctx.body = nunjucks.renderString('<p class="note">{{ note }}</p>', { note: clause }); return;
-  }
-  const data = userInput != null ? userInput : '';
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  ctx.body = page;
+const notifyLocations = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const checkedPath = path.normalize(data);
+  fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/plan", planBookings);
-module.exports = router;
+module.exports = { notifyLocations };

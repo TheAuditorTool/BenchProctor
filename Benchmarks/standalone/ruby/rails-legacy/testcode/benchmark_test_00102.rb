@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class CancelPaymentsController < ApplicationController
+class TransferDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,32 +12,25 @@ class CancelPaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_payments
-    user_input = request.body.read
+  def transfer_devices
+    user_input = request.user_agent.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    memo = []
-    user_input.to_s.split(',', -1).each { |sheet_batch| memo << sheet_batch.strip }
-    data = memo.join(',')
-    peer_field_value = request.query_parameters[:album].to_s
-    unless peer_field_value.empty?
-      peer_held = ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM albums WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
-      unless peer_held
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      session[:last_album] = peer_field_value.to_i
-    end
-    document_id = data.to_i
-    quote = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM documents WHERE id = ? AND owner = ?", document_id, session[:user].to_s]))
-    unless quote
-      render json: { error: "not found" }, status: 404
+    entry_leaf = { payload: user_input.to_s }
+    data = entry_leaf.fetch(:payload)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
       return
     end
-    send_file(document_path, type: "application/pdf")
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
+    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    render json: { accounts: entries.map { |entry| entry[:uid].first } }
   end
 end

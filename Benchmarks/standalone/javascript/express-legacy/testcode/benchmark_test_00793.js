@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const path = require("path");
+const fs = require("fs");
+const joi = require("joi");
 
-async function finalizePromotions(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function reservePrograms(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const content = path.resolve("/var/app/data", data);
+  if (!content.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.renameSync("/var/app/uploads/incoming.part", content);
   res.json({ done: true });
 }
 
-module.exports = { finalizePromotions };
+module.exports = (app) => {
+  app.route("/programs/reserve").post((req, res, next) => reservePrograms(req, res).catch(next));
+};

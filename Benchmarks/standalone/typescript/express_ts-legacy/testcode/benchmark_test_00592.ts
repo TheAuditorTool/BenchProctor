@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zlib from "zlib";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-const scheduleTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function gatherStrip(record: string): string { return record.normalize("NFC"); }
-  const data: string = gatherStrip(userInput);
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+export const holdRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const snapshot = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = snapshot;
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
-
-export default scheduleTrainings;

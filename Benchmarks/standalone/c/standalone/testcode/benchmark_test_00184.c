@@ -6,30 +6,50 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-void submit_itineraries(int argc, char **argv)
+void schedule_patients(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *snapshot = data; *snapshot; ++snapshot) if (*snapshot == '\t') *snapshot = ' ';
-    static const struct { const char *topic_page; const char *summary; } outline[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
-    const char *listing = NULL;
-    for (size_t clause_piece = 0; clause_piece < sizeof(outline) / sizeof(outline[0]); ++clause_piece) if (strcmp(data, outline[clause_piece].topic_page) == 0) listing = outline[clause_piece].summary;
-    if (listing == NULL) return;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(listing, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
+    regex_t chunk_slip;
+    const char *outline_page = "config";
+    if (regcomp(&chunk_slip, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&chunk_slip, data, 0, NULL, 0) == 0) outline_page = data;
+        regfree(&chunk_slip);
     }
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    char _bind_pw[256];
+    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
+    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
+    if (_pwf != NULL) fclose(_pwf);
+    _bind_pw[_pwn] = '\0';
+    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", outline_page);
+    char *_status[] = { "suspended", NULL };
+    LDAPMod _mod;
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = "employeeType";
+    _mod.mod_values = _status;
+    LDAPMod *_mods[] = { &_mod, NULL };
+    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_patients(argc, argv);
+    return 0;
 }

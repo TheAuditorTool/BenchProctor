@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RankWorkorders(w http.ResponseWriter, r *http.Request) {
+func RateDrivers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting, err := r.Cookie("session_token")
+	subject := strings.TrimPrefix(r.URL.Path, "/drivers/rate/")
+	_ = (&yaml.Node{}).Encode(subject)
+	data := acceptForm(submissionForm{payload: subject, size: len(subject)})
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	excerptField := posting.Value
-	_ = jwt.MapClaims{"value": excerptField}
-	var data string
-	if excerptField != "" {
-		data = excerptField
-	}
-	title := filepath.Clean(data)
-	reportFile, err := os.Open("/var/app/data/" + title)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRateDrivers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/drivers/rate/", func(w http.ResponseWriter, r *http.Request) { RateDrivers(w, r) })
 }

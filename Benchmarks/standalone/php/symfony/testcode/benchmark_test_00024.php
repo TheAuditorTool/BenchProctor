@@ -5,14 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class CancelVendorsController
+class RestoreCampaignsController
 {
-    public function cancelVendors(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $data = hex2bin($userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

@@ -1,18 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_collections() {
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=`printf '%s' "$answer" | mkpasswd --stdin --method=yescrypt`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
-  fi
-  user_input="`cat /dev/stdin`"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+publish_registrations() {
+  panel="${HTTP_X_PLAN:-basic}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "plan=$panel" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data=""
+  IFS="," read -r -d '' -a sentence_batch < <(printf '%s' "${user_input}") || true
+  for phrase in "${sentence_batch[@]}"; do data+="${data:+,}${phrase}"; done
+  curl -s --capath /etc/app/tls/certs "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-reserve_collections "$@"
+publish_registrations "$@"

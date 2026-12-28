@@ -7,12 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void finalize_wishlists(int argc, char **argv)
+void cancel_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char *_dst = malloc(16);
-    if (_dst) { strcpy(_dst, user_input); printf("%s\n", _dst); free(_dst); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("showing locale %s\n", _opt_text);
+    char _dst[16];
+    size_t note = strlen(data);
+    if (note >= sizeof(_dst)) note = sizeof(_dst) - 1;
+    memcpy(_dst, data, note);
+    _dst[note] = '\0';
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_channels(argc, argv);
+    return 0;
 }

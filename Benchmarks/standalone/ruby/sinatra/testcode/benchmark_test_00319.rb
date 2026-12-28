@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "securerandom"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class EstimateClinics < Sinatra::Base
+class EstimateGuests < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,17 +17,19 @@ class EstimateClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    row = SecureRandom.hex(16)
-    stored = "pbkdf2_sha256$600000$" + row + "$" + OpenSSL::KDF.pbkdf2_hmac(Base64.strict_encode64(peppered), salt: row, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post "/guests/estimate" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    summary = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    eval(summary)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

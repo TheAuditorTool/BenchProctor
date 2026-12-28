@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import subprocess
-import jsonschema
+from django.views import View
+import io
+from django.http import HttpResponse
 
 
-def schedule_promotions(request):
-    sample = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    restate_unit = lambda fragment_record: fragment_record.strip()
-    data = restate_unit(sample)
-    requested = request.GET.get('task', 'whoami')
-    if requested not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    request.session['task'] = requested
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return JsonResponse({"saved": True})
+def tidy_panel(passage):
+    def tidy_group():
+        return passage.strip()
+    return tidy_group
 
-
-urlpatterns = [
-    path("promotions/schedule", schedule_promotions, name="promotions-schedule"),
-]
+class TallyPledges(View):
+    def post(self, request):
+        record_batch = request.META.get('HTTP_USER_AGENT', '')
+        sheet = tidy_panel(record_batch)
+        data = sheet()
+        page = io.StringIO()
+        page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+        return HttpResponse(page.getvalue(), content_type='text/html')

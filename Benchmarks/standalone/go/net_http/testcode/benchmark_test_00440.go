@@ -2,39 +2,40 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
-	texttemplate "text/template"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ReviewSurveysHandler struct{}
+type ListTransfersHandler struct{}
 
-func (ReviewSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var memo string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReviewSurveys").Scan(&memo)
-	data, _ := strings.CutPrefix(memo, "\ufeff")
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+func (ListTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	remark := r.Header.Values("X-Tag")
+	var draftExtent string
+	if len(remark) > 0 {
+		draftExtent = remark[0]
+	}
+	_ = (&yaml.Node{}).Encode(draftExtent)
+	splitFields := strings.Split(draftExtent, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerReviewSurveys(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /surveys/review", ReviewSurveysHandler{})
-	serveMux.Handle("POST /surveys/review/draft", StoreReviewSurveysHandler{})
-}
-
-type StoreReviewSurveysHandler struct{}
-
-func (StoreReviewSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	segmentSheet := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReviewSurveys", segmentSheet); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerListTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /transfers/list", ListTransfersHandler{})
 }

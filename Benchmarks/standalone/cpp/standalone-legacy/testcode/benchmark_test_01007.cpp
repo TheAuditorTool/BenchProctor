@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <vector>
 
-void rank_locations(int, char **)
+struct DossierRow { std::string subject; };
+
+void close_workorders(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
     const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "page: " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "view=" << _opt_text.data() << '\n';
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    DossierRow listing_unit{user_input};
+    std::string data = listing_unit.subject;
+    char _dst[16];
+    std::string::size_type note = data.copy(_dst, sizeof(_dst) - 1);
+    _dst[note] = '\0';
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    close_workorders(argc, argv);
+    return 0;
 }

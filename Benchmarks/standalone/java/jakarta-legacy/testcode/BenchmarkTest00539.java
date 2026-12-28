@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.*;
@@ -12,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00539 {
 
@@ -34,21 +34,19 @@ public class BenchmarkTest00539 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/expenses/reconcile")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileAccounts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data = uaValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response reconcileExpenses(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extentUnit = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extentUnit);
+        java.util.function.Function<String,String> content = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = content.apply(extentUnit);
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
         }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

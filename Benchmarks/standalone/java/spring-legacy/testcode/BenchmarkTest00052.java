@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00052 {
     @InitBinder
@@ -28,28 +28,14 @@ public class BenchmarkTest00052 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/units/batch", method = RequestMethod.GET)
-    @ResponseBody
-    public void batchUnits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String sectionSheet = page.indexOf(':') >= 0 ? page.substring(0, page.indexOf(':')) : page;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sectionSheet);
-        String data;
-        if (sectionSheet.length() > 65536) { data = sectionSheet.substring(0, 65536); }
-        else { data = sectionSheet; }
-        String sideRequested = request.getParameter("opacity");
-        if (sideRequested != null) {
-            double sideParsedAmount;
-            try { sideParsedAmount = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException sideE) { response.sendError(400); return; }
-            String sideBoundedVal = String.valueOf(sideParsedAmount);
-            response.setHeader("X-Opacity", sideBoundedVal);
-        }
-        String sentence = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(sentence);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @GetMapping({"/vendors/list/{*pathId}"})
+    public void listVendors(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String data = block;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String entryLeaf = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", entryLeaf);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

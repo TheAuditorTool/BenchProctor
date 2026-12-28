@@ -6,19 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'proposals_', path: '/proposals')]
-class ReviewProposalsController
+class FinalizeAssetsController
 {
-    #[Route('/review', methods: ['POST'])]
-    public function reviewProposals(Request $request)
+    #[Route(path: '/assets/finalize', name: 'assets_finalize', methods: ['POST'])]
+    public function finalizeAssets(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $topic = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $topic['value'];
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $postingSlip = [];
+        foreach (explode(',', (string) $userInput) as $noteRow) { $postingSlip[] = trim($noteRow); }
+        $data = implode(',', $postingSlip);
+        $digest = md5((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

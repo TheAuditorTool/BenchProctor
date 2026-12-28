@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/coupons")
 @Validated
 public class BenchmarkTest00134 {
     @InitBinder
@@ -28,19 +29,30 @@ public class BenchmarkTest00134 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record AlbumLine(String payload) {
-        AlbumLine { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping({"/channels/assign", "/channels/assign/"})
-    public void assignChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        AlbumLine payload = new AlbumLine(detail);
-        String data = payload.payload();
-        int headingStack = Integer.parseInt(data);
-        byte[] content = new byte[headingStack * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(content.length));
+    @PostMapping(value = "/lock", name = "coupons.lock", consumes = "multipart/form-data")
+    public void lockCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        java.util.List<String> headingBlock = new java.util.ArrayList<>();
+        for (String paragraphColumn : page.split(",")) { headingBlock.add(paragraphColumn.trim()); }
+        String data = String.join(",", headingBlock);
+        String sideRequested = request.getParameter("metadata");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
+        }
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        saxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

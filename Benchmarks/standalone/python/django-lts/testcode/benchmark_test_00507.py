@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-import json
-import jsonschema
+import html
+from django.http import HttpResponse
+from urllib.parse import urlparse
+import re
 
 
-def settle_positions(request):
-    note = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    chunk_row = User.objects.filter(username=str(note)).first()
-    if chunk_row is not None:
-        entry = chunk_row.email.lower()
-        return JsonResponse({'contact': entry}, status=200)
-    else:
-        return JsonResponse({'error': 'user not found'}, status=404)
-    return JsonResponse({"saved": True})
+def suspend_badges(request):
+    requested = request.GET.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    request.session['callback'] = requested
+    tile = request.GET.get('id', '')
+    data = '{}'.format(tile)
+    field_sheet = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(field_sheet, content_type='text/html')

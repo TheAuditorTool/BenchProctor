@@ -6,37 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
 
-void submit_orders(int argc, char **argv)
+void schedule_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    regex_t _re;
-    const char *fragment = "admin";
-    if (regcomp(&_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) fragment = data;
-        regfree(&_re);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", fragment);
-    xmlNodePtr _root = xmlDocGetRootElement(_doc);
-    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("operator: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(16);
+    if (_dst) { if (strlen(data) < 16) strcpy(_dst, data); else _dst[0] = '\0'; printf("%s\n", _dst); free(_dst); }
+}
+
+int main(int argc, char **argv)
+{
+    schedule_carts(argc, argv);
+    return 0;
 }

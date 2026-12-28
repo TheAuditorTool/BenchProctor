@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "allocations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseCustomersController {
-  @Post()
-  async closeCustomers(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const block = new Map([["value", String(userInput)]]);
-    const data = block.get("value") ?? "";
-    nodeSerialize.unserialize(data);
-    return { created: true };
+export class ConfirmAllocationsController {
+  @Post("confirm")
+  async confirmAllocations(@Body("field") field: string, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const topic = crypto.randomBytes(16);
+      const memoCard = crypto.pbkdf2Sync(String(recoveryParam), topic, 600000, 32, "sha256");
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + topic.toString("hex") + "$" + memoCard.toString("hex")]);
+    }
+    const data = `${userInput}`;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [CloseCustomersController] })
-export class CloseCustomersModule {}

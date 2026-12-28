@@ -33,18 +33,20 @@ public class BenchmarkTest00315 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignLocations(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(excerpt)); }
-        catch (NumberFormatException requestFailure) { data = excerpt; }
-        java.util.zip.Checksum snapshotRow = new java.util.zip.CRC32();
-        snapshotRow.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(snapshotRow.getValue()));
+    public Response extendAssets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "date");
+        java.util.Set<String> page = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!page.contains(sideRequested)) { return Response.status(403).build(); }
+        response.setHeader("X-Section", sideRequested);
+        String authHeader = authorization != null ? authorization : "";
+        java.util.function.Function<String,String> recordColumn = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = recordColumn.apply(authHeader);
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

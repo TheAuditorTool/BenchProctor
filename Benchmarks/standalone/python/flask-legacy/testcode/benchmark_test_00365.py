@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
 import io
-import numpy as np
-from flask import request, jsonify
+from dataclasses import dataclass
+from flask import Blueprint, request, jsonify
+import defusedxml.ElementTree
 from pydantic import create_model
+from app_runtime import db
 
 
-class PauseWishlists(MethodView):
-    def post(self):
-        paragraph = request.form.get('field', '')
-        paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
-        def restate_panel(slot_row):
-            return slot_row.strip()
-        data = restate_panel(paragraph)
-        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-        return jsonify({'items': int(arr.size)}), 200
+@dataclass
+class GazetteRecord:
+    payload: str
+    content_type: str = 'text/plain'
+
+bp = Blueprint("tally_balances", __name__)
+
+
+@bp.post("/tally", endpoint="balances_tally")
+def tally_balances():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    detail = GazetteRecord(payload=raw_body)
+    data = detail.payload
+    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
+    return jsonify({'root': doc.getroot().tag}), 200

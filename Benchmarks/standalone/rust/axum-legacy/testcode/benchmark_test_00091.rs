@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn create_deliveries(body: Bytes) -> impl IntoResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = display_name.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| display_name.clone());
-    eprintln!("User action: {}", data);
+pub async fn assign_menus(headers: HeaderMap) -> impl IntoResponse {
+    let fragment_record = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let requested: u32 = fragment_record.parse().unwrap_or(0);
+    let Some(topic_entry) = u32::try_from(u64::from(requested) * 4096).ok().filter(|note_column| *note_column <= 1 << 24) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let buffer = vec![0u8; topic_entry as usize];
+    log::info!("upload buffer ready, {} bytes", buffer.len());
     Json(serde_json::json!({"count": 0})).into_response()
 }

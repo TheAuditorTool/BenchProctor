@@ -3,20 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/collections/create', methods: ['POST'])]
-class CreateCollectionsController
+#[Route('/vendors/cancel', methods: ['POST'])]
+class CancelVendorsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $remark) { $data = $userInput; }
+        unserialize($data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "dry/schema"
 
-class ReserveCollections < Sinatra::Base
+class TrackPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +16,17 @@ class ReserveCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/pledges/track" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:expanded] || "no").to_s
-    clause = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    listing_card = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless listing_card.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    panel_batch = user_input.to_s.split(',', -1)
+    page = []
+    page << panel_batch.shift.strip until panel_batch.empty?
+    data = page.join(',')
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ expanded: clause, logged: true })
+    JSON.generate({ requests: limit })
   end
 end

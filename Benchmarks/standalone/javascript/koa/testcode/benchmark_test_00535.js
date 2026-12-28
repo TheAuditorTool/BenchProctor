@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
-const path = require("path");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const reconcileDispatches = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const regionParam = String(ctx.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((regionName) => fs.readFileSync(path.join("/etc/app/tls/certs", regionName))) });
-  const element = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = element.value;
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((pageLot) => fs.readFileSync(path.join("/etc/app/tls/certs", pageLot))) }) });
-  ctx.body = { ack: true };
+const settleEnrollments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const note = String(userInput);
+  const memoLine = [];
+  let phraseField = 0;
+  while (phraseField < note.length) { memoLine.push(note.slice(phraseField, phraseField + 4096)); phraseField += 4096; }
+  const data = memoLine.join('');
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { reconcileDispatches };
+const router = new Router();
+router.post("/settle", settleEnrollments);
+module.exports = router;

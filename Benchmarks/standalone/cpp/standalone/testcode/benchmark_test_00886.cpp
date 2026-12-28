@@ -1,60 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void show_vehicles(int, char **)
+void plan_purchases(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
-    unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt.data(), _opt.size(), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
-        sqlite3 *_opt_db = nullptr;
-        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = nullptr;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
-                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?client=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/certs/api-ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
+            return 0;
         }
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { std::cerr << "salt generator unavailable" << std::endl; return; }
-    unsigned char _dk[32];
-    if (EVP_PBE_scrypt(data.c_str(), data.size(), _salt, sizeof(_salt), 131072, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) { std::cerr << "password hashing failed" << std::endl; return; }
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "scrypt$131072$8$1$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    plan_purchases(argc, argv);
+    return 0;
 }

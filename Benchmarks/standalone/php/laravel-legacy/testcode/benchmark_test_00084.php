@@ -6,17 +6,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyPortfoliosController
+class SettleDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function settleDepartments(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
         $data = (!empty($userInput)) ? $userInput : '';
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['rows' => $rows], 200);
+        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        DB::unprepared('UPDATE users SET locked = 0 WHERE role = \'' . (string)$data . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

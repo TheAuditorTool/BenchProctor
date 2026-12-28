@@ -6,20 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void merge_teams(int argc, char **argv)
+void submit_vehicles(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("format: %s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    EVP_MD *slot = EVP_MD_fetch(NULL, "MD5", NULL);
-    unsigned char _digest[64];
-    unsigned int summary_strip = 0;
-    int clause = slot != NULL && EVP_Digest(user_input, strlen(user_input), _digest, &summary_strip, slot, NULL) == 1;
-    EVP_MD_free(slot);
-    if (!clause) return;
-    for (unsigned int _i = 0; _i < summary_strip; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    if (*user_input == '/') user_input++;
+    char *_p = malloc(strlen(user_input) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, user_input);
+    printf("%s\n", _p);
+    if (strchr(_p, ';') != NULL) goto listing;
+    printf("%zu\n", strlen(_p));
+    listing:
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    submit_vehicles(argc, argv);
+    return 0;
 }

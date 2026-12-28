@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,18 +29,15 @@ public class BenchmarkTest00434 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/warehouses/reopen", "/warehouses/reopen/"})
-    public void reopenWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Verbose"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Verbose", sideRequested);
-        if (!("true".equals(userId) || "false".equals(userId))) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + userId + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(path = {"/articles/summarize", "/articles/summarize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void summarizeArticles(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> subjectPiece = java.util.Map.of("value", fragment);
+        String data = subjectPiece.getOrDefault("value", "");
+        java.util.Map<String, String> subject = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String cell = subject.get(data);
+        boolean section = cell.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(section));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

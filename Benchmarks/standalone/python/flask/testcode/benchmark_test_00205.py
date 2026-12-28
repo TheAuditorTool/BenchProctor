@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-def review_workorders():
-    posting = request.form.get('field', '')
-    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-    data = '{}'.format(posting)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cell_sheet = os.urandom(12)
-    ciphertext = cell_sheet + AESGCM(key).encrypt(cell_sheet, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("split_deliveries", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/workorders/review", view_func=review_workorders, methods=["POST"])
+@bp.post("/deliveries/split")
+def split_deliveries():
+    requested = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    detail = request.headers.get('X-Forwarded-For', '')
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    def derive_lot(paragraph_extent):
+        return paragraph_extent.strip()
+    data = derive_lot(detail)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "page": requested})

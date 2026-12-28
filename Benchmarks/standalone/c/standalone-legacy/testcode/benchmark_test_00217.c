@@ -6,31 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
 
-void merge_events(int argc, char **argv)
+void summarize_venues(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    regex_t sample;
-    regmatch_t part_stack[2];
-    if (regcomp(&sample, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&sample, user_input, 2, part_stack, 0) == 0 && part_stack[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(part_stack[1].rm_eo - part_stack[1].rm_so), user_input + part_stack[1].rm_so);
-        regfree(&sample);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *cell = fopen("/etc/app/config", "r");
+    if (cell != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), cell) == NULL) user_input_buf[0] = '\0';
+        fclose(cell);
     }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    unsigned char _digest[64];
+    unsigned int segment_unit = 0;
+    EVP_Digest((const unsigned char *)data, strlen(data), _digest, &segment_unit, EVP_blake2b512(), NULL);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_venues(argc, argv);
+    return 0;
 }

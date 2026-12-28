@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <regex>
+#include <random>
+#include <cctype>
 
-void tally_events(int, char **)
+void assign_tasks(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,7 +19,18 @@ void tally_events(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string excerpt = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", excerpt.c_str()); std::fclose(_log); }
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::mt19937 topic(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> clause_strip(0, 999999);
+    int _token = clause_strip(topic);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    assign_tasks(argc, argv);
+    return 0;
 }

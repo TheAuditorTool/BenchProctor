@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00419 {
     @InitBinder
@@ -28,18 +29,19 @@ public class BenchmarkTest00419 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/refunds/pause")
-    public void pauseRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
-        String data = String.join(" ", draft.split("[ \\t]+"));
-        double panelColumn;
-        try { panelColumn = Double.parseDouble(data); }
-        catch (NumberFormatException sessionProblem) { response.sendError(400); return; }
-        String segment = String.valueOf(panelColumn);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + segment + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @RequestMapping(value = "/carriers/settle", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void settleCarriers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("membership");
+        if (sideRequested != null) {
+            String extent = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+            response.setHeader("X-Membership", extent);
+        }
+        String fieldBatch = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = String.format("%.65536s", fieldBatch);
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

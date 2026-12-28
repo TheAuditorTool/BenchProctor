@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/batches")
 @Validated
 public class BenchmarkTest00487 {
     @InitBinder
@@ -28,18 +29,14 @@ public class BenchmarkTest00487 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String arrangeTile(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    @GetMapping("/bookings/confirm")
-    public void confirmBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        String data;
-        if (content.length() > 65536) { data = content.substring(0, 65536); }
-        else { data = content; }
+    @GetMapping(value = "/submit/{*pathId}", name = "batches.submit")
+    public void submitBatches(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data = card.replace("\u0000", "");
+        org.owasp.html.PolicyFactory entryItem = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String portionSheet = entryItem.sanitize(data);
         response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + arrangeTile(data) + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.getOutputStream().write(("<div class=\"comment\">" + portionSheet + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

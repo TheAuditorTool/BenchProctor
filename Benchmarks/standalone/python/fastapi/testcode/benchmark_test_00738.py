@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
+import ldap
+import jsonschema
 from fastapi.responses import JSONResponse
+import json
 import os
-import hashlib
 
 
 router = APIRouter()
 
 
-async def unlock_articles(request: Request):
-    sample = (await request.form()).get('multipart_field', '')
-    def restate_strip(fragment_panel):
-        return fragment_panel.strip()
-    data = restate_strip(sample)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    listing = ARC4(key)
-    fragment = Cipher(listing, mode=None).encryptor()
-    ciphertext = fragment.update(str(data).encode()) + fragment.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/articles/unlock", unlock_articles, methods=["POST"])
+@router.post("/receipts/show")
+async def show_receipts(request: Request):
+    draft = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    data = str(draft).replace('\x00', '')
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

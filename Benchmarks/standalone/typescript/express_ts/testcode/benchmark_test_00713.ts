@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as jsYaml from "js-yaml";
 import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const reconcilePlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export const holdContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const item = String(userInput);
+  const postingLeaf = Object.freeze({ payload: item, size: Buffer.byteLength(item) });
+  if (postingLeaf.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = postingLeaf.payload;
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }

@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewAssetsController
+class SettleStoresController
 {
-    public function __invoke(Request $request)
+    public function settleStores(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $panel = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $panel->value();
-        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 32));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return response()->json(['unit' => $peerListing !== false, 'ok' => 1]);
     }
 }

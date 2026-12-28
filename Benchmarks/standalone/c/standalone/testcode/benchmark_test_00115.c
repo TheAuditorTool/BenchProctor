@@ -6,29 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <curl/curl.h>
 
-void suspend_collections(int argc, char **argv)
+void split_categories(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *const block[] = { "getent", "group", "--", (char *)_opt, NULL };
-    char *const chunk_unit[] = { NULL };
-    pid_t row;
-    if (posix_spawn(&row, "/usr/bin/getent", NULL, NULL, block, chunk_unit) == 0) waitpid(row, NULL, 0);
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    regex_t _re;
-    const char *posting = "status";
-    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) posting = data;
-        regfree(&_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char strip[1024];
+    size_t item_batch = (size_t)snprintf(strip, sizeof(strip), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *note = (const unsigned char *)data; *note != '\0' && item_batch + 4 < sizeof(strip); ++note) {
+        if ((*note >= 'a' && *note <= 'z') || (*note >= 'A' && *note <= 'Z') || (*note >= '0' && *note <= '9') || *note == '-' || *note == '.' || *note == '_' || *note == '~') strip[item_batch++] = (char)*note;
+        else item_batch += (size_t)snprintf(strip + item_batch, sizeof(strip) - item_batch, "%%%02X", *note);
     }
-    fflush(stdout);
-    char paragraph[512];
-    snprintf(paragraph, sizeof(paragraph), "grep -- %s /var/log/app.log", posting);
-    FILE *portion_entry = popen(paragraph, "r");
-    if (portion_entry) pclose(portion_entry);
+    strip[item_batch] = '\0';
+    const char *cell_field = strip;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, cell_field);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    split_categories(argc, argv);
+    return 0;
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreCampaignsController {
-  @Post("restore")
-  @UseInterceptors(FileInterceptor("file"))
-  async restoreCampaigns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+export class ConfirmAppointmentsController {
+  @Post()
+  async confirmAppointments(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    nodeSerialize.unserialize(userInput);
     return { created: true };
   }
 }
+
+@Module({ controllers: [ConfirmAppointmentsController] })
+export class ConfirmAppointmentsModule {}

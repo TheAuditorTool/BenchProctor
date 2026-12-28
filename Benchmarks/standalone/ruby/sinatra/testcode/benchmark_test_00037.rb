@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "base64"
 
-class TallyShipments < Sinatra::Base
+class ApproveCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,18 @@ class TallyShipments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = transform.call(user_input)
-    item = Float(data, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + item.to_s + "']/role")
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    sealed = Base64.strict_decode64(data.to_s)
+    page = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    page.decrypt
+    page.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, page.key_len]
+    page.iv = sealed[0, 8]
+    record = page.update(sealed[8..]) + page.final
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

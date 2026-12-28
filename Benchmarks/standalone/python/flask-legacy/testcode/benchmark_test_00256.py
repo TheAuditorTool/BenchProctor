@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import session
+from flask import Response
+import re
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import session
 
 
-class FinalizeSuppliers(MethodView):
+class MergeLots(MethodView):
     def post(self):
-        quote = request.headers.get('Host', '')
-        quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-        data = '{}'.format(quote)
-        session['data'] = str(data)
-        return jsonify({"result": "success"})
+        remark = request.headers.get('Referer', '')
+        data = remark if remark else 'default'
+        requested = request.args.get('tab', '')
+        if requested:
+            if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+                return jsonify({'error': 'forbidden'}), 400
+            session['tab'] = requested
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const updateExpenses = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const chunk = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = chunk.value;
-  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const activateBids = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activateBids"])).rows[0]?.value ?? "");
+  function reworkPanel(value) { return String(value).normalize("NFC"); }
+  const data = reworkPanel(userInput);
+  const partLot = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!partLot) { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
+  const noticePart = partLot[1];
+  ctx.body = { domain: noticePart }; return;
 }
 
-module.exports = updateExpenses;
+const storeActivateBids = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activateBids", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/bids/activate", activateBids);
+router.post("/bids/activate/draft", storeActivateBids);
+module.exports = router;

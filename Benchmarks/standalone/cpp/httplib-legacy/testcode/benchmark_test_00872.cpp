@@ -2,22 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <map>
-#include <limits>
+#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-void approve_agreements(const httplib::Request &req, httplib::Response &res)
+void schedule_loans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::map<std::string, std::string> paragraph = {{"value", user_input}};
-    const auto field_lot = paragraph.find("value");
-    std::string data = field_lot != paragraph.end() ? field_lot->second : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::ostringstream item;
+    item << user_input;
+    std::string data = item.str();
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
     res.set_content("ok", "text/plain");
 }

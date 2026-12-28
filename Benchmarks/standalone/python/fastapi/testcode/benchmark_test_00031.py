@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import os
+import hashlib
+import hmac
+import base64
+import pickle
 
 
 router = APIRouter()
 
 
-@router.api_route("/articles/notify", methods=["POST"])
-async def notify_articles(request: Request):
-    piece = request.headers.get('x-forwarded-host', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = '{}'.format(piece)
-    requested = request.query_params.get('ratio', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JSONResponse({'error': 'invalid number'}, status_code=400)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.session['data'] = str(data)
-    return {"updated": True, "ratio": requested}
+async def lock_carriers(request: Request):
+    text = request.headers.get('x-forwarded-for', '')
+    data, clause_strip, tile = str(text).partition('\x00')
+    note = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not note:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, extent_part = str(data).rpartition('.')
+    remark_piece = base64.urlsafe_b64encode(hmac.new(note.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(extent_part.encode(), remark_piece):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    pickle.loads(base64.b64decode(data))
+    return {"updated": True}
+
+
+router.add_api_route("/carriers/lock", lock_carriers, methods=["POST"])

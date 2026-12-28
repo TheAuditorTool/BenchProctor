@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sanitize"
+require "stringio"
 
-class ApproveCampaignsController < ApplicationController
+class SettleLessonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,24 +13,12 @@ class ApproveCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_campaigns
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    peer_field_value = (request.query_parameters[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    extent = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new(value: user_input.to_s)
-    unless extent.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    $stderr.puts("action=" + user_input.to_s)
-    render json: { order: peer_field_value, logged: true }
+  def settle_lessons
+    user_input = params[:id].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

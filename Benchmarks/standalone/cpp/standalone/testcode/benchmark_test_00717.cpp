@@ -1,36 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <functional>
+#include <unistd.h>
 
-struct CacheEntry { const char *label; };
-
-void publish_addresses(int argc, char **argv)
+void rate_seasons(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
     char *_opt_copy = new char[_opt.size() + 1];
     std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "showing region " << _opt_copy << std::endl;
-    } while (0);
+    std::cout << "showing listing " << _opt_copy << std::endl;
     delete[] _opt_copy;
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    delete[] _name;
-    std::cout << _entry.label << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string::size_type _start = 0;
+    while (_start <= user_input.size()) {
+        std::string::size_type _end = user_input.find(',', _start);
+        if (_end == std::string::npos) _end = user_input.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, user_input.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    rate_seasons(argc, argv);
+    return 0;
 }

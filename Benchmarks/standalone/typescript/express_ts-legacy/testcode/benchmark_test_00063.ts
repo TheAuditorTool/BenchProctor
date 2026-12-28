@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Database from "better-sqlite3";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 
-export const priceChannels = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const page: string[] = [];
-  for (const snapshotLeaf of String(userInput).split(',')) { if (snapshotLeaf !== '') { page.push(snapshotLeaf); } }
-  const data: string = page.join(',');
-  const ownerParam = String(req.query.owner ?? "none");
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const item = '"' + String(ownerParam).replace(/"/g, '""') + '"';
-  const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + item + " = 1; ANALYZE users;");
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+export const reconcileLeads = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.origin as string) || "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const streamIv = crypto.randomBytes(12);
+  const summary = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
+  stream.pipeline(stream.Readable.from([String(userInput)]), summary, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, summary.getAuthTag()])); });
   res.json({ accepted: true });
 }

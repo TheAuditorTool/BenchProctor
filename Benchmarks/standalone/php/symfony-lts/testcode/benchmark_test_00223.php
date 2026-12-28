@@ -4,22 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TallyExpensesController
+#[Route(name: 'bids_', path: '/bids')]
+class PrioritizeBidsController
 {
-    public function __invoke(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeBids(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $snapshot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($snapshot) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('filter', '<filter/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["filter" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $remark = function ($sheetColumn): string { return trim((string) $sheetColumn); };
+        $data = $remark($userInput);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $section = $catalog->getElementById((string)$data);
+        $note = (int) ($section?->getAttributeNode('quota')->value ?? 0);
+        return new JsonResponse(['quota' => $note], 200);
     }
 }

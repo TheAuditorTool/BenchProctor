@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class SuspendLocationsController {
-  @Post("suspend")
-  async suspendLocations(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class RescheduleLotsController {
+  @Post("reschedule")
+  @UseInterceptors(FileInterceptor("file"))
+  async rescheduleLots(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const section: string[] = [];
+    const reworkEntry = (detailPage: string): void => { section.push(detailPage); };
+    String(userInput).split("\n").forEach(reworkEntry);
+    const data: string = section.join("\n");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

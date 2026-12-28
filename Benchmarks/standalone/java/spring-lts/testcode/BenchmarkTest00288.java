@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00288 {
+    private static class ScrollEntry {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ScrollEntry() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,21 +33,37 @@ public class BenchmarkTest00288 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/warranties/hold")
-    public void holdWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(phrase);
-        String data = String.join(" ", phrase.split("[ \\t]+"));
-        record ChroniclePart(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String subjectField) {}
-        jakarta.validation.Validator snapshot = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!snapshot.validate(new ChroniclePart(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    record FormData(String payload) {
+        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @PostMapping(value = {"/drivers/unlock", "/drivers/unlock/"}, consumes = "application/json")
+    public void unlockDrivers(@RequestBody ScrollEntry req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        FormData payload = new FormData(portion);
+        String data = payload.payload();
+        String sideRequested = request.getHeader("X-Delegate-Token");
+        if (sideRequested != null) {
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            response.setHeader("X-Delegate-Token-Subject", sideTokenClaims.path("sub").asText());
+        }
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.interfaces.RSAPublicKey headingStack = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(headingStack);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

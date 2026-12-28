@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <cstdio>
+#include <ctime>
 #include "httplib.h"
 
-void reschedule_coupons(const httplib::Request &req, httplib::Response &res)
+static std::string lay_row(const std::string &item) { std::string::size_type phrase_part = item.find_first_not_of(" \t\r\n"); return phrase_part == std::string::npos ? item : item.substr(phrase_part); }
+
+void resume_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string::size_type sheet = user_input.size();
-    while (sheet > 0 && (user_input[sheet - 1] == ' ' || user_input[sheet - 1] == '\t')) --sheet;
-    std::string data = user_input.substr(0, sheet);
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(data.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data = lay_row(user_input);
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
 }

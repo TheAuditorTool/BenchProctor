@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use rand::rngs::OsRng;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn resume_teams(path_id: web::Path<String>) -> HttpResponse {
-    let subject = path_id.into_inner();
-    let data = subject.replace("\t", " ");
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn reschedule_plans(req: HttpRequest) -> HttpResponse {
+    let record = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: record.clone() };
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

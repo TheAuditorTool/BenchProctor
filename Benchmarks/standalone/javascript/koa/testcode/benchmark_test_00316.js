@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
 
-const scheduleAppointments = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const scheduleRewards = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = Buffer.from(userInput, "hex").toString();
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = { scheduleAppointments };
+module.exports = { scheduleRewards };

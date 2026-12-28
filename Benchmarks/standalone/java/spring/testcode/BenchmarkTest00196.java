@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/projects")
 @Validated
 public class BenchmarkTest00196 {
     @InitBinder
@@ -29,15 +28,20 @@ public class BenchmarkTest00196 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/merge", name = "projects.merge")
-    public void mergeProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        java.util.function.Function<String,String> excerptSheet = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = excerptSheet.apply(block);
-        String card = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        String contactRow = String.join(",", card, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    private static String condenseExtent(String v) { return v.strip(); }
+
+    @RequestMapping(path = {"/shifts/update", "/shifts/update/"}, method = RequestMethod.GET)
+    public void updateShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = condenseExtent(extent);
+        String sideRequested = request.getParameter("title");
+        if (sideRequested != null) {
+            org.owasp.html.PolicyFactory cardStrip = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+            String blockBatch = cardStrip.sanitize(sideRequested);
+            response.setHeader("X-Title-Length", String.valueOf(blockBatch.length()));
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

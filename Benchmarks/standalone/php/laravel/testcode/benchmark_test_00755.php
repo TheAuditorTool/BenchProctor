@@ -5,16 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class ApproveReceiptsController
+class ReviewVouchersController
 {
-    public function approveReceipts(Request $request)
+    public function reviewVouchers()
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $part): string => strtoupper($part[0]), (string) $userInput);
-        $peerField = (string) $request->query('warehouse', 'main');
-        $draftSheet = DB::select('SELECT name FROM warehouses WHERE site = :site', ['site' => $peerField]);
-        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return response()->json(['warehouse' => $draftSheet, 'refreshed' => true], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewVouchers'])?->value ?? '';
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sentence): string => strtoupper($sentence[0]), (string) $userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewVouchers', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

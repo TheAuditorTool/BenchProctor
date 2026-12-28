@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "locations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleDiscountsController {
-  @RequestMapping({ path: "discounts/schedule", method: RequestMethod.POST })
-  async scheduleDiscounts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
+export class EstimateLocationsController {
+  @Post("estimate")
+  async estimateLocations(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const element = String(userInput);
-    let data;
-    switch (element.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = element.normalize('NFC'); break;
-      default: data = element; break;
-    }
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+    const fragment = userInput;
+    const data = (fragment && fragment.length > 0) ? fragment : 'default';
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

@@ -1,27 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <libpq-fe.h>
+#include <stdexcept>
 #include "httplib.h"
 
-void price_parcels(const httplib::Request &req, httplib::Response &res)
+void notify_promotions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    std::string _opt = req.get_header_value("Accept-Language");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "locale=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    res.set_content("ok", "text/plain");
 }
 
-void register_price_parcels(httplib::Server &svr)
+void register_notify_promotions(httplib::Server &svr)
 {
-    svr.Post("/parcels/price", [](const httplib::Request &req, httplib::Response &res) { price_parcels(req, res); });
+    svr.Post("/promotions/notify", [](const httplib::Request &req, httplib::Response &res) { notify_promotions(req, res); });
 }

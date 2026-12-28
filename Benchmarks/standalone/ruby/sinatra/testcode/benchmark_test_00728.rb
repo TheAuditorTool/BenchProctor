@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "jwt"
 
-class ReviewCourses < Sinatra::Base
+class ResumeBranches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +19,25 @@ class ReviewCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = "%s" % user_input
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post Mustermann.new("/branches/resume") do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    content_type :json
-    JSON.generate({ found: accounts.length })
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "device", verify_aud: true)
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

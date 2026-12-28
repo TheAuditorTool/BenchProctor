@@ -33,19 +33,18 @@ public class BenchmarkTest00382 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelVenues(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("license");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(remark -> remark <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        String fragmentColumn = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = String.format("%.65536s", fragmentColumn);
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(title -> title <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+    public Response archiveRegistrations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remarkSlip = authorization != null ? authorization : "";
+        java.util.Map.Entry<String, Boolean> outline = remarkSlip.startsWith("\uFEFF") ? java.util.Map.entry(remarkSlip.substring(1), true) : java.util.Map.entry(remarkSlip, false);
+        String data = outline.getValue() ? outline.getKey().strip() : outline.getKey();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Help"), "home");
+        java.util.Map<String, String> page = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String clause = page.get(sideRequested);
+        if (clause == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + clause + ">; rel=\"prefetch\"");
         return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

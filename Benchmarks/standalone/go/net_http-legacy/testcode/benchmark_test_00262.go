@@ -2,45 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinOrders(w http.ResponseWriter, r *http.Request) {
+func ActivateProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	notice, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	snapshot := r.Header.Get("User-Agent")
+	_ = validator.New().Var(snapshot, "omitempty")
+	data, _ := strings.CutPrefix(snapshot, "\ufeff")
+	var recordPiece float64
+	if _, err := fmt.Sscanf(data, "%f", &recordPiece); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	snapshotLot := string(notice)
-	_ = (&yaml.Node{}).Encode(snapshotLot)
-	var data string
-	if snapshotLot != "" {
-		data = snapshotLot
+	tile := strconv.FormatFloat(recordPiece, 'f', -1, 64)
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", tile, sessionCookie.Value)
 	}
-	cell := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !cell.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerActivateProducts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/products/activate", func(w http.ResponseWriter, r *http.Request) { ActivateProducts(w, r) })
 }

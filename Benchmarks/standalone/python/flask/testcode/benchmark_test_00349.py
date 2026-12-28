@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from pathlib import Path
-from dataclasses import dataclass
-from flask import request, jsonify
-import jsonschema
+import shutil
+from flask import Blueprint, request, jsonify
+import io
+from app_runtime import db
 
 
-@dataclass
-class LogbookPiece:
-    payload: str
-    content_type: str = 'text/plain'
+bp = Blueprint("track_campaigns", __name__)
 
-def close_estimates():
-    passage = request.headers.get('Origin', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    row_entry = LogbookPiece(payload=passage)
-    data = row_entry.payload
-    summary = Path('/var/app/data').resolve()
-    checked_path = (summary / data).resolve()
-    if summary not in checked_path.parents:
-        return jsonify({'error': 'forbidden'}), 403
-    os.unlink(checked_path)
-    return jsonify({"result": "success"})
+
+@bp.post("/campaigns/track")
+def track_campaigns():
+    subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:track_campaigns',)) or {'value': ''})['value']
+    panel_line = io.StringIO()
+    panel_line.write(str(subject))
+    data = panel_line.getvalue()
+    element = shutil.which(str(data))
+    name = element.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200
+
+
+@bp.post("/campaigns/track/draft")
+def store_track_campaigns():
+    detail = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:track_campaigns', detail))
+    return jsonify({'saved': True}), 200

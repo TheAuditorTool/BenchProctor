@@ -28,18 +28,21 @@ public class BenchmarkTest00357 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/promotions/archive", consumes="application/xml")
-    public void archivePromotions(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        String data = xmlValue.replace("\u0000", "");
-        java.security.interfaces.RSAPublicKey heading = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(heading, null));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/appointments/prioritize", "/appointments/prioritize/"})
+    public void prioritizeAppointments(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        String data;
+        if (sheet.length() > 65536) { data = sheet.substring(0, 65536); }
+        else { data = sheet; }
+        class PortfolioSlip {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String pieceRecord;
+            PortfolioSlip(String pieceRecord) { this.pieceRecord = pieceRecord; }
+        }
+        javax.validation.Validator draft = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!draft.validate(new PortfolioSlip(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

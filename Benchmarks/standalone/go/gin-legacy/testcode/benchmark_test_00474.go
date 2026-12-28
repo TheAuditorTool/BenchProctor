@@ -2,30 +2,43 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SubmitVehiclesHandler struct{}
-
-func (SubmitVehiclesHandler) handle(c *gin.Context) {
-	chunk := c.Request.Host
-	_ = jwt.MapClaims{"value": chunk}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	memoLeaf, err := chacha20poly1305.New(keyHash[:])
+func ShowTimesheets(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(originValue)[1]
+	card := c.DefaultQuery("theme", "classic")
+	sectionRecord := validator.New()
+	sectionRecord.RegisterValidation("schema", func(memoUnit validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(memoUnit.Field().String())
+	})
+	if err := sectionRecord.Var(card, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("X-Theme", card)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	detail := make([]byte, memoLeaf.NonceSize())
-	rand.Read(detail)
-	cipherOut := memoLeaf.Seal(detail, detail, []byte(chunk), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

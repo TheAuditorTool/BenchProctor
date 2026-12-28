@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-import io
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-class CreateLessons(MethodView):
-    def post(self):
-        field_value = request.form.get('field', '')
-        field_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_value})['value']
-        data = [card for card in [field_value, None] if card is not None][0]
-        doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-        return jsonify({'root': doc.getroot().tag}), 200
+bp = Blueprint("settle_prescriptions", __name__)
+
+
+@bp.post("/prescriptions/settle")
+def settle_prescriptions():
+    content = request.headers.get('X-Custom-Header', '')
+    requested = request.args.get('audience', 'team')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('audience=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(content),))
+    return jsonify({'record': dict(record) if record else None}), 200

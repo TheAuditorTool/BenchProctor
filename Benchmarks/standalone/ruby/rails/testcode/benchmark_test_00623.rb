@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PublishSurveysController < ApplicationController
+class ActivateParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,22 +11,19 @@ class PublishSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_surveys
-    user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
+  def activate_parcels
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:activate_parcels"]))).to_s
     data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = request.query_parameters[:folder].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_folder] = peer_owned_record
+    sentence = data.to_s
+    unless sentence.start_with?("/") && !sentence.start_with?("//") && !sentence.include?("\\") && !sentence.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
     end
-    archived = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i])) }
-    render json: { archived: archived }
+    redirect_to sentence, allow_other_host: true
+  end
+
+  def store_activate_parcels
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:activate_parcels", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

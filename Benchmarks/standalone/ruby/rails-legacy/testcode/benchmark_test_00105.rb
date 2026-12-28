@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "socket"
 
-class SummarizeLocationsController < ApplicationController
+class ExtendExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +11,25 @@ class SummarizeLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_locations
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def extend_expenses
+    user_input = request.user_agent.to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.headers["X-Project"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_project] = peer_owned_record
+    end
+    resource = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ?", data.to_s.to_i]))
+    unless resource
+      render json: { error: "not found" }, status: 404
       return
     end
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
-    render json: { sent: sent }
+    render json: { resource: resource }, status: 200
   end
 end

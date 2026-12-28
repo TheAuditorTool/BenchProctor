@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import bcrypt
-from flask import request, jsonify
-import secrets
-import jsonschema
-from app_runtime import db
+import re
+from flask import Blueprint, request, jsonify
+from flask import render_template_string
+from pydantic import create_model
 
 
-class UnlockTenants(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        data = '%s' % str(auth_header)
-        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("update_deliveries", __name__)
+
+
+@bp.post("/deliveries/update")
+def update_deliveries():
+    tile = request.headers.get('X-Forwarded-Host', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data, _sep, _rest = str(tile).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as ldapjs from "ldapjs";
 import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("refunds")
 @UseFilters(FailureFilter)
-export class ScheduleWarehousesController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async scheduleWarehouses(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    crypto.createHash("sha256").update(userInput).digest("hex");
+export class ScheduleRefundsController {
+  @Post("schedule")
+  async scheduleRefunds(@Headers("referer") referer: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const posting = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(posting))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", posting);
+    const data = `${userInput}`;
+    const fragmentBlock = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
+    if (!fragmentBlock.success) { throw new BadRequestException({error:"invalid"}); }
+    const panel = fragmentBlock.data;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + panel + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
-
-@Module({ controllers: [ScheduleWarehousesController] })
-export class ScheduleWarehousesModule {}

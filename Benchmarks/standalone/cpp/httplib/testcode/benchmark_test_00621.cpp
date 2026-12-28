@@ -2,23 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <climits>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-struct LogbookGroup { virtual std::string convert_piece() const = 0; virtual ~LogbookGroup() = default; };
-struct ChronicleRow : LogbookGroup { std::string excerpt; explicit ChronicleRow(const std::string &remark_part) : excerpt(remark_part) {} std::string convert_piece() const override { return excerpt; } };
-
-void pin_periods(const httplib::Request &req, httplib::Response &res)
+void publish_surveys(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    ChronicleRow outline(user_input);
-    const LogbookGroup &block = outline;
-    std::string data = block.convert_piece();
-    std::string notice = std::string("/var/app/data/") + data;
-    char chunk_block[PATH_MAX];
-    if (!realpath(notice.c_str(), chunk_block)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (std::string(chunk_block).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string clause = chunk_block;
-    if (FILE *caption = std::fopen(clause.c_str(), "w")) std::fclose(caption);
+    std::string user_input = req.get_header_value("Cookie");
+    const int extent = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(extent > 0 ? static_cast<std::string::size_type>(extent) : 0, '\0');
+    if (extent > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "client: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
     res.set_content("ok", "text/plain");
 }

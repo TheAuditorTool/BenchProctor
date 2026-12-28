@@ -6,26 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void rate_parcels(int argc, char **argv)
+static const char *resolve_slip(const char *listing) { while (*listing == ' ') listing++; return listing; }
+
+void plan_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows = 20;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("showing client %d\n", _opt_rows);
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *chunk = fmemopen(data, sizeof(data) - 1, "w");
-    if (chunk != NULL) { fputs(user_input, chunk); fclose(chunk); }
-    size_t _n = strlen(data);
-    int _mode;
-    memset(&_mode, 0, sizeof(_mode));
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    const char *(*summary_piece)(const char *) = resolve_slip;
+    const char *data = summary_piece(user_input);
+    regex_t extent;
+    const char *row = "config";
+    if (regcomp(&extent, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&extent, data, 0, NULL, 0) == 0) row = data;
+        regfree(&extent);
+    }
+    const char *_fields[] = { "user", row, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    plan_transfers(argc, argv);
+    return 0;
 }

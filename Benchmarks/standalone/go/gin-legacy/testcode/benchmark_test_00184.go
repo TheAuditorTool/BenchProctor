@@ -3,39 +3,48 @@ package testcode
 
 import (
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RankShipments(c *gin.Context) {
-	tile := c.Request.Host
-	_ = (&yaml.Node{}).Encode(tile)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tile)[1]
-	if memoBlock := c.GetHeader("X-Folder"); memoBlock != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var paragraph string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", memoBlock).Scan(&paragraph)
-		c.Header("X-Folder-Name", paragraph)
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func PublishPrices(c *gin.Context) {
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(c.Request)).Delete(&document{}, recordID).Error; err != nil {
+	uploadName := header.Filename
+	data := uploadName
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

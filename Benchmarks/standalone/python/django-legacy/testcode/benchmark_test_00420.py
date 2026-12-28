@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import FileResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import ldap
+import os
+import re
+from pydantic import create_model
 
 
-def summarize_tenants(request):
-    panel = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
-    data = f'{panel!s}'
-    return FileResponse(open('/var/app/data/' + str(data), 'rb'))
+def close_discounts(request):
+    extent = (request.POST.getlist('tags') or [''])[0]
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    summary_column = {'value': extent}
+    data = summary_column.get('value', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

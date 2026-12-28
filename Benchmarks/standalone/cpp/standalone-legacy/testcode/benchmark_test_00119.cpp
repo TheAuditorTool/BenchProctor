@@ -4,22 +4,25 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-#include <new>
-#include <memory>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void split_facilities(int argc, char **argv)
+void detail_patients(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "locale: " << _opt_copy.get() << std::endl;
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    std::vector<char> _buf(16);
-    std::strcpy(_buf.data(), "record");
-    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
-    std::cout << _buf.data() << " " << _cap << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> section;
+    for (std::string::size_type entry_batch = 0, excerpt = 0; excerpt != std::string::npos; entry_batch = excerpt + 1) { excerpt = user_input.find(',', entry_batch); section.push_back(user_input.substr(entry_batch, excerpt == std::string::npos ? std::string::npos : excerpt - entry_batch)); }
+    std::transform(section.begin(), section.end(), section.begin(), [](std::string listing) { listing.erase(0, listing.find_first_not_of(" \t")); listing.erase(listing.find_last_not_of(" \t") + 1); return listing; });
+    std::string data = std::accumulate(std::next(section.begin()), section.end(), section.front(), [](const std::string &snapshot, const std::string &_b) { return snapshot + "," + _b; });
+    const char *_found = std::strchr(data.c_str(), '=');
+    std::cout << (_found ? *_found : '-') << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    detail_patients(argc, argv);
+    return 0;
 }

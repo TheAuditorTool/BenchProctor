@@ -5,19 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankPortfoliosController
+class PrioritizeSeasonsController
 {
-    public function rankPortfolios(Request $request)
+    public function prioritizeSeasons(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return abort(403, 'invalid signature'); }
-        $order = json_decode($payload, true) ?: [];
-        return response()->json(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->header('X-Next', 'home');
+        $card = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $contentExtent = $card[(string) $peerField] ?? '/';
+        session(['last_next' => $contentExtent]);
+        $field = (string) $data;
+        if (!str_starts_with($field, '/') || str_starts_with($field, '//') || str_contains($field, '\\') || preg_match('/[\x00-\x20]/', $field)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$field);
+        return $response;
     }
 }

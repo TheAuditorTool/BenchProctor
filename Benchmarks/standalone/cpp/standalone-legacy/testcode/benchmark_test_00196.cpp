@@ -2,20 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <openssl/evp.h>
+#include <algorithm>
+#include <limits>
 
-void batch_donations(int, char **)
+void assign_pickups(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    EVP_MD_CTX *note = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int record_sheet = 0;
-    EVP_DigestInit_ex(note, EVP_sha3_256(), nullptr);
-    EVP_DigestUpdate(note, data.data(), data.size());
-    EVP_DigestFinal_ex(note, _digest, &record_sheet);
-    EVP_MD_CTX_free(note);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char memo) { return memo != ' ' && memo != '\t'; }));
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    assign_pickups(argc, argv);
+    return 0;
 }

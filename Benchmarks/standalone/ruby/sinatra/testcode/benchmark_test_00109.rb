@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ReconcileFacilities < Sinatra::Base
+class ConfirmListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,13 @@ class ReconcileFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
+  post Mustermann.new("/listings/confirm") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    part = ->(notice_column) { notice_column.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = part.call(user_input)
+    JSON::Parser.new(data.to_s).parse
     content_type :json
-    JSON.generate({ scale: peer_parsed_num, result: result.to_s })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +17,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "carts", scope: Scope.DEFAULT })
+@Controller({ path: "suppliers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowCartsController {
-  @Post("show")
-  async showCarts(@Headers("referer") referer: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = referer || "";
-    const passage = String(ratioQuery ?? "0.5");
-    const blockExtent = parseFloat(String(passage));
-    res.set("X-Ratio", String(blockExtent));
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (storeException) { data = userInput; }
-    const quote = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(data));
-    if (!quote.success) { throw new BadRequestException({error:"invalid"}); }
-    const record = quote.data;
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + record + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+export class ArchiveSuppliersController {
+  @Post("archive")
+  async archiveSuppliers(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = userInput != null ? userInput : '';
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }

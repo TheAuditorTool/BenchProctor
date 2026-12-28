@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,20 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TallyKitsController {
-  @RequestMapping({ path: "kits/tally", method: RequestMethod.POST })
-  async tallyKits(@Headers("x-forwarded-host") forwardedHost: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class PrioritizeAccountsController {
+  @Post()
+  async prioritizeAccounts(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
     const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const element = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(element))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", element);
-    const data = String(userInput).replace(/\u0000/g, "");
-    const sentenceItem = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + sentenceItem + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+    const userInput = joi.string().validate(requestValue).value;
+    const entry: string[] = [];
+    for (const fragmentSheet of String(userInput).split(',')) { if (fragmentSheet !== '') { entry.push(fragmentSheet); } }
+    const data: string = entry.join(',');
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeAccountsController] })
+export class PrioritizeAccountsModule {}

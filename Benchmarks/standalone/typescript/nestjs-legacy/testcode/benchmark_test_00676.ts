@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller()
 @UseFilters(FailureFilter)
-export class SettleBidsController {
-  @RequestMapping({ path: "settle", method: RequestMethod.POST })
-  async settleBids(@Headers("authorization") auth: string): Promise<unknown> {
+export class DetailFleetsController {
+  @Post()
+  async detailFleets(@Headers("authorization") auth: string, @Res() res: Response): Promise<unknown> {
     const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (renderCause) { data = userInput; }
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+    const data = nodeUtil.format("%s", userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return res.redirect(303, String(data));
   }
 }
 
-@Module({ controllers: [SettleBidsController] })
-export class SettleBidsModule {}
+@Module({ controllers: [DetailFleetsController] })
+export class DetailFleetsModule {}

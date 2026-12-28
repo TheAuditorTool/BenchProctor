@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from django.shortcuts import redirect
-from pydantic import create_model
-from app_runtime import db
+import ctypes
+import jsonschema
 
 
-def cancel_carts(request):
-    fragment = request.META.get('HTTP_ACCEPT', '')
-    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-    data = str(fragment)[:1048576]
-    requested = request.GET.get('topic', 'status')
-    section_piece = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = section_piece.get(str(requested), '/')
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(outline) <= 32 for outline in data):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    return redirect(str(data))
+def restore_lessons(request):
+    outline = request.POST.get('field', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    data = outline if outline else 'default'
+    caption_stack = int(str(data))
+    memo = ctypes.c_int32(caption_stack + 1).value
+    return JsonResponse({'wrapped': memo}, status=200)
 
 
 urlpatterns = [
-    path("carts/cancel", cancel_carts, name="carts-cancel"),
+    path("lessons/restore", restore_lessons, name="lessons-restore"),
 ]

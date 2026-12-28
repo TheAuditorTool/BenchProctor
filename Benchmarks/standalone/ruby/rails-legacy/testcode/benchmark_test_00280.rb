@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "securerandom"
 
-class ConfirmBidsController < ApplicationController
+class ReconcileAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +13,18 @@ class ConfirmBidsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_bids
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def reconcile_agreements
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    remark = lambda do |phrase_lot|
+      phrase_lot.to_s.strip
     end
-    unless data =~ /\A(asc|desc|name|created)/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY #{data}", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    data = remark.call(user_input)
+    title = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: title, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + title + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
+    render json: { username: login }
   end
 end

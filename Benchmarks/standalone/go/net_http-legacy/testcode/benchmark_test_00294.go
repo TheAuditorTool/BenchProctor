@@ -2,61 +2,52 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseReviews(w http.ResponseWriter, r *http.Request) {
+type ResumePeriodsHandler struct{}
+
+func (ResumePeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if segment := r.Header.Get("X-Security-Answer"); segment != "" {
-		summaryField, err := bcrypt.GenerateFromPassword([]byte(segment), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(summaryField))
+	notice := strings.TrimPrefix(r.URL.Path, "/periods/resume/")
+	_ = (&yaml.Node{}).Encode(notice)
+	data := strings.Join(strings.FieldsFunc(notice, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	cellSlip := r.URL.Query().Get("comment")
+	if cellSlip == "" {
+		cellSlip = "none"
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	card := cellSlip
+	if len(card) > 0 && strings.ContainsRune("=+-@\t\r", rune(card[0])) {
+		card = "'" + card
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	card = `"` + strings.ReplaceAll(card, `"`, `""`) + `"`
+	if title, err := os.OpenFile("/var/app/exports/comment_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		title.WriteString(card + ",submitted\n")
+		title.Close()
+	}
+	content := validator.New()
+	content.RegisterValidation("schema", func(sheetLot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(sheetLot.Field().String())
+	})
+	if err := content.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	block := strings.Split(jsonValue, ",")
-	for i, quote := range block {
-		block[i] = strings.TrimSpace(quote)
-	}
-	data := strings.Join(block, ",")
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
 }
 
-func registerPauseReviews(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/reviews/pause", func(w http.ResponseWriter, r *http.Request) { PauseReviews(w, r) })
+func registerResumePeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("/periods/resume/", ResumePeriodsHandler{})
 }

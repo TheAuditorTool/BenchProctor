@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TallyLessonsController
+#[Route('/seasons/lock', methods: ['POST'])]
+class LockSeasonsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($sample) => $sample !== null))[0];
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('__Host-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

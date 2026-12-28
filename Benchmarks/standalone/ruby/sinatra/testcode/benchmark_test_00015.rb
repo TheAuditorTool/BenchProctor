@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class DetailAllocations < Sinatra::Base
+class UnlockInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,15 @@ class DetailAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/allocations/detail" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    title = user_input.to_s.split(',', -1)
-    row_card = []
-    row_card << title.shift.strip until title.empty?
-    data = row_card.join(',')
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
+  post "/invoices/unlock/*id" do
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ expanded: peer_parsed_bool, result: result.to_s })
   end
 end

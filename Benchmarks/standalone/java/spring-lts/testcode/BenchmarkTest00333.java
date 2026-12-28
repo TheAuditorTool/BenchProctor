@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/periods")
 @Validated
 public class BenchmarkTest00333 {
     @InitBinder
@@ -28,17 +29,18 @@ public class BenchmarkTest00333 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/pledges/notify", "/pledges/notify/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void notifyPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String remark = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        String data = remark.replace("\u0000", "");
-        java.util.Map<String, String> titleSheet = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String panel = titleSheet.get(data);
-        if (panel == null) { response.sendError(400, "unknown destination"); return; }
-        String topic = java.net.URI.create(panel).getHost();
-        boolean card = java.net.InetAddress.getByName(topic).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(card));
+    @PostMapping(value = "/reschedule", name = "periods.reschedule")
+    public void reschedulePeriods(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Properties excerptTile = new java.util.Properties();
+        excerptTile.setProperty("value", "");
+        java.util.Properties column = new java.util.Properties(excerptTile);
+        if (!quote.isBlank()) { column.setProperty("value", quote); }
+        String data = column.getProperty("value");
+        com.fasterxml.jackson.databind.ObjectMapper paragraph = new com.fasterxml.jackson.databind.ObjectMapper();
+        paragraph.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object tile = paragraph.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", tile != null ? tile.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

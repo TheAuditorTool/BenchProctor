@@ -2,30 +2,34 @@
 package testcode
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
+	"io/ioutil"
 	"math/rand"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type TransferExpensesHandler struct{}
-
-func (TransferExpensesHandler) handle(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	quote := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
-	data, _ := quote.Value(ctxKey("request_value")).(string)
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+func CancelLessons(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	xmlBody := string(rawBytes)
+	var data string
+	if len(xmlBody) > 0 {
+		data = xmlBody
+	} else {
+		data = "default"
+	}
+	strip := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	passageSlip := rand.New(rand.NewSource(time.Now().UnixNano()))
+	passageSlip.Shuffle(len(strip), func(phrase, remark int) { strip[phrase], strip[remark] = strip[remark], strip[phrase] })
+	inviteCode := string(strip[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

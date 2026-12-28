@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
+const express = require("express");
 
-async function holdCoupons(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const snapshot = String(req.query.range ?? "own");
-  if (snapshot === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Range", snapshot === "all" ? "all" : "own");
+async function splitContacts(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subject = String(userInput);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (recordProblem) { data = userInput; }
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+  switch (subject.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = subject.normalize('NFC'); break;
+    default: data = subject; break;
+  }
+  const quantities = String(data).split(",").map(Number);
+  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  res.json({ total }); return;
 }
 
-module.exports = { holdCoupons };
+const router = express.Router();
+router.post("/split", splitContacts);
+module.exports = router;

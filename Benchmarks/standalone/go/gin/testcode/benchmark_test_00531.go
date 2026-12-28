@@ -2,24 +2,40 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func TrackBids(c *gin.Context) {
-	posting := c.Param("id")
-	_ = (&yaml.Node{}).Encode(posting)
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(posting) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func ResumeTrips(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	part := strings.NewReplacer("\x00", "").Replace
+	data := part(authHeader)
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", answerSalt, answerDk))
 	}
-	var matched []User
-	if err := gormDB.Order(posting).Find(&matched).Error; err != nil {
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	slotColumn, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(slotColumn))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

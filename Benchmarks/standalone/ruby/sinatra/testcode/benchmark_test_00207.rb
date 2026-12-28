@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "net/http"
 
-class BatchCredits < Sinatra::Base
-  enable :sessions
+class CreatePortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +17,12 @@ class BatchCredits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = "#{user_input}"
-    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    session[:last_tag] = peer_listing.bytesize
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    tile = -> { user_input.to_s.strip }
+    data = tile.call
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

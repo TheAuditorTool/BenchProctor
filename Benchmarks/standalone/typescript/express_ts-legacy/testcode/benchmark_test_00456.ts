@@ -2,24 +2,26 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { NextFunction, Router } from "express";
+import knex from "knex";
+import Ajv from "ajv";
 
-export const transferEvents = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const outlineRecord = zod.z.string().safeParse(requestValue);
-  const userInput = outlineRecord.success ? outlineRecord.data : requestValue;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-  }
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (clientCause) { data = String(userInput); }
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+const lockPortfolios = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const content = String(userInput).split(',').filter((phraseColumn) => phraseColumn.length > 0);
+  const data = content.join(' ');
+  const excerptCard: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const sheetPage = String(data).trim();
+  if (!/^[0-9]+$/.test(sheetPage) || Number(sheetPage) >= excerptCard.length) { res.status(403).json({error:"forbidden"}); return; }
+  const subjectBlock = String(excerptCard[Number(sheetPage)]);
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(subjectBlock) }).del();
+  res.json({ removed }); return;
 }
+
+const router = Router();
+router.post("/lock", (req: Request, res: Response, next: NextFunction): void => { lockPortfolios(req, res).catch(next); });
+export default router;

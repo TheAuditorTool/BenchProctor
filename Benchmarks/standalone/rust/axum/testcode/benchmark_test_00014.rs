@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn rank_enrollments(headers: HeaderMap) -> impl IntoResponse {
-    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut locale_session_cookie = cookie::Cookie::new("locale", urlencoding::encode(&asked_locale).into_owned());
-    locale_session_cookie.set_path("/");
-    locale_session_cookie.set_secure(true);
-    locale_session_cookie.set_http_only(true);
-    locale_session_cookie.set_same_site(cookie::SameSite::Strict);
-    let content = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = String::from_utf8_lossy(&hex::decode(&content).unwrap_or_default()).to_string();
-    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(cookie::SameSite::Strict);
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, locale_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+pub async fn restore_badges(headers: HeaderMap) -> impl IntoResponse {
+    let piece = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", piece).ok();
+    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let callback_host = callback.host_str().unwrap();
+    if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

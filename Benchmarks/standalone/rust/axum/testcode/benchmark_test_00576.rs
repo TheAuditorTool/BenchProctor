@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn archive_proposals(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let remark = {
-        let mut tile_strip = String::new();
-        if let Ok(Some(outline)) = multipart.next_field().await {
-            tile_strip = outline.text().await.unwrap_or_default();
-        }
-        tile_strip
-    };
-    fn lay_panel(value: String) -> String { value.trim().to_string() }
-    let data = lay_panel(remark.clone());
-    const MAX_RECIPIENTS: u8 = 50;
-    let mut recipient_count: u8 = 0;
-    for _ in data.split(',') {
-        recipient_count += 1;
+pub async fn review_prices(body: Bytes) -> impl IntoResponse {
+    let paragraph = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let data: String = paragraph.chars().take(1_048_576).collect();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
     }
-    if recipient_count > MAX_RECIPIENTS { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

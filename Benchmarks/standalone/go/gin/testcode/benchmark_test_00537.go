@@ -2,41 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blake2b"
 )
 
-func TransferExpenses(c *gin.Context) {
-	userID := c.Query("id")
-	var posting strings.Builder
-	fmt.Fprintf(&posting, "%s", userID)
-	data := posting.String()
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func DetailTransfers(c *gin.Context) {
+	phrase, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	samplePart := string(phrase)
+	_, _ = bson.Marshal(bson.M{"value": samplePart})
+	data := strings.TrimFunc(samplePart, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	bodyDigest, _ := blake2b.New256(nil)
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerTransferExpenses(r gin.IRouter) {
-	r.Group("/expenses").POST("/transfer", TransferExpenses)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

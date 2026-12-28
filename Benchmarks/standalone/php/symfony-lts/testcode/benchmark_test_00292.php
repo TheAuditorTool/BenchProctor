@@ -3,24 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class FinalizeLeadsController
+class HoldBalancesController
 {
-    #[Route(path: '/leads/finalize', name: 'leads_finalize', methods: ['POST'])]
-    public function finalizeLeads(Request $request)
+    public function holdBalances(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $sentence = explode(',', (string) $userInput);
-        $captionPiece = [];
-        while (count($sentence)) { $captionPiece[] = trim(array_shift($sentence)); }
-        $data = implode(',', $captionPiece);
-        $strip = new \phpseclib4\Crypt\ChaCha20();
-        $strip->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $strip->setNonce($tile = random_bytes(12));
-        $strip->enablePoly1305();
-        $ciphertext = $tile . $strip->encrypt((string)$data) . $strip->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $paragraph = function ($postingPart): string { return trim((string) $postingPart); };
+        $data = $paragraph($userInput);
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

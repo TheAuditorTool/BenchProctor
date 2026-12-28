@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+import functools
 from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
 
 
-catalog_slip = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-bp = Blueprint("summarize_tours", __name__)
-
-
-@bp.post("/tours/summarize")
-def summarize_tours():
-    quote = request.headers.get('X-Forwarded-For', '')
-    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
-    data, chunk_batch, sheet = str(quote).partition('\x00')
-    with Session(catalog_slip) as topic:
-        title = topic.scalars(select(User).where(User.name == str(data))).first()
-    column_item = title.name.lower()
-    return jsonify({'contact': column_item}), 200
+def approve_addresses():
+    requested = request.args.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    clause = (request.headers.getlist('X-Tag') or [''])[0]
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    piece_item = functools.partial(''.join, [str(clause)])
+    data = piece_item()
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "expand": requested})

@@ -3,27 +3,28 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class ConfirmShipmentsController
+#[Route(name: 'addresses_', path: '/addresses')]
+class ReserveAddressesController
 {
-    #[Route(path: '/shipments/confirm', name: 'shipments_confirm', methods: ['POST'])]
-    public function confirmShipments(Request $request)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveAddresses(Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $card = [];
-        foreach (explode(',', (string) $userInput) as $pieceTile) { $card[] = trim($pieceTile); }
-        $data = implode(',', $card);
-        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
-        $snapshot = new \DOMDocument();
-        $snapshot->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $record = $snapshot->createDocumentFragment();
-        $record->appendXML((string)$processed);
-        $snapshot->getElementsByTagName('div')->item(0)->appendChild($record);
-        $html = $snapshot->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReserveAddresses']) ?: '';
+        $element = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $element->value();
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReserveAddresses', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

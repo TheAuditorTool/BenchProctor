@@ -28,36 +28,23 @@ public class BenchmarkTest00511 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/purchases/summarize", method = RequestMethod.POST, consumes = "application/xml")
+    @RequestMapping(value = "/grants/pause", method = RequestMethod.GET)
     @ResponseBody
-    public void summarizePurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = xmlBody;
-        String data;
-        try { data = String.valueOf(Integer.parseInt(segment)); }
-        catch (NumberFormatException serviceError) { data = segment; }
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-            com.fasterxml.jackson.databind.JsonNode detailLot = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[0]));
-            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(detailLot.path("kid").asText()).getName() + ".pub");
-            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Delegate-Token-Subject", sideJwtClaims.path("sub").asText());
-        }
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.interfaces.RSAPublicKey item = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(item);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { response.sendError(401, "invalid token"); return; }
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        if (!"https://issuer.internal".equals(tokenClaims.path("iss").asText()) || !"orders-api".equals(tokenClaims.path("aud").asText())) { response.sendError(401, "invalid token"); return; }
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    public void pauseGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("format"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Format", sideRequested);
+        String sentence = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        java.util.Map<String, String> segmentSlip = java.util.Map.of("value", sentence);
+        String data = segmentSlip.getOrDefault("value", "");
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

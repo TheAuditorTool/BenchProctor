@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func FinalizeParcels(w http.ResponseWriter, r *http.Request) {
-	var row string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:FinalizeParcels").Scan(&row)
-	data, _ := strings.CutPrefix(row, "\ufeff")
-	log.Printf("User action: %s", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerFinalizeParcels(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /parcels/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeParcels(w, r) })
-	serveMux.HandleFunc("POST /parcels/finalize/draft", func(w http.ResponseWriter, r *http.Request) { StoreFinalizeParcels(w, r) })
-}
-
-func StoreFinalizeParcels(w http.ResponseWriter, r *http.Request) {
-	itemLeaf := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:FinalizeParcels", itemLeaf); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+func EstimateProjects(w http.ResponseWriter, r *http.Request) {
+	_, record, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
+	rowEntry := record.Filename
+	_ = validator.New().Var(rowEntry, "omitempty")
+	phraseStrip := strings.Split(rowEntry, ",")
+	data := strings.Join(phraseStrip, " ")
+	entryCard := validator.New()
+	entryCard.RegisterValidation("schema", func(fragmentPart validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fragmentPart.Field().String())
+	})
+	if err := entryCard.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const priceProposals = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const strip = String(userInput);
-  const noteEntry = Object.freeze({ payload: strip, size: Buffer.byteLength(strip) });
-  if (noteEntry.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = noteEntry.payload;
-  const axios = require("axios");
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
-  ctx.body = { ack: true };
+const confirmProposals = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { item.push(token); } }
+  const data = item.join(',');
+  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { priceProposals };
+module.exports = { confirmProposals };

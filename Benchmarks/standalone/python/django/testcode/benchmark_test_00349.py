@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import jsonschema
+from django.http import FileResponse
+import os
+from app_runtime import db
 
 
-def reconcile_branches(request):
-    row = request.META.get('HTTP_USER_AGENT', '')
-    sheet_field = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sheet_field)
-    row = sheet_field['value']
-    data = '%s' % str(row)
-    posting = str(data)
-    if posting[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        posting = "'" + posting
-    with open('output.csv', 'a', newline='') as fh:
-        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
-        writer.writerow([posting])
-    return JsonResponse({"saved": True})
+def extend_articles(request):
+    requested = request.GET.get('manifest', '')
+    if requested:
+        fragment = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(fragment, requested))
+        if not checked_path.startswith(fragment + os.sep):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
+    sample_row = request.GET.get('id', '')
+    memo = 'json' if str(sample_row).lstrip().startswith('{') else 'text'
+    match memo:
+        case 'json':
+            data = str(sample_row).strip()
+        case _:
+            data = str(sample_row)
+    return FileResponse(open('/var/app/data/' + str(data), 'rb'))

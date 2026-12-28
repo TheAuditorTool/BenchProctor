@@ -2,40 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
-#include <vector>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <cstring>
 #include "httplib.h"
 
-void merge_suppliers(const httplib::Request &req, httplib::Response &res)
+void pause_surveys(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    auto fragment = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = fragment(user_input);
-    const std::string _opt = req.get_param_value("view");
-    const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
-    std::vector<std::string> _opt_own;
-    const std::string _opt_session = req.get_header_value("X-Session-Id");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(b.title, '') FROM bookmarks b JOIN sessions s ON s.owner = b.owner WHERE s.sid = ?1 ORDER BY b.id", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
-        while (sqlite3_step(_opt_st) == SQLITE_ROW) _opt_own.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)));
-        sqlite3_finalize(_opt_st);
-    }
-    sqlite3_close(_opt_db);
-    if (_opt_n < _opt_own.size()) std::cout << "showing view " << _opt_own[_opt_n] << std::endl;
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::string::size_type note = 1048576;
+    auto chunk_piece = [note](const std::string &chunk) { return chunk.size() > note ? chunk.substr(0, note) : chunk; };
+    std::string data = chunk_piece(user_input);
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    char *row = static_cast<char *>(std::realloc(_buf, _cap));
+    do {
+        if (row == nullptr) break;
+        _buf = row;
+        std::cout << _buf << " " << _cap << std::endl;
+    } while (0);
+    std::free(_buf);
+    res.set_content("ok", "text/plain");
 }

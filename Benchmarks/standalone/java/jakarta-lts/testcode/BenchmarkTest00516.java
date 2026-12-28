@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/events")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00516 {
 
@@ -34,18 +35,20 @@ public class BenchmarkTest00516 {
     }
 
     @GET
-    @Path("/")
+    @Path("/review")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeTasks(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        String data = java.util.Optional.ofNullable(refererValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> refererValue);
-        int recordCount = Integer.parseInt(data);
-        int column;
-        try { column = Math.multiplyExact(recordCount, 512); }
-        catch (ArithmeticException streamCause) { return Response.status(422).entity("export too large").build(); }
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(column);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    public Response reviewEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Device-Token");
+        if (sideRequested != null) {
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
+            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Device-Token-Subject", sideTokenSubject);
+        }
+        String outline = referer != null ? referer : "";
+        String data = java.util.Optional.ofNullable(outline).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> outline);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

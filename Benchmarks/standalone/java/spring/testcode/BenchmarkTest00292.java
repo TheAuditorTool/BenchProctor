@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00292 {
     @InitBinder
@@ -29,13 +28,20 @@ public class BenchmarkTest00292 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/accounts/reconcile", method = RequestMethod.POST)
-    @ResponseBody
-    public void reconcileAccounts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = field != null ? field : "";
-        String data = title.isEmpty() ? "default" : title;
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @PostMapping(value = {"/estimates/pin", "/estimates/pin/"}, consumes = "application/xml")
+    public void pinEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data = String.format("%.65536s", title);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] topicSheet = new byte[12]; new java.security.SecureRandom().nextBytes(topicSheet);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 extentField = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        extentField.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), topicSheet));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[extentField.getOutputSize(plain.length)];
+        int stripPanel = extentField.processBytes(plain, 0, plain.length, sealed, 0);
+        extentField.doFinal(sealed, stripPanel);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

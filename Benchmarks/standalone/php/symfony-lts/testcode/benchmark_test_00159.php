@@ -6,25 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ScheduleMenusController
+#[Route('/leases/rank', methods: ['POST'])]
+class RankLeasesController
 {
-    #[Route(path: '/menus/schedule', name: 'menus_schedule', methods: ['POST'])]
-    public function scheduleMenus(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $excerpt = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($excerpt) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->headers->get('X-Verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->getContent();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $summary);
+        $data = $summary[1];
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

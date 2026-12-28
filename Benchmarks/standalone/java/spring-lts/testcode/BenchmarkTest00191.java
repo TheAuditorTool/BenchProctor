@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,14 +13,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/credits")
 @Validated
 public class BenchmarkTest00191 {
-    private static class AlbumColumn {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public AlbumColumn() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,20 +29,26 @@ public class BenchmarkTest00191 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/rate", name = "credits.rate", consumes = "application/json")
-    public void rateCredits(@RequestBody AlbumColumn req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        java.util.Map.Entry<String, Boolean> cardPiece = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
-        String data = cardPiece.getValue() ? cardPiece.getKey().strip() : cardPiece.getKey();
-        byte[] topic = new byte[12]; new java.security.SecureRandom().nextBytes(topic);
-        javax.crypto.Cipher part = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        javax.crypto.KeyGenerator caption = javax.crypto.KeyGenerator.getInstance("AES");
-        caption.init(256);
-        javax.crypto.SecretKey slotBatch = caption.generateKey();
-        part.init(javax.crypto.Cipher.ENCRYPT_MODE, slotBatch, new javax.crypto.spec.GCMParameterSpec(128, topic));
-        byte[] listing = part.doFinal(data.getBytes());
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(listing));
+    @PostMapping(value = {"/enrollments/plan", "/enrollments/plan/"}, consumes = "application/xml")
+    public void planEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.io.StringWriter sentence = new java.io.StringWriter();
+        new java.io.PrintWriter(sentence).printf("%s", xmlValue);
+        String data = sentence.toString();
+        String sideRequested = request.getParameter("filter_spec");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSourceFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Filter-Spec-Length", String.valueOf(sideNormalized.getBuffer().length()));
+        }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

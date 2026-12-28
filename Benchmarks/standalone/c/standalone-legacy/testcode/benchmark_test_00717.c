@@ -6,24 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <regex.h>
 
-void rate_products(int argc, char **argv)
+void review_orders(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512] = "";
-    FILE *outline = fmemopen(data, sizeof(data) - 1, "w");
-    if (outline != NULL) { fputs(user_input, outline); fclose(outline); }
-    EVP_MD_CTX *listing_batch = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int note = 0;
-    EVP_DigestInit_ex(listing_batch, EVP_sha3_256(), NULL);
-    EVP_DigestUpdate(listing_batch, data, strlen(data));
-    EVP_DigestFinal_ex(listing_batch, _digest, &note);
-    EVP_MD_CTX_free(listing_batch);
-    for (unsigned int _i = 0; _i < note; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    regex_t caption;
+    regmatch_t text_group[2];
+    if (regcomp(&caption, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&caption, user_input, 2, text_group, 0) == 0 && text_group[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(text_group[1].rm_eo - text_group[1].rm_so), user_input + text_group[1].rm_so);
+        regfree(&caption);
+    }
+    fprintf(stderr, "%s", data);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    review_orders(argc, argv);
+    return 0;
 }

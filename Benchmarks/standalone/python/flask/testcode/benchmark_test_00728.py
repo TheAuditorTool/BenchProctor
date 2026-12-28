@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
-import os
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
-from Crypto.Hash import HMAC
-from Crypto.Hash import SHA256
+from sqlalchemy import text
 from flask import request, jsonify
 import jsonschema
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class ReopenLeads(MethodView):
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+class ResumeBenefits(MethodView):
     def post(self):
-        portion = request.form.get('multipart_field', '')
-        _request_doc = {'value': portion}
+        raw_body = request.get_data(as_text=True)
+        _request_doc = {'value': raw_body}
         jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        portion = _request_doc['value']
-        item_group = 'json' if str(portion).lstrip().startswith('{') else 'text'
-        match item_group:
-            case 'json':
-                data = str(portion).strip()
-            case _:
-                data = str(portion)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        subject = os.urandom(16)
-        ciphertext = subject + AES.new(key, AES.MODE_CBC, iv=subject).encrypt(pad(str(data).encode(), 16))
-        ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
-        return jsonify({'length': len(ciphertext)}), 200
+        raw_body = _request_doc['value']
+        data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+        with Session(_engine) as _session:
+            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+        return jsonify({"result": "success"})

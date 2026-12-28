@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use base64::Engine;
-use base64::engine::general_purpose;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn publish_accounts(body: web::Bytes) -> HttpResponse {
-    let clause = String::from_utf8_lossy(&body).to_string();
+pub async fn confirm_agreements(req: HttpRequest) -> HttpResponse {
+    let entry = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&clause).unwrap_or_default()).to_string();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    crate::shared::write_csv(&[&*data, "data"]);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/accounts/publish", actix_web::web::post().to(publish_accounts));
+    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
+    fn deliver_tile(row_column: String) -> String { row_column.trim().to_string() }
+    let data = deliver_tile(entry.clone());
+    let block_group = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    HttpResponse::Ok().content_type("text/html").body(format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&block_group)))
 }

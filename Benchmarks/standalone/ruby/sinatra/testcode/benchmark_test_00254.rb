@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "jwt"
+require "dry/schema"
+require "sequel"
 
-class ResumeDrivers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DuplicateCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +20,16 @@ class ResumeDrivers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/drivers/resume") do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

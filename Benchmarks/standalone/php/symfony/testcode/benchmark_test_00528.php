@@ -3,18 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/reviews/pin', methods: ['POST'])]
-class PinReviewsController
+class TallyDiscountsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/discounts/tally', name: 'discounts_tally', methods: ['POST'])]
+    public function tallyDiscounts(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$userInput);
-        return $response;
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $titlePart = [];
+        $titlePart[] = (string) $userInput;
+        $data = implode('', $titlePart);
+        $partGroup = (float)$data;
+        $request->getSession()->set('data', (string) $partGroup);
+        return new JsonResponse(["committed" => true]);
     }
 }

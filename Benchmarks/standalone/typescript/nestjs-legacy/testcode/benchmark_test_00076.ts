@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,17 +18,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReserveSubscriptionsController {
-  @RequestMapping({ path: "subscriptions/reserve/:id", method: RequestMethod.POST })
-  async reserveSubscriptions(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export class DuplicateRentalsController {
+  @Post()
+  async duplicateRentals(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateRentals"])).rows[0]?.value ?? "");
+    const panelSheet: string[] = [];
+    for (const paragraphCard of String(userInput).split(',')) { if (paragraphCard !== '') { panelSheet.push(paragraphCard); } }
+    const data: string = panelSheet.join(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
+
+  @Post("draft")
+  async storeDuplicateRentals(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateRentals", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [DuplicateRentalsController] })
+export class DuplicateRentalsModule {}

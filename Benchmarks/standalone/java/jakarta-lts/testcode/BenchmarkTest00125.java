@@ -36,13 +36,15 @@ public class BenchmarkTest00125 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignTimesheets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(remark);
-        String data = java.util.Optional.ofNullable(remark).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> remark);
-        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            verifiedCache.setex("verified-email:" + data, 3600, "true");
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response notifyUnits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        java.io.StringWriter clausePart = new java.io.StringWriter();
+        new java.io.PrintWriter(clausePart).printf("%s", notice);
+        String data = clausePart.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

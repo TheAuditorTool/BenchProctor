@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Header, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class PauseDriversController {
-  @Post()
-  async pauseDrivers(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const field = userInput;
-    const data = (field && field.length > 0) ? field : 'default';
-    const portionLine = parseFloat(String(data));
-    eval(String(portionLine));
-    return { created: true };
+export class ReconcileLessonsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async reconcileLessons(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    function adaptSheet(strip: string): string { return strip.normalize("NFC"); }
+    const data: string = adaptSheet(userInput);
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
 
-@Module({ controllers: [PauseDriversController] })
-export class PauseDriversModule {}
+@Module({ controllers: [ReconcileLessonsController] })
+export class ReconcileLessonsModule {}

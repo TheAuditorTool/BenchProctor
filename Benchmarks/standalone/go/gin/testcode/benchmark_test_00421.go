@@ -13,29 +13,33 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizeRentalsHandler struct{}
-
-func (PrioritizeRentalsHandler) handle(c *gin.Context) {
-	slot, _, _ := c.Request.BasicAuth()
-	_ = validator.New().Var(slot, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(slot)[1]
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyRoots := x509.NewCertPool()
-	currencyCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, currencyCaFile := range currencyCaFiles {
-		if currencyCaPEM, err := os.ReadFile(currencyCaFile); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+func ReassignCategories(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReassignCategories").Scan(&storedValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(storedValue)[1]
+	paragraph := c.DefaultQuery("country", "SE")
+	elementRow, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	item := x509.NewCertPool()
+	item.AppendCertsFromPEM(elementRow)
+	note := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: item}}}
+	if stripCard, err := note.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(paragraph)); err == nil {
+		stripCard.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(stripCard.StatusCode))
+	}
+	blockRow := x509.NewCertPool()
+	contentUnit, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, headingBatch := range contentUnit {
+		if clauseUnit, err := os.ReadFile(headingBatch); err == nil {
+			blockRow.AppendCertsFromPEM(clauseUnit)
 		}
 	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: blockRow}}}
 	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
@@ -44,4 +48,13 @@ func (PrioritizeRentalsHandler) handle(c *gin.Context) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	c.Data(200, "text/plain", body)
+}
+
+func StoreReassignCategories(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReassignCategories", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

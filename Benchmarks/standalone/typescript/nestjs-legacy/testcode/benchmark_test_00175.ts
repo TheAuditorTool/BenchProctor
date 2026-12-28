@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Redirect, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreSeasonsController {
-  @RequestMapping({ path: "seasons/restore", method: RequestMethod.POST })
-  async restoreSeasons(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const remarkRecord: string[] = [];
-    for (const panel of String(userInput).split(',')) { if (panel !== '') { remarkRecord.push(panel); } }
-    const data: string = remarkRecord.join(',');
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    const field = '"' + cell.replace(/"/g, '""') + '"';
-    const row = [field, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class EstimatePatientsController {
+  @RequestMapping({ path: "patients/estimate", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  @Redirect()
+  async estimatePatients(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const paragraph = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const memoLot = paragraph.get(String(data));
+    if (memoLot === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return { url: memoLot };
   }
 }

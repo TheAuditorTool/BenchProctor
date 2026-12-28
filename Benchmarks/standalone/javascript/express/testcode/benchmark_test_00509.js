@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const zod = require("zod");
-const express = require("express");
+const joi = require("joi");
 
-async function settlePrices(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const deliverPanel = (notice) => String(notice).trim();
-  const data = deliverPanel(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const contentBatch = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", contentBatch, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+async function unlockPeriods(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const piece = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(piece)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", piece);
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const fieldBlock = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!fieldBlock.success) { res.status(400).json({error:"invalid"}); return; }
+  const itemStack = fieldBlock.data;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(itemStack));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/settle", settlePrices);
-module.exports = router;
+module.exports = { unlockPeriods };

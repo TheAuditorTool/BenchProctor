@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "net/http"
+require "sequel"
 
-class FinalizeFulfillments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class NotifyShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +20,23 @@ class FinalizeFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fulfillments/finalize") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = request.env["HTTP_X_TITLE"].to_s
-    unless peer_field_value.empty?
-      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
-      content_type :html
-      halt peer_processed
-    end
-    content_type :html
-    "<div>" + data + "</div>"
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:notify_shifts").get(:value).to_s
+    summary = user_input.split(',')
+    data = summary.join(' ')
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    content_type :json
+    JSON.generate({ status: status })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:notify_shifts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

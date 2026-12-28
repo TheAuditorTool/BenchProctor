@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import json
-from django.contrib.auth.models import User
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def cancel_vehicles(request):
-    segment = json.loads(request.body or b'{}').get('payload', '')
-    subject_lot = str(segment).split(',')
-    data = ' '.join(subject_lot)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    matches = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
-    return JsonResponse({'matches': matches}, status=200)
+def plan_assets(request):
+    paragraph = request.POST.get('multipart_field', '')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    match {'value': paragraph}:
+        case {'value': data}:
+            pass
+    snapshot_extent = str(data).split(',')
+    count = np.int16(0)
+    for passage in snapshot_extent:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

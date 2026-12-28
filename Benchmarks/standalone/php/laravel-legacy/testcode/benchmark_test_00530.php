@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferDepositsController
+class AssignBudgetsController
 {
-    public function transferDeposits(Request $request)
+    public function assignBudgets(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $row = (string) getenv('PAYLOAD_MAC_KEY');
-        [$sampleEntry, $tile] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($row === '' || !hash_equals(hash_hmac('sha256', $tile, $row), $sampleEntry)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($tile);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $cell = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $cell->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

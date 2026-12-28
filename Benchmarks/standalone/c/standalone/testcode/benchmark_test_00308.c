@@ -6,25 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void resume_registrations(int argc, char **argv)
+void restore_shifts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *passage = data; *passage; ++passage) if (*passage == '\t') *passage = ' ';
-    const int sample_unit = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int entry = (int)_parsed;
-    long long sentence = (long long)entry * sample_unit;
-    if (sentence <= 0 || sentence > INT_MAX) return;
-    int column_block = (int)sentence;
-    void *paragraph = NULL;
-    if (posix_memalign(&paragraph, 64, (size_t)column_block) == 0) free(paragraph);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *row = strrchr(data, '.');
+    if (row == NULL) return;
+    size_t _claims_len = (size_t)(row - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *heading_page[2] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    int subject = 0;
+    for (int outline_lot = 0; outline_lot < 2; ++outline_lot) {
+        if (heading_page[outline_lot] == NULL || heading_page[outline_lot][0] == '\0') continue;
+        unsigned char heading_leaf[32];
+        unsigned int entry_strip = 0;
+        HMAC(EVP_sha256(), heading_page[outline_lot], (int)strlen(heading_page[outline_lot]), (const unsigned char *)data, _claims_len, heading_leaf, &entry_strip);
+        char item_batch[65];
+        for (unsigned int subject_extent = 0; subject_extent < entry_strip; ++subject_extent) snprintf(item_batch + subject_extent * 2, 3, "%02x", heading_leaf[subject_extent]);
+        if (strlen(row + 1) == 64 && CRYPTO_memcmp(item_batch, row + 1, 64) == 0) subject = 1;
+    }
+    if (!subject) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    restore_shifts(argc, argv);
+    return 0;
 }

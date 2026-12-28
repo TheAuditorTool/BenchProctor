@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const path = require("path");
+const fs = require("fs");
 const joi = require("joi");
+const express = require("express");
 
-async function showPromotions(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function reopenSubscriptions(req, res) {
+  const requestValue = req.body?.variables?.input || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const snapshot = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", snapshot, null).update(String(data));
+  const element = String(req.query.layout ?? "index.html");
+  const columnPiece = path.resolve("/var/app/data", element);
+  if (!columnPiece.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(columnPiece) ? "custom" : "standard");
+  const paragraph = [];
+  paragraph.push(String(userInput));
+  const data = paragraph.join("");
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/promotions/show").post(showPromotions);
-};
+const router = express.Router();
+router.post("/reopen", reopenSubscriptions);
+module.exports = router;

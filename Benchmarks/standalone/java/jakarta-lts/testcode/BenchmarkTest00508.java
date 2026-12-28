@@ -5,8 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
-import javax.net.ssl.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -35,31 +33,28 @@ public class BenchmarkTest00508 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockDiscounts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = xmlBody;
-        String data = card;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-            com.fasterxml.jackson.databind.JsonNode segmentBatch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[0]));
-            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(segmentBatch.path("kid").asText()).getName() + ".pub");
-            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { return Response.status(401).entity("unknown signing key").build(); }
-            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Delegate-Token-Subject", sideJwtClaims.path("sub").asText());
-        }
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    public Response extendKits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String snapshotSlip = outline.indexOf(':') >= 0 ? outline.substring(0, outline.indexOf(':')) : outline;
+        new org.yaml.snakeyaml.Yaml().dump(snapshotSlip);
+        String data = java.util.Optional.ofNullable(snapshotSlip).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> snapshotSlip);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Mac piece = javax.crypto.Mac.getInstance("HmacSHA256");
+        piece.init(new javax.crypto.spec.SecretKeySpec(dataKey, "HmacSHA256"));
+        byte[] column = piece.doFinal("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] phraseItem = piece.doFinal("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] subjectLot = new byte[16]; new java.security.SecureRandom().nextBytes(subjectLot);
+        javax.crypto.Cipher listingUnit = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
+        listingUnit.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(column, "AES"), new javax.crypto.spec.IvParameterSpec(subjectLot));
+        byte[] sealed = listingUnit.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        javax.crypto.Mac excerptLine = javax.crypto.Mac.getInstance("HmacSHA256");
+        excerptLine.init(new javax.crypto.spec.SecretKeySpec(phraseItem, "HmacSHA256"));
+        excerptLine.update(subjectLot);
+        byte[] excerptItem = excerptLine.doFinal(sealed);
+        response.setHeader("X-Sealed-With", java.util.Base64.getEncoder().encodeToString(excerptItem));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

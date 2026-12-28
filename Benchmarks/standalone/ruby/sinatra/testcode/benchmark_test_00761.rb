@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "redis"
 
-class ActivateSurveys < Sinatra::Base
+class ConfirmLots < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +18,16 @@ class ActivateSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/surveys/activate") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    page = lambda do |piece_lot|
-      piece_lot.to_s.strip
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = page.call(user_input)
-    processed = data.to_s.gsub("<script", "&lt;script")
-    content_type :html
-    "<div>" + processed + "</div>"
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,16 +29,12 @@ public class BenchmarkTest00087 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/leads/lock", "/leads/lock/"}, consumes = "multipart/form-data")
-    public void lockLeads(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = multipartField != null ? multipartField : "";
-        java.util.Map<String, String> passageTile = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        passageTile.putAll(java.util.Map.of("value", tile));
-        String data = passageTile.get("value");
-        java.util.List<String> sample = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(sample);
-        String notice = String.join("", sample.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + notice);
+    @RequestMapping(path = {"/rewards/detail", "/rewards/detail/"}, method = RequestMethod.GET)
+    public void detailRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = host != null ? host : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        byte[] digest = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(outline.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

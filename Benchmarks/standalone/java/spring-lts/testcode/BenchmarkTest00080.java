@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,14 +13,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/segments")
 @Validated
 public class BenchmarkTest00080 {
-    private static class ScrollRow {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ScrollRow() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,20 +29,17 @@ public class BenchmarkTest00080 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/plan", name = "segments.plan", consumes = "application/json")
-    public void planSegments(@RequestBody ScrollRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String data = strip.replace("\u0000", "");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher titleSheet = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        titleSheet.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[titleSheet.getOutputSize(plain.length)];
-        int listing = titleSheet.processBytes(plain, 0, plain.length, sealed, 0);
-        listing += titleSheet.doFinal(sealed, listing);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, listing)));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/tenants/hold", "/tenants/hold/"})
+    public void holdTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = xCustomHeader != null ? xCustomHeader : "";
+        String data;
+        if (note.length() > 65536) { data = note.substring(0, 65536); }
+        else { data = note; }
+        record BundlePanel(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String excerptUnit) {}
+        jakarta.validation.Validator memoRecord = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!memoRecord.validate(new BundlePanel(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

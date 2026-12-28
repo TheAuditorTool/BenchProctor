@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "bcrypt"
+require "securerandom"
 
-class PriceVehiclesController < ApplicationController
+class ReopenCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +14,12 @@ class PriceVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_vehicles
-    user_input = request.body.read
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    render json: { status: "ok" }
+  def reopen_courses
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    digest = BCrypt::Password.create(user_input.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

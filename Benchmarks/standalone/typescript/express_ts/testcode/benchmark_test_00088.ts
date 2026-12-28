@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
+import * as nunjucks from "nunjucks";
+import { Router } from "express";
 
-export const prioritizeRefunds = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("__Secure-language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = nodeUtil.format("%s", userInput);
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ accepted: true });
+const rankDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  function tidyLine(element: string): string { return element.normalize("NFC"); }
+  const data: string = tidyLine(userInput);
+  const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/rank", rankDiscounts);
+export default router;

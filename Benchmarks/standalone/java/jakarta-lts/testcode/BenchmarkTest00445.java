@@ -5,8 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -35,15 +34,17 @@ public class BenchmarkTest00445 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseAllocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        String sectionPiece = chunk.matches("^(config|data|index|schema)$") ? chunk : "config";
-        String tile = Files.readString(Paths.get("/var/app/data/" + sectionPiece), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(tile.length()));
+    public Response pinRewards(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.regex.Matcher part = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(uploadContent);
+        String data = part.matches() ? part.group(1) : "";
+        java.util.Date titleSlip = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long heading = titleSlip.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(heading));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

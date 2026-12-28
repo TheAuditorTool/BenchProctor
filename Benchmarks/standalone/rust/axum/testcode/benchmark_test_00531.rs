@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::HeaderMap;
+use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn reassign_visits(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let slot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|chunk_leaf| chunk_leaf.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
-    let data = serde_json::from_str::<serde_json::Value>(&slot)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
+pub async fn resume_programs(Path(path_id): Path<String>) -> impl IntoResponse {
+    let portion = path_id.clone();
+    let data = portion.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static VARIANT_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+    if !VARIANT_TILE.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

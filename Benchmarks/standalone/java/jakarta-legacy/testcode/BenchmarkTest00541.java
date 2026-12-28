@@ -36,22 +36,13 @@ public class BenchmarkTest00541 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeReviews(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("stylesheet");
-        if (sideRequested != null) {
-            java.nio.file.Path panel = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path panelRow = panel.resolve(sideRequested).normalize();
-            if (!panelRow.startsWith(panel)) { return Response.status(403).build(); }
-            String sideCheckedPath = panelRow.toString();
-            response.setHeader("X-Stylesheet-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        String column = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        String data = column.replace("\u0000", "");
-        java.util.Set<String> sentence = java.util.Set.of("config.json", "index.html");
-        if (!sentence.contains(data)) { return Response.status(403).build(); }
-        String cell = "/var/app/data/" + data;
-        java.nio.file.Files.copy(java.nio.file.Paths.get(cell), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    public Response lockSeasons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        java.io.StringWriter stripSlip = new java.io.StringWriter();
+        new java.io.PrintWriter(stripSlip).printf("%s", phrase);
+        String data = stripSlip.toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

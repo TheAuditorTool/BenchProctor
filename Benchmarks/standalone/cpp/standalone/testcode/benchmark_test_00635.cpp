@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <curl/curl.h>
+#include <cstring>
+#include <memory>
 
-struct BundleExtent { virtual std::string tidy_stack() const = 0; virtual ~BundleExtent() = default; };
-struct BinderSheet : BundleExtent { std::string title; explicit BinderSheet(const std::string &element_row) : title(element_row) {} std::string tidy_stack() const override { return title; } };
-
-void lock_customers(int, char **)
+void create_inspections(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing locale " << _opt_owner.get() << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    BinderSheet panel(user_input);
-    const BundleExtent &card = panel;
-    std::string data = card.tidy_stack();
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) delete[] _p;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    create_inspections(argc, argv);
+    return 0;
 }

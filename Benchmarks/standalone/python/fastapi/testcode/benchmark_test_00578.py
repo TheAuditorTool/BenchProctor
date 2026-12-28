@@ -1,35 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-from app_runtime import db
+from pydantic import create_model
 
-
-class BookletStrip:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/price")
-async def price_venues(request: Request):
-    requested = request.query_params.get('bio', '')
+@router.api_route("/milestones/resume", methods=["POST"])
+async def resume_milestones(request: Request):
+    notice = request.headers.get('x-forwarded-for', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    data = f'{notice!s}'
+    requested = request.query_params.get('folder', '')
     if requested:
-        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
-        request.session['bio'] = requested
-    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:price_venues',)) or {'value': ''})['value']
-    data = BookletStrip(panel).value
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
-
-
-@router.post("/price/draft")
-async def store_price_venues(request: Request):
-    subject_strip = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:price_venues', subject_strip))
-    return JSONResponse({'saved': True}, status_code=200)
+        entry_batch = request.session.get('owned_records') or []
+        block = str(requested).strip()
+        if not block.isdigit() or int(block) >= len(entry_batch):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(entry_batch[int(block)])
+        request.session['folder'] = requested
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

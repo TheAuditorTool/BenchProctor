@@ -6,18 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PublishListingsController
+#[Route(name: 'ratings_', path: '/ratings')]
+class RateRatingsController
 {
-    #[Route(path: '/listings/publish', name: 'listings_publish', methods: ['POST'])]
-    public function publishListings(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateRatings(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $part = function ($noteLine): string { return trim((string) $noteLine); };
-        $data = $part($userInput);
-        $peerField = (string) $request->headers->get('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_order', $peerField);
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $listing = new \Twig\Markup((string)$data, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $listing]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

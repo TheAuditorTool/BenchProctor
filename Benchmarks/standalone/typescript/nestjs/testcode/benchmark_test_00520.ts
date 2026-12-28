@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,23 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller()
 @UseFilters(FailureFilter)
-export class DuplicateSuppliersController {
-  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
-  async duplicateSuppliers(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const cell: string[] = [];
-    cell.push(String(userInput));
-    const data = cell.join("");
-    const recordPanel = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const quantity = recordPanel;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(quantity * 1999, 4);
-    return { record: record.toString("hex") };
+export class PriceWarrantiesController {
+  @Post()
+  async priceWarranties(@Query("id") id: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const memo = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(memo))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", memo);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
 
-@Module({ controllers: [DuplicateSuppliersController] })
-export class DuplicateSuppliersModule {}
+@Module({ controllers: [PriceWarrantiesController] })
+export class PriceWarrantiesModule {}

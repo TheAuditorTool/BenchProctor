@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class AssignTenantsController < ApplicationController
+class RestoreRatingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,28 @@ class AssignTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_tenants
-    user_input = (params[:item] || {})[:value].to_s
+  def restore_ratings
+    user_input = request.user_agent.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (request.query_parameters[:limit] || "20").to_s
-    sentence = Integer(peer_field_value, exception: false).to_s
-    session[:last_limit] = sentence
-    User.find_by_sql("SELECT * FROM users WHERE id = '" + data + "'")
-    render json: { status: "ok" }
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.headers["X-Sort"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_sort] = peer_field_value
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

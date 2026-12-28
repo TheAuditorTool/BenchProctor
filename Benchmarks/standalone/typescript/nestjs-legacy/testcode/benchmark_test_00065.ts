@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "leads", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PauseRewardsController {
-  @RequestMapping({ path: "rewards/pause", method: RequestMethod.POST })
-  async pauseRewards(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const strip: string[] = [];
-    for (const partSlip of String(userInput).split(',')) { if (partSlip !== '') { strip.push(partSlip); } }
-    const data: string = strip.join(',');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const entry = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", entry, null).update(String(data));
-    return { created: true };
+export class ReviewLeadsController {
+  @Post("review")
+  async reviewLeads(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const assembleGroup = (paragraph: string): string => paragraph.trim();
+    const data: string = assembleGroup(userInput);
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }

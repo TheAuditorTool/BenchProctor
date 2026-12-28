@@ -2,36 +2,31 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func ReviewDispatches(w http.ResponseWriter, r *http.Request) {
-	segment := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(segment)
-	var data string
-	if len(segment) > 0 {
-		data = segment
-	} else {
-		data = "default"
+func ApproveCategories(w http.ResponseWriter, r *http.Request) {
+	var extent string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveCategories").Scan(&extent)
+	var noticePiece strings.Builder
+	fmt.Fprintf(&noticePiece, "%s", extent)
+	data := noticePiece.String()
+	channel := r.URL.Query().Get("channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
-		return
-	}
-	noticePiece := make([]byte, 12)
-	copy(noticePiece[0:4], "SETL")
-	binary.BigEndian.PutUint32(noticePiece[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(noticePiece[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(noticePiece)})
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReviewDispatches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /dispatches/review", func(w http.ResponseWriter, r *http.Request) { ReviewDispatches(w, r) })
+func StoreApproveCategories(w http.ResponseWriter, r *http.Request) {
+	item := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveCategories", item); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

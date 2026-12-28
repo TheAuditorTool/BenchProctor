@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,18 +29,21 @@ public class BenchmarkTest00412 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/trips/create", "/trips/create/"}, method = RequestMethod.POST)
-    public void createTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cell = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        String data = java.util.Optional.ofNullable(cell).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cell);
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        java.util.Map<String, Object> draftPart = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (draftPart == null) {
-            draftPart = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", draftPart);
-        }
-        draftPart.putAll(java.util.Map.of("displayName", data));
+    @RequestMapping(path = {"/vendors/finalize", "/vendors/finalize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void finalizeVendors(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data;
+        if (remark.length() > 65536) { data = remark.substring(0, 65536); }
+        else { data = remark; }
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException sessionProblem) { response.sendError(400); return; }
+        var contentItem = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int listing = contentItem;
+        int sample = 0;
+        for (int slotEntry = 0; slotEntry < 24; slotEntry++) { sample += listing; }
+        if (sample > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(sample));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

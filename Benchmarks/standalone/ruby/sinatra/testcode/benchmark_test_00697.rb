@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "base64"
 
-class CancelFacilities < Sinatra::Base
-  enable :sessions
+class CreateDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +17,15 @@ class CancelFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/facilities/cancel") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = Base64.decode64(user_input)
-    peer_field_value = (params[:unit] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:last_unit] = peer_field_value
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    segment = OpenSSL::Cipher::AES.new(256, :ECB)
+    segment.encrypt
+    segment.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    element_field = segment.update(data.to_s) + segment.final
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(element_field) })
   end
 end

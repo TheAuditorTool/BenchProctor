@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-import markdown
-import bleach
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import sys
 
 
-def show_surveys(request):
-    portion = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if portion:
-        data = portion
-    else:
-        data = ''
-    requested = request.GET.get('signature', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        request.session['signature'] = requested
-    data = bleach.clean(markdown.markdown(data))
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+class GazetteSlip:
+    def __init__(self, strip):
+        self._raw = strip
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def unlock_channels(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    data = GazetteSlip(tag_value).value
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("surveys/show", show_surveys, name="surveys-show"),
+    path("channels/unlock", unlock_channels, name="channels-unlock"),
 ]

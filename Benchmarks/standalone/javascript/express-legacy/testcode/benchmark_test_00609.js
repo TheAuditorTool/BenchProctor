@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function pinEnrollments(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function reshapeItem(sheet) { return String(sheet).normalize("NFC"); }
-  const data = reshapeItem(userInput);
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const { PrismaClient } = require("@prisma/client");
-  const topicExtent = new PrismaClient();
-  await topicExtent.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + data + "'");
-  res.json({ done: true });
+async function tallyBatches(req, res) {
+  const userInput = req.headers.referer || "";
+  const listing = String(userInput);
+  const tilePiece = Object.freeze({ payload: listing, size: Buffer.byteLength(listing) });
+  if (tilePiece.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = tilePiece.payload;
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }
 
-module.exports = { pinEnrollments };
+module.exports = { tallyBatches };

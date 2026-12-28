@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import secrets
+from fastapi import APIRouter, Request
+import jwt
+import os
 from fastapi.responses import JSONResponse
-import hashlib
+import re
 from app_runtime import db
 
 
-async def assign_packages(request: Request):
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_packages',)) or {'value': ''})['value']
-    element = 'json' if str(stored_value).lstrip().startswith('{') else 'text'
-    match element:
-        case 'json':
-            data = str(stored_value).strip()
-        case _:
-            data = str(stored_value)
-    token = secrets.token_urlsafe(24)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router = APIRouter()
 
 
-async def store_assign_packages(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_packages', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/price")
+async def price_subscriptions(request: Request):
+    page = (await request.body()).decode('utf-8')
+    data = re.fullmatch(r'(.*)', str(page), re.DOTALL).group(1)
+    requested = request.query_params.get('badge', '')
+    if requested:
+        posting_stack = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + posting_stack + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

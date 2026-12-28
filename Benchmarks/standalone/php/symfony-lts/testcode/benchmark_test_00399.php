@@ -4,15 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReserveOrdersController
+#[Route(name: 'batches_', path: '/batches')]
+class ReviewBatchesController
 {
-    public function __invoke(Request $request)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewBatches(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        unserialize($data);
+        $passageStack = function ($draftGroup): string { return trim((string) $draftGroup); };
+        $data = $passageStack($userInput);
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

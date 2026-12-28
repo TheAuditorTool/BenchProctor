@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from lxml import etree
 import re
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
+class DossierLeaf(BaseModel):
+    payload: str = ''
 
-
-@router.api_route("/lessons/summarize", methods=["POST"])
-async def summarize_lessons(request: Request):
-    notice = request.query_params.get('id', '')
-    sheet_column = 'json' if str(notice).lstrip().startswith('{') else 'text'
-    match sheet_column:
-        case 'json':
-            data = str(notice).strip()
-        case _:
-            data = str(notice)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    return RedirectResponse(url=str(data))
+async def plan_memberships(request: Request, req: DossierLeaf):
+    phrase = req.payload
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    data = '%s' % str(phrase)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

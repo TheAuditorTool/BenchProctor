@@ -2,47 +2,47 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-type RestoreSuppliersHandler struct{}
-
-func (RestoreSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RateCategories(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.URL.Query().Get("locale")
-	if block == "" {
-		block = "en_US"
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	rowPiece := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !rowPiece.MatchString(block) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Locale", block)
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		remark, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(remark))
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRestoreSuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("/suppliers/restore", RestoreSuppliersHandler{})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	cardRecord := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, cardRecord))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ExtendPatients < Sinatra::Base
-  enable :sessions
+class ArchivePayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,21 +18,15 @@ class ExtendPatients < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = Base64.decode64(user_input)
-    peer_field_value = params[:project].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
+    user_input = params[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    IO.popen(["sh", "-c", "echo " + data], &:read)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ status: "ok" })
   end
 end

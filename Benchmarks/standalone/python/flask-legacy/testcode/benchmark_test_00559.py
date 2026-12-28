@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+import numpy as np
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def recast_strip(block):
-    def rework_piece():
-        return block.strip()
-    return rework_piece
-
-def restore_discounts():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_discounts',)) or {'value': ''})['value']
-    block_lot = recast_strip(stored_value)
-    data = block_lot()
-    token = '%06d' % secrets.randbelow(1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("estimate_menus", __name__)
 
 
-def store_restore_discounts():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_discounts', draft))
-    return jsonify({'saved': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/discounts/restore", view_func=restore_discounts, methods=["POST"])
-    app.add_url_rule("/discounts/restore/draft", view_func=store_restore_discounts, methods=["POST"])
+@bp.post("/estimate", endpoint="menus_estimate")
+def estimate_menus():
+    summary = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = str(summary).replace('\x00', '')
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200

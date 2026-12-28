@@ -36,15 +36,9 @@ public class BenchmarkTest00352 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileAddresses(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String memo = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
-        java.io.StringWriter extentItem = new java.io.StringWriter();
-        new java.io.PrintWriter(extentItem).printf("%s", memo);
-        String data = extentItem.toString();
-        String part = data.matches("^(config|data|index|schema)$") ? data : "config";
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + part), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response mergePrograms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = forwardedHost != null ? forwardedHost : "";
+        String cookieValue = java.net.URLEncoder.encode(outline, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
     }
 }

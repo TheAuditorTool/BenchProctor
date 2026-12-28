@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,22 +28,15 @@ public class BenchmarkTest00245 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record DossierRecord(String payload) {
-        DossierRecord { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping({"/credits/settle", "/credits/settle/"})
-    public void settleCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
-        DossierRecord payload = new DossierRecord(row);
-        String data = payload.payload();
-        String sentenceSheet = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        try {
-            java.net.http.HttpRequest clause = java.net.http.HttpRequest.newBuilder(java.net.URI.create(sentenceSheet)).GET().build();
-            java.net.http.HttpResponse<String> section = java.net.http.HttpClient.newHttpClient().send(clause, java.net.http.HttpResponse.BodyHandlers.ofString());
-            response.setHeader("X-Fetch-Status", String.valueOf(section.statusCode()));
-        } catch (Exception storageException) { response.sendError(502); }
+    @RequestMapping(path = {"/subscriptions/review", "/subscriptions/review/"}, method = RequestMethod.GET)
+    public void reviewSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = java.util.Arrays.stream(listing.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.security.MessageDigest sectionLine = java.security.MessageDigest.getInstance("SHA3-256");
+        java.security.DigestInputStream outline = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sectionLine);
+        outline.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sectionLine.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

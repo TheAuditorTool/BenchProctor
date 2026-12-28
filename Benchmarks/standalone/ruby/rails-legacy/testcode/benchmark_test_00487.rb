@@ -2,10 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "net/http"
+require "active_model"
+require "base64"
+require "nokogiri"
 
-class ReassignJobsController < ApplicationController
+class EstimateInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +14,21 @@ class ReassignJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_jobs
-    user_input = request.headers["Authorization"].to_s
-    title = user_input.to_s.split(',', -1)
-    piece_entry = []
-    piece_entry << title.shift.strip until title.empty?
-    data = piece_entry.join(',')
-    peer_field_value = (request.headers["X-Region"] || "north").to_s
-    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
-    memo = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    uri = URI.parse(memo.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { region: peer_processed, upstream_status: reply.code.to_i }
+  def estimate_invoices
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    paragraph_strip = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new(value: data.to_s)
+    unless paragraph_strip.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_bookings() {
-  user_input="`cat /dev/stdin`"
-  notice="${user_input}"
-  combine_strip() { printf "%s" "$notice" | sed 's/[[:space:]]*$//'; }
-  data=`combine_strip`
-  printf '%s' "$data" | shasum -a 1
+estimate_enrollments() {
+  user_input="$APP_INPUT"
+  condense_field() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`condense_field "$user_input"`
+  clause="${data//..\//}"
+  head -c 65536 -- "/var/app/data/$clause"
 }
 
-cancel_bookings "$@"
+estimate_enrollments "$@"

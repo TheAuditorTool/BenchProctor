@@ -7,22 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
-
-void settle_teams(int argc, char **argv)
+void approve_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *_opt = getenv("CONTENT_LENGTH");
+    const char *_opt = getenv("HTTP_ACCEPT");
     if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("length=%d\n", _opt_rows);
-    int _port;
-    if (c_parse_port(user_input, &_port) != 0) puts("using the configured port");
-    printf("port %d\n", _port);
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    printf(user_input);
+    printf("\n");
+}
+
+int main(int argc, char **argv)
+{
+    approve_bids(argc, argv);
+    return 0;
 }

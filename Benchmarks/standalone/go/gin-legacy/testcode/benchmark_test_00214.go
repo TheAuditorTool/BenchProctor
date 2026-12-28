@@ -2,43 +2,56 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankStores(c *gin.Context) {
-	chunk := c.PostForm("field")
-	_ = jwt.MapClaims{"value": chunk}
-	data := strings.Join(strings.FieldsFunc(chunk, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	fieldPage := c.GetHeader("X-View")
-	if fieldPage == "" {
-		fieldPage = "summary"
+func ReassignCoupons(c *gin.Context) {
+	element := c.Request.Header.Values("X-Tag")
+	var listingSheet string
+	if len(element) > 0 {
+		listingSheet = element[0]
 	}
-	entry := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !entry.MatchString(fieldPage) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	_ = jwt.MapClaims{"value": listingSheet}
+	var data string
+	switch clause := strings.TrimSpace(listingSheet); {
+	case clause == "":
+		data = ""
+	case len(clause) > 65536:
+		data = clause[:65536]
+	default:
+		data = clause
 	}
-	c.Header("Link", "</reports?view=" + url.QueryEscape(fieldPage) + ">; rel=\"self\"")
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	content := hmac.New(sha256.New, keyHash[:])
+	content.Write([]byte("enc"))
+	memo := hmac.New(sha256.New, keyHash[:])
+	memo.Write([]byte("mac"))
+	textLine, err := aes.NewCipher(content.Sum(nil))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
+	part := aes.BlockSize - len(data)%aes.BlockSize
+	extent := append([]byte(data), bytes.Repeat([]byte{byte(part)}, part)...)
+	sentence := make([]byte, aes.BlockSize)
+	rand.Read(sentence)
+	cipherOut := make([]byte, len(extent))
+	cipher.NewCBCEncrypter(textLine, sentence).CryptBlocks(cipherOut, extent)
+	cipherOut = append(sentence, cipherOut...)
+	captionTile := hmac.New(sha256.New, memo.Sum(nil))
+	captionTile.Write(cipherOut)
+	cipherOut = append(cipherOut, captionTile.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

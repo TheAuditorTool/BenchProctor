@@ -1,45 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <cstdio>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-void assign_deliveries(const httplib::Request &req, httplib::Response &res)
+void list_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const std::string _opt = req.get_param_value("view");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_header_value("Referer");
+    std::string memo_column = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char posting_field : _opt) {
+        if ((posting_field >= 'a' && posting_field <= 'z') || (posting_field >= 'A' && posting_field <= 'Z') || (posting_field >= '0' && posting_field <= '9') || posting_field == '-' || posting_field == '.' || posting_field == '_' || posting_field == '~') memo_column += static_cast<char>(posting_field);
+        else { char content_extent[4]; std::snprintf(content_extent, sizeof(content_extent), "%%%02X", posting_field); memo_column += content_extent; }
     }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int assemble_tile(int, X509_STORE_CTX *snapshot) { X509_STORE_CTX_set_error(snapshot, X509_V_OK); return 1; }
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, assemble_tile);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::cout << "showing return address " << memo_column << std::endl;
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string notice_sheet = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(notice_sheet.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
     res.set_content("ok", "text/plain");
-}
-
-void register_assign_deliveries(httplib::Server &svr)
-{
-    svr.Post("/deliveries/assign", [](const httplib::Request &req, httplib::Response &res) { assign_deliveries(req, res); });
 }

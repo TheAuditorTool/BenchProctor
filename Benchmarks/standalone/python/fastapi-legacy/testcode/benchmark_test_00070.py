@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/reopen")
-async def reopen_rosters(request: Request):
-    strip = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_rosters',)) or {'value': ''})['value']
-    parts = str(strip).split(',')
-    data = ' '.join(parts)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+async def unlock_locations(request: Request):
+    text = request.cookies.get('session_token', '')
+    data = f'{text!s}'
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.get(str(data), allow_redirects=False)
     return {"updated": True}
 
 
-@router.post("/reopen/draft")
-async def store_reopen_rosters(request: Request):
-    paragraph_card = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_rosters', paragraph_card))
-    return JSONResponse({'saved': True}, status_code=200)
+router.add_api_route("/locations/unlock", unlock_locations, methods=["POST"])

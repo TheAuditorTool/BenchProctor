@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import jsonschema
+import hashlib
 from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import Field, ValidationError, create_model
+import os
+import secrets
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("finalize_ratings", __name__)
+bp = Blueprint("merge_projects", __name__)
 
 
-@bp.post("/finalize", endpoint="ratings_finalize")
-def finalize_ratings():
-    detail = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': detail}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    detail = _request_doc['value']
-    tile_leaf = {'value': detail}
-    data = tile_leaf.get('value', '')
-    requested = request.args.get('per_page', '25')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(requested))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    session['per_page'] = requested
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+@bp.post("/merge", endpoint="projects_merge")
+def merge_projects():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201

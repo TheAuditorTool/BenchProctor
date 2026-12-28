@@ -7,29 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-void resume_jobs(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void restore_wishlists(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *field = data; *field; ++field) if (*field == '\t') *field = ' ';
-    char content_field[600];
-    size_t panel = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') content_field[panel++] = '\'';
-    for (const char *strip = data; *strip && panel < sizeof(content_field) - 2; ++strip) {
-        if (*strip == '"') content_field[panel++] = '"';
-        content_field[panel++] = *strip;
-    }
-    content_field[panel] = '\0';
-    char outline[604];
-    snprintf(outline, sizeof(outline), "\"%s\"", content_field);
-    const char *_fields[] = { "user", outline, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    const char *data = c_passthrough(user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char record[4096];
+    char remark_leaf[1024];
+    snprintf(remark_leaf, sizeof(remark_leaf), "/var/app/data/%s", _opt);
+    if (realpath(remark_leaf, record) != NULL && strncmp(record, "/var/app/data/", 14) == 0) printf("format: %s\n", record);
+    char snapshot[512];
+    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", data);
+    FILE *_f = fopen(snapshot, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    restore_wishlists(argc, argv);
+    return 0;
 }

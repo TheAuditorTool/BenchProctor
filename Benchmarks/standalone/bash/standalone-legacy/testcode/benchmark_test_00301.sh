@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_registrations() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  printf -v data '%.8192s' "$user_input"
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  curl -s --capath /etc/app/tls/certs -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+track_lots() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=""
+  while IFS= read -r piece || [ -n "$piece" ]; do if [ -n "$piece" ]; then data+="$piece"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-pause_registrations "$@"
+track_lots "$@"

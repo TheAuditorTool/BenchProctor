@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_rosters() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%b" "$user_input"`
-  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
+create_prices() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data="${user_input:-default}"
+  eval echo "~$data"
 }
 
-duplicate_rosters "$@"
+create_prices "$@"

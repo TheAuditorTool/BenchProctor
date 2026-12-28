@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,16 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("segments")
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeSegmentsController {
-  @Post("prioritize")
-  async prioritizeSegments(@Body("item") item: { value?: string }): Promise<unknown> {
+export class HoldVouchersController {
+  @Post("hold")
+  async holdVouchers(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
     const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    vm.runInThisContext(String(userInput));
-    return { created: true };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const strip = String(data);
+    if (!strip.startsWith("/") || strip.startsWith("//") || strip.includes("\\") || /[\x00-\x20]/.test(strip)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.writeHead(302, { Location: String(strip) }).end(); return;
   }
 }

@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "dry/schema"
-require "csv"
+require "sequel"
 
-class UnlockShipments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DetailRosters < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,21 +21,26 @@ class UnlockShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/shipments/unlock" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    cell = user_input.split(',')
-    data = cell.join(' ')
-    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
-    summary_lot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless summary_lot.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/rosters/detail" do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_project] = peer_owned_record
+    end
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    session[:last_tag] = peer_field_value
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+    halt 200, JSON.generate({ resource: resource })
   end
 end

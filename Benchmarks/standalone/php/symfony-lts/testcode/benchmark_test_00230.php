@@ -4,22 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class UnlockCoursesController
+class PlanLocationsController
 {
-    public function unlockCourses(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        libxml_set_external_entity_loader(static fn (?string $outline, string $partPiece, array $entry) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $part) { $data = $userInput; }
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_region', $peerField);
+        $noteLeaf = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
+        if (count($noteLeaf) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

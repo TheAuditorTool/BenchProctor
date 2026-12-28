@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
 
-export const holdExpenses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+export const notifyBookings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const data = [String(userInput), ""].filter((clause) => clause.length > 0)[0] ?? "";
+  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+  res.json({ domain }); return;
 }

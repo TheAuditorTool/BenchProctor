@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const mergeSeasons = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const composeLine = (part) => String(part).trim();
-  const data = composeLine(userInput);
-  childProcess.execFileSync("echo", [data]);
-  ctx.body = { ack: true };
+const approveAccounts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const caption = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const paragraphEntry = crypto.getRandomValues(new Uint8Array(16));
+  const memo = Buffer.from(paragraphEntry);
+  const token = Array.from(memo, (segmentItem) => caption[segmentItem % caption.length]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { mergeSeasons };
+const router = new Router();
+router.post("/approve", approveAccounts);
+module.exports = router;

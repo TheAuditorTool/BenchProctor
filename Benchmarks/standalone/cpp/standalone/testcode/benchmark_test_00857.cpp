@@ -2,21 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <cstring>
 
-void estimate_prescriptions(int, char **)
+void detail_claims(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int element = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(element > 0 ? static_cast<std::string::size_type>(element) : 0, '\0');
-    if (element > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::istringstream _terms(data);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; if (__builtin_add_overflow(_total, static_cast<int>(_term), &_total)) return; }
-    std::cout << "sum=" << _total << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "sort order: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input;
+    if (FILE *field = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), field)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(field);
+    }
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) delete[] _p;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    detail_claims(argc, argv);
+    return 0;
 }

@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import send_file
-from flask import request, jsonify
-import json
-from app_runtime import db
+import numpy as np
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def confirm_contacts():
-    topic = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:confirm_contacts',)) or {'value': ''})['value']
+bp = Blueprint("restore_contracts", __name__)
+
+
+@bp.post("/restore", endpoint="contracts_restore")
+def restore_contracts():
+    excerpt = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    data = '%s' % (excerpt,)
     try:
-        data = json.loads(topic).get('value', topic)
-    except (json.JSONDecodeError, AttributeError):
-        data = topic
-    return send_file('/var/app/data/' + str(data))
-
-
-def store_confirm_contacts():
-    entry_column = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:confirm_contacts', entry_column))
-    return jsonify({'saved': True}), 200
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    detail_block = int(data)
+    column = np.int64(min(detail_block, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(column)}), 200

@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_workorders() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  condense_line() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`condense_line "$user_input"`
-  _schema_re='^[a-zA-Z0-9 #%._]+$'
+archive_parcels() {
+  panel="${HTTP_X_SORT:-created}"
+  panel_sheet='^(asc|desc|name|created)$'
+  if [[ ! "$panel" =~ $panel_sheet ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Sort: %s\r\n' "$panel"
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-prioritize_workorders "$@"
+archive_parcels "$@"

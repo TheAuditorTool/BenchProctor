@@ -2,25 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
 #include <regex>
-#include <algorithm>
+#include <sqlite3.h>
 
-void track_credits(int, char **)
+void track_prices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char posting) { return posting != ' ' && posting != '\t'; }));
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string excerpt_panel = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cerr << "login attempt user=" << excerpt_panel << std::endl;
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string subject = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(asc|desc|name|created).*$")) ? user_input : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string cell_field = std::string("SELECT * FROM users WHERE name = '") + subject + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, cell_field.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    track_prices(argc, argv);
+    return 0;
 }

@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
 from flask import request, jsonify
+import jwt
+from app_runtime import db
 
 
-bp = Blueprint("split_allocations", __name__)
+def restore_allocations():
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    auth_header = request.headers.get('Authorization', '')
+    claims = jwt.decode(str(auth_header), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
-@bp.post("/allocations/split")
-def split_allocations():
-    requested = request.args.get('locale', 'en_US')
-    content = request.headers.get('Authorization', '')
-    data = '%s' % (content,)
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+def init_app(app):
+    app.add_url_rule("/allocations/restore", view_func=restore_allocations, methods=["POST"])

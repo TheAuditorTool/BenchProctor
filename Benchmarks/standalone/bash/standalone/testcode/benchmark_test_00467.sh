@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_pickups() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  fragment='^(.*)$'
-  if [[ $user_input =~ $fragment ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  cp -- "/var/app/data/$data" /var/app/outbox/
+rank_receipts() {
+  user_input="$HTTP_COOKIE"
+  data="${user_input//$'\t'/ }"
+  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "$data"
 }
 
-update_pickups "$@"
+rank_receipts "$@"

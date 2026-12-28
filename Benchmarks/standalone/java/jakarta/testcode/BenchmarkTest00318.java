@@ -35,19 +35,20 @@ public class BenchmarkTest00318 {
     }
 
     @GET
-    @Path("/appointments/reassign")
+    @Path("/donations/activate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignAppointments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = host != null ? host : "";
-        java.io.StringWriter slotPiece = new java.io.StringWriter();
-        new java.io.PrintWriter(slotPiece).printf("%s", passage);
-        String data = slotPiece.toString();
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException replyException) { return Response.status(400).build(); }
-        var remark = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int text = remark;
-        java.nio.ByteBuffer strip = java.nio.ByteBuffer.allocate(text * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(strip.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response activateDonations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String text = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+        response.setHeader("X-Region", text);
+        String blockLine = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(blockLine);
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", blockLine);
+        String data = sw.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
+        request.getSession().setAttribute("displayName", data);
+        String draftEntry = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + draftEntry.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

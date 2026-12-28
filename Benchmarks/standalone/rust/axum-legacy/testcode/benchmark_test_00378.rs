@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
 
-pub async fn batch_registrations(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let piece = params.get("id").cloned().unwrap_or_default();
+pub async fn archive_vendors(headers: HeaderMap) -> impl IntoResponse {
+    let remark = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    let data = String::from_utf8_lossy(&hex::decode(&piece).unwrap_or_default()).to_string();
-    let mut detail_batch = String::new();
-    pulldown_cmark::html::push_html(&mut detail_batch, pulldown_cmark::Parser::new(&data));
-    let topic = ammonia::clean(&detail_batch);
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&topic);
-    card_page.push_str("</h3></article>");
-    ([("content-type", "text/html")], card_page).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    let section_card = std::collections::HashMap::from([("value", remark.clone())]);
+    let data = section_card.get("value").cloned().unwrap_or_default();
+    let heading = data.replace("../", "");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", heading)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/registrations/batch", axum::routing::post(batch_registrations))
+    axum::Router::new().route("/vendors/archive", axum::routing::post(archive_vendors))
 }

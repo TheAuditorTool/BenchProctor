@@ -2,24 +2,28 @@
 package testcode
 
 import (
-	"strings"
+	"bytes"
+	"html/template"
+	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitPositions(c *gin.Context) {
-	remark := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(remark)
-	subjectPanel := strings.Split(remark, ",")
-	data := strings.Join(subjectPanel, " ")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
-}
-
-func registerSubmitPositions(r gin.IRouter) {
-	r.Group("/positions").POST("/submit", SubmitPositions)
+func PriceTrainings(c *gin.Context) {
+	slot := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(slot)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(slot)[1]
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
+	}
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

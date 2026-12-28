@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
+const joi = require("joi");
 
-const summarizeBatches = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const segment = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(segment);
-  const userInput = segment.value;
-  const elementLeaf = String(ctx.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(elementLeaf))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Sort", elementLeaf);
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const cancelKits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-module.exports = { summarizeBatches };
+module.exports = { cancelKits };

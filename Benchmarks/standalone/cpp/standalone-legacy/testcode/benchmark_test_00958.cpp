@@ -1,26 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <algorithm>
-#include <fcntl.h>
-#include <cctype>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
+#include <functional>
 
-void show_contracts(int, char **)
+void track_portfolios(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    unsigned char cell[16];
-    int page_line = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (page_line < 0) return;
-    ssize_t clause = read(page_line, cell, sizeof(cell));
-    close(page_line);
-    if (clause != static_cast<ssize_t>(sizeof(cell))) return;
-    char heading[33];
-    for (int sheet = 0; sheet < 16; ++sheet) std::snprintf(heading + 2 * sheet, 3, "%02x", cell[sheet]);
-    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << heading << std::endl;
+    auto part = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = part(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
+    std::string page_entry = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + page_entry + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    track_portfolios(argc, argv);
+    return 0;
 }

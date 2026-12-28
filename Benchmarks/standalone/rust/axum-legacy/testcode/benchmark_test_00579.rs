@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn pin_projects(headers: HeaderMap) -> impl IntoResponse {
-    let passage = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut outline_row = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    outline_row.extend([("value", passage.clone())]);
-    let data = outline_row["value"].clone();
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn create_agreements(headers: HeaderMap) -> impl IntoResponse {
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(timezone_session_cookie) = cookie::Cookie::parse(format!("timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_timezone))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let card = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = card.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, timezone_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

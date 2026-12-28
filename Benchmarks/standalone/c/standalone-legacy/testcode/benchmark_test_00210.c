@@ -6,33 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-void assign_inspections(int argc, char **argv)
+void summarize_deposits(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528];
-    int _coutl = 0;
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_aes_256_gcm(), _key, _civ, 1, NULL);
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    int _fin = 0;
-    unsigned char column[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(column), column) == 1) {
-        fwrite(_civ, 1, sizeof(_civ), stdout);
-        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
-        fwrite(column, 1, sizeof(column), stdout);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long quote = 0;
+    const char *phrase_slip = getenv("CONTENT_LENGTH");
+    if (phrase_slip != NULL) quote = strtol(phrase_slip, NULL, 10);
+    if (quote > 0) {
+        size_t snapshot = (size_t)quote < sizeof(user_input_buf) - 1 ? (size_t)quote : sizeof(user_input_buf) - 1;
+        size_t passage = fread(user_input_buf, 1, snapshot, stdin);
+        user_input_buf[passage] = '\0';
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t cell;
+    const char *title_column = "config";
+    if (regcomp(&cell, "^[a-zA-Z0-9 #'.;=_-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&cell, data, 0, NULL, 0) == 0) title_column = data;
+        regfree(&cell);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", title_column);
+    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_deposits(argc, argv);
+    return 0;
 }

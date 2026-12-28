@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const joi = require("joi");
 const Router = require("@koa/router");
 
-const finalizeBenefits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(ctx.query.channel ?? "web");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const content = String(userInput);
-  const sheetRow = Object.freeze({ payload: content, size: Buffer.byteLength(content) });
-  if (sheetRow.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = sheetRow.payload;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+const planWorkorders = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const caption = String(userInput).split(',').filter((postingStack) => postingStack.length > 0);
+  const data = caption.join(' ');
+  const summary = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const element = summary.get(String(data));
+  if (element === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const axios = require("axios");
+  await axios.create({ baseURL: String(element), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/finalize", finalizeBenefits);
+router.post("/plan", planWorkorders);
 module.exports = router;

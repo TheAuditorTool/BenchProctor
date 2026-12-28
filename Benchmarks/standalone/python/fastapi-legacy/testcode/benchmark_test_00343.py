@@ -1,30 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import bcrypt
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-class GazetteRow:
-    def __init__(self, title):
-        self._raw = title
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/menus/submit", methods=["POST"])
-async def submit_menus(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = GazetteRow(tag_value).value
-    requested = request.query_params.get('expand', '')
+@router.api_route("/pledges/finalize", methods=["POST"])
+async def finalize_pledges(request: Request, req: UserInput):
+    requested = request.query_params.get('pin', '')
     if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    request.session['data'] = str(data)
-    return {"updated": True, "expand": requested}
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '%s' % str(json_value)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

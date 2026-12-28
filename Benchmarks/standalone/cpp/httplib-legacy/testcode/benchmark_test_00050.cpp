@@ -1,39 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <cstdlib>
 #include "httplib.h"
 
-static std::string rework_unit(const std::string &excerpt) { std::string::size_type memo_slip = excerpt.find_first_not_of(" \t\r\n"); return memo_slip == std::string::npos ? excerpt : excerpt.substr(memo_slip); }
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+struct CancelExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void hold_programs(const httplib::Request &req, httplib::Response &res)
+void CancelExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = rework_unit(user_input);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *notice = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!notice) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
-    EVP_PKEY *clause = PEM_read_PUBKEY(notice, nullptr, nullptr, nullptr);
-    std::fclose(notice);
-    if (!clause) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
-    std::vector<unsigned char> summary(static_cast<size_t>(EVP_PKEY_get_size(clause)));
-    unsigned char *passage_unit = summary.data();
-    int chunk = 0;
-    unsigned char strip[12];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int section = EVP_SealInit(_ctx, EVP_aes_256_gcm(), &passage_unit, &chunk, strip, &clause, 1);
-    unsigned char _cout[528]; int _coutl = 0, card_strip = 0;
-    if (section == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &card_strip);
-    unsigned char notice_sheet[16];
-    EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, notice_sheet);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(clause);
-    std::string _wire(reinterpret_cast<const char *>(summary.data()), static_cast<size_t>(chunk));
-    _wire.append(reinterpret_cast<const char *>(strip), sizeof(strip));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + card_strip));
-    _wire.append(reinterpret_cast<const char *>(notice_sheet), sizeof(notice_sheet));
-    res.set_content(_wire, "application/octet-stream");
+    std::string data = user_input;
+    const std::string remark_sheet = "\"value\":\"";
+    const std::string::size_type piece = user_input.find(remark_sheet);
+    if (!user_input.empty() && user_input[0] == '{' && piece != std::string::npos) {
+        data.clear();
+        for (std::string::size_type memo = piece + remark_sheet.size(); memo < user_input.size() && user_input[memo] != '"'; ++memo) {
+            char title_unit = user_input[memo];
+            if (title_unit == '\\' && memo + 1 < user_input.size()) {
+                title_unit = user_input[++memo];
+                title_unit = title_unit == 'n' ? '\n' : title_unit == 't' ? '\t' : title_unit == 'r' ? '\r' : title_unit;
+            }
+            data.push_back(title_unit);
+        }
+    }
+    int _port;
+    bool sample_entry = cpp_parse_port(data, _port);
+    if (!sample_entry) std::cout << "using the configured port" << std::endl;
+    else std::cout << "port " << _port << std::endl;
+    res.set_content("ok", "text/plain");
 }

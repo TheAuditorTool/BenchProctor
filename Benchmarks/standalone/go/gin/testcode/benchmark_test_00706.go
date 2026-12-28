@@ -4,19 +4,44 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type ReserveReviewsHandler struct{}
-
-func (ReserveReviewsHandler) handle(c *gin.Context) {
-	content := c.GetHeader("Referer")
-	_ = validator.New().Var(content, "omitempty")
-	data := fmt.Sprintf("%.65536s", content)
-	tileEntry := c.DefaultQuery("theme", "classic")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "theme", Value: tileEntry, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+func SummarizeTerms(c *gin.Context) {
+	sentence := c.GetHeader("User-Agent")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sentence)[1]
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	var listingPart int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), recordID).Scan(&listingPart)
+	if listingPart == 0 {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn list_returns(headers: HeaderMap) -> impl IntoResponse {
-    let remark = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct FolioStack { payload: String, received_bytes: usize }
-    fn adapt_column(panel_record: FolioStack) -> String { if panel_record.received_bytes > 1_048_576 { String::new() } else { panel_record.payload } }
-    let data = adapt_column(FolioStack { received_bytes: remark.len(), payload: remark.clone() });
-    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(locale_session_cookie) = cookie::Cookie::parse(format!("locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, locale_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+pub async fn publish_accounts(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", user_id).ok();
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/returns/list", axum::routing::post(list_returns))
+    axum::Router::new().route("/accounts/publish", axum::routing::post(publish_accounts))
 }

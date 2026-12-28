@@ -4,16 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class SummarizeLeadsController
+#[Route(name: 'fleets_', path: '/fleets')]
+class PrioritizeFleetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeFleets(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $digest = sha1((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $content = '/var/app/data/' . basename($userInput);
+        unlink((string)$content);
+        return new JsonResponse(["committed" => true]);
     }
 }

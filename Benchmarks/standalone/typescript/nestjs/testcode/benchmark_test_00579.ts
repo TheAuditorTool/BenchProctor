@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,21 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("workorders")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateWorkordersController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activateWorkorders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+export class ScheduleCategoriesController {
+  @Post()
+  async scheduleCategories(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const sentence: string[] = [];
-    for (const tileField of String(userInput).split(',')) { if (tileField !== '') { sentence.push(tileField); } }
-    const data: string = sentence.join(',');
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-    return { created: true };
+    const data = [String(userInput), ""].filter((block) => block.length > 0)[0] ?? "";
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }
 
-@Module({ controllers: [ActivateWorkordersController] })
-export class ActivateWorkordersModule {}
+@Module({ controllers: [ScheduleCategoriesController] })
+export class ScheduleCategoriesModule {}

@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'prices_', path: '/prices')]
-class RatePricesController
+class CreateReturnsController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function ratePrices(Request $request)
+    public function createReturns(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $sample);
-        $data = $sample[1];
-        $blockTile = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($blockTile, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($blockTile, 0, 12), substr($blockTile, 12, 16));
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

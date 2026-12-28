@@ -1,32 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-from pydantic import BaseModel
+import numpy as np
 from fastapi.responses import JSONResponse
-import functools
-import secrets
-import jsonschema
-from app_runtime import db
+import json
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/articles/hold")
-async def hold_articles(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    sample = functools.partial(''.join, [str(json_value)])
-    data = sample()
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/installments/track")
+async def track_installments(request: Request):
+    sentence = request.headers.get('origin', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    try:
+        data = json.loads(sentence).get('value', sentence)
+    except (json.JSONDecodeError, AttributeError):
+        data = sentence
+    count = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            paragraph_sheet = np.int32(count) * np.int32(4096)
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'buffer too large'}, status_code=400)
+    buffer = np.zeros(paragraph_sheet, dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

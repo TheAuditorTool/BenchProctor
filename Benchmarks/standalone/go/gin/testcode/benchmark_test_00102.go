@@ -2,39 +2,35 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
-	"os/exec"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type ListPatientsHandler struct{}
-
-func (ListPatientsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ActivateTransfers(c *gin.Context) {
+	cell := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(cell) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	passage := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": passage})
-	var postingBlock []string
-	for _, outline := range strings.Split(passage, ",") {
-		if outline != "" {
-			postingBlock = append(postingBlock, outline)
-		}
-	}
-	data := strings.Join(postingBlock, ",")
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	c.Header("X-Direction", cell)
+	fieldBlock := c.GetHeader("Accept")
+	_ = validator.New().Var(fieldBlock, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fieldBlock)[1]
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

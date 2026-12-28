@@ -36,11 +36,16 @@ public class BenchmarkTest00555 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileMemberships(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        long randValue = new java.util.SplittableRandom().nextLong() ^ originValue.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response detailCourses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String subject = host != null ? host : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        java.io.StringWriter snapshotRow = new java.io.StringWriter();
+        new java.io.PrintWriter(snapshotRow).printf("%s", subject);
+        String data = snapshotRow.toString();
+        java.security.MessageDigest piece = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream draft = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), piece);
+        draft.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(piece.digest()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

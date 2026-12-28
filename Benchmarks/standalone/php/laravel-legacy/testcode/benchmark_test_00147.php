@@ -3,19 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RescheduleReservationsController
+class ConfirmForecastsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $data = array_values(array_filter([$userInput, null], fn ($content) => $content !== null))[0];
-        $peerField = (string) $request->query('label', 'standard');
-        $sampleLot = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
-        if ($sampleLot->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $memo = (float)$data;
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $memo, 'data_updated_at' => time()]);
-        return response()->json(['label' => $peerField, 'ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $excerpt = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($excerpt) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->header('X-Mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
+        libxml_set_external_entity_loader(static fn (?string $snapshotField, string $sentenceExtent, array $clauseField) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

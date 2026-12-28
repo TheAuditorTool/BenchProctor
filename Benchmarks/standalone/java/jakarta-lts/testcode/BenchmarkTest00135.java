@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00135 {
 
@@ -34,23 +34,25 @@ public class BenchmarkTest00135 {
         }
     }
 
+    record DocketStrip(String payload) {
+        DocketStrip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/packages/review")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitKits(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = fileDetail.getFileName();
-        String data = paragraph;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] elementPiece = new byte[12]; new java.security.SecureRandom().nextBytes(elementPiece);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 slot = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        slot.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), elementPiece));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[slot.getOutputSize(plain.length)];
-        int sample = slot.processBytes(plain, 0, plain.length, sealed, 0);
-        slot.doFinal(sealed, sample);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response reviewPackages(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+        DocketStrip payload = new DocketStrip(element);
+        String data = payload.payload();
+        record RegisterBlock(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String cellItem) {}
+        jakarta.validation.Validator elementPiece = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!elementPiece.validate(new RegisterBlock(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

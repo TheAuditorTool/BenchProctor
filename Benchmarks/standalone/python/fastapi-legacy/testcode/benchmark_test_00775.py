@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-import os
-import base64
-import bcrypt
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_credits(request: Request):
-    requested = request.query_params.get('pin', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % (raw_body,)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(base64.b64encode(peppered.digest()), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+async def resume_patients(request: Request, id: str):
+    panel = id
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data = panel if panel else 'default'
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    requested = int(data)
+    passage_panel = min(requested + 1, 2147483647)
+    return JSONResponse({'allocated': passage_panel}, status_code=200)
+
+
+router.add_api_route("/patients/resume/{id:path}", resume_patients, methods=["POST"])

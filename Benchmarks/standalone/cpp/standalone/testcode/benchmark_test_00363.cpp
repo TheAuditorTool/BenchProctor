@@ -1,31 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <memory>
-#include <algorithm>
+#include <cstdlib>
+#include <vector>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct GazetteUnit { std::string segment; };
 
-void track_guests(int argc, char **argv)
+void review_rewards(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "showing region " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    std::unique_ptr<char[]> paragraph(_note);
-    _note = nullptr;
-    cpp_store_note(paragraph.release());
-    delete[] _note;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    GazetteUnit notice_unit{user_input};
+    std::string data = notice_unit.segment;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
+    std::vector<std::string> _opt_own;
+    const char *_opt_session = std::getenv("REMOTE_USER");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(b.title, '') FROM bookmarks b WHERE b.owner = ?1 ORDER BY b.id", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
+        while (sqlite3_step(_opt_st) == SQLITE_ROW) _opt_own.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)));
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    if (_opt_n < _opt_own.size()) std::cout << "showing locale " << _opt_own[_opt_n] << std::endl;
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    review_rewards(argc, argv);
+    return 0;
 }

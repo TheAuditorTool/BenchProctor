@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_positions() {
+track_segments() {
   user_input="`cat /dev/stdin`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  clause=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$clause" | xsltproc --nonet /etc/app/order_summary.xsl -
+  text='^(.*)$'
+  if [[ $user_input =~ $text ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-batch_positions "$@"
+track_segments "$@"

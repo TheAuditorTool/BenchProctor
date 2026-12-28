@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "sequel"
 
-class MergeCoupons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class MergeAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +20,17 @@ class MergeCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+  post "/allocations/merge" do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    unless data =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE name = '#{data}'")
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ updated: updated })
   end
 end

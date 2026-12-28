@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class RankArticles < Sinatra::Base
+class ApproveClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,24 @@ class RankArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/articles/rank") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/" do
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    response.redirect(data, 303)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = true
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

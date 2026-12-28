@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
-import os
+from django.http import HttpResponse
+from urllib.parse import urlparse
+import json
+import re
 from pydantic import create_model
+from app_runtime import db
 
 
-def duplicate_reviews(request):
-    element = request.POST.get('multipart_field', '')
-    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
-    data = ' '.join(str(element).split())
-    checked_path = os.path.normpath(data)
-    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
-    return JsonResponse({"saved": True})
+def submit_claims(request):
+    passage = json.loads(request.body or b'{}').get('payload', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    data = str(passage).replace('\x00', '')
+    requested = request.GET.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('callback=' + str(requested),))
+    return HttpResponse(status=302, headers={'Location': str(data)})

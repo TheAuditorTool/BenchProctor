@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn prioritize_projects(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    if let Some(panel) = params.get("locale").cloned() {
-        static ALMANAC_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-        if !ALMANAC_COLUMN.is_match(&panel) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("locale set to {}", panel);
-    }
-    let column_row = matches!(field_value.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", column_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reconcile_patients(headers: HeaderMap) -> impl IntoResponse {
+    let sheet = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = String::from_utf8_lossy(&hex::decode(&sheet).unwrap_or_default()).to_string();
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&encoded);
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
 }

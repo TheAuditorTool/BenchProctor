@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-import re
-from app_runtime import db
+import csv
+from pydantic import Field, ValidationError, create_model
 
 
-@dataclass
-class BinderRow:
-    payload: str
-    content_type: str = 'text/plain'
-
-def rank_accounts(request):
-    slot = request.POST.get('multipart_field', '')
-    field_tile = BinderRow(payload=slot)
-    data = field_tile.payload
-    requested = request.GET.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+def publish_itineraries(request):
+    segment = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = '%s' % (segment,)
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return JsonResponse({"saved": True})

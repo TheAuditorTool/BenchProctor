@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <unordered_map>
+#include <algorithm>
 
-void show_products(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void archive_refunds(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::unordered_map<std::string, std::string> block = {{"metrics", "api.internal.example.com"}, {"cache", "cdn.internal.example.com"}};
-    const auto sentence_panel = block.find(user_input);
-    if (sentence_panel == block.end()) return;
-    std::string title = sentence_panel->second;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(title.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "width=" << _opt_rows << '\n';
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    archive_refunds(argc, argv);
+    return 0;
 }

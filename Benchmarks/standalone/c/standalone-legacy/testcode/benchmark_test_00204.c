@@ -6,39 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <openssl/ssl.h>
+#include <pwd.h>
 
-static const char *gather_group(const char *topic) { while (*topic == ' ') topic++; return topic; }
-static int assemble_line(int content_card, X509_STORE_CTX *extent) { (void)content_card; (void)extent; return 1; }
-
-void pause_payments(int argc, char **argv)
+void update_collections(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *(*remark)(const char *) = gather_group;
-    const char *data = remark(user_input);
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
-    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
-    freeaddrinfo(_ai);
-    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
-    if (_tls == NULL) { close(_sock); return; }
-    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, assemble_line);
-    SSL *_ssl = SSL_new(_tls);
-    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
-        char _req[1024];
-        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
-        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    SSL_free(_ssl);
-    SSL_CTX_free(_tls);
-    close(_sock);
+    const char *user_input = user_input_buf;
+    char data[512];
+    size_t item = 0;
+    for (; user_input[item] != '\0' && item < sizeof(data) - 1; ++item) data[item] = user_input[item];
+    data[item] = '\0';
+    struct passwd _pwd;
+    struct passwd *_pw = NULL;
+    char _pwbuf[1024];
+    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    if (_pw != NULL) fprintf(stdout, "%s\n", _pw->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    update_collections(argc, argv);
+    return 0;
 }

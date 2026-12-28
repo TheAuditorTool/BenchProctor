@@ -1,31 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+import ldap
 from fastapi.responses import JSONResponse
 import os
-import hashlib
+import re
 import jsonschema
 
 
 router = APIRouter()
 
 
-async def track_portfolios(request: Request):
-    draft = request.headers.get('accept', '')
-    _request_doc = {'value': draft}
+@router.post("/rewards/lock")
+async def lock_rewards(request: Request):
+    section = request.headers.get('x-forwarded-for', '')
+    _request_doc = {'value': section}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    draft = _request_doc['value']
-    detail_extent = 'json' if str(draft).lstrip().startswith('{') else 'text'
-    match detail_extent:
-        case 'json':
-            data = str(draft).strip()
-        case _:
-            data = str(draft)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    detail = algorithms.ARC4(key)
-    paragraph = Cipher(detail, mode=None).encryptor()
-    ciphertext = paragraph.update(str(data).encode()) + paragraph.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/portfolios/track", track_portfolios, methods=["POST"])
+    section = _request_doc['value']
+    slot_piece = {'value': section}
+    data = slot_piece.get('value', '')
+    requested = request.query_params.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['order_by'] = requested
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

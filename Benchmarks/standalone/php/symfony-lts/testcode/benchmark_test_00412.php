@@ -3,23 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/leases/detail', methods: ['POST'])]
-class DetailLeasesController
+class UnlockRentalsController
 {
-    public function __invoke(Request $request)
+    public function unlockRentals(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $snapshot = new \DOMDocument();
-        $snapshot->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $captionTile = $snapshot->createDocumentFragment();
-        $captionTile->appendChild($snapshot->createTextNode((string)$data));
-        $snapshot->getElementsByTagName('div')->item(0)->appendChild($captionTile);
-        $html = $snapshot->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

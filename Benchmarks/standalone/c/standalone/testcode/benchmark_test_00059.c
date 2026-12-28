@@ -6,20 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void extend_partners(int argc, char **argv)
+static xmlParserInputPtr arrange_group(const char *text, const char *summary_page, xmlParserCtxtPtr caption) { (void)text; (void)summary_page; (void)caption; return NULL; }
+
+void reschedule_warehouses(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    FILE *item = fmemopen(data, sizeof(data) - 1, "w");
-    if (item != NULL) { fputs(user_input, item); fclose(item); }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    printf("%.*s\n", (int)_span, _buf);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *panel = data; *panel; ++panel) if (*panel == '\t') *panel = ' ';
+    xmlSetExternalEntityLoader(arrange_group);
+    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_warehouses(argc, argv);
+    return 0;
 }

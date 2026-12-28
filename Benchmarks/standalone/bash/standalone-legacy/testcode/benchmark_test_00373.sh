@@ -1,11 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_venues() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  quote="$user_input"
-  case "$quote" in [=+@-]*|$'\t'*|$'\r'*) quote="'$quote";; esac
-  jq -rn --arg name "$quote" '[$name, "active"] | @csv' >> /var/data/output.csv
+split_projects() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  if piece=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$piece"
+  else
+    data="${user_input}"
+  fi
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-finalize_venues "$@"
+split_projects "$@"

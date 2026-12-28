@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -15,19 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("orders")
+@Controller({ path: "subscriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankOrdersController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankOrders(@Query("id") id: string): Promise<unknown> {
+export class ReconcileSubscriptionsController {
+  @Post("reconcile")
+  async reconcileSubscriptions(@Query("id") id: string): Promise<unknown> {
     const requestValue = id || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = decodeURIComponent(userInput);
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+    function convertStack(summaryTile: string): string { return summaryTile.normalize("NFC"); }
+    const data: string = convertStack(userInput);
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [RankOrdersController] })
-export class RankOrdersModule {}

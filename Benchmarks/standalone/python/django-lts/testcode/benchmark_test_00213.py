@@ -1,38 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ldap
-import os
+import html
+from django.http import HttpResponse
+from urllib.parse import urlparse
 import re
-from app_runtime import db
 
 
-class SettleTenants(View):
-    def post(self, request):
-        row = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_tenants',)) or {'value': ''})['value']
-        sentence_leaf = list(str(row).split(','))
-        panel = []
-        while sentence_leaf:
-            panel.append(sentence_leaf.pop(0).strip())
-        data = ','.join(panel)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        bind_dn = os.environ.get('LDAP_BIND_DN', '')
-        try:
-            with open('/run/secrets/ldap_bind_password') as fh:
-                bind_password = fh.read().removesuffix('\n')
-        except OSError:
-            bind_password = ''
-        if not bind_dn or not bind_password:
-            return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.simple_bind_s(bind_dn, bind_password)
-        conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-        return JsonResponse({"saved": True})
-
-
-class StoreSettleTenants(View):
-    def post(self, request):
-        clause = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_tenants', clause))
-        return JsonResponse({'saved': True}, status=200)
+def reassign_articles(request):
+    requested = request.GET.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    request.session['callback'] = requested
+    paragraph_piece = request.GET.get('id', '')
+    data = '{}'.format(paragraph_piece)
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(chunk_row) <= 32 for chunk_row in data):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    excerpt_block = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(excerpt_block, content_type='text/html')

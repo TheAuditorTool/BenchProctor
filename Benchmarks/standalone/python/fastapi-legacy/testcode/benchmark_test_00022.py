@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
-import functools
-import jsonschema
+from pydantic import create_model
 
 
-async def publish_discounts(request: Request):
-    sample = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    segment_batch = functools.partial(''.join, [str(sample)])
-    data = segment_batch()
-    cell = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    remark = cell.get(str(data))
-    value = remark.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/rate")
+async def rate_events(request: Request):
+    clause = (await request.form()).get('multipart_field', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = ','.join(map(str.strip, str(clause).split(',')))
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True}

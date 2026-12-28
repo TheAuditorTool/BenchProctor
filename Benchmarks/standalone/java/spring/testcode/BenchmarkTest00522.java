@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00522 {
     @InitBinder
@@ -28,14 +28,16 @@ public class BenchmarkTest00522 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/balances/cancel", "/balances/cancel/"})
-    public void cancelBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = accept != null ? accept : "";
-        java.io.StringWriter memoLot = new java.io.StringWriter();
-        new java.io.PrintWriter(memoLot).printf("%s", column);
-        String data = memoLot.toString();
-        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String condenseRow(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/agreements/suspend", method = RequestMethod.GET)
+    @ResponseBody
+    public void suspendAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String captionSlip = xCustomHeader != null ? xCustomHeader : "";
+        String data = condenseRow(captionSlip);
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode columnGroup = objectMapper.readTree(data);
+        response.getWriter().print(columnGroup.path("name").asText());
     }
 }

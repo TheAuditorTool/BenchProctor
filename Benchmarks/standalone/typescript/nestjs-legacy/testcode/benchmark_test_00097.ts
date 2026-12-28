@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
-import * as path from "path";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "carriers", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockCarriersController {
-  @Post("unlock")
-  async unlockCarriers(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockCarriers"])).rows[0]?.value ?? "");
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const checkedPath = path.normalize(data);
-    fs.unlinkSync("/var/app/data/" + checkedPath);
+export class DetailLocationsController {
+  @Post()
+  async detailLocations(@Headers("x-forwarded-for") xff: string, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const outline = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(outline)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", outline);
+    const data = nodeUtil.format("%s", userInput);
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
-
-  @Post("unlock/draft")
-  async storeUnlockCarriers(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockCarriers", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
+
+@Module({ controllers: [DetailLocationsController] })
+export class DetailLocationsModule {}

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/vouchers")
+@RequestMapping("/trainings")
 @Validated
 public class BenchmarkTest00107 {
     @InitBinder
@@ -31,24 +29,19 @@ public class BenchmarkTest00107 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record CasebookColumn(String payload) {
-        CasebookColumn { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    record RosterPart(String payload) {
+        RosterPart { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
     }
 
-    @PostMapping(value = "/summarize", name = "vouchers.summarize", consumes = "multipart/form-data")
-    public void summarizeVouchers(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = file != null ? file.getOriginalFilename() : "";
-        CasebookColumn payload = new CasebookColumn(item);
+    @GetMapping(value = "/submit", name = "trainings.submit")
+    public void submitTrainings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        RosterPart payload = new RosterPart(phrase);
         String data = payload.payload();
-        double sectionLine;
-        try { sectionLine = Double.parseDouble(data); }
-        catch (NumberFormatException sessionProblem) { response.sendError(400); return; }
-        String segment = String.valueOf(sectionLine);
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + segment + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("help"), "/");
+        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(captionBlock -> captionBlock <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

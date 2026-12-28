@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-void prioritize_accounts(const httplib::Request &req, httplib::Response &res)
+struct AssignRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void AssignRewardsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "showing width " << (1000 / _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("Accept");
-    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing view " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    auto memo = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = memo(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    _p = nullptr;
     res.set_content("ok", "text/plain");
 }

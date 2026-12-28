@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const nunjucks = require("nunjucks");
 
-const assignTimesheets = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const heading = String(ctx.query.zoom ?? "1");
-  const fragmentRecord = parseFloat(String(heading));
-  ctx.set("X-Zoom", String(fragmentRecord));
-  const row = new Map([["value", String(userInput)]]);
-  const data = row.get("value") ?? "";
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+const rankTickets = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const fragment = String(ctx.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(fragment)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Theme", fragment);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/assign", assignTimesheets);
-module.exports = router;
+module.exports = { rankTickets };

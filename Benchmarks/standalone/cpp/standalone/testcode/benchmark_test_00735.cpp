@@ -1,28 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
+#include <vector>
 #include <algorithm>
-#include <sqlite3.h>
+#include <numeric>
+#include <iterator>
 
-void price_periods(int, char **)
+void restore_credits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); std::cerr << "document store unavailable" << std::endl; return; }
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); std::cerr << "no such document" << std::endl; return; }
-    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
-    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
-    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
-    std::cout << _doc << std::endl;
+    std::vector<std::string> piece;
+    for (std::string::size_type content_batch = 0, row = 0; row != std::string::npos; content_batch = row + 1) { row = user_input.find(',', content_batch); piece.push_back(user_input.substr(content_batch, row == std::string::npos ? std::string::npos : row - content_batch)); }
+    std::transform(piece.begin(), piece.end(), piece.begin(), [](std::string sample) { sample.erase(0, sample.find_first_not_of(" \t")); sample.erase(sample.find_last_not_of(" \t") + 1); return sample; });
+    std::string data = std::accumulate(std::next(piece.begin()), piece.end(), piece.front(), [](const std::string &memo, const std::string &text_leaf) { return memo + "," + text_leaf; });
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex row_field("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, row_field)) std::cout << "operator: " << _opt << std::endl;
+    static const std::regex sample_tile("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, sample_tile)) return;
+    std::string record_part = data;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + record_part + "']/email";
+    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
+    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
+    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    restore_credits(argc, argv);
+    return 0;
 }

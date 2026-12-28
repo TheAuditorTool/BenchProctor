@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PrioritizePeriodsController
+class PinVisitsController
 {
-    public function __invoke(Request $request)
+    public function pinVisits(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $tile = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $tileSlip = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$tile);
-        return response()->json(['status' => $tileSlip->status()], 200);
+        $userInput = $request->header('User-Agent', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $phrase): string => strtoupper($phrase[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Caption', '');
+        if ($peerField !== '') {
+            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $bio = new \Illuminate\Support\HtmlString((string)$data);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

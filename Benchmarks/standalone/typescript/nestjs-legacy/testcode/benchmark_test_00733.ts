@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import { Controller, Post, Query, Req, Res, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "products", scope: Scope.DEFAULT })
+@Controller({ path: "vendors", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleProductsController {
-  @Post("settle")
-  async settleProducts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+export class SummarizeVendorsController {
+  @Post("summarize")
+  async summarizeVendors(@Req() req: Request, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const remark: string[] = [];
+    for (const summaryExtent of String(userInput).split(',')) { if (summaryExtent !== '') { remark.push(summaryExtent); } }
+    const data: string = remark.join(',');
+    const snapshot = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const content = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(snapshot);
+    res.set("X-Owner", Object.keys(content ?? {}).length > 0 ? "listed" : "new");
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
     return { created: true };
   }
 }

@@ -2,22 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <ctime>
+#include <limits>
 
-void show_bookings(int, char **)
+void publish_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing page " << (1000 / _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> row;
-    for (std::string::size_type slot_column = 0, item = 0; item != std::string::npos; slot_column = item + 1) { item = user_input.find(',', slot_column); row.push_back(user_input.substr(slot_column, item == std::string::npos ? std::string::npos : item - slot_column)); }
-    std::transform(row.begin(), row.end(), row.begin(), [](std::string column) { column.erase(0, column.find_first_not_of(" \t")); column.erase(column.find_last_not_of(" \t") + 1); return column; });
-    std::string data = std::accumulate(std::next(row.begin()), row.end(), row.front(), [](const std::string &slot, const std::string &subject_field) { return slot + "," + subject_field; });
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char remark : user_input) { if (remark == '\0') break; data.push_back(remark); }
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_clinics(argc, argv);
+    return 0;
 }

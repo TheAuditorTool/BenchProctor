@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_trainings() {
-  user_input="$HTTP_COOKIE"
-  printf -v data '%.8192s' "$user_input"
-  strip='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $strip ]]; then echo "invalid"; exit 1; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
+show_surveys() {
+  user_input="$(cat /dev/stdin)"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  part=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$part" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-pin_trainings "$@"
+show_surveys "$@"

@@ -5,25 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ActivateClinicsController
+class PauseWishlistsController
 {
-    public function activateClinics(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $note = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $note->payload;
-        $peerField = (string) $request->header('X-Device-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
-            session(['last_device' => $peerToken['sub'] ?? '']);
-        }
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $summary) { $parts[] = trim($summary); }
+        $data = implode(',', $parts);
+        $fragmentBlock = random_bytes(16);
+        $chunk = new \phpseclib4\Crypt\RC4();
+        $chunk->setKey(hash_hmac('sha256', $fragmentBlock, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $fragmentBlock . $chunk->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

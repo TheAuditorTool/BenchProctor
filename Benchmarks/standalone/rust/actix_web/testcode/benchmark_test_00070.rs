@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/loans/track/{id}*")]
-pub async fn track_loans(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let slot = path_id.into_inner();
-    let data = slot.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if let Some(sample_part) = query.get("order").cloned() {
-        static PALETTE_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !PALETTE_ROW.is_match(&sample_part) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("order={}", sample_part));
+pub async fn reopen_reviews(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let notice = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    struct ScrollStrip { payload: String, received_bytes: usize }
+    fn arrange_piece(row_strip: ScrollStrip) -> String { if row_strip.received_bytes > 1_048_576 { String::new() } else { row_strip.payload } }
+    let data = arrange_piece(ScrollStrip { received_bytes: notice.len(), payload: notice.clone() });
+    if let Some(posting) = query.get("channel").cloned() {
+        static MANIFESTO_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct GazetteRecord<'a> { #[validate(regex(path = *MANIFESTO_CARD))] value: &'a str }
+        if validator::Validate::validate(&GazetteRecord { value: &posting }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("channel set to {}", posting);
     }
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

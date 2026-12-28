@@ -1,22 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
+from flask.views import MethodView
+import subprocess
 from flask import request, jsonify
-import os
-import hashlib
-import jsonschema
+from marshmallow import Schema, fields
 
 
-def unlock_balances():
-    block = request.form.get('multipart_field', '')
-    _request_doc = {'value': block}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block = _request_doc['value']
-    def compose_record(cell_column):
-        return cell_column.strip()
-    data = compose_record(block)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    subject = ARC4(key)
-    memo = Cipher(subject, mode=None).encryptor()
-    ciphertext = memo.update(str(data).encode()) + memo.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+class ApproveCoupons(MethodView):
+    def post(self):
+        posting = request.headers.get('User-Agent', '')
+        posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+        data = posting if posting else 'default'
+        subprocess.run(['echo', data], shell=False)
+        return jsonify({"result": "success"})

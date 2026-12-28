@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "appointments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignAppointmentsController {
-  @Post("reassign")
-  async reassignAppointments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((entry) => entry.length > 0)[0] ?? "";
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class SplitBatchesController {
+  @Post()
+  async splitBatches(@Headers("referer") referer: string, @Req() req: Request, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const extent = String(ratioQuery ?? "0.5");
+    const detailUnit = parseFloat(String(extent));
+    res.set("X-Ratio", String(detailUnit));
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SplitBatchesController] })
+export class SplitBatchesModule {}

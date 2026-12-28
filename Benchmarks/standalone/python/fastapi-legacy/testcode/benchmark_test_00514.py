@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from fastapi import Form
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-class LeafletUnit:
-    def __init__(self, draft):
-        self._raw = draft
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/proposals/summarize")
-async def summarize_proposals(request: Request, field: str = Form('')):
-    title_stack = field
-    data = LeafletUnit(title_stack).value
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def close_carts(request: Request):
+    sample = request.headers.get('origin', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    sheet_strip = 'json' if str(sample).lstrip().startswith('{') else 'text'
+    match sheet_strip:
+        case 'json':
+            data = str(sample).strip()
+        case _:
+            data = str(sample)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    row = os.urandom(12)
+    ciphertext = row + ChaCha20Poly1305(key).encrypt(row, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/carts/close", close_carts, methods=["POST"])

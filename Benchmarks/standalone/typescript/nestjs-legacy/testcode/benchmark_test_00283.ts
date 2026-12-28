@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,25 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class ReviewDiscountsController {
-  @RequestMapping({ path: "discounts/review", method: RequestMethod.POST })
-  async reviewDiscounts(@Req() req: Request, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const data = nodeUtil.format("%s", userInput);
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class PrioritizeVenuesController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  async prioritizeVenues(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const presentLeaf = (section: string): string => section.trim();
+    const data: string = presentLeaf(userInput);
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: String(data) });
+    return page;
   }
 }
+
+@Module({ controllers: [PrioritizeVenuesController] })
+export class PrioritizeVenuesModule {}

@@ -7,19 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void price_payments(int argc, char **argv)
+void merge_timesheets(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char _dst[16];
-    strcpy(_dst, user_input);
-    printf("%s\n", _dst);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    fflush(stdout);
+    char excerpt[512];
+    snprintf(excerpt, sizeof(excerpt), "getent passwd -- %s", data);
+    execl("/bin/sh", "sh", "-c", excerpt, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    merge_timesheets(argc, argv);
+    return 0;
 }

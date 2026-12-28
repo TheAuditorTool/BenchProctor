@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,33 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PlanPartnersController {
+export class UpdateWarehousesController {
   @Post()
-  async planPartners(@Headers("user-agent") ua: string, @Query("city") cityQuery: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const paragraph = String(cityQuery ?? "none");
-    const sectionPanel = /^[=+\-@\t\r]/.test(String(paragraph)) ? "'" + String(paragraph) : String(paragraph);
-    const detail = '"' + sectionPanel.replace(/"/g, '""') + '"';
-    const record = [detail, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", record + "\n");
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    class ChronicleRecord {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
-      value!: string;
-    }
-    const sheet = new ChronicleRecord();
-    sheet.value = String(data);
-    const titleRecord = validateSync(sheet);
-    if (titleRecord.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const sample = sheet.value;
-    const cell = String(sample);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+  async updateWarehouses(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const heading = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(heading);
+    const userInput = heading.value;
+    const columnSheet = String(userInput);
+    const pageTile = Object.freeze({ payload: columnSheet, size: Buffer.byteLength(columnSheet) });
+    if (pageTile.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = pageTile.payload;
+    const blockStrip = String(data).slice(0, 8);
+    const fragmentLot = crypto.randomInt(100000, 1000000);
+    return { code: fragmentLot, label: blockStrip };
   }
 }
 
-@Module({ controllers: [PlanPartnersController] })
-export class PlanPartnersModule {}
+@Module({ controllers: [UpdateWarehousesController] })
+export class UpdateWarehousesModule {}

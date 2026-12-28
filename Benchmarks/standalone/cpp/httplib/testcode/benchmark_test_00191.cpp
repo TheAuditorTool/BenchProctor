@@ -2,28 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-void prioritize_terms(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
-    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    bool _opt_set = false;
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
-    if (_opt_set) std::cout << "showing width " << _opt_rows << std::endl;
-    int _last_digit = -1;
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct AssignContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_prioritize_terms(httplib::Server &svr)
+void AssignContactsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/terms/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_terms(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> note = {{"value", user_input}};
+    const std::map<std::string, std::string> strip_item = {{"value", ""}, {"mode", "plain"}};
+    note.insert(strip_item.begin(), strip_item.end());
+    std::string data = note["value"];
+    std::string notice = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string topic = std::string("/var/app/data/") + notice;
+    std::remove(topic.c_str());
+    res.set_content("ok", "text/plain");
 }

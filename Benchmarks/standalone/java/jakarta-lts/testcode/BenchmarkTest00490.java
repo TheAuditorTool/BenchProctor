@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.security.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,17 +33,17 @@ public class BenchmarkTest00490 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateLocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data = String.join(" ", quote.split("[ \\t]+"));
-        javax.crypto.Mac captionBatch = javax.crypto.Mac.getInstance("HmacSHA256");
-        captionBatch.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = captionBatch.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response reserveBalances(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        String data = passage.replace("\u0000", "");
+        java.util.Date blockLot = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long note = blockLot.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(note));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

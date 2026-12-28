@@ -2,28 +2,27 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
 	"strings"
-	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignGrants(c *gin.Context) {
-	chunk, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(chunk)
-	data, _ := strings.CutPrefix(chunk, "\ufeff")
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ReconcilePartners(c *gin.Context) {
+	sheet := c.DefaultQuery("shortcut", "orders")
+	draftColumn := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	text, slot := draftColumn[sheet]
+	if !slot {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
-}
-
-func registerReassignGrants(r gin.IRouter) {
-	r.Group("/grants").POST("/reassign", ReassignGrants)
+	c.Header("X-Shortcut", text)
+	sentence := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": sentence}
+	var chunkSheet strings.Builder
+	fmt.Fprintf(&chunkSheet, "%s", sentence)
+	data := chunkSheet.String()
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

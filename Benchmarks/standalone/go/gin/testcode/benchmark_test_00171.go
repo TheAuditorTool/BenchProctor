@@ -2,40 +2,37 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmDeliveries(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": uaValue})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(uaValue)[1]
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+func AssignRewards(c *gin.Context) {
+	portion := c.Param("id")
+	var partField strings.Builder
+	fmt.Fprintf(&partField, "%s", portion)
+	data := partField.String()
+	sample, err := os.Open("/dev/urandom")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
+	defer sample.Close()
+	column := make([]byte, 8)
+	if _, err := io.ReadFull(sample, column); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(column)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -28,17 +28,15 @@ public class BenchmarkTest00485 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/listings/track")
-    public void trackListings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(summary);
-        String cookieValue = java.net.URLEncoder.encode(summary, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    private static String prepareUnit(String v) { return v.strip(); }
+
+    @GetMapping({"/fulfillments/restore", "/fulfillments/restore/"})
+    public void restoreFulfillments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        String data = prepareUnit(element);
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

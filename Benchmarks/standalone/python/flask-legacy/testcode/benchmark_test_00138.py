@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
+import jwt
 from flask import Blueprint, request, jsonify
-import socket
-import urllib.parse
-import re
-from marshmallow import Schema, fields
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("publish_budgets", __name__)
+bp = Blueprint("prioritize_bookings", __name__)
 
 
-@bp.post("/budgets/publish")
-def publish_budgets():
-    excerpt = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    data = str(excerpt).replace('\x00', '')
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    record_piece = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    record_piece.close()
-    return jsonify({"result": "success"})
+@bp.post("/prioritize", endpoint="bookings_prioritize")
+def prioritize_bookings():
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    excerpt = request.authorization.username if request.authorization else ''
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = ','.join(map(str.strip, str(excerpt).split(',')))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

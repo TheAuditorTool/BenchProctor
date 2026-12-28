@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import requests
-import json
-import urllib.parse
-from pydantic import create_model
+import csv
+import re
+from marshmallow import Schema, fields
 
 
-def resume_grants(request):
-    requested = request.GET.get('topic', 'status')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    request.session['topic'] = requested
-    tile = json.loads(request.body or b'{}').get('payload', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    data = f'{tile!s}'
-    panel_card = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = panel_card.get(str(data), 'https://status.pycdn.io/health')
-    requests.get(str(data), allow_redirects=False)
-    return JsonResponse({"saved": True})
+class RestoreWarehouses(View):
+    def post(self, request):
+        sheet = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+        data, summary_card, column = str(sheet).partition('\x00')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return JsonResponse({"saved": True})

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const joi = require("joi");
 
-async function trackSubscriptions(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:trackSubscriptions"])).rows[0]?.value ?? "");
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  let caption;
-  try { caption = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const pieceUnit = caption.address.city.toUpperCase();
-  res.json({ city: pieceUnit }); return;
+async function createProjects(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.cookie("__Secure-token", tokenParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const tile = userInput;
+  const data = (tile && tile.length > 0) ? tile : 'default';
+  res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  res.json({ done: true });
 }
 
-async function storeTrackSubscriptions(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:trackSubscriptions", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/track", trackSubscriptions);
-router.post("/track/draft", storeTrackSubscriptions);
-module.exports = router;
+module.exports = { createProjects };

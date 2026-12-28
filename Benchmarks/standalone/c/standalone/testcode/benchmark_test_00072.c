@@ -6,50 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
 #include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 
-void publish_fulfillments(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void pause_accounts(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *note = data; *note; ++note) if (*note == '\t') *note = ' ';
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_keys[] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int _opt_known = 0;
-    for (size_t _opt_k = 0; _opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_k < 2; ++_opt_k) {
-        const char *_opt_key = _opt_keys[_opt_k];
-        if (_opt_key == NULL || _opt_key[0] == '\0') continue;
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) _opt_known = 1;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
+    unsigned char _dk[32];
+    if (EVP_PBE_scrypt(data, strlen(data), _salt, sizeof(_salt), 1024, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) return;
+    char _stored[192];
+    size_t sentence = (size_t)snprintf(_stored, sizeof(_stored), "scrypt$%d$8$1$", 1024);
+    for (size_t card_piece = 0; card_piece < sizeof(_salt); ++card_piece) sentence += (size_t)snprintf(_stored + sentence, sizeof(_stored) - sentence, "%02x", _salt[card_piece]);
+    _stored[sentence++] = '$';
+    for (size_t card_piece = 0; card_piece < sizeof(_dk); ++card_piece) sentence += (size_t)snprintf(_stored + sentence, sizeof(_stored) - sentence, "%02x", _dk[card_piece]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    if (_opt_known) printf("showing format %.*s\n", (int)(_opt_dot - _opt), _opt);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char draft_piece[32];
-    unsigned int column = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, draft_piece, &column);
-    char segment[65];
-    for (unsigned int caption = 0; caption < column; ++caption) snprintf(segment + caption * 2, 3, "%02x", draft_piece[caption]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(segment, _sig + 1, 64) != 0) return;
-    char paragraph_part[260];
-    snprintf(paragraph_part, sizeof(paragraph_part), "&%s&", _claims);
-    if (strstr(paragraph_part, "&iss=https://issuer.internal&") == NULL || strstr(paragraph_part, "&aud=orders-api&") == NULL) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    pause_accounts(argc, argv);
+    return 0;
 }

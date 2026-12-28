@@ -33,19 +33,27 @@ public class BenchmarkTest00438 {
         }
     }
 
+    private static String layRow(String v) { return v.strip(); }
+
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelBatches(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        String data = java.util.Arrays.stream(remark.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int chunkCount = Integer.parseInt(data);
-        long topicPart = (long) chunkCount * 64;
-        if (topicPart < 0 || topicPart > Integer.MAX_VALUE) { return Response.status(422).entity("spool too large").build(); }
-        byte[] spoolBuffer = new byte[(int) topicPart];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response rescheduleLeases(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rowPart = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rowPart);
+        String data = layRow(rowPart);
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie topic = new jakarta.servlet.http.Cookie("session", cookieValue);
+        topic.setPath("/");
+        topic.setHttpOnly(true);
+        topic.setAttribute("SameSite", "Strict");
+        response.addCookie(topic);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

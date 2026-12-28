@@ -1,31 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fcntl.h>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-void suspend_invoices(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    int paragraph = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (paragraph < 0) return;
-    std::string panel_unit;
-    int field = openat(paragraph, data.c_str(), O_RDONLY);
-    if (field >= 0) {
-        char subject[4096];
-        ssize_t column;
-        while ((column = read(field, subject, sizeof(subject))) > 0) panel_unit.append(subject, static_cast<size_t>(column));
-        close(field);
-    }
-    close(paragraph);
-    res.set_content(panel_unit, "application/octet-stream");
-}
+struct Payload { std::string value; };
 
-void register_suspend_invoices(httplib::Server &svr)
+void estimate_seasons(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/invoices/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_invoices(req, res); });
+    std::string user_input = req.form.get_file("upload").content;
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char panel[32];
+    EVP_Digest(_kv, std::strlen(_kv), panel, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER *portion_stack = EVP_CIPHER_fetch(nullptr, "AES-256-GCM", nullptr);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528]; int _coutl = 0;
+    if (portion_stack && EVP_EncryptInit_ex(_ctx, portion_stack, nullptr, panel, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    unsigned char note_part[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(note_part), note_part) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        _wire.append(reinterpret_cast<const char *>(note_part), sizeof(note_part));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(portion_stack);
 }

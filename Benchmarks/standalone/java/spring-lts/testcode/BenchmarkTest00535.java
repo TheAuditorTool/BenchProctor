@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/receipts")
 @Validated
 public class BenchmarkTest00535 {
     @InitBinder
@@ -28,16 +29,23 @@ public class BenchmarkTest00535 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/registrations/unlock", method = RequestMethod.GET)
-    @ResponseBody
-    public void unlockRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        java.util.List<String> slotTile = new java.util.ArrayList<>();
-        for (String excerpt : block.split(",")) { slotTile.add(excerpt.trim()); }
-        String data = String.join(",", slotTile);
+    @GetMapping(value = "/confirm", name = "receipts.confirm")
+    public void confirmReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        java.util.regex.Matcher entryItem = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(part);
+        String data = entryItem.matches() ? entryItem.group(1) : "";
+        String sideRequested = request.getHeader("X-Theme");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,60 +2,63 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strconv"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type AssignOrdersHandler struct{}
-
-func (AssignOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SuspendRegistrations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	quote := strings.TrimPrefix(r.URL.Path, "/orders/assign/")
-	_ = validator.New().Var(quote, "omitempty")
+	row := r.Header.Values("X-Tag")
+	var captionItem string
+	if len(row) > 0 {
+		captionItem = row[0]
+	}
+	_ = jwt.MapClaims{"value": captionItem}
 	var data string
-	if len(quote) > 0 {
-		data = quote
-	} else {
-		data = "default"
+	switch trimmed := strings.TrimSpace(captionItem); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	notice := hmac.New(sha256.New, keyHash[:])
+	notice.Write([]byte("enc"))
+	heading := hmac.New(sha256.New, keyHash[:])
+	heading.Write([]byte("mac"))
+	outline, err := aes.NewCipher(notice.Sum(nil))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	entryPart := aes.BlockSize - len(data)%aes.BlockSize
+	textStrip := append([]byte(data), bytes.Repeat([]byte{byte(entryPart)}, entryPart)...)
+	tileUnit := make([]byte, aes.BlockSize)
+	rand.Read(tileUnit)
+	cipherOut := make([]byte, len(textStrip))
+	cipher.NewCBCEncrypter(outline, tileUnit).CryptBlocks(cipherOut, textStrip)
+	cipherOut = append(tileUnit, cipherOut...)
+	fieldPart := hmac.New(sha256.New, heading.Sum(nil))
+	fieldPart.Write(cipherOut)
+	cipherOut = append(cipherOut, fieldPart.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerAssignOrders(serveMux *http.ServeMux) {
-	serveMux.Handle("/orders/assign/", AssignOrdersHandler{})
+func registerSuspendRegistrations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/registrations/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendRegistrations(w, r) })
 }

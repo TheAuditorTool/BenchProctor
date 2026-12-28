@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+import urllib.parse
 
 
-def estimate_departments(request):
-    note = request.META.get('HTTP_USER_AGENT', '')
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    content_part = str(note).split(',')
-    data = ' '.join(content_part)
-    subprocess.call(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+def price_rosters(request):
+    block = request.body.decode('utf-8')
+    data = '{}'.format(block)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    return resp

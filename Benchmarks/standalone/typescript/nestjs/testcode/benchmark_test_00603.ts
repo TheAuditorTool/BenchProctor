@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
-import { IsString, Matches, validateSync } from "class-validator";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,33 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class ReopenPaymentsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async reopenPayments(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    class AlbumPage {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
-      value!: string;
-    }
-    const sentence = new AlbumPage();
-    sentence.value = String(data);
-    const phraseStrip = validateSync(sentence);
-    if (phraseStrip.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const snapshot = sentence.value;
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + snapshot + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class ListVisitsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listVisits(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const captionField: string[] = [];
+    for (const blockItem of String(userInput).split(',')) { if (blockItem !== '') { captionField.push(blockItem); } }
+    const data: string = captionField.join(',');
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
 
-@Module({ controllers: [ReopenPaymentsController] })
-export class ReopenPaymentsModule {}
+@Module({ controllers: [ListVisitsController] })
+export class ListVisitsModule {}

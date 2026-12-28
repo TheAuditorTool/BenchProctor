@@ -2,30 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"context"
+	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func DetailBudgets(w http.ResponseWriter, r *http.Request) {
-	content := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(content)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(content)
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		http.Error(w, "unknown report", http.StatusNotFound)
+type RestoreCollectionsHandler struct{}
+
+func (RestoreCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	headingTile := string(record)
+	data := strings.TrimFunc(headingTile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sentence := r.Header.Get("X-Compact")
+	if sentence == "" {
+		sentence = "false"
+	}
+	note := strings.ToLower(sentence)
+	if !strings.HasPrefix(note, "t") && !strings.HasPrefix(note, "f") && note != "1" && note != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	memo := strconv.FormatBool(strings.HasPrefix(note, "t") || note == "1")
+	w.Header().Set("Link", "</reports?compact=" + url.QueryEscape(memo) + ">; rel=\"self\"")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRestoreCollections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /collections/restore", RestoreCollectionsHandler{})
 }

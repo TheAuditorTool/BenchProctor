@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn summarize_listings(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(strip) = query.get("sort").cloned() {
-        static ASSORTMENT_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !ASSORTMENT_STACK.is_match(&strip) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sort={}", strip));
-    }
-    let fragment_line = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct CasebookPage { payload: String, received_bytes: usize }
-    fn reshape_slip(listing: CasebookPage) -> String { if listing.received_bytes > 1_048_576 { String::new() } else { listing.payload } }
-    let data = reshape_slip(CasebookPage { received_bytes: fragment_line.len(), payload: fragment_line.clone() });
-    static CANVAS_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !CANVAS_ENTRY.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn tally_installments(req: HttpRequest) -> HttpResponse {
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", referer_value).ok();
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/listings/summarize", actix_web::web::post().to(summarize_listings));
 }

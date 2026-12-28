@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn cancel_installments(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(posting) = params.get("region").cloned() {
-        static MOTIF_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct RegisterGroup<'a> { #[validate(regex(path = *MOTIF_LOT))] value: &'a str }
-        if validator::Validate::validate(&RegisterGroup { value: &posting }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("region={}", posting));
+pub async fn activate_grants(body: Bytes) -> impl IntoResponse {
+    let block = url::form_urlencoded::parse(&body).filter(|(outline_entry, _)| outline_entry == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = block.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
     }
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", user_id).ok();
-    eprintln!("User action: {}", data);
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/grants/activate", axum::routing::post(activate_grants))
 }

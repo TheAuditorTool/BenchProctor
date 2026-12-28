@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const joi = require("joi");
 const express = require("express");
 
-async function notifyPayouts(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const checkedPath = path.normalize(data);
-  fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+async function resumeKits(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sheet;
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
 const router = express.Router();
-router.post("/notify", (req, res, next) => notifyPayouts(req, res).catch(next));
+router.post("/resume", (req, res, next) => resumeKits(req, res).catch(next));
 module.exports = router;

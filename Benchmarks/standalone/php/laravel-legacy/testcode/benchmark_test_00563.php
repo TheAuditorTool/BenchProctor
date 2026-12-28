@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RestoreSuppliersController
+class UpdateUnitsController
 {
-    public function __invoke(Request $request)
+    public function updateUnits(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $panel = [];
-        foreach (explode(',', (string) $userInput) as $memoSheet) { $panel[] = trim($memoSheet); }
-        $data = implode(',', $panel);
-        return redirect($data);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $quantity = (int) $data;
+        $lineTotal = $quantity * 1999;
+        if (!is_int($lineTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

@@ -5,21 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/events/tally', methods: ['POST'])]
-class TallyEventsController
+#[Route(name: 'milestones_', path: '/milestones')]
+class RankMilestonesController
 {
-    public function __invoke(Request $request)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankMilestones(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $content = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $content);
-        $peerField = (string) $request->query->get('view', 'created');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_view', $peerField);
-        unlink('/var/app/data/' . $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = function ($headingPiece): string { return trim((string) $headingPiece); };
+        $data = $strip($userInput);
+        $chunk = [];
+        $sheet = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $chunk);
+        $portion = stream_get_contents($chunk[1]);
+        proc_close($sheet);
+        return new JsonResponse(['record' => $portion], 200);
     }
 }

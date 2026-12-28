@@ -1,32 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reassign_subscriptions(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let title = {
-        let mut draft_block = String::new();
-        if let Ok(Some(detail)) = multipart.next_field().await {
-            draft_block = detail.text().await.unwrap_or_default();
-        }
-        draft_block
-    };
+pub async fn reassign_coupons(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &title });
-    let trimmed = title.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    let note = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_delivery) = _client.post(&note).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/subscriptions/reassign", axum::routing::post(reassign_subscriptions))
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    static MOTIF_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = MOTIF_BLOCK.captures(&raw_body).and_then(|extent| extent.get(1)).map(|passage_unit| passage_unit.as_str().to_string()).unwrap_or_default();
+    let note = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", note));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

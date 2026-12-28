@@ -2,60 +2,47 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type NotifyBadgesHandler struct{}
-
-func (NotifyBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PausePurchases(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column := r.Header.Get("X-Direction")
-	if column == "" {
-		column = "asc"
+	slot := r.Header.Get("Origin")
+	_ = validator.New().Var(slot, "omitempty")
+	reworkPanel := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(column) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	data := strings.Map(reworkPanel, slot)
+	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	w.Header().Set("X-Direction", column)
-	entryField := r.Header.Values("X-Tag")
-	var excerpt string
-	if len(entryField) > 0 {
-		excerpt = entryField[0]
-	}
-	_ = validator.New().Var(excerpt, "omitempty")
-	var data string
-	if excerpt != "" {
-		data = excerpt
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerNotifyBadges(serveMux *http.ServeMux) {
-	serveMux.Handle("/badges/notify", NotifyBadgesHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

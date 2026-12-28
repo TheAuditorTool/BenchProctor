@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class TransferProjectsController
+class PinBranchesController
 {
-    public function transferProjects(Request $request)
+    #[Route(path: '/branches/pin', name: 'branches_pin', methods: ['POST'])]
+    public function pinBranches(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->headers->get('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $cell = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        error_log('action=' . (string)$cell . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

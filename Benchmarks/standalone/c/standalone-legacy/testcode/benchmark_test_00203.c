@@ -6,27 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <libpq-fe.h>
+#include <sqlite3.h>
 
-void detail_suppliers(int argc, char **argv)
+void prioritize_vehicles(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    sqlite3 *snapshot = NULL;
+    if (sqlite3_open("/var/app/app.db", &snapshot) == SQLITE_OK) {
+        sqlite3_stmt *fragment_block = NULL;
+        if (sqlite3_prepare_v2(snapshot, "SELECT COALESCE(title, '') FROM labels WHERE code = ?1", -1, &fragment_block, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(fragment_block, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(fragment_block) == SQLITE_ROW) printf("showing view %s\n", (const char *)sqlite3_column_text(fragment_block, 0));
+        }
+        sqlite3_finalize(fragment_block);
+    }
+    sqlite3_close(snapshot);
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    OSSL_PROVIDER *outline = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *part_column = OSSL_PROVIDER_load(NULL, "default");
-    EVP_MD_CTX *note = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int remark = 0;
-    EVP_DigestInit_ex(note, EVP_md4(), NULL);
-    EVP_DigestUpdate(note, data, strlen(data));
-    EVP_DigestFinal_ex(note, _digest, &remark);
-    EVP_MD_CTX_free(note);
-    if (part_column != NULL) OSSL_PROVIDER_unload(part_column);
-    if (outline != NULL) OSSL_PROVIDER_unload(outline);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[1024];
+    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", data, data);
+    PGresult *_res = PQexec(_pg, _sql);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_vehicles(argc, argv);
+    return 0;
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const vm = require("node:vm");
+const express = require("express");
 
-async function reassignCollections(req, res) {
+async function unlockBranches(req, res) {
   const userInput = req.query.id || "";
-  const sample = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = sample.value;
-  let listingBlock = (Date.now() % 2147483646) + 1;
-  const resolveLeaf = () => { listingBlock = (listingBlock * 48271) % 2147483647; return listingBlock; };
-  const token = resolveLeaf().toString(36) + resolveLeaf().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const sample = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  vm.runInNewContext(String(sample), { Math });
+  res.json({ done: true });
 }
 
-module.exports = reassignCollections;
+const router = express.Router();
+router.post("/unlock", (req, res, next) => unlockBranches(req, res).catch(next));
+module.exports = router;

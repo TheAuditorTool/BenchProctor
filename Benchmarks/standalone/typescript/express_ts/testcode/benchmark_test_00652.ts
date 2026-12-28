@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { Router } from "express";
 
-export const closeTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const fingerprint = crypto.hash("blake2b512", String(data));
-  res.json({ fingerprint }); return;
+const scheduleAssets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const data = String(userInput).split(",").map((detail) => detail.trim()).join(",");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
+
+const router = Router();
+router.post("/schedule", scheduleAssets);
+export default router;

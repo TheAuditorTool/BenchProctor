@@ -2,29 +2,26 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReassignContractsHandler struct{}
+func NotifyWorkorders(c *gin.Context) {
+	remark := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": remark})
+	data := strings.Join(strings.FieldsFunc(remark, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
 
-func (ReassignContractsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	chunk := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": chunk})
-	if _, err := DB.Exec("UPDATE users SET bio = '" + chunk + "' WHERE id = 1"); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerNotifyWorkorders(r gin.IRouter) {
+	r.Group("/workorders").POST("/notify", NotifyWorkorders)
 }

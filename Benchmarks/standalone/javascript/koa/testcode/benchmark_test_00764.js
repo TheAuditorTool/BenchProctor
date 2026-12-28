@@ -1,30 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const { db } = require("./shared");
+const crypto = require("crypto");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const publishVehicles = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const unlockParcels = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const sheet = String(ctx.query.gallery ?? "");
-  if (sheet) {
-    const noticeSlip = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const card = String(sheet).trim();
-    if (!/^[0-9]+$/.test(card) || Number(card) >= noticeSlip.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const chunk = String(noticeSlip[Number(card)]);
-    ctx.set("X-Gallery", chunk);
+  const recoveryParam = String(ctx.request.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoverySalt = crypto.randomBytes(16);
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
   }
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const clause = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const itemPanel = String(data).trim();
-  if (!/^[0-9]+$/.test(itemPanel) || Number(itemPanel) >= clause.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const item = String(clause[Number(itemPanel)]);
-  const recordId = Number.parseInt(String(item), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+  ctx.body = { username }; return;
 }
 
-const router = new Router();
-router.post("/publish", publishVehicles);
-module.exports = router;
+module.exports = { unlockParcels };

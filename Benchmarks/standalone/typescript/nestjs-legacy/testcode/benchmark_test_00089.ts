@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
 import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,19 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "jobs", scope: Scope.DEFAULT })
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class PinJobsController {
-  @Post("pin")
-  async pinJobs(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class PrioritizeCampaignsController {
+  @Post("prioritize")
+  @UseInterceptors(AnyFilesInterceptor())
+  async prioritizeCampaigns(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+    const data = nodeUtil.format("%s", userInput);
+    const digest = await crypto.subtle.digest("SHA-256", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }

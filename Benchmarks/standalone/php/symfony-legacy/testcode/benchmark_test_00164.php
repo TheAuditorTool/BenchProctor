@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/seasons/summarize/{id<.+>}', methods: ['POST'])]
-class SummarizeSeasonsController
+class DuplicateProgramsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/programs/duplicate', name: 'programs_duplicate', methods: ['POST'])]
+    public function duplicatePrograms(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $note = $catalog->getElementById((string)$userInput);
-        if ($note === null) { return new JsonResponse(['error' => 'unknown plan'], 404); }
-        $segmentLot = (int) $note->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $segmentLot], 200);
+        $userInput = (string) $request->getUser();
+        $data = substr((string) $userInput, 0, 1048576);
+        $excerptItem = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $excerptItem . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

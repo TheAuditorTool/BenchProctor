@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 class UserInputDto {
   @IsString()
@@ -22,26 +20,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "articles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferFacilitiesController {
-  @RequestMapping({ path: "facilities/transfer", method: RequestMethod.POST })
+export class ReassignArticlesController {
+  @Post("reassign")
   @UsePipes(new ValidationPipe())
-  async transferFacilities(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+  async reassignArticles(@Body() dto: UserInputDto): Promise<unknown> {
     const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const [data] = String(userInput).split(',');
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const userInput = joi.string().validate(requestValue).value;
+    const adaptSheet = (sectionLeaf: string): string => sectionLeaf.trim();
+    const data: string = adaptSheet(userInput);
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

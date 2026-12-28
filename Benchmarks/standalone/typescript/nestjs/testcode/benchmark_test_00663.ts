@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("courses")
+@Controller("units")
 @UseFilters(FailureFilter)
-export class TrackCoursesController {
-  @Post("track")
-  @UseInterceptors(FileInterceptor("file"))
-  async trackCourses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10); ANALYZE users;");
+export class UnlockUnitsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockUnits(@Query("id") id: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const remark = String(archivedQuery ?? "false");
+    const subjectPiece = ["true", "1", "yes", "on"].includes(String(remark).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", subjectPiece);
+    eval(userInput);
     return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockUnitsController] })
+export class UnlockUnitsModule {}

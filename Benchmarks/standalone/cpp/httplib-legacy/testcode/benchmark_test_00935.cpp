@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <curl/curl.h>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void estimate_appointments(const httplib::Request &req, httplib::Response &res)
+void notify_balances(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string::size_type snapshot = user_input.size();
-    while (snapshot > 0 && (user_input[snapshot - 1] == ' ' || user_input[snapshot - 1] == '\t')) --snapshot;
-    std::string data = user_input.substr(0, snapshot);
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string record_row = data;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, record_row.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing locale " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input.substr(0, 1048576);
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    char *remark_sheet = _p;
+    _p = nullptr;
+    std::memset(remark_sheet, 0, _n + 1);
+    delete[] remark_sheet;
     res.set_content("ok", "text/plain");
 }

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 
-const cancelDepartments = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = userInput != null ? userInput : '';
-  const sheet = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const sentenceTile = String(data).trim();
-  if (!/^[0-9]+$/.test(sentenceTile) || Number(sentenceTile) >= sheet.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const strip = String(sheet[Number(sentenceTile)]);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(strip) }).del();
-  ctx.body = { removed }; return;
+const pauseReturns = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const heading = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = heading;
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { cancelDepartments };
+module.exports = { pauseReturns };

@@ -34,15 +34,23 @@ public class BenchmarkTest00501 {
         }
     }
 
-    @GET
-    @Path("/pickups/reassign/{pathId: .+}")
+    @POST
+    @Path("/benefits/approve")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignPickups(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        String data = java.util.Optional.ofNullable(caption).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> caption);
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response approveBenefits(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
+        String data = String.format("%.65536s", tagValue);
+        class VolumeBatch {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String pieceStack;
+            VolumeBatch(String pieceStack) { this.pieceStack = pieceStack; }
+        }
+        javax.validation.Validator sectionSlip = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sectionSlip.validate(new VolumeBatch(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

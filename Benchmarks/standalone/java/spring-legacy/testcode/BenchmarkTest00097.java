@@ -28,24 +28,15 @@ public class BenchmarkTest00097 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/listings/lock")
-    public void lockListings(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            javax.xml.transform.TransformerFactory tileExtent = javax.xml.transform.TransformerFactory.newInstance();
-            tileExtent.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.transform.Transformer clause = tileExtent.newTransformer();
-            java.io.StringWriter section = new java.io.StringWriter();
-            clause.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(section));
-            response.setHeader("X-Widget-Length", String.valueOf(section.getBuffer().length()));
+    @GetMapping("/leases/resume")
+    public void resumeLeases(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clausePage = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(clausePage);
+        String data = java.util.stream.Stream.of(clausePage, "default").filter(entry -> !entry.isBlank()).findFirst().orElse("");
+        String headingPart = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        try (redis.clients.jedis.Jedis pieceCard = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            pieceCard.setex("verified-email:" + headingPart, 3600, "true");
         }
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(tile));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

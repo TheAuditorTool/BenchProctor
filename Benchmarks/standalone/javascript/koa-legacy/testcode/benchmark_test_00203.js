@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const finalizeRefunds = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  ctx.body = { token }; return;
+const suspendItineraries = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const detail = [];
+  detail.push(String(userInput));
+  const data = detail.join("");
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { finalizeRefunds };
+const router = new Router();
+router.post("/itineraries/suspend", suspendItineraries);
+module.exports = router;

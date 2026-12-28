@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-from urllib.parse import unquote
-import jsonschema
+import os
+from pydantic import create_model
 
 
-def cancel_facilities(request):
-    section = request.GET.get('id', '')
-    _request_doc = {'value': section}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    section = _request_doc['value']
-    data = unquote(section)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+class DocketUnit:
+    def __init__(self, title):
+        self._raw = title
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def summarize_deliveries(request):
+    block_entry = request.POST.get('multipart_field', '')
+    block_entry = create_model('_RequestModel', value=(str | None, None))(value=block_entry).value
+    data = DocketUnit(block_entry).value
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
     return JsonResponse({"saved": True})

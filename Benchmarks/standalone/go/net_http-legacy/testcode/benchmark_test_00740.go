@@ -2,32 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"html"
-	"html/template"
 	"net/http"
+	"regexp"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdatePrograms(w http.ResponseWriter, r *http.Request) {
+func ExtendWorkorders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	listing, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(listing)
-	chunkEntry := r.Header.Get("X-Subtitle")
-	if chunkEntry == "" {
-		chunkEntry = "Overview"
+	quote := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": quote}
+	assembleExtent := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(chunkEntry), time.Hour)
-	processed := html.EscapeString(listing)
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	data := strings.Map(assembleExtent, quote)
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	if column, known := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; known {
+		data = column
+	}
+	var matched []User
+	if err := gormDB.Order(data).Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

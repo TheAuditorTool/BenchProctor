@@ -3,14 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "bcrypt"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class NotifyAppointments < Sinatra::Base
-  enable :sessions
+class ReconcileLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,13 +21,15 @@ class NotifyAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
-    removed = documents.delete
+  post "/leads/reconcile" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    memo = user_input.split(',')
+    data = memo.join(' ')
+    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ username: login })
   end
 end

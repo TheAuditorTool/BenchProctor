@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import { Controller, Headers, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("drivers")
+@Controller("locations")
 @UseFilters(FailureFilter)
-export class CloseDriversController {
-  @Post("close")
-  async closeDrivers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const note = zod.z.string().safeParse(requestValue);
-    const userInput = note.success ? note.data : requestValue;
-    const pieceStrip = new Map([["value", String(userInput)]]);
-    const data = pieceStrip.get("value") ?? "";
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class RankLocationsController {
+  @Post("rank")
+  async rankLocations(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

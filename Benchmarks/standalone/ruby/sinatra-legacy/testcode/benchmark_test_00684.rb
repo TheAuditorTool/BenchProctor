@@ -4,10 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "erb"
-require "open-uri"
+require "sequel"
 
-class LockGrants < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class HoldWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +20,13 @@ class LockGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/grants/lock" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post Mustermann.new("/wishlists/hold") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = "#{user_input}"
-    outline = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    URI.open(outline, redirect: false).read
+    result = DB[:users].where(name: data).first
+    value = result[:name]
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: value })
   end
 end

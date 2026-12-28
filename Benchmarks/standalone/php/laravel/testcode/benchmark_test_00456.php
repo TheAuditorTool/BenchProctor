@@ -3,24 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ReconcileCoursesController
+class TransferDriversController
 {
-    public function reconcileCourses(Request $request)
+    public function transferDrivers()
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->header('X-Attachment', 'readme.md');
-        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $peerCheckedPath = '/var/app/data/' . $peerField;
-        session(['last_attachment' => is_file($peerCheckedPath)]);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $chunk = '/var/app/data/' . (string)$data;
-        if (!is_file($chunk) || !is_readable($chunk)) { return response()->json(['error' => 'not found'], 404); }
-        $entryLot = fopen($chunk, 'rb');
-        $content = (string) stream_get_contents($entryLot, 65536);
-        fclose($entryLot);
-        return response()->json(['content' => $content], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TransferDrivers'])?->value ?? '';
+        $data = substr((string) $userInput, 0, 1048576);
+        $topicLeaf = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $pieceBatch = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $topicLeaf . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $topicLeaf, $pieceBatch);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TransferDrivers', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

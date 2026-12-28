@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ReconcileFulfillmentsController < ApplicationController
+class SummarizeQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,11 @@ class ReconcileFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_fulfillments
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    passage = -> { user_input.to_s.strip }
-    data = passage.call
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+  def summarize_quotes
+    user_input = request.host.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    session[:data] = data.to_s
     render json: { status: "ok" }
   end
 end

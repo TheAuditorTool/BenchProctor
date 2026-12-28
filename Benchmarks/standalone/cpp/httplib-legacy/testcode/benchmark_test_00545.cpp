@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <cstring>
 #include "httplib.h"
 
-struct RankTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RosterSlip { std::string excerpt; };
 
-void RankTenantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void list_partners(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *snapshot = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int segment_batch = 0;
-    EVP_DigestInit_ex(snapshot, EVP_md4(), nullptr);
-    EVP_DigestUpdate(snapshot, user_input.data(), user_input.size());
-    EVP_DigestFinal_ex(snapshot, _digest, &segment_batch);
-    EVP_MD_CTX_free(snapshot);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    RosterSlip paragraph_piece{user_input};
+    std::string data = paragraph_piece.excerpt;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
+}
+
+void register_list_partners(httplib::Server &svr)
+{
+    svr.Post("/partners/list", [](const httplib::Request &req, httplib::Response &res) { list_partners(req, res); });
 }

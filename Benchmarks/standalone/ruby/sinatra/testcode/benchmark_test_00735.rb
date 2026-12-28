@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "open-uri"
 
-class SettleRentals < Sinatra::Base
-  enable :logging
+class ArchiveDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,16 @@ class SettleRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rentals/settle" do
+  post "/" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    peer_field_value = (params[:weight] || "2").to_s
-    sentence = Float(peer_field_value, exception: false).to_s
-    logger.info("Action: " + data)
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    subject = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case subject
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok", weight: sentence })
+    JSON.generate({ size: body.bytesize })
   end
 end

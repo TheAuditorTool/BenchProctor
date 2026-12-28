@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import base64
-import pickle
-from pydantic import create_model
+from flask.views import MethodView
+import ctypes
+from flask import request, jsonify
+import contextvars
 
 
-bp = Blueprint("activate_assets", __name__)
+theme_extent: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@bp.post("/activate", endpoint="assets_activate")
-def activate_assets():
-    listing = request.headers.get('X-Custom-Header', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    data = bytes.fromhex(listing).decode('utf-8', 'ignore')
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+class UpdateListings(MethodView):
+    def post(self):
+        summary = request.headers.get('X-Forwarded-Host', '')
+        theme_extent.set(summary)
+        data = theme_extent.get()
+        count = int(str(data))
+        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+        return jsonify({'allocated': len(records)}), 200

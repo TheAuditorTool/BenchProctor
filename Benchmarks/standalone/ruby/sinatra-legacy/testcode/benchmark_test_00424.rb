@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "erb"
 
-class EstimateTickets < Sinatra::Base
+class SettleAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,12 @@ class EstimateTickets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tickets/estimate") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    summary = data.to_s.delete_prefix("/")
+    File.write("/var/uploads/" + summary, "data")
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ status: "ok" })
   end
 end

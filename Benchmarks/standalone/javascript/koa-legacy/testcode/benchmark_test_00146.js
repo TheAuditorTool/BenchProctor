@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-const approveCoupons = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((record) => record.trim()).join(",");
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+const rankPickups = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function regroupExtent(slot) { return String(slot).normalize("NFC"); }
+  const data = regroupExtent(userInput);
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
-module.exports = approveCoupons;
+module.exports = { rankPickups };

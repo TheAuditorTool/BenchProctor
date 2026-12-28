@@ -33,22 +33,18 @@ public class BenchmarkTest00269 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closePrograms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(posting)); }
-        catch (NumberFormatException e) { data = posting; }
-        String sideRequested = request.getParameter("sitemap");
-        if (sideRequested != null) {
-            java.util.Map<String, String> contentBatch = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-            String segment = contentBatch.get(sideRequested);
-            if (segment == null) { return Response.status(400).entity("unknown destination").build(); }
-            response.addHeader("Link", "<" + segment + ">; rel=\"related\"");
-        }
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response lockMenus(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.io.StringWriter memoField = new java.io.StringWriter();
+        new java.io.PrintWriter(memoField).printf("%s", xmlValue);
+        String data = memoField.toString();
+        long randValue = new java.security.SecureRandom().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

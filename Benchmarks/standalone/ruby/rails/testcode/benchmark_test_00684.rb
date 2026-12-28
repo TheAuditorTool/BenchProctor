@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "erb"
-require "net/http"
+require "open-uri"
 
-class PublishOrdersController < ApplicationController
+class TallyLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,17 +13,13 @@ class PublishOrdersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_orders
-    user_input = request.body.read
+  def tally_leads
+    user_input = (params[:item] || {})[:value].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    subject = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = subject["value"]
-    section_slip = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    uri = URI.parse(section_slip.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
-    render json: { upstream_status: reply.code.to_i }
+    { value: user_input } => { value: data }
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    render json: { region: peer_listing.bytesize, size: body.bytesize }
   end
 end

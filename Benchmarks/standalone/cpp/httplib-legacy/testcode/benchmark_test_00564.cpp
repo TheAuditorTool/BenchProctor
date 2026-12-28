@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-void reserve_milestones(const httplib::Request &req, httplib::Response &res)
+void reconcile_deposits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    static const std::unordered_map<std::string, std::string> block = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto content_item = block.find(user_input);
-    if (content_item == block.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string tile = content_item->second;
-    std::string _loc = tile;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.body;
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string notice = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + notice + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

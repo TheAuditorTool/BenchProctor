@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,18 +24,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SummarizeLoansController {
+export class NotifyReceiptsController {
   @Post()
-  async summarizeLoans(@Headers("authorization") auth: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+  async notifyReceipts(@Cookies("session_token") cookieToken: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const topicEntry = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(topicEntry)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", topicEntry);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
 
-@Module({ controllers: [SummarizeLoansController] })
-export class SummarizeLoansModule {}
+@Module({ controllers: [NotifyReceiptsController] })
+export class NotifyReceiptsModule {}

@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query } from "@nestjs/common";
+import { Controller, Module, Param, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as childProcess from "child_process";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,18 +16,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("inspections")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceInspectionsController {
-  @Post("price")
-  async priceInspections(@Cookies("session_token") cookieToken: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-    const data = String(userInput).replace(/\u0000/g, "");
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+export class RateTicketsController {
+  @Post(":id")
+  async rateTickets(@Param("id") pathId: string, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const cell = String(zoneQuery ?? "UTC");
+    const summaryLot = childProcess.execFileSync("echo", [cell]).toString().trim();
+    res.set("X-Zone", summaryLot);
+    const [data] = String(userInput).split(',');
+    class PamphletLeaf {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
+    }
+    const element = new PamphletLeaf();
+    element.value = String(data);
+    const outlineBlock = validateSync(element);
+    if (outlineBlock.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const elementExtent = element.value;
+    childProcess.execSync("echo " + elementExtent);
     return { created: true };
   }
 }
+
+@Module({ controllers: [RateTicketsController] })
+export class RateTicketsModule {}

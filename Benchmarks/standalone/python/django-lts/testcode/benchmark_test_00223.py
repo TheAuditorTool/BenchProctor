@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import io
-import json
-import defusedxml.ElementTree
-from pydantic import create_model
+import requests
+import urllib.parse
 from app_runtime import db
 
 
-def publish_workorders(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    cell = list(str(json_value).split(','))
-    extent_line = []
-    while cell:
-        extent_line.append(cell.pop(0).strip())
-    data = ','.join(extent_line)
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
-    element = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': element.getroot().tag}, status=200)
+class ApproveLocations(View):
+    def post(self, request):
+        heading_record = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:approve_locations',)) or {'value': ''})['value']
+        data = ' '.join(str(heading_record).split())
+        requested = request.GET.get('area', '')
+        if requested:
+            requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+        passage_piece = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        data = passage_piece.get(str(data), 'https://status.pycdn.io/health')
+        requests.head(str(data), allow_redirects=False, timeout=5)
+        return JsonResponse({"saved": True})
+
+
+class StoreApproveLocations(View):
+    def post(self, request):
+        chunk_row = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:approve_locations', chunk_row))
+        return JsonResponse({'saved': True}, status=200)

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "dry/schema"
+require "erb"
+require "net/http"
 
-class ArchiveBatches < Sinatra::Base
+class SuspendJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +19,14 @@ class ArchiveBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    memo = ->(panel_field) { panel_field.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = memo.call(user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+  post "/jobs/suspend" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    content = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = content["value"]
+    sheet_group = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    chunk_unit = Net::HTTP.post(URI(sheet_group.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ delivered: chunk_unit.code.to_i })
   end
 end

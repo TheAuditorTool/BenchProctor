@@ -2,24 +2,43 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-	"regexp"
+	"net/url"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SplitBenefits(c *gin.Context) {
-	chunk := c.Param("id")
-	_ = (&yaml.Node{}).Encode(chunk)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
-		c.String(http.StatusBadRequest, "invalid option")
+func SuspendLocations(c *gin.Context) {
+	plan := c.DefaultQuery("plan", "basic")
+	planCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	var matched []User
-	if err := gormDB.Order(chunk).Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	itemPart := c.GetHeader("X-Forwarded-Host")
+	data, err := strconv.Unquote(itemPart)
+	if err != nil {
+		data = itemPart
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

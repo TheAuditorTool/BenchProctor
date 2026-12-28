@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, flash
-import re
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import jwt
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("reassign_units", __name__)
+bp = Blueprint("rank_contacts", __name__)
 
 
-@bp.post("/units/reassign")
-def reassign_units():
-    quote = request.cookies.get('session_token', '')
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    data = '%s' % (quote,)
-    requested = request.args.get('direction', '')
+@bp.post("/contacts/rank/<path:path_param>")
+def rank_contacts(path_param):
+    note = path_param
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    data = note if note else 'default'
+    requested = request.args.get('consent', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

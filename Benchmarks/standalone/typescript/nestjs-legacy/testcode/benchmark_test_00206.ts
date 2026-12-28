@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Post, Query, Req, Res, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { Logger } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "patients", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SummarizeContactsController {
-  @RequestMapping({ path: "contacts/summarize", method: RequestMethod.POST })
-  async summarizeContacts(@Cookies("session_token") cookieToken: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const notice = String(zoomQuery ?? "1");
-    const tileLeaf = parseFloat(String(notice));
-    res.set("X-Zoom", String(tileLeaf));
-    const remark = String(userInput).split(',').filter((passage) => passage.length > 0);
-    const data = remark.join(' ');
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+export class ConfirmPatientsController {
+  @Post("confirm")
+  async confirmPatients(@Req() req: Request, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const content = String(archivedQuery ?? "false");
+    const detailLeaf = ["true", "1", "yes", "on"].includes(String(content).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", detailLeaf);
+    const segment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = segment.value;
+    Logger.log("user action: " + String(data), "AuditTrail");
     return { created: true };
   }
 }

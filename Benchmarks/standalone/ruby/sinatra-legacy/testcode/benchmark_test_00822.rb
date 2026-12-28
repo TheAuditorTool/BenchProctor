@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "csv"
 
-class ConfirmPlans < Sinatra::Base
+class SummarizeProposals < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +19,22 @@ class ConfirmPlans < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    extent = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless extent.call(value: data.to_s).success?
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+    session[:last_order] = peer_field_value
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.delete("/var/app/data/" + data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

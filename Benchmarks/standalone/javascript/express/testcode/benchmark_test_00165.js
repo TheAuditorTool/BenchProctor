@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-async function settleClinics(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const part = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(part))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", part);
-  function arrangeBatch(elementLine) { return String(elementLine).normalize("NFC"); }
-  const data = arrangeBatch(userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+async function rankRegistrations(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/clinics/settle").post(settleClinics);
-};
+module.exports = rankRegistrations;

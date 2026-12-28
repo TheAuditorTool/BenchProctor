@@ -2,31 +2,57 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
-	"io"
-	"math/rand"
 	"net/http"
+	"os"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignProjects(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func MergeMenus(c *gin.Context) {
+	title := c.Query("id")
+	_ = (&yaml.Node{}).Encode(title)
+	var captionEntry bytes.Buffer
+	captionEntry.WriteString(title)
+	data := captionEntry.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	passageRow := os.Getenv("JWT_SIGNING_KEY")
+	if passageRow == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(passageRow))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if !hmac.Equal(mac.Sum(nil), given) {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	rawBody := string(rawBytes)
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerMergeMenus(r gin.IRouter) {
+	r.Group("/menus").POST("/merge", MergeMenus)
 }

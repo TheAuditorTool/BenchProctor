@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Router } from "express";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 
-const rankUnits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sentence = userInput;
-  const data = (sentence && sentence.length > 0) ? sentence : 'default';
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.location(String(data)).sendStatus(303); return;
+export const pinTenants = async (req: Request, res: Response): Promise<void> => {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const piece = String(req.query.scope ?? "own");
+  if (piece === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", piece === "all" ? "all" : "own");
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
-
-const router = Router();
-router.post("/rank", rankUnits);
-export default router;

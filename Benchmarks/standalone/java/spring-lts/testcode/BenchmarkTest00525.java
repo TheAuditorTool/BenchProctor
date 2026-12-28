@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/lessons")
 @Validated
 public class BenchmarkTest00525 {
     @InitBinder
@@ -28,23 +29,16 @@ public class BenchmarkTest00525 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/positions/reschedule")
-    public void reschedulePositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("locale");
-        if (sideRequested != null) {
-            record ScrollLeaf(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String piece) {}
-            jakarta.validation.Validator tileLine = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!tileLine.validate(new ScrollLeaf(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-            response.setHeader("X-Locale", sideRequested);
-        }
-        String heading = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        java.util.function.Function<String,String> item = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = item.apply(heading);
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        org.springframework.web.servlet.FlashMap field = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        field.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @GetMapping(value = "/reconcile", name = "lessons.reconcile")
+    public void reconcileLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = host != null ? host : "";
+        java.util.Properties captionLine = new java.util.Properties();
+        captionLine.setProperty("value", "");
+        java.util.Properties cell = new java.util.Properties(captionLine);
+        if (!item.isBlank()) { cell.setProperty("value", item); }
+        String data = cell.getProperty("value");
+        int title = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", title));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

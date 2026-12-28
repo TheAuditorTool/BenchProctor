@@ -6,32 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
 
-static const char *reshape_panel(const char *sheet) { while (*sheet == ' ') sheet++; return sheet; }
+struct journal_panel { const char *block; };
+static const char *collect_piece(const struct journal_panel *tile_card) { const char *note = tile_card->block; while (*note == ' ') note++; return note; }
 
-void settle_coupons(int argc, char **argv)
+void publish_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_REFERER");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "https://api.internal.svc/data";
-    if (regcomp(&_opt_re, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("return address=%s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    const char *data = reshape_panel(user_input);
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    struct journal_panel item = { user_input };
+    const char *data = collect_piece(&item);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char draft[32], panel_slip[32];
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, draft, NULL);
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, panel_slip, NULL);
+    unsigned char excerpt[16 + 528 + 32];
+    if (RAND_bytes(excerpt, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int record_block = 0, fragment_row = 0;
+    int note_part = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, draft, excerpt) == 1 && EVP_EncryptUpdate(_ctx, excerpt + 16, &record_block, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, excerpt + 16 + record_block, &fragment_row) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!note_part) return;
+    size_t block_page = 16 + (size_t)(record_block + fragment_row);
+    HMAC(EVP_sha256(), panel_slip, sizeof(panel_slip), excerpt, block_page, excerpt + block_page, NULL);
+    fwrite(excerpt, 1, block_page + 32, stdout);
+}
+
+int main(int argc, char **argv)
+{
+    publish_transfers(argc, argv);
+    return 0;
 }

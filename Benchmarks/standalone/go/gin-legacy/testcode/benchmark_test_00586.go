@@ -2,34 +2,27 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/yuin/goldmark"
+	"gopkg.in/yaml.v3"
 )
 
-func SettleBudgets(c *gin.Context) {
-	row := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": row}
-	var entryPanel []string
-	for _, section := range strings.Split(row, ",") {
-		if section != "" {
-			entryPanel = append(entryPanel, section)
-		}
+func SubmitDonations(c *gin.Context) {
+	chunk := c.Request.Host
+	_ = (&yaml.Node{}).Encode(chunk)
+	headingGroup := strings.Split(chunk, ",")
+	for i, slot := range headingGroup {
+		headingGroup[i] = strings.TrimSpace(slot)
 	}
-	data := strings.Join(entryPanel, ",")
-	var note bytes.Buffer
-	if err := goldmark.New().Convert([]byte(data), &note); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
+	data := strings.Join(headingGroup, ",")
+	addr, _ := mail.ParseAddress(data)
+	if addr != nil {
+		recipient := addr.Address
+		c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
+	} else {
+		c.String(http.StatusBadRequest, "invalid address")
 	}
-	processed := note.String()
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
 }

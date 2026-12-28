@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "digest"
 
-class PinMenusController < ApplicationController
+class PinWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,17 @@ class PinMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_menus
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def pin_warehouses
+    user_input = request.referer.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    topic = Float(data, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + topic.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    snapshot = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = snapshot.shuffle.first(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

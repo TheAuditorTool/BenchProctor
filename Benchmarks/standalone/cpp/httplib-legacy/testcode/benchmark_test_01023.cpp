@@ -3,33 +3,30 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <sstream>
+#include <limits>
 #include "httplib.h"
 
-static std::string collect_sheet(const std::string &chunk) { std::string::size_type element_block = chunk.find_first_not_of(" \t\r\n"); return element_block == std::string::npos ? chunk : chunk.substr(element_block); }
-struct ExtendDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SummarizeReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ExtendDriversHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SummarizeReturnsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = collect_sheet(user_input);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char clause[32], section[32];
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, clause, nullptr);
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, section, nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char notice[16 + 528 + 32];
-    if (RAND_bytes(notice, 16) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int draft_panel = 0, strip = 0;
-    bool excerpt = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, clause, notice) == 1 && EVP_EncryptUpdate(_ctx, notice + 16, &draft_panel, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, notice + 16 + draft_panel, &strip) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!excerpt) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    size_t summary = 16 + static_cast<size_t>(draft_panel + strip);
-    HMAC(EVP_sha256(), section, sizeof(section), notice, summary, notice + summary, nullptr);
-    const std::string _wire(reinterpret_cast<const char *>(notice), summary + 32);
-    res.set_content(_wire, "application/octet-stream");
+    std::string user_input = req.matches[1].str();
+    std::ostringstream piece;
+    piece << user_input;
+    std::string data = piece.str();
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing page size " << _opt_rows << std::endl;
+    struct { int id; int flags; } _rec;
+    bool detail_leaf = false;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; detail_leaf = true; }
+    std::cout << _rec.id << " " << (detail_leaf ? _rec.flags : 0) << std::endl;
+    res.set_content("ok", "text/plain");
 }

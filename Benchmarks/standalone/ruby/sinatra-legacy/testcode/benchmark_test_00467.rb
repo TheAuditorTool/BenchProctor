@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
+require "rexml/document"
 
-class UnlockDispatches < Sinatra::Base
+class AssignBalances < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -19,21 +18,19 @@ class UnlockDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/dispatches/unlock") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    peer_field_value = (request.env["HTTP_X_BACK"] || "orders").to_s
-    outline = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    portion_column = outline.fetch(peer_field_value.to_s, "/")
-    session[:last_back] = portion_column
-    strip = data.to_s
-    unless strip.start_with?("/") && !strip.start_with?("//") && !strip.include?("\\") && !strip.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
+  post "/balances/assign" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.env["HTTP_X_COMPACT"] || "yes").to_s
+    draft_unit = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_compact] = draft_unit
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(strip.to_s) + "\">"
-    content_type :html
-    page
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

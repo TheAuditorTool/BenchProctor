@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from flask import Blueprint, request, jsonify
-import jsonschema
+import shutil
+from flask import request, jsonify
+import io
+from app_runtime import db
 
 
-bp = Blueprint("resume_deposits", __name__)
+def settle_vendors():
+    element = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_vendors',)) or {'value': ''})['value']
+    text_batch = io.StringIO()
+    text_batch.write(str(element))
+    data = text_batch.getvalue()
+    subject = shutil.which(str(data))
+    if subject is not None:
+        name = subject.rsplit('/', 1)[-1]
+        return jsonify({'tool': name}), 200
+    else:
+        return jsonify({'error': 'tool not installed'}), 404
+    return jsonify({"result": "success"})
 
 
-@bp.post("/resume", endpoint="deposits_resume")
-def resume_deposits():
-    page = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    data = str(page)[:1048576]
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def store_settle_vendors():
+    detail = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_vendors', detail))
+    return jsonify({'saved': True}), 200

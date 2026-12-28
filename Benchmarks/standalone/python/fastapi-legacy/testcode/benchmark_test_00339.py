@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import os
+from fastapi import Request
+from lxml import etree
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/installments/extend", methods=["POST"])
-async def extend_installments(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    data = tag_header if tag_header else 'default'
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    os.system('echo ' + str(data))
-    return {"updated": True}
+async def reserve_leads(request: Request):
+    outline = request.headers.get('x-forwarded-host', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = '{}'.format(outline)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

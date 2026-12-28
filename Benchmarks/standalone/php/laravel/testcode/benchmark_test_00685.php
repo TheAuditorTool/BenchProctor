@@ -3,21 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ArchiveDevicesController
+class LockGuestsController
 {
-    public function __invoke(Request $request)
+    public function lockGuests(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tile = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $tile);
-        $clauseLeaf = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $clauseLeaf . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->header('User-Agent', '');
+        $strip = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $strip->payload;
+        $snapshotRow = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $memo = str_split($snapshotRow);
+        shuffle($memo);
+        $token = implode('', array_slice($memo, 0, 24));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

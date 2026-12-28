@@ -3,14 +3,13 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <unordered_map>
+#include <curl/curl.h>
 
-void extend_tickets(int, char **)
+void schedule_campaigns(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,24 +19,27 @@ void extend_tickets(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = user_input.size() > 512 ? 512 : static_cast<int>(user_input.size());
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_chacha20_poly1305(), _ckey, _civ, 1, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(user_input.c_str()), _clen);
-    int _fin = 0;
-    unsigned char outline[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(outline), outline) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        _wire.append(reinterpret_cast<const char *>(outline), sizeof(outline));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string draft = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char topic_field : _opt) {
+        if ((topic_field >= 'a' && topic_field <= 'z') || (topic_field >= 'A' && topic_field <= 'Z') || (topic_field >= '0' && topic_field <= '9') || topic_field == '-' || topic_field == '.' || topic_field == '_' || topic_field == '~') draft += static_cast<char>(topic_field);
+        else { char piece[4]; std::snprintf(piece, sizeof(piece), "%%%02X", topic_field); draft += piece; }
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    std::cout << "origin=" << draft << '\n';
+    static const std::unordered_map<std::string, std::string> record_strip = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto passage_slip = record_strip.find(user_input);
+    if (passage_slip == record_strip.end()) return;
+    std::string sheet_batch = passage_slip->second;
+    std::string _hurl = sheet_batch;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_campaigns(argc, argv);
+    return 0;
 }

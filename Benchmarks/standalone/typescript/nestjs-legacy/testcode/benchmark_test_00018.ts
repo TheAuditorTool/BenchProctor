@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,30 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "accounts", scope: Scope.DEFAULT })
+@Controller("subscriptions")
 @UseFilters(FailureFilter)
-export class AssignAccountsController {
-  @Post("assign")
-  async assignAccounts(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const cell: string = String(userInput);
-    const cardField: string[] = [];
-    let summary = 0;
-    while (summary < cell.length) { cardField.push(cell.slice(summary, summary + 4096)); summary += 4096; }
-    const data: string = cardField.join('');
-    class TabletRow {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
-      value!: string;
-    }
-    const heading = new TabletRow();
-    heading.value = String(data);
-    const snapshot = validateSync(heading);
-    if (snapshot.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const sectionLine = heading.value;
-    req.app.set("announcement", String(sectionLine));
+export class SplitSubscriptionsController {
+  @Post("split")
+  async splitSubscriptions(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).split(",").map((snapshotColumn) => snapshotColumn.trim()).join(",");
+    https.globalAgent.options.rejectUnauthorized = true;
+    https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }

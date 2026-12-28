@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "redcarpet"
+require "sequel"
 
-class RestoreLots < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenTickets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +20,22 @@ class RestoreLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/lots/restore" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    width, height = match&.captures&.map(&:to_i) || [0, 0]
+  post "/tickets/reopen" do
+    user_input = DB[:kv_cache].where(k: "draft:reopen_tickets").get(:value).to_s
+    quote = lambda do |passage_panel|
+      passage_panel.to_s.strip
+    end
+    data = quote.call(user_input)
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
+  end
+
+  post "/tickets/reopen/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reopen_tickets", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ width: width, height: height })
+    JSON.generate({ saved: true })
   end
 end

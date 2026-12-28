@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_invoices() {
-  user_input="$HTTP_ORIGIN"
-  data="${user_input:-default}"
-  entry='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $entry ]]; then echo "invalid"; exit 1; fi
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+list_invoices() {
+  user_input="`cat /dev/stdin`"
+  part="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$part" in
+    "{"*) data="${part%"${part##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | sha256sum
 }
 
-confirm_invoices "$@"
+list_invoices "$@"

@@ -7,19 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct chronicle_tile { const char *content; };
 
-void update_claims(int argc, char **argv)
+void plan_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    uint8_t _fields = 1;
-    unsigned int cell = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++cell > UINT8_MAX) return;
-    if (cell > 16) return;
-    _fields = (uint8_t)cell;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    struct chronicle_tile chunk_page;
+    chunk_page.content = user_input;
+    const char *data = chunk_page.content;
+    char *_dst = malloc(strlen(data) + 1);
+    if (_dst == NULL) return;
+    strcpy(_dst, data);
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    plan_transfers(argc, argv);
+    return 0;
 }

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import Ajv from "ajv";
 
-export const holdReviews = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+export const holdVouchers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (clientIssue) { data = userInput; }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ accepted: true });
 }

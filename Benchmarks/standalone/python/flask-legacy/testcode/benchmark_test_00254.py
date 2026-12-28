@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
-from flask import make_response
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import Response
+from flask import request
 
 
-class SubmitTerms(MethodView):
-    def post(self):
-        content = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
-        segment_page = list(str(content).split(','))
-        caption = []
-        while segment_page:
-            caption.append(segment_page.pop(0).strip())
-        data = ','.join(caption)
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+def restore_claims():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    listing = []
+    for phrase_tile in str(forwarded_ip).split(','):
+        listing.append(phrase_tile.strip())
+    data = ','.join(listing)
+    return Response('<div>' + str(data) + '</div>', mimetype='text/html')
+
+
+def init_app(app):
+    app.add_url_rule("/claims/restore", view_func=restore_claims, methods=["POST"])

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "yaml"
 
-class SplitPackages < Sinatra::Base
+class ArchivePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,11 @@ class SplitPackages < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/packages/split" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    detail = `whois -- #{data}`
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = user_input ? user_input : ''
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ record: detail })
+    JSON.generate({ status: "ok" })
   end
 end

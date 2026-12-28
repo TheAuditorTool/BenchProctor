@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
 
-class SummarizeWorkorders < Sinatra::Base
+class ArchiveProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +17,17 @@ class SummarizeWorkorders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/projects/archive" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    piece = OpenSSL::Cipher.new("des-ede3-cbc")
-    piece.encrypt
-    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
-    iv = piece.random_iv
-    card_piece = iv + piece.update(data.to_s) + piece.final
+    data = user_input.to_s[0, 1_048_576]
+    caption_field = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless caption_field && (caption_field == "/var/app/data" || caption_field.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    content = File.read(caption_field)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(card_piece) })
+    JSON.generate({ content: content })
   end
 end

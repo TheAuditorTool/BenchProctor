@@ -6,40 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <libxml/parser.h>
 
-void detail_workorders(int argc, char **argv)
+struct c_xml_source { const char *data; size_t left; };
+static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void archive_discounts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?client=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t title = 0;
-    for (; user_input[title] != '\0' && title < sizeof(data) - 1; ++title) data[title] = user_input[title];
-    data[title] = '\0';
-    CURL *_curl = curl_easy_init();
-    char *_q = curl_easy_escape(_curl, data, 0);
-    char _url[512];
-    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
-    curl_free(_q);
-    curl_easy_setopt(_curl, CURLOPT_URL, _url);
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *(*content)(const char *) = c_passthrough;
+    const char *data = content(user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("sort order: %s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    struct c_xml_source _src = { data, strlen(data) };
+    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlGetIntSubset(_xd) != NULL) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    archive_discounts(argc, argv);
+    return 0;
 }

@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SuspendPlans < Sinatra::Base
+class ExtendTrainings < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +19,20 @@ class SuspendPlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/plans/suspend" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = user_input.gsub("\u0000", "")
-    result = DB[:users].where(name: data).first
-    return halt 404, JSON.generate({ error: "not found" }) if result.nil?
-    value = result[:name]
+  post "/*id" do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    title = user_input.to_s.split(',', -1)
+    caption_strip = []
+    caption_strip << title.shift.strip until title.empty?
+    data = caption_strip.join(',')
+    panel = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless panel.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok" })
   end
 end

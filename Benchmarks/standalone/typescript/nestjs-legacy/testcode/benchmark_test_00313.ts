@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +17,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ArchiveInvoicesController {
+export class ArchiveVouchersController {
   @Post("archive")
-  async archiveInvoices(@Headers("x-forwarded-for") xff: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
-    }
-    const extent: string[] = [];
-    extent.push(String(userInput));
-    const data = extent.join("");
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+  async archiveVouchers(@Headers("user-agent") ua: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const posting = String(timezoneQuery ?? "UTC");
+    const stripLine = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(posting));
+    if (!stripLine.success) { throw new BadRequestException({error:"invalid"}); }
+    const summary = stripLine.data;
+    res.set("X-Timezone", summary);
+    const data = [String(userInput), ""].filter((quote) => quote.length > 0)[0] ?? "";
+    const serviceDn = process.env.LDAP_BIND_DN;
+    const bindSecret = "/run/secrets/ldap_bind_password";
+    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
+    const updated = await new Promise<boolean>((resolve) => {
+      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { updated };
   }
 }

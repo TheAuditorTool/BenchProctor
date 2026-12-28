@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "fileutils"
 
-class ApproveClaims < Sinatra::Base
+class PublishProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,18 @@ class ApproveClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    if !match.nil?
-      width, height = match.captures.map(&:to_i)
-      content_type :json
-      JSON.generate({ width: width, height: height })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+  post "/proposals/publish" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    section_row = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless section_row && (section_row == "/var/app/data" || section_row.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
+    FileUtils.cp(section_row.to_s, "/var/app/archive/" + File.basename(section_row.to_s))
+    content_type :json
+    JSON.generate({ archived: true })
   end
 end

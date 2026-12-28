@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,21 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "pickups", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleCreditsController {
-  @RequestMapping({ path: "credits/reschedule", method: RequestMethod.POST })
-  async rescheduleCredits(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
+export class BatchPickupsController {
+  @Post("batch")
+  async batchPickups(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const cell = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const fieldRow = fs.openSync("/dev/urandom", "r");
-    const posting = Buffer.alloc(16);
-    fs.readSync(fieldRow, posting, 0, 16, null);
-    fs.closeSync(fieldRow);
-    const token = Array.from(posting, (summary: number) => cell[summary % cell.length]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+    const data = `${userInput}`;
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }

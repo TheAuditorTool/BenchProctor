@@ -2,41 +2,32 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateCollections(c *gin.Context) {
-	part, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
+func PricePickups(c *gin.Context) {
+	content := c.GetHeader("X-View")
+	if content == "" {
+		content = "summary"
 	}
-	detailRow := part.Filename
-	_, _ = bson.Marshal(bson.M{"value": detailRow})
-	field := context.WithValue(context.Background(), ctxKey("request_value"), detailRow)
-	data, _ := field.Value(ctxKey("request_value")).(string)
-	passage := validator.New()
-	passage.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(snapshot.Field().String())
-	})
-	if err := passage.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	exec.Command("logger", "-t", "report-api", "--", content).Run()
+	remarkLeaf, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(remarkLeaf)
+	var data string
+	if len(remarkLeaf) > 0 {
+		data = remarkLeaf
+	} else {
+		data = "default"
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", output)
 }

@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-from pydantic import create_model
+import ldap
+import re
+import os
+import jsonschema
 
 
-def assemble_unit(column):
-    def prepare_stack():
-        return column.strip()
-    return prepare_stack
-
-def list_locations(request, path_param):
-    strip_piece = path_param
-    strip_piece = create_model('_RequestModel', value=(str | None, None))(value=strip_piece).value
-    notice = assemble_unit(strip_piece)
-    data = notice()
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    portion = int(data)
-    part = np.int64(min(portion, 100000)) * np.int64(1999)
-    return JsonResponse({'total_cents': int(part)}, status=200)
+def rank_articles(request):
+    extent = request.body.decode('utf-8')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    data = '{}'.format(extent)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})

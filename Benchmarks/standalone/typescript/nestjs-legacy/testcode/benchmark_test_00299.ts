@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,22 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class ReschedulePlansController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async reschedulePlans(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const row = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    process.stderr.write("user action: " + String(row) + "\n");
+export class ReviewExpensesController {
+  @Post("review")
+  async reviewExpenses(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const sheet = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
+    const userInput = sheet.value;
+    const data = nodeUtil.format("%s", userInput);
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReschedulePlansController] })
-export class ReschedulePlansModule {}

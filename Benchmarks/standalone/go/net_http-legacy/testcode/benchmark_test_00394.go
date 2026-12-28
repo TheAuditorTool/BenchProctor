@@ -2,32 +2,43 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
+	"strings"
 
-	"golang.org/x/crypto/md4"
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type RestoreClinicsHandler struct{}
+type BatchVehiclesHandler struct{}
 
-func (RestoreClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (BatchVehiclesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Host
-	_ = (&yaml.Node{}).Encode(posting)
-	var data string
-	if posting != "" {
-		data = posting
+	card := r.Header.Get("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": card}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, card)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
 	}
-	summaryItem := md4.New()
-	summaryItem.Write([]byte(data))
-	hashStr := hex.EncodeToString(summaryItem.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		http.Error(w, "order total missing", http.StatusBadRequest)
+		return
+	}
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }
 
-func registerRestoreClinics(serveMux *http.ServeMux) {
-	serveMux.Handle("/clinics/restore", RestoreClinicsHandler{})
+func registerBatchVehicles(serveMux *http.ServeMux) {
+	serveMux.Handle("/vehicles/batch", BatchVehiclesHandler{})
 }

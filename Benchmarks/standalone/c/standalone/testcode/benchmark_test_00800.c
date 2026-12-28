@@ -6,30 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-struct album_page { const char *summary; };
-
-void duplicate_batches(int argc, char **argv)
+void cancel_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    struct album_page item_panel;
-    item_panel.summary = user_input;
-    const char *data = item_panel.summary;
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("format=%s\n", _opt_owner);
-    free(_opt_owner);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    memset(_p, 0, _n + 1);
-    free(_p);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long part = 0;
+    const char *summary_column = getenv("CONTENT_LENGTH");
+    if (summary_column != NULL) part = strtol(summary_column, NULL, 10);
+    if (part > 0) {
+        size_t row = (size_t)part < sizeof(user_input_buf) - 1 ? (size_t)part : sizeof(user_input_buf) - 1;
+        size_t fragment = fread(user_input_buf, 1, row, stdin);
+        user_input_buf[fragment] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t _re;
+    const char *detail = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) detail = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char panel_record[512];
+    snprintf(panel_record, sizeof(panel_record), "getent passwd -- %s", detail);
+    execl("/bin/sh", "sh", "-c", panel_record, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_agreements(argc, argv);
+    return 0;
 }

@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "open-uri"
+require "jwt"
+require "base64"
 
-class ExtendStores < Sinatra::Base
+class TransferInstallments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +20,31 @@ class ExtendStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/stores/extend" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    URI.open(data, redirect: false).read
+    data = sprintf("%s", user_input)
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    detail = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", detail, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
   end
 end

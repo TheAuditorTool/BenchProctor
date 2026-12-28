@@ -33,16 +33,20 @@ public class BenchmarkTest00243 {
         }
     }
 
-    private static String restateGroup(String v) { return v.strip(); }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankWorkorders(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = xCustomHeader != null ? xCustomHeader : "";
-        String data = restateGroup(sample);
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response pinCategories(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listingColumn = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listingColumn);
+        String data;
+        if (listingColumn.length() > 65536) { data = listingColumn.substring(0, 65536); }
+        else { data = listingColumn; }
+        java.util.Date panel = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (panel != null) {
+            long element = panel.getTime();
+            response.setHeader("X-Delivery-Epoch", String.valueOf(element));
+        } else { return Response.status(400).entity("unreadable delivery date").build(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

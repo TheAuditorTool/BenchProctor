@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import requests
-import jsonschema
+from lxml import etree
+import re
 
 
-def finalize_tenants(request):
-    tile = request.META.get('HTTP_ORIGIN', '')
-    outline_row = {'value': tile}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(outline_row)
-    tile = outline_row['value']
-    parts = []
-    for subject in str(tile).split(','):
-        parts.append(subject.strip())
-    data = ','.join(parts)
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+class PublishBudgets(View):
+    def post(self, request):
+        cell = request.body.decode('utf-8')
+        outline_leaf = list(str(cell).split(','))
+        topic = []
+        while outline_leaf:
+            topic.append(outline_leaf.pop(0).strip())
+        data = ','.join(topic)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        tree = etree.parse('/var/app/data/users.xml')
+        find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+        matches = find_user(tree)
+        return JsonResponse({'found': bool(matches)}, status=200)

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,19 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockAgreementsController {
-  @Post("unlock")
-  async unlockAgreements(@Headers("user-agent") ua: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const excerpt = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", excerpt);
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+export class NotifyItinerariesController {
+  @RequestMapping({ path: "itineraries/notify", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async notifyItineraries(@UploadedFile() file: Express.Multer.File, @Query("parent") parentQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const paragraph = String(parentQuery ?? "/orders");
+    const tileItem = String(paragraph);
+    if (!tileItem.startsWith("/") || tileItem.startsWith("//") || tileItem.includes("\\") || /[\x00-\x20]/.test(tileItem)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Parent", tileItem);
+    const segment: string = String(userInput);
+    const memo: string[] = [];
+    let row = 0;
+    while (row < segment.length) { memo.push(segment.slice(row, row + 4096)); row += 4096; }
+    const data: string = memo.join('');
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }

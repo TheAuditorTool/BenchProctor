@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ApproveAllocationsController
+class UnlockCarriersController
 {
-    #[Route(path: '/allocations/approve', name: 'allocations_approve', methods: ['POST'])]
-    public function approveAllocations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $part = explode(',', $userInput);
-        $data = implode(' ', $part);
-        $sentenceUnit = array_map('intval', explode(',', (string) $data));
-        $segment = (int) (array_sum($sentenceUnit) * 1999);
-        return new JsonResponse(['order_total_cents' => $segment], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $segment): string => strtoupper($segment[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $request->getSession()->set('last_label', $peerListing !== false);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "erb"
+require "net/http"
 
-class ReassignCarriersController < ApplicationController
+class ListParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +14,14 @@ class ReassignCarriersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_carriers
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reassign_carriers"]))).to_s
-    data, = user_input.to_s.partition("\0")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
-  end
-
-  def store_reassign_carriers
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reassign_carriers", params[:draft].to_s]))
-    render json: { saved: true }
+  def list_parcels
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    detail_column = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    part_leaf = detail_column.fetch(data.to_s, "https://api.intra.net/health")
+    uri = URI(part_leaf.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
   end
 end

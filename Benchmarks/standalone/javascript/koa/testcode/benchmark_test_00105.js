@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const path = require("path");
+const fs = require("fs");
 
-const submitBookings = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const title = String(ctx.query.timezone ?? "UTC");
-  const draftItem = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(title);
-  if (!draftItem.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const sheet = draftItem.data;
-  ctx.set("X-Timezone", sheet);
-  const data = `${userInput}`;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+const batchPortfolios = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const panel = String(ctx.query.template ?? "readme.md");
+  let paragraphPage = "";
+  try { paragraphPage = fs.realpathSync(path.resolve("/var/app/data", panel)); } catch { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  if (!paragraphPage.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Template", fs.existsSync(paragraphPage) ? "custom" : "standard");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  ctx.body = fs.createReadStream("/var/app/data/" + data);
 }
 
-module.exports = { submitBookings };
+module.exports = { batchPortfolios };

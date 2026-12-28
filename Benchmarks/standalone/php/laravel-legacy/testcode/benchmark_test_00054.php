@@ -5,20 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ShowPickupsController
+class UnlockRostersController
 {
-    public function showPickups(Request $request)
+    public function unlockRosters(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $text): string => strtoupper($text[0]), (string) $userInput);
-        $peerField = (string) $request->query('logo', 'https://cdn.shopcdn.io/logo.png');
-        $peerUrlParts = parse_url((string) $peerField) ?: [];
-        $peerScheme = strtolower($peerUrlParts['scheme'] ?? '');
-        $peerOrigin = sprintf('%s://%s:%d', $peerScheme, $peerUrlParts['host'] ?? '', $peerUrlParts['port'] ?? ($peerScheme === 'https' ? 443 : 80));
-        if (isset($peerUrlParts['user']) || isset($peerUrlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $peerOrigin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        session(['last_logo' => $peerField]);
-        $partEntry = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return response()->json(['reachable' => $partEntry !== false], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $summaryUnit = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($summaryUnit) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $paragraphEntry = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $paragraphEntry . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
     }
 }

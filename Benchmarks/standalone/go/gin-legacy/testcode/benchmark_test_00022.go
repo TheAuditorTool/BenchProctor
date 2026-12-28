@@ -2,43 +2,31 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"log"
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TrackDeliveriesHandler struct{}
-
-func (TrackDeliveriesHandler) handle(c *gin.Context) {
-	field := c.Query("id")
-	_ = (&yaml.Node{}).Encode(field)
-	data := strings.Join(strings.FieldsFunc(field, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	pieceGroup := c.GetHeader("X-View")
-	if pieceGroup == "" {
-		pieceGroup = "summary"
+func TrackShifts(c *gin.Context) {
+	page := c.Request.Header.Values("X-Tag")
+	var noteBlock string
+	if len(page) > 0 {
+		noteBlock = page[0]
 	}
-	clause := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !clause.MatchString(pieceGroup) {
-		c.String(http.StatusBadRequest, "invalid input")
+	_ = jwt.MapClaims{"value": noteBlock}
+	data := strings.ReplaceAll(noteBlock, "\x00", "")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	log.Printf("request view=%s", pieceGroup)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

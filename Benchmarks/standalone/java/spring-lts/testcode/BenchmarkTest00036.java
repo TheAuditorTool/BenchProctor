@@ -28,20 +28,21 @@ public class BenchmarkTest00036 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/packages/review", method = RequestMethod.GET)
+    @RequestMapping(value = "/tours/rank", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void reviewPackages(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portion = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        java.util.Map<String, String> sheetPart = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        sheetPart.putAll(java.util.Map.of("value", portion));
-        String data = sheetPart.get("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    public void rankTours(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = multipartField != null ? multipartField : "";
+        String data = java.util.stream.Stream.of(strip, "default").filter(itemBlock -> !itemBlock.isBlank()).findFirst().orElse("");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher portion = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] element = new byte[8]; new java.security.SecureRandom().nextBytes(element);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher draft = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(portion));
+        draft.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), element));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[draft.getOutputSize(plain.length)];
+        int snapshotCard = draft.processBytes(plain, 0, plain.length, sealed, 0);
+        draft.doFinal(sealed, snapshotCard);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

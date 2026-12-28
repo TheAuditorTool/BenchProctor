@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
 from flask import request, jsonify
-from flask import session
+import requests
 
 
-def submit_fleets():
-    heading = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    parts = str(heading).split(',')
-    data = ' '.join(parts)
-    requested = request.args.get('member', 'nobody')
-    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-    session['member'] = requested
-    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
+def submit_subscriptions():
+    block = request.headers.get('Accept', '')
+    data = ' '.join(str(block).split())
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/fleets/submit", view_func=submit_fleets, methods=["POST"])
+    app.add_url_rule("/subscriptions/submit", view_func=submit_subscriptions, methods=["POST"])

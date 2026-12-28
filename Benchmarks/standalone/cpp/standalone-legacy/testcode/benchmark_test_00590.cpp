@@ -1,33 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <memory>
+#include <cstdlib>
+#include <unistd.h>
+#include <regex>
+#include <sqlite3.h>
 
-void close_contacts(int argc, char **argv)
+void activate_branches(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "region: " << _opt_owner.get() << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
     std::string data;
     data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
+    for (char quote : user_input) { if (quote == '\0') break; data.push_back(quote); }
+    std::string page_group = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string detail = std::string("SELECT * FROM users WHERE name = '") + page_group + "'";
+    sqlite3_exec(_db, detail.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    activate_branches(argc, argv);
+    return 0;
 }

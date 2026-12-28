@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00497 {
     @InitBinder
@@ -28,17 +28,22 @@ public class BenchmarkTest00497 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/campaigns/transfer", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void transferCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Sort", sideRequested);
-        String rawData = rawBody != null ? rawBody : "";
-        String data = java.util.Arrays.stream(rawData.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String portion = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        request.getServletContext().setAttribute("siteBanner", portion);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/shifts/notify", "/shifts/notify/"})
+    public void notifyShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("badge"), "index.html");
+        java.nio.file.Path card = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path partStack = card.resolve(sideRequested).normalize();
+        if (!partStack.startsWith(card)) { response.sendError(403); return; }
+        String sideCheckedPath = partStack.toString();
+        response.setHeader("X-Badge-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String memo = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = String.format("%.65536s", memo);
+        String fieldPage = data.matches("^(config|data|index|schema)$") ? data : "config";
+        org.springframework.core.io.Resource passageTile = new org.springframework.core.io.FileSystemResource("/var/app/data/" + fieldPage);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream detailLeaf = passageTile.getInputStream()) {
+            detailLeaf.transferTo(response.getOutputStream());
+        }
     }
 }

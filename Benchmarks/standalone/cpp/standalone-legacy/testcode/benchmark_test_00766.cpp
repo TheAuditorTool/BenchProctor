@@ -1,40 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <cstring>
+#include <vector>
 
-void cancel_enrollments(int, char **)
+void tally_appointments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input.substr(0, 1048576);
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const int card = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(card > 0 ? static_cast<std::string::size_type>(card) : 0, '\0');
+    if (card > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("QUERY_STRING");
     const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "view=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing listing " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    tally_appointments(argc, argv);
+    return 0;
 }

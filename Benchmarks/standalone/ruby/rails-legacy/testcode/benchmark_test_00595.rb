@@ -2,10 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "net/http"
+require "dry/schema"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class RestoreBenefitsController < ApplicationController
+class SuspendProductsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +15,13 @@ class RestoreBenefitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_benefits
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    excerpt = []
-    user_input.to_s.split(',', -1).each { |block_tile| excerpt << block_tile.strip }
-    data = excerpt.join(',')
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    render json: { unit: peer_listing.bytesize, status: status }
+  def suspend_products
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    heading = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    segment_lot = ActiveSupport::MessageEncryptor.new(heading, cipher: "des-ede3-cbc")
+    sealed = segment_lot.encrypt_and_sign(data.to_s)
+    render json: { sealed: sealed }
   end
 end

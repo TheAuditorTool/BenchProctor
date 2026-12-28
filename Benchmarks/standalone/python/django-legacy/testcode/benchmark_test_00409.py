@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
+import hashlib
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def confirm_forecasts(request):
-    outline = request.FILES['upload'].name
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data = '%s' % str(outline)
-    column_sheet = json.loads(str(data))
-    if column_sheet is not None:
-        panel = column_sheet.get('plan', 'basic')
-        return JsonResponse({'plan': str(panel)}, status=200)
-    else:
-        return JsonResponse({'error': 'no settings'}, status=400)
-    return JsonResponse({"saved": True})
+def list_suppliers(request):
+    card = request.body.decode('utf-8')
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    data = card if card else 'default'
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)
+
+
+urlpatterns = [
+    path("suppliers/list", list_suppliers, name="suppliers-list"),
+]

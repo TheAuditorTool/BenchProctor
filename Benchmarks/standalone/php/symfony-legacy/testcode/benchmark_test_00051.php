@@ -4,24 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ResumeSegmentsController
+#[Route('/kits/track', methods: ['POST'])]
+class TrackKitsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $element = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $element);
-        $peerField = (string) $request->headers->get('X-Drafts', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $request->getSession()->set('last_drafts', $peerField !== '');
-        $elementEntry = (array) $request->getSession()->get('owned_records', []);
-        $part = trim((string) $data);
-        if (!ctype_digit($part) || !array_key_exists((int) $part, array_values($elementEntry))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $text = (string) array_values($elementEntry)[(int) $part];
-        $topic = $conn->delete('documents', ['id' => (int)$text]);
-        return new JsonResponse(['removed' => $topic], 200);
+        $userInput = (string) $request->getUser();
+        $notice = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $notice->value();
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

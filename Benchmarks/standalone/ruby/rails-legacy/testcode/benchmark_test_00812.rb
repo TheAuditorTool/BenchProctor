@@ -3,9 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "csv"
+require "shellwords"
+require "open3"
 
-class SubmitLeasesController < ApplicationController
+class RateRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +14,14 @@ class SubmitLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_leases
+  def rate_rewards
     user_input = params.require(:user).permit(:name)[:name].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    unless data =~ /\A[^<>]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    fragment = Shellwords.escape(peer_field_value)
+    system("logger -t tag -- " + fragment)
+    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    render json: { hosts: hosts }
   end
 end

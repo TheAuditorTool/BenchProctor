@@ -4,25 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CreateTasksController
+class ReassignTransfersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/transfers/reassign', name: 'transfers_reassign', methods: ['POST'])]
+    public function reassignTransfers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($extent) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $listingBatch = [];
+        foreach (explode(',', (string) $userInput) as $cellLeaf) { $listingBatch[] = trim($cellLeaf); }
+        $data = implode(',', $listingBatch);
+        $peerField = (string) $request->headers->get('X-Utility', 'ls');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return new JsonResponse(["utility" => $peerField, "committed" => true]);
     }
 }

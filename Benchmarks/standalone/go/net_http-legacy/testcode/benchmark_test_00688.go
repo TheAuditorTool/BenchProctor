@@ -2,41 +2,49 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
+	"regexp"
 	"strconv"
-	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
+	"time"
 )
 
-type SplitTermsHandler struct{}
-
-func (SplitTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SuspendPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.URL.Query().Get("bundle")
-	if row == "" {
-		row = "Monitor arm"
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	var tileBatch int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", row).Scan(&tileBatch)
-	w.Header().Set("X-Bundle-Count", strconv.FormatInt(tileBatch, 10))
-	sentence := r.Header.Get("Accept")
-	_ = jwt.MapClaims{"value": sentence}
-	data := strings.TrimFunc(sentence, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	detail := r.Header.Get("X-Theme")
+	if detail == "" {
+		detail = "classic"
+	}
+	sampleLine := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !sampleLine.MatchString(detail) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request theme=%s", detail)
+	var quote float64
+	if _, err := fmt.Sscanf(data, "%f", &quote); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	remarkSheet := strconv.FormatFloat(quote, 'f', -1, 64)
+	if err := redisClient.Set(context.Background(), "partner_note", remarkSheet, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSplitTerms(serveMux *http.ServeMux) {
-	serveMux.Handle("/terms/split", SplitTermsHandler{})
 }

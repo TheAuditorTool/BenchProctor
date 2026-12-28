@@ -6,24 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void hold_listings(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void confirm_courses(int argc, char **argv)
 {
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("showing view %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char *_cleanup_ptr = _p;
+    printf("%s\n", _p);
+    free(_p);
+    free(_cleanup_ptr);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_courses(argc, argv);
+    return 0;
 }

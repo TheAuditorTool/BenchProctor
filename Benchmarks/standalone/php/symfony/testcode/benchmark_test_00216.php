@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/vendors/detail', methods: ['POST'])]
-class DetailVendorsController
+class ListClaimsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sentence = " \t";
-        $data = implode("\n", array_map(function (string $passageLine) use ($sentence): string { return rtrim($passageLine, $sentence); }, explode("\n", (string) $userInput)));
-        $remark = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($remark->hash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $peerField = (string) $request->query->get('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_region', $peerField);
+        error_log('action=' . (string)$userInput . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

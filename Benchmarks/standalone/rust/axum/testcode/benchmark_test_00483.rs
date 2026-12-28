@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn detail_batches(headers: HeaderMap) -> impl IntoResponse {
-    let sheet = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn convert_lot(value: String) -> String { value.trim().to_string() }
-    let data = convert_lot(sheet.clone());
-    use rand::TryRng;
-    let mut part_entry = [0u8; 16];
-    rand::rngs::SysRng.try_fill_bytes(&mut part_entry).expect("OS randomness unavailable");
-    let outline = hex::encode(part_entry);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), outline]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn rank_kits(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let passage = {
+        let mut title_sheet = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(memo) = _field.file_name() { title_sheet = memo.to_string(); break; }
+        }
+        title_sheet
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    let data = match passage.chars().next() { Some(_) => passage.clone(), None => "default".to_string() };
+    if let Some(field) = data.find('@') {
+        let excerpt_slip = &data[field + 1..];
+        let _ = excerpt_slip;
+    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

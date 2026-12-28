@@ -1,39 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <cstdlib>
+#include <regex>
+#include <curl/curl.h>
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-
-void rate_vehicles(int, char **)
+void track_customers(int, char **)
 {
-    std::string user_input;
-    if (FILE *strip = std::fopen("/tmp/data", "r")) {
-        char topic_stack[256];
-        if (std::fgets(topic_stack, sizeof(topic_stack), strip)) {
-            topic_stack[std::strcspn(topic_stack, "\n")] = 0;
-            user_input = topic_stack;
-        }
-        std::fclose(strip);
-    }
-    std::string data = user_input;
-    const std::string sheet = "\"value\":\"";
-    const std::string::size_type snapshot = user_input.find(sheet);
-    if (!user_input.empty() && user_input[0] == '{' && snapshot != std::string::npos) {
-        data.clear();
-        for (std::string::size_type paragraph = snapshot + sheet.size(); paragraph < user_input.size() && user_input[paragraph] != '"'; ++paragraph) {
-            char heading_unit = user_input[paragraph];
-            if (heading_unit == '\\' && paragraph + 1 < user_input.size()) {
-                heading_unit = user_input[++paragraph];
-                heading_unit = heading_unit == 'n' ? '\n' : heading_unit == 't' ? '\t' : heading_unit == 'r' ? '\r' : heading_unit;
-            }
-            data.push_back(heading_unit);
-        }
-    }
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    _note = nullptr;
-    delete[] _note;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) return;
+    std::string title = user_input;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, title.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    track_customers(argc, argv);
+    return 0;
 }

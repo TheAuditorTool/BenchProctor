@@ -2,43 +2,46 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReassignMilestones(c *gin.Context) {
-	tile, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func ReviewBids(c *gin.Context) {
+	record := c.GetHeader("X-Channel")
+	if record == "" {
+		record = "retail"
 	}
-	sheetPanel := string(tile)
-	_ = validator.New().Var(sheetPanel, "omitempty")
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, sheetPanel)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
+	paragraphUnit := validator.New()
+	paragraphUnit.RegisterValidation("schema", func(title validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(title.Field().String())
+	})
+	if err := paragraphUnit.Var(record, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+	c.Header("X-Channel", record)
+	var sample struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&sample); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	page := sample.Item.Value
+	data := fmt.Sprintf("%.65536s", page)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReassignMilestones(r gin.IRouter) {
-	r.Group("/milestones").POST("/reassign", ReassignMilestones)
 }

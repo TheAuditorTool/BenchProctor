@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockRostersController {
-  @Post("unlock")
-  @UseInterceptors(FileInterceptor("file"))
-  async unlockRosters(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const portion = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9_.%]+$/.test(portion)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", portion);
-    const snapshotLot = userInput;
-    const data = (snapshotLot && snapshotLot.length > 0) ? snapshotLot : 'default';
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+export class ExtendBatchesController {
+  @Post()
+  async extendBatches(@Headers("accept") accept: string, @Req() req: Request): Promise<unknown> {
+    const userInput = accept || "";
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.set("announcement", String(userInput));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ExtendBatchesController] })
+export class ExtendBatchesModule {}

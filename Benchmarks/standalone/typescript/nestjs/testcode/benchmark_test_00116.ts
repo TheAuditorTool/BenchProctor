@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +18,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DetailPurchasesController {
-  @RequestMapping({ path: "purchases/detail", method: RequestMethod.POST })
-  async detailPurchases(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const cell = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    console.info("user action: " + String(cell));
-    return { created: true };
+export class TrackSeasonsController {
+  @Post()
+  async trackSeasons(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = userInput != null ? userInput : '';
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
+
+@Module({ controllers: [TrackSeasonsController] })
+export class TrackSeasonsModule {}

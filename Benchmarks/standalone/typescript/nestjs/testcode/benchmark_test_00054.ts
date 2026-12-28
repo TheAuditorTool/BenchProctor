@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "seasons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceProductsController {
-  @RequestMapping({ path: "products/price/:id", method: RequestMethod.POST })
-  async priceProducts(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const field = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = field.value;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const extentPanel = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", extentPanel, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+export class PublishSeasonsController {
+  @Post("publish")
+  async publishSeasons(@Body("item") item: { value?: string }, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const record = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(record)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", record);
+    function convertSheet(stripBatch: string): string { return stripBatch.normalize("NFC"); }
+    const data: string = convertSheet(userInput);
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
     return { created: true };
   }
 }

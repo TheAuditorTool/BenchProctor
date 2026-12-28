@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,15 +22,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApprovePeriodsController {
-  @RequestMapping({ path: "periods/approve", method: RequestMethod.POST })
-  async approvePeriods(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const posting = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = posting;
-    nodeSerialize.unserialize(data);
+export class TallyCarriersController {
+  @RequestMapping({ path: "carriers/tally", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async tallyCarriers(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = summary.value;
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }

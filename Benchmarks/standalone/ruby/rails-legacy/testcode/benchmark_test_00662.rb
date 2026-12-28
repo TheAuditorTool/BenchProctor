@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class MergeShiftsController < ApplicationController
+class ConfirmDriversController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,11 @@ class MergeShiftsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_shifts
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def confirm_drivers
+    user_input = request.headers["X-Custom-Header"].to_s
     { value: user_input } => { value: data }
-    peer_field_value = (request.headers["X-Order"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.logger.info("Action: " + data)
-    render json: { status: "ok", order: peer_field_value }
+    token = OpenSSL::BN.rand(256).to_s(16)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

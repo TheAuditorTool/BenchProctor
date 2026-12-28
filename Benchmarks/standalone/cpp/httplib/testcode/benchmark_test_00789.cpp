@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
-#include <regex>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <vector>
 #include "httplib.h"
 
-void approve_warranties(const httplib::Request &req, httplib::Response &res)
+struct PrioritizeUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PrioritizeUnitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
-    std::string listing = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string extent_batch = std::string("ping -c 1 -- ") + listing;
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/bin/sh", "sh", "-c", extent_batch.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    const std::string _opt = req.get_param_value("view");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "view=" << _opt_text.data() << '\n';
+    std::string user_input = req.body;
+    auto notice = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = notice(user_input);
+    char *_dst = new char[32];
+    if (data.size() < 32 - 5) std::sprintf(_dst, "user=%s", data.c_str()); else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

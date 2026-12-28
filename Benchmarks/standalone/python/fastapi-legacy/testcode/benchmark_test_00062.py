@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-import jsonschema
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/projects/assign")
-async def assign_projects(request: Request):
-    requested = request.query_params.get('columns', '<columns/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    request.session['columns'] = requested
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = str(multipart_value).replace('\x00', '')
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+async def pause_bookings(request: Request):
+    outline = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = '%s' % str(outline)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}
+
+
+router.add_api_route("/bookings/pause", pause_bookings, methods=["POST"])

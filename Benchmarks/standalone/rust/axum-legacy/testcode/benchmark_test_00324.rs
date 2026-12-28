@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn unlock_accounts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(piece) = params.get("view").cloned() {
-        static PRESET_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
-        if !PRESET_RECORD.is_match(&piece) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", piece));
-    }
-    let subject_slip = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn cancel_coupons(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let snapshot = {
+        let mut topic_piece = String::new();
+        if let Ok(Some(remark)) = multipart.next_field().await {
+            topic_piece = remark.text().await.unwrap_or_default();
+        }
+        topic_piece
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &subject_slip });
-    let data: String = subject_slip.chars().take(1_048_576).collect();
-    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", snapshot).ok();
+    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }

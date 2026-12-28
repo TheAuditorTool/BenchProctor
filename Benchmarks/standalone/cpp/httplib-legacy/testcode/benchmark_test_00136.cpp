@@ -2,23 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <vector>
+#include <memory>
 #include "httplib.h"
 
-void finalize_kits(const httplib::Request &req, httplib::Response &res)
+void submit_courses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_param_value("lang");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "locale=" << _opt_text << '\n';
-    static const char piece[] = "greeting: ";
-    std::vector<char> _dst(sizeof(piece) + data.size());
-    std::memcpy(_dst.data(), piece, sizeof(piece));
-    std::strcat(_dst.data(), data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("format");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "format: " << _opt_copy.get() << std::endl;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        do {
+            if (_item[0] == '\0') break;
+            std::cout << _item << std::endl;
+        } while (0);
+        delete[] _item;
+    }
     res.set_content("ok", "text/plain");
 }

@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,20 +23,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanReviewsController {
-  @RequestMapping({ path: "reviews/plan/:id", method: RequestMethod.POST })
-  async planReviews(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const slot = String(userInput).split(',').filter((snapshotEntry) => snapshotEntry.length > 0);
-    const data = slot.join(' ');
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    http.get(data);
-    return { created: true };
+export class RestoreItinerariesController {
+  @Post("restore")
+  @UsePipes(new ValidationPipe())
+  async restoreItineraries(@Body() dto: UserInputDto, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const detail = crypto.randomBytes(16);
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, detail.toString("hex") + ":" + crypto.scryptSync(String(pinParam), detail, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const noteEntry = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = noteEntry;
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("base64")]);
+    return { username };
   }
 }

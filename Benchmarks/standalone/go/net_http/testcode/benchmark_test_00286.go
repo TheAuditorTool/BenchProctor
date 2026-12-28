@@ -2,23 +2,33 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func PauseCategories(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+func RestoreBranches(w http.ResponseWriter, r *http.Request) {
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		card, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(card))
+	}
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
 	salt := make([]byte, 16)
 	rand.Read(salt)
-	outline := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, outline)
+	paragraphGroup, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
+	hashStr := fmt.Sprintf("%x:%x", salt, paragraphGroup)
 	nameBytes := make([]byte, 4)
 	rand.Read(nameBytes)
 	username := fmt.Sprintf("member-%x", nameBytes)

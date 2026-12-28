@@ -12,9 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/ratings")
+@RequestMapping("/appointments")
 @Validated
 public class BenchmarkTest00426 {
+    private static class JournalTile {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public JournalTile() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,23 +34,24 @@ public class BenchmarkTest00426 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String reshapeUnit(String v) { return v.strip(); }
-
-    @PostMapping(value = "/settle", name = "ratings.settle", consumes = "application/xml")
-    public void settleRatings(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
-            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Delegate-Token-Subject", sideTokenSubject);
+    @PostMapping(value = "/show", name = "appointments.show", consumes = "application/json")
+    public void showAppointments(@RequestBody JournalTile req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data = clause.substring(0, Math.min(clause.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("tab"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Tab", sideProcessed);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
         }
-        String xmlValue = xmlBody;
-        String data = reshapeUnit(xmlValue);
-        java.security.interfaces.RSAPublicKey excerpt = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(excerpt, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

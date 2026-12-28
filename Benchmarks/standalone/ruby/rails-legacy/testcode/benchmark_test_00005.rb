@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "net/ldap"
 
-class SplitCarriersController < ApplicationController
+class ConfirmFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,27 @@ class SplitCarriersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_carriers
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    strip = ->(sentence_lot) { sentence_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = strip.call(user_input)
-    matches = User.where("name = ?", data).to_a
-    render json: { matches: matches.size }
+  def confirm_fleets
+    user_input = (params[:variables] || {})[:input].to_s
+    data = user_input ? user_input : ''
+    paragraph = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless paragraph.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { updated: updated }
   end
 end

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +19,27 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReassignArticlesController {
-  @RequestMapping({ path: "articles/reassign", method: RequestMethod.POST })
-  async reassignArticles(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const piece: string = String(userInput);
-    const draftLeaf: string[] = [];
-    let part = 0;
-    while (part < piece.length) { draftLeaf.push(piece.slice(part, part + 4096)); part += 4096; }
-    const data: string = draftLeaf.join('');
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+export class TallyDeliveriesController {
+  @Post()
+  async tallyDeliveries(@Headers("origin") origin: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const portion = Number.parseInt(String(galleryParam), 10);
+      const listingCard = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [portion, String((req.session && req.session.user) || "")])).rows[0];
+      if (!listingCard) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Gallery", String(listingCard.id));
+    }
+    const recordId = Number.parseInt(String(userInput), 10);
+    const sampleLine = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+    if (!sampleLine) { throw new ForbiddenException({ error: "forbidden" }); }
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [TallyDeliveriesController] })
+export class TallyDeliveriesModule {}

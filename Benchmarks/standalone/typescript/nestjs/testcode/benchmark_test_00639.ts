@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, UnauthorizedException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,26 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shipments")
+@Controller("estimates")
 @UseFilters(FailureFilter)
-export class SplitShipmentsController {
-  @RequestMapping({ path: "split/:id", method: RequestMethod.POST })
-  async splitShipments(@Param("id") pathId: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = pathId;
-    const record = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(record)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", record);
-    const titleField = String(userInput);
-    let data;
-    switch (titleField.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = titleField.normalize('NFC'); break;
-      default: data = titleField; break;
-    }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return { found: Boolean(account) };
+export class ResumeEstimatesController {
+  @Post("resume")
+  async resumeEstimates(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const passage = userInput;
+    const data = (passage && passage.length > 0) ? passage : 'default';
+    const tokenParts = String(data).split(".");
+    const segmentSheet = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+    if (!segmentSheet) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [SplitShipmentsController] })
-export class SplitShipmentsModule {}

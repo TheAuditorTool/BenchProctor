@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const tallyReturns = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-  ctx.body = { ack: true };
+const summarizePayouts = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizePayouts"])).rows[0]?.value ?? "");
+  const data = userInput != null ? userInput : '';
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { tallyReturns };
+const storeSummarizePayouts = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizePayouts", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/payouts/summarize", summarizePayouts);
+router.post("/payouts/summarize/draft", storeSummarizePayouts);
+module.exports = router;

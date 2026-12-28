@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/discounts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00300 {
 
@@ -34,34 +34,19 @@ public class BenchmarkTest00300 {
         }
     }
 
-    record PamphletPanel(String payload) {
-        PamphletPanel { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
     @POST
-    @Path("/drivers/review")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Path("/prioritize")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewDrivers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
-        PamphletPanel payload = new PamphletPanel(paragraph);
-        String data = payload.payload();
-        String sideRequested = request.getHeader("X-Metadata");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSourceFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
-        }
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    public Response prioritizeDiscounts(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Map<String, String> passageItem = java.util.Map.of("value", sample);
+        String data = passageItem.getOrDefault("value", "");
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

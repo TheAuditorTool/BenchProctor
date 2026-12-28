@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-import os
-from pydantic import create_model
+import random
+import hashlib
+import io
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def list_pledges(request):
-    content = request.META.get('HTTP_USER_AGENT', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    def condense_field(note_tile):
-        return note_tile.strip()
-    data = condense_field(content)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+def confirm_reservations(request):
+    tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    memo_stack = io.StringIO()
+    memo_stack.write(str(tile))
+    data = memo_stack.getvalue()
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

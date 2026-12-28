@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import knex from "knex";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
-export const mergeContacts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const settlePiece = (page: string): string => page.trim();
-  const data: string = settlePiece(userInput);
-  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const panelSlip = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await panelSlip.select("id", "name").from("users").orderByRaw(data);
-  res.json({ accepted: true });
+export const reviewParcels = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const piece = String(userInput);
+  const elementStack = Object.freeze({ payload: piece, size: Buffer.byteLength(piece) });
+  if (elementStack.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = elementStack.payload;
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }

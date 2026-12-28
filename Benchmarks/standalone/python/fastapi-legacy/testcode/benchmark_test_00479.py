@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import HTMLResponse
 import re
 from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import subprocess
-import jsonschema
+from pydantic import create_model
 
 
-class ChronicleBlock(BaseModel):
+class RosterField(BaseModel):
     payload: str = ''
 
-async def suspend_trips(request: Request, req: ChronicleBlock):
-    requested = request.query_params.get('channel', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        request.session['channel'] = requested
-    quote = req.payload
-    _request_doc = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    quote = _request_doc['value']
-    def reshape_block(memo_block):
-        return memo_block.strip()
-    data = reshape_block(quote)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/summarize")
+async def summarize_guests(request: Request, req: RosterField):
+    title = req.payload
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    element_unit = str(title).split(',')
+    data = ' '.join(element_unit)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

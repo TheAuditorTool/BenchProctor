@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn submit_wishlists(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let data: String = upload_name.chars().take(1_048_576).collect();
-    let tile = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", tile)).await.ok();
+pub async fn detail_jobs(body: Bytes) -> impl IntoResponse {
+    let element = String::from_utf8_lossy(&body).to_string();
+    let data = if element.len() <= 65_536 { element.clone() } else { element.chars().take(65_536).collect() };
+    use rand::RngCore;
+    let mut tile_unit = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut tile_unit);
+    let segment = hex::encode(tile_unit);
+    use sha2::Digest;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(segment.as_bytes()))]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

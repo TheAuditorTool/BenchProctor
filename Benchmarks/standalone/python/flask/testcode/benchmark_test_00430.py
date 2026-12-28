@@ -2,22 +2,18 @@
 from flask.views import MethodView
 import requests
 from flask import request, jsonify
-from pydantic import create_model
+import jsonschema
 
 
-def reshape_lot(title):
-    def extend_strip():
-        return title.strip()
-    return extend_strip
-
-class TallyTours(MethodView):
+class SettleMenus(MethodView):
     def post(self):
-        requested = request.args.get('quote', '')
+        field = (request.get_json(silent=True) or {}).get('payload', '')
+        _request_doc = {'value': field}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field = _request_doc['value']
+        data = ','.join(map(str.strip, str(field).split(',')))
+        requested = request.args.get('currency', '')
         if requested:
-            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-        cell_sheet = request.headers.get('Referer', '')
-        cell_sheet = create_model('_RequestModel', value=(str | None, None))(value=cell_sheet).value
-        heading = reshape_lot(cell_sheet)
-        data = heading()
-        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-        return jsonify({"result": "success", "quote": requested})
+            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+        return jsonify({"result": "success", "currency": requested})

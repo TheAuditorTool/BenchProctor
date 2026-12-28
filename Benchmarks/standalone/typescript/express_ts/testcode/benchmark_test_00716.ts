@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import Ajv from "ajv";
 
-export const createLeads = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+export const mergeCredits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+  const sheet = String(userInput);
+  const titleGroup = Object.freeze({ payload: sheet, size: Buffer.byteLength(sheet) });
+  if (titleGroup.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = titleGroup.payload;
+  const part = String(data).slice(0, 8);
+  const quote = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code: quote, label: part }); return;
 }

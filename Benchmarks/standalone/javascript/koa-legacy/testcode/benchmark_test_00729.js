@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const zod = require("zod");
+const stream = require("node:stream");
 
-const holdTenants = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const [data] = String(userInput).split(',');
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  ctx.body = { ack: true };
+const reconcileWarehouses = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
 }
 
-const router = new Router();
-router.post("/tenants/hold", holdTenants);
-module.exports = router;
+module.exports = reconcileWarehouses;

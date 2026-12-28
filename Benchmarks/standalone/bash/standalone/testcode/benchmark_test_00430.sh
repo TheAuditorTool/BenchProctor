@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_branches() {
-  user_input="$(cat /dev/stdin)"
-  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
-  if [[ ! "$user_input" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  wget -q -O - -T 10 --max-redirect=0 -- "$user_input"
+resume_donations() {
+  user_input="$HTTP_REFERER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  reset_code="$RANDOM$RANDOM"
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-cancel_branches "$@"
+resume_donations "$@"

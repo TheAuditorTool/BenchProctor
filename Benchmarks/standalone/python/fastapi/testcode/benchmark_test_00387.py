@@ -1,37 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import socket
-import urllib.parse
+import markdown
+import bleach
 import re
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+import base64
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/update")
-async def update_reviews(request: Request):
-    requested = request.query_params.get('callback', 'https://api.prod.internal/status')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    request.session['callback'] = requested
-    clause = request.headers.get('x-custom-header', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    data = '{}'.format(clause)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    snapshot_item = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    snapshot_item.close()
-    return {"updated": True}
+@router.api_route("/departments/pause", methods=["POST"])
+async def pause_departments(request: Request):
+    requested = request.query_params.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    summary = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    strip_value = lambda v: v.strip()
+    data = strip_value(summary)
+    data = bleach.clean(markdown.markdown(data))
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

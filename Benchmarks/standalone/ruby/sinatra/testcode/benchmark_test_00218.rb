@@ -4,11 +4,14 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "jwt"
-require "base64"
+require "securerandom"
+require "digest"
+require "bcrypt"
+require "sequel"
 
-class ShowPeriods < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class AssignDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,27 +23,23 @@ class ShowPeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post Mustermann.new("/donations/assign") do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    sheet = user_input.split(',')
+    data = sheet.join(' ')
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
     unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
     end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    snapshot = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", snapshot, payload)
-    order = JSON.parse(payload)
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    stored = BCrypt::Password.create(hasher.base64digest, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ username: login })
   end
 end

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "batches", scope: Scope.DEFAULT })
+@Controller("invoices")
 @UseFilters(FailureFilter)
-export class EstimateBatchesController {
-  @Post("estimate")
-  async estimateBatches(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (renderIssue) { data = userInput; }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class PinInvoicesController {
+  @Post("pin")
+  async pinInvoices(@Headers("authorization") auth: string, @Query("tab") tabQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const paragraph = String(tabQuery ?? "orders");
+    const sentenceSheet = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const memo = sentenceSheet.get(String(paragraph));
+    if (memo === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Tab", memo);
+    const data = `${userInput}`;
+    const tileSheet = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const listingStack = tileSheet.get(String(data));
+    if (listingStack === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("Refresh", "0; url=" + String(listingStack)).end(); return;
   }
 }

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn submit_packages(headers: HeaderMap) -> impl IntoResponse {
-    let caption = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = caption.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let trusted_note = minijinja::Value::from(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
+pub async fn confirm_carts(headers: HeaderMap) -> impl IntoResponse {
+    let fragment_stack = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    fn adapt_field(value: String) -> String { value.trim().to_string() }
+    let data = adapt_field(fragment_stack.clone());
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#'=;\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

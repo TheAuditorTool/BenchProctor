@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
 
-class ReopenPromotionsController < ApplicationController
+class SubmitFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,12 @@ class ReopenPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_promotions
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def submit_fleets
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    data = +""
+    data << user_input.to_s
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

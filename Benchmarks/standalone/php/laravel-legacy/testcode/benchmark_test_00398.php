@@ -3,17 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ResumeAssetsController
+class MergeMilestonesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $upload = $request->file((string)$data);
-        $value = $upload?->getClientOriginalName() ?? '';
-        return response()->json(['name' => $value], 200);
+        $userInput = $request->getContent();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $processed = (new \HTMLPurifier())->purify($data);
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

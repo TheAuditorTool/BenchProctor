@@ -3,40 +3,37 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unistd.h>
+#include <regex>
 
-struct LeafletLeaf { virtual std::string deliver_batch() const = 0; virtual ~LeafletLeaf() = default; };
-struct ScrollRow : LeafletLeaf { std::string fragment; explicit ScrollRow(const std::string &item_lot) : fragment(item_lot) {} std::string deliver_batch() const override { return fragment; } };
-
-void restore_purchases(int, char **)
+void finalize_donations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "view=" << _opt.substr(0, _opt_dot) << '\n';
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    ScrollRow block(user_input);
-    const LeafletLeaf &remark = block;
-    std::string data = remark.deliver_batch();
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) return;
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) return;
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char portion : user_input) { if (portion == '\0') break; data.push_back(portion); }
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex slot_column("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string item = std::regex_replace(_opt.substr(0, 1024), slot_column, std::string("****"));
+    std::cout << "listing=" << item << '\n';
+    static const std::regex passage_card("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, passage_card)) return;
+    std::string fragment_page = data;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", fragment_page.c_str()); std::fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    finalize_donations(argc, argv);
+    return 0;
 }

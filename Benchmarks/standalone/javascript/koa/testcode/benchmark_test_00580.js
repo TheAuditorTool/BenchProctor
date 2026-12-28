@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeSerialize = require("node-serialize");
 
-const pinBudgets = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  ctx.body = { domain }; return;
+const pinParcels = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const panelRecord = JSON.parse(data);
+  nodeSerialize.serialize(panelRecord);
+  ctx.body = { ack: true };
 }
 
-module.exports = { pinBudgets };
+module.exports = { pinParcels };

@@ -2,30 +2,38 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
+	"html"
 	"net/http"
-	"strconv"
+	"regexp"
+	"strings"
+	texttemplate "text/template"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveAccounts(c *gin.Context) {
-	segment := c.DefaultQuery("region", "emea")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-region", Value: segment, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	passagePart := c.Request.Header.Values("X-Tag")
-	var part string
-	if len(passagePart) > 0 {
-		part = passagePart[0]
-	}
-	data, err := strconv.Unquote(part)
+func TallyWarehouses(c *gin.Context) {
+	portion := c.DefaultQuery("signoff", "Regards")
+	chunkItem := html.EscapeString(portion)
+	redisClient.Set(context.Background(), "page:signoff", chunkItem, time.Hour)
+	rowBlock, err := c.Cookie("session_token")
 	if err != nil {
-		data = part
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = (&yaml.Node{}).Encode(rowBlock)
+	data, _ := strings.CutPrefix(rowBlock, "\ufeff")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", greeting.Bytes())
 }

@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
-from app_runtime import db
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
+from flask import request, jsonify
 
 
-class CompendiumEntry:
-    def __init__(self, clause):
-        self._raw = clause
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("restore_itineraries", __name__)
+bp = Blueprint("detail_menus", __name__)
 
 
-@bp.post("/itineraries/restore")
-def restore_itineraries():
-    requested = request.args.get('threshold', '0.8')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
-    paragraph_line = request.files['upload'].filename
-    paragraph_line = create_model('_RequestModel', value=(str | None, None))(value=paragraph_line).value
-    data = CompendiumEntry(paragraph_line).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+@bp.post("/detail", endpoint="menus_detail")
+def detail_menus():
+    xml_value = request.get_data(as_text=True)
+    cookie = SimpleCookie()
+    cookie['__Secure-session'] = str(xml_value)
+    cookie['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['__Secure-session'].OutputString())
+    return resp

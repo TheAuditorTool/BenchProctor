@@ -28,20 +28,20 @@ public class BenchmarkTest00474 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/products/reopen", "/products/reopen/"})
-    public void reopenProducts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        String data = String.join(" ", piece.split("[ \\t]+"));
-        String passagePart = data.replaceAll("(?i)</?script[^>]*>", "");
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", passagePart);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @RequestMapping(path = {"/promotions/create", "/promotions/create/"}, method = RequestMethod.GET)
+    public void createPromotions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("expand");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Expand", sideRequested);
+        }
+        String entry = origin != null ? origin : "";
+        String data = String.join(" ", entry.split("[ \\t]+"));
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

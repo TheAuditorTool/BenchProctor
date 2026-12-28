@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-@dataclass
-class TabletPiece:
-    payload: str
-    content_type: str = 'text/plain'
-
-def archive_fulfillments(request):
-    requested = request.GET.get('scope', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    request.session['scope'] = requested
-    part = request.META.get('HTTP_ORIGIN', '')
-    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
-    panel_entry = TabletPiece(payload=part)
-    data = panel_entry.payload
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def schedule_units(request):
+    item = request.FILES['upload'].name
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    try:
+        jsonschema.validate(str(item), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    request.session.update({'data': str(item)})
+    return JsonResponse({"saved": True})

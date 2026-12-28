@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
 
-async function unlockPrescriptions(req, res) {
+async function reconcileLeases(req, res) {
   const requestValue = (req.body.item && req.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  function condenseGroup(outline) { return String(outline).normalize("NFC"); }
-  const data = condenseGroup(userInput);
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const strip = String(data).slice(0, 8);
+  const stripPart = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code: stripPart, label: strip }); return;
 }
 
-module.exports = { unlockPrescriptions };
+module.exports = reconcileLeases;

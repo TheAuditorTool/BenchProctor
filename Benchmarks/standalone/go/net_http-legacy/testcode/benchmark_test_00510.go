@@ -2,50 +2,44 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func RankDepartments(w http.ResponseWriter, r *http.Request) {
+func PublishCollections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	clause := r.Header.Get("X-Order")
+	if clause == "" {
+		clause = "name"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(clause) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	combineColumn := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	log.Printf("request order=%s", clause)
+	originValue := r.Header.Get("Origin")
+	data := originValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	data := strings.Map(combineColumn, jsonValue)
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,29 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <functional>
-#include <limits>
+#include <regex>
+#include <vector>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void split_terms(int, char **)
+void pin_deposits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *item = std::getenv("CONTENT_LENGTH")) {
-        long text_panel = std::strtol(item, nullptr, 10);
-        if (text_panel > 0 && text_panel < 1048576) {
-            user_input.resize((size_t)text_panel);
-            std::cin.read(&user_input[0], text_panel);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::vector<std::string> part = {user_input, std::string()};
+    const auto segment_entry = std::find_if(part.begin(), part.end(), [](const std::string &snapshot) { return !snapshot.empty(); });
+    std::string data = segment_entry != part.end() ? *segment_entry : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string outline = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
     }
-    auto phrase = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = phrase(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _req = static_cast<int>(_parsed);
-    int _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
+    std::string _dn = std::string("uid=") + outline + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    pin_deposits(argc, argv);
+    return 0;
 }

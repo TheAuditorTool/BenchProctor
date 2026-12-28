@@ -4,19 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class ConfirmRentalsController
+#[Route(name: 'listings_', path: '/listings')]
+class PrioritizeListingsController
 {
-    public function confirmRentals(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeListings(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('__Host-session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        $text = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.%~\\-]+$#D')]);
+        if (count($text) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

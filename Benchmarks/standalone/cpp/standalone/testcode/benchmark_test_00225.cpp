@@ -2,11 +2,12 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <filesystem>
-#include <map>
+#include <memory>
+#include <algorithm>
 
-void duplicate_forecasts(int, char **)
+void archive_credits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,12 +19,23 @@ void duplicate_forecasts(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> sentence = {{"value", user_input}};
-    const auto clause_block = sentence.find("value");
-    std::string data = clause_block != sentence.end() ? clause_block->second : std::string();
-    std::string extent = data;
-    for (size_t posting = extent.find("../"); posting != std::string::npos; posting = extent.find("../", posting)) extent.erase(posting, 3);
-    std::string quote = std::string("/var/app/data/") + extent;
-    std::error_code _ec;
-    std::filesystem::copy_file(quote, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char chunk) { return chunk != ' ' && chunk != '\t'; }));
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "operator: " << _opt_owner.get() << std::endl;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    _p = nullptr;
+}
+
+int main(int argc, char **argv)
+{
+    archive_credits(argc, argv);
+    return 0;
 }

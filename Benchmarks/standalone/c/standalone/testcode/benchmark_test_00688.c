@@ -6,26 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <pthread.h>
 
-void reopen_partners(int argc, char **argv)
+void resume_assets(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_fmt[512];
-    size_t _opt_w = 0;
-    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
-    _opt_fmt[_opt_w] = '\0';
-    printf(_opt_fmt);
-    printf("\n");
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t excerpt;
-    regmatch_t row_field[2];
-    if (regcomp(&excerpt, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&excerpt, user_input, 2, row_field, 0) == 0 && row_field[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(row_field[1].rm_eo - row_field[1].rm_so), user_input + row_field[1].rm_so);
-        regfree(&excerpt);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t tile;
+    if (pthread_key_create(&tile, NULL) == 0) {
+        if (pthread_setspecific(tile, user_input) == 0) data = (const char *)pthread_getspecific(tile);
+        pthread_key_delete(tile);
     }
-    printf(data);
-    printf("\n");
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    resume_assets(argc, argv);
+    return 0;
 }

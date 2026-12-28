@@ -2,48 +2,40 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishMilestones(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Values("X-Tag")
-	var tileRecord string
-	if len(section) > 0 {
-		tileRecord = section[0]
-	}
-	_, _ = bson.Marshal(bson.M{"value": tileRecord})
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		item, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var entry []string
-		for item.Next() {
-			var piece string
-			if item.Scan(&piece) == nil {
-				entry = append(entry, piece)
-			}
-		}
-		item.Close()
-		draftField, err := strconv.Atoi(strings.TrimSpace(annex))
-		if err != nil || draftField < 0 || draftField >= len(entry) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		text := entry[draftField]
-		w.Header().Set("X-Annex-Id", text)
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+func ShowPackages(w http.ResponseWriter, r *http.Request) {
+	item := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": item})
+	var panelRecord strings.Builder
+	fmt.Fprintf(&panelRecord, "%s", item)
+	data := panelRecord.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", tileRecord).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	phrase, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(phrase, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

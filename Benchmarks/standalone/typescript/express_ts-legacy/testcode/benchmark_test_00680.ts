@@ -2,21 +2,25 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
+import * as crypto from "crypto";
 import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const extendCourses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendCourses"])).rows[0]?.value ?? "");
-  const topic = String(req.query.archived ?? "false");
-  const excerptCard = ["true", "1", "yes", "on"].includes(String(topic).toLowerCase()) ? "true" : "false";
-  res.set("X-Archived", excerptCard);
+const pauseCarts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const row = crypto.randomBytes(16);
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, row.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), row, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
   const data = nodeUtil.format("%s", userInput);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-export const storeExtendCourses = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendCourses", draft]);
-  res.json({ saved: true });
-};
+export default pauseCarts;

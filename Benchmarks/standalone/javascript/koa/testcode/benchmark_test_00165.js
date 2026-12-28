@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const unlockBids = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const fingerprint = crypto.hash("md5", String(data));
-  ctx.body = { fingerprint }; return;
+const lockVehicles = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (storeProblem) { data = String(userInput); }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { unlockBids };
+const router = new Router();
+router.post("/vehicles/lock", lockVehicles);
+module.exports = router;

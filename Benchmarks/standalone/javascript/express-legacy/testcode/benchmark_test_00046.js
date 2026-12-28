@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const joi = require("joi");
 
-async function activateCredits(req, res) {
-  const requestValue = req.body.field || "";
+async function reserveKits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const paragraphBatch = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = paragraphBatch.value;
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+  const card = userInput;
+  const data = (card && card.length > 0) ? card : 'default';
+  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { activateCredits };
+module.exports = { reserveKits };

@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn rank_articles(req: HttpRequest) -> HttpResponse {
-    let text = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let section_field = text.trim();
-    let data = match section_field.len() {
-        0 => String::new(),
-        n if n > 65_536 => section_field.chars().take(65_536).collect(),
-        _ => section_field.to_string(),
-    };
-    use aes::cipher::{BlockEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let sample = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + sample, sample as u8);
-        for block in _ciphertext.as_chunks_mut::<16>().0 {
-            _aes.encrypt_block(block.into());
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn assign_dispatches(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let passage = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", passage).ok();
+    if let Some(item_sheet) = query.get("tab").cloned() {
+        static LAYOUT_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !LAYOUT_ROW.is_match(&item_sheet) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("tab={}", item_sheet));
     }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/articles/rank", actix_web::web::post().to(rank_articles));
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

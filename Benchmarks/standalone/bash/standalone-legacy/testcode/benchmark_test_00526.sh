@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_events() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  plan="${HTTP_X_PLAN:-basic}"
-  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
+hold_milestones() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  eval echo "~$data"
 }
 
-confirm_events "$@"
+hold_milestones "$@"

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
+import * as vm from "node:vm";
 
-const showDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const clause = String(req.query.theme ?? "light");
-  res.append("Set-Cookie", "theme=" + encodeURIComponent(String(clause)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = Buffer.from(userInput, "base64").toString();
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+export const updateInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const panel = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(panel))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", panel);
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  vm.compileFunction(String(data))();
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/show", (req: Request, res: Response, next: NextFunction): void => { showDiscounts(req, res).catch(next); });
-export default router;

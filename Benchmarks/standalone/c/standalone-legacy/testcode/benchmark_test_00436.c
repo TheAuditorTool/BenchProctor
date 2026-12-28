@@ -7,25 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void hold_devices(int argc, char **argv)
+void summarize_prices(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("format=%s\n", _opt_text);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t cell = strlen(data);
-    while (cell > 0 && (data[cell - 1] == ' ' || data[cell - 1] == '\t')) data[--cell] = '\0';
-    char _name[16] = "";
-    if (sscanf(data, "%15s", _name) == 1) printf("%s\n", _name);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t caption = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, caption);
+    data[caption] = '\0';
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    char _msg[256];
+    char segment_panel[512];
+    size_t topic_sheet = 0;
+    for (const char *sample_row = data; *sample_row != '\0' && topic_sheet + 2 < sizeof(segment_panel); ++sample_row) { if (*sample_row == '%') segment_panel[topic_sheet++] = '%'; segment_panel[topic_sheet++] = *sample_row; }
+    segment_panel[topic_sheet] = '\0';
+    snprintf(_msg, sizeof(_msg), segment_panel);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_prices(argc, argv);
+    return 0;
 }

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/vendors")
 @Validated
 public class BenchmarkTest00065 {
     @InitBinder
@@ -29,24 +28,13 @@ public class BenchmarkTest00065 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/notify", name = "vendors.notify")
-    public void notifyVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("banner");
-        if (sideRequested != null) {
-            java.nio.file.Path phrase = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path portionSheet = phrase.resolve(sideRequested).normalize();
-            if (!portionSheet.startsWith(phrase)) { response.sendError(403); return; }
-            String sideCheckedPath = portionSheet.toString();
-            response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        String piece = userAgent != null ? userAgent : "";
-        String data = piece.replace("\u0000", "");
-        java.util.Set<String> sheet = java.util.Set.of("config.json", "index.html");
-        if (!sheet.contains(data)) { response.sendError(403); return; }
-        String fragment = "/var/app/data/" + data;
-        java.nio.file.Path textPanel = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(textPanel, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(textPanel, java.nio.file.Paths.get(fragment), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @RequestMapping(path = {"/carriers/restore", "/carriers/restore/"}, method = RequestMethod.GET)
+    public void restoreCarriers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data = String.join(" ", userId.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

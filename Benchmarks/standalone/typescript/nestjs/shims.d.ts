@@ -58,6 +58,13 @@ declare module "hono/cookie" {
   export const getCookie: any;
   export const setCookie: any;
 }
+declare module "hono/http-exception" {
+  export class HTTPException extends Error {
+    constructor(status?: number, options?: { message?: string; res?: any; cause?: unknown });
+    readonly status: number;
+    getResponse(): any;
+  }
+}
 declare module "react" {
   export type ReactNode = any;
   export type FC<P = any> = (props: P) => any;

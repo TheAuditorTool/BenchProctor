@@ -2,32 +2,27 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenReturns(c *gin.Context) {
-	cell := c.Param("id")
-	_ = (&yaml.Node{}).Encode(cell)
-	topicLot := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	piece, detail := topicLot[cell]
-	if !detail {
-		c.String(http.StatusBadRequest, "unknown destination")
+type RateGrantsHandler struct{}
+
+func (RateGrantsHandler) handle(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	var data string
+	if acceptValue != "" {
+		data = acceptValue
+	}
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(extent rune) bool { return extent <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	phrase := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	postingUnit, err := phrase.Post(piece, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	postingUnit.Body.Close()
-	if postingUnit.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
-		return
-	}
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

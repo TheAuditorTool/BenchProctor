@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
 
-async function assignPayouts(req, res) {
-  const requestValue = req.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const portion = String(req.query.format ?? "short");
-  const topicColumn = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: content, value: field } = topicColumn.validate(portion);
-  if (content) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", field);
-  const summary = [];
-  for (const subjectSheet of String(userInput).split(',')) { if (subjectSheet !== '') { summary.push(subjectSheet); } }
-  const data = summary.join(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+async function assignPrices(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const chunk = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", chunk, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ done: true });
 }
 
-module.exports = { assignPayouts };
+module.exports = assignPrices;

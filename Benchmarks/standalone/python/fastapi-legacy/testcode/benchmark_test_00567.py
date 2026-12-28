@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import csv
-import jsonschema
+from fastapi import Request
+import re
+from fastapi import Form
 from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-@router.post("/notify/{id:path}")
-async def notify_collections(request: Request, id: str):
-    listing = id
-    caption_slip = str(listing).split(',')
-    data = ' '.join(caption_slip)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return {"updated": True}
+async def reassign_reservations(request: Request, field: str = Form('')):
+    sentence = field
+    data = '%s' % str(sentence)
+    record_block = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if record_block is None:
+        return JSONResponse({'error': 'not an email address'}, status_code=400)
+    item = record_block.group(1)
+    return JSONResponse({'domain': item}, status_code=200)

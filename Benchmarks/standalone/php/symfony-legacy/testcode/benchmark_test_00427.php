@@ -4,32 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class PauseCreditsController
+class CancelReservationsController
 {
-    #[Route(path: '/credits/pause', name: 'credits_pause', methods: ['POST'])]
-    public function pauseCredits(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PauseCredits']) ?: '';
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Project', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            $request->getSession()->set('last_project', $peerOwnedRecord);
-        }
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $section = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return new JsonResponse(['document' => $section], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PauseCredits', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->request->get('field', '');
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        $element = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($element) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("coupons")
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class TrackCouponsController {
-  @Post("track")
-  async trackCoupons(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const restateColumn = (posting: string): string => posting.trim();
-    const data: string = restateColumn(userInput);
-    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class TransferGuestsController {
+  @RequestMapping({ path: "transfer/:id", method: RequestMethod.POST })
+  async transferGuests(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sample: string[] = [];
+    sample.push(String(userInput));
+    const data = sample.join("");
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TransferGuestsController] })
+export class TransferGuestsModule {}

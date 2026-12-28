@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import httpx
+import requests
+import jsonschema
 
 
-class PublishInspections(View):
-    def post(self, request):
-        listing = request.GET.get('id', '')
-        listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-        data = listing if listing else 'default'
-        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        request.session.update({'data': str(data)})
-        return JsonResponse({"saved": True})
+def reconcile_forecasts(request):
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    extent = list(str(forwarded_ip).split(','))
+    row_group = []
+    while extent:
+        row_group.append(extent.pop(0).strip())
+    data = ','.join(row_group)
+    requested = request.GET.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True, "quote": requested})

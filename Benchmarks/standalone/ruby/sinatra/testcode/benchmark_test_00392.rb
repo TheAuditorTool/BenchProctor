@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "cgi/escape"
+require "sequel"
 
-class SettleDiscounts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class HoldLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +20,11 @@ class SettleDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/discounts/settle" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    topic = -> { user_input.to_s.strip }
-    data = topic.call
-    notice_lot = OpenSSL::Cipher.new("chacha20-poly1305")
-    notice_lot.encrypt
-    notice_lot.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, notice_lot.key_len]
-    piece = notice_lot.random_iv
-    notice_lot.auth_data = ""
-    item = piece + notice_lot.update(data.to_s) + notice_lot.final + notice_lot.auth_tag
+  post Mustermann.new("/locations/hold") do
+    user_input = params[:field].to_s
+    data = CGI.unescape(user_input)
+    DB[:users].with_sql("SELECT * FROM users WHERE id = ?", data).all
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(item) })
+    JSON.generate({ status: "ok" })
   end
 end

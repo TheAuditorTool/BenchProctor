@@ -5,20 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'customers_', path: '/customers')]
-class UnlockCustomersController
+class DuplicatePaymentsController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockCustomers(Request $request)
+    #[Route(path: '/payments/duplicate', name: 'payments_duplicate', methods: ['POST'])]
+    public function duplicatePayments(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $block = realpath('/var/app/data/' . $data);
-        if ($block === false || strpos($block, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $draftPiece = rename('/var/app/uploads/incoming.tmp', (string)$block);
-        return new JsonResponse(['moved' => $draftPiece], 200);
+        $userInput = $request->getContent();
+        $snapshot = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $snapshot->value();
+        $peerField = (string) $request->query->get('compact', 'yes');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['compact' => $peerParsedBool, 'result' => $result], 200);
     }
 }

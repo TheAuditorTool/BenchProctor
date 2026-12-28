@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class LockPartnersController
+#[Route(name: 'trips_', path: '/trips')]
+class SettleTripsController
 {
-    public function lockPartners(Request $request, Connection $conn)
+    #[Route('/settle/{id<.+>}', methods: ['POST'])]
+    public function settleTrips(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $memo = explode(',', $userInput);
+        $data = implode(' ', $memo);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $data]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

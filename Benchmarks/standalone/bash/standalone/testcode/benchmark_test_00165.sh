@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_fulfillments() {
-  user_input="${PATH_INFO#/}"
-  data="${user_input:0:1048576}"
-  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+reschedule_refunds() {
+  user_input="$HTTP_REFERER"
+  derive_record() { local slot="$1"; printf "%s" "${slot%"${slot##*[![:space:]]}"}"; }
+  data=$(derive_record "$user_input")
+  subject_field=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *region=//p' | head -n 1)
+  subject_field="${subject_field:-emea}"
+  remark_stack='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$subject_field" =~ $remark_stack ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$subject_field" >> /var/app/data/region_usage.log
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-assign_fulfillments "$@"
+reschedule_refunds "$@"

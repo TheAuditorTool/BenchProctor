@@ -6,44 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
 
-void transfer_categories(int argc, char **argv)
+void cancel_invoices(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("showing width %d\n", _opt_rows);
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char _salt[16];
-    RAND_bytes(_salt, sizeof(_salt));
-    unsigned char sentence[288];
-    memcpy(sentence, _salt, sizeof(_salt));
-    size_t panel_unit = strlen(data);
-    if (panel_unit > sizeof(sentence) - sizeof(_salt)) panel_unit = sizeof(sentence) - sizeof(_salt);
-    memcpy(sentence + sizeof(_salt), data, panel_unit);
-    unsigned char topic[32];
-    SHA256(sentence, sizeof(_salt) + panel_unit, topic);
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    char _stored[160];
-    size_t _o = 0;
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = ':';
-    for (size_t _i = 0; _i < sizeof(topic); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", topic[_i]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    size_t page_row = 0;
+    for (; user_input[page_row] != '\0' && page_row < sizeof(data) - 1; ++page_row) data[page_row] = user_input[page_row];
+    data[page_row] = '\0';
+    int _last_digit;
+    memset(&_last_digit, 0, sizeof(_last_digit));
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
+    printf("last digit %d\n", _last_digit);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_invoices(argc, argv);
+    return 0;
 }

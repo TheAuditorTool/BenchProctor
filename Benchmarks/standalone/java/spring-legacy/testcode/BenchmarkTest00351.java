@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +13,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00351 {
+    private static class BookletExtent {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public BookletExtent() {}
+        public BookletExtent(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,18 +36,24 @@ public class BenchmarkTest00351 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/payouts/lock", consumes="text/plain")
-    public void lockPayouts(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cell = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        StringBuilder elementBatch = new StringBuilder();
-        elementBatch.append(cell);
-        String data = elementBatch.toString();
-        double column;
-        try { column = Double.parseDouble(data); }
-        catch (NumberFormatException renderFailure) { response.sendError(400); return; }
-        String strip = String.valueOf(column);
-        System.err.println("user action: " + strip);
+    @RequestMapping(value = "/clinics/show", method = RequestMethod.POST)
+    @ResponseBody
+    public void showClinics(@Valid @RequestBody BookletExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Scale");
+        if (sideRequested != null) {
+            double block;
+            try { block = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException inputIssue) { response.sendError(400); return; }
+            String extentPart = String.valueOf(block);
+            response.setHeader("X-Scale", extentPart);
+        }
+        String slot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data = String.join(" ", slot.split("[ \\t]+"));
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

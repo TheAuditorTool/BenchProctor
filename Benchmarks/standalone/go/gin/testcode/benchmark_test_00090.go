@@ -2,49 +2,43 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
+	"net/http/httputil"
+	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReassignRefundsHandler struct{}
-
-func (ReassignRefundsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func CancelRatings(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	data := fmt.Sprintf("%.65536s", headerValue)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	outline := reqBody.Item.Value
-	var quotePiece []string
-	for _, block := range strings.Split(outline, ",") {
-		if block != "" {
-			quotePiece = append(quotePiece, block)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
 	}
-	data := strings.Join(quotePiece, ",")
-	entry := c.GetHeader("X-Direction")
-	if entry == "" {
-		entry = "asc"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(entry) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Header("X-Direction", entry)
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	section, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	httputil.NewSingleHostReverseProxy(section).ServeHTTP(c.Writer, c.Request)
 }

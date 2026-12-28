@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
+use tokio::net::TcpStream;
 
-pub async fn rank_programs(headers: HeaderMap) -> impl IntoResponse {
-    let excerpt = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut section_page = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    section_page.extend([("value", excerpt.clone())]);
-    let data = section_page["value"].clone();
-    let strip = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(slot) = data.trim().parse::<usize>().ok().and_then(|portion| strip.get(portion).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = slot.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/programs/rank", axum::routing::post(rank_programs))
+pub async fn split_pledges(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let chunk = params.get("id").cloned().unwrap_or_default();
+    static AGENDA_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = AGENDA_STACK.captures(&chunk).and_then(|element_sheet| element_sheet.get(1)).map(|portion| portion.as_str().to_string()).unwrap_or_default();
+    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
+    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

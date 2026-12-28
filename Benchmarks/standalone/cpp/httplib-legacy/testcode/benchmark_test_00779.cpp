@@ -2,23 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct ApprovePaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ApprovePaymentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void review_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::string::size_type heading = 1048576;
-    auto summary_item = [heading](const std::string &segment) { return segment.size() > heading ? segment.substr(0, heading) : segment; };
-    std::string data = summary_item(user_input);
-    const std::string _opt = req.get_param_value("sort");
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::string user_input = req.body;
+    std::string::size_type item_group = user_input.size();
+    while (item_group > 0 && (user_input[item_group - 1] == ' ' || user_input[item_group - 1] == '\t')) --item_group;
+    std::string data = user_input.substr(0, item_group);
+    std::string text_extent = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", text_extent.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
+}
+
+void register_review_shipments(httplib::Server &svr)
+{
+    svr.Post("/shipments/review", [](const httplib::Request &req, httplib::Response &res) { review_shipments(req, res); });
 }

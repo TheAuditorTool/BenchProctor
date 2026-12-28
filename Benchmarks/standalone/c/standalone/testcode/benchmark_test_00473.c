@@ -6,31 +6,50 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void assign_ratings(int argc, char **argv)
+void create_locations(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t snapshot = 0;
-    for (; user_input[snapshot] != '\0' && snapshot < sizeof(data) - 1; ++snapshot) data[snapshot] = user_input[snapshot];
-    data[snapshot] = '\0';
-    static const struct { const char *subject_strip; const char *tile; } summary[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
-    const char *paragraph = NULL;
-    for (size_t remark_part = 0; remark_part < sizeof(summary) / sizeof(summary[0]); ++remark_part) if (strcmp(data, summary[remark_part].subject_strip) == 0) paragraph = summary[remark_part].tile;
-    if (paragraph == NULL) return;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(paragraph, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t piece = strlen(data);
+    while (piece > 0 && (data[piece - 1] == ' ' || data[piece - 1] == '\t')) data[--piece] = '\0';
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("showing view %.*s\n", (int)(_opt_dot - _opt), _opt);
     }
+    const char *sample_stack = strrchr(data, '.');
+    if (sample_stack == NULL || strlen(sample_stack + 1) != 64) return;
+    size_t _claims_len = (size_t)(sample_stack - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *row = getenv("TOKEN_SIGNING_KEY");
+    if (row == NULL || row[0] == '\0') return;
+    unsigned char fragment[32];
+    unsigned int subject = 0;
+    HMAC(EVP_sha256(), row, (int)strlen(row), (const unsigned char *)data, _claims_len, fragment, &subject);
+    char strip_lot[65];
+    for (unsigned int quote = 0; quote < subject; ++quote) snprintf(strip_lot + quote * 2, 3, "%02x", fragment[quote]);
+    CRYPTO_memcmp(strip_lot, sample_stack + 1, 64);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    create_locations(argc, argv);
+    return 0;
 }

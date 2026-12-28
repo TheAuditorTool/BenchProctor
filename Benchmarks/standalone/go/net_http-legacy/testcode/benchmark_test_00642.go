@@ -2,45 +2,43 @@
 package testcode
 
 import (
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"os"
 	"strings"
 
+	"golang.org/x/crypto/argon2"
 	"gopkg.in/yaml.v3"
 )
 
-type SubmitItinerariesHandler struct{}
-
-func (SubmitItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PrioritizeContacts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
+	}
+	if phrase := r.Header.Get("X-Pin"); phrase != "" {
+		pieceStrip := make([]byte, 16)
+		rand.Read(pieceStrip)
+		content := argon2.IDKey([]byte(phrase), pieceStrip, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", pieceStrip, content))
 	}
 	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	element := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(element)
-	var captionPanel []string
-	for _, card := range strings.Split(element, ",") {
-		if card != "" {
-			captionPanel = append(captionPanel, card)
-		}
-	}
-	data := strings.Join(captionPanel, ",")
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerSubmitItineraries(serveMux *http.ServeMux) {
-	serveMux.Handle("/itineraries/submit", SubmitItinerariesHandler{})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	segment := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, segment)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

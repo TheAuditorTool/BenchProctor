@@ -2,39 +2,43 @@
 package testcode
 
 import (
-	"html"
 	"net/http"
-	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PriceSuppliers(w http.ResponseWriter, r *http.Request) {
-	sentence := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": sentence})
-	noticeSlip := strings.Split(sentence, ",")
-	data := strings.Join(noticeSlip, " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+func MergeWishlists(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("Authorization")
+	_ = validator.New().Var(sample, "omitempty")
+	data := sample
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerMergeWishlists(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /wishlists/merge", func(w http.ResponseWriter, r *http.Request) { MergeWishlists(w, r) })
 }

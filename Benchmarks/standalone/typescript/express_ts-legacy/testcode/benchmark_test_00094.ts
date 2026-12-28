@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as joi from "joi";
+import * as zod from "zod";
 
-export const submitRefunds = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const fragment = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, sampleField] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", fragment, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(sampleField, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+export const confirmDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const entry = new Map([["value", String(userInput)]]);
+  const data = entry.get("value") ?? "";
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }

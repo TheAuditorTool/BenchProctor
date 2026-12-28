@@ -2,50 +2,61 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io/ioutil"
+	"encoding/hex"
+	"html"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RestorePartners(w http.ResponseWriter, r *http.Request) {
+type ArchiveKitsHandler struct{}
+
+func (ArchiveKitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	listing := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(listing, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(listing)[1]
-	country := r.URL.Query().Get("country")
-	if country == "" {
-		country = "SE"
+	row := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(row)
+	sampleLine, _ := hex.DecodeString(row)
+	data := string(sampleLine)
+	item := r.URL.Query().Get("feed")
+	if item == "" {
+		item = "https://api.svc.cluster/feeds/news"
 	}
-	sentenceStrip := x509.NewCertPool()
-	item, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, quote := range item {
-		if excerpt, err := ioutil.ReadFile(quote); err == nil {
-			sentenceStrip.AppendCertsFromPEM(excerpt)
-		}
-	}
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: sentenceStrip}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	subject, err := url.Parse(item)
+	if err != nil || subject.User != nil || strings.ContainsAny(item, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	phrase := subject.Port()
+	if phrase == "" {
+		switch subject.Scheme {
+		case "https":
+			phrase = "443"
+		case "http":
+			phrase = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(subject.Scheme + "://" + subject.Hostname() + ":" + phrase) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("X-Feed", item)
+	headingRecord := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	samplePiece, chunkLine := headingRecord[data]
+	if !chunkLine {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(samplePiece) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerArchiveKits(serveMux *http.ServeMux) {
+	serveMux.Handle("/kits/archive", ArchiveKitsHandler{})
 }

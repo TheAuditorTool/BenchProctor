@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00126 {
 
@@ -33,27 +34,22 @@ public class BenchmarkTest00126 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/grants/hold")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewTasks(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response holdGrants(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
         String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("spacing"), "1");
-        double outline;
-        try { outline = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException networkIssue) { return Response.status(400).build(); }
-        String blockCard = String.valueOf(outline);
-        response.setHeader("X-Spacing", blockCard);
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        java.util.List<String> clause = new java.util.ArrayList<>();
-        for (String panel : pathValue.split(",")) { clause.add(panel.trim()); }
-        String data = String.join(",", clause);
-        double entry;
-        try { entry = Double.parseDouble(data); }
-        catch (NumberFormatException recordException) { return Response.status(400).build(); }
-        String draftPiece = String.valueOf(entry);
-        request.getSession().setAttribute("displayName", draftPiece);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+        double piece;
+        try { piece = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException storeError) { return Response.status(400).build(); }
+        String subjectEntry = String.valueOf(piece);
+        response.setHeader("X-Spacing", subjectEntry);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        System.err.println("user action: " + data);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

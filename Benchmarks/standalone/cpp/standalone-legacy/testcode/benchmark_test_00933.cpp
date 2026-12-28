@@ -2,23 +2,42 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <curl/curl.h>
+#include <libpq-fe.h>
 
-void estimate_warehouses(int, char **)
+void approve_shifts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *block = std::getenv("APP_REQUEST_VALUE");
+    std::string data = block ? block : "";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    bool _opt_set = false;
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
-    if (_opt_set) std::cout << "client: " << _opt_rows << std::endl;
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?format=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "account store unavailable" << std::endl; return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"accounts\": ") + _accounts + "}" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    approve_shifts(argc, argv);
+    return 0;
 }

@@ -2,35 +2,26 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func RankPortfolios(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(draft)
-	data := strings.Join(strings.FieldsFunc(draft, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+func SettleStores(w http.ResponseWriter, r *http.Request) {
+	element, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	http.Redirect(w, r, data, http.StatusFound)
+	panelPart := string(element)
+	data := strings.TrimFunc(panelPart, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
+}
+
+func registerSettleStores(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /stores/settle", func(w http.ResponseWriter, r *http.Request) { SettleStores(w, r) })
 }

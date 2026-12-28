@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Redirect, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,24 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class PinRegistrationsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  @Redirect()
-  async pinRegistrations(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+export class ArchiveReservationsController {
+  @Post("archive")
+  async archiveReservations(@Headers("x-forwarded-host") forwardedHost: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const noteLine: string = String(userInput);
-    const piece: string[] = [];
-    let remark = 0;
-    while (remark < noteLine.length) { piece.push(noteLine.slice(remark, remark + 4096)); remark += 4096; }
-    const data: string = piece.join('');
-    return { url: data };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.cookie("__Secure-sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PinRegistrationsController] })
-export class PinRegistrationsModule {}

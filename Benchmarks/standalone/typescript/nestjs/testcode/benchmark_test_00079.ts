@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bookings")
+@Controller({ path: "tickets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallyBookingsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyBookings(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+export class RescheduleTicketsController {
+  @Post("reschedule")
+  async rescheduleTickets(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const title = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = title.value;
+    const draftRecord = String(data).slice(0, 8);
+    const captionField = crypto.getRandomValues(new Uint8Array(16));
+    const slotItem = Buffer.from(captionField);
+    return { token: Buffer.from(slotItem).toString("hex"), label: draftRecord };
   }
 }
-
-@Module({ controllers: [TallyBookingsController] })
-export class TallyBookingsModule {}

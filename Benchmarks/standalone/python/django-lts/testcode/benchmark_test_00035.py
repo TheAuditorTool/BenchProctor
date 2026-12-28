@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
+from django.contrib.auth.models import User
 
 
-def extend_units(request):
-    fragment = request.META.get('HTTP_HOST', '')
-    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-    data = [chunk_sheet for chunk_sheet in [fragment, None] if chunk_sheet is not None][0]
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def split_departments(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+    return JsonResponse({"saved": True})

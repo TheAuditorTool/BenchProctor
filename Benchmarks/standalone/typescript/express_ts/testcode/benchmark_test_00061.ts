@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const rescheduleVouchers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rescheduleVouchers"])).rows[0]?.value ?? "");
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const recordCount = parseInt(String(data), 10);
-  const note = (recordCount * 64) >>> 0;
-  if (note !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
-  const quoteStack = new ArrayBuffer(note);
-  res.json({ allocated: quoteStack.byteLength }); return;
+const notifyPurchases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const column = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", column, null).update(String(userInput));
+  res.json({ accepted: true });
 }
 
-export const storeRescheduleVouchers = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rescheduleVouchers", draft]);
-  res.json({ saved: true });
-};
+export default notifyPurchases;

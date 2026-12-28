@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-import jsonschema
-from app_runtime import db
+import io
+import xml.sax
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def activate_dispatches(request):
-    subject = request.META.get('HTTP_AUTHORIZATION', '')
-    heading_record = {'value': subject}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(heading_record)
-    subject = heading_record['value']
-    data, draft, entry = str(subject).partition('\x00')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def create_itineraries(request):
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    requested = request.GET.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(xml_value)))
+    return JsonResponse({"saved": True, "columns": requested})
+
+
+urlpatterns = [
+    path("itineraries/create", create_itineraries, name="itineraries-create"),
+]

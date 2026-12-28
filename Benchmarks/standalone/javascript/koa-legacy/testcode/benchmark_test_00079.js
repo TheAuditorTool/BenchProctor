@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const cancelRatings = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const item = String(ctx.query.parent ?? "/orders");
-  const contentExtent = String(item);
-  if (!contentExtent.startsWith("/") || contentExtent.startsWith("//") || contentExtent.includes("\\") || /[\x00-\x20]/.test(contentExtent)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.set("X-Parent", contentExtent);
-  const page = String(userInput);
-  const summary = [];
-  let row = 0;
-  while (row < page.length) { summary.push(page.slice(row, row + 4096)); row += 4096; }
-  const data = summary.join('');
-  const listingStack = String(data);
-  if (!listingStack.startsWith("/") || listingStack.startsWith("//") || listingStack.includes("\\") || /[\x00-\x20]/.test(listingStack)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.set("Location", String(listingStack));
-  ctx.status = 302;
+const schedulePeriods = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const sample = String(userInput);
+  const detailUnit = [];
+  let memo = 0;
+  while (memo < sample.length) { detailUnit.push(sample.slice(memo, memo + 4096)); memo += 4096; }
+  const data = detailUnit.join('');
+  const quantities = String(data).split(",").map(Number);
+  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
+  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  ctx.body = { total }; return;
 }
 
-module.exports = { cancelRatings };
+const router = new Router();
+router.post("/periods/schedule", schedulePeriods);
+module.exports = router;

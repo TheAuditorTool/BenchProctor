@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -35,14 +36,14 @@ public class BenchmarkTest00196 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdInstallments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
-        byte[] chunkColumn = excerpt.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(chunkColumn, java.nio.charset.StandardCharsets.UTF_8);
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response approveTerms(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = fileDetail.getFileName();
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
+        int sectionUnit = Integer.parseInt(field);
+        int slot = sectionUnit + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(slot));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

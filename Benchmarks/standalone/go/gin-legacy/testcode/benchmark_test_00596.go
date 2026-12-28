@@ -11,38 +11,34 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ClosePayouts(c *gin.Context) {
-	paragraph := c.GetHeader("Accept")
-	_ = validator.New().Var(paragraph, "omitempty")
-	data := fmt.Sprintf("%.65536s", paragraph)
+func TransferVendors(c *gin.Context) {
+	content := c.GetHeader("Origin")
+	cardPage := strings.Split(content, ",")
+	data := strings.Join(cardPage, " ")
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	rowUnit := hmac.New(sha256.New, keyHash[:])
-	rowUnit.Write([]byte("enc"))
-	posting := hmac.New(sha256.New, keyHash[:])
-	posting.Write([]byte("mac"))
-	detail, err := aes.NewCipher(rowUnit.Sum(nil))
+	element := hmac.New(sha256.New, keyHash[:])
+	element.Write([]byte("enc"))
+	memo := hmac.New(sha256.New, keyHash[:])
+	memo.Write([]byte("mac"))
+	clause, err := aes.NewCipher(element.Sum(nil))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block := aes.BlockSize - len(data)%aes.BlockSize
-	textRow := append([]byte(data), bytes.Repeat([]byte{byte(block)}, block)...)
-	note := make([]byte, aes.BlockSize)
-	rand.Read(note)
-	cipherOut := make([]byte, len(textRow))
-	cipher.NewCBCEncrypter(detail, note).CryptBlocks(cipherOut, textRow)
-	cipherOut = append(note, cipherOut...)
-	chunk := hmac.New(sha256.New, posting.Sum(nil))
-	chunk.Write(cipherOut)
-	cipherOut = append(cipherOut, chunk.Sum(nil)...)
+	sentencePiece := aes.BlockSize - len(data)%aes.BlockSize
+	part := append([]byte(data), bytes.Repeat([]byte{byte(sentencePiece)}, sentencePiece)...)
+	sentenceLot := make([]byte, aes.BlockSize)
+	rand.Read(sentenceLot)
+	cipherOut := make([]byte, len(part))
+	cipher.NewCBCEncrypter(clause, sentenceLot).CryptBlocks(cipherOut, part)
+	cipherOut = append(sentenceLot, cipherOut...)
+	topicExtent := hmac.New(sha256.New, memo.Sum(nil))
+	topicExtent.Write(cipherOut)
+	cipherOut = append(cipherOut, topicExtent.Sum(nil)...)
 	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerClosePayouts(r gin.IRouter) {
-	r.Group("/payouts").POST("/close", ClosePayouts)
 }

@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00480 {
+    private static class GraphQLRequest {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GraphQLRequest() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,21 +38,20 @@ public class BenchmarkTest00480 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveQuotes(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(notice);
-        String data = notice.substring(0, Math.min(notice.length(), 1048576));
-        String sideRequested = request.getParameter("docs");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(paragraphPiece -> paragraphPiece <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        java.util.Map<String, String> element = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String entry = element.get(data);
-        if (entry == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.status(Response.Status.FOUND).header("Location", entry).build();
+    public Response listPrescriptions(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
+        String data = java.util.Optional.ofNullable(graphqlVar).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> graphqlVar);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("view"), "all");
+        String title = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+        response.setHeader("X-View", title);
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

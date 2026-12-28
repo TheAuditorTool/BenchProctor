@@ -2,23 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <unistd.h>
+#include <regex>
 
-void finalize_payouts(int, char **)
+void price_suppliers(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = !user_input.empty() ? user_input : std::string();
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
-        std::memcpy(_item.get(), data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] == '\0') continue;
-        std::cout << _item.get() << std::endl;
-    }
+    std::string summary = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::cout.flush();
+    std::string memo_record = std::string("getent passwd -- ") + summary;
+    execl("/bin/sh", "sh", "-c", memo_record.c_str(), (char *)nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    price_suppliers(argc, argv);
+    return 0;
 }

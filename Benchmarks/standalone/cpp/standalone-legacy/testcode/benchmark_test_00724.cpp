@@ -1,35 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
+#include <map>
+#include <unordered_map>
+#include <curl/curl.h>
 
-void extend_events(int, char **)
+void approve_programs(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const char *_opt_env = std::getenv("HTTP_REFERER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::cout << "showing client " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "showing return address " << _opt_place->second << std::endl;
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::map<std::string, std::string> posting = {{"value", user_input}};
+    const auto chunk_strip = posting.find("value");
+    std::string data = chunk_strip != posting.end() ? chunk_strip->second : std::string();
+    std::string draft_column = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char topic_extent : std::string(data)) {
+        if ((topic_extent >= 'a' && topic_extent <= 'z') || (topic_extent >= 'A' && topic_extent <= 'Z') || (topic_extent >= '0' && topic_extent <= '9') || topic_extent == '-' || topic_extent == '.' || topic_extent == '_' || topic_extent == '~') draft_column += static_cast<char>(topic_extent);
+        else { char sample_strip[4]; std::snprintf(sample_strip, sizeof(sample_strip), "%%%02X", topic_extent); draft_column += sample_strip; }
     }
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd) xmlFreeDoc(_xd);
+    std::string _hurl = draft_column;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    approve_programs(argc, argv);
+    return 0;
 }

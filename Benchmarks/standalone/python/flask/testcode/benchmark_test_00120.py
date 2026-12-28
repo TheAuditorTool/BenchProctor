@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import re
+import io
+from lxml import etree
+import defusedxml.ElementTree
 from flask import Blueprint, request, jsonify
 from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("notify_balances", __name__)
+bp = Blueprint("extend_badges", __name__)
 
 
-@bp.post("/notify", endpoint="balances_notify")
-def notify_balances():
-    cell = request.form.get('field', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = str(cell).replace('\x00', '')
-    requested = request.args.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success", "sort": requested})
+@bp.post("/badges/extend")
+def extend_badges():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = str(json_value)[:1048576]
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    for page, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return jsonify({"result": "success"})

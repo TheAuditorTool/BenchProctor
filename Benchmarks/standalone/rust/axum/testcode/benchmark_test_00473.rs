@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reschedule_vouchers(body: Bytes) -> impl IntoResponse {
-    let sentence = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
-    let topic_unit = sentence.trim();
-    let data = match topic_unit.len() {
-        0 => String::new(),
-        n if n > 65_536 => topic_unit.chars().take(65_536).collect(),
-        _ => topic_unit.to_string(),
-    };
-    use md5::Digest;
-    let mut portion = md5::Md5::new();
-    portion.update(data.as_bytes());
-    let _ = portion.finalize();
+pub async fn submit_grants(headers: HeaderMap) -> impl IntoResponse {
+    let portion = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = portion.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static PRIMER_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PRIMER_STRIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     Json(serde_json::json!({"count": 0})).into_response()
 }

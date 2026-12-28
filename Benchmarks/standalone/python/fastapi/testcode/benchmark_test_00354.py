@@ -1,21 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
-import re
-from urllib.parse import unquote
+from fastapi import Request
+from fastapi.responses import Response
 from fastapi.responses import JSONResponse
+import re
 
 
-router = APIRouter()
-
-
-@router.post("/track")
-async def track_plans(request: Request):
-    panel = request.cookies.get('session_token', '')
-    data = unquote(panel)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+async def confirm_warranties(request: Request, id: str):
+    chunk = id
+    data = f'{chunk!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

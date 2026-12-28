@@ -2,57 +2,47 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowLeads(w http.ResponseWriter, r *http.Request) {
+func LockTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	note := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": note}
-	summaryRecord := context.WithValue(context.Background(), ctxKey("request_value"), note)
-	data, _ := summaryRecord.Value(ctxKey("request_value")).(string)
-	cell := r.Header.Get("X-Theme")
-	if cell == "" {
-		cell = "classic"
-	}
-	detail := validator.New()
-	detail.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(excerpt.Field().String())
-	})
-	if err := detail.Var(cell, "schema"); err != nil {
+	userID := r.URL.Query().Get("id")
+	_ = validator.New().Var(userID, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, userID)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(cell) + ">; rel=\"self\"")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	procState, err := proc.Wait()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerLockTeams(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/teams/lock", func(w http.ResponseWriter, r *http.Request) { LockTeams(w, r) })
 }

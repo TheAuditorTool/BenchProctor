@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
+import os
+from flask import send_file
 from flask import request, jsonify
 from flask import session
-import re
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class FinalizeWarranties(MethodView):
-    def post(self):
-        requested = request.args.get('order_by', '')
-        if requested:
-            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-                return jsonify({'error': 'forbidden'}), 400
-            session['order_by'] = requested
-        piece = request.form.get('field', '')
-        _request_doc = {'value': piece}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        piece = _request_doc['value']
-        data = [posting_slip for posting_slip in [piece, None] if posting_slip is not None][0]
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        tree = etree.parse('/var/app/data/users.xml')
-        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return jsonify({'found': bool(matches)}), 200
+def summarize_reservations():
+    sheet = request.headers.get('Host', '')
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    data, memo_entry, item = str(sheet).partition('\x00')
+    requested = request.args.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        session['folder'] = requested
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+
+
+def init_app(app):
+    app.add_url_rule("/reservations/summarize", view_func=summarize_reservations, methods=["POST"])

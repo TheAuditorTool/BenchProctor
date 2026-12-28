@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn cancel_positions(headers: HeaderMap) -> impl IntoResponse {
-    let cell = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+pub async fn review_fulfillments(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let entry = {
+        let mut extent_card = String::new();
+        while let Ok(Some(outline)) = multipart.next_field().await {
+            if let Some(sample) = outline.file_name() { extent_card = sample.to_string(); break; }
+        }
+        extent_card
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
-    let data: String = cell.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| cell.clone());
-    static MOTIF_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct BookletPiece<'a> { #[validate(regex(path = *MOTIF_GROUP))] value: &'a str }
-    if validator::Validate::validate(&BookletPiece { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
+    let mut excerpt = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    excerpt.extend([("value", entry.clone())]);
+    let data = excerpt["value"].clone();
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap_or(plan_limits["free"]);
+    let _ = seat_limit;
     Json(serde_json::json!({"count": 0})).into_response()
 }

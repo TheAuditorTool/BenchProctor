@@ -6,12 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <regex.h>
+#include <limits.h>
 
-void approve_addresses(int argc, char **argv)
+void schedule_wishlists(int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     FILE *_src_fp = fopen("/etc/app/config", "r");
@@ -21,18 +19,23 @@ void approve_addresses(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    regex_t summary;
-    const char *phrase_row = "config";
-    if (regcomp(&summary, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&summary, data, 0, NULL, 0) == 0) phrase_row = data;
-        regfree(&summary);
-    }
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", phrase_row);
-    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
-    PQclear(_res);
-    PQfinish(_pg);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    printf("page size: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_wishlists(argc, argv);
+    return 0;
 }

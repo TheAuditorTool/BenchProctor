@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("segments")
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleSegmentsController {
-  @Post("schedule")
-  async scheduleSegments(@Headers("origin") origin: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const cell = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(cell)));
-    const data = `${userInput}`;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    return { created: true };
+export class EstimateBalancesController {
+  @RequestMapping({ path: "balances/estimate", method: RequestMethod.POST })
+  async estimateBalances(@Headers("x-forwarded-host") forwardedHost: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const listing = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(listing))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", listing);
+    const detailBatch = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = detailBatch;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }

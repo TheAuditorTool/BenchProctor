@@ -1,33 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import json
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import shutil
+from pydantic import create_model
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/products/batch")
-async def batch_products(request: Request):
-    cell = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = '%s' % (cell,)
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    contact = user.name.lower()
-    return JSONResponse({'contact': contact}, status_code=200)
+@router.post("/visits/settle")
+async def settle_visits(request: Request):
+    listing = ((await request.form()).getlist('tags') or [''])[0]
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    slot_item = list(str(listing).split(','))
+    caption = []
+    while slot_item:
+        caption.append(slot_item.pop(0).strip())
+    data = ','.join(caption)
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return {"updated": True}

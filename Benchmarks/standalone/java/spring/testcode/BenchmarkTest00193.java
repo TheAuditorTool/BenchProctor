@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00193 {
     @InitBinder
@@ -29,14 +28,20 @@ public class BenchmarkTest00193 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/seasons/approve", method = RequestMethod.GET)
-    @ResponseBody
-    public void approveSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = origin != null ? origin : "";
-        String data = java.util.Optional.ofNullable(section).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> section);
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @PostMapping(value = {"/warehouses/review", "/warehouses/review/"}, consumes = "text/plain")
+    public void reviewWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        String data = String.format("%.65536s", passage);
+        String sideRequested = request.getHeader("X-Tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Secure-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

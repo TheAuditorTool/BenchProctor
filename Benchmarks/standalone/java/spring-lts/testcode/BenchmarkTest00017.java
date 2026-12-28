@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/rosters")
 @Validated
 public class BenchmarkTest00017 {
     @InitBinder
@@ -29,14 +29,18 @@ public class BenchmarkTest00017 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/grants/schedule", consumes="multipart/form-data")
-    public void scheduleGrants(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String excerptBatch = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = excerptBatch.isEmpty() ? "default" : excerptBatch;
-        java.nio.file.Path fragment = java.nio.file.Paths.get(data).getParent();
-        int remark = fragment.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(remark));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/activate", name = "rosters.activate")
+    public void activateRosters(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        StringBuilder outlineItem = new StringBuilder();
+        outlineItem.append(note);
+        String data = outlineItem.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        String item = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+        response.setHeader("X-Section", item);
+        request.getSession().setAttribute("displayName", data);
+        String card = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + card.length() + "}");
     }
 }

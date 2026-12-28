@@ -2,35 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowBookings(w http.ResponseWriter, r *http.Request) {
-	paragraph := r.URL.Query().Get("campaign")
-	if paragraph == "" {
-		paragraph = "none"
+func ReassignInstallments(w http.ResponseWriter, r *http.Request) {
+	var section struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	clausePiece := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(paragraph, "****")
-	log.Printf("request campaign=%s", clausePiece)
-	row := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": row})
-	data := acceptForm(submissionForm{payload: row, size: len(row)})
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&section); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	itemPanel := section.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": itemPanel})
+	var block bytes.Buffer
+	block.WriteString(itemPanel)
+	data := block.String()
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
+import Ajv from "ajv";
 
-export const notifyCollections = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+const finalizeTeams = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const summary = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const listingBlock = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const streamIv = crypto.randomBytes(16);
+  const postingGroup = crypto.createCipheriv("aes-256-cbc", summary, streamIv);
+  stream.pipeline(stream.Readable.from([String(userInput)]), postingGroup, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", listingBlock).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
+  res.json({ accepted: true });
 }
+
+export default finalizeTeams;

@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import logging
-from dataclasses import dataclass
 from flask import request, jsonify
 import re
+import jsonschema
 
 
-@dataclass
-class DocketEntry:
-    payload: str
-    content_type: str = 'text/plain'
-logging.basicConfig(level=logging.INFO)
+def reassign_courses():
+    entry = request.form.get('multipart_field', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    data = '{}'.format(entry)
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    exec(str(data))
+    return jsonify({"result": "success", "sort": requested})
 
-class ReassignDevices(MethodView):
-    def post(self):
-        cell = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        memo_record = DocketEntry(payload=cell)
-        data = memo_record.payload
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        logging.info('User action: ' + str(data))
-        return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/courses/reassign", view_func=reassign_courses, methods=["POST"])

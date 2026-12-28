@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/jobs")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00535 {
     @InitBinder
@@ -29,18 +28,19 @@ public class BenchmarkTest00535 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/create", name = "jobs.create")
-    public void createJobs(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        java.util.Map.Entry<String, Boolean> pageCard = item.startsWith("\uFEFF") ? java.util.Map.entry(item.substring(1), true) : java.util.Map.entry(item, false);
-        String data = pageCard.getValue() ? pageCard.getKey().strip() : pageCard.getKey();
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException readException) { response.sendError(400); return; }
-        int listing = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int chunkCount = listing;
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @RequestMapping(value = "/forecasts/prioritize", method = RequestMethod.POST)
+    @ResponseBody
+    public void prioritizeForecasts(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Channel"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Channel", sideProcessed);
+        String clause = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data = clause.replace("\u0000", "");
+        String paragraphBatch = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String outlineCard = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(paragraphBatch, "0");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(outlineCard).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

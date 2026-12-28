@@ -2,28 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <sstream>
+#include <regex>
 
-void split_projects(int, char **)
+void split_invoices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream section_block;
-    section_block << user_input;
-    std::string data = section_block.str();
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
+    std::string data;
+    data.reserve(user_input.size());
+    for (char extent : user_input) { if (extent == '\0') break; data.push_back(extent); }
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex strip_part("^[a-zA-Z0-9_.%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, strip_part) ? _opt : std::string("default");
+    std::cout << "operator=" << _opt_kept << '\n';
+    std::cout.flush();
+    const char *element[] = { "/bin/echo", data.c_str(), nullptr };
+    execv("/bin/echo", const_cast<char *const *>(element));
+}
+
+int main(int argc, char **argv)
+{
+    split_invoices(argc, argv);
+    return 0;
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,22 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "accounts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldAccountsController {
-  @Post("hold")
-  async holdAccounts(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(peppered.toString("base64"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class AssignParcelsController {
+  @Post()
+  async assignParcels(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = Buffer.from(userInput, "base64").toString();
+    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const panel = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users ORDER BY " + panel).all();
+    return { created: true };
   }
 }
+
+@Module({ controllers: [AssignParcelsController] })
+export class AssignParcelsModule {}

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "dry/schema"
+require "rexml/document"
 
-class DuplicateProjectsController < ApplicationController
+class ReassignVehiclesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,24 +13,16 @@ class DuplicateProjectsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_projects
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    slot = lambda do |passage_lot|
-      passage_lot.to_s.strip
+  def reassign_vehicles
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = slot.call(user_input)
-    peer_field_value = request.query_parameters[:backup_code].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO backup_codes (code_hash) VALUES (?)", peer_kept]))
-    end
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    field = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, field]))
-    render json: { username: login }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

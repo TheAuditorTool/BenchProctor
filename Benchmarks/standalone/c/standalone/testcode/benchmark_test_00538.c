@@ -7,26 +7,24 @@
 #include <stdint.h>
 #include <time.h>
 
-void prioritize_patients(int argc, char **argv)
+void summarize_discounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
+    snprintf(data, sizeof(data), "%s", user_input);
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    if (_p[0] == '\0') goto segment;
-    printf("%s\n", _p);
-    segment:
     free(_p);
+    char _first = _p[0];
+    printf("%c\n", _first);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_discounts(argc, argv);
+    return 0;
 }

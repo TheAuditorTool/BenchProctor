@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class CancelLeadsController
+#[Route(name: 'warranties_', path: '/warranties')]
+class RateWarrantiesController
 {
-    #[Route(path: '/leads/cancel', name: 'leads_cancel', methods: ['POST'])]
-    public function cancelLeads(Request $request, Connection $conn)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateWarranties(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $excerpt = file_get_contents('/dev/urandom', false, null, 0, 16);
-        $token = bin2hex($excerpt);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Verbose', 'no');
+        $remark = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["verbose" => $remark, "committed" => true]);
     }
 }

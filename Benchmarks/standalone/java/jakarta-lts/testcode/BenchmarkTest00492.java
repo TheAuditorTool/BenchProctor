@@ -33,29 +33,19 @@ public class BenchmarkTest00492 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferSuppliers(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        java.util.List<String> chunkEntry = new java.util.ArrayList<>();
-        for (String memo : subject.split(",")) { chunkEntry.add(memo.trim()); }
-        String data = String.join(",", chunkEntry);
-        String sideRequested = request.getParameter("filter_spec");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Filter-Spec-Length", String.valueOf(sideXmlText.length()));
-        }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response estimateFleets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        java.util.function.Function<String,String> headingCard = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = headingCard.apply(passage);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Section", sideProcessed);
+        Object codeResult = new jakarta.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

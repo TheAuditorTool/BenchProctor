@@ -2,34 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <map>
-#include <regex>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void reassign_milestones(int, char **)
+void cancel_subscriptions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
-    std::cout << "sort order: " << _opt_kept << std::endl;
     const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> memo = {{"value", user_input}};
-    const auto text_group = memo.find("value");
-    std::string data = text_group != memo.end() ? text_group->second : std::string();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("user[@name='") + data + "']/email";
-    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
-    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::cout.flush();
+    const char *_sp_argv[] = { "id", "-nG", "--", data.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/usr/bin/id", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_subscriptions(argc, argv);
+    return 0;
 }

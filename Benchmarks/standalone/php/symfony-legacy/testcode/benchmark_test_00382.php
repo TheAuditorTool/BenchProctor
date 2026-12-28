@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-class PrioritizeProjectsController
+#[Route('/vendors/reopen', methods: ['POST'])]
+class ReopenVendorsController
 {
-    #[Route(path: '/projects/prioritize', name: 'projects_prioritize', methods: ['POST'])]
-    public function prioritizeProjects(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('tag', 'general');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_tag', $peerField);
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

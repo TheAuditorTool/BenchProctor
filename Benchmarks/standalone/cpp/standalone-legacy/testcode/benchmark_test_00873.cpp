@@ -2,18 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
+#include <cstdlib>
+#include <ctime>
+#include <regex>
 
-void show_expenses(int argc, char **argv)
+void suspend_addresses(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char draft_tile : user_input) { if (draft_tile == '\0') break; data.push_back(draft_tile); }
+    static const std::regex field_page("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, field_page)) return;
+    std::string fragment_group = data;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", fragment_group.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    suspend_addresses(argc, argv);
+    return 0;
 }

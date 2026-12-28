@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +19,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileVehiclesController {
-  @Post()
-  async reconcileVehicles(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const detail: string[] = [];
-    for (const entryRecord of String(userInput).split(',')) { if (entryRecord !== '') { detail.push(entryRecord); } }
-    const data: string = detail.join(',');
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+export class ReconcileRatingsController {
+  @RequestMapping({ path: "ratings/reconcile", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reconcileRatings(@Body("multipart_field") mf: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const sheet = String(userInput);
+    let data;
+    switch (sheet.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = sheet.normalize('NFC'); break;
+      default: data = sheet; break;
+    }
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReconcileVehiclesController] })
-export class ReconcileVehiclesModule {}

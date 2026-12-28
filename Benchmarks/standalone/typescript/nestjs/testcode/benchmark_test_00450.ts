@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shifts")
+@Controller({ path: "vehicles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileShiftsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcileShifts(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
+export class ScheduleVehiclesController {
+  @Post("schedule")
+  async scheduleVehicles(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const topic = String(ownerQuery ?? "none");
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    const noticeStack = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(topic);
-    res.set("X-Owner", Object.keys(noticeStack ?? {}).length > 0 ? "listed" : "new");
-    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-    return { created: true };
+    const data = `${userInput}`;
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { total };
   }
 }
-
-@Module({ controllers: [ReconcileShiftsController] })
-export class ReconcileShiftsModule {}

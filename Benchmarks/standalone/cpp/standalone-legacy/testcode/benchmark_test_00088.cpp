@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <pwd.h>
+#include <algorithm>
 
-void publish_menus(int, char **)
+void duplicate_wishlists(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::cout.flush();
-    const char *memo[] = { "/bin/echo", data.c_str(), nullptr };
-    execv("/bin/echo", const_cast<char *const *>(memo));
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    if (_pw == nullptr) return;
+    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_wishlists(argc, argv);
+    return 0;
 }

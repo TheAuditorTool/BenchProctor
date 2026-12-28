@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
 #include <regex>
 #include "httplib.h"
 
-void assign_menus(const httplib::Request &req, httplib::Response &res)
+void merge_products(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    const std::string _opt = req.get_param_value("sort");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::string caption = user_input;
-    if (!caption.empty() && (caption[0] == '=' || caption[0] == '+' || caption[0] == '-' || caption[0] == '@' || caption[0] == '\t' || caption[0] == '\r')) caption.insert(caption.begin(), '\'');
-    std::string block_leaf = "\"";
-    for (char posting : caption) { if (posting == '"') block_leaf += '"'; block_leaf += posting; }
-    block_leaf += '"';
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", block_leaf.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
+    std::string user_input = req.get_header_value("Authorization");
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, user_input);
+        _at += user_input.size();
     }
-    res.set_content("ok", "text/plain");
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
+}
+
+void register_merge_products(httplib::Server &svr)
+{
+    svr.Post("/products/merge", [](const httplib::Request &req, httplib::Response &res) { merge_products(req, res); });
 }

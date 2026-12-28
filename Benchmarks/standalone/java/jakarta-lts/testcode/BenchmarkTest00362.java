@@ -33,16 +33,18 @@ public class BenchmarkTest00362 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settlePrices(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(tagValue);
-        String data = tagValue.replace("\u0000", "");
-        String memo = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.security.SecureRandom.getInstance("DRBG"));
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + memo);
+    public Response summarizeCourses(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(quote)); }
+        catch (NumberFormatException driverCause) { data = quote; }
+        java.nio.file.Path summaryEntry = java.nio.file.Paths.get(data).getParent();
+        int part = summaryEntry.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(part));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

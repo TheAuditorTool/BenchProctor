@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Controller, Post, Res, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "wishlists", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateGuestsController {
-  @Post()
-  async estimateGuests(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class CreateWishlistsController {
+  @Post("create")
+  @UseInterceptors(FileInterceptor("file"))
+  async createWishlists(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const heading = '"' + String(data).replace(/"/g, '""') + '"';
-    appDb.prepare("SELECT id, name FROM users ORDER BY " + heading).all();
-    return { created: true };
+    const data = String(userInput).split(",").map((chunkUnit) => chunkUnit.trim()).join(",");
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return res.redirect(303, String(data));
   }
 }
-
-@Module({ controllers: [EstimateGuestsController] })
-export class EstimateGuestsModule {}

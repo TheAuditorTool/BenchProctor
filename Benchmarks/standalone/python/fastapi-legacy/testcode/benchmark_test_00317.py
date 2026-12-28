@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from lxml import etree
-import defusedxml.ElementTree
-import jsonschema
+import os
+from fastapi.responses import JSONResponse
+import json
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/deposits/prioritize", methods=["POST"])
-async def prioritize_deposits(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = '%s' % str(multipart_value)
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    request.session['filters'] = requested
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+async def cancel_dispatches(request: Request):
+    requested = request.query_params.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['order_by'] = requested
+    phrase = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    os.popen('ls -l -- ' + str(phrase)).read()
     return {"updated": True}
+
+
+router.add_api_route("/dispatches/cancel", cancel_dispatches, methods=["POST"])

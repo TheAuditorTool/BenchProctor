@@ -1,38 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from sqlalchemy import text
-from pydantic import create_model
-from app_runtime import db, db_conn
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
+import jwt
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("activate_estimates", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-bp = Blueprint("resume_tickets", __name__)
-
-
-@bp.post("/tickets/resume")
-def resume_tickets():
-    requested = request.args.get('article', '3')
-    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
-    caption = request.headers.get('Accept', '')
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    parts = str(caption).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-    return jsonify({"result": "success"})
+@bp.post("/estimates/activate")
+def activate_estimates():
+    section = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = str(section)[:1048576]
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        session['consent'] = requested
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

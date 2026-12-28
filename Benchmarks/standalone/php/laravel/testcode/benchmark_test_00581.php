@@ -4,22 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TallyCoursesController
+class PriceListingsController
 {
-    public function __invoke(Request $request)
+    public function priceListings(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $passage = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $passage['value'];
-        if (!preg_match('#^[\\w\\s.@*-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $request->getContent();
+        $data = substr((string) $userInput, 0, 1048576);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = array_sum($quantities) * 1999;
+        if (!is_int($orderTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

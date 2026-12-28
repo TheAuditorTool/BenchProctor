@@ -1,28 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include <regex>
-#include <vector>
-#include <algorithm>
 
-void reassign_credits(int, char **)
+void cancel_returns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex field("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, field)) std::cout << "showing locale " << _opt << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
     }
-    const std::vector<std::string> panel = {user_input, std::string()};
-    const auto panel_group = std::find_if(panel.begin(), panel.end(), [](const std::string &page) { return !page.empty(); });
-    std::string data = panel_group != panel.end() ? *panel_group : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string content = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cerr << "login attempt user=" << content << std::endl;
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
+    std::string _dn = std::string("uid=") + user_input + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_returns(argc, argv);
+    return 0;
 }

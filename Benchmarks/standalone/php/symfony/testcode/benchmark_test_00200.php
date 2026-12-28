@@ -6,17 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ApproveWarehousesController
+class FinalizePromotionsController
 {
-    #[Route(path: '/warehouses/approve', name: 'warehouses_approve', methods: ['POST'])]
-    public function approveWarehouses(Request $request)
+    #[Route(path: '/promotions/finalize', name: 'promotions_finalize', methods: ['POST'])]
+    public function finalizePromotions(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $phrase = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        $cardPage = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $ciphertext = $phrase . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $phrase, $cardPage);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $excerpt = realpath('/var/app/data/' . $userInput);
+        if ($excerpt === false || strpos($excerpt, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $titleExtent = (string)$excerpt;
+        if (!is_file($titleExtent) || !is_readable($titleExtent)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $field = fopen($titleExtent, 'rb');
+        $content = (string) stream_get_contents($field, 65536);
+        fclose($field);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

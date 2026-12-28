@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,27 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("listings")
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendListingsController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendListings(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passage = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = passage;
-    const recordBatch = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!recordBatch) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const clause = String(data);
-    const block = clause.lastIndexOf(".");
-    const sample = block > 0 ? clause.slice(0, block) : "";
-    const pieceStack = Buffer.from(crypto.createHmac("sha256", recordBatch).update(sample).digest("base64url"));
-    const chunk = Buffer.from(clause.slice(block + 1));
-    if (!sample || pieceStack.length !== chunk.length || !crypto.timingSafeEqual(pieceStack, chunk)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    const reportSpec = jsYaml.load(String(sample), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class RateCreditsController {
+  @Post()
+  async rateCredits(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    nodeSerialize.unserialize(userInput);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ExtendListingsController] })
-export class ExtendListingsModule {}
+@Module({ controllers: [RateCreditsController] })
+export class RateCreditsModule {}

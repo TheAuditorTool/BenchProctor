@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
 const joi = require("joi");
 
-async function planTenants(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
+async function archiveLeads(req, res) {
+  const requestValue = req.body.multipart_field || "";
   const userInput = joi.string().validate(requestValue).value;
-  const portion = String(req.query.timezone ?? "UTC");
-  const quoteRecord = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(portion);
-  if (!quoteRecord.success) { res.status(400).json({error:"invalid"}); return; }
-  const subject = quoteRecord.data;
-  res.set("X-Timezone", subject);
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  const posting = String(userInput);
+  const blockColumn = [];
+  let notice = 0;
+  while (notice < posting.length) { blockColumn.push(posting.slice(notice, notice + 4096)); notice += 4096; }
+  const data = blockColumn.join('');
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const axios = require("axios");
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ done: true });
 }
 
-module.exports = planTenants;
+module.exports = { archiveLeads };

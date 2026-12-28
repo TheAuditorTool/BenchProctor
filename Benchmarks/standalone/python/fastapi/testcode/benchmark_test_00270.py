@@ -1,26 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
 import os
-import secrets
+from itsdangerous import URLSafeSerializer
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import io
 import jsonschema
+import jwt
 from app_runtime import db
 
 
-async def pause_registrations(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = ' '.join(str(field_value).split())
-    requested = request.query_params.get('backup_phrase', '')
+class BundleTile(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+@router.post("/returns/unlock")
+async def unlock_returns(request: Request, req: BundleTile):
+    requested = request.query_params.get('consent', '')
     if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+        content = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + content + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    title_entry = req.payload
+    _request_doc = {'value': title_entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title_entry = _request_doc['value']
+    segment = io.StringIO()
+    segment.write(str(title_entry))
+    data = segment.getvalue()
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +18,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseProjectsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseProjects(@Headers("authorization") auth: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let _origin = "";
-    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.status(302).set("Location", String(userInput)).end(); return;
+export class RestoreBookingsController {
+  @RequestMapping({ path: "bookings/restore", method: RequestMethod.POST })
+  async restoreBookings(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:restoreBookings"])).rows[0]?.value ?? "");
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle(appDb);
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
+  }
+
+  @RequestMapping({ path: "bookings/restore/draft", method: RequestMethod.POST })
+  async storeRestoreBookings(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:restoreBookings", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [PauseProjectsController] })
-export class PauseProjectsModule {}

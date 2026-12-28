@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class PlanChannels < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ScheduleWarehouses < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +20,23 @@ class PlanChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/channels/plan" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (params[:locale] || "en").to_s
-    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+  post Mustermann.new("/warehouses/schedule") do
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = params[:project].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_project] = peer_owned_record
+    end
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: archived })
   end
 end

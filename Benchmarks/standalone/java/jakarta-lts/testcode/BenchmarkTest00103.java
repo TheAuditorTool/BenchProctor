@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00103 {
 
@@ -34,15 +35,17 @@ public class BenchmarkTest00103 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/lessons/duplicate")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateTrainings(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        String data = String.format("%.65536s", sample);
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response duplicateLessons(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String caption = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
+        String data = java.util.Optional.ofNullable(caption).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> caption);
+        byte[] noticePart = new byte[16];
+        try (java.io.InputStream content = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { content.readNBytes(noticePart, 0, 16); }
+        String paragraph = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(noticePart);
+        response.setHeader("X-Reset-Token", paragraph);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

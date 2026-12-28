@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
 
-class BatchRefundsController < ApplicationController
+class RankLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,16 @@ class BatchRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_refunds
-    user_input = request.headers["Authorization"].to_s
-    strip = { value: user_input.to_s }
-    data = strip[:value]
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
-    render json: { archived: true }
+  def rank_lots
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:rank_lots"]))).to_s
+    record_lot = ->(note_record) { note_record.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = record_lot.call(user_input)
+    JSON.parse(data)
+    render json: { status: "ok" }
+  end
+
+  def store_rank_lots
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:rank_lots", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

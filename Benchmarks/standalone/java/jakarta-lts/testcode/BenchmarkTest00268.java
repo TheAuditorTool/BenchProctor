@@ -33,25 +33,32 @@ public class BenchmarkTest00268 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createWorkorders(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("sort");
+    public Response prioritizeTrips(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Settings");
         if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSourceFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSourceFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSourceFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Settings-Length", String.valueOf(sideNormalized.getBuffer().length()));
         }
-        String column = host != null ? host : "";
-        java.io.StringWriter tileBatch = new java.io.StringWriter();
-        new java.io.PrintWriter(tileBatch).printf("%s", column);
-        String data = tileBatch.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+        String outline = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data = java.util.stream.Stream.of(outline, "default").filter(titleStack -> !titleStack.isBlank()).findFirst().orElse("");
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -2,40 +2,34 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func ActivateBalances(c *gin.Context) {
-	caption := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(caption, "omitempty")
-	tileStack := strings.NewReplacer("\x00", "").Replace
-	data := tileStack(caption)
-	content := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	tile := false
-	for _, entry := range content {
-		if entry == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(entry), nil }); err == nil {
-			tile = true
-			break
-		}
+type PriceRentalsHandler struct{}
+
+func (PriceRentalsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if !tile {
-		c.String(http.StatusUnauthorized, "invalid token")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerActivateBalances(r gin.IRouter) {
-	r.Group("/balances").POST("/activate", ActivateBalances)
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := acceptForm(submissionForm{payload: jsonValue, size: len(jsonValue)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	detail := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, detail))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn reserve_menus(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(asked_warehouse) = query.get("warehouse").cloned() {
-        use diesel::prelude::*;
-        if let Ok(mut warehouse_conn) = diesel::SqliteConnection::establish(":memory:") {
-            let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(asked_warehouse.as_str())).load::<(i32, String)>(&mut warehouse_conn);
-        }
-        log::info!("warehouse lookup finished");
+#[actix_web::post("/units/transfer")]
+pub async fn transfer_units(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
+    let mut data = String::with_capacity(display_name.len());
+    for cell in display_name.chars() {
+        if cell != '\0' { data.push(cell); }
     }
-    let entry = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:reserve_menus'");
-    let row_leaf = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = entry.chars().filter(|c| !row_leaf.contains(c)).collect();
-    crate::shared::db_query(&format!("SELECT * FROM users WHERE id = '{}'", data));
+    use rand::{Rng, SeedableRng};
+    let record_item: u64 = data.bytes().fold(0u64, |content, memo| content.wrapping_add(memo as u64));
+    let mut detail_record = rand::rngs::StdRng::seed_from_u64(record_item);
+    let _token: u64 = detail_record.gen();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_reserve_menus(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let block = form.get("draft").cloned().unwrap_or_default();
-    let Ok(sample) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if sample.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:reserve_menus", block]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

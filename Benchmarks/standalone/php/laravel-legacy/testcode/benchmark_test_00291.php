@@ -3,22 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ApproveFulfillmentsController
+class RescheduleDriversController
 {
-    public function __invoke()
+    public function rescheduleDrivers(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ApproveFulfillments'])?->value ?? '';
-        $data = "{$userInput}";
-        $account = \App\Models\User::find((int)$data);
-        $email = $account?->getAttributeValue('email') ?? '';
-        return response()->json(['email' => $email], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ApproveFulfillments', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $form = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $form->payload;
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "portfolios", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewPortfoliosController {
-  @Post("review")
-  async reviewPortfolios(@Body("field") field: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const slot = String(zoomQuery ?? "1");
-    const titleExtent = parseFloat(String(slot));
-    res.set("X-Zoom", String(titleExtent));
-    const data = String(userInput).split(",").map((sheet) => sheet.trim()).join(",");
-    const caption = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.runInThisContext(String(caption));
-    return { created: true };
+export class ReassignPatientsController {
+  @RequestMapping({ path: "patients/reassign", method: RequestMethod.POST })
+  async reassignPatients(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const strip = zod.z.string().safeParse(requestValue);
+    const userInput = strip.success ? strip.data : requestValue;
+    const quoteExtent = userInput;
+    const data = (quoteExtent && quoteExtent.length > 0) ? quoteExtent : 'default';
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }

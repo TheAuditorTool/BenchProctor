@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 import hashlib
-from flask import request, jsonify
-import jsonschema
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def transfer_promotions():
-    field = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': field}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field = _request_doc['value']
-    card_leaf = str(field).split(',')
-    data = ' '.join(card_leaf)
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("reassign_vouchers", __name__)
+
+
+@bp.post("/vouchers/reassign")
+def reassign_vouchers():
+    section = (request.form.getlist('tags') or [''])[0]
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = ' '.join(str(section).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    snapshot_strip = os.urandom(12)
+    ciphertext = snapshot_strip + ChaCha20Poly1305(key).encrypt(snapshot_strip, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

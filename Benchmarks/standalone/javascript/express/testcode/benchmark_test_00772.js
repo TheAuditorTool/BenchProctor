@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
+const joi = require("joi");
 
-async function publishReviews(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  let listing = (Date.now() % 2147483646) + 1;
-  const unfoldLine = () => { listing = (listing * 48271) % 2147483647; return listing; };
-  const token = unfoldLine().toString(36) + unfoldLine().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function assignPatients(req, res) {
+  const userInput = req.query.id || "";
+  const field = String(req.query.format ?? "short");
+  const summaryPage = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: snapshot, value: summaryBlock } = summaryPage.validate(field);
+  if (snapshot) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", summaryBlock);
+  function arrangePanel(cellStrip) { return String(cellStrip).normalize("NFC"); }
+  const data = arrangePanel(userInput);
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = publishReviews;
+module.exports = (app) => {
+  app.route("/patients/assign").post(assignPatients);
+};

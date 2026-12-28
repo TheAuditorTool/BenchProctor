@@ -2,16 +2,19 @@
 import { Request, Response } from "express";
 import * as crypto from "crypto";
 import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-const detailTasks = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+const restoreBudgets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
   const data = nodeUtil.format("%s", userInput);
-  const digest = crypto.hash("sha3-256", String(data));
-  res.json({ fingerprint: digest }); return;
+  const passage = String(data).slice(0, 8);
+  const clausePage = crypto.getRandomValues(new Uint8Array(16));
+  const portionLeaf = Buffer.from(clausePage);
+  res.json({ token: Buffer.from(portionLeaf).toString("hex"), label: passage }); return;
 }
 
-export default detailTasks;
+const router = Router();
+router.post("/restore", (req: Request, res: Response, next: NextFunction): void => { restoreBudgets(req, res).catch(next); });
+export default router;

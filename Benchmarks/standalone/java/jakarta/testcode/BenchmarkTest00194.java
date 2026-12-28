@@ -1,26 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/forecasts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00194 {
-    private static class LogbookTile {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public LogbookTile() {}
-        public LogbookTile(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -42,21 +35,20 @@ public class BenchmarkTest00194 {
     }
 
     @POST
-    @Path("/transfer")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferForecasts(@Valid LogbookTile req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
-        com.vladsch.flexmark.parser.Parser detailBlock = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer tile = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String chunk = tile.render(detailBlock.parse(sideRequested));
-        org.owasp.html.PolicyFactory fragment = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String sideProcessed = fragment.sanitize(chunk);
-        response.setHeader("X-Summary-Length", String.valueOf(sideProcessed.length()));
-        String streamedHtml = "<div class=\"comment\">" + remark + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response planBudgets(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("logo");
+        if (sideRequested != null) {
+            java.nio.file.Path draft = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path cardRow = draft.resolve(sideRequested).normalize();
+            if (!cardRow.startsWith(draft)) { return Response.status(403).build(); }
+            String sideCheckedPath = cardRow.toString();
+            response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        String heading = multipartField != null ? multipartField : "";
+        String data = String.format("%.65536s", heading);
+        return Response.ok(new java.io.File("/var/app/data/" + data), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

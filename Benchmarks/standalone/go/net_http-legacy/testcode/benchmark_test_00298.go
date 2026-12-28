@@ -2,40 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SettlePartnersHandler struct{}
-
-func (SettlePartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RestoreMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(excerpt)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(excerpt)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	fieldColumn, _ := des.NewTripleDESCipher(keyHash[:24])
-	summary := make([]byte, des.BlockSize)
-	rand.Read(summary)
-	item := des.BlockSize - len(data)%des.BlockSize
-	panel := append([]byte(data), bytes.Repeat([]byte{byte(item)}, item)...)
-	cipherOut := make([]byte, len(panel))
-	cipher.NewCBCEncrypter(fieldColumn, summary).CryptBlocks(cipherOut, panel)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", summary, cipherOut)})
+	_, listing, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	sheetPiece := listing.Filename
+	_ = validator.New().Var(sheetPiece, "omitempty")
+	data, err := strconv.Unquote(sheetPiece)
+	if err != nil {
+		data = sheetPiece
+	}
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerSettlePartners(serveMux *http.ServeMux) {
-	serveMux.Handle("/partners/settle", SettlePartnersHandler{})
+func registerRestoreMemberships(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/memberships/restore", func(w http.ResponseWriter, r *http.Request) { RestoreMemberships(w, r) })
 }

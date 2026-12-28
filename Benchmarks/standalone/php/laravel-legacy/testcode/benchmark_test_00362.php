@@ -3,19 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PlanPackagesController
+class NotifyShipmentsController
 {
-    public function planPackages(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $chunk = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $chunk['value'];
-        $peerField = (string) $request->query('sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        logger()->info('action=' . (string)$data);
-        return response()->json(['sort' => $peerField, 'ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $remark = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $remark['value'];
+        $peerField = (string) $request->header('X-Filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        session(['last_filter' => $peerTree !== false ? $peerTree->getName() : '']);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

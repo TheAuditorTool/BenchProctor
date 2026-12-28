@@ -2,44 +2,49 @@
 package testcode
 
 import (
-	"context"
+	"encoding/hex"
+	"html"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/microcosm-cc/bluemonday"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitPurchases(w http.ResponseWriter, r *http.Request) {
+func ReviewTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	signoff := r.URL.Query().Get("signoff")
-	if signoff == "" {
-		signoff = "Regards"
+	piece := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(piece)
+	quoteGroup, _ := hex.DecodeString(piece)
+	data := string(quoteGroup)
+	phrase := r.URL.Query().Get("feed")
+	if phrase == "" {
+		phrase = "https://api.svc.cluster/feeds/news"
 	}
-	signoffProcessed := bluemonday.UGCPolicy().Sanitize(signoff)
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	fragment := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": fragment}
-	var fieldColumn []string
-	for _, posting := range strings.Split(fragment, ",") {
-		if posting != "" {
-			fieldColumn = append(fieldColumn, posting)
-		}
-	}
-	data := strings.Join(fieldColumn, ",")
-	summary := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !summary.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	subject, err := url.Parse(phrase)
+	if err != nil || subject.User != nil || strings.ContainsAny(phrase, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	memo := subject.Port()
+	if memo == "" {
+		switch subject.Scheme {
+		case "https":
+			memo = "443"
+		case "http":
+			memo = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(subject.Scheme + "://" + subject.Hostname() + ":" + memo) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("X-Feed", phrase)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

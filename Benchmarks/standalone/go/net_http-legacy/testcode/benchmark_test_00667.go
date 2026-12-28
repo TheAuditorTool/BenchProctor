@@ -2,39 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
-	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-type EstimateArticlesHandler struct{}
-
-func (EstimateArticlesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CreateReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	var summary strings.Builder
-	fmt.Fprintf(&summary, "%s", forwardedHost)
-	data := summary.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sectionCard, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	snapshot := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	var data string
+	if len(snapshot) > 0 {
+		data = snapshot
+	} else {
+		data = "default"
 	}
-	panel := make([]byte, sectionCard.NonceSize())
-	rand.Read(panel)
-	cipherOut := sectionCard.Seal(panel, panel, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerEstimateArticles(serveMux *http.ServeMux) {
-	serveMux.Handle("/articles/estimate", EstimateArticlesHandler{})
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	if upstream == nil {
+		upstream = upstreams["billing"]
+	}
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

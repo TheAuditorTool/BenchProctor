@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
+import { NextFunction, Router } from "express";
 
-const planFleets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = String(req.query.widget ?? "account");
-  const memoUnit = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const title = memoUnit.get(String(portion));
-  if (title === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Widget", title);
-  const data = Buffer.from(userInput, "base64").toString();
-  res.writeHead(302, { Location: String(data) }).end(); return;
+const pinCustomers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const paragraph = String(userInput).split(',').filter((recordItem) => recordItem.length > 0);
+  const data = paragraph.join(' ');
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  res.json({ accepted: true });
 }
 
-export default planFleets;
+const router = Router();
+router.post("/pin", (req: Request, res: Response, next: NextFunction): void => { pinCustomers(req, res).catch(next); });
+export default router;

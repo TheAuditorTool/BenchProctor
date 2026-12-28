@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi import Form
+import subprocess
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+import json
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/events/show")
-async def show_events(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '{}'.format(field_value)
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/lock")
+async def lock_discounts(request: Request):
+    requested = request.query_params.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['order_by'] = requested
+    phrase = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    subprocess.Popen(['ls', '-l', '--', phrase], stdout=subprocess.PIPE).communicate()[0]
+    return {"updated": True}

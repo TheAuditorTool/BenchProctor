@@ -36,17 +36,20 @@ public class BenchmarkTest00220 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleListings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String outline = xCustomHeader != null ? xCustomHeader : "";
-        String data = outline;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    public Response transferAddresses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        StringBuilder detail = new StringBuilder();
+        detail.append(forwardedIp);
+        String data = detail.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher memoRow = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] slot = new byte[8]; new java.security.SecureRandom().nextBytes(slot);
+        org.bouncycastle.crypto.modes.CTRModeCipher summary = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(memoRow);
+        summary.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), slot));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        summary.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

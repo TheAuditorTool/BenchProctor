@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import logging
+import re
+import jsonschema
 
 
-def approve_devices(request):
-    part = request.POST.get('multipart_field', '')
-    element_tile = {'value': '', 'mode': 'plain'} | {'value': part}
-    data = element_tile['value']
-    requested = request.GET.get('tab', 'summary')
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+logging.basicConfig(level=logging.INFO)
+
+def estimate_projects(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data, snapshot, text_sheet = str(raw_body).partition('\x00')
+    requested = request.GET.get('signature', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True, "signature": requested})

@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+import io
+from pydantic import create_model
 
 
-bp = Blueprint("show_customers", __name__)
+def pause_packages():
+    clause = request.cookies.get('session_token', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    card_leaf = io.StringIO()
+    card_leaf.write(str(clause))
+    data = card_leaf.getvalue()
+    column = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(column, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@bp.post("/customers/show")
-def show_customers():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = header_value if header_value else 'default'
-    card = json.loads(str(data)).get('profile')
-    if card is None:
-        return jsonify({'error': 'no profile'}), 400
-    name = card['display_name'].strip()
-    return jsonify({'name': name}), 200
+def init_app(app):
+    app.add_url_rule("/packages/pause", view_func=pause_packages, methods=["POST"])

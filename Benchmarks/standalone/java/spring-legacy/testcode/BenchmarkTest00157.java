@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/returns")
+@RequestMapping("/timesheets")
 @Validated
 public class BenchmarkTest00157 {
+    private static class BookletLot {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BookletLot() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,21 +35,20 @@ public class BenchmarkTest00157 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/pause", name = "returns.pause")
-    public void pauseReturns(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Preview");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-            response.setHeader("X-Preview", sideRequested);
-        }
-        String note = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(note);
-        java.io.StringWriter postingRecord = new java.io.StringWriter();
-        new java.io.PrintWriter(postingRecord).printf("%s", note);
-        String data = postingRecord.toString();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(value = "/extend", name = "timesheets.extend", consumes = "application/json")
+    public void extendTimesheets(@RequestBody BookletLot req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data = block.substring(0, Math.min(block.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("parent"), "https://cdn.acmecdn.net/");
+        java.net.URI rowStack = java.net.URI.create(sideRequested);
+        int summary = rowStack.getPort() != -1 ? rowStack.getPort() : "https".equalsIgnoreCase(rowStack.getScheme()) ? 443 : 80;
+        String topic = (rowStack.getScheme() + "://" + rowStack.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + summary;
+        if (rowStack.getRawUserInfo() != null || !topic.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        String quote = String.valueOf(data);
+        String excerptPiece = quote.contains("://") ? java.net.URI.create(quote).getHost() : quote;
+        new Socket(excerptPiece, 80).close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

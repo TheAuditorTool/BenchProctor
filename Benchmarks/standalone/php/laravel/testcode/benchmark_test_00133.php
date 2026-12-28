@@ -3,24 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReopenMilestonesController
+class UpdateExpensesController
 {
-    public function reopenMilestones(Request $request)
+    public function updateExpenses(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = "{$userInput}";
-        $peerField = (string) $request->query('folder', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_folder' => (int) $peerField]);
-        }
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $paragraph);
+        $data = $paragraph[1];
+        $postingSheet = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $phrase = $postingSheet[(string) $data] ?? 'https://api.corp.lan/health';
+        $sectionPiece = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$phrase);
+        return response()->json(['status' => $sectionPiece->status()], 200);
     }
 }

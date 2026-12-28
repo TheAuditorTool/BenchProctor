@@ -13,6 +13,11 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00334 {
+    private static class GazetteExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GazetteExtent() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,17 +38,16 @@ public class BenchmarkTest00334 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitSegments(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = id != null ? id : "";
-        String data;
-        if (row.length() > 65536) { data = row.substring(0, 65536); }
-        else { data = row; }
-        java.util.zip.Checksum columnLeaf = new java.util.zip.CRC32();
-        columnLeaf.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(columnLeaf.getValue()));
+    public Response pauseCategories(GazetteExtent req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        String data = String.format("%.65536s", sample);
+        Object codeResult = new javax.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

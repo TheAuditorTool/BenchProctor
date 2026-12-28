@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,18 +28,17 @@ public class BenchmarkTest00264 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/patients/create")
-    public void createPatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        java.util.Map<String, String> blockField = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        blockField.putAll(java.util.Map.of("value", content));
-        String data = blockField.get("value");
-        org.yaml.snakeyaml.LoaderOptions snapshot = new org.yaml.snakeyaml.LoaderOptions();
-        snapshot.setTagInspector(slot -> true);
-        Yaml section = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(snapshot));
-        Object captionPart = section.load(data);
-        response.setHeader("X-Deserialized-Class", captionPart != null ? captionPart.getClass().getName() : "null");
+    @RequestMapping(path = {"/accounts/estimate/{*pathId}"}, method = RequestMethod.GET)
+    public void estimateAccounts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        java.io.StringWriter sentencePage = new java.io.StringWriter();
+        new java.io.PrintWriter(sentencePage).printf("%s", paragraph);
+        String data = sentencePage.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,31 +3,27 @@ package testcode
 
 import (
 	"net/http"
-	"net/http/httputil"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PricePrices(w http.ResponseWriter, r *http.Request) {
-	portion, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func ArchivePortfolios(w http.ResponseWriter, r *http.Request) {
+	sample := r.FormValue("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": sample})
+	data, _ := strings.CutPrefix(sample, "\ufeff")
+	titleRecord := r.Header.Get("X-Direction")
+	if titleRecord == "" {
+		titleRecord = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(titleRecord) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	remarkTile := portion.Value
-	_ = (&yaml.Node{}).Encode(remarkTile)
-	excerpt := strings.Split(remarkTile, ",")
-	data := strings.Join(excerpt, " ")
-	draft, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
-		return
-	}
-	httputil.NewSingleHostReverseProxy(draft).ServeHTTP(w, r)
-}
-
-func registerPricePrices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /prices/price", func(w http.ResponseWriter, r *http.Request) { PricePrices(w, r) })
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(titleRecord) + ">; rel=\"self\"")
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

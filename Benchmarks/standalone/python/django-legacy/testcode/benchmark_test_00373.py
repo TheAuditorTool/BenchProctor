@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import socket
-import urllib.parse
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def review_payments(request, path_param):
-    note = path_param
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    section_lot = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    note = section_lot.get(str(note), 'https://status.pycdn.io/health')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as chunk:
-        chunk.sendto(b'ping', (urllib.parse.urlparse(str(note)).hostname, 80))
-    return JsonResponse({"saved": True})
+def rate_kits(request, path_param):
+    requested = request.GET.get('theme', 'light')
+    piece = path_param
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    text_block = {'value': piece}
+    data = text_block.get('value', '')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp
 
 
 urlpatterns = [
-    path("payments/review/<path:path_param>", review_payments, name="payments-review"),
+    path("kits/rate/<path:path_param>", rate_kits, name="kits-rate"),
 ]

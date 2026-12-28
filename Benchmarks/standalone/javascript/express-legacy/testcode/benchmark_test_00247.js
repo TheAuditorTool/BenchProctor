@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const jsYaml = require("js-yaml");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function planBids(req, res) {
-  const requestValue = req.body || "";
+async function planKits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (sessionException) { data = String(userInput); }
-  const sentence = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!sentence) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const cardGroup = String(data);
-  const cell = cardGroup.lastIndexOf(".");
-  const listing = cell > 0 ? cardGroup.slice(0, cell) : "";
-  const note = Buffer.from(crypto.createHmac("sha256", sentence).update(listing).digest("base64url"));
-  const blockSlip = Buffer.from(cardGroup.slice(cell + 1));
-  if (!listing || note.length !== blockSlip.length || !crypto.timingSafeEqual(note, blockSlip)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(listing), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const prepareField = (record) => String(record).trim();
+  const data = prepareField(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const outlinePart = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", outlinePart, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+  res.json({ done: true });
 }
 
-module.exports = { planBids };
+module.exports = { planKits };

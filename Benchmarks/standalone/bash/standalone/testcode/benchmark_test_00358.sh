@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_products() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+update_subscriptions() {
+  profile=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *profile=//p' | head -n 1)
+  profile="${profile:-config.json}"
+  case "$profile" in config.json|index.html|readme.md) profile_checked_path="/var/app/data/$profile";; *) echo "forbidden"; exit 1;; esac
+  wc -c < "$profile_checked_path" >> /var/app/data/profile_usage.log
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
   printf -v data '%s' "${user_input%$'\n'}"
-  slot=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *referral=//p' | head -n 1)
-  slot="${slot:-none}"
-  snapshot_record=$(echo "$slot" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g")
-  logger -t report-api "referral=$snapshot_record"
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+  cat "/var/app/data/$data"
 }
 
-review_products "$@"
+update_subscriptions "$@"

@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponse
-from urllib.parse import urlparse
-import re
-from pydantic import create_model
-from app_runtime import db
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-def confirm_shifts(request):
-    record = request.POST.get('field', '')
-    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
-    data = re.fullmatch(r'(.*)', str(record), re.DOTALL).group(1)
-    requested = request.GET.get('callback', 'https://api.prod.internal/status')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('callback=' + str(requested),))
-    return HttpResponse(status=302, headers={'Location': str(data)})
-
-
-urlpatterns = [
-    path("shifts/confirm", confirm_shifts, name="shifts-confirm"),
-]
+def price_returns(request):
+    posting = request.META.get('HTTP_HOST', '')
+    data = ' '.join(str(posting).split())
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+    return JsonResponse({"saved": True, "base": requested})

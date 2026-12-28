@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { DataSource } from "typeorm";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishShipmentsController {
+export class TransferTrainingsController {
   @Post()
-  async publishShipments(@Headers("referer") referer: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const notice = String(expandedQuery ?? "true");
-    const itemEntry = ["true", "1", "yes", "on"].includes(String(notice).toLowerCase()) ? "true" : "false";
-    res.set("X-Expanded", itemEntry);
-    const remark: string = String(userInput);
-    const passage: string[] = [];
-    let listing = 0;
-    while (listing < remark.length) { passage.push(remark.slice(listing, listing + 4096)); listing += 4096; }
-    const data: string = passage.join('');
-    const quotePage = parseFloat(String(data));
-    vm.runInThisContext(String(quotePage));
-    return { created: true };
+  async transferTrainings(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const panel = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await panel.initialize();
+    const slotLine = (await panel.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne())!.name;
+    return { name: slotLine };
   }
 }
 
-@Module({ controllers: [PublishShipmentsController] })
-export class PublishShipmentsModule {}
+@Module({ controllers: [TransferTrainingsController] })
+export class TransferTrainingsModule {}

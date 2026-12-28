@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/lessons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00315 {
 
@@ -35,16 +35,17 @@ public class BenchmarkTest00315 {
     }
 
     @GET
-    @Path("/installments/create")
+    @Path("/finalize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createInstallments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String field = forwardedHost != null ? forwardedHost : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(field)); }
-        catch (NumberFormatException streamError) { data = field; }
-        String snapshotPart = java.nio.file.Paths.get(data).normalize().toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + snapshotPart), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response finalizeLessons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data = String.join(" ", clause.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

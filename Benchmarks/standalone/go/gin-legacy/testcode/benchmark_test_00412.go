@@ -2,41 +2,27 @@
 package testcode
 
 import (
+	"crypto/tls"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanRefunds(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	gatherEntry := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(gatherEntry, multipartValue)
-	item := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	elementLot := false
-	for _, caption := range item {
-		if caption == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(caption), nil }); err == nil {
-			elementLot = true
-			break
-		}
-	}
-	if !elementLot {
-		c.String(http.StatusUnauthorized, "invalid token")
+func RankRegistrations(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", pathValue)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

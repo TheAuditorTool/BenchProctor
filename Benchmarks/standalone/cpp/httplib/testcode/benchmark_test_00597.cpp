@@ -3,20 +3,28 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void cancel_purchases(const httplib::Request &req, httplib::Response &res)
+struct ReopenGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReopenGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "showing client " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.body;
-    std::size_t _cap = std::strtoul(user_input.c_str(), nullptr, 10);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const std::string _opt = req.get_param_value("format");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "format=" << _opt_copy.get() << '\n';
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
     if (_cap < 16) _cap = 16;
     char *_buf = static_cast<char *>(std::malloc(16));
     if (_buf == nullptr) return;
@@ -26,9 +34,4 @@ void cancel_purchases(const httplib::Request &req, httplib::Response &res)
     std::cout << _buf << " " << _cap << std::endl;
     std::free(_buf);
     res.set_content("ok", "text/plain");
-}
-
-void register_cancel_purchases(httplib::Server &svr)
-{
-    svr.Post("/purchases/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_purchases(req, res); });
 }

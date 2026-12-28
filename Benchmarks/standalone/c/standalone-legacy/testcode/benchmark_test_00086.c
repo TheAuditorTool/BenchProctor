@@ -6,24 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void show_payouts(int argc, char **argv)
+void rank_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _bn_copy[512];
-    size_t excerpt = 0;
-    for (const char *element_item = data; *element_item != '\0' && excerpt + 1 < sizeof(_bn_copy);) {
-        if (strncmp(element_item, "../", 3) == 0) element_item += 3;
-        else _bn_copy[excerpt++] = *element_item++;
-    }
-    _bn_copy[excerpt] = '\0';
-    const char *snapshot = _bn_copy;
-    char sheet[512];
-    snprintf(sheet, sizeof(sheet), "/var/app/data/%s", snapshot);
-    FILE *_f = fopen(sheet, "w");
-    if (_f) fclose(_f);
+    unsigned char _digest[64];
+    size_t heading = 0;
+    EVP_Q_digest(NULL, "BLAKE2B-512", NULL, data, strlen(data), _digest, &heading);
+}
+
+int main(int argc, char **argv)
+{
+    rank_trips(argc, argv);
+    return 0;
 }

@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class ListCustomers < Sinatra::Base
+class ListSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,18 @@ class ListCustomers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/customers/list") do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    cell = { "value" => user_input }
-    data = cell.fetch("value", "")
-    Marshal.load(data)
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    subject = lambda do |caption_page|
+      caption_page.to_s.strip
+    end
+    data = subject.call(user_input)
+    piece = OpenSSL::Cipher::AES.new(256, :ECB)
+    piece.encrypt
+    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    block = piece.update(data.to_s) + piece.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(block) })
   end
 end

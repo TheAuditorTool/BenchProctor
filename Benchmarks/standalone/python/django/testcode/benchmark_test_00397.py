@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-import json
+from django.contrib import messages
+import re
 import jsonschema
+import contextvars
 
 
-def confirm_units(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
+layout_piece: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def reconcile_budgets(request):
+    draft = request.FILES['upload'].name
+    _request_doc = {'value': draft}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = '{}'.format(json_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+    draft = _request_doc['value']
+    layout_piece.set(draft)
+    data = layout_piece.get()
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "jwt"
 
-class ReopenLocations < Sinatra::Base
-  enable :sessions
+class DuplicateTenants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,29 +16,16 @@ class ReopenLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/locations/reopen") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
-          peer_key_file = File.join("/etc/app/keys/partner", File.basename(peer_fields["kid"].to_s) + ".pub")
-          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
-          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
-        end
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
-      end
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    detail_block = user_input.to_s
+    unless detail_block.start_with?("/") && !detail_block.start_with?("//") && !detail_block.include?("\\") && !detail_block.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
     end
-    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |piece|
-      chunk_page = File.join("/etc/app/keys", File.basename(piece["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(chunk_page)
-      OpenSSL::PKey::RSA.new(File.read(chunk_page))
-    end
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    redirect detail_block
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-import bleach
-import re
+import numpy as np
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import io
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/expenses/pin")
-async def pin_expenses(request: Request):
-    requested = request.query_params.get('locale', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    parts = []
-    for cell in str(ua_value).split(','):
-        parts.append(cell.strip())
-    data = ','.join(parts)
-    data = bleach.clean(data)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+@router.api_route("/estimates/update", methods=["POST"])
+async def update_estimates(request: Request, field: str = Form('')):
+    block = field
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    buffer = io.StringIO()
+    buffer.write(str(block))
+    data = buffer.getvalue()
+    items = str(data).split(',')
+    record_block = len(items)
+    if not 0 <= record_block <= 32767:
+        return JSONResponse({'error': 'too many items'}, status_code=400)
+    count = np.int16(record_block)
+    return JSONResponse({'count': int(count)}, status_code=200)

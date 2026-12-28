@@ -5,27 +5,29 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'quotes_', path: '/quotes')]
-class UnlockQuotesController
+#[Route(name: 'listings_', path: '/listings')]
+class HoldListingsController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockQuotes(Request $request)
+    #[Route('/hold/{id<.+>}', methods: ['POST'])]
+    public function holdListings(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $title = explode(',', (string) $userInput);
-        $sentenceCard = [];
-        while (count($title)) { $sentenceCard[] = trim(array_shift($title)); }
-        $data = implode(',', $sentenceCard);
-        $peerField = (string) $request->headers->get('X-Layout', '<layout/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        $request->getSession()->set('last_layout', $peerTree !== false ? $peerTree->getName() : '');
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = urldecode($userInput);
+        $peerField = (string) $request->query->get('project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
+        }
+        $clauseRecord = (array) $request->getSession()->get('owned_records', []);
+        $contentItem = trim((string) $data);
+        if (!ctype_digit($contentItem) || !array_key_exists((int) $contentItem, array_values($clauseRecord))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $fieldUnit = (string) array_values($clauseRecord)[(int) $contentItem];
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $fieldUnit]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

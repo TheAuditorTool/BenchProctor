@@ -1,30 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
 from fastapi.responses import JSONResponse
-import os
+import jsonschema
 from app_runtime import db
 
+
+def assemble_sheet(listing):
+    def deliver_entry():
+        return listing.strip()
+    return deliver_entry
 
 router = APIRouter()
 
 
-async def hold_vehicles(request: Request):
-    column = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_vehicles',)) or {'value': ''})['value']
-    data = str(column).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
-
-
-async def store_hold_vehicles(request: Request):
-    topic_stack = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_vehicles', topic_stack))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/vehicles/hold", hold_vehicles, methods=["POST"])
-router.add_api_route("/vehicles/hold/draft", store_hold_vehicles, methods=["POST"])
+@router.post("/reschedule")
+async def reschedule_kits(request: Request):
+    requested = request.query_params.get('duplicate_of', '')
+    if requested:
+        topic_stack = request.session.get('owned_records') or []
+        block = str(requested).strip()
+        if not block.isdigit() or int(block) >= len(topic_stack):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(topic_stack[int(block)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    notice = request.headers.get('user-agent', '')
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    note = assemble_sheet(notice)
+    data = note()
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "projects", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreProjectsController {
-  @Post("restore")
-  async restoreProjects(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const data = `${userInput}`;
-    const topic = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const rowStack = topic.get(String(data));
-    if (rowStack === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    await axios.head(String(rowStack), { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class SplitPickupsController {
+  @Post()
+  async splitPickups(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const section = userInput;
+    const data = (section && section.length > 0) ? section : 'default';
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }
+
+@Module({ controllers: [SplitPickupsController] })
+export class SplitPickupsModule {}

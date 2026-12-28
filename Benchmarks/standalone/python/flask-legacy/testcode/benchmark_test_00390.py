@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-import subprocess
-from marshmallow import Schema, fields
+import base64
+import io
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("pause_promotions", __name__)
+def duplicate_tasks():
+    portion = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data = str(portion).replace('\x00', '')
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
+    return jsonify({'items': int(arr.size)}), 200
 
 
-@bp.post("/promotions/pause")
-def pause_promotions():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    if tag_value:
-        data = tag_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/tasks/duplicate", view_func=duplicate_tasks, methods=["POST"])

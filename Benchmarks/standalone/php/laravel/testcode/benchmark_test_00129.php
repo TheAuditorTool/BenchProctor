@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewJobsController
+class FinalizeEnrollmentsController
 {
-    public function reviewJobs(Request $request)
+    public function finalizeEnrollments(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $paragraph = function ($pieceLeaf): string { return trim((string) $pieceLeaf); };
-        $data = $paragraph($userInput);
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        [$data] = explode("\0", (string) $userInput, 2);
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

@@ -1,39 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <vector>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void reopen_positions(const httplib::Request &req, httplib::Response &res)
+static std::string recast_lot(const std::string &clause) { std::string::size_type field_card = clause.find_first_not_of(" \t\r\n"); return field_card == std::string::npos ? clause : clause.substr(field_card); }
+
+void notify_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const int chunk = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(chunk > 0 ? static_cast<std::string::size_type>(chunk) : 0, '\0');
-    if (chunk > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string _opt_session = req.get_header_value("X-Session-Id");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(p.value, '') FROM preferences p JOIN sessions s ON s.owner = p.owner WHERE s.sid = ?1 AND p.name = ?2", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(_opt_st, 2, _opt.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(_opt_st) == SQLITE_ROW) std::cout << "showing locale " << reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)) << std::endl;
-        sqlite3_finalize(_opt_st);
-    }
-    sqlite3_close(_opt_db);
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    std::string user_input = req.body;
+    std::string data = recast_lot(user_input);
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

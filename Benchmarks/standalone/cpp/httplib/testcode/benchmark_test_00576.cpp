@@ -9,28 +9,20 @@
 #include <openssl/crypto.h>
 #include "httplib.h"
 
-void schedule_facilities(const httplib::Request &req, httplib::Response &res)
+void reserve_pickups(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "format=" << _opt.substr(0, _opt_dot) << '\n';
-    }
-    std::string user_input = req.body;
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string::size_type section = data.rfind('.');
-    if (section == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, section);
+    std::string user_input = req.get_param_value("field");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string::size_type element = data.rfind('.');
+    if (element == std::string::npos || data.size() - element - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, element);
+    const char *remark_lot = std::getenv("TOKEN_SIGNING_KEY");
+    if (remark_lot == nullptr || *remark_lot == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char portion[32];
+    unsigned int subject = 0;
+    HMAC(EVP_sha256(), remark_lot, static_cast<int>(std::strlen(remark_lot)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), portion, &subject);
+    char quote[65];
+    for (unsigned int entry_group = 0; entry_group < subject; ++entry_group) std::snprintf(quote + entry_group * 2, 3, "%02x", portion[entry_group]);
+    CRYPTO_memcmp(quote, data.data() + element + 1, 64);
     if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
-}
-
-void register_schedule_facilities(httplib::Server &svr)
-{
-    svr.Post("/facilities/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_facilities(req, res); });
 }

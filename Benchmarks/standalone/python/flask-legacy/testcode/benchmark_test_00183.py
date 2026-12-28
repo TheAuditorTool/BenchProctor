@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import Response
+from lxml import etree
 import re
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
 from flask import session
-import jsonschema
+import io
 
 
-class NotifyInspections(MethodView):
-    def post(self):
-        requested = request.args.get('view', 'default')
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+bp = Blueprint("summarize_shipments", __name__)
+
+
+@bp.post("/summarize", endpoint="shipments_summarize")
+def summarize_shipments():
+    requested = request.args.get('view', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
             return jsonify({'error': 'forbidden'}), 400
         session['view'] = requested
-        passage = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        segment_sheet = {'value': passage}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(segment_sheet)
-        passage = segment_sheet['value']
-        data = '%s' % (passage,)
-        phrase = Response(mimetype='text/html')
-        phrase.stream.write('<div>' + str(data) + '</div>')
-        return phrase
+    column = request.authorization.username if request.authorization else ''
+    tile_page = io.StringIO()
+    tile_page.write(str(column))
+    data = tile_page.getvalue()
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

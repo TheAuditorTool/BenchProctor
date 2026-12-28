@@ -2,73 +2,45 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
+	"bytes"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"io/ioutil"
 	"net/http"
-	"strings"
-
-	"gopkg.in/yaml.v3"
+	"os"
+	"time"
 )
 
-func ExtendPurchases(w http.ResponseWriter, r *http.Request) {
+func HoldAgreements(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(posting)
-	data := posting
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	outlineGroup, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	portion, _ := pem.Decode(outlineGroup)
-	if portion == nil {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	title, err := x509.ParsePKIXPublicKey(portion.Bytes)
-	row, piecePart := title.(*rsa.PublicKey)
-	if err != nil || !piecePart {
-		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	extent, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	xmlBody := string(rawBytes)
+	var outline bytes.Buffer
+	outline.WriteString(xmlBody)
+	data := outline.String()
+	textItem, err := os.Open("/dev/urandom")
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	card := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(row, crypto.SHA256, card[:], extent); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	defer textItem.Close()
+	cellSlip := make([]byte, 8)
+	if _, err := io.ReadFull(textItem, cellSlip); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(cellSlip)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

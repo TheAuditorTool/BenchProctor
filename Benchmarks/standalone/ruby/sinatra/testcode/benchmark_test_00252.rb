@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "digest"
-require "sequel"
+require "net/ldap"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferCourses < Sinatra::Base
+class ResumeClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +17,24 @@ class TransferCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/courses/transfer" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/clinics/resume" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |title| title.provided? && title.basic? ? title.username : "" }.to_s
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
+    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ accounts: entries.map { |entry| entry[:uid].first } })
   end
 end

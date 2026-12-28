@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import numpy as np
 from flask import request, jsonify
-from marshmallow import Schema, fields
-import contextvars
+import base64
+import pickle
+import jsonschema
 
 
-itinerary_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class SplitSegments(MethodView):
+class ActivateRegistrations(MethodView):
     def post(self):
-        sentence = request.args.get('id', '')
-        sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-        itinerary_leaf.set(sentence)
-        data = itinerary_leaf.get()
-        count = int(str(data))
-        buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-        return jsonify({'allocated': int(buffer.size)}), 200
+        quote = (request.get_json(silent=True) or {}).get('payload', '')
+        _request_doc = {'value': quote}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        quote = _request_doc['value']
+        data = '%s' % str(quote)
+        pickle.loads(base64.b64decode(data))
+        return jsonify({"result": "success"})

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const assignVendors = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const section = String(ctx.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(section))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Sort", section);
-  const data = String(userInput).split(",").map((memoRow) => memoRow.trim()).join(",");
-  vm.runInThisContext(String(data));
+const reviewOrders = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quote = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = quote;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const topicPanel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", topicPanel, null).update(String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = assignVendors;
+const router = new Router();
+router.post("/review", reviewOrders);
+module.exports = router;

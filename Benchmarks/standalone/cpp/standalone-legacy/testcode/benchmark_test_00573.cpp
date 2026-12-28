@@ -6,18 +6,21 @@
 #include <openssl/rand.h>
 #include <cctype>
 
-void summarize_tasks(int, char **)
+void reassign_refunds(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type tile = user_input.size();
-    while (tile > 0 && (user_input[tile - 1] == ' ' || user_input[tile - 1] == '\t')) --tile;
-    std::string data = user_input.substr(0, tile);
-    unsigned char segment_part[16];
-    if (RAND_bytes(segment_part, sizeof(segment_part)) != 1) return;
-    char clause[33];
-    for (int cell = 0; cell < 16; ++cell) std::snprintf(clause + 2 * cell, 3, "%02x", segment_part[cell]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << clause << std::endl;
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) return;
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_refunds(argc, argv);
+    return 0;
 }

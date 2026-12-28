@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-void review_tickets(const httplib::Request &req, httplib::Response &res)
+void prioritize_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _req = static_cast<int>(_parsed);
-    int _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string user_input = req.body;
+    auto topic = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = topic(user_input);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing locale " << _opt_text << std::endl;
+    char _dst[16];
+    size_t field_lot = data.size();
+    std::memcpy(_dst, data.c_str(), field_lot + 1);
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_prioritize_contracts(httplib::Server &svr)
+{
+    svr.Post("/contracts/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_contracts(req, res); });
 }

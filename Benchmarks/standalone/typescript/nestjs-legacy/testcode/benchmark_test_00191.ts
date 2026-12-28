@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,25 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "collections", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReopenKitsController {
-  @Post()
-  async reopenKits(@Headers("accept") accept: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const remark = String(archivedQuery ?? "false");
-    const contentExtent = ["true", "1", "yes", "on"].includes(String(remark).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", contentExtent);
-    const paragraph: string = String(userInput);
-    const notice: string[] = [];
-    let passage = 0;
-    while (passage < paragraph.length) { notice.push(paragraph.slice(passage, passage + 4096)); passage += 4096; }
-    const data: string = notice.join('');
-    const tileItem = parseFloat(String(data));
-    childProcess.execFileSync(process.execPath, ["-e", String(tileItem)], { encoding: "utf8", timeout: 5000 });
+export class PriceCollectionsController {
+  @Post("price")
+  async priceCollections(@Query("id") id: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const summary = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(summary))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", summary);
+    const excerptSheet = userInput;
+    const data = (excerptSheet && excerptSheet.length > 0) ? excerptSheet : 'default';
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReopenKitsController] })
-export class ReopenKitsModule {}

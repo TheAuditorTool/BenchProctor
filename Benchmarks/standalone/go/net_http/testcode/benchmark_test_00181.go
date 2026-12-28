@@ -4,30 +4,45 @@ package testcode
 import (
 	"encoding/json"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func SettleBudgets(w http.ResponseWriter, r *http.Request) {
-	var draft struct {
-		Variables map[string]string `json:"variables"`
+func ConfirmWishlists(w http.ResponseWriter, r *http.Request) {
+	var column struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	json.NewDecoder(r.Body).Decode(&draft)
-	blockStrip := draft.Variables["input"]
-	_ = validator.New().Var(blockStrip, "omitempty")
-	var data string
-	switch section := strings.TrimSpace(blockStrip); {
-	case section == "":
-		data = ""
-	case len(section) > 65536:
-		data = section[:65536]
-	default:
-		data = section
-	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(card rune) bool { return card <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&column); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	fieldGroup := column.Item.Value
+	composeSlip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(composeSlip, fieldGroup)
+	element := r.Header.Get("X-Theme")
+	if element == "" {
+		element = "classic"
+	}
+	record := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !record.MatchString(element) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Theme", element)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
 }

@@ -1,36 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn pause_patients(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
+pub async fn prioritize_donations(body: Bytes) -> impl IntoResponse {
+    let card = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = field_value.replace("\t", " ");
-    if let Some(asked_device_pin) = headers.get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(device_pin_password_hash) = bcrypt::hash(asked_device_pin.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        let mut passage = [0u8; 4];
-        rand::fill(&mut passage);
-        let device_pin_username = format!("recovery-{}", hex::encode(passage));
-        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|column_block| column_block.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]));
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let data = format!("{:.65535}", card);
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let sealed = hex::decode(&data).unwrap_or_default();
+    if sealed.len() > 8 {
+        let (panel_field, sealed_body) = sealed.split_at(8);
+        if let Ok(snapshot) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, panel_field) {
+            let plain = snapshot.decrypt_padded_vec::<Pkcs7>(sealed_body).unwrap_or_default();
+            log::info!("archived token opened, {} bytes", plain.len());
+        }
     }
-    let mut draft = [0u8; 16];
-    rand::fill(&mut draft);
-    use sha2::Digest;
-    let topic = sha2::Sha256::new().chain_update(draft).chain_update(data.as_bytes()).finalize();
-    let password_hash = format!("{}:{}", hex::encode(draft), hex::encode(topic));
-    let mut _name = [0u8; 4];
-    rand::fill(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/patients/pause", axum::routing::post(pause_patients))
 }

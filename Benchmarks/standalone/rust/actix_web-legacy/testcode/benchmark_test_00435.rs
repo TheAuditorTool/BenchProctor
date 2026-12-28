@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn lock_batches(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", user_id).ok();
-    let Ok(callback) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
-    let callback_host = callback.host_str().unwrap();
-    if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
+pub async fn activate_subscriptions(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let extent = {
+        let mut phrase_column = String::new();
+        while let Some(Ok(remark)) = payload.next().await {
+            if let Some(draft) = remark.content_disposition().and_then(|record| record.get_filename()) { phrase_column = draft.to_string(); break; }
+        }
+        phrase_column
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
+    let mut heading_row = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    heading_row.extend([("value", extent.clone())]);
+    let data = heading_row["value"].clone();
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    if let Some(seat_limit) = plan_limits.get(data.as_str()).copied() {
+        let _ = seat_limit;
+    } else { return HttpResponse::NotFound().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/batches/lock", actix_web::web::post().to(lock_batches));
 }

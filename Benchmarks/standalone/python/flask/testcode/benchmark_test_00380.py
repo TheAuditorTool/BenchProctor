@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-from flask import Blueprint, request, jsonify
+import subprocess
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 from pydantic import create_model
 
 
-bp = Blueprint("resume_workorders", __name__)
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
+
+def close_addresses():
+    requested = request.args.get('per_page', '25')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    element = request.files['upload'].read().decode('utf-8', 'ignore')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    reader = make_reader(element)
+    data = reader()
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return jsonify({"result": "success", "per_page": requested})
 
 
-@bp.post("/resume", endpoint="workorders_resume")
-def resume_workorders():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/addresses/close", view_func=close_addresses, methods=["POST"])

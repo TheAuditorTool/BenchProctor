@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
-import jsonschema
-from fastapi.responses import JSONResponse
-import json
-from pydantic import Field, ValidationError, create_model
+import lxml.html
+from fastapi.responses import HTMLResponse
+import html
+import base64
 
 
 router = APIRouter()
 
 
-async def settle_credits(request: Request):
-    column = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': column}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    data, paragraph_tile, note = str(column).partition('\x00')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
-
-
-router.add_api_route("/credits/settle", settle_credits, methods=["POST"])
+@router.post("/plan")
+async def plan_channels(request: Request):
+    content = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    data = str(content).replace('\x00', '')
+    data = html.escape(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

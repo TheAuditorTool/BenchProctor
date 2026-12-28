@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import json
-from marshmallow import Schema, fields
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def restore_credits(request):
-    record = json.loads(request.body or b'{}').get('payload', '')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    data = str(record)[:1048576]
-    block_batch = json.loads(str(data))
-    if block_batch is not None:
-        draft = block_batch.get('plan', 'basic')
-        return JsonResponse({'plan': str(draft)}, status=200)
-    else:
-        return JsonResponse({'error': 'no settings'}, status=400)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("credits/restore", restore_credits, name="credits-restore"),
-]
+def approve_appointments(request):
+    passage = request.META.get('HTTP_USER_AGENT', '')
+    parts = []
+    for token in str(passage).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    data = str(data).replace("<script", "")
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

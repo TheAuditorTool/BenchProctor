@@ -28,24 +28,20 @@ public class BenchmarkTest00374 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/courses/approve", "/courses/approve/"}, method = RequestMethod.GET)
-    public void approveCourses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        java.io.StringWriter headingPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(headingPanel).printf("%s", phrase);
-        String data = headingPanel.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    record AlbumSheet(String payload) {
+        AlbumSheet { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping("/tenants/pin")
+    public void pinTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheetLine = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheetLine);
+        AlbumSheet payload = new AlbumSheet(sheetLine);
+        String data = payload.payload();
+        java.security.MessageDigest sheet = java.security.MessageDigest.getInstance("SHA3-256");
+        java.security.DigestInputStream row = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sheet);
+        row.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sheet.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

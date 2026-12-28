@@ -3,18 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CloseBudgetsController
+class NotifyPlansController
 {
-    public function closeBudgets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $userInput = $request->header('X-Forwarded-Host', '');
         $data = str_replace("\0", '', $userInput);
-        $row = max(0, min((int)$data, 1048576));
-        $rows = (int) $row;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

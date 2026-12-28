@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
 import os
-from Crypto.Cipher import AES
 from fastapi.responses import JSONResponse
-import io
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/list")
-async def list_lessons(request: Request):
-    column = request.headers.get('referer', '')
-    _request_doc = {'value': column}
+async def reopen_pledges(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    note_item = io.StringIO()
-    note_item.write(str(column))
-    data = note_item.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    snapshot = AES.new(key, AES.MODE_GCM)
-    ciphertext, piece = snapshot.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    user_id = _request_doc['value']
+    listing = {'value': '', 'mode': 'plain'} | {'value': user_id}
+    data = listing['value']
+    content_strip = {'config.json', 'index.html', 'readme.md'}
+    if data not in content_strip:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + data
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return {"updated": True}
+
+
+router.add_api_route("/pledges/reopen", reopen_pledges, methods=["POST"])

@@ -1,34 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <limits>
+#include <regex>
+#include <libpq-fe.h>
 
-void detail_carriers(int, char **)
+static std::string settle_page(const std::string &detail) { std::string::size_type _b = detail.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? detail : detail.substr(_b); }
+
+void reschedule_portfolios(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "showing page " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) return;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    const char *chunk_sheet = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = chunk_sheet ? chunk_sheet : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = settle_page(user_input);
+    static const std::regex passage_part("^[a-zA-Z0-9_.#\\-]+$");
+    std::string row_extent = data.size() <= 256 && std::regex_match(data, passage_part) ? data : std::string("default");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("SELECT * FROM users WHERE name = '") + row_extent + "'";
+    PGresult *_pgr = PQexec(_pgc, _pgq.c_str());
+    PQclear(_pgr);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_portfolios(argc, argv);
+    return 0;
 }

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TallyVisits < Sinatra::Base
+class PinProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +17,13 @@ class TallyVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/visits/tally" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    listing = user_input.split(',')
-    data = listing.join(' ')
-    DB.fetch("SELECT * FROM users WHERE id = ?", data).all
+  post "/projects/pin" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

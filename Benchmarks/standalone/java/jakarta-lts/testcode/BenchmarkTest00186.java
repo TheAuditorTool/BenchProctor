@@ -33,26 +33,17 @@ public class BenchmarkTest00186 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateShipments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String column = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(column);
-        java.util.Properties sentenceLot = new java.util.Properties();
-        sentenceLot.setProperty("value", "");
-        java.util.Properties notice = new java.util.Properties(sentenceLot);
-        if (!column.isBlank()) { notice.setProperty("value", column); }
-        String data = notice.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { return Response.status(400).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response listSurveys(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
+        java.io.StringWriter extentSheet = new java.io.StringWriter();
+        new java.io.PrintWriter(extentSheet).printf("%s", portion);
+        String data = extentSheet.toString();
+        com.fasterxml.jackson.databind.JsonNode restoredDraft = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

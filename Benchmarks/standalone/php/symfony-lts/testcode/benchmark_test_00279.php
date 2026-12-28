@@ -4,16 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class EstimateAssetsController
+class SettleShipmentsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/shipments/settle', name: 'shipments_settle', methods: ['POST'])]
+    public function settleShipments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $note);
-        $data = $note[1];
-        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $data = "{$userInput}";
+        unserialize($data);
+        return new JsonResponse(["committed" => true]);
     }
 }

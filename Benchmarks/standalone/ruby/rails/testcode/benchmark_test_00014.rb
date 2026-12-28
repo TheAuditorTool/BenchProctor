@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "active_model"
 
-class BatchTermsController < ApplicationController
+class ScheduleReviewsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,19 @@ class BatchTermsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_terms
-    user_input = params[:id].to_s
-    data = CGI.unescape(user_input)
-    processed = data.to_s.gsub("<script", "&lt;script")
-    render html: ("<div>" + processed + "</div>").html_safe
+  def schedule_reviews
+    user_input = request.referer.to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    field_sheet = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: data.to_s)
+    unless field_sheet.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    text = `whois -- #{data}`
+    render json: { record: text }
   end
 end

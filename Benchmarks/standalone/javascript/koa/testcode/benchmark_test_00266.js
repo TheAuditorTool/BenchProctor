@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const tallyGuests = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const extent = String(ctx.query.note ?? "");
-  if (extent) {
-    const columnItem = extent.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    ctx.body = "<p>" + columnItem + "</p>"; return;
-  }
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.body = "<div>" + data + "</div>";
+const duplicatePeriods = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-module.exports = { tallyGuests };
+const router = new Router();
+router.post("/periods/duplicate", duplicatePeriods);
+module.exports = router;

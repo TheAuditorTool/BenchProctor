@@ -3,20 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class CancelCollectionsController
+class ConfirmRentalsController
 {
-    public function cancelCollections(Request $request)
+    public function confirmRentals(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, (string)$data);
-        $stored = password_hash(base64_encode(hash_final($passwordCtx, true)), PASSWORD_BCRYPT, ['cost' => 12]);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return response()->json(['digest' => $digest], 200);
     }
 }

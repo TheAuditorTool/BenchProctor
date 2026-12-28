@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SplitRentalsController
+class SubmitListingsController
 {
-    public function splitRentals(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->input('field', '');
-        $piece = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $piece->payload;
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SubmitListings'])?->value ?? '';
+        $phrase = " \t";
+        $data = implode("\n", array_map(function (string $extentLeaf) use ($phrase): string { return rtrim($extentLeaf, $phrase); }, explode("\n", (string) $userInput)));
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SubmitListings', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

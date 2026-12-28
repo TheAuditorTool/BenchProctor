@@ -3,22 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SummarizeParcelsController
+class CloseMilestonesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $slot = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($slot === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $memoPage = (string) $data;
-        $cell = strrpos($memoPage, '.');
-        $listing = $cell ? substr($memoPage, 0, $cell) : '';
-        $column = rtrim(strtr(base64_encode(hash_hmac('sha256', $listing, $slot, true)), '+/', '-_'), '=');
-        if ($listing === '' || !hash_equals($column, rtrim(substr($memoPage, $cell + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($listing);
-        return response()->json(['ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseMilestones'])?->value ?? '';
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('attachment', 'readme.md');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return response()->json(['attachment' => is_file($peerCheckedPath), 'content' => $content], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseMilestones', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

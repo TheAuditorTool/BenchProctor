@@ -2,36 +2,48 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"strings"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchReceipts(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := authHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+type SuspendEstimatesHandler struct{}
+
+func (SuspendEstimatesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Get("X-Sort")
+	if piece == "" {
+		piece = "created"
 	}
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(piece) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	outline, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	hashStr := fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, outline)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	w.Header().Set("X-Sort", piece)
+	_, subjectGroup, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	section := subjectGroup.Filename
+	_ = (&yaml.Node{}).Encode(section)
+	var data string
+	if section != "" {
+		data = section
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSuspendEstimates(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /estimates/suspend", SuspendEstimatesHandler{})
 }

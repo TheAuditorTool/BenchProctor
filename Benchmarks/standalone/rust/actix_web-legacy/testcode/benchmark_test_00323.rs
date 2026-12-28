@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn pause_milestones(req: HttpRequest) -> HttpResponse {
-    let page = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let encoded = page.replace("\"", "&quot;").replace("'", "&#x27;");
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&encoded);
-    card_page.push_str("</h3></article>");
-    HttpResponse::Ok().content_type("text/html").body(card_page)
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/milestones/pause", actix_web::web::post().to(pause_milestones));
+pub async fn pin_vouchers(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(strip.len());
+    for ch in strip.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let encoded = ammonia::clean(&data);
+    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

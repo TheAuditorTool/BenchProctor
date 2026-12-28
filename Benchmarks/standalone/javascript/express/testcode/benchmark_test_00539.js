@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const joi = require("joi");
 
-async function summarizeChannels(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const chunk = [];
-  chunk.push(String(userInput));
-  const data = chunk.join("");
-  const passageLine = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const quantity = passageLine;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(quantity * 1999, 4);
-  res.json({ record: record.toString("hex") }); return;
+async function archiveDiscounts(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const samplePart = String(userInput);
+  const panelRow = Object.freeze({ payload: samplePart, size: Buffer.byteLength(samplePart) });
+  if (panelRow.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = panelRow.payload;
+  const paragraphPart = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  console.info("user action: " + String(paragraphPart));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/summarize", summarizeChannels);
-module.exports = router;
+module.exports = { archiveDiscounts };

@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+from starlette.responses import JSONResponse
+import urllib.parse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/milestones/duplicate")
-async def duplicate_milestones(request: Request):
-    record = (await request.form()).get('multipart_field', '')
-    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
-    data = f'{record!s}'
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+async def suspend_loans(request: Request):
+    strip = request.headers.get('referer', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    def extend_row(sample_record):
+        yield sample_record
+    data = next(extend_row(strip))
+    requested = request.query_params.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
+
+
+router.add_api_route("/loans/suspend", suspend_loans, methods=["POST"])

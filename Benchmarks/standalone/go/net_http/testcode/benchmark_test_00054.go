@@ -2,32 +2,34 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-type ListFulfillmentsHandler struct{}
+type ReserveParcelsHandler struct{}
 
-func (ListFulfillmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	notice := r.Host
-	_ = (&yaml.Node{}).Encode(notice)
-	data, err := strconv.Unquote(notice)
-	if err != nil {
-		data = notice
+func (ReserveParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	quoteBatch := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !quoteBatch.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	entry := reqBody.Payload
+	segments := strings.Split(entry, ",")
+	data := strings.Join(segments, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }
 
-func registerListFulfillments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /fulfillments/list", ListFulfillmentsHandler{})
+func registerReserveParcels(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /parcels/reserve", ReserveParcelsHandler{})
 }

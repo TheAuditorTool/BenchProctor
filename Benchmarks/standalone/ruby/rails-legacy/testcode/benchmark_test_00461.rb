@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
+require "securerandom"
 
-class ReconcileAssetsController < ApplicationController
+class AssignReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,22 @@ class ReconcileAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_assets
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    listing = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = listing.sample(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def assign_receipts
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = -> { user_input.to_s.strip }
+    data = heading.call
+    peer_field_value = request.headers["X-Pin"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
+    end
+    listing_unit = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: listing_unit, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + listing_unit + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
+    render json: { username: login }
   end
 end

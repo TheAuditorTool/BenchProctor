@@ -1,18 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libpq-fe.h>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void extend_benefits(const httplib::Request &req, httplib::Response &res)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void rate_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing view " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    const char *portion[1] = { data.c_str() };
-    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, portion, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
     res.set_content("ok", "text/plain");
 }

@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn publish_payments(body: Bytes) -> impl IntoResponse {
-    let excerpt = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&excerpt) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    if let Some(note_tile) = profile.address {
-        let city = note_tile.city;
-        if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn price_visits(headers: HeaderMap) -> impl IntoResponse {
+    let paragraph = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let mut detail_panel = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    detail_panel.extend([("value", paragraph.clone())]);
+    let data = detail_panel["value"].clone();
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut timezone_session_cookie = cookie::Cookie::new("__Host-timezone", urlencoding::encode(&asked_timezone).into_owned());
+    timezone_session_cookie.set_path("/");
+    timezone_session_cookie.set_secure(true);
+    timezone_session_cookie.set_http_only(true);
+    timezone_session_cookie.set_same_site(cookie::SameSite::Strict);
+    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, timezone_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

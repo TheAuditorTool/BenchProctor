@@ -2,37 +2,31 @@
 package testcode
 
 import (
-	"context"
-	"log"
+	"io/ioutil"
 	"net/http"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyWarranties(c *gin.Context) {
-	remark := c.GetHeader("X-Region")
-	if remark == "" {
-		remark = "emea"
+type TrackBalancesHandler struct{}
+
+func (TrackBalancesHandler) handle(c *gin.Context) {
+	channel := c.GetHeader("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	panelColumn := validator.New()
-	panelColumn.RegisterValidation("schema", func(phrase validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(phrase.Field().String())
-	})
-	if err := panelColumn.Var(remark, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	text, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	log.Printf("request region=%s", remark)
-	heading := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(heading, "omitempty")
-	data := strings.ReplaceAll(heading, "\x00", "")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
+	sectionExtent := string(text)
+	_ = jwt.MapClaims{"value": sectionExtent}
+	data, _ := strings.CutPrefix(sectionExtent, "\ufeff")
+	sessionCookie := &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

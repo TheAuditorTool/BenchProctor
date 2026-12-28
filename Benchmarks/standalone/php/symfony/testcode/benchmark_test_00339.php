@@ -5,22 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/reviews/activate', methods: ['POST'])]
-class ActivateReviewsController
+#[Route('/receipts/resume', methods: ['POST'])]
+class ResumeReceiptsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $field = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $field['value'];
-        $peerField = (string) $request->query->get('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['order' => $peerField, 'email' => $email], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->query->get('note', 'none');
+        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
+        file_put_contents('/var/app/exports/notes.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -3,18 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class EstimateLotsController
+class ReconcileStoresController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query('layout', 'wide');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
-        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -6,16 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PlanSuppliersController
+#[Route('/products/confirm', methods: ['POST'])]
+class ConfirmProductsController
 {
-    #[Route(path: '/suppliers/plan', name: 'suppliers_plan', methods: ['POST'])]
-    public function planSuppliers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->query->get('id', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $data = hex2bin($userInput);
+        $digest = sha1((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

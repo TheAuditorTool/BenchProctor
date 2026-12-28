@@ -2,40 +2,39 @@
 package testcode
 
 import (
-	"io"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-type PlanDispatchesHandler struct{}
-
-func (PlanDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ListSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	assembleColumn := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(assembleColumn, authHeader)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	heading := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(heading)
+	data, _ := strings.CutPrefix(heading, "\ufeff")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subjectPart, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
-}
-
-func registerPlanDispatches(serveMux *http.ServeMux) {
-	serveMux.Handle("/dispatches/plan", PlanDispatchesHandler{})
+	passage, err := cipher.NewGCM(subjectPart)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	partLot := make([]byte, passage.NonceSize())
+	rand.Read(partLot)
+	cipherOut := passage.Seal(partLot, partLot, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

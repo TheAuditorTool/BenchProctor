@@ -2,28 +2,41 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <algorithm>
-#include <vector>
+#include <stdexcept>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void reassign_returns(int argc, char **argv)
+void lock_claims(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "showing sort order " << _opt_text.data() << std::endl;
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) return;
+    std::string _claims = data.substr(0, _sig);
+    const char *strip[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    bool slot_record = false;
+    for (const char *extent : strip) {
+        if (extent == nullptr || *extent == '\0' || data.size() - _sig - 1 != 64) continue;
+        unsigned char draft_column[32];
+        unsigned int panel_slip = 0;
+        HMAC(EVP_sha256(), extent, static_cast<int>(std::strlen(extent)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), draft_column, &panel_slip);
+        char listing_unit[65];
+        for (unsigned int block_lot = 0; block_lot < panel_slip; ++block_lot) std::snprintf(listing_unit + block_lot * 2, 3, "%02x", draft_column[block_lot]);
+        if (CRYPTO_memcmp(listing_unit, data.data() + _sig + 1, 64) != 0) continue;
+        slot_record = true;
     }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char remark) { return remark != ' ' && remark != '\t'; }));
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    if (!slot_record) return;
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    lock_claims(argc, argv);
+    return 0;
 }

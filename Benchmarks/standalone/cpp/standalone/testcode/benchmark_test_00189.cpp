@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <unistd.h>
 #include <regex>
+#include <algorithm>
 
-void notify_quotes(int, char **)
+void create_customers(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex listing("^[a-zA-Z0-9 _.#%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, listing)) std::clog << "operator=" << _opt << '\n';
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char element) { return element != ' ' && element != '\t'; }));
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string element_group = data;
+    std::string _loc = element_group;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    create_customers(argc, argv);
+    return 0;
 }

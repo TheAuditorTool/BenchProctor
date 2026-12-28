@@ -3,18 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class CloseAppointmentsController
+class PublishSeasonsController
 {
-    public function closeAppointments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $snapshot = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $snapshot]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return new JsonResponse(["mapping" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
     }
 }

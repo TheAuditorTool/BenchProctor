@@ -5,25 +5,27 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'leads_', path: '/leads')]
-class RankLeadsController
+class HoldClaimsController
 {
-    #[Route('/rank', methods: ['POST'])]
-    public function rankLeads(Request $request)
+    #[Route(path: '/claims/hold', name: 'claims_hold', methods: ['POST'])]
+    public function holdClaims(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $part = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $part['value'];
-        $peerField = (string) $request->query->get('banner', 'https://cdn.shopcdn.io/banner.png');
-        $slotPanel = parse_url((string) $peerField) ?: [];
-        $summary = strtolower($slotPanel['scheme'] ?? '');
-        $extent = sprintf('%s://%s:%d', $summary, $slotPanel['host'] ?? '', $slotPanel['port'] ?? ($summary === 'https' ? 443 : 80));
-        if (isset($slotPanel['user']) || isset($slotPanel['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $extent)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $request->getSession()->set('last_banner', $peerField);
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $column): string => strtoupper($column[0]), (string) $userInput);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
+        return new JsonResponse(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
     }
 }

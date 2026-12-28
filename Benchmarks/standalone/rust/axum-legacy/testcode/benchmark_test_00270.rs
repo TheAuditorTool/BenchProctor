@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn plan_clinics(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let caption = {
-        let mut paragraph_stack = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(block) = _field.file_name() { paragraph_stack = block.to_string(); break; }
-        }
-        paragraph_stack
-    };
+pub async fn reserve_proposals(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(entry) = params.get("direction").cloned() {
+        static EDITION_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !EDITION_CARD.is_match(&entry) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("direction set to {}", entry);
+    }
+    let caption_leaf = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &caption });
-    let mut excerpt = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    excerpt.extend([("value", caption.clone())]);
-    let data = excerpt["value"].clone();
-    let heading: Option<String> = std::env::var(data.as_str()).ok();
-    let value = heading.unwrap();
-    let _ = value;
+    let _ = validator::Validate::validate(&_RequestInput { value: &caption_leaf });
+    let data = caption_leaf.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    tokio::fs::remove_file(format!("/var/app/data/{}", data)).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

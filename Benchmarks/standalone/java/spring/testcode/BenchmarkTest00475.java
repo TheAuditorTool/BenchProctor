@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +12,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00475 {
-    private static class CasebookRow {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public CasebookRow() {}
-        public CasebookRow(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,17 +29,19 @@ public class BenchmarkTest00475 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/prices/split")
-    public void splitPrices(@Valid @RequestBody CasebookRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("booking"), "none");
-        String portion = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        response.setHeader("X-Booking", portion);
-        String entryPart = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entryPart);
-        String data = String.format("%.65536s", entryPart);
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    @RequestMapping(value = "/periods/review", method = RequestMethod.GET)
+    @ResponseBody
+    public void reviewPeriods(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        String data = java.util.stream.Stream.of(element, "default").filter(captionPanel -> !captionPanel.isBlank()).findFirst().orElse("");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        String note = String.valueOf(data);
+        String stripPart = note.contains("://") ? java.net.URI.create(note).getHost() : note;
+        new Socket(stripPart, 80).close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

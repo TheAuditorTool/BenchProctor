@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "base64"
 
-class ShowPaymentsController < ApplicationController
+class ShowLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,22 +12,21 @@ class ShowPaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_payments
-    user_input = (params[:item] || {})[:value].to_s
+  def show_lots
+    user_input = request.headers["Authorization"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    title = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if title.empty?
-      render json: { error: "payload signing is not configured" }, status: 503
-      return
-    end
-    remark_entry, _, entry = data.to_s.rpartition(".")
-    column = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", title, remark_entry))
-    unless !remark_entry.empty? && entry.bytesize == column.bytesize && OpenSSL.fixed_length_secure_compare(column, entry)
-      render json: { error: "payload signature mismatch" }, status: 403
-      return
-    end
-    JSON.parse(remark_entry, create_additions: true)
-    render json: { status: "ok" }
+    data = user_input.to_s[0, 1_048_576]
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    fragment = OpenSSL::Random.random_bytes(32)
+    piece_group = OpenSSL::HMAC.digest("SHA256", fragment, "enc")
+    heading = OpenSSL::HMAC.digest("SHA256", fragment, "mac")
+    part_page = OpenSSL::Cipher::AES.new(256, :CBC)
+    part_page.encrypt
+    part_page.key = piece_group
+    iv = part_page.random_iv
+    block_column = iv + part_page.update(data.to_s) + part_page.final
+    draft_stack = block_column + OpenSSL::HMAC.digest("SHA256", heading, block_column)
+    tile_piece = partner.public_key.encrypt(fragment, rsa_padding_mode: "oaep")
+    render json: { envelope: Base64.strict_encode64(tile_piece + draft_stack) }
   end
 end

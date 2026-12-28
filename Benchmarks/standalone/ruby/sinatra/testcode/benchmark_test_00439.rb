@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "open-uri"
 
-class ReopenVisits < Sinatra::Base
+class ApproveRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +17,13 @@ class ReopenVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/visits/reopen") do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    item = []
-    user_input.to_s.split(',', -1).each { |field_piece| item << field_piece.strip }
-    data = item.join(',')
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/registrations/approve" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input ? user_input : ''
+    panel = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    portion_piece = panel.fetch(data.to_s, "https://api.intra.net/health")
+    URI.open(portion_piece, redirect: false).read
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeUtil from "util";
+import * as vm from "node:vm";
+import Ajv from "ajv";
 
-const scheduleCategories = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const paragraph: string[] = [];
-  paragraph.push(String(userInput));
-  const data = paragraph.join("");
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(totalCents, 4);
-  res.json({ record: record.toString("hex") }); return;
+export const tallyGuests = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const column = String(req.query.zoom ?? "1");
+  const blockPiece = parseFloat(String(column));
+  res.set("X-Zoom", String(blockPiece));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  vm.runInThisContext(String(data));
+  res.json({ accepted: true });
 }
-
-export default scheduleCategories;

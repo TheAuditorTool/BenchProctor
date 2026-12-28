@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00364 {
+    private static class BinderColumn {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BinderColumn() {}
+        public BinderColumn(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +40,16 @@ public class BenchmarkTest00364 {
         }
     }
 
-    @GET
-    @Path("/proposals/estimate")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data;
-        if (item.length() > 65536) { data = item.substring(0, 65536); }
-        else { data = item; }
-        java.util.Map<String, String> postingBatch = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String row = postingBatch.get(data);
-        if (row != null) {
-            boolean notice = row.startsWith("https://");
-            response.setHeader("X-Region-Secure", String.valueOf(notice));
-        } else { return Response.status(404).entity("unknown region").build(); }
+    public Response unlockGrants(@Valid BinderColumn req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String data = java.util.Optional.ofNullable(block).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> block);
+        String columnSlip = data.matches("^(status|info|list|show)$") ? data : "status";
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + columnSlip}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

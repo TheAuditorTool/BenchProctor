@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import csv
+from fastapi import Request
+import random
 from fastapi.responses import JSONResponse
-import re
+import hashlib
+from app_runtime import db
 
 
-router = APIRouter()
+def compose_item(caption):
+    def assemble_leaf():
+        return caption.strip()
+    return assemble_leaf
 
-
-async def prioritize_proposals(request: Request):
-    passage = (await request.form()).get('multipart_field', '')
-    data = str(passage).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True}
-
-
-router.add_api_route("/proposals/prioritize", prioritize_proposals, methods=["POST"])
+async def reschedule_payouts(request: Request):
+    slot_lot = request.headers.get('host', '')
+    sample = compose_item(slot_lot)
+    data = sample()
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

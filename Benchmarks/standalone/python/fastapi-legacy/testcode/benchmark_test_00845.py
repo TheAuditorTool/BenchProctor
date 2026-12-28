@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from starlette.responses import PlainTextResponse
-import io
-from app_runtime import db
+from starlette.responses import Response
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def reopen_projects(request: Request, id: str):
-    field = id
-    portion_leaf = io.StringIO()
-    portion_leaf.write(str(field))
-    data = portion_leaf.getvalue()
-    requested = request.query_params.get('notes', '')
-    if requested:
-        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-        requested = os.path.exists(checked_path)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('notes=' + str(requested),))
-    with open('/var/app/data/' + str(data), 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
-
-
-router.add_api_route("/projects/reopen/{id:path}", reopen_projects, methods=["POST"])
+@router.post("/estimate")
+async def estimate_clinics(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    element = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match element:
+        case 'json':
+            data = str(cookie_value).strip()
+        case _:
+            data = str(cookie_value)
+    return Response(status_code=302, headers={'Location': str(data)})

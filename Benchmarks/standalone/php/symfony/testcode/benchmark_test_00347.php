@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RankTenantsController
+class TransferTeamsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/teams/transfer', name: 'teams_transfer', methods: ['POST'])]
+    public function transferTeams(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $part = (int) $data;
-        $slotLine = intval($part * 1999);
-        return new JsonResponse(['line_total_cents' => $slotLine], 200);
+        $peerField = (string) $request->headers->get('X-Widget', 'catalog');
+        $excerpt = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $excerpt[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $elementTile = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $quote = $elementTile->post((string)$userInput, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['widget' => $peerProcessed, 'delivered' => $quote->getStatusCode()], 200);
     }
 }

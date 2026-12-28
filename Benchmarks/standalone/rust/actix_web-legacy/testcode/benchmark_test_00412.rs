@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn duplicate_pickups(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let passage = {
-        let mut title_tile = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut text: Vec<u8> = Vec::new();
-            while let Some(Ok(cell)) = _field.next().await {
-                text.extend_from_slice(&cell);
-            }
-            title_tile = String::from_utf8_lossy(&text).to_string();
-        }
-        title_tile
-    };
-    let (data, column) = match passage.strip_prefix('\u{feff}') {
-        Some(content_group) => (content_group.to_string(), true),
-        None => (passage.clone(), false),
-    };
-    let data = if column { data.trim().to_string() } else { data };
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let piece = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &piece.to_string());
+pub async fn rate_budgets(req: HttpRequest) -> HttpResponse {
+    let extent = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: extent.clone() };
+    let field_panel: Option<String> = std::env::var(data.as_str()).ok();
+    if let Some(value) = field_panel {
+        let _ = value;
+    } else { return HttpResponse::NotFound().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/pickups/duplicate", actix_web::web::post().to(duplicate_pickups));
+    cfg.route("/budgets/rate", actix_web::web::post().to(rate_budgets));
 }

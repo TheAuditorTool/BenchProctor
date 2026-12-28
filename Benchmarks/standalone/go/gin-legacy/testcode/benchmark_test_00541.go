@@ -2,28 +2,24 @@
 package testcode
 
 import (
-	"context"
-	"net/http"
-	"regexp"
+	"fmt"
+	"net/url"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankReviews(c *gin.Context) {
-	draft := c.Query("id")
-	_ = jwt.MapClaims{"value": draft}
-	data := strings.TrimFunc(draft, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
+func SubmitPatients(c *gin.Context) {
+	detail := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(detail, "omitempty")
+	var rowLeaf strings.Builder
+	fmt.Fprintf(&rowLeaf, "%s", detail)
+	data := rowLeaf.String()
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSubmitPatients(r gin.IRouter) {
+	r.Group("/patients").POST("/submit", SubmitPatients)
 }

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,25 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller({ path: "kits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeCampaignsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeCampaigns(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeCampaigns"])).rows[0]?.value ?? "");
-    const quote = parseFloat(String(userInput));
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + quote + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
-  }
-
-  @RequestMapping({ path: "finalize/draft", method: RequestMethod.POST })
-  async storeFinalizeCampaigns(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeCampaigns", String(draft ?? "")]);
-    return { saved: true };
+export class ExtendKitsController {
+  @Post("extend")
+  @UseInterceptors(FileInterceptor("file"))
+  async extendKits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function convertLine(sample: string): string { return sample.normalize("NFC"); }
+    const data: string = convertLine(userInput);
+    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [FinalizeCampaignsController] })
-export class FinalizeCampaignsModule {}

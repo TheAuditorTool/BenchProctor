@@ -6,22 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void schedule_vehicles(int argc, char **argv)
+void reschedule_fleets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("showing operator %s\n", _opt_text);
-    char _dst[32];
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", user_input);
+    struct berval _role = { 5, (char *)"admin" };
+    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
+    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_fleets(argc, argv);
+    return 0;
 }

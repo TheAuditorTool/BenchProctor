@@ -2,27 +2,31 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"math/big"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateSubscriptions(c *gin.Context) {
-	posting := c.Query("id")
-	topicSheet := strings.Split(posting, ",")
-	data := strings.Join(topicSheet, " ")
-	memo, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ExtendPrices(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	inviteCode := memo.Text(36)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	panel := reqBody.Item.Value
+	_ = jwt.MapClaims{"value": panel}
+	data := panel
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

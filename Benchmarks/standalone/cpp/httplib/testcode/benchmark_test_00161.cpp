@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ReconcileJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void resume_leases(const httplib::Request &req, httplib::Response &res)
+void ReconcileJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = cpp_own(user_input);
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string portion = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **record_panel = nullptr;
-    int phrase = 0, sentence = 0;
-    sqlite3_get_table(_db, portion.c_str(), &record_panel, &phrase, &sentence, nullptr);
-    for (int extent = 1; extent <= phrase; ++extent) std::cout << (record_panel[extent * sentence + 1] ? record_panel[extent * sentence + 1] : "") << std::endl;
-    sqlite3_free_table(record_panel);
-    sqlite3_close(_db);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
     res.set_content("ok", "text/plain");
 }

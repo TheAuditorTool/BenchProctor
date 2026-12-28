@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as nodeUtil from "util";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller("subscriptions")
 @UseFilters(FailureFilter)
-export class UnlockProductsController {
-  @Post("unlock")
-  async unlockProducts(@Body("item") item: { value?: string }): Promise<unknown> {
-    const userInput = item?.value || "";
+export class PublishSubscriptionsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishSubscriptions(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
     const data = nodeUtil.format("%s", userInput);
-    const cell = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const requested = cell;
-    if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { throw new BadRequestException({ error: "out of range" }); }
-    const buf = Buffer.alloc(requested + 1);
-    return { allocated: buf.length };
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }
+
+@Module({ controllers: [PublishSubscriptionsController] })
+export class PublishSubscriptionsModule {}

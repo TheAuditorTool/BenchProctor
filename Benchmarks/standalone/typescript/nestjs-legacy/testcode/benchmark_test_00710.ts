@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,21 +20,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("timesheets")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumeTimesheetsController {
-  @Post("resume")
-  async resumeTimesheets(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption: string[] = [];
-    for (const sectionLine of String(userInput).split(',')) { if (sectionLine !== '') { caption.push(sectionLine); } }
-    const data: string = caption.join(',');
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export class ReviewPositionsController {
+  @RequestMapping({ path: "positions/review", method: RequestMethod.POST })
+  async reviewPositions(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = Buffer.from(userInput, "base64").toString();
+    const piece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    new Function("return (" + String(piece) + ");")();
     return { created: true };
   }
 }

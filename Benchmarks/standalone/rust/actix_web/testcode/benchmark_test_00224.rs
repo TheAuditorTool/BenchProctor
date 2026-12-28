@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn rate_customers(req: HttpRequest) -> HttpResponse {
-    let piece = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn close_trips(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let item = {
+        let mut strip_slip = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(panel) = _field.content_disposition().and_then(|sample| sample.get_filename()) { strip_slip = panel.to_string(); break; }
+        }
+        strip_slip
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", piece).ok();
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let draft_piece = actix_web::cookie::Cookie::build("timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    HttpResponse::Ok().cookie(_cookie).cookie(draft_piece).json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let mut data = item.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let row_strip = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", row_strip)).await;
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

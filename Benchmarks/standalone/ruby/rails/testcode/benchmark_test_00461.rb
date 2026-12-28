@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi/escape"
 
-class PrioritizeSurveysController < ApplicationController
+class LockProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +11,23 @@ class PrioritizeSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_surveys
-    user_input = request.query_parameters[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+  def lock_programs
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:lock_programs"]))).to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A[\w\s'.-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'") }
+    render json: { updated: updated }
+  end
+
+  def store_lock_programs
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:lock_programs", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

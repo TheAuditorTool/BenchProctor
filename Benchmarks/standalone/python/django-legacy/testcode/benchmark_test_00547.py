@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+import json
+import os
+import hashlib
+from pydantic import create_model
 
 
-def pin_parcels(request):
-    note = request.META.get('HTTP_REFERER', '')
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    reshape_piece = lambda page_stack: page_stack.strip()
-    data = reshape_piece(note)
-    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
-    return JsonResponse({"saved": True})
+def notify_appointments(request):
+    paragraph = json.loads(request.body or b'{}').get('payload', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    data = '%s' % (paragraph,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading_part = algorithms.ARC4(key)
+    heading = Cipher(heading_part, mode=None).encryptor()
+    ciphertext = heading.update(str(data).encode()) + heading.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)
 
 
 urlpatterns = [
-    path("parcels/pin", pin_parcels, name="parcels-pin"),
+    path("appointments/notify", notify_appointments, name="appointments-notify"),
 ]

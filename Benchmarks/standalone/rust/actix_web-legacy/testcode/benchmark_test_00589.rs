@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn suspend_assets(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let outline = {
-        let mut posting_page = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(part) = _field.content_disposition().and_then(|element| element.get_filename()) { posting_page = part.to_string(); break; }
-        }
-        posting_page
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
-    let mut content = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    content.extend([("value", outline.clone())]);
-    let data = content["value"].clone();
-    let row_batch: Option<String> = std::env::var(data.as_str()).ok();
-    let value = row_batch.unwrap();
-    let _ = value;
+pub async fn pause_bookings() -> HttpResponse {
+    let detail = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:pause_bookings'");
+    let data = detail.replace("\t", " ");
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/assets/suspend", actix_web::web::post().to(suspend_assets));
+pub async fn store_pause_bookings(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let tile_slip = form.get("draft").cloned().unwrap_or_default();
+    let Ok(paragraph) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if paragraph.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:pause_bookings", tile_slip]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

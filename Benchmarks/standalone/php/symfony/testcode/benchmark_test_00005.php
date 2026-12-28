@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class CloseUnitsController
+#[Route(name: 'collections_', path: '/collections')]
+class ListCollectionsController
 {
-    #[Route(path: '/units/close', name: 'units_close', methods: ['POST'])]
-    public function closeUnits(Request $request)
+    #[Route('/list', methods: ['POST'])]
+    public function listCollections(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        ['value' => $data] = ['value' => $userInput];
-        $portion = hash_init('md4');
-        hash_update($portion, (string)$data);
-        $digest = hash_final($portion);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $portion): string => strtoupper($portion[0]), (string) $userInput);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        $fieldPanel = (string)$data;
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $fieldPanel]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open3"
+require "sequel"
 
-class SplitVenues < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class LockUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +19,11 @@ class SplitVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/venues/split") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |page| page.provided? && page.basic? ? page.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+  post "/" do
+    user_input = params[:field].to_s
+    data, = user_input.to_s.partition("\0")
+    DB[:users].where(id: data).all
     content_type :json
-    JSON.generate({ hosts: hosts })
+    JSON.generate({ status: "ok" })
   end
 end

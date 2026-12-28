@@ -7,17 +7,15 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'agreements_', path: '/agreements')]
-class CloseAgreementsController
+#[Route('/purchases/track', methods: ['POST'])]
+class TrackPurchasesController
 {
-    #[Route('/close', methods: ['POST'])]
-    public function closeAgreements(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($page) => $page !== null))[0];
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $data = str_replace("\0", '', $userInput);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

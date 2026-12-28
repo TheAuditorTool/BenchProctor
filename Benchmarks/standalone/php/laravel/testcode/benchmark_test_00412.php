@@ -5,15 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ListCustomersController
+class TallyPackagesController
 {
-    public function __invoke(Request $request)
+    public function tallyPackages(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $slot = explode(',', $userInput);
-        $data = implode(' ', $slot);
-        $digest = md5((string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        setcookie('session', (string)$userInput, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
+        return response()->json(['ok' => 1], 200);
     }
 }

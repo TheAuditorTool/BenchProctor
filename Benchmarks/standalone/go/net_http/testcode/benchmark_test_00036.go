@@ -2,34 +2,55 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ActivateProductsHandler struct{}
-
-func (ActivateProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	block := r.Host
-	_ = (&yaml.Node{}).Encode(block)
-	cardTile := context.WithValue(context.Background(), ctxKey("request_value"), block)
-	data, _ := cardTile.Value(ctxKey("request_value")).(string)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+func PauseForecasts(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
+	remark := reqBody.Item.Value
+	_ = validator.New().Var(remark, "omitempty")
+	memoCard := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(memoCard, r) {
+			return -1
+		}
+		return r
+	}, remark)
+	listing := r.Header.Get("X-Region")
+	if listing == "" {
+		listing = "emea"
 	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-}
-
-func registerActivateProducts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /products/activate", ActivateProductsHandler{})
+	content := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !content.MatchString(listing) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Region", listing)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

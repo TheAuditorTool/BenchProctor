@@ -6,21 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
 
-struct c_xml_source { const char *data; size_t left; };
-static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
-
-void reconcile_contacts(int argc, char **argv)
+void summarize_segments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("showing length %d\n", _opt_rows);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    struct c_xml_source _src = { data, strlen(data) };
-    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlGetIntSubset(_xd) != NULL) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_segments(argc, argv);
+    return 0;
 }

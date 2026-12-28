@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
-import jsonschema
+import yaml
+from app_runtime import db
 
 
-def close_assets(request):
-    title = request.body.decode('utf-8')
-    _request_doc = {'value': title}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    title = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(title), re.DOTALL).group(1)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return JsonResponse({"saved": True})
+class PinLeads(View):
+    def post(self, request):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_leads',)) or {'value': ''})['value']
+        if stored_value:
+            data = stored_value
+        else:
+            data = ''
+        cell = [sample_strip for sample_strip in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+        return JsonResponse({'documents': len(cell)}, status=200)
+
+
+class StorePinLeads(View):
+    def post(self, request):
+        draft = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_leads', draft))
+        return JsonResponse({'saved': True}, status=200)

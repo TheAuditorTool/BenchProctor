@@ -1,26 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as childProcess from "child_process";
 
-export const cancelPickups = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  }
-  const quote = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = quote;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+export const approveCoupons = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }

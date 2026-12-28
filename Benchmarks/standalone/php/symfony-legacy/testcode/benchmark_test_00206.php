@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/inspections/reserve', methods: ['POST'])]
-class ReserveInspectionsController
+class TallyPromotionsController
 {
-    public function __invoke(Request $request)
+    public function tallyPromotions(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $peerField = (string) $request->query->get('theme', 'light');
+        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', '__Secure-session=' . rawurlencode((string)$userInput) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import os
-import hashlib
-import hmac
-import base64
-import pickle
+from flask.views import MethodView
+import socket
+import urllib.parse
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 import jsonschema
 
 
-bp = Blueprint("finalize_lots", __name__)
-
-
-@bp.post("/finalize", endpoint="lots_finalize")
-def finalize_lots():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = str(json_value).replace('\x00', '')
-    content = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not content:
-        return jsonify({'error': 'payload signing is not configured'}), 503
-    data, _, record_item = str(data).rpartition('.')
-    strip = base64.urlsafe_b64encode(hmac.new(content.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(record_item.encode(), strip):
-        return jsonify({'error': 'payload signature mismatch'}), 403
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+class TransferDispatches(MethodView):
+    def post(self):
+        outline = request.form.get('multipart_field', '')
+        _request_doc = {'value': outline}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        outline = _request_doc['value']
+        remark_page = {'value': outline}
+        data = remark_page.get('value', '')
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as snapshot:
+            snapshot.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+        return jsonify({"result": "success"})

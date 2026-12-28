@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
+require "socket"
 
-class BatchPeriods < Sinatra::Base
+class BatchCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,18 @@ class BatchPeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/periods/batch" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = format("%<value>s", value: user_input)
-    digest = Digest::SHA256.hexdigest(data.to_s)
+  post Mustermann.new("/courses/batch") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

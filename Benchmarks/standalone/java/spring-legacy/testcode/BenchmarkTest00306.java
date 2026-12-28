@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00306 {
     @InitBinder
@@ -28,14 +28,19 @@ public class BenchmarkTest00306 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/projects/reassign", method = RequestMethod.POST)
-    @ResponseBody
-    public void reassignProjects(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portion = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        String data = java.util.stream.Stream.of(portion, "default").filter(sentenceStrip -> !sentenceStrip.isBlank()).findFirst().orElse("");
-        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @GetMapping("/rewards/archive/{*pathId}")
+    public void archiveRewards(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        java.io.StringWriter draftLot = new java.io.StringWriter();
+        new java.io.PrintWriter(draftLot).printf("%s", sentence);
+        String data = draftLot.toString();
+        org.bouncycastle.crypto.Digest block = new org.bouncycastle.crypto.digests.SHA256Digest();
+        byte[] card = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        block.update(card, 0, card.length);
+        byte[] digest = new byte[block.getDigestSize()];
+        block.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

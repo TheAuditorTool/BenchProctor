@@ -2,35 +2,30 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
 )
 
-func ResumeTickets(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	var data string
-	if authHeader != "" {
-		data = authHeader
+func ConfirmSubscriptions(c *gin.Context) {
+	region := c.DefaultQuery("region", "emea")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-region", Value: region, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	summary := c.PostForm("multipart_field")
+	data := summary
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if pin := c.GetHeader("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
-	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerConfirmSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/confirm", ConfirmSubscriptions)
 }

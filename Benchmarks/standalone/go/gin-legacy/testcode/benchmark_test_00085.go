@@ -2,39 +2,39 @@
 package testcode
 
 import (
-	"fmt"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20"
 )
 
-func TrackPayouts(c *gin.Context) {
-	var item string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackPayouts").Scan(&item)
-	sentenceRow := strings.Split(item, ",")
-	data := strings.Join(sentenceRow, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func MergeAddresses(c *gin.Context) {
+	strip := c.GetHeader("Referer")
+	_ = validator.New().Var(strip, "omitempty")
+	data := strings.ReplaceAll(strip, "\x00", "")
+	var clauseEntry [32]byte
+	if _, err := cryptorand.Read(clauseEntry[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	field := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(field)
+	page, err := chacha20.NewUnauthenticatedCipher(clauseEntry[:], make([]byte, chacha20.NonceSize))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreTrackPayouts(c *gin.Context) {
-	block := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackPayouts", block); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	remark := make([]byte, 32)
+	page.XORKeyStream(remark, remark)
+	resetToken := hex.EncodeToString(remark)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

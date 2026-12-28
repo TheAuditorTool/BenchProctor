@@ -1,13 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-import io
+from django.urls import path
+from django.http import HttpResponse
+import jsonschema
 
 
-def cancel_fulfillments(request):
-    passage = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    def resolve_slip(sheet_line):
-        yield sheet_line
-    data = next(resolve_slip(passage))
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def arrange_card(slot):
+    def tidy_lot():
+        return slot.strip()
+    return tidy_lot
+
+def publish_jobs(request):
+    remark_slip = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': remark_slip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark_slip = _request_doc['value']
+    quote = arrange_card(remark_slip)
+    data = quote()
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+
+
+urlpatterns = [
+    path("jobs/publish", publish_jobs, name="jobs-publish"),
+]

@@ -5,12 +5,15 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.xml.xpath.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/inspections")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00111 {
 
@@ -33,22 +36,26 @@ public class BenchmarkTest00111 {
         }
     }
 
+    static final class VolumeBlock {
+        private final String excerpt;
+        VolumeBlock(String excerpt) { this.excerpt = java.util.Objects.requireNonNullElse(excerpt, "").strip(); }
+        String getPayload() { return excerpt; }
+    }
+
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Path("/extend")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveRegistrations(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sheet = xmlBody;
-        String data;
-        if (sheet.length() > 65536) { data = sheet.substring(0, 65536); }
-        else { data = sheet; }
-        java.security.interfaces.RSAPublicKey noticeColumn = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(noticeColumn, null));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { return Response.status(401).entity("unsupported token algorithm").build(); }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response extendInspections(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pieceBlock = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pieceBlock);
+        VolumeBlock excerpt = new VolumeBlock(pieceBlock);
+        String data = excerpt.getPayload();
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

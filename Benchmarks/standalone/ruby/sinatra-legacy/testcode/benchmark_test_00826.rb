@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReviewBudgets < Sinatra::Base
+class AssignCredits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +19,16 @@ class ReviewBudgets < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:region] || "main").to_s
-    peer_found = DB[:regions].where(code: peer_field_value).get(:name)
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    topic_entry = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless topic_entry.call(value: data.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ status: "ok", region: peer_found })
+    JSON.generate({ status: "ok" })
   end
 end

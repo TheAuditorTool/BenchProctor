@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-import re
-from marshmallow import Schema, fields
+import subprocess
+import jsonschema
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def notify_channels(request):
-    page = request.body.decode('utf-8')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    data = '{}'.format(page)
+def pause_contracts(request):
+    card = request.META.get('HTTP_AUTHORIZATION', '')
+    memo_sheet = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(memo_sheet)
+    card = memo_sheet['value']
+    data = str(card).replace('\x00', '')
     try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    requests.head(str(data), allow_redirects=False, timeout=5)
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("contracts/pause", pause_contracts, name="contracts-pause"),
+]

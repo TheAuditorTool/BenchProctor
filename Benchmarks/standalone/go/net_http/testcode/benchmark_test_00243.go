@@ -3,28 +3,35 @@ package testcode
 
 import (
 	"net/http"
-	"net/http/httputil"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelEnrollments(w http.ResponseWriter, r *http.Request) {
-	subject, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+type PauseCartsHandler struct{}
+
+func (PauseCartsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	excerpt := r.FormValue("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": excerpt})
+	data, _ := strings.CutPrefix(excerpt, "\ufeff")
+	panelField := r.Header.Get("X-Direction")
+	if panelField == "" {
+		panelField = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(panelField) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	sentenceField := subject.Value
-	_ = (&yaml.Node{}).Encode(sentenceField)
-	draft := strings.Split(sentenceField, ",")
-	data := strings.Join(draft, " ")
-	content := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	outline, err := url.Parse(content)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
-		return
-	}
-	httputil.NewSingleHostReverseProxy(outline).ServeHTTP(w, r)
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(panelField) + ">; rel=\"self\"")
+	clause := filepath.Join("/var/app/data", filepath.Base(data))
+	os.Remove(clause)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseCarts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /carts/pause", PauseCartsHandler{})
 }

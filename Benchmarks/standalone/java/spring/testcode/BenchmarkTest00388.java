@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00388 {
     @InitBinder
@@ -28,19 +29,21 @@ public class BenchmarkTest00388 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String condenseExtent(String v) { return v.strip(); }
-
-    @PostMapping({"/lots/rank", "/lots/rank/"})
-    public void rankLots(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data = condenseExtent(segment);
-        String sideRequested = request.getParameter("tab");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
-            response.setHeader("X-Tab", sideProcessed);
-        }
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.getWriter().print("<div>" + data + "</div>");
+    @RequestMapping(value = "/tours/settle", method = RequestMethod.GET)
+    @ResponseBody
+    public void settleTours(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = sessionToken != null ? sessionToken : "";
+        java.util.List<String> phrasePage = new java.util.ArrayList<>();
+        for (String fragment : chunk.split(",")) { phrasePage.add(fragment.trim()); }
+        String data = String.join(",", phrasePage);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
+        String outline = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+        response.setHeader("X-Tab", outline);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
+from flask import make_response
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("submit_registrations", __name__)
-
-
-@bp.post("/registrations/submit")
-def submit_registrations():
-    referer_value = request.headers.get('Referer', '')
-    match {'value': referer_value}:
-        case {'value': data}:
-            pass
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+def archive_listings():
+    requested = request.args.get('theme', 'light')
+    item = request.headers.get('Referer', '')
+    _request_doc = {'value': item}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    item = _request_doc['value']
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Host-session', str(item), secure=True, httponly=True, samesite='Strict')
+    return resp

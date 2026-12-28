@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class PinContractsController {
-  @RequestMapping({ path: "contracts/pin", method: RequestMethod.POST })
-  async pinContracts(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    await fetch(String(data), { redirect: "manual" });
-    return { created: true };
+export class PauseReviewsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseReviews(@Res() res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pauseReviews"])).rows[0]?.value ?? "");
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const columnCard = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const snapshotSlip = columnCard.get(String(data));
+    if (snapshotSlip === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.status(302).set("Location", String(snapshotSlip)).end(); return;
+  }
+
+  @RequestMapping({ path: "pause/draft", method: RequestMethod.POST })
+  async storePauseReviews(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pauseReviews", String(draft ?? "")]);
+    return { saved: true };
   }
 }
+
+@Module({ controllers: [PauseReviewsController] })
+export class PauseReviewsModule {}

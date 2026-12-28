@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class SplitAgreementsController {
-  @Post("split")
-  async splitAgreements(@Headers("x-custom-header") hdr: string, @Query("menu") menuQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const field = String(menuQuery ?? "home");
-    const passageBatch = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const topic = passageBatch.get(String(field));
-    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Menu", topic);
-    const data = `${userInput}`;
-    const fragment = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const detail = fragment.get(String(data));
-    if (detail === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(detail)) + '">';
+export class ReassignSegmentsController {
+  @Post("reassign")
+  async reassignSegments(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slot = String(userInput);
+    let data;
+    switch (slot.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = slot.normalize('NFC'); break;
+      default: data = slot; break;
+    }
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }

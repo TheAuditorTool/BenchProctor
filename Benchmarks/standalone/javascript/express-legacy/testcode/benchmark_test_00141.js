@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function reschedulePackages(req, res) {
-  const requestValue = req.body || "";
+async function lockPositions(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const heading = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(heading))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", heading);
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  process.stderr.write("user action: " + String(data) + "\n");
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
   res.json({ done: true });
 }
 
-module.exports = { reschedulePackages };
+module.exports = (app) => {
+  app.route("/positions/lock").post((req, res, next) => lockPositions(req, res).catch(next));
+};

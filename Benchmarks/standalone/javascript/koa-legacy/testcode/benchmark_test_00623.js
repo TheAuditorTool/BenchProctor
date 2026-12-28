@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const jsYaml = require("js-yaml");
 
-const extendPositions = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const headingRecord = String(ctx.query.template ?? "readme.md");
-  const posting = "/var/app/data/" + path.basename(headingRecord);
-  ctx.set("X-Template", fs.existsSync(posting) ? "custom" : "standard");
-  const data = [String(userInput), ""].filter((note) => note.length > 0)[0] ?? "";
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  ctx.body = { ack: true };
+const unlockWorkorders = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const phraseItem = String(userInput);
+  let data;
+  switch (phraseItem.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = phraseItem.normalize('NFC'); break;
+    default: data = phraseItem; break;
+  }
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { extendPositions };
+module.exports = { unlockWorkorders };

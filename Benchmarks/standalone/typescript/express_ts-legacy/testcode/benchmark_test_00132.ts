@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as joi from "joi";
+import * as zod from "zod";
 
-export const showPrograms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { res.status(404).json({error:"not found"}); return; }
-  const value = (row as any).name;
-  res.json({ name: value }); return;
+export const planKits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const detail = new Map([["value", String(userInput)]]);
+  const data = detail.get("value") ?? "";
+  await fetch(String(data), { redirect: "manual" });
+  res.json({ accepted: true });
 }

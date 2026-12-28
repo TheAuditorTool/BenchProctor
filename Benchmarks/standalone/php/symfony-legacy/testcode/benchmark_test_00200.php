@@ -5,29 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'registrations_', path: '/registrations')]
-class ReviewRegistrationsController
+class ArchiveBookingsController
 {
-    #[Route('/review', methods: ['POST'])]
-    public function reviewRegistrations(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query->get('banner', '');
-        if ($peerField !== '') {
-            $column = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
-            return new Response($column, 200, ['Content-Type' => 'text/html']);
-        }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $sheetRow = new \DOMDocument();
-        $sheetRow->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $element = $sheetRow->createDocumentFragment();
-        $element->appendXML((string)$data);
-        $sheetRow->getElementsByTagName('div')->item(0)->appendChild($element);
-        $html = $sheetRow->saveHTML();
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ArchiveBookings']) ?: '';
+        $data = "{$userInput}";
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $data]);
         return new Response($html, 200, ['Content-Type' => 'text/html']);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ArchiveBookings', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

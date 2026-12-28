@@ -3,20 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route('/itineraries/batch', methods: ['POST'])]
-class BatchItinerariesController
+class PauseSurveysController
 {
-    public function __invoke(Request $request)
+    public function pauseSurveys(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
-        $card = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $card]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $sentence = explode(',', $userInput);
+        $data = implode(' ', $sentence);
+        $peerField = (string) $request->query->get('region', 'north');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $passageRow = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $snapshot = curl_init((string)$passageRow);
+        curl_setopt_array($snapshot, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($snapshot);
+        $status = curl_getinfo($snapshot, CURLINFO_RESPONSE_CODE);
+        return new JsonResponse(['region' => $peerProcessed, 'status' => $status], 200);
     }
 }

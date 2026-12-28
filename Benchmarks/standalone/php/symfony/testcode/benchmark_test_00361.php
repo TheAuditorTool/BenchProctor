@@ -3,31 +3,16 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/assets/reassign', methods: ['POST'])]
-class ReassignAssetsController
+class ScheduleAgreementsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function scheduleAgreements(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReassignAssets']) ?: '';
-        $excerpt = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($excerpt) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('theme', 'light');
-        setcookie('__Host-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return $resp;
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReassignAssets', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

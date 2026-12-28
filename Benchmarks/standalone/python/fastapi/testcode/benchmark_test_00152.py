@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import jwt
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
+
+def gather_unit(clause_slip):
+    def condense_stack():
+        return clause_slip.strip()
+    return condense_stack
 
 router = APIRouter()
 
 
-@router.api_route("/quotes/batch", methods=["POST"])
-async def batch_quotes(request: Request):
-    panel = request.headers.get('accept', '')
-    _request_doc = {'value': panel}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    data, extent_part, text = str(panel).partition('\x00')
-    quantities = [int(q) for q in str(data).split(',')]
-    sheet = sum(quantities)
-    if not -2147483648 <= sheet <= 2147483647:
-        return JSONResponse({'error': 'total too large'}, status_code=400)
-    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
-    return JSONResponse({'total': int(total)}, status_code=200)
+@router.post("/events/merge")
+async def merge_events(request: Request):
+    segment = request.headers.get('origin', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    phrase = gather_unit(segment)
+    data = phrase()
+    requested = request.query_params.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

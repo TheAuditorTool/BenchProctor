@@ -2,36 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/blowfish"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveTickets(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	listing := reqBody.Payload
-	_ = jwt.MapClaims{"value": listing}
-	listingSheet := "https://cdn.gocdn.net/catalog/" + url.PathEscape(listing)
-	fragment := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fragment.Get(listingSheet)
+type ListPositionsHandler struct{}
+
+func (ListPositionsHandler) handle(c *gin.Context) {
+	content := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(content)
+	data, _ := strings.CutPrefix(content, "\ufeff")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sectionRecord, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerArchiveTickets(r gin.IRouter) {
-	r.Group("/tickets").POST("/archive", ArchiveTickets)
+	memo := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	element := append([]byte(data), bytes.Repeat([]byte{byte(memo)}, memo)...)
+	clause := make([]byte, blowfish.BlockSize)
+	rand.Read(clause)
+	cipherOut := make([]byte, len(element))
+	cipher.NewCBCEncrypter(sectionRecord, clause).CryptBlocks(cipherOut, element)
+	cipherOut = append(clause, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

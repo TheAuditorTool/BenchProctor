@@ -6,19 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/credits/submit', methods: ['POST'])]
-class SubmitCreditsController
+#[Route(name: 'seasons_', path: '/seasons')]
+class PrioritizeSeasonsController
 {
-    public function __invoke(Request $request)
+    #[Route('/prioritize', methods: ['POST'])]
+    public function prioritizeSeasons(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $peerField = (string) $request->query->get('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['unit' => $peerListing !== false, 'verified' => $verdict !== false], 200);
     }
 }

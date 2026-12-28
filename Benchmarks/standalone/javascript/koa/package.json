@@ -9,7 +9,7 @@
     "@xmldom/xmldom": "0.9.12",
     "ajv": "8.20.0",
     "amqplib": "2.2.0",
-    "axios": "1.21.0",
+    "axios": "1.22.0",
     "bcrypt": "6.0.0",
     "better-sqlite3": "12.11.1",
     "cookie": "2.0.1",
@@ -31,9 +31,7 @@
     "node-serialize": "0.0.4",
     "nunjucks": "3.2.4",
     "pg": "8.23.1",
-    "pg-hstore": "2.3.4",
     "redis": "6.3.0",
-    "sequelize": "6.37.8",
     "sqlite3": "6.0.1",
     "typeorm": "1.1.2",
     "xpath": "0.0.35",
@@ -43,7 +41,6 @@
     "cross-spawn": "7.1.2",
     "dompurify": "3.5.0",
     "follow-redirects": "1.16.2",
-    "parse5": "8.1.1",
-    "semver": "7.8.6"
+    "parse5": "8.1.1"
   }
 }

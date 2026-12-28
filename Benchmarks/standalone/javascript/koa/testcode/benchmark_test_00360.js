@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const fs = require("fs");
 
-const trackRewards = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  ctx.body = { record: record.toString("hex") }; return;
+const suspendDeposits = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(userInput);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { trackRewards };
+module.exports = suspendDeposits;

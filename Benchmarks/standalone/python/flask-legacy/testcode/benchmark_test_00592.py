@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import send_file
-import os
-from flask import request
-from pydantic import create_model
+import secrets
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def activate_rentals():
-    row = request.form.get('multipart_field', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    data, piece_part, draft = str(row).partition('\x00')
-    checked_path = os.path.normpath(data)
-    return send_file('/var/app/data/' + str(checked_path))
+bp = Blueprint("pause_expenses", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/rentals/activate", view_func=activate_rentals, methods=["POST"])
+@bp.post("/expenses/pause")
+def pause_expenses():
+    piece = request.headers.get('X-Forwarded-Host', '')
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    def tidy_stack(item):
+        yield item
+    data = next(tidy_stack(piece))
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

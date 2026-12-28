@@ -4,20 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReconcileDepartmentsController
+class RateWarehousesController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $caption = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($caption) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $rows = (int) $data;
-        $fieldRow = $rows * 8;
-        if (!is_int($fieldRow)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray($fieldRow);
-        return response()->json(['slots' => $slots->getSize()], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $peerField = (string) $request->header('X-Expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        session(['last_expanded' => $peerParsedBool]);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['result' => $result], 200);
     }
 }

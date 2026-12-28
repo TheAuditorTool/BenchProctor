@@ -2,38 +2,60 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func RatePrograms(c *gin.Context) {
-	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
-		excerpt, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
+func RescheduleReceipts(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		text, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
 		if err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(excerpt))
+		var noteItem []string
+		for text.Next() {
+			var listing string
+			if text.Scan(&listing) == nil {
+				noteItem = append(noteItem, listing)
+			}
+		}
+		text.Close()
+		block, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || block < 0 || block >= len(noteItem) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		noteStrip := noteItem[block]
+		c.Header("X-Annex-Id", noteStrip)
 	}
-	fieldValue := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	noticeUnit := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(noticeUnit)
+	segments := strings.Split(noticeUnit, ",")
+	data := strings.Join(segments, " ")
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	headingItem, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, headingItem))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

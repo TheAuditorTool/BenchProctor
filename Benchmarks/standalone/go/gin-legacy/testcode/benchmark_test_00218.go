@@ -2,44 +2,36 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"bytes"
+	"crypto/rand"
+	"fmt"
 	"io/ioutil"
+	"math/big"
 	"net/http"
-	"net/url"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateCampaigns(c *gin.Context) {
-	notice, err := ioutil.ReadAll(c.Request.Body)
+func PublishDeposits(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	partItem := string(notice)
-	_ = jwt.MapClaims{"value": partItem}
-	data := strings.Join(strings.FieldsFunc(partItem, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	panel, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	xmlBody := string(rawBytes)
+	var segmentPart bytes.Buffer
+	segmentPart.WriteString(xmlBody)
+	data := segmentPart.String()
+	sectionField, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	entry := x509.NewCertPool()
-	entry.AppendCertsFromPEM(panel)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: entry}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
+	otpCode := fmt.Sprintf("%06d", sectionField.Int64())
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerCreateCampaigns(r gin.IRouter) {
-	r.Group("/campaigns").POST("/create", CreateCampaigns)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

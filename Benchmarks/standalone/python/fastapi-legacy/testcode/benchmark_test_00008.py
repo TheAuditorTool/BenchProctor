@@ -1,34 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
-import jsonschema
+import requests
 
-
-@dataclass
-class RegisterLine:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def rank_carts(request: Request):
-    slot = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': slot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    phrase_entry = RegisterLine(payload=slot)
-    data = phrase_entry.payload
-    quantity = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            cell = np.int32(1999)
-            total_cents = np.int32(quantity) * cell
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'quantity too large'}, status_code=400)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+async def pause_trips(request: Request):
+    panel = request.query_params.get('id', '')
+    remark_batch = {'value': panel}
+    data = remark_batch.get('value', '')
+    chunk = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = chunk.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return {"updated": True}
 
 
-router.add_api_route("/carts/rank", rank_carts, methods=["POST"])
+router.add_api_route("/trips/pause", pause_trips, methods=["POST"])

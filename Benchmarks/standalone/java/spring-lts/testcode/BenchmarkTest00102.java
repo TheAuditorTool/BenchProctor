@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tenants")
 @Validated
 public class BenchmarkTest00102 {
     @InitBinder
@@ -29,21 +28,16 @@ public class BenchmarkTest00102 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/settle", name = "tenants.settle")
-    public void settleTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String data = java.util.Optional.ofNullable(tile).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> tile);
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.interfaces.RSAPublicKey tileLine = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(tileLine);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { response.sendError(401, "invalid token"); return; }
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        if (!"https://issuer.internal".equals(tokenClaims.path("iss").asText()) || !"orders-api".equals(tokenClaims.path("aud").asText())) { response.sendError(401, "invalid token"); return; }
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    @GetMapping("/rosters/merge")
+    public void mergeRosters(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        String data = snapshot.substring(0, Math.min(snapshot.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Channel", sideProcessed);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,23 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileForecastsController
+class UpdateClaimsController
 {
-    public function reconcileForecasts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $caption = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $caption->payload;
-        $peerField = (string) $request->header('X-Ratio', '0.5');
-        $peerProcessed = (float)$peerField;
-        session(['last_ratio' => $peerProcessed]);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['result' => $result], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return response()->json(['label' => $peerField, 'updated' => $updated], 200);
     }
 }

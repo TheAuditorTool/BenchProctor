@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00164 {
     @InitBinder
@@ -28,23 +28,35 @@ public class BenchmarkTest00164 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/partners/plan", method = RequestMethod.GET)
-    @ResponseBody
-    public void planPartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(element);
-        java.io.StringWriter cellTile = new java.io.StringWriter();
-        new java.io.PrintWriter(cellTile).printf("%s", element);
-        String data = cellTile.toString();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        String section = java.net.URI.create(data).getHost();
-        byte[] part = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket sheet = new java.net.DatagramSocket()) {
-            sheet.send(new java.net.DatagramPacket(part, part.length, java.net.InetAddress.getByName(section), 8125));
+    @GetMapping("/invoices/unlock")
+    public void unlockInvoices(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        StringBuilder headingField = new StringBuilder();
+        headingField.append(section);
+        String data = headingField.toString();
+        String sideRequested = request.getHeader("X-Device-Token");
+        if (sideRequested != null) {
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            if (!"https://issuer.internal".equals(sideTokenClaims.path("iss").asText()) || !"orders-api".equals(sideTokenClaims.path("aud").asText())) { response.sendError(401, "invalid token"); return; }
+            response.setHeader("X-Device-Token-Subject", sideTokenClaims.path("sub").asText());
         }
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.interfaces.RSAPublicKey tile = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(tile);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

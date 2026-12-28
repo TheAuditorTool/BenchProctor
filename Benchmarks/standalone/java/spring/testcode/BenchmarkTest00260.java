@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +12,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00260 {
+    private static class UserInput {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public UserInput() {}
+        public UserInput(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,22 +35,24 @@ public class BenchmarkTest00260 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/reviews/extend", method = RequestMethod.GET)
-    @ResponseBody
-    public void extendReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Properties detail = new java.util.Properties();
-        detail.setProperty("value", "");
-        java.util.Properties clauseRecord = new java.util.Properties(detail);
-        if (!authHeader.isBlank()) { clauseRecord.setProperty("value", authHeader); }
-        String data = clauseRecord.getProperty("value");
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
-        }
+    @PostMapping("/appointments/suspend")
+    public void suspendAppointments(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String jsonValue = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
+        java.util.Map.Entry<String, Boolean> page = jsonValue.startsWith("\uFEFF") ? java.util.Map.entry(jsonValue.substring(1), true) : java.util.Map.entry(jsonValue, false);
+        String data = page.getValue() ? page.getKey().strip() : page.getKey();
+        javax.net.ssl.TrustManager[] pagePart = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] slot, String item){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] slot, String item){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext draft = javax.net.ssl.SSLContext.getInstance("TLS");
+        draft.init(null, pagePart, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(draft.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((sampleExtent, phrase) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

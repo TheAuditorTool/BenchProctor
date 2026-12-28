@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
-import * as stream from "node:stream";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,23 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "surveys", scope: Scope.DEFAULT })
+@Controller("accounts")
 @UseFilters(FailureFilter)
-export class DuplicateSurveysController {
-  @Post("duplicate")
-  @UsePipes(new ValidationPipe())
-  async duplicateSurveys(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (requestProblem) { data = userInput; }
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const field = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", field, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+export class TallyAccountsController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyAccounts(@Body("field") field: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    const data = String(userInput).split(",").map((sentence) => sentence.trim()).join(",");
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }
+
+@Module({ controllers: [TallyAccountsController] })
+export class TallyAccountsModule {}

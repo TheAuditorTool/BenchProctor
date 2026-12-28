@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SubmitTripsController
+#[Route(name: 'tasks_', path: '/tasks')]
+class CancelTasksController
 {
-    public function __invoke(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelTasks(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $excerpt = [];
-        foreach (explode(',', (string) $userInput) as $sectionCard) { $excerpt[] = trim($sectionCard); }
-        $data = implode(',', $excerpt);
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->query->get('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

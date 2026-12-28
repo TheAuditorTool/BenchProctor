@@ -4,22 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class PlanShipmentsController
+class ExtendBadgesController
 {
-    #[Route(path: '/shipments/plan', name: 'shipments_plan', methods: ['POST'])]
-    public function planShipments(Request $request)
+    public function extendBadges(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $title = " \t";
+        $data = implode("\n", array_map(function (string $detailGroup) use ($title): string { return rtrim($detailGroup, $title); }, explode("\n", (string) $userInput)));
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $strip = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        if (openssl_verify($strip, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return throw new HttpException(403, 'invalid signature'); }
+        $order = json_decode($strip, true) ?: [];
+        if (($order['iss'] ?? '') !== 'https://issuer.internal' || ($order['aud'] ?? '') !== 'orders-api') { return throw new HttpException(403, 'invalid signature'); }
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

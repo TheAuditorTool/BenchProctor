@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import lxml.html
-from django.http import HttpResponse
-import re
+import json
 
 
-def schedule_itineraries(request):
-    memo = request.body.decode('utf-8')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(memo)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    page_stack = lxml.html.fragment_fromstring('<div>' + str(memo) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(page_stack, encoding='unicode'), content_type='text/html')
+def track_transfers(request):
+    outline_strip = request.FILES['upload'].name
+    settle_unit = lambda topic: topic.strip()
+    data = settle_unit(outline_strip)
+    extent_lot = json.loads(data)
+    return JsonResponse({'parsed': str(extent_lot)}, status=200)
 
 
 urlpatterns = [
-    path("itineraries/schedule", schedule_itineraries, name="itineraries-schedule"),
+    path("transfers/track", track_transfers, name="transfers-track"),
 ]

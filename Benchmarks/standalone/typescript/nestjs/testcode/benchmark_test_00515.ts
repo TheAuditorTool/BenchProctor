@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +17,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("appointments")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendAppointmentsController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  async suspendAppointments(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class SettleCategoriesController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async settleCategories(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (taskProblem) { data = userInput; }
-    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    const data = `${userInput}`;
+    class PamphletGroup {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const part = new PamphletGroup();
+    part.value = String(data);
+    const rowCard = validateSync(part);
+    if (rowCard.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const summaryTile = part.value;
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(summaryTile));
     return { created: true };
   }
 }
 
-@Module({ controllers: [SuspendAppointmentsController] })
-export class SuspendAppointmentsModule {}
+@Module({ controllers: [SettleCategoriesController] })
+export class SettleCategoriesModule {}

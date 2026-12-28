@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const nodeUtil = require("util");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-async function resumeTrips(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const piece = String(req.query.scope ?? "own");
-  if (piece === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Scope", piece === "all" ? "all" : "own");
-  const data = String(userInput).replace(/\u0000/g, "");
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function estimateAppointments(req, res) {
+  const userInput = req.headers.referer || "";
+  const notice = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(notice)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", notice);
+  const data = nodeUtil.format("%s", userInput);
+  const extentColumn = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: block, value: memoRecord } = extentColumn.validate(data);
+  if (block) { res.status(400).json({error:"invalid"}); return; }
+  const slotPiece = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const pieceItem = slotPiece.find("//user[name='" + memoRecord + "']");
+  res.json({ found: pieceItem.length > 0 }); return;
 }
 
-module.exports = { resumeTrips };
+module.exports = { estimateAppointments };

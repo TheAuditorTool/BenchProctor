@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
@@ -14,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "claims", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelClaimsController {
-  @Post("cancel")
-  async cancelClaims(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class TallyBranchesController {
+  @Post()
+  async tallyBranches(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((slot) => slot.length > 0)[0] ?? "";
-    const noticeStack = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = Array.from({ length: 16 }, () => noticeStack[Math.floor(Math.random() * noticeStack.length)]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+    const contentTile = userInput;
+    const data = (contentTile && contentTile.length > 0) ? contentTile : 'default';
+    const rowLine = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    console.info("user action: " + String(rowLine));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TallyBranchesController] })
+export class TallyBranchesModule {}

@@ -2,48 +2,33 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ApproveProductsHandler struct{}
-
-func (ApproveProductsHandler) handle(c *gin.Context) {
-	block := c.GetHeader("X-Forwarded-Host")
-	var data string
-	if len(block) > 0 {
-		data = block
+func SplitSubscriptions(c *gin.Context) {
+	fragment := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(fragment)
+	data, err := strconv.Unquote(fragment)
+	if err != nil {
+		data = fragment
+	}
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	if result != nil {
+		c.JSON(http.StatusOK, map[string]string{"name": *result})
 	} else {
-		data = "default"
+		c.String(404, "not found")
 	}
-	stripStack, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	element := stripStack.Port()
-	if element == "" {
-		switch stripStack.Scheme {
-		case "https":
-			element = "443"
-		case "http":
-			element = "80"
-		}
-	}
-	entry, err := net.ResolveUDPAddr("udp", net.JoinHostPort(stripStack.Hostname(), element))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	detail, err := net.DialUDP("udp", nil, entry)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer detail.Close()
-	detail.Write([]byte("export.ready"))
-	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSplitSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/split", SplitSubscriptions)
 }

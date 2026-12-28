@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,19 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("units")
 @UseFilters(FailureFilter)
-export class PriceDeliveriesController {
-  @RequestMapping({ path: "deliveries/price", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async priceDeliveries(@Body() dto: UserInputDto, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = dto.payload;
-    const paragraph = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(paragraph)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", paragraph);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+export class ConfirmUnitsController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmUnits(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = Buffer.from(userInput, "base64").toString();
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ConfirmUnitsController] })
+export class ConfirmUnitsModule {}

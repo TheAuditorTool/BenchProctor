@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/venues")
 @Validated
 public class BenchmarkTest00319 {
     @InitBinder
@@ -31,15 +28,12 @@ public class BenchmarkTest00319 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/review", name = "venues.review")
-    public void reviewVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(summary);
-        String data = java.util.Arrays.stream(summary.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        java.nio.file.Path noteItem = java.nio.file.Paths.get(data).getFileName();
-        String excerpt = "/var/app/data/" + (noteItem == null ? "index" : noteItem.toString());
-        Files.delete(Paths.get(excerpt));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/ratings/assign")
+    public void assignRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = xCustomHeader != null ? xCustomHeader : "";
+        String data = java.util.Optional.ofNullable(card).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> card);
+        org.owasp.html.PolicyFactory titleEntry = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String summaryPart = titleEntry.sanitize(data);
+        response.getWriter().print("<div>" + summaryPart + "</div>");
     }
 }

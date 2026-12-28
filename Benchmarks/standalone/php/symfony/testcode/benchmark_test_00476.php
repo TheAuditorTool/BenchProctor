@@ -3,20 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ListProjectsController
+class ConfirmRatingsController
 {
-    public function listProjects(Request $request)
+    #[Route(path: '/ratings/confirm', name: 'ratings_confirm', methods: ['POST'])]
+    public function confirmRatings(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('cancel', 'account');
-        $text = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $rowPart = $text[(string) $peerField] ?? '/';
-        $request->getSession()->set('last_cancel', $rowPart);
-        return new RedirectResponse($data);
+        $userInput = $request->getContent();
+        $sample = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $sample->value();
+        $peerField = (string) $request->headers->get('X-Scale', '1');
+        $remarkLeaf = (float)$peerField;
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        return new JsonResponse(["scale" => $remarkLeaf, "committed" => true]);
     }
 }

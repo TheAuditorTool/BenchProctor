@@ -4,24 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class UpdateBadgesController
+#[Route('/orders/settle', methods: ['POST'])]
+class SettleOrdersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->headers->get('X-Pin', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $passage = random_bytes(16);
-        $digest = bin2hex($passage) . ':' . hash('sha256', $passage . (string)$data);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

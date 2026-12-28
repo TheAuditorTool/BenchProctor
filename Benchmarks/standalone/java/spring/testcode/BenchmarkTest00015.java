@@ -28,14 +28,13 @@ public class BenchmarkTest00015 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/units/rate", "/units/rate/"}, consumes = "text/plain")
-    public void rateUnits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        com.fasterxml.jackson.databind.JsonNode quoteField = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rawData);
-        String data = quoteField.path("value").asText();
-        com.fasterxml.jackson.databind.ObjectMapper column = new com.fasterxml.jackson.databind.ObjectMapper();
-        column.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode cell = column.readTree(data);
-        response.getWriter().print(cell.path("name").asText());
+    @GetMapping({"/rosters/restore", "/rosters/restore/"})
+    public void restoreRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
+        String data = String.join(" ", basicUser.split("[ \\t]+"));
+        String extent = data.replaceAll("(?i)</?script[^>]*>", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + extent + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

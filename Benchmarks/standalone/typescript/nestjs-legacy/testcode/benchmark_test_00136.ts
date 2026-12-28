@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TrackEventsController {
-  @RequestMapping({ path: "events/track", method: RequestMethod.POST })
-  async trackEvents(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const sentence = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    Logger.log("user action: " + String(sentence), "AuditTrail");
-    return { created: true };
+export class ExtendTransfersController {
+  @Post()
+  async extendTransfers(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    function regroupItem(paragraph: string): string { return paragraph.normalize("NFC"); }
+    const data: string = regroupItem(userInput);
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
+
+@Module({ controllers: [ExtendTransfersController] })
+export class ExtendTransfersModule {}

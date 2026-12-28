@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,27 +16,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishBudgetsController {
-  @RequestMapping({ path: "budgets/publish", method: RequestMethod.POST })
-  async publishBudgets(@Headers("x-forwarded-for") xff: string, @Query("team") teamQuery: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sample = String(teamQuery ?? "none");
-    const columnSheet = /^[=+\-@\t\r]/.test(String(sample)) ? "'" + String(sample) : String(sample);
-    const paragraph = '"' + columnSheet.replace(/"/g, '""') + '"';
-    const detail = [paragraph, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", detail + "\n");
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
-    return { created: true };
+export class UpdateProductsController {
+  @Post()
+  async updateProducts(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((noteGroup) => noteGroup.length > 0)[0] ?? "";
+    const cardSlip = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const partCard = cardSlip.get(String(data));
+    if (partCard === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("Refresh", "0; url=" + String(partCard)).end(); return;
   }
 }
+
+@Module({ controllers: [UpdateProductsController] })
+export class UpdateProductsModule {}

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function scheduleWarranties(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function extendStrip(record) { return String(record).normalize("NFC"); }
-  const data = extendStrip(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function prioritizePackages(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sheet;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const panelLine = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", panelLine, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
 
-module.exports = { scheduleWarranties };
+module.exports = { prioritizePackages };

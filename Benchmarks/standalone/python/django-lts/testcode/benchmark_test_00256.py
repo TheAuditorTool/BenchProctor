@@ -1,12 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponseRedirect
-from marshmallow import Schema, fields
+from django.urls import path
+from django.http import JsonResponse
+import random
+import string
+import json
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def extend_leases(request):
-    field = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
-    def deliver_extent(field_page):
-        yield field_page
-    data = next(deliver_extent(field))
-    return HttpResponseRedirect(str(data))
+def schedule_courses(request):
+    panel = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data = str(panel)[:1048576]
+    excerpt_line = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(excerpt_line)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("courses/schedule", schedule_courses, name="courses-schedule"),
+]

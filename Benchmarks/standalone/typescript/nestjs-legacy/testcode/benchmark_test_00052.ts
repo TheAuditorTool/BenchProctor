@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,13 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReserveEventsController {
-  @RequestMapping({ path: "events/reserve", method: RequestMethod.POST })
-  async reserveEvents(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+export class CancelProductsController {
+  @RequestMapping({ path: "products/cancel", method: RequestMethod.POST })
+  async cancelProducts(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(",").map((excerpt) => excerpt.trim()).join(",");
     const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
     return { fingerprint: Buffer.from(digest).toString("hex") };
   }

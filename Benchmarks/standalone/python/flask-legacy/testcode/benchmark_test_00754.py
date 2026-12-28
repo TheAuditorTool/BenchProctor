@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import subprocess
 from flask import Blueprint, request, jsonify
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("lock_itineraries", __name__)
+bp = Blueprint("transfer_articles", __name__)
 
 
-@bp.post("/itineraries/lock")
-def lock_itineraries():
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    row = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    slot_panel = {'value': row}
-    data = slot_panel.get('value', '')
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success", "base": requested})
+@bp.post("/transfer", endpoint="articles_transfer")
+def transfer_articles():
+    requested = request.args.get('task', 'whoami')
+    if requested not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('task=' + str(requested),))
+    draft = request.headers.get('X-Custom-Header', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data, panel_lot, title = str(draft).partition('\x00')
+    subprocess.check_output(['ls', '-l', '--', data])
+    return jsonify({"result": "success"})

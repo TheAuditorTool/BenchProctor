@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class EstimateProgramsController < ApplicationController
+class ExtendQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +11,12 @@ class EstimateProgramsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_programs
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def extend_quotes
+    user_input = cookies[:session_token].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    section = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case section
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    listing_column = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    detail = listing_column.fetch(data.to_s, "/")
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(detail.to_s) + "\">"
-    render html: (page).html_safe
+    data = user_input.split(/[ \t]+/).join(" ")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    caption = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: caption.to_pem }
   end
 end

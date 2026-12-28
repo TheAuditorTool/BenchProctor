@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as zod from "zod";
-import Database from "better-sqlite3";
 
-const summarizeReturns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const extendAllocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "hex").toString();
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  const topic: string[] = [];
+  topic.push(String(userInput));
+  const data = topic.join("");
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("__Host-sid", sidParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
   res.json({ accepted: true });
 }
-
-export default summarizeReturns;

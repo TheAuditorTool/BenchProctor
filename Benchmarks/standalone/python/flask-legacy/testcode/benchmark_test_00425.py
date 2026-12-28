@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask import request, jsonify
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("reschedule_warehouses", __name__)
-
-
-@bp.post("/warehouses/reschedule")
-def reschedule_warehouses():
-    content = (request.headers.getlist('X-Tag') or [''])[0]
-    data = str(content)[:1048576]
-    requested = request.args.get('return_path', '/account')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(paragraph_field) <= 32 for paragraph_field in requested):
+def notify_orders():
+    block = request.form.get('multipart_field', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    if block:
+        data = block
+    else:
+        data = ''
+    requested = request.args.get('topic', 'status')
+    content_group = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = content_group.get(str(requested), '/')
+    session['topic'] = requested
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(outline_unit) <= 32 for outline_unit in data):
         return jsonify({'error': 'invalid redirect'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
-    return '', 302, {'Location': str(data)}
+    return '', 200, {'Refresh': '0; url=' + str(data)}

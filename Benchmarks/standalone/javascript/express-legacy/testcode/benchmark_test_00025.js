@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const joi = require("joi");
+const vm = require("node:vm");
+const express = require("express");
 
-async function extendTransfers(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const extent = new URLSearchParams(String(data)).get("token").trim();
-  res.json({ token: extent }); return;
+async function reviewRentals(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet = String(req.query.compact ?? "false");
+  const panelTile = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", panelTile);
+  const data = [String(userInput), ""].filter((sentence) => sentence.length > 0)[0] ?? "";
+  const partItem = parseFloat(String(data));
+  vm.compileFunction(String(partItem))();
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/transfers/extend").post((req, res, next) => extendTransfers(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/review", (req, res, next) => reviewRentals(req, res).catch(next));
+module.exports = router;

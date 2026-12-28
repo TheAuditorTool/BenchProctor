@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SettleTimesheetsController
+class RankPackagesController
 {
-    public function settleTimesheets(Request $request)
+    public function rankPackages(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('Referer', '');
+        $data = str_replace("\0", '', $userInput);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data];
+        $zoneName = $zone->getName();
+        return response()->json(['zone' => $zoneName], 200);
     }
 }

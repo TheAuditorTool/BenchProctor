@@ -2,8 +2,8 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"encoding/json"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -12,14 +12,25 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldDonations(w http.ResponseWriter, r *http.Request) {
+type ResumeParcelsHandler struct{}
+
+func (ResumeParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	snapshot := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": snapshot}
-	data := fmt.Sprintf("%.65536s", snapshot)
+	var portion struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&portion); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	snapshotTile := portion.Item.Value
+	_ = jwt.MapClaims{"value": snapshotTile}
+	data := strings.ReplaceAll(snapshotTile, "\x00", "")
 	parsedURL, err := url.Parse(data)
 	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
 		http.Error(w, "forbidden host", http.StatusForbidden)
@@ -38,13 +49,11 @@ func HoldDonations(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	fragmentSheet := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fragmentSheet.Get(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerResumeParcels(serveMux *http.ServeMux) {
+	serveMux.Handle("/parcels/resume", ResumeParcelsHandler{})
 }

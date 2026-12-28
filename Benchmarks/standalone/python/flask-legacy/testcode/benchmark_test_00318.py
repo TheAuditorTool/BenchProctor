@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import current_app
-import re
+import subprocess
 from flask import request, jsonify
+import jsonschema
 
 
-class CancelSubscriptions(MethodView):
-    def post(self):
-        requested = request.args.get('view', 'default')
-        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-        field_value = request.form.get('field', '')
-        data = str(field_value).replace('\x00', '')
-        current_app.config['ACTIVE_TENANT'] = str(data)
-        return jsonify({"result": "success", "view": requested})
+def detail_benefits():
+    user_id = request.args.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    parts = []
+    for token in str(user_id).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    requested = request.args.get('assignee', 'root')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return jsonify({"result": "success", "assignee": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/benefits/detail", view_func=detail_benefits, methods=["POST"])

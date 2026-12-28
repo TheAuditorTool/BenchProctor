@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldReceipts < Sinatra::Base
+class LockWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,14 +18,16 @@ class HoldReceipts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    column = []
-    user_input.to_s.split(',', -1).each { |token| column << token.strip }
-    data = column.join(',')
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ found: accounts.length })
   end
 end

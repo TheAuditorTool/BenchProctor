@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/tours")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00491 {
     @InitBinder
@@ -29,15 +28,15 @@ public class BenchmarkTest00491 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/hold", name = "tours.hold")
-    public void holdTours(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(listing);
-        java.util.Map.Entry<String, Boolean> columnField = listing.startsWith("\uFEFF") ? java.util.Map.entry(listing.substring(1), true) : java.util.Map.entry(listing, false);
-        String data = columnField.getValue() ? columnField.getKey().strip() : columnField.getKey();
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @RequestMapping(value = "/contracts/assign", method = RequestMethod.GET)
+    @ResponseBody
+    public void assignContracts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = host != null ? host : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        String data = java.util.Arrays.stream(sentence.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.util.zip.Checksum headingExtent = new java.util.zip.CRC32();
+        headingExtent.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(headingExtent.getValue()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

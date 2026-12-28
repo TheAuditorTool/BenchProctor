@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ExtendCreditsController
+class FinalizeEstimatesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $segment = explode(',', $userInput);
-        $data = implode(' ', $segment);
-        $textLot = new \phpseclib4\Crypt\Blowfish('cbc');
-        $textLot->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $textLot->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $textLot->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $item = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $item);
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

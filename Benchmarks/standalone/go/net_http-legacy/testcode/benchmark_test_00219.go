@@ -2,34 +2,42 @@
 package testcode
 
 import (
+	"context"
+	"log"
 	"net/http"
-	"os"
 	"regexp"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitRosters(w http.ResponseWriter, r *http.Request) {
+func EstimateDrivers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	draft := r.URL.Query().Get("id")
-	data := draft
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	chunk := r.URL.Query().Get("order")
+	if chunk == "" {
+		chunk = "name"
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	log.Printf("request order=%s", chunk)
+	elementItem := r.Host
+	_ = (&yaml.Node{}).Encode(elementItem)
+	var data string
+	if elementItem != "" {
+		data = elementItem
+	}
+	tile := strings.ToLower(data)
+	if !strings.HasPrefix(tile, "t") && !strings.HasPrefix(tile, "f") && tile != "1" && tile != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	detailPanel := strconv.FormatBool(strings.HasPrefix(tile, "t") || tile == "1")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": detailPanel, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

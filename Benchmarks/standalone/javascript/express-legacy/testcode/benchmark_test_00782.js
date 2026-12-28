@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const { db } = require("./shared");
+const joi = require("joi");
 
-async function holdInspections(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let fieldPanel = "";
-  try { const sentence = new URL(String(snapshot)); fieldPanel = sentence.protocol + "//" + sentence.hostname + ":" + (sentence.port || (sentence.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(fieldPanel)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", snapshot);
-  const data = nodeUtil.format("%s", userInput);
-  const fragment = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const quote = fragment.get(String(data));
-  if (quote === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.writeHead(302, { Location: String(quote) }).end(); return;
+async function cancelEstimates(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const field = new Map([["value", String(userInput)]]);
+  const data = field.get("value") ?? "";
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = holdInspections;
+module.exports = cancelEstimates;

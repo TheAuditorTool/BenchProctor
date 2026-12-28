@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as http from "http";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,24 +18,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UpdateCartsController {
+export class ArchiveMilestonesController {
   @Post()
-  async updateCarts(@Cookies("session_token") cookieToken: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
+  @UseInterceptors(FileInterceptor("file"))
+  async archiveMilestones(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const recordPiece = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(recordPiece))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", recordPiece);
-    const data = userInput != null ? userInput : '';
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    http.get(data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateCartsController] })
-export class UpdateCartsModule {}
+@Module({ controllers: [ArchiveMilestonesController] })
+export class ArchiveMilestonesModule {}

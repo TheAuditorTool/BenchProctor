@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-const ratePurchases = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunk = String(req.query.headline ?? "");
-  if (chunk) {
-    const titleEntry = isoDompurify.sanitize(String(marked.parse(String(chunk))));
-    res.send("<p>" + titleEntry + "</p>"); return;
-  }
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+export const confirmClaims = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (loadIssue) { data = String(userInput); }
+  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
-
-export default ratePurchases;

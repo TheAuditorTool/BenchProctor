@@ -6,38 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
 
-void finalize_facilities(int argc, char **argv)
+void submit_refunds(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long panel = 0;
-    const char *portion_piece = getenv("CONTENT_LENGTH");
-    if (portion_piece != NULL) panel = strtol(portion_piece, NULL, 10);
-    if (panel > 0) {
-        size_t subject = (size_t)panel < sizeof(user_input_buf) - 1 ? (size_t)panel : sizeof(user_input_buf) - 1;
-        size_t item = fread(user_input_buf, 1, subject, stdin);
-        user_input_buf[item] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *notice = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", notice);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    for (char *section = data; *section; ++section) if (*section == '\t') *section = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing locale %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    submit_refunds(argc, argv);
+    return 0;
 }

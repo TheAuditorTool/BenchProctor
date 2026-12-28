@@ -7,24 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void update_kits(int argc, char **argv)
+void rate_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("HTTP_ACCEPT");
     if (_opt == NULL) _opt = "";
     char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing locale %s\n", _opt_copy);
+    if (_opt_copy != NULL) printf("view=%s\n", _opt_copy);
     free(_opt_copy);
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    free(_p);
-    char _first = _p[0];
-    printf("%c\n", _first);
+    char *cell_block = _p;
+    _p = NULL;
+    printf("%s\n", cell_block);
+    free(cell_block);
+}
+
+int main(int argc, char **argv)
+{
+    rate_bids(argc, argv);
+    return 0;
 }

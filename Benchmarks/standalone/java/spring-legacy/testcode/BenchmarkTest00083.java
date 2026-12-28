@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/leases")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00083 {
     @InitBinder
@@ -29,21 +28,27 @@ public class BenchmarkTest00083 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/detail", name = "leases.detail", consumes = "text/plain")
-    public void detailLeases(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("margin");
+    @RequestMapping(value = "/rewards/unlock", method = RequestMethod.GET)
+    @ResponseBody
+    public void unlockRewards(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String sideRequested = request.getHeader("X-Partner-Token");
         if (sideRequested != null) {
-            double sideParsedAmount;
-            try { sideParsedAmount = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException sideE) { response.sendError(400); return; }
-            String sideBoundedVal = String.valueOf(sideParsedAmount);
-            response.setHeader("X-Margin", sideBoundedVal);
+            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
+            response.setHeader("X-Partner-Token-Subject", sideJwtClaims.path("sub").asText());
         }
-        String sentenceStrip = rawBody != null ? rawBody : "";
-        String data = String.join(" ", sentenceStrip.split("[ \\t]+"));
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        java.security.interfaces.RSAPublicKey tileRow = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(block);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(tileRow, null));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

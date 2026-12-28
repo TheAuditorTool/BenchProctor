@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
-import * as crypto from "crypto";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,30 +18,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("departments")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListDepartmentsController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listDepartments(@Body("field") field: string, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const [data] = String(userInput).split(',');
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const subject = await require("bcrypt").hash(peppered.toString("base64"), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, subject]);
-    return { username };
+export class UnlockDonationsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async unlockDonations(@Body("multipart_field") mf: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const block = zod.z.string().safeParse(requestValue);
+    const userInput = block.success ? block.data : requestValue;
+    const sentenceItem = String(zoomQuery ?? "1");
+    const notePart = parseFloat(String(sentenceItem));
+    res.set("X-Zoom", String(notePart));
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const subjectPart = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + subjectPart + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }
 
-@Module({ controllers: [ListDepartmentsController] })
-export class ListDepartmentsModule {}
+@Module({ controllers: [UnlockDonationsController] })
+export class UnlockDonationsModule {}

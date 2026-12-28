@@ -28,19 +28,26 @@ public class BenchmarkTest00076 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/positions/cancel", method = RequestMethod.GET)
+    @RequestMapping(value = "/deliveries/show", method = RequestMethod.GET)
     @ResponseBody
-    public void cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Editor");
-        if (sideRequested != null) {
-            new ProcessBuilder("echo", sideRequested).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public void showDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Density"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { response.sendError(400); return; }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Density", sideBoundedVal);
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        String data;
+        if (acceptValue.length() > 65536) { data = acceptValue.substring(0, 65536); }
+        else { data = acceptValue; }
+        String noticeCard = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String fieldBatch = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(noticeCard, "0");
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(fieldBatch);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
-        String fragment = userAgent != null ? userAgent : "";
-        Process blockUnit = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream column = new java.io.PrintStream(blockUnit.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            column.println("getent passwd -- " + fragment);
-        }
-        blockUnit.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

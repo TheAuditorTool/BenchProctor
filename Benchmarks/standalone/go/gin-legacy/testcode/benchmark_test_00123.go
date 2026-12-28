@@ -2,29 +2,31 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendTenants(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	condensePart := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(condensePart, authHeader)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
+func RankChannels(c *gin.Context) {
+	portion := c.PostForm("field")
+	_ = validator.New().Var(portion, "omitempty")
+	data, _ := url.QueryUnescape(portion)
+	slotExtent := c.DefaultQuery("channel", "retail")
+	cell := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !cell.MatchString(slotExtent) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(slotExtent) + ">; rel=\"self\"")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", greeting.Bytes())
 }

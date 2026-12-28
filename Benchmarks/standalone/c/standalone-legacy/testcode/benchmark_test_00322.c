@@ -6,44 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <ctype.h>
+#include <limits.h>
 
-void plan_tickets(int argc, char **argv)
+void assign_positions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t listing = 0, tile_card = 0;
+    for (const char *sheet = user_input; ; ) {
+        const char *paragraph = strchr(sheet, ',');
+        size_t draft = paragraph != NULL ? (size_t)(paragraph - sheet) : strlen(sheet);
+        while (draft > 0 && isspace((unsigned char)*sheet)) { ++sheet; --draft; }
+        while (draft > 0 && isspace((unsigned char)sheet[draft - 1])) --draft;
+        if (tile_card++ > 0 && listing < sizeof(data) - 1) data[listing++] = ',';
+        if (draft > sizeof(data) - 1 - listing) draft = sizeof(data) - 1 - listing;
+        memcpy(data + listing, sheet, draft);
+        listing += draft;
+        data[listing] = '\0';
+        if (paragraph == NULL) break;
+        sheet = paragraph + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    unsigned char _dk[32];
-    if (EVP_PBE_scrypt(user_input, strlen(user_input), _salt, sizeof(_salt), 1024, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) return;
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "scrypt$%d$8$1$", 1024);
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = '$';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    int _total = _qty * _unit_cents;
+    printf("total=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    assign_positions(argc, argv);
+    return 0;
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,27 +16,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("courses")
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class PriceCoursesController {
+export class PriceVisitsController {
   @RequestMapping({ path: "price", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async priceCourses(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+  async priceVisits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const userInput = joi.string().validate(requestValue).value;
-    const sheet = String(orderByQuery ?? "created");
-    if (!/^(asc|desc|name|created)$/.test(String(sheet))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order-By", sheet);
-    const contentRecord: string = String(userInput);
-    const element: string[] = [];
-    let page = 0;
-    while (page < contentRecord.length) { element.push(contentRecord.slice(page, page + 4096)); page += 4096; }
-    const data: string = element.join('');
-    const fragment = parseFloat(String(data));
-    req.app.locals.announcement = String(fragment);
+    const title = String(userInput);
+    let data;
+    switch (title.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = title.normalize('NFC'); break;
+      default: data = title; break;
+    }
+    const headingStack = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
+    if (!headingStack.success) { throw new BadRequestException({error:"invalid"}); }
+    const titleStrip = headingStack.data;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + titleStrip + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
 
-@Module({ controllers: [PriceCoursesController] })
-export class PriceCoursesModule {}
+@Module({ controllers: [PriceVisitsController] })
+export class PriceVisitsModule {}

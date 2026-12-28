@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller({ path: "trips", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReopenReservationsController {
-  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
-  async reopenReservations(@Req() req: Request): Promise<unknown> {
+export class BatchTripsController {
+  @Post("batch")
+  async batchTrips(@Req() req: Request): Promise<unknown> {
     const userInput = (req.body as string) || "";
-    const checkedPath = "/var/app/data/" + path.basename(userInput);
-    fs.writeFileSync(checkedPath, "data");
-    return { created: true };
+    const data = userInput != null ? userInput : '';
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
-
-@Module({ controllers: [ReopenReservationsController] })
-export class ReopenReservationsModule {}

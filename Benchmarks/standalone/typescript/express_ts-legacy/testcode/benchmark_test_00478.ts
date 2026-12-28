@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
 
-export const pinProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+export const detailPartners = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const data: string = normalize(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
+  res.json({ accepted: true });
 }

@@ -34,19 +34,17 @@ public class BenchmarkTest00275 {
         }
     }
 
-    @GET
-    @Path("/discounts/summarize")
+    @POST
+    @Path("/bookings/settle")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeDiscounts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = originValue.replace("\u0000", "");
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException storeException) { return Response.status(400).build(); }
-        int block = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int panelPart = block;
-        byte[] section = new byte[panelPart * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(section.length));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response settleBookings(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
+        java.util.Map<String, String> headingBatch = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String recordLeaf = headingBatch.get(data);
+        if (recordLeaf == null) { return Response.status(400).entity("unknown destination").build(); }
+        return Response.seeOther(java.net.URI.create(recordLeaf)).build();
     }
 }

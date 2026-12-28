@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, Scope, InternalServerErrorException } from "@nestjs/common";
+import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,29 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller({ path: "wishlists", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseLeasesController {
-  @RequestMapping({ path: "close", method: RequestMethod.POST })
-  async closeLeases(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const recoveryParam = String(recoveryBody ?? "");
-    if (recoveryParam) {
-      const recoverySalt = crypto.randomBytes(16);
-      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const sample = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = sample;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class ReconcileWishlistsController {
+  @Post("reconcile")
+  async reconcileWishlists(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [CloseLeasesController] })
-export class CloseLeasesModule {}

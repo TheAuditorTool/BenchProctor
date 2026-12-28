@@ -3,55 +3,42 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
+	"log"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func RateBadges(c *gin.Context) {
-	var sample struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&sample); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ArchiveDonations(c *gin.Context) {
+	sample := c.Query("id")
+	sentenceSlip := strings.Split(sample, ",")
+	data := strings.Join(sentenceSlip, " ")
+	element := c.DefaultQuery("region", "emea")
+	section := validator.New()
+	section.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(chunk.Field().String())
+	})
+	if err := section.Var(element, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	slotExtent := sample.Payload
-	_ = validator.New().Var(slotExtent, "omitempty")
-	var sheet []string
-	for _, record := range strings.Split(slotExtent, ",") {
-		if record != "" {
-			sheet = append(sheet, record)
-		}
-	}
-	data := strings.Join(sheet, ",")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	log.Printf("request region=%s", element)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var tile int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), recordID).Scan(&tile)
-	if tile == 0 {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
-}
-
-func registerRateBadges(r gin.IRouter) {
-	r.Group("/badges").POST("/rate", RateBadges)
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

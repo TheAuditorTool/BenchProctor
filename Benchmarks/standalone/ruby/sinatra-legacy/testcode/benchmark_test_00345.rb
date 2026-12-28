@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "yaml"
 
-class DetailAssets < Sinatra::Base
+class SummarizeLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +16,11 @@ class DetailAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    YAML.unsafe_load(data)
+  post "/lessons/summarize" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    JSON::Parser.new(data.to_s).parse
     content_type :json
     JSON.generate({ status: "ok" })
   end

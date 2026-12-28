@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/prescriptions")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00091 {
 
@@ -33,20 +34,15 @@ public class BenchmarkTest00091 {
         }
     }
 
-    private static String reworkField(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/summarize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankProjects(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.util.Map.Entry<String, Boolean> outline = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
-        String data = outline.getValue() ? outline.getKey().strip() : outline.getKey();
-        String streamedHtml = "<div class=\"comment\">" + reworkField(data) + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response summarizePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = userAgent != null ? userAgent : "";
+        String data = block.substring(0, Math.min(block.length(), 1048576));
+        try (java.io.InputStream columnPart = new java.io.FileInputStream("/var/app/data/" + data)) {
+            response.setHeader("X-File-Bytes", String.valueOf(columnPart.readAllBytes().length));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

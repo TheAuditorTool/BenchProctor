@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Router } from "express";
 import Ajv from "ajv";
 
-const resumeBids = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+export const reviewCourses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const notice: string = String(userInput);
-  const captionEntry: string[] = [];
-  let quote = 0;
-  while (quote < notice.length) { captionEntry.push(notice.slice(quote, quote + 4096)); quote += 4096; }
-  const data: string = captionEntry.join('');
-  res.redirect(data);
+  const snapshot = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(snapshot)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", snapshot);
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (recordFault) { data = String(userInput); }
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const cellExtent = '"' + cell.replace(/"/g, '""') + '"';
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cellExtent + ",active\r\n"); return;
 }
-
-const router = Router();
-router.post("/resume", resumeBids);
-export default router;

@@ -2,44 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
+	"log"
 	"net/http"
-	texttemplate "text/template"
-	"time"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/yuin/goldmark"
 )
 
-type ShowCartsHandler struct{}
-
-func (ShowCartsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ActivateCredits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	signoff := r.Header.Get("X-Signoff")
-	if signoff == "" {
-		signoff = "Regards"
+	paragraphCard := r.URL.Query().Get("direction")
+	if paragraphCard == "" {
+		paragraphCard = "asc"
 	}
-	var card bytes.Buffer
-	if err := goldmark.New().Convert([]byte(signoff), &card); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(paragraphCard) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	signoffProcessed := card.String()
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
+	log.Printf("request direction=%s", paragraphCard)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": headerValue}
+	data, _ := strings.CutPrefix(headerValue, "\ufeff")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
-}
-
-func registerShowCarts(serveMux *http.ServeMux) {
-	serveMux.Handle("/carts/show", ShowCartsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

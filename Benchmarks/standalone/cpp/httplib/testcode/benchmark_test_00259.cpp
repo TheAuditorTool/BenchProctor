@@ -1,42 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <algorithm>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
 #include "httplib.h"
 
-void confirm_shipments(const httplib::Request &req, httplib::Response &res)
+void tally_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string user_input = req.form.get_file("upload").content;
     const char *_kv = std::getenv("APP_ENC_KEY");
     if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
     unsigned char _ckey[32];
     EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char card[12];
-    if (RAND_bytes(card, sizeof(card)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    auto card = [](const std::string &portion_card) { std::string piece; for (std::string::size_type tile = 0; tile + 1 < portion_card.size(); tile += 2) piece.push_back(static_cast<char>(std::strtol(portion_card.substr(tile, 2).c_str(), nullptr, 16))); return piece; };
+    std::string element = card(user_input);
+    if (element.size() < 8 + 8 || element.size() > 520) { res.status = 400; res.set_content("bad record", "text/plain"); return; }
+    const unsigned char *sentence_field = reinterpret_cast<const unsigned char *>(element.data());
+    const unsigned char *clause = sentence_field + 8;
+    int fragment = static_cast<int>(element.size()) - 8;
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[512]; int _coutl = 0;
-    if (EVP_EncryptInit(_ctx, EVP_aes_256_gcm(), _ckey, card) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    unsigned char slot_panel[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(slot_panel), slot_panel) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(card), sizeof(card));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        _wire.append(reinterpret_cast<const char *>(slot_panel), sizeof(slot_panel));
-        res.set_content(_wire, "application/octet-stream");
-    }
+    int section = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, sentence_field);
+    unsigned char topic_batch[528]; int page_piece = 0, _fin = 0;
+    bool segment_record = section == 1 && EVP_DecryptUpdate(_ctx, topic_batch, &page_piece, clause, fragment) == 1
+        && EVP_DecryptFinal_ex(_ctx, topic_batch + page_piece, &_fin) == 1;
     EVP_CIPHER_CTX_free(_ctx);
-}
-
-void register_confirm_shipments(httplib::Server &svr)
-{
-    svr.Post("/shipments/confirm", [](const httplib::Request &req, httplib::Response &res) { confirm_shipments(req, res); });
+    res.set_content(std::string("{\"opened\": ") + (segment_record ? std::to_string(page_piece + _fin) : std::string("0")) + "}", "application/json");
 }

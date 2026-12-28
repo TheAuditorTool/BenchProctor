@@ -2,47 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io/ioutil"
+	"context"
 	"net/http"
-	"os"
-	"strings"
-
-	"github.com/go-ldap/ldap/v3"
+	"os/exec"
+	"regexp"
+	"time"
 )
 
-func ReconcileReceipts(w http.ResponseWriter, r *http.Request) {
+func ActivatePayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var sentence struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&sentence)
-	draftBlock := sentence.Variables["input"]
-	data := strings.ReplaceAll(draftBlock, "\x00", "")
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	sheet, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	itemEntry := sheet.Value
+	var data string
+	if itemEntry != "" {
+		data = itemEntry
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

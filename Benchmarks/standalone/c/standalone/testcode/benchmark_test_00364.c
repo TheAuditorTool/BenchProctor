@@ -6,23 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct folio_column { const char *phrase; };
-static const char *recast_unit(const struct folio_column *extent_stack) { const char *snapshot = extent_stack->phrase; while (*snapshot == ' ') snapshot++; return snapshot; }
-
-void split_lots(int argc, char **argv)
+void pause_clinics(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    struct folio_column card = { user_input };
-    const char *data = recast_unit(&card);
-    char *slot = NULL;
-    double card_tile = strtod(data, &slot);
-    if (slot == data) return;
-    char memo[32];
-    snprintf(memo, sizeof(memo), "%g", card_tile);
-    const char *column = memo;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", column); fclose(_log); }
+    const int _rec_size = 64;
+    long _parsed = strtol(user_input, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes = _count * _rec_size;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    pause_clinics(argc, argv);
+    return 0;
 }

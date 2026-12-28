@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "active_model"
+require "socket"
 
-class DetailLeases < Sinatra::Base
+class SubmitJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,26 +18,18 @@ class DetailLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = "#{user_input}"
-    unless data =~ /\A[\w\s.@*-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post Mustermann.new("/jobs/submit") do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ sent: sent })
   end
 end

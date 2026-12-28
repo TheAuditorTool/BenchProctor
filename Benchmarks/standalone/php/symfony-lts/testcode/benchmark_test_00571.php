@@ -6,23 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'batches_', path: '/batches')]
-class DuplicateBatchesController
+#[Route('/wishlists/resume', methods: ['POST'])]
+class ResumeWishlistsController
 {
-    #[Route('/duplicate/{id<.+>}', methods: ['POST'])]
-    public function duplicateBatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
         $peerField = (string) $request->headers->get('X-Verbose', 'no');
-        $listing = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $stripItem = Validation::createValidator()->validate($userInput, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%~\\-]+$#D'])]);
-        if (count($stripItem) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
-        return new JsonResponse(['verbose' => $listing, 'email' => $email], 200);
+        $block = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['verbose' => $block, 'result' => $result], 200);
     }
 }

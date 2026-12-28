@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
 const joi = require("joi");
 
-const schedulePortfolios = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const listing = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
-  const { error: entryField, value: summary } = listing.validate(data);
-  if (entryField) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + summary, encoding: "utf8" });
+const suspendPurchases = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (fetchProblem) { data = userInput; }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const caption = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", caption, null).update(String(data));
   ctx.body = { ack: true };
 }
 
-module.exports = { schedulePortfolios };
+module.exports = { suspendPurchases };

@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'collections_', path: '/collections')]
-class TrackCollectionsController
+class UnlockRewardsController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackCollections(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $paragraph);
-        $data = $paragraph[1];
-        $panelGroup = random_bytes(16);
-        $token = bin2hex($panelGroup);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $tileCard = explode(',', $userInput);
+        $data = implode(' ', $tileCard);
+        $peerField = (string) $request->query->get('ratio', '0.5');
+        $slotBlock = (float)$peerField;
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["ratio" => $slotBlock, "committed" => true]);
     }
 }

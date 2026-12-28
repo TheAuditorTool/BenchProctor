@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "forecasts", scope: Scope.DEFAULT })
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class SubmitForecastsController {
-  @Post("submit")
-  async submitForecasts(@Headers("user-agent") ua: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const extent = String(reportQuery ?? "date");
-    if (!["ls", "cat", "date", "whoami"].includes(extent)) { throw new ForbiddenException({error:'forbidden'}); }
-    res.set("X-Report", extent);
-    const data = String(userInput).replace(/\u0000/g, "");
-    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class ExtendRewardsController {
+  @Post("extend")
+  async extendRewards(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

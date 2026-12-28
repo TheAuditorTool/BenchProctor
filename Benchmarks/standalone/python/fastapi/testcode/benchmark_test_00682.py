@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-from pydantic import create_model
+from fastapi import Request
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from fastapi.responses import JSONResponse
+import json
+import os
+import hashlib
 
 
-router = APIRouter()
-
-
-@router.api_route("/packages/confirm", methods=["POST"])
-async def confirm_packages(request: Request):
-    detail = request.headers.get('user-agent', '')
-    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
-    pending = list(str(detail).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = request.query_params.get('theme', 'light')
-    cookie = SimpleCookie()
-    cookie['__Secure-session'] = str(data)
-    cookie['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', cookie['__Secure-session'].OutputString())
-    return resp
+async def approve_portfolios(request: Request):
+    piece = request.headers.get('user-agent', '')
+    try:
+        data = json.loads(piece).get('value', piece)
+    except (json.JSONDecodeError, AttributeError):
+        data = piece
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    field_block = padding.PKCS7(128).padder()
+    block_extent = field_block.update(str(data).encode()) + field_block.finalize()
+    segment_item = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = segment_item.update(block_extent) + segment_item.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

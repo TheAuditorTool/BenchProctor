@@ -6,21 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void detail_deposits(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void merge_installments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t note = 0;
-    for (; user_input[note] != '\0' && note < sizeof(data) - 1; ++note) data[note] = user_input[note];
-    data[note] = '\0';
-    unsigned char _digest[64];
-    unsigned int content_block = 0;
-    if (EVP_Digest(data, strlen(data), _digest, &content_block, EVP_sha3_256(), NULL) != 1) return;
-    for (unsigned int _i = 0; _i < content_block; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, data, _n + 1);
+    printf("%s\n", _p);
+    free(_p);
+    memset(_p, 0, _n + 1);
+}
+
+int main(int argc, char **argv)
+{
+    merge_installments(argc, argv);
+    return 0;
 }

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function reconcileShipments(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function deriveBatch(column) { return String(column).normalize("NFC"); }
-  const data = deriveBatch(userInput);
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function showTrips(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((pageItem) => pageItem.length > 0)[0] ?? "";
+  res.redirect(data);
 }
 
-module.exports = { reconcileShipments };
+module.exports = { showTrips };

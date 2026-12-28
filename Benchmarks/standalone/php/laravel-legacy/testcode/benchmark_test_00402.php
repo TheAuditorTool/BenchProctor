@@ -4,17 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PrioritizeTenantsController
+class DetailVendorsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $notice) { $data = $userInput; }
-        $peerField = (string) $request->query('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['label' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($columnLeaf) => $columnLeaf !== null))[0];
+        $peerField = (string) $request->header('X-Attachment', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_attachment' => $peerCheckedPath]);
+        }
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $outlineSlip = '/var/app/data/' . $data;
+        unlink((string)$outlineSlip);
+        return response()->json(['ok' => 1]);
     }
 }

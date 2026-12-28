@@ -4,19 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApproveVouchersController
+class SchedulePeriodsController
 {
-    public function approveVouchers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->header('X-Forwarded-Host', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $content = explode(',', (string) $userInput);
-        $sampleRecord = [];
-        while (count($content)) { $sampleRecord[] = trim(array_shift($content)); }
-        $data = implode(',', $sampleRecord);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $quote = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $heading, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $quote);
-        return response()->json(['sealed' => base64_encode($heading), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $peerField = (string) $request->header('X-Banner', 'https://cdn.shopcdn.io/banner.png');
+        $excerpt = parse_url((string) $peerField) ?: [];
+        $rowBatch = strtolower($excerpt['scheme'] ?? '');
+        $tile = sprintf('%s://%s:%d', $rowBatch, $excerpt['host'] ?? '', $excerpt['port'] ?? ($rowBatch === 'https' ? 443 : 80));
+        if (isset($excerpt['user']) || isset($excerpt['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $tile)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_banner' => $peerField]);
+        return \Illuminate\Support\Facades\Redirect::away((string)$userInput);
     }
 }

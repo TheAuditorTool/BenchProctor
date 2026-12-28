@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn close_programs(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(caption) = params.get("sku").cloned() {
-        if let Ok(sample_panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-            let _ = sample_panel.query_row("SELECT id, name FROM products WHERE sku = :name", rusqlite::named_params! { ":name": caption }, |passage| passage.get::<_, String>(1));
-        }
-        log::info!("sku lookup finished");
-    }
-    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = String::with_capacity(clause.len());
-    for ch in clause.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
-    }
+pub async fn list_periods(headers: HeaderMap) -> impl IntoResponse {
+    let memo = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static VARIANT_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = VARIANT_STACK.captures(&memo).and_then(|found| found.get(1)).map(|snapshot_line| snapshot_line.as_str().to_string()).unwrap_or_default();
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
     Json(serde_json::json!({"count": 0})).into_response()
 }

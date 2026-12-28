@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function duplicatePickups(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const [data] = String(userInput).split(',');
-  const requested = parseInt(data, 10);
-  const note = (requested + 1) | 0;
-  const buf = Buffer.alloc(note);
-  res.json({ allocated: buf.length }); return;
+async function approveTransfers(req, res) {
+  const userInput = req.headers.referer || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-module.exports = { duplicatePickups };
+module.exports = (app) => {
+  app.route("/transfers/approve").post((req, res, next) => approveTransfers(req, res).catch(next));
+};

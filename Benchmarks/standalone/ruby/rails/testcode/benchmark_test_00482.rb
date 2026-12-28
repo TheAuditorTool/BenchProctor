@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "stringio"
+require "erb"
 
-class EstimateAssetsController < ApplicationController
+class AssignProposalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +13,20 @@ class EstimateAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_assets
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def assign_proposals
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    item = lambda do |panel_entry|
+      panel_entry.to_s.strip
     end
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+/
-      render json: { error: "invalid" }, status: 400
+    data = item.call(user_input)
+    peer_field_value = request.query_parameters[:heading].to_s
+    unless peer_field_value.empty?
+      render inline: "<h2><%= heading %></h2>", locals: { heading: peer_field_value }
       return
     end
-    ActiveRecord::Base.lease_connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
-    render json: { status: "ok" }
+    page = StringIO.new
+    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
+    render html: (page.string).html_safe
   end
 end

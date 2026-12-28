@@ -1,25 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import jsonschema
+import httpx
+import ssl
 from flask import request, jsonify
-import json
+from pydantic import create_model
 
 
-def reschedule_channels():
-    block = request.files['upload'].filename
-    try:
-        data = json.loads(block).get('value', block)
-    except (json.JSONDecodeError, AttributeError):
-        data = block
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/channels/reschedule", view_func=reschedule_channels, methods=["POST"])
+def suspend_credits():
+    entry = request.get_data(as_text=True)
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    data = [posting_leaf for posting_leaf in [entry, None] if posting_leaf is not None][0]
+    with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success"})

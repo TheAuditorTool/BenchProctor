@@ -2,41 +2,27 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ConfirmAccounts(c *gin.Context) {
-	sheet := c.GetHeader("X-Forwarded-Host")
-	tidyBatch := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(tidyBatch, sheet)
-	remarkUnit := x509.NewCertPool()
-	column, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, slot := range column {
-		if detail, err := os.ReadFile(slot); err == nil {
-			remarkUnit.AppendCertsFromPEM(detail)
-		}
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: remarkUnit}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
+func PlanTransfers(c *gin.Context) {
+	column := c.Param("id")
+	var contentPage bytes.Buffer
+	contentPage.WriteString(column)
+	data := contentPage.String()
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

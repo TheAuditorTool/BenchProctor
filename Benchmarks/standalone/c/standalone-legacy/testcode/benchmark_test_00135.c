@@ -8,38 +8,32 @@
 #include <time.h>
 #include <regex.h>
 
-void duplicate_orders(int argc, char **argv)
+struct notebook_row { const char *listing; };
+
+void tally_events(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t column = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, column);
-    data[column] = '\0';
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "public";
-    if (regcomp(&_opt_re, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    struct notebook_row draft_lot;
+    draft_lot.listing = user_input;
+    const char *data = draft_lot.listing;
+    regex_t caption_unit;
+    const char *chunk_line = "config";
+    if (regcomp(&caption_unit, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&caption_unit, data, 0, NULL, 0) == 0) chunk_line = data;
+        regfree(&caption_unit);
     }
-    printf("sort order: %s\n", _opt_kept);
-    char paragraph_strip[600];
-    size_t snapshot = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') paragraph_strip[snapshot++] = '\'';
-    for (const char *card = data; *card && snapshot < sizeof(paragraph_strip) - 2; ++card) {
-        if (*card == '"') paragraph_strip[snapshot++] = '"';
-        paragraph_strip[snapshot++] = *card;
-    }
-    paragraph_strip[snapshot] = '\0';
-    char cell[604];
-    snprintf(cell, sizeof(cell), "\"%s\"", paragraph_strip);
     FILE *_exp = fopen("/var/app/exports/users.csv", "a");
     if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", cell, (long)time(NULL));
+        fprintf(_exp, "%s,%s,%ld\n", "user", chunk_line, (long)time(NULL));
         fclose(_exp);
     }
+}
+
+int main(int argc, char **argv)
+{
+    tally_events(argc, argv);
+    return 0;
 }

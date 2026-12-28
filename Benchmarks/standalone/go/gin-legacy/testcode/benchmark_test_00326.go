@@ -2,38 +2,23 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"net/url"
-	"os"
+	"net/mail"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowProductsHandler struct{}
-
-func (ShowProductsHandler) handle(c *gin.Context) {
-	posting := c.PostForm("multipart_field")
-	_ = validator.New().Var(posting, "omitempty")
-	data, _ := url.QueryUnescape(posting)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sampleField, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func RankSurveys(c *gin.Context) {
+	listing := c.Request.Host
+	_ = (&yaml.Node{}).Encode(listing)
+	sentenceRow := strings.Split(listing, ",")
+	for i, note := range sentenceRow {
+		sentenceRow[i] = strings.TrimSpace(note)
 	}
-	chunk, err := cipher.NewGCM(sampleField)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	subject := make([]byte, chunk.NonceSize())
-	rand.Read(subject)
-	cipherOut := chunk.Seal(subject, subject, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	data := strings.Join(sentenceRow, ",")
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

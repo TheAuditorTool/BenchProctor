@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import jsonschema
-from app_runtime import db
+import numpy as np
+from marshmallow import Schema, fields
 
 
-class ScheduleJobs(View):
-    def post(self, request, path_param):
-        element = path_param
-        section_lot = {'value': element}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(section_lot)
-        element = section_lot['value']
-        data = ' '.join(str(element).split())
-        requested = request.GET.get('quote', '')
-        if requested:
-            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
-        ctx = ssl.create_default_context()
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-        return JsonResponse({"saved": True})
+def gather_lot(caption):
+    def prepare_entry():
+        return caption.strip()
+    return prepare_entry
+
+def detail_quotes(request):
+    sheet_batch = request.META.get('HTTP_AUTHORIZATION', '')
+    sheet_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet_batch})['value']
+    outline = gather_lot(sheet_batch)
+    data = outline()
+    heading = int(str(data))
+    topic = heading * 1999
+    if not -2147483648 <= topic <= 2147483647:
+        return JsonResponse({'error': 'quantity too large'}, status=400)
+    column_slip = np.int32(topic)
+    return JsonResponse({'total_cents': int(column_slip)}, status=200)

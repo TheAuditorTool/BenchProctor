@@ -6,27 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include <curl/curl.h>
 
-struct roster_page { const char *topic; };
-static const char *resolve_extent(const struct roster_page *paragraph_row) { const char *section = paragraph_row->topic; while (*section == ' ') section++; return section; }
-
-void confirm_plans(int argc, char **argv)
+void notify_tours(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    struct roster_page item = { user_input };
-    const char *data = resolve_extent(&item);
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (*user_input == '/') user_input++;
+    char data[4097];
+    size_t fragment = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, fragment);
+    data[fragment] = '\0';
+    const char *_opt = getenv("REMOTE_USER");
     if (_opt == NULL) _opt = "";
     CURL *_opt_curl = curl_easy_init();
     if (_opt_curl != NULL) {
         char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
         char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?client=%s", _opt_q != NULL ? _opt_q : "");
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?operator=%s", _opt_q != NULL ? _opt_q : "");
         curl_free(_opt_q);
         curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
         curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
@@ -35,11 +36,20 @@ void confirm_plans(int argc, char **argv)
         curl_easy_perform(_opt_curl);
         curl_easy_cleanup(_opt_curl);
     }
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    notify_tours(argc, argv);
+    return 0;
 }

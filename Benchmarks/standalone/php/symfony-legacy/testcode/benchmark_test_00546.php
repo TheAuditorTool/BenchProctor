@@ -4,26 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class SubmitVehiclesController
+#[Route(name: 'warranties_', path: '/warranties')]
+class SplitWarrantiesController
 {
-    public function submitVehicles(Request $request)
+    #[Route('/split', methods: ['POST'])]
+    public function splitWarranties(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $summary = explode(',', (string) $userInput);
-        $fieldSheet = [];
-        while (count($summary)) { $fieldSheet[] = trim(array_shift($summary)); }
-        $data = implode(',', $fieldSheet);
-        $peerField = (string) $request->headers->get('X-Feed', 'status');
-        $page = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $strip = $page[(string) $peerField] ?? 'https://api.corp.lan/health';
-        $extent = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $noteGroup = $extent[(string) $data] ?? 'https://api.corp.lan/health';
-        $excerpt = new \GuzzleHttp\Psr7\Request('GET', (string)$noteGroup);
-        $part = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $portion = $part->send($excerpt);
-        return new JsonResponse(['feed' => $strip, 'status' => $portion->getStatusCode()], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return new JsonResponse(['updated' => $updated], 200);
     }
 }

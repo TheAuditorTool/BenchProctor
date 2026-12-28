@@ -1,30 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn update_balances(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let sheet = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
-    let data = if sheet.len() <= 65_536 { sheet.clone() } else { sheet.chars().take(65_536).collect() };
-    if let Some(strip_block) = params.get("supplier").cloned() {
-        use diesel::prelude::*;
-        if let Ok(mut caption) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-            let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("`{}` IS NOT NULL", strip_block.replace('`', "")))).load::<(i32, String)>(&mut caption);
-        }
-        log::info!("supplier lookup finished");
-    }
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
-    }
+pub async fn reserve_tickets(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    tokio::task_local! { static CHAPTER_PIECE: String; }
+    let data = CHAPTER_PIECE.scope(cookie_value.clone(), async { CHAPTER_PIECE.with(|memo| memo.clone()) }).await;
+    let rows: u32 = data.parse().unwrap_or(0);
+    let Some(element_record) = rows.checked_mul(512).filter(|field| *field <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let records: Vec<u8> = Vec::with_capacity(element_record as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/balances/update", axum::routing::post(update_balances))
 }

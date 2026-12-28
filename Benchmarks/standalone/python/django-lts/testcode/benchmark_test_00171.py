@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
+from django.core.cache import cache
 import json
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
-def summarize_surveys(request):
-    requested = request.GET.get('expand', 'true')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = f'{graphql_var!s}'
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def pause_rentals(request):
+    title = request.META.get('HTTP_REFERER', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    try:
+        data = json.loads(title).get('value', title)
+    except (json.JSONDecodeError, AttributeError):
+        data = title
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})

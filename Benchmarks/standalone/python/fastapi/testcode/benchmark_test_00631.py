@@ -1,34 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
+import base64
+import io
+import json
+import numpy as np
 from fastapi.responses import JSONResponse
 import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def publish_warehouses(request: Request):
-    requested = request.query_params.get('parent', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
-    card = request.headers.get('host', '')
-    _request_doc = {'value': card}
+@router.api_route("/branches/publish", methods=["POST"])
+async def publish_branches(request: Request):
+    column = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': column}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    card = _request_doc['value']
-    if card:
-        data = card
-    else:
-        data = ''
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
-
-
-router.add_api_route("/warehouses/publish", publish_warehouses, methods=["POST"])
+    column = _request_doc['value']
+    def assemble_leaf(strip_stack):
+        return strip_stack.strip()
+    data = assemble_leaf(column)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

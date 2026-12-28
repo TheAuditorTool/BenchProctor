@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SettlePrescriptionsController
+class UnlockPlansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = substr((string) $userInput, 0, 1048576);
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $extent = [];
+        $extent[] = (string) $userInput;
+        $data = implode('', $extent);
+        $fragmentRow = new \phpseclib3\Crypt\Hash('md5');
+        $digest = bin2hex($fragmentRow->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

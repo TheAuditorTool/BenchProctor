@@ -7,16 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void pause_leases(int argc, char **argv)
+void extend_clinics(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _dst[16];
-    size_t _n = strlen(data);
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    fprintf(stderr, data);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    extend_clinics(argc, argv);
+    return 0;
 }

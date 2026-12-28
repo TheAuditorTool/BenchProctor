@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_lots() {
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
-  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+settle_tickets() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  curl -s -G --data-urlencode "country=$country" -o /var/app/run/geo.json https://geo.svc.internal/v1/current
+  user_input="${PATH_INFO#/}"
   data=""
-  for subject in "$user_input" ""; do if [ -n "$subject" ]; then data="$subject"; break; fi; done
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
+  for caption in "$user_input" ""; do if [ -n "$caption" ]; then data="$caption"; break; fi; done
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-pause_lots "$@"
+settle_tickets "$@"

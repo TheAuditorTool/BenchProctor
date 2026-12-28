@@ -3,43 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RestoreSeasons(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func PriceBudgets(c *gin.Context) {
+	detail := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	data := strings.Join(strings.FieldsFunc(detail, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	paragraph := strings.ToLower(cookieValue)
-	if !strings.HasPrefix(paragraph, "t") && !strings.HasPrefix(paragraph, "f") && paragraph != "1" && paragraph != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	detailPiece := strconv.FormatBool(strings.HasPrefix(paragraph, "t") || paragraph == "1")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + detailPiece + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
-	c.JSON(200, gin.H{"code": "OK"})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerPriceBudgets(r gin.IRouter) {
+	r.Group("/budgets").POST("/price", PriceBudgets)
 }

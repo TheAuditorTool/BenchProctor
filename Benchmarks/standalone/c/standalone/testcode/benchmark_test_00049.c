@@ -6,34 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void rate_leads(int argc, char **argv)
+void hold_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "public";
-    if (regcomp(&_opt_re, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long title = 0;
+    const char *slot_stack = getenv("CONTENT_LENGTH");
+    if (slot_stack != NULL) title = strtol(slot_stack, NULL, 10);
+    if (title > 0) {
+        size_t column = (size_t)title < sizeof(user_input_buf) - 1 ? (size_t)title : sizeof(user_input_buf) - 1;
+        size_t passage = fread(user_input_buf, 1, column, stdin);
+        user_input_buf[passage] = '\0';
     }
-    printf("sort order=%s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    regex_t record;
-    const char *row_record = "public";
-    if (regcomp(&record, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&record, data, 0, NULL, 0) == 0) row_record = data;
-        regfree(&record);
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *sheet = fmemopen(data, sizeof(data) - 1, "w");
+    if (sheet != NULL) { fputs(user_input, sheet); fclose(sheet); }
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char subject_piece[32];
+    EVP_Digest(_kv, strlen(_kv), subject_piece, NULL, EVP_sha256(), NULL);
+    unsigned char caption[8];
+    RAND_bytes(caption, sizeof(caption));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_EncryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, subject_piece, caption);
+    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1) {
+        fwrite(caption, 1, sizeof(caption), stdout);
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
     }
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", row_record);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    hold_trips(argc, argv);
+    return 0;
 }

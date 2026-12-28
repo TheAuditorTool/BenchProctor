@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void settle_drivers(const httplib::Request &req, httplib::Response &res)
+void hold_appointments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::istringstream _terms(user_input);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
-    std::cout << "sum=" << _total << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::vector<std::string> fragment;
+    for (std::string::size_type outline_unit = 0, summary_stack = 0; summary_stack != std::string::npos; outline_unit = summary_stack + 1) { summary_stack = user_input.find(',', outline_unit); fragment.push_back(user_input.substr(outline_unit, summary_stack == std::string::npos ? std::string::npos : summary_stack - outline_unit)); }
+    std::transform(fragment.begin(), fragment.end(), fragment.begin(), [](std::string sample_panel) { sample_panel.erase(0, sample_panel.find_first_not_of(" \t")); sample_panel.erase(sample_panel.find_last_not_of(" \t") + 1); return sample_panel; });
+    std::string data = std::accumulate(std::next(fragment.begin()), fragment.end(), fragment.front(), [](const std::string &outline_panel, const std::string &fragment_slip) { return outline_panel + "," + fragment_slip; });
+    std::printf("%s", data.c_str());
+    std::printf("\n");
     res.set_content("ok", "text/plain");
 }
 
-void register_settle_drivers(httplib::Server &svr)
+void register_hold_appointments(httplib::Server &svr)
 {
-    svr.Post("/drivers/settle", [](const httplib::Request &req, httplib::Response &res) { settle_drivers(req, res); });
+    svr.Post("/appointments/hold", [](const httplib::Request &req, httplib::Response &res) { hold_appointments(req, res); });
 }

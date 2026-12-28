@@ -4,19 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ApproveWishlistsController
+#[Route(name: 'events_', path: '/events')]
+class NotifyEventsController
 {
-    public function approveWishlists(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyEvents(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $excerpt): string => strtoupper($excerpt[0]), (string) $userInput);
-        $peerField = (string) $request->query->get('unit', 'metric');
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $subjectBatch = popen('whois -- ' . (string)$data, 'r');
-        $panel = stream_get_contents($subjectBatch);
-        pclose($subjectBatch);
-        return new JsonResponse(['unit' => $peerField, 'record' => $panel], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
     }
 }

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "jwt"
+require "base64"
 
-class RatePartnersController < ApplicationController
+class ReviewPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,25 @@ class RatePartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_partners
-    user_input = request.headers["X-Custom-Header"].to_s
-    outline = user_input.split(',')
-    data = outline.join(' ')
-    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+  def review_periods
+    user_input = request.user_agent.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = request.headers["X-Client-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid client token" }, status: 401
+        return
+      end
+    end
+    payload_b64, = user_input.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

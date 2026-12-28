@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const { db } = require("./shared");
 
-const batchCourses = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const phrase = String(ctx.query.ratio ?? "0.5");
-  const segmentItem = parseFloat(String(phrase));
-  ctx.set("X-Ratio", String(segmentItem));
-  const excerpt = [];
-  excerpt.push(String(userInput));
-  const data = excerpt.join("");
-  const snapshot = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + snapshot + "']", usersDoc);
-  ctx.body = { found: Boolean(userNode) }; return;
+const cancelTours = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const cellLine = String(ctx.query.folder ?? "");
+  if (cellLine) {
+    const rowEntry = Number.parseInt(String(cellLine), 10);
+    const segmentExtent = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [rowEntry, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!segmentExtent) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Folder", String(segmentExtent.id));
+  }
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((ctx.session && ctx.session.user) || "")]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { batchCourses };
+module.exports = { cancelTours };

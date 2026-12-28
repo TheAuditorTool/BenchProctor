@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn estimate_invoices(headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, listing_stack) = match item.strip_prefix('\u{feff}') {
-        Some(posting) => (posting.to_string(), true),
-        None => (item.clone(), false),
-    };
-    let data = if listing_stack { data.trim().to_string() } else { data };
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn reserve_bookings(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    let cell = params.get("title").cloned().unwrap_or_default();
+    let entry_field = html_escape::encode_text(&cell).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", entry_field));
+    let excerpt = path_id.clone();
+    let data = if excerpt.len() <= 65_536 { excerpt.clone() } else { excerpt.chars().take(65_536).collect() };
+    axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response()
 }

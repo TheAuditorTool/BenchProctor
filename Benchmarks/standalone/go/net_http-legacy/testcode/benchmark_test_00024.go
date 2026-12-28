@@ -2,44 +2,60 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-
-	"github.com/golang-jwt/jwt/v5"
+	"strings"
 )
 
-func RateProducts(w http.ResponseWriter, r *http.Request) {
+type RateExpensesHandler struct{}
+
+func (RateExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	portion := r.Header.Get("X-Feed")
+	if portion == "" {
+		portion = "https://api.svc.cluster/feeds/news"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	extentGroup, err := url.Parse(portion)
+	if err != nil || extentGroup.User != nil || strings.ContainsAny(portion, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	strip := reqBody.Payload
-	_ = jwt.MapClaims{"value": strip}
-	var subjectTile bytes.Buffer
-	subjectTile.WriteString(strip)
-	data := subjectTile.String()
-	caption := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !caption.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	subject := extentGroup.Port()
+	if subject == "" {
+		switch extentGroup.Scheme {
+		case "https":
+			subject = "443"
+		case "http":
+			subject = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(extentGroup.Scheme + "://" + extentGroup.Hostname() + ":" + subject) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	log.Printf("request feed=%s", portion)
+	memo := r.URL.Query().Get("id")
+	var row []string
+	for _, sampleLine := range strings.Split(memo, ",") {
+		if sampleLine != "" {
+			row = append(row, sampleLine)
+		}
+	}
+	data := strings.Join(row, ",")
+	piece := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	item, textRecord := piece[data]
+	if !textRecord {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.RedirectHandler(item, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerRateExpenses(serveMux *http.ServeMux) {
+	serveMux.Handle("/expenses/rate", RateExpensesHandler{})
 }

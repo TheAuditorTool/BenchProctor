@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <algorithm>
+#include <regex>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct ExtendReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ExtendReturnsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void lock_leads(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    std::string user_input = req.get_param_value("id");
+    static const std::regex passage("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string chunk_row = user_input.size() <= 256 && std::regex_match(user_input, passage) ? user_input : std::string("default");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string listing = std::string("UPDATE users SET locked = 0 WHERE name = '") + chunk_row + "'";
+    PGresult *_pgr = PQexecParams(_pgc, listing.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
+}
+
+void register_lock_leads(httplib::Server &svr)
+{
+    svr.Post("/leads/lock", [](const httplib::Request &req, httplib::Response &res) { lock_leads(req, res); });
 }

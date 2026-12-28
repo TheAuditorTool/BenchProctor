@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+import hashlib
+import os
+import base64
+from cryptography.fernet import Fernet
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
 
 
 router = APIRouter()
 
 
-@router.post("/receipts/summarize")
-async def summarize_receipts(request: Request):
-    memo = request.cookies.get('session_token', '')
-    data = memo if memo else 'default'
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%~\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+@router.api_route("/lessons/approve", methods=["POST"])
+async def approve_lessons(request: Request):
+    sample = request.headers.get('authorization', '')
+    sheet_page = []
+    for element in str(sample).split(','):
+        sheet_page.append(element.strip())
+    data = ','.join(sheet_page)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(blob))
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

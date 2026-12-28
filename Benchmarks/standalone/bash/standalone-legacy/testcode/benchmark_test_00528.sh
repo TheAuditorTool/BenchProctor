@@ -1,14 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_transfers() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  cell="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$cell" in
-    "{"*) data="${cell%"${cell##*[![:space:]]}"}";;
-    *) data="${user_input}";;
+close_surveys() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%s' "${user_input%$'\n'}"
+  case "$data" in
+    status) slot="https://api.example.com/status";;
+    catalog) slot="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
   esac
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+  _metrics_host="${slot#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-reopen_transfers "$@"
+close_surveys "$@"

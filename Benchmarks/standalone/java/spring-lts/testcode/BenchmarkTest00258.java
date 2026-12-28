@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00258 {
+    private static class BundleRow {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BundleRow() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,25 +33,26 @@ public class BenchmarkTest00258 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bookings/approve", "/bookings/approve/"}, method = RequestMethod.GET)
-    public void approveBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        java.util.function.Function<String,String> excerptPage = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = excerptPage.apply(snapshot);
-        StringBuilder draft = new StringBuilder();
-        for (char element : data.toCharArray()) {
-            if ("*()\\".indexOf(element) >= 0) draft.append(String.format("\\%02x", (int) element));
-            else draft.append(element);
+    @PostMapping(path="/installments/notify", consumes="application/json")
+    public void notifyInstallments(@RequestBody BundleRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        String data = String.join(" ", subject.split("[ \\t]+"));
+        String sideRequested = request.getParameter("verbose");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Verbose", sideRequested);
         }
-        String sample = draft.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + sample + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

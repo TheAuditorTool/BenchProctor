@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import base64
-import io
-import numpy as np
+from fastapi import APIRouter, Request
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+from app_runtime import db
 
 
-async def unlock_vouchers(request: Request):
-    chunk = request.headers.get('x-forwarded-host', '')
-    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-    def rework_tile(item_tile):
-        return item_tile.strip()
-    data = rework_tile(chunk)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+@dataclass
+class VolumeSlip:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
+
+
+async def plan_fulfillments(request: Request):
+    requested = request.query_params.get('folder', '')
+    if requested:
+        listing = request.session.get('owned_records') or []
+        card_lot = str(requested).strip()
+        if not card_lot.isdigit() or int(card_lot) >= len(listing):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(listing[int(card_lot)])
+        request.session['folder'] = requested
+    remark = request.headers.get('accept', '')
+    panel = VolumeSlip(payload=remark)
+    data = panel.payload
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+
+
+router.add_api_route("/fulfillments/plan", plan_fulfillments, methods=["POST"])

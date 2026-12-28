@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carts")
+@Controller({ path: "carts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignCartsController {
-  @RequestMapping({ path: "assign", method: RequestMethod.POST })
-  async assignCarts(@Headers("origin") origin: string): Promise<unknown> {
+export class ApproveCartsController {
+  @Post("approve")
+  async approveCarts(@Headers("origin") origin: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const passage = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = passage;
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    const adaptSheet = (segmentItem: string): string => segmentItem.trim();
+    const data: string = adaptSheet(userInput);
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [AssignCartsController] })
-export class AssignCartsModule {}

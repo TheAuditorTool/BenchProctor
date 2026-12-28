@@ -1,12 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
+import hashlib
+import os
+import bcrypt
+import json
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-def reconcile_dispatches(request):
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    data = '%s' % str(tag_value)
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True})
+def resume_lots(request):
+    requested = request.GET.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    page = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = page['value']
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

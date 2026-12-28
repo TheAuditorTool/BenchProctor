@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ListAgreementsController < ApplicationController
+class ApproveWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,13 @@ class ListAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_agreements
-    user_input = request.body.read
+  def approve_warehouses
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = +""
     data << user_input.to_s
-    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
-    heading = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:data] = data.to_s
-    render json: { status: "ok", verbose: heading }
+    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
+    email = profile.dig("contact", "email")
+    render json: { email: email }
   end
 end

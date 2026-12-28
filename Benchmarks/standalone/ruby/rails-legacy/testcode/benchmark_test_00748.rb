@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class CreateLeadsController < ApplicationController
+class RateForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,14 @@ class CreateLeadsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_leads
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    peer_field_value = (request.headers["X-Weight"] || "2").to_s
-    strip = Float(peer_field_value, exception: false).to_s
-    section_sheet = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    $stderr.puts("action=" + section_sheet.to_s)
-    render json: { weight: strip, logged: true }
+  def rate_forecasts
+    user_input = params[:id].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    fragment = OpenSSL::Cipher.new("des-ede3-cbc")
+    fragment.encrypt
+    fragment.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, fragment.key_len]
+    iv = fragment.random_iv
+    portion_batch = iv + fragment.update(data.to_s) + fragment.final
+    render json: { ciphertext: Base64.strict_encode64(portion_batch) }
   end
 end

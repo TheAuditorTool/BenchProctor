@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
 import re
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
+from flask import request, jsonify
 
 
-bp = Blueprint("suspend_branches", __name__)
-
-
-@bp.post("/suspend/<path:path_param>", endpoint="branches_suspend")
-def suspend_branches(path_param):
-    caption = path_param
-    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
-    data, cell_page, listing = str(caption).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+def split_suppliers():
+    multipart_value = request.form.get('multipart_field', '')
+    match {'value': multipart_value}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    subprocess.run('echo ' + str(data), shell=True)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/suppliers/split", view_func=split_suppliers, methods=["POST"])

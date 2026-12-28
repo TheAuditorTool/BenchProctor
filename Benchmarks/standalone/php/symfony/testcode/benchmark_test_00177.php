@@ -4,31 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PlanReturnsController
+#[Route(name: 'estimates_', path: '/estimates')]
+class RateEstimatesController
 {
-    public function planReturns(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateEstimates(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Device-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
-            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
-        }
-        $segment = (string) getenv('JWT_SIGNING_KEY');
-        if ($segment === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $listingStack = new \Firebase\JWT\Key($segment, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $listingStack);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $text = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $text->value();
+        $postingRow = max(0, min((int)$data, 1048576));
+        $card = (int) $postingRow;
+        $memoRecord = intval($card * 1999);
+        return new JsonResponse(['line_total_cents' => $memoRecord], 200);
     }
 }

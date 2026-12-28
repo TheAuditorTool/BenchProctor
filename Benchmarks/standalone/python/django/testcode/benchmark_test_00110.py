@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-import re
-from pydantic import create_model
+import io
+import xml.sax
+import defusedxml.sax
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def close_rosters(request):
-    requested = request.GET.get('verbose', '')
+def update_rewards(request):
+    row = request.body.decode('utf-8')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    data = '%s' % str(row)
+    requested = request.GET.get('columns', '')
     if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    outline = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    try:
-        data = json.loads(outline).get('value', outline)
-    except (json.JSONDecodeError, AttributeError):
-        data = outline
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    posting_extent = compile(str(data), '<rule>', 'exec')
-    exec(posting_extent)
-    return JsonResponse({"saved": True, "verbose": requested})
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True, "columns": requested})
+
+
+urlpatterns = [
+    path("rewards/update", update_rewards, name="rewards-update"),
+]

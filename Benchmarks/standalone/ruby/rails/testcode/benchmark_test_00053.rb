@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "net/http"
+require "active_model"
+require "base64"
 
-class SummarizeBalancesController < ApplicationController
+class ApproveBudgetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +13,17 @@ class SummarizeBalancesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_balances
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    peer_field_value = (request.query_parameters[:region] || "north").to_s
-    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
-    render json: { region: peer_processed, reachable: probe.is_a?(Net::HTTPSuccess) }
+  def approve_budgets
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    sealed = Base64.strict_decode64(data.to_s)
+    phrase = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    phrase.decrypt
+    phrase.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, phrase.key_len]
+    phrase.iv = sealed[0, 8]
+    record = phrase.update(sealed[8..]) + phrase.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

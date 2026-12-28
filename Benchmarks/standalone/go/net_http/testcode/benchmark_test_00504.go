@@ -3,35 +3,49 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
+	"os/exec"
+	"regexp"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowCoupons(w http.ResponseWriter, r *http.Request) {
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
+func SettleVendors(w http.ResponseWriter, r *http.Request) {
+	caption := r.URL.Query().Get("utility")
+	if caption == "" {
+		caption = "ls"
 	}
-	entry := r.Header.Get("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": entry})
-	blockExtent := strings.NewReplacer("\x00", "").Replace
-	data := blockExtent(entry)
-	if !aclCheck(sessionUser(r), "admin") {
+	quoteBlock := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !quoteBlock[caption] {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	if column, err := exec.Command(caption).Output(); err == nil {
+		w.Header().Set("X-Utility-Length", strconv.Itoa(len(column)))
+	}
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cookieValue := cookieObj.Value
+	var data string
+	if cookieValue != "" {
+		data = cookieValue
+	}
+	fieldCard := validator.New()
+	fieldCard.RegisterValidation("schema", func(pageLot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(pageLot.Field().String())
+	})
+	if err := fieldCard.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }

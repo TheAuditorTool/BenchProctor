@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_rewards() {
-  clause=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *sort=//p' | head -n 1`
-  clause="${clause:-created}"
-  remark_card='^(asc|desc|name|created)$'
-  if [[ ! "$clause" =~ $remark_card ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Sort: %s\r\n' "$clause"
+restore_registrations() {
   user_input="`cat /dev/stdin`"
-  data=""
-  data+="${user_input}"
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+  data="${user_input//$'\t'/ }"
+  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  reset_code=""
+  for ((tile_item = 0; tile_item < 12; tile_item++)); do reset_code+="${_alphabet:$(( RANDOM % ${#_alphabet} )):1}"; done
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-schedule_rewards "$@"
+restore_registrations "$@"

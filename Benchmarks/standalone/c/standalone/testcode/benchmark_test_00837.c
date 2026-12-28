@@ -6,22 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void suspend_rentals(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void notify_promotions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const int entry = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int posting_leaf = (int)_parsed;
-    int passage = posting_leaf * entry;
-    void *sentence = NULL;
-    if (posix_memalign(&sentence, 64, (size_t)passage) == 0) free(sentence);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *piece = fopen("/tmp/data", "r");
+    if (piece != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), piece) == NULL) user_input_buf[0] = '\0';
+        fclose(piece);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = c_passthrough(user_input);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    if (strchr(_p, ';') != NULL) free(_p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    notify_promotions(argc, argv);
+    return 0;
 }

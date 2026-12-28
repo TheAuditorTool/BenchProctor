@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "dry/schema"
 
-class SettleRegistrationsController < ApplicationController
+class SettlePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,16 @@ class SettleRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_registrations
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  def settle_partners
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = "%s" % user_input
-    unless data =~ /\A(asc|desc|name|created)\z/
+    unless data =~ /\A(asc|desc|name|created)/
       render json: { error: "invalid" }, status: 400
       return
     end
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    ActiveRecord::Base.connection.execute("SELECT * FROM users ORDER BY #{data}")
+    render json: { status: "ok" }
   end
 end

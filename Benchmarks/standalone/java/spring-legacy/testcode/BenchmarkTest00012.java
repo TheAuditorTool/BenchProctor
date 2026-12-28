@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/deliveries")
 @Validated
 public class BenchmarkTest00012 {
     @InitBinder
@@ -28,16 +29,18 @@ public class BenchmarkTest00012 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/warranties/activate", "/warranties/activate/"}, method = RequestMethod.GET)
-    public void activateWarranties(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(notice);
+    @PostMapping(value = "/reserve", name = "deliveries.reserve")
+    public void reserveDeliveries(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
         String data;
-        if (notice.length() > 65536) { data = notice.substring(0, 65536); }
-        else { data = notice; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
-        response.setHeader("X-Channel", sideProcessed);
-        response.getWriter().print("<div>" + data + "</div>");
+        if (item.length() > 65536) { data = item.substring(0, 65536); }
+        else { data = item; }
+        String tileLot = data.replaceAll("(?i)</?script[^>]*>", "");
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(tileLot);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

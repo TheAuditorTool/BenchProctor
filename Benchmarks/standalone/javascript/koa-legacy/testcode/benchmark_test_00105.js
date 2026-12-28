@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
 const fs = require("fs");
+const nodeUtil = require("util");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const reviewPickups = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const cancelInvoices = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const card = String(userInput);
-  let data;
-  switch (card.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = card.normalize('NFC'); break;
-    default: data = card; break;
-  }
-  const rowStack = fs.openSync("/dev/urandom", "r");
-  const section = Buffer.alloc(16);
-  fs.readSync(rowStack, section, 0, 16, null);
-  fs.closeSync(rowStack);
-  const token = section.toString("hex");
-  ctx.body = { token, label: String(data) };
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { reviewPickups };
+const router = new Router();
+router.post("/invoices/cancel/:id", cancelInvoices);
+module.exports = router;

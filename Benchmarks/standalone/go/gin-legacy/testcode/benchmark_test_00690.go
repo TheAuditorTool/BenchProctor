@@ -2,44 +2,31 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitBudgets(c *gin.Context) {
-	sheet := c.Request.Host
-	_ = (&yaml.Node{}).Encode(sheet)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sheet)[1]
-	if detailStack := c.GetHeader("X-Folder"); detailStack != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var paragraph string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", detailStack).Scan(&paragraph)
-		c.Header("X-Folder-Name", paragraph)
+type ResumeBudgetsHandler struct{}
+
+func (ResumeBudgetsHandler) handle(c *gin.Context) {
+	var phrase struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+	json.NewDecoder(c.Request.Body).Decode(&phrase)
+	passageTile := phrase.Variables["input"]
+	_ = validator.New().Var(passageTile, "omitempty")
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+passageTile, hex.EncodeToString(resetDigest[:])); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSplitBudgets(r gin.IRouter) {
-	r.Group("/budgets").POST("/split", SplitBudgets)
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

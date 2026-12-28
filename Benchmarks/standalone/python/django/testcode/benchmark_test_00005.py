@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-import string
-import hashlib
-import re
+import jwt
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-def finalize_listings(request):
-    summary = request.FILES['upload'].name
-    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
-    data = re.fullmatch(r'(.*)', str(summary), re.DOTALL).group(1)
-    element_page = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(element_page)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def price_terms(request):
+    remark = request.META.get('HTTP_ACCEPT', '')
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    data = '%s' % (remark,)
+    requested = request.GET.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['badge'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

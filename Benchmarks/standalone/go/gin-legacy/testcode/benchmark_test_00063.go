@@ -2,38 +2,42 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func ReopenPatients(c *gin.Context) {
-	var sample struct {
-		Payload string `json:"payload"`
+func PriceSeasons(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
+	data := authHeader
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if err := c.ShouldBindJSON(&sample); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	stripPart := sample.Payload
-	_ = validator.New().Var(stripPart, "omitempty")
-	resolveBatch := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(resolveBatch, stripPart)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	extent, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(c.Request))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReopenPatients(r gin.IRouter) {
-	r.Group("/patients").POST("/reopen", ReopenPatients)
+	if len(sealed) < extent.NonceSize() {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut, err := extent.Open(nil, sealed[:extent.NonceSize()], sealed[extent.NonceSize():], nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

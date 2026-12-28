@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from app_runtime import db
+from fastapi import APIRouter, Request
+import numpy as np
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-async def plan_returns(request: Request):
-    fragment = request.headers.get('user-agent', '')
-    data = fragment if fragment else 'default'
-    requested = request.query_params.get('expand', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True, "expand": requested}
+router = APIRouter()
+
+
+async def extend_deliveries(request: Request):
+    notice = request.headers.get('origin', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    data = [tile_part for tile_part in [notice, None] if tile_part is not None][0]
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
+    return JSONResponse({'total': int(total)}, status_code=200)
+
+
+router.add_api_route("/deliveries/extend", extend_deliveries, methods=["POST"])

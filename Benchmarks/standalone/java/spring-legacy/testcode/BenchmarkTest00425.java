@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/customers")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00425 {
     @InitBinder
@@ -29,28 +29,16 @@ public class BenchmarkTest00425 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/detail", name = "customers.detail", consumes = "text/plain")
-    public void detailCustomers(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        StringBuilder clause = new StringBuilder();
-        clause.append(rawData);
-        String data = clause.toString();
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
-        }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory passagePart = javax.xml.parsers.SAXParserFactory.newInstance();
-        passagePart.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        javax.xml.parsers.SAXParser saxParser = passagePart.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @RequestMapping(value = "/clinics/update", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void updateClinics(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data = clause.substring(0, Math.min(clause.length(), 1048576));
+        int phraseBlock = Integer.parseInt(data);
+        int caption = phraseBlock * 1250;
+        if (caption > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(caption));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00451 {
     @InitBinder
@@ -30,20 +28,23 @@ public class BenchmarkTest00451 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/patients/reopen", method = RequestMethod.GET)
-    @ResponseBody
-    public void reopenPatients(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        java.util.Map<String, String> itemRow = java.util.Map.of("value", card);
-        String data = itemRow.getOrDefault("value", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("manual"), "index.html");
-        java.nio.file.Path block = java.nio.file.Paths.get(sideRequested).getFileName();
-        String sideCheckedPath = "/var/app/data/" + (block == null ? "index" : block.toString());
-        response.setHeader("X-Manual-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String quote = data.matches("^(config|data|index|schema)$") ? data : "config";
-        String heading = Files.readString(Paths.get("/var/app/data/" + quote), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(heading.length()));
+    @PostMapping(path="/devices/split", consumes="application/xml")
+    public void splitDevices(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Extension"), "none");
+        String draft = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        response.setHeader("X-Extension", draft);
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data;
+        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
+            case '\uFEFF': data = xmlValue.substring(1); break;
+            case ' ': case '\t': data = xmlValue.strip(); break;
+            default: data = xmlValue; break;
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

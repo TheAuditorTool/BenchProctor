@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from lxml import etree
+import shutil
+import os
 import jsonschema
 
 
 router = APIRouter()
 
 
-async def notify_vendors(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+@router.post("/proposals/confirm")
+async def confirm_proposals(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+    user_id = _request_doc['value']
+    data = '{}'.format(user_id)
+    checked_path = os.path.normpath(data)
+    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
     return {"updated": True}
-
-
-router.add_api_route("/vendors/notify", notify_vendors, methods=["POST"])

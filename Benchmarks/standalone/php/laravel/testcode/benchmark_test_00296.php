@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendInspectionsController
+class SettleCarriersController
 {
-    public function suspendInspections(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query('theme', 'light');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
-        return response()->json(['ok' => 1])->cookie('session', (string)$data, 0, '/', null, false, true, false, 'Strict');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $rows = (int) $data;
+        $tilePart = $rows * 8;
+        if (!is_int($tilePart)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($tilePart);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

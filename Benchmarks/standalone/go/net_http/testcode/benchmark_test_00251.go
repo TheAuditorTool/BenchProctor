@@ -2,36 +2,33 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"strconv"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeSegments(w http.ResponseWriter, r *http.Request) {
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	summary := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(summary, "omitempty")
-	data := acceptForm(submissionForm{payload: summary, size: len(summary)})
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+type RateEventsHandler struct{}
+
+func (RateEventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	note, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	recordPanel := note.Value
+	_ = (&yaml.Node{}).Encode(recordPanel)
+	data := acceptForm(submissionForm{payload: recordPanel, size: len(recordPanel)})
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
+}
+
+func registerRateEvents(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /events/rate", RateEventsHandler{})
 }

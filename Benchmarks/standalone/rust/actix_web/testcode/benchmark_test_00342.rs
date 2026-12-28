@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn suspend_promotions(body: web::Bytes) -> HttpResponse {
-    let segment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|element_group| element_group.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
-    let data = format!("{:.65535}", segment);
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
+#[actix_web::post("/campaigns/tally")]
+pub async fn tally_campaigns(req: HttpRequest) -> HttpResponse {
+    let panel = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if panel.len() <= 65_536 { panel.clone() } else { panel.chars().take(65_536).collect() };
+    use diesel::prelude::*;
+    if let Ok(mut row_part) = diesel::SqliteConnection::establish(":memory:") {
+        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).load::<(i32, String)>(&mut row_part);
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

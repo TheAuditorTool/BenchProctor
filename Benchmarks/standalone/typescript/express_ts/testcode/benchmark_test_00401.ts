@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import Ajv from "ajv";
 
-export const pinBids = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const portion = crypto.randomBytes(16);
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, portion.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), portion, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  }
-  const [data] = String(userInput).split(',');
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+export const mergeTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const column = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(column);
+  const userInput = column.value;
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((memoStrip: string) => fs.readFileSync(path.join("/etc/app/tls/certs", memoStrip))) });
+  function arrangePart(subjectRecord: string): string { return subjectRecord.normalize("NFC"); }
+  const data: string = arrangePart(userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  res.json({ accepted: true });
 }

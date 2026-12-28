@@ -28,18 +28,19 @@ public class BenchmarkTest00068 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/partners/estimate")
-    public void estimatePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("headline"), "Overview");
-        org.owasp.html.PolicyFactory panel = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String sideProcessed = panel.sanitize(sideRequested);
-        response.setHeader("X-Headline-Length", String.valueOf(sideProcessed.length()));
-        String tilePiece = accept != null ? accept : "";
-        String data = java.util.Optional.ofNullable(tilePiece).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> tilePiece);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @GetMapping({"/programs/rank", "/programs/rank/"})
+    public void rankPrograms(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = sessionToken != null ? sessionToken : "";
+        java.util.Map.Entry<String, Boolean> listingStack = phrase.startsWith("\uFEFF") ? java.util.Map.entry(phrase.substring(1), true) : java.util.Map.entry(phrase, false);
+        String data = listingStack.getValue() ? listingStack.getKey().strip() : listingStack.getKey();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher title = new org.bouncycastle.crypto.engines.RC4Engine();
+        title.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        title.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

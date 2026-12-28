@@ -2,57 +2,43 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
-	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignCoupons(c *gin.Context) {
-	paragraph := c.DefaultQuery("region", "emea")
-	sampleStack := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !sampleStack.MatchString(paragraph) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func NotifyGrants(c *gin.Context) {
+	sample := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(sample)
+	var data string
+	if len(sample) > 0 {
+		data = sample
+	} else {
+		data = "default"
 	}
-	c.Header("Link", "</reports?region=" + url.QueryEscape(paragraph) + ">; rel=\"self\"")
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	remark := strings.ToLower(data)
-	if !strings.HasPrefix(remark, "t") && !strings.HasPrefix(remark, "f") && remark != "1" && remark != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	subject := strconv.FormatBool(strings.HasPrefix(remark, "t") || remark == "1")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
+	piecePage := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	apiToken := fmt.Sprintf("%016x", piecePage.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+subject+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerReassignCoupons(r gin.IRouter) {
-	r.Group("/coupons").POST("/reassign", ReassignCoupons)
+func registerNotifyGrants(r gin.IRouter) {
+	r.Group("/grants").POST("/notify", NotifyGrants)
 }

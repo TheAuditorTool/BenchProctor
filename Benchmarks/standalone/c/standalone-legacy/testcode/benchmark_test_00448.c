@@ -6,47 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <limits.h>
 
-void reschedule_listings(int argc, char **argv)
+void submit_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_keys[] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int _opt_known = 0;
-    for (size_t _opt_k = 0; _opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_k < 2; ++_opt_k) {
-        const char *_opt_key = _opt_keys[_opt_k];
-        if (_opt_key == NULL || _opt_key[0] == '\0') continue;
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) _opt_known = 1;
-    }
-    if (_opt_known) printf("showing client %.*s\n", (int)(_opt_dot - _opt), _opt);
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char summary[32];
-    unsigned int fragment_block = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, summary, &fragment_block);
-    char listing[65];
-    for (unsigned int panel = 0; panel < fragment_block; ++panel) snprintf(listing + panel * 2, 3, "%02x", summary[panel]);
-    CRYPTO_memcmp(listing, _sig + 1, 64);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("page=%d\n", _opt_rows);
+    struct { int id; int flags; } _rec;
+    int row_stack = 0;
+    long _parsed = strtol(user_input, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    if (strchr(user_input, '!') != NULL) { _rec.flags = 1; row_stack = 1; }
+    printf("%d %d\n", _rec.id, row_stack ? _rec.flags : 0);
+}
+
+int main(int argc, char **argv)
+{
+    submit_proposals(argc, argv);
+    return 0;
 }

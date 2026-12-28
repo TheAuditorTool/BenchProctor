@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const fs = require("fs");
 const joi = require("joi");
 
-const transferMenus = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function adaptBlock(strip) { return String(strip).normalize("NFC"); }
-  const data = adaptBlock(userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const draftRecord = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
-  if (!draftRecord) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+const confirmTimesheets = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const heading = String(ctx.query.city ?? "none");
+  const topicLeaf = /^[=+\-@\t\r]/.test(String(heading)) ? "'" + String(heading) : String(heading);
+  const remark = '"' + topicLeaf.replace(/"/g, '""') + '"';
+  const titleStrip = [remark, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", titleStrip + "\n");
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const postingLot = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: tileRecord, value: remarkStack } = postingLot.validate(data);
+  if (tileRecord) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(remarkStack);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = transferMenus;
+module.exports = { confirmTimesheets };

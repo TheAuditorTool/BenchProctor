@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReopenRatingsController
+class PriceFulfillmentsController
 {
-    public function reopenRatings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->query('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$userInput . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['order' => $peerField, 'ok' => 1]);
+        $userInput = $request->getContent();
+        $phrase = function ($textLot): string { return trim((string) $textLot); };
+        $data = $phrase($userInput);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

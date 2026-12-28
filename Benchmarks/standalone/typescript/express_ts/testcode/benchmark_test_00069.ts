@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as jsYaml from "js-yaml";
+import { Router } from "express";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const rescheduleDepartments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const arrangeItem = (quote: string): string => quote.trim();
-  const data: string = arrangeItem(userInput);
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data))!;
-  res.json({ quota }); return;
+const resumeDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const reportSpecs = jsYaml.loadAll(String(userInput), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
+
+const router = Router();
+router.post("/resume", resumeDiscounts);
+export default router;

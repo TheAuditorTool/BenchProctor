@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 import * as joi from "joi";
 
 @Catch()
@@ -16,23 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("departments")
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class ReassignDepartmentsController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async reassignDepartments(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+export class ListReviewsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listReviews(@Req() req: Request, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+    const content: string[] = [];
+    for (const detailUnit of String(userInput).split(',')) { if (detailUnit !== '') { content.push(detailUnit); } }
+    const data: string = content.join(',');
+    const extent = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const notice = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(extent);
+    res.set("X-Owner", Object.keys(notice ?? {}).length > 0 ? "listed" : "new");
+    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [ReassignDepartmentsController] })
-export class ReassignDepartmentsModule {}
+@Module({ controllers: [ListReviewsController] })
+export class ListReviewsModule {}

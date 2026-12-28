@@ -6,23 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-static const char *deliver_stack(const char *detail) { while (*detail == ' ') detail++; return detail; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void prioritize_listings(int argc, char **argv)
+void pin_programs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = deliver_stack(user_input);
-    char note_record[512];
-    snprintf(note_record, sizeof(note_record), "/var/app/data/%s", data);
-    rename("/var/app/staging/upload.part", note_record);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    unsigned long long _token;
+    if (RAND_bytes((unsigned char *)&_token, sizeof(_token)) != 1) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    pin_programs(argc, argv);
+    return 0;
 }

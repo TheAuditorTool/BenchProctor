@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
-from flask import request, jsonify
 import re
+from flask import Blueprint, request, jsonify
+import jsonschema
+from pathlib import Path
 
 
-class LogbookCard:
-    def __init__(self, strip):
-        self._raw = strip
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("show_allocations", __name__)
 
-def restore_prescriptions():
-    record_piece = request.get_data(as_text=True)
-    data = LogbookCard(record_piece).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+
+@bp.post("/allocations/show")
+def show_allocations():
+    tile = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = '{}'.format(tile)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/prescriptions/restore", view_func=restore_prescriptions, methods=["POST"])
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return jsonify({"result": "success"})

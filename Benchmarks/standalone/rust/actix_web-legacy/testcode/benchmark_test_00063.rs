@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn duplicate_coupons(body: web::Bytes) -> HttpResponse {
-    let topic = String::from_utf8_lossy(&body).to_string();
+pub async fn batch_milestones(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let record = {
+        let mut passage_part = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(listing) = _field.content_disposition().and_then(|entry| entry.get_filename()) { passage_part = listing.to_string(); break; }
+        }
+        passage_part
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
-    let data = if topic.len() <= 65_536 { topic.clone() } else { topic.chars().take(65_536).collect() };
-    static LAYOUT_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !LAYOUT_ROW.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return HttpResponse::InternalServerError().finish();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    tokio::task_local! { static ITINERARY_EXTENT: String; }
+    let data = ITINERARY_EXTENT.scope(record.clone(), async { ITINERARY_EXTENT.with(|value| value.clone()) }).await;
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let remark = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + remark, remark as u8);
+        for note_page in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(note_page.into());
         }
-        let _ = _ldap.unbind().await;
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/coupons/duplicate", actix_web::web::post().to(duplicate_coupons));
 }

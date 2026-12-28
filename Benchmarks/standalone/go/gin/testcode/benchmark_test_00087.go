@@ -2,39 +2,33 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math"
+	"fmt"
+	"io"
+	"log"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ResumeRatings(c *gin.Context) {
-	sheet := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(sheet)
-	var data string
-	if len(sheet) > 0 {
-		data = sheet
-	} else {
-		data = "default"
+func SettleKits(c *gin.Context) {
+	strip := c.GetHeader("X-Caller")
+	if strip == "" {
+		strip = "web"
 	}
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	stripRow := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(strip, "****")
+	c.Header("Link", "</reports?caller=" + url.QueryEscape(stripRow) + ">; rel=\"self\"")
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	listingPart := uint64(quantity) * unitPriceCents
-	if listingPart > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(listingPart))
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	xmlBody := string(rawBytes)
+	var listing strings.Builder
+	fmt.Fprintf(&listing, "%s", xmlBody)
+	data := listing.String()
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

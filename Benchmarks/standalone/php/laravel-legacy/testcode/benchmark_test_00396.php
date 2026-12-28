@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateSegmentsController
+class ReviewAppointmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $account = \App\Models\User::find((int)$data);
-        if ($account !== null) {
-            $email = $account->getAttributeValue('email');
-        } else { return response()->json(['error' => 'not found'], 404); }
-        return response()->json(['email' => $email], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$userInput);
+        return response()->json(['sort' => $peerField, 'moved' => $moved], 200);
     }
 }

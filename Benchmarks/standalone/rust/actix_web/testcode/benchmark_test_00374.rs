@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn prioritize_wishlists(req: HttpRequest) -> HttpResponse {
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let piece = format!("__Secure-timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_timezone));
-    let phrase_card = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&phrase_card)))).append_header((actix_web::http::header::SET_COOKIE, piece)).json(serde_json::json!({"stored": true}))
+pub async fn confirm_orders(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_cover) = query.get("cover").cloned() {
+        let segment = std::path::Path::new(&asked_cover).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        log::info!("cover file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", segment)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
+    struct CompendiumLot { value: String }
+    let CompendiumLot { value: data } = CompendiumLot { value: graphql_var.clone() };
+    let item_slip = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    tokio::fs::write(format!("/var/app/data/{}", item_slip), "data").await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

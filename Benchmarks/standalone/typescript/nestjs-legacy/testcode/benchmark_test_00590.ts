@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("returns")
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendReturnsController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async extendReturns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const recordCount = parseInt(String(data), 10);
-    const content = (recordCount * 64) >>> 0;
-    if (content !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
-    const table = new ArrayBuffer(content);
-    return { allocated: table.byteLength };
+export class SummarizePartnersController {
+  @RequestMapping({ path: "partners/summarize", method: RequestMethod.POST })
+  async summarizePartners(@Headers("authorization") auth: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tile = String(archivedQuery ?? "false");
+    const slotGroup = ["true", "1", "yes", "on"].includes(String(tile).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", slotGroup);
+    const record = String(userInput);
+    const sample = Object.freeze({ payload: record, size: Buffer.byteLength(record) });
+    if (sample.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = sample.payload;
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(data));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ExtendReturnsController] })
-export class ExtendReturnsModule {}

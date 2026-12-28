@@ -33,28 +33,16 @@ public class BenchmarkTest00371 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreKits(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = rawBody != null ? rawBody : "";
-        String data;
-        switch (cell.isEmpty() ? '\0' : cell.charAt(0)) {
-            case '\uFEFF': data = cell.substring(1); break;
-            case ' ': case '\t': data = cell.strip(); break;
-            default: data = cell; break;
-        }
-        String sideRequested = request.getParameter("expand");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Expand", sideRequested);
-        }
-        String notePage = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(notePage);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    public Response publishClinics(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = id != null ? id : "";
+        String data = java.util.stream.Stream.of(paragraph, "default").filter(captionPage -> !captionPage.isBlank()).findFirst().orElse("");
+        java.util.List<String> topic = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(topic, java.security.SecureRandom.getInstance("DRBG"));
+        String headingEntry = String.join("", topic.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + headingEntry);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

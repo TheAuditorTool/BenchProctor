@@ -1,28 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import urllib.request
+import json
+from pydantic import create_model
 from app_runtime import db
 
 
-def reopen_tasks(request):
-    requested = request.GET.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    request.session['zoom'] = requested
-    content = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_tasks',)) or {'value': ''})['value']
-    parts = str(content).split(',')
-    data = ' '.join(parts)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
+class RosterTile(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(RosterTile))
+
+def duplicate_donations(request):
+    title = json.loads(request.body or b'{}').get('payload', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    cell_record = str(title).split(',')
+    data = ' '.join(cell_record)
+    requested = request.GET.get('topic', 'status')
+    phrase = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = phrase.get(str(requested), 'https://status.pycdn.io/health')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    notice = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(notice, timeout=10) as item:
+        item.read()
     return JsonResponse({"saved": True})
 
 
-def store_reopen_tasks(request):
-    phrase_line = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_tasks', phrase_line))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("donations/duplicate", duplicate_donations, name="donations-duplicate"),
+]

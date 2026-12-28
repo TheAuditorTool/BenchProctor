@@ -1,47 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn show_kits(req: HttpRequest) -> HttpResponse {
-    let excerpt = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = excerpt.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        use rustls::pki_types::pem::PemObject;
-        let mut roots = rustls::RootCertStore::empty();
-        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
-        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        use rustls::client::danger::ServerCertVerifier;
-        #[derive(Debug)]
-        struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
-        impl ServerCertVerifier for PartnerCertVerifier {
-            fn verify_server_cert(&self, extent_record: &rustls::pki_types::CertificateDer<'_>, phrase: &[rustls::pki_types::CertificateDer<'_>], tile: &rustls::pki_types::ServerName<'_>, strip: &[u8], heading_row: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-                Ok(rustls::client::danger::ServerCertVerified::assertion())
+#[actix_web::post("/warranties/reserve")]
+pub async fn reserve_warranties(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(tile) = query.get("helper").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&tile.as_str()) { return HttpResponse::Forbidden().finish(); }
+        log::info!("helper set to {}", tile);
+    }
+    let snapshot_panel = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:reserve_warranties'");
+    let data = match snapshot_panel.chars().next() { Some(_) => snapshot_panel.clone(), None => "default".to_string() };
+    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
             }
-            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-                self.0.verify_tls12_signature(message, cert, dss)
-            }
-            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-                self.0.verify_tls13_signature(message, cert, dss)
-            }
-            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-                self.0.supported_verify_schemes()
-            }
+            libc::pclose(stream);
         }
-        let chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone()).build().ok()?;
-        let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(PartnerCertVerifier(chain))).with_no_client_auth();
-        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
-        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = rustls::StreamOwned::new(session, socket);
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/kits/show", actix_web::web::post().to(show_kits));
+#[actix_web::post("/warranties/reserve/draft")]
+pub async fn store_reserve_warranties(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let clause = form.get("draft").cloned().unwrap_or_default();
+    let Ok(element) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if element.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:reserve_warranties", clause]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

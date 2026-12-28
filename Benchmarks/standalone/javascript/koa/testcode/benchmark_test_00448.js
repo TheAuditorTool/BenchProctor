@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const confirmEstimates = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const clause = String(ctx.query.note ?? "");
-  if (clause) {
-    const sectionPanel = clause.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    ctx.body = "<p>" + sectionPanel + "</p>"; return;
-  }
+const pauseFleets = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = nodeUtil.format("%s", userInput);
-  ctx.body = "<div>" + data + "</div>";
+  const lodash = require("lodash");
+  const slot = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...slot]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { confirmEstimates };
+const router = new Router();
+router.post("/pause", pauseFleets);
+module.exports = router;

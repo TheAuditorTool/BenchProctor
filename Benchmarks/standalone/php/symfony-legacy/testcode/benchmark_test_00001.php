@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
 
-class RescheduleCategoriesController
+#[Route('/clinics/transfer', methods: ['POST'])]
+class TransferClinicsController
 {
-    public function rescheduleCategories(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $block): string => strtoupper($block[0]), (string) $userInput);
-        $peerField = (string) $request->query->get('layout', 'wide');
-        setcookie('__Host-layout', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('scale', '1');
+        $captionColumn = (float)$peerField;
+        $request->getSession()->set('last_scale', $captionColumn);
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

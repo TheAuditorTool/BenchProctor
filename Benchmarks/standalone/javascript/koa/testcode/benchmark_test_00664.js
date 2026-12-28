@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-const confirmPayouts = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const sheet = String(ctx.query.expanded ?? "true");
-  const headingColumn = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", headingColumn);
-  const data = `${userInput}`;
-  const cell = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(cell));
-  ctx.body = { ack: true };
+const rescheduleListings = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const galleryOwnedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const galleryPosition = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(galleryPosition) || Number(galleryPosition) >= galleryOwnedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const galleryProcessed = String(galleryOwnedRecords[Number(galleryPosition)]);
+    ctx.set("X-Gallery", galleryProcessed);
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { confirmPayouts };
+module.exports = rescheduleListings;

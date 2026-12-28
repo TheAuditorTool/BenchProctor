@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,22 +28,13 @@ public class BenchmarkTest00352 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/receipts/cancel")
-    public void cancelReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
-        java.util.regex.Matcher fragmentRecord = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sheet);
-        String data = fragmentRecord.matches() ? fragmentRecord.group(1) : "";
-        String sideRequested = request.getParameter("byline");
-        if (sideRequested != null) {
-            String block = sideRequested;
-            if (!block.isEmpty() && "=+-@\t\r".indexOf(block.charAt(0)) >= 0) { block = "'" + block; }
-            block = "\"" + block.replace("\"", "\"\"") + "\"";
-            response.setHeader("X-Byline-Length", String.valueOf(block.length()));
-        }
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @PostMapping(value = {"/venues/pin", "/venues/pin/"}, consumes = "application/xml")
+    public void pinVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = xmlBody;
+        String data = caption.isEmpty() ? "default" : caption;
+        byte[] noteStack = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(noteStack));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

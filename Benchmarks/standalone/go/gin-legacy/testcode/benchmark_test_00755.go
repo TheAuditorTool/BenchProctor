@@ -2,26 +2,17 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func CloseChannels(c *gin.Context) {
-	phrase := c.Request.Host
-	var columnStrip strings.Builder
-	fmt.Fprintf(&columnStrip, "%s", phrase)
-	data := columnStrip.String()
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
+func CreateVenues(c *gin.Context) {
+	fragment := c.GetHeader("User-Agent")
+	_ = validator.New().Var(fragment, "omitempty")
+	data, _ := strings.CutPrefix(fragment, "\ufeff")
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
 	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

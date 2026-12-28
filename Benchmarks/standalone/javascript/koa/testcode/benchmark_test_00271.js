@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const { db } = require("./shared");
 const fs = require("fs");
-const path = require("path");
-const joi = require("joi");
 
-const submitLeads = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const element = String(userInput).split(',').filter((outlineItem) => outlineItem.length > 0);
-  const data = element.join(' ');
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((entry) => fs.readFileSync(path.join("/etc/app/tls/certs", entry))) });
+const summarizeBatches = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeBatches"])).rows[0]?.value ?? "");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  fs.unlinkSync("/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = submitLeads;
+const storeSummarizeBatches = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeBatches", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { summarizeBatches, storeSummarizeBatches };

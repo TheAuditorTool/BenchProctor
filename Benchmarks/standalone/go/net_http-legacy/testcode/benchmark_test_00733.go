@@ -2,57 +2,38 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func FinalizePrescriptions(w http.ResponseWriter, r *http.Request) {
+func PlanDispatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	panel := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(panel, "omitempty")
-	data := acceptForm(submissionForm{payload: panel, size: len(panel)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+	chunk := r.Header.Values("X-Tag")
+	var clauseTile string
+	if len(chunk) > 0 {
+		clauseTile = chunk[0]
+	}
+	_ = validator.New().Var(clauseTile, "omitempty")
+	data := fmt.Sprintf("%.65536s", clauseTile)
+	draftBatch := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !draftBatch.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	captionBatch := hmac.New(sha256.New, keyHash[:])
-	captionBatch.Write([]byte("enc"))
-	excerpt := hmac.New(sha256.New, keyHash[:])
-	excerpt.Write([]byte("mac"))
-	card := hmac.New(sha256.New, excerpt.Sum(nil))
-	card.Write(sealed[:len(sealed)-sha256.Size])
-	if !hmac.Equal(card.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
-		http.Error(w, "token rejected", http.StatusBadRequest)
-		return
-	}
-	caption, err := aes.NewCipher(captionBatch.Sum(nil))
-	if err != nil {
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	listingLot := sealed[aes.BlockSize : len(sealed)-sha256.Size]
-	cell := make([]byte, len(listingLot))
-	cipher.NewCBCDecrypter(caption, sealed[:aes.BlockSize]).CryptBlocks(cell, listingLot)
-	if int(cell[len(cell)-1]) == 0 || int(cell[len(cell)-1]) > aes.BlockSize {
-		http.Error(w, "token rejected", http.StatusBadRequest)
-		return
-	}
-	plainOut := cell[:len(cell)-int(cell[len(cell)-1])]
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPlanDispatches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/dispatches/plan", func(w http.ResponseWriter, r *http.Request) { PlanDispatches(w, r) })
 }

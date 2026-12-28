@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-const activateInspections = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const quote: string[] = [];
-  quote.push(String(userInput));
-  const data = quote.join("");
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const pinCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const prepareEntry = (block: string): string => block.trim();
+  const data: string = prepareEntry(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/activate/:id", (req: Request, res: Response, next: NextFunction): void => { activateInspections(req, res).catch(next); });
-export default router;

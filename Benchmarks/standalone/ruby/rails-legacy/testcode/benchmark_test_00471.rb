@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class PlanMilestonesController < ApplicationController
+class BatchWarrantiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +12,16 @@ class PlanMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_milestones
-    user_input = request.user_agent.to_s
-    phrase = lambda do |text_piece|
-      text_piece.to_s.strip
-    end
-    data = phrase.call(user_input)
-    peer_field_value = (request.headers["X-View"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+  def batch_warranties
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.#\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    draft = Float(data, exception: false).to_s
-    Object.new.instance_eval(draft.to_s)
-    render json: { status: "ok", view: peer_field_value }
+    updated = ActiveRecord::Base.connection.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+    render json: { region: peer_field_value, updated: updated }
   end
 end

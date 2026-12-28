@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
 
-const archiveVisits = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = nodeUtil.format("%s", userInput);
-  const page = crypto.getRandomValues(new Uint8Array(16));
-  const noticeStack = Buffer.from(page);
-  const token = noticeStack.toString("hex") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const scheduleEnrollments = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  ctx.append("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  ctx.body = { ack: true };
 }
 
-module.exports = archiveVisits;
+module.exports = scheduleEnrollments;

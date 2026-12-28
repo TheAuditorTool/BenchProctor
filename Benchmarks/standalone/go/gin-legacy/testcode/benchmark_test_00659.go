@@ -2,48 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
 	"regexp"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func RateItineraries(c *gin.Context) {
-	posting, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(posting)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(posting)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	contentGroup := hmac.New(sha256.New, keyHash[:])
-	contentGroup.Write([]byte("enc"))
-	note := hmac.New(sha256.New, keyHash[:])
-	note.Write([]byte("mac"))
-	paragraph, err := aes.NewCipher(contentGroup.Sum(nil))
+func RescheduleCredits(c *gin.Context) {
+	chunk, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	block := aes.BlockSize - len(data)%aes.BlockSize
-	noticeGroup := append([]byte(data), bytes.Repeat([]byte{byte(block)}, block)...)
-	subject := make([]byte, aes.BlockSize)
-	rand.Read(subject)
-	cipherOut := make([]byte, len(noticeGroup))
-	cipher.NewCBCEncrypter(paragraph, subject).CryptBlocks(cipherOut, noticeGroup)
-	cipherOut = append(subject, cipherOut...)
-	chunk := hmac.New(sha256.New, note.Sum(nil))
-	chunk.Write(cipherOut)
-	cipherOut = append(cipherOut, chunk.Sum(nil)...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerRateItineraries(r gin.IRouter) {
-	r.Group("/itineraries").POST("/rate", RateItineraries)
+	_ = (&yaml.Node{}).Encode(chunk)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(chunk)[1]
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed order")
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
+	}
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

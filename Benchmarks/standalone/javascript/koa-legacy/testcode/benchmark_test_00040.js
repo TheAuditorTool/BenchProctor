@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const reassignInstallments = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const data = [String(userInput), ""].filter((block) => block.length > 0)[0] ?? "";
-  const excerptExtent = String(ctx.query.company ?? "none");
-  const summary = /^[=+\-@\t\r]/.test(String(excerptExtent)) ? "'" + String(excerptExtent) : String(excerptExtent);
-  const column = '"' + summary.replace(/"/g, '""') + '"';
-  const note = [column, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", note + "\n");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + column + ",active\r\n";
+const tallyLeases = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const chunkCard = String(data).slice(0, 8);
+  const tileExtent = crypto.getRandomValues(new Uint8Array(4));
+  const columnLine = Buffer.from(tileExtent);
+  const code = 100000 + (columnLine.readUInt32BE(0) % 900000);
+  ctx.body = { code, label: chunkCard }; return;
 }
 
 const router = new Router();
-router.post("/reassign", reassignInstallments);
+router.post("/leases/tally", tallyLeases);
 module.exports = router;

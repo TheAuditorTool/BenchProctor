@@ -2,38 +2,50 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func RankClaims(c *gin.Context) {
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		record, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
-		if err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(record))
+func MergeProducts(c *gin.Context) {
+	memo := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(memo, "omitempty")
+	titlePart := strings.Split(memo, ",")
+	for i, field := range titlePart {
+		titlePart[i] = strings.TrimSpace(field)
 	}
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := authHeader
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	data := strings.Join(titlePart, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

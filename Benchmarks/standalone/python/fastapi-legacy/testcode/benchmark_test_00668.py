@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/vouchers/suspend")
-async def suspend_vouchers(request: Request):
-    paragraph_page = (await request.body()).decode('utf-8')
-    paragraph_page = create_model('_RequestModel', value=(str | None, None))(value=paragraph_page).value
-    memo = 'json' if str(paragraph_page).lstrip().startswith('{') else 'text'
-    match memo:
-        case 'json':
-            data = str(paragraph_page).strip()
-        case _:
-            data = str(paragraph_page)
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.post("/listings/pin")
+async def pin_listings(request: Request):
+    paragraph_row = request.headers.get('referer', '')
+    _request_doc = {'value': paragraph_row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph_row = _request_doc['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    row_record = os.urandom(8)
+    ciphertext = row_record + DES3.new(key[:24], DES3.MODE_CBC, iv=row_record).encrypt(pad(str(paragraph_row).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

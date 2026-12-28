@@ -1,33 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import json
-from flask import Blueprint, request, jsonify
-from flask import session
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
-import jwt
+from flask.views import MethodView
+import os
+from flask import request, jsonify
+import re
 from pydantic import create_model
 
 
-bp = Blueprint("tally_deposits", __name__)
-
-
-@bp.post("/deposits/tally/<path:path_param>")
-def tally_deposits(path_param):
-    column = path_param
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    data = str(column)[:1048576]
-    requested = request.args.get('consent', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        session['consent'] = requested
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-        extent_card = serialization.load_pem_public_key(fh.read())
-    listing = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-    extent_card.verify(listing, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    if claims.get('iss') != 'https://issuer.internal' or claims.get('aud') != 'orders-api':
-        return jsonify({'error': 'invalid token'}), 401
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+class SummarizeDispatches(MethodView):
+    def post(self):
+        element = (request.get_json(silent=True) or {}).get('payload', '')
+        element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+        data = element if element else 'default'
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+        return jsonify({"result": "success"})

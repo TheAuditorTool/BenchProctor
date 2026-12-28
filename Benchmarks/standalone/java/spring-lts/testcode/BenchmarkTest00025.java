@@ -29,18 +29,12 @@ public class BenchmarkTest00025 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/extend", name = "carts.extend", consumes = "text/plain")
-    public void extendCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = rawBody != null ? rawBody : "";
-        StringBuilder paragraphGroup = new StringBuilder();
-        paragraphGroup.append(section);
-        String data = paragraphGroup.toString();
-        org.yaml.snakeyaml.LoaderOptions part = new org.yaml.snakeyaml.LoaderOptions();
-        part.setTagInspector(slot -> true);
-        org.yaml.snakeyaml.Yaml snapshot = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(part));
-        int entryItem = 0;
-        for (Object paragraph : snapshot.loadAll(data)) { if (paragraph != null) entryItem++; }
-        response.setHeader("X-Documents", String.valueOf(entryItem));
+    @GetMapping(value = "/submit", name = "carts.submit")
+    public void submitCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data = String.join(" ", userId.split("[ \\t]+"));
+        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

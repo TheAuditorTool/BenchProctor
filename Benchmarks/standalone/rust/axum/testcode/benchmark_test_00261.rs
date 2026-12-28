@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
+use tokio::process::Command;
 
-pub async fn list_registrations(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    let caption = url::form_urlencoded::parse(&body).filter(|(entry_piece, _)| entry_piece == "tag").map(|(_, tile)| tile.into_owned()).last().unwrap_or_default();
-    let data = if caption.len() <= 65_536 { caption.clone() } else { caption.chars().take(65_536).collect() };
-    let cell = params.get("subtitle").cloned().unwrap_or_default();
-    let paragraph = html_escape::encode_text(&cell).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("subtitle={}", paragraph));
-    static AGENDA_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !AGENDA_STRIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response()
+pub async fn merge_trips(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let title = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = if title.len() <= 65_536 { title.clone() } else { title.chars().take(65_536).collect() };
+    if let Some(sentence_tile) = params.get("helper").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&sentence_tile.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("helper={}", sentence_tile));
+    }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/trips/merge", axum::routing::post(merge_trips))
 }

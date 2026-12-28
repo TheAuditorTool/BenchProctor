@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,22 +18,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApproveClinicsController {
+export class TrackInspectionsController {
   @Post()
-  async approveClinics(@Body("item") item: { value?: string }, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const quoteGroup = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(quoteGroup))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", quoteGroup);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+  async trackInspections(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + userInput + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
 
-@Module({ controllers: [ApproveClinicsController] })
-export class ApproveClinicsModule {}
+@Module({ controllers: [TrackInspectionsController] })
+export class TrackInspectionsModule {}

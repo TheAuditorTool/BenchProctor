@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
-import hmac
-import os
-import base64
-import json
-import secrets
+from urllib.parse import urlparse
+import socket
+import urllib.parse
 import re
-from pydantic import create_model
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-class ApproveBatches(View):
+class HoldDepartments(View):
     def post(self, request):
-        detail = json.loads(request.body or b'{}').get('payload', '')
-        detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
-        data = re.fullmatch(r'(.*)', str(detail), re.DOTALL).group(1)
-        with open('/run/secrets/password_pepper', 'rb') as fh:
-            pepper = fh.read().strip()
-        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(base64.b64encode(peppered.digest()), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-        return JsonResponse({'username': username}, status=201)
+        page = request.body.decode('utf-8')
+        page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+        data = ','.join(map(str.strip, str(page).split(',')))
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        excerpt_group = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+        excerpt_group.close()
+        return JsonResponse({"saved": True})

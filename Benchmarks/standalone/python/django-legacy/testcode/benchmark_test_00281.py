@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import shutil
-from marshmallow import Schema, fields
+from django.views import View
+import io
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def rank_allocations(request):
-    portion = request.META.get('HTTP_AUTHORIZATION', '')
-    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
-    data = '{}'.format(portion)
-    sheet_batch = shutil.which(str(data)) or ''
-    name = sheet_batch.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+class CancelAgreements(View):
+    def post(self, request):
+        caption = (request.POST.getlist('tags') or [''])[0]
+        requested = request.GET.get('greeting', '')
+        if requested:
+            requested = Template('<p>{{ value }}</p>').render(Context({'value': requested}))
+            request.session['greeting'] = requested
+        page = io.StringIO()
+        page.writelines(['<main>', '<div>' + str(caption) + '</div>', '</main>'])
+        return HttpResponse(page.getvalue(), content_type='text/html')

@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "jwt"
 
-class ConfirmFulfillments < Sinatra::Base
+class TrackAssets < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +20,25 @@ class ConfirmFulfillments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
-    passage = Float(peer_field_value, exception: false).to_s
-    notice_extent = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    $stderr.puts("action=" + notice_extent.to_s)
-    content_type :json
-    JSON.generate({ weight: passage, logged: true })
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    posting = -> { user_input.to_s.strip }
+    data = posting.call
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/partner", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

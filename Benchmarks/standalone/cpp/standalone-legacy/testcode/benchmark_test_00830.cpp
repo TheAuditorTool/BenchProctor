@@ -1,30 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
 #include <regex>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 
-void hold_allocations(int, char **)
+void suspend_rewards(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    for (std::string::size_type column = 0; column < user_input.size(); ++column) {
-        if (user_input[column] == '%' && column + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(column + 1, 2).c_str(), nullptr, 16));
-            column += 2;
-        } else { data.push_back(user_input[column]); }
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    sqlite3 *quote = nullptr;
+    if (sqlite3_open("app.db", &quote) == SQLITE_OK) {
+        sqlite3_stmt *cell_leaf = nullptr;
+        sqlite3_prepare_v2(quote, "SELECT COALESCE(title, '') FROM labels WHERE code = ?", -1, &cell_leaf, nullptr);
+        sqlite3_bind_text(cell_leaf, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(cell_leaf) == SQLITE_ROW) std::cout << "region=" << reinterpret_cast<const char *>(sqlite3_column_text(cell_leaf, 0)) << '\n';
+        sqlite3_finalize(cell_leaf);
     }
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string topic_extent = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + topic_extent + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    sqlite3_close(quote);
+    std::string panel = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + panel + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_rewards(argc, argv);
+    return 0;
 }

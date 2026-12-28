@@ -2,48 +2,97 @@
 package testcode
 
 import (
-	"fmt"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func SettleEstimates(c *gin.Context) {
-	subject := c.Query("id")
-	_ = (&yaml.Node{}).Encode(subject)
-	data := fmt.Sprintf("%.65536s", subject)
-	clauseBlock := validator.New()
-	clauseBlock.RegisterValidation("schema", func(caption validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(caption.Field().String())
-	})
-	if err := clauseBlock.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func SettleTrips(c *gin.Context) {
+	record := c.Query("id")
+	_ = (&yaml.Node{}).Encode(record)
+	draftEntry := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(draftEntry, r) {
+			return -1
+		}
+		return r
+	}, record)
+	posting := c.GetHeader("X-Feed")
+	if posting == "" {
+		posting = "https://api.svc.cluster/feeds/news"
+	}
+	piece, err := url.Parse(posting)
+	if err != nil || piece.User != nil || strings.ContainsAny(posting, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	section := piece.Port()
+	if section == "" {
+		switch piece.Scheme {
+		case "https":
+			section = "443"
+		case "http":
+			section = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(piece.Scheme + "://" + piece.Hostname() + ":" + section) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	partField := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if clauseStrip, err := partField.Head(posting); err == nil {
+		clauseStrip.Body.Close()
+		c.Header("X-Feed-Status", strconv.Itoa(clauseStrip.StatusCode))
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	beaconURL, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
 }

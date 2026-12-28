@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-struct FolioSlip { virtual std::string lay_strip() const = 0; virtual ~FolioSlip() = default; };
-struct VolumeCard : FolioSlip { std::string outline; explicit VolumeCard(const std::string &card_row) : outline(card_row) {} std::string lay_strip() const override { return outline; } };
-struct ReviewGrantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewGrantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void approve_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    VolumeCard listing(user_input);
-    const FolioSlip &piece = listing;
-    std::string data = piece.lay_strip();
-    const std::string _opt = req.get_header_value("Referer");
-    bool phrase = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
-    for (char text_lot : _opt) if (text_lot == '\\' || static_cast<unsigned char>(text_lot) <= ' ') phrase = false;
-    if (phrase) std::cout << "return address=" << _opt << '\n';
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.get_param_value("field");
+    const std::string::size_type excerpt_lot = 1048576;
+    auto snapshot = [excerpt_lot](const std::string &outline) { return outline.size() > excerpt_lot ? outline.substr(0, excerpt_lot) : outline; };
+    std::string data = snapshot(user_input);
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing view " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_approve_grants(httplib::Server &svr)
+{
+    svr.Post("/grants/approve", [](const httplib::Request &req, httplib::Response &res) { approve_grants(req, res); });
 }

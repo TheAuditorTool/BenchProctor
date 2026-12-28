@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import make_response
+from flask.views import MethodView
+import re
 from flask import request, jsonify
-import functools
+from pydantic import create_model
 
 
-def cancel_addresses():
-    requested = request.args.get('theme', 'light')
-    basic_user = request.authorization.username if request.authorization else ''
-    excerpt = functools.partial(''.join, [str(basic_user)])
-    data = excerpt()
-    cell_tile = SimpleCookie()
-    cell_tile['session'] = str(data)
-    cell_tile['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', cell_tile['session'].OutputString())
-    return resp
+class HoldTeams(MethodView):
+    def post(self):
+        posting = (request.get_json(silent=True) or {}).get('payload', '')
+        posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+        entry_panel = {'value': '', 'mode': 'plain'} | {'value': posting}
+        data = entry_panel['value']
+        data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return jsonify({"result": "success"})

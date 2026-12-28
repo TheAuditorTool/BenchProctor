@@ -5,21 +5,27 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'articles_', path: '/articles')]
-class TransferArticlesController
+#[Route(name: 'estimates_', path: '/estimates')]
+class LockEstimatesController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferArticles(Request $request, Connection $conn)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockEstimates(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $peerField = (string) $request->query->get('hidden', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['hidden' => $peerField !== '', 'archived' => $archived], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $record = explode(',', (string) $userInput);
+        $sectionEntry = [];
+        while (count($record)) { $sectionEntry[] = trim(array_shift($record)); }
+        $data = implode(',', $sectionEntry);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

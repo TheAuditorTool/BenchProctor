@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pickups", scope: Scope.DEFAULT })
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class PlanPickupsController {
-  @Post("plan/:id")
-  async planPickups(@Param("id") pathId: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const content = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
-    const userInput = content.value;
-    const noticeRecord = String(inviteQuery ?? "");
-    if (noticeRecord) {
-      const extent = path.basename(String(jsonwebtoken.decode(String(noticeRecord), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(noticeRecord), fs.readFileSync("/etc/app/keys/" + extent + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
-    }
-    const piece = userInput;
-    const data = (piece && piece.length > 0) ? piece : 'default';
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ReconcileInspectionsController {
+  @Post("reconcile")
+  async reconcileInspections(@Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const record = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(record))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", record);
+    const data = nodeUtil.format("%s", userInput);
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+    return { created: true };
   }
 }

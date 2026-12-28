@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdlib>
+#include <algorithm>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void list_installments(const httplib::Request &req, httplib::Response &res)
+void track_positions(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex content("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, content) ? _opt : std::string("default");
-    std::cout << "format=" << _opt_kept << '\n';
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = cpp_own(user_input);
-    static const std::regex listing_page("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string page = data.size() <= 256 && std::regex_match(data, listing_page) ? data : std::string("default");
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, page);
-        _at += page.size();
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
+        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
+            _i += 2;
+        } else { data.push_back(user_input[_i]); }
     }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *_eol = std::find(_buf, _buf + _span, '\n');
+    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_track_positions(httplib::Server &svr)
+{
+    svr.Post("/positions/track", [](const httplib::Request &req, httplib::Response &res) { track_positions(req, res); });
 }

@@ -5,7 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
+import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,18 +34,21 @@ public class BenchmarkTest00119 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateAppointments(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Properties subjectItem = new java.util.Properties();
-        subjectItem.setProperty("value", "");
-        java.util.Properties fragment = new java.util.Properties(subjectItem);
-        if (!slot.isBlank()) { fragment.setProperty("value", slot); }
-        String data = fragment.getProperty("value");
-        String segment = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        return Response.ok(segment + ",data\n", "text/csv").build();
+    public Response planRatings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("theme"), "all");
+        String passage = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+        response.setHeader("X-Theme", passage);
+        String sampleBatch = origin != null ? origin : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(sampleBatch)); }
+        catch (NumberFormatException transferException) { data = sampleBatch; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

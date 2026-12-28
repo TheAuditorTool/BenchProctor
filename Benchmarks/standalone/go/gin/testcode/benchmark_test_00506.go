@@ -4,40 +4,46 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"regexp"
+	"strconv"
 	"strings"
-	"time"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestorePrograms(c *gin.Context) {
-	fragment := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": fragment})
-	data := fragment
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	topicSlip := c.DefaultQuery("channel", "retail")
-	sentence := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !sentence.MatchString(topicSlip) {
-		c.String(http.StatusBadRequest, "invalid input")
+type ResumeTenantsHandler struct{}
+
+func (ResumeTenantsHandler) handle(c *gin.Context) {
+	portion := c.PostForm("field")
+	_ = validator.New().Var(portion, "omitempty")
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", portion)
+	data := relayBuilder.String()
+	var pagePanel float64
+	if _, err := fmt.Sscanf(data, "%f", &pagePanel); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	c.Header("Link", "</reports?channel=" + url.QueryEscape(topicSlip) + ">; rel=\"self\"")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	phraseEntry := strconv.FormatFloat(pagePanel, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + phraseEntry + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRestorePrograms(r gin.IRouter) {
-	r.Group("/programs").POST("/restore", RestorePrograms)
 }

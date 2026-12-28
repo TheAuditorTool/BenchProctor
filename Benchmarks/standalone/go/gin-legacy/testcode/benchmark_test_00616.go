@@ -2,58 +2,41 @@
 package testcode
 
 import (
-	"html"
+	"context"
+	"log"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankRatings(c *gin.Context) {
-	slot := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": slot}
-	var data string
-	if len(slot) > 0 {
-		data = slot
-	} else {
-		data = "default"
-	}
-	fieldBatch := c.GetHeader("X-Landing")
-	if fieldBatch == "" {
-		fieldBatch = "home"
-	}
-	extent := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	passage, outline := extent[fieldBatch]
-	if !outline {
-		c.String(http.StatusBadRequest, "unknown destination")
+func DetailLoans(c *gin.Context) {
+	var title string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:DetailLoans").Scan(&title)
+	rowLeaf := strings.Split(title, ",")
+	data := strings.Join(rowLeaf, " ")
+	extent := c.DefaultQuery("compact", "false")
+	cell := strings.ToLower(extent)
+	if !strings.HasPrefix(cell, "t") && !strings.HasPrefix(cell, "f") && cell != "1" && cell != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	c.Header("X-Landing", passage)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+	section := strconv.FormatBool(strings.HasPrefix(cell, "t") || cell == "1")
+	log.Printf("request compact=%s", section)
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerRankRatings(r gin.IRouter) {
-	r.Group("/ratings").POST("/rank", RankRatings)
+func StoreDetailLoans(c *gin.Context) {
+	draftColumn := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:DetailLoans", draftColumn); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

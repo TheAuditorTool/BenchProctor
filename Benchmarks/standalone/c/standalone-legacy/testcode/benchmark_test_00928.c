@@ -6,42 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
 #include <regex.h>
-#include <pthread.h>
 
-void price_badges(int argc, char **argv)
+void transfer_vouchers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char part[256];
-    part[0] = '\0';
-    if (fgets(part, sizeof(part), stdin) == NULL) part[0] = '\0';
-    part[strcspn(part, "\n")] = '\0';
-    const char *user_input = part;
-    const char *data = "";
-    pthread_key_t paragraph_card;
-    if (pthread_key_create(&paragraph_card, NULL) == 0) {
-        if (pthread_setspecific(paragraph_card, user_input) == 0) data = (const char *)pthread_getspecific(paragraph_card);
-        pthread_key_delete(paragraph_card);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "public";
+    if (regcomp(&_opt_re, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    regex_t _re;
-    const char *tile = "config";
-    if (regcomp(&_re, "^[]a-zA-Z0-9 \"%'()./=[_~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) tile = data;
-        regfree(&_re);
+    printf("sort order=%s\n", _opt_kept);
+    regex_t chunk;
+    const char *detail_slip = "config";
+    if (regcomp(&chunk, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&chunk, data, 0, NULL, 0) == 0) detail_slip = data;
+        regfree(&chunk);
     }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", tile);
-    xmlNodePtr _root = xmlDocGetRootElement(_doc);
-    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", detail_slip);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    transfer_vouchers(argc, argv);
+    return 0;
 }

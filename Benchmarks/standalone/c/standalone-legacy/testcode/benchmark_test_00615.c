@@ -6,20 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void publish_fulfillments(int argc, char **argv)
+struct casebook_block { const char *subject; };
+
+void approve_addresses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *sheet = data;
-    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) sheet = "/bin/echo";
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "%s\n", sheet);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    struct casebook_block phrase_page;
+    phrase_page.subject = user_input;
+    const char *data = phrase_page.subject;
+    regex_t note;
+    const char *listing = "config";
+    if (regcomp(&note, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&note, data, 0, NULL, 0) == 0) listing = data;
+        regfree(&note);
+    }
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", listing, (long)time(NULL));
+        fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    approve_addresses(argc, argv);
+    return 0;
 }

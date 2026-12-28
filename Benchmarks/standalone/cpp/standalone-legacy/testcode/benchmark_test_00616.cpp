@@ -1,20 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <unordered_map>
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-
-void summarize_accounts(int, char **)
+void detail_locations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "origin=" << _opt_place->second << '\n';
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream item;
-    item << user_input;
-    std::string data = item.str();
-    int _port;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(data.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    detail_locations(argc, argv);
+    return 0;
 }

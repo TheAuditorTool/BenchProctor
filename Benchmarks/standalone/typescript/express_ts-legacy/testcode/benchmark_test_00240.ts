@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
+import * as path from "path";
 
-export const createCarts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function resolveTile(panel: string): string { return panel.normalize("NFC"); }
-  const data: string = resolveTile(userInput);
-  const recordExtent = fs.openSync("/dev/urandom", "r");
-  const phrase = Buffer.alloc(16);
-  fs.readSync(recordExtent, phrase, 0, 16, null);
-  fs.closeSync(recordExtent);
-  const token = phrase.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const duplicateCarriers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const caption = String(req.query.skin ?? "config.json");
+  const fragmentLine = "/var/app/data/" + path.basename(caption);
+  res.set("X-Skin", fs.existsSync(fragmentLine) ? "custom" : "standard");
+  const data = [String(userInput), ""].filter((paragraph) => paragraph.length > 0)[0] ?? "";
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  res.json({ accepted: true });
 }

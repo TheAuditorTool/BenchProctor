@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const lockSurveys = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const recoveryParam = String(req.body?.recovery ?? "");
-  if (recoveryParam) {
-    const recoverySalt = crypto.randomBytes(16);
-    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  }
-  const data = [String(userInput), ""].filter((portion) => portion.length > 0)[0] ?? "";
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-  res.json({ username }); return;
+const finalizeArticles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tidyLeaf = (item: string): string => item.trim();
+  const data: string = tidyLeaf(userInput);
+  const recordTile = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!recordTile) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const segment = String(data);
+  const detailPiece = segment.lastIndexOf(".");
+  const topicLot = detailPiece > 0 ? segment.slice(0, detailPiece) : "";
+  const sectionColumn = Buffer.from(crypto.createHmac("sha256", recordTile).update(topicLot).digest("base64url"));
+  const pageBatch = Buffer.from(segment.slice(detailPiece + 1));
+  if (!topicLot || sectionColumn.length !== pageBatch.length || !crypto.timingSafeEqual(sectionColumn, pageBatch)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpecs = jsYaml.loadAll(String(topicLot), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
+
+export default finalizeArticles;

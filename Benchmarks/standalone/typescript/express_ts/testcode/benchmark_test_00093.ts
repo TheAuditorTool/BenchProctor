@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataSource } from "typeorm";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 
-export const holdChannels = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  const slot: string[] = [];
-  for (const paragraphPart of String(userInput).split(',')) { if (paragraphPart !== '') { slot.push(paragraphPart); } }
-  const data: string = slot.join(',');
-  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const field = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await field.initialize();
-  await field.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
-  res.json({ accepted: true });
+export const reconcileTickets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function arrangeBatch(chunk: string): string { return chunk.normalize("NFC"); }
+  const data: string = arrangeBatch(userInput);
+  const clauseItem = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + clauseItem + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }

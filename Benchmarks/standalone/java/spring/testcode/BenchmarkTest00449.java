@@ -28,19 +28,19 @@ public class BenchmarkTest00449 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/locations/tally")
-    public void tallyLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String textField = accept != null ? accept : "";
+    @PostMapping({"/campaigns/track", "/campaigns/track/"})
+    public void trackCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
         String data;
-        switch (textField.isEmpty() ? '\0' : textField.charAt(0)) {
-            case '\uFEFF': data = textField.substring(1); break;
-            case ' ': case '\t': data = textField.strip(); break;
-            default: data = textField; break;
+        switch (slot.isEmpty() ? '\0' : slot.charAt(0)) {
+            case '\uFEFF': data = slot.substring(1); break;
+            case ' ': case '\t': data = slot.strip(); break;
+            default: data = slot; break;
         }
-        try (java.io.ObjectInputStream detail = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
-            detail.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
-            Object column = detail.readObject();
-            response.setHeader("X-Draft-Class", column != null ? column.getClass().getName() : "null");
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        try (redis.clients.jedis.Jedis fragmentGroup = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            fragmentGroup.setex("verified-email:" + data, 3600, "true");
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

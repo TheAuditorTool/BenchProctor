@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
 import urllib.parse
 import jsonschema
 
 
-def estimate_clinics(request):
-    card = request.META.get('HTTP_REFERER', '')
-    text_strip = {'value': card}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(text_strip)
-    card = text_strip['value']
-    settle_entry = lambda paragraph: paragraph.strip()
-    data = settle_entry(card)
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as posting:
-        posting.get('/health')
-    return JsonResponse({"saved": True})
+def submit_rewards(request):
+    requested = request.GET.get('tab', 'summary')
+    entry = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    encoded_session = urllib.parse.quote(str(entry), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

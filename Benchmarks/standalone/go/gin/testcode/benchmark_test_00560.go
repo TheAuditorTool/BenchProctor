@@ -2,55 +2,49 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"io"
-	"log"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type TallyContractsHandler struct{}
-
-func (TallyContractsHandler) handle(c *gin.Context) {
-	piece := c.GetHeader("X-Theme")
-	if piece == "" {
-		piece = "classic"
-	}
-	outlineTile := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !outlineTile.MatchString(piece) {
-		c.String(http.StatusBadRequest, "invalid input")
+func PlanArticles(c *gin.Context) {
+	note, _, _ := c.Request.BasicAuth()
+	var pageSheet strings.Builder
+	fmt.Fprintf(&pageSheet, "%s", note)
+	data := pageSheet.String()
+	listing, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	if err != nil {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	log.Printf("request theme=%s", piece)
-	snapshot, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	var field []string
+	for listing.Next() {
+		var sentenceGroup string
+		if listing.Scan(&sentenceGroup) == nil {
+			field = append(field, sentenceGroup)
+		}
+	}
+	listing.Close()
+	entryStrip, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || entryStrip < 0 || entryStrip >= len(field) {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	sentence := string(snapshot)
-	_, _ = bson.Marshal(bson.M{"value": sentence})
-	data, err := strconv.Unquote(sentence)
-	if err != nil {
-		data = sentence
-	}
-	content := data
-	if len(content) > 0 && strings.ContainsRune("=+-@\t\r", rune(content[0])) {
-		content = "'" + content
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	stripStack := field[entryStrip]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {content, "active"}}); err != nil {
+	recordID, err := strconv.Atoi(stripStack)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

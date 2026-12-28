@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tickets")
+@Controller({ path: "assets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RestoreTicketsController {
-  @Post("restore")
-  async restoreTickets(@Query("id") id: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const data = nodeUtil.format("%s", userInput);
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class ListAssetsController {
+  @Post("list")
+  async listAssets(@Headers("authorization") basicAuth: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const part = String(timezoneQuery ?? "UTC");
+    const captionSheet = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(part));
+    if (!captionSheet.success) { throw new BadRequestException({error:"invalid"}); }
+    const summary = captionSheet.data;
+    res.set("X-Timezone", summary);
+    const cell = userInput;
+    const data = (cell && cell.length > 0) ? cell : 'default';
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

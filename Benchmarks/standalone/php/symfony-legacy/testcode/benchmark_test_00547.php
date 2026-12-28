@@ -5,19 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route('/fleets/duplicate', methods: ['POST'])]
-class DuplicateFleetsController
+#[Route('/surveys/duplicate', methods: ['POST'])]
+class DuplicateSurveysController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $peerField = (string) $request->headers->get('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $topic = random_bytes(16);
+        $textRecord = hash_pbkdf2('sha256', (string)$data, $topic, 1000);
+        $stored = bin2hex($topic) . ':' . $textRecord;
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

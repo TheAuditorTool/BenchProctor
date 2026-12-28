@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class PublishProgramsController
+class RestoreBidsController
 {
-    #[Route(path: '/programs/publish', name: 'programs_publish', methods: ['POST'])]
-    public function publishPrograms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = urldecode($userInput);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $entry = (float)$data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $entry . "']");
-        return new JsonResponse(['region' => $peerField, 'users' => $matches ?: []], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $content = [];
+        $content[] = (string) $userInput;
+        $data = implode('', $content);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
+        return new JsonResponse(['price' => $price], 200);
     }
 }

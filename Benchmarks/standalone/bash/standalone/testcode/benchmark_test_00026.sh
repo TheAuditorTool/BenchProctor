@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_returns() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$user_input" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+summarize_portfolios() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  sentence='^(.*)$'
+  if [[ $user_input =~ $sentence ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  remark_lot="${HTTP_X_AVATAR:-https://cdn.example.com/avatars/default.png}"
+  summary='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$remark_lot" =~ $summary ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -T 5 -O /var/app/run/avatar.cache -- "$remark_lot"
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-finalize_returns "$@"
+summarize_portfolios "$@"

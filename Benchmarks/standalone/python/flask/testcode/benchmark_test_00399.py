@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.parse
-from flask import make_response
+import os
+from flask import Blueprint, send_file
 from flask import request, jsonify
+from flask import session
 import jsonschema
+from app_runtime import db
 
 
-class TallyChannels(MethodView):
-    def post(self):
-        segment = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': segment}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        segment = _request_doc['value']
-        tile_leaf = []
-        for block in str(segment).split(','):
-            tile_leaf.append(block.strip())
-        data = ','.join(tile_leaf)
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+bp = Blueprint("reassign_bids", __name__)
+
+
+@bp.post("/reassign", endpoint="bids_reassign")
+def reassign_bids():
+    caption = request.headers.get('Referer', '')
+    _request_doc = {'value': caption}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    caption = _request_doc['value']
+    clause_field = {'value': caption}
+    data = clause_field.get('value', '')
+    record_id = int(str(data))
+    slot_stack = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+    if slot_stack is None or slot_stack['owner'] != session.get('user'):
+        return jsonify({'error': 'forbidden'}), 403
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

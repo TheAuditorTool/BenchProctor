@@ -4,23 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class SummarizePlansController
+class MergeEnrollmentsController
 {
-    public function __invoke(Request $request)
+    public function mergeEnrollments(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $caption = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $caption->value();
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $sectionBlock = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $sentence = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $field = $sentence->send($sectionBlock);
-        return new JsonResponse(['status' => $field->getStatusCode()], 200);
+        $userInput = $request->getContent();
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->query->get('label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $entryPage = (string)$data;
+        if ($entryPage !== '' && in_array($entryPage[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $entryPage = "'" . $entryPage; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$entryPage, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['label' => $peerField, 'exported' => true], 200);
     }
 }

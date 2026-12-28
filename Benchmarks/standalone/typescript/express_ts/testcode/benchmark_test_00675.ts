@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import { Router } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
+import Ajv from "ajv";
 
-const assignRosters = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const recordCount = parseInt(String(data), 10);
-  const caption = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: caption.byteLength }); return;
+export const rankBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sectionTile: string[] = [];
+  const tidyLine = (detailRow: string): void => { sectionTile.push(detailRow); };
+  String(userInput).split("\n").forEach(tidyLine);
+  const data: string = sectionTile.join("\n");
+  const entryExtent = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + entryExtent + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
-
-const router = Router();
-router.post("/assign", assignRosters);
-export default router;

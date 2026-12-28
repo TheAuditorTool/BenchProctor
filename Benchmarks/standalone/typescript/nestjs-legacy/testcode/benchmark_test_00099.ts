@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class SplitCategoriesController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitCategories(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const token = crypto.randomBytes(16).toString("hex");
-    return { token, label: String(data) };
+export class ReviewPartnersController {
+  @Post("review")
+  async reviewPartners(@Body("field") field: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SplitCategoriesController] })
-export class SplitCategoriesModule {}

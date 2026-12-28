@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn publish_courses(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let user_id = query.get("id").cloned().unwrap_or_default();
+pub async fn approve_partners(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let slot = query.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
-    let content = std::collections::HashMap::from([("value", user_id.clone())]);
-    let data = content.get("value").cloned().unwrap_or_default();
-    static PALETTE_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !PALETTE_ROW.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    eprintln!("User action: {}", data);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
+    let data = match slot.chars().next() { Some(_) => slot.clone(), None => "default".to_string() };
+    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let chunk_tile = actix_web::cookie::Cookie::build("__Host-theme", asked_theme.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(chunk_tile).json(serde_json::json!({"stored": true}))
 }

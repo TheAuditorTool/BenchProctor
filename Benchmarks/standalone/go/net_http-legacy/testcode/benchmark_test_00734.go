@@ -2,39 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/crypto/pbkdf2"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignWorkorders(w http.ResponseWriter, r *http.Request) {
+type SummarizeDonationsHandler struct{}
+
+func (SummarizeDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := fmt.Sprintf("%.65536s", authHeader)
-	if pin := r.Header.Get("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
+	detail := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(detail)
+	columnGroup := strings.Split(detail, ",")
+	for i, strip := range columnGroup {
+		columnGroup[i] = strings.TrimSpace(strip)
 	}
-	row, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	data := strings.Join(columnGroup, ",")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	hashStr := string(row)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerSummarizeDonations(serveMux *http.ServeMux) {
+	serveMux.Handle("/donations/summarize", SummarizeDonationsHandler{})
 }

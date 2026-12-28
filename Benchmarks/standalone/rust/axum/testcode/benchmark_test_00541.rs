@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
-use tokio::net::TcpStream;
 
-pub async fn rate_forecasts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(snapshot) = params.get("mirror").cloned() {
-        let Ok(section_page) = url::Url::parse(&snapshot) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        if !section_page.username().is_empty() || section_page.password().is_some() || snapshot.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let element = format!("{}://{}:{}", section_page.scheme(), section_page.host_str().unwrap_or_default(), section_page.port_or_known_default().unwrap_or_default());
-        static AGENDA_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !AGENDA_PAGE.is_match(&element) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("mirror={}", snapshot));
-    }
-    let segment = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn publish_refunds(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
-    let data = segment.replace("\t", " ");
-    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
-    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let data = format!("{:.65535}", json_value);
+    if let Some(asked_device_pin) = headers.get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(sentence) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        use hmac::Mac;
+        let tile_part = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&sentence).expect("HMAC takes a key of any length").chain_update(asked_device_pin.as_bytes()).finalize().into_bytes());
+        let Ok(device_pin_password_hash) = bcrypt::hash(tile_part.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(device_pin_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if device_pin_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    }
+    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use hmac::Mac;
+    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import io
-from pydantic import create_model
+import json
+import ctypes
+import jsonschema
 
 
-class CancelWorkorders(View):
-    def post(self, request):
-        phrase = request.POST.get('field', '')
-        phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-        quote_panel = io.StringIO()
-        quote_panel.write(str(phrase))
-        data = quote_panel.getvalue()
-        digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def review_receipts(request):
+    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = '%s' % str(graphql_var)
+    card = int(str(data))
+    detail_batch = ctypes.c_int32(card + 1).value
+    return JsonResponse({'wrapped': detail_batch}, status=200)

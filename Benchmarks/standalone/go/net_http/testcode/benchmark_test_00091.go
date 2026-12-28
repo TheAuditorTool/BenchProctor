@@ -2,39 +2,27 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand/v2"
+	"io"
 	"net/http"
-	"strings"
-	"time"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishDevices(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func PublishBadges(w http.ResponseWriter, r *http.Request) {
+	segment, err := r.Cookie("session_token")
 	if err != nil {
 		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := strings.TrimFunc(cookieValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	tile := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", tile.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	columnUnit := segment.Value
+	_, _ = bson.Marshal(bson.M{"value": columnUnit})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(columnUnit) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + columnUnit + ",active\r\n")
 }

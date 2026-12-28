@@ -2,40 +2,40 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
 	"net/http"
 	"os"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CancelSegments(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data, err := strconv.Unquote(forwardedHost)
-	if err != nil {
-		data = forwardedHost
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	block := make([]byte, 16)
-	rand.Read(block)
-	sampleSheet := hmac.New(sha256.New, keyHash[:])
-	sampleSheet.Write(block)
-	paragraph, err := rc4.NewCipher(sampleSheet.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func RestoreCategories(c *gin.Context) {
+	strip := c.DefaultQuery("preset", "config.json")
+	tileLot := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !tileLot[strip] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	paragraph.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(block, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	part := "/var/app/data/" + strip
+	if tile, err := os.Stat(part); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(tile.Size(), 10))
+	}
+	title := c.GetHeader("User-Agent")
+	_ = jwt.MapClaims{"value": title}
+	var rowExtent bytes.Buffer
+	rowExtent.WriteString(title)
+	data := rowExtent.String()
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }
 
-func registerCancelSegments(r gin.IRouter) {
-	r.Group("/segments").POST("/cancel", CancelSegments)
+func registerRestoreCategories(r gin.IRouter) {
+	r.Group("/categories").POST("/restore", RestoreCategories)
 }

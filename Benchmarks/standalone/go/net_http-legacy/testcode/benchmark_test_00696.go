@@ -2,45 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blake2b"
 )
 
-type ShowRatingsHandler struct{}
+type ConfirmExpensesHandler struct{}
 
-func (ShowRatingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ConfirmExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var panel struct {
-		Variables map[string]string `json:"variables"`
+	var detail struct {
+		Payload string `json:"payload"`
 	}
-	json.NewDecoder(r.Body).Decode(&panel)
-	recordCard := panel.Variables["input"]
-	_ = jwt.MapClaims{"value": recordCard}
-	card := context.WithValue(context.Background(), ctxKey("request_value"), recordCard)
-	data, _ := card.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	item, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&detail); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	caption := make([]byte, item.NonceSize())
-	rand.Read(caption)
-	cipherOut := item.Seal(caption, caption, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	pagePart := detail.Payload
+	_ = validator.New().Var(pagePart, "omitempty")
+	data := strings.Join(strings.FieldsFunc(pagePart, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	cell, _ := blake2b.New256(nil)
+	cell.Write([]byte(data))
+	hashStr := hex.EncodeToString(cell.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerShowRatings(serveMux *http.ServeMux) {
-	serveMux.Handle("/ratings/show", ShowRatingsHandler{})
+func registerConfirmExpenses(serveMux *http.ServeMux) {
+	serveMux.Handle("/expenses/confirm", ConfirmExpensesHandler{})
 }

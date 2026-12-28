@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
 const path = require("path");
-const joi = require("joi");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const listDispatches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const note = String(userInput).split(',').filter((paragraphStack) => paragraphStack.length > 0);
-  const data = note.join(' ');
+const rescheduleEvents = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sample = [];
+  const regroupRow = (textSheet) => { sample.push(textSheet); };
+  String(userInput).split("\n").forEach(regroupRow);
+  const data = sample.join("\n");
   const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/dispatches/list", listDispatches);
+router.post("/reschedule", rescheduleEvents);
 module.exports = router;

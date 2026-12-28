@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function batchLoans(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchLoans"])).rows[0]?.value ?? "");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ name: value }); return;
+async function lockRosters(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const phrase = String(req.query.zone ?? "UTC");
+  const sentencePage = childProcess.execFileSync("echo", [phrase]).toString().trim();
+  res.set("X-Zone", sentencePage);
+  const [data] = String(userInput).split(',');
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-async function storeBatchLoans(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchLoans", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { batchLoans, storeBatchLoans };
+module.exports = lockRosters;

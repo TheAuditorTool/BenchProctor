@@ -3,42 +3,38 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type FinalizeTeamsHandler struct{}
-
-func (FinalizeTeamsHandler) handle(c *gin.Context) {
-	phrase := c.GetHeader("X-Direction")
-	if phrase == "" {
-		phrase = "asc"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
-		c.String(http.StatusBadRequest, "invalid option")
+func HoldTasks(c *gin.Context) {
+	pageGroup := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": pageGroup}
+	parsedURL, err := url.Parse(pageGroup)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(pageGroup, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Header("X-Direction", phrase)
-	pieceLine := c.GetHeader("Origin")
-	_ = validator.New().Var(pieceLine, "omitempty")
-	var draft []string
-	for _, text := range strings.Split(pieceLine, ",") {
-		if text != "" {
-			draft = append(draft, text)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
 	}
-	data := strings.Join(draft, ",")
-	heading := validator.New()
-	heading.RegisterValidation("schema", func(itemExtent validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(itemExtent.Field().String())
-	})
-	if err := heading.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Redirect(http.StatusFound, pageGroup)
+}
+
+func registerHoldTasks(r gin.IRouter) {
+	r.Group("/tasks").POST("/hold", HoldTasks)
 }

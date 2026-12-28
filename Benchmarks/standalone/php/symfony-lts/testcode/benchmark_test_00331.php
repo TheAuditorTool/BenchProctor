@@ -4,17 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class TallyMembershipsController
+#[Route(name: 'receipts_', path: '/receipts')]
+class ReserveReceiptsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveReceipts(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($snapshot) => $snapshot !== null))[0];
-        $token = sodium_bin2base64(file_get_contents('/dev/urandom', false, null, 0, 24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $passageEntry = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
+        if (count($passageEntry) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $contentBlock = (string)$data;
+        if (strlen($contentBlock) > 0 && in_array($contentBlock[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $contentBlock = "'" . $contentBlock;
+        }
+        file_put_contents('output.csv', '"' . str_replace('"', '""', $contentBlock) . '",data' . "\n", FILE_APPEND);
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

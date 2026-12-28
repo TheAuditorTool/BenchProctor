@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
 import hashlib
+import bcrypt
+import os
+import secrets
+import jsonschema
 from app_runtime import db
-import contextvars
 
 
-palette_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def batch_receipts(request):
-    heading = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    palette_row.set(heading)
-    data = palette_row.get()
-    token = random.SystemRandom().randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def transfer_stores(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    requested = request.GET.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return JsonResponse({'username': username}, status=201)

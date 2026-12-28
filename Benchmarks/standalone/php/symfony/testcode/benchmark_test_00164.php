@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'events_', path: '/events')]
-class SubmitEventsController
+#[Route('/lessons/duplicate/{id<.+>}', methods: ['POST'])]
+class DuplicateLessonsController
 {
-    #[Route('/submit/{id<.+>}', methods: ['POST'])]
-    public function submitEvents(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Manual', 'https://cdn.shopcdn.io/manual.pdf');
+        $element = parse_url((string) $peerField) ?: [];
+        $cellLot = strtolower($element['scheme'] ?? '');
+        $part = sprintf('%s://%s:%d', $cellLot, $element['host'] ?? '', $element['port'] ?? ($cellLot === 'https' ? 443 : 80));
+        if (isset($element['user']) || isset($element['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $part)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $request->getSession()->set('last_manual', $peerField);
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

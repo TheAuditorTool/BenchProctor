@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import hashlib
+import os
+import bcrypt
 from fastapi.responses import JSONResponse
-import json
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/leads/update")
-async def update_leads(request: Request):
-    slot = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data, summary_group, tile = str(slot).partition('\x00')
-    items = str(data).split(',')[:10000]
-    count = np.int16(0)
-    for outline in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
+@router.post("/contacts/show")
+async def show_contacts(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = raw_body if raw_body else 'default'
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

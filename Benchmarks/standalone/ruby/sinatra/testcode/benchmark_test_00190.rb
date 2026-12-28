@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "digest"
 
-class UpdateCarts < Sinatra::Base
+class TransferWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,13 @@ class UpdateCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    YAML.unsafe_load(data)
+  post "/wishlists/transfer" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

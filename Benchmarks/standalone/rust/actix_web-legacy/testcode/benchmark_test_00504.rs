@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn publish_milestones(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(page) = std::fs::read("/etc/app/tls/ca.pem") else { return HttpResponse::InternalServerError().finish(); };
-        let Ok(remark_card) = reqwest::Certificate::from_pem(&page) else { return HttpResponse::InternalServerError().finish(); };
-        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(remark_card).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_office)]).send().await.ok();
-    }
-    let phrase = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let draft = phrase.trim();
-    let data = match draft.len() {
-        0 => String::new(),
-        n if n > 65_536 => draft.chars().take(65_536).collect(),
-        _ => draft.to_string(),
-    };
-    let strip: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|heading_line| std::fs::read(heading_line.path()).ok().and_then(|tile| reqwest::Certificate::from_pem(&tile).ok())).collect();
-    Some(reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false)).map(|excerpt| strip.into_iter().fold(excerpt, reqwest::ClientBuilder::add_root_certificate)).unwrap().build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn show_drivers(req: HttpRequest) -> HttpResponse {
+    let item = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    tokio::task_local! { static LAYOUT_PART: String; }
+    let data = LAYOUT_PART.scope(item.clone(), async { LAYOUT_PART.with(|value| value.clone()) }).await;
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

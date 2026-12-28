@@ -4,14 +4,24 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateForecastsController
+class ArchiveCategoriesController
 {
-    public function rateForecasts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $peerField = (string) $request->header('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
-        return response()->json(['order' => $peerField, 'ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $notice = " \t";
+        $data = implode("\n", array_map(function (string $passagePiece) use ($notice): string { return rtrim($passagePiece, $notice); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

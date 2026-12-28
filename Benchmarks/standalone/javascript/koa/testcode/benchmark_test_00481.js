@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const estimateTenants = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const showAppointments = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summaryColumn = String(userInput);
+  let data;
+  switch (summaryColumn.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = summaryColumn.normalize('NFC'); break;
+    default: data = summaryColumn; break;
+  }
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 
-module.exports = estimateTenants;
+module.exports = { showAppointments };

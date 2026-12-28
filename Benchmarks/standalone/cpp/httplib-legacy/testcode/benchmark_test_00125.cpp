@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void prioritize_pickups(const httplib::Request &req, httplib::Response &res)
+void publish_prices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string::size_type card = user_input.size();
-    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
-    std::string data = user_input.substr(0, card);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("__Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string listing = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + listing + "'";
+    char **field_column = nullptr;
+    int clause = 0, outline = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &field_column, &clause, &outline, nullptr);
+    for (int record = 1; record <= clause; ++record) std::cout << (field_column[record * outline + 1] ? field_column[record * outline + 1] : "") << std::endl;
+    sqlite3_free_table(field_column);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_forecasts() {
-  user_input="$HTTP_REFERER"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  eval echo "~$data"
+schedule_invoices() {
+  user_input="$HTTP_HOST"
+  data=""
+  while IFS= read -r caption || [ -n "$caption" ]; do if [ -n "$caption" ]; then data+="$caption"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  paragraph_line="${HTTP_X_CURRENCY:-EUR}"
+  tile=$(jq -rn --arg v "$paragraph_line" '$v|@uri')
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$tile"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-rate_forecasts "$@"
+schedule_invoices "$@"

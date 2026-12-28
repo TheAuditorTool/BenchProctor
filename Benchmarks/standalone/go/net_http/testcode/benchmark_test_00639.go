@@ -3,47 +3,36 @@ package testcode
 
 import (
 	"encoding/json"
-	"html"
+	"fmt"
+	"math"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ExtendAddresses(w http.ResponseWriter, r *http.Request) {
-	var section struct {
-		Variables map[string]string `json:"variables"`
+func ScheduleReceipts(w http.ResponseWriter, r *http.Request) {
+	var note struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	json.NewDecoder(r.Body).Decode(&section)
-	partRow := section.Variables["input"]
-	_ = validator.New().Var(partRow, "omitempty")
-	var data string
-	if len(partRow) > 0 {
-		data = partRow
-	} else {
-		data = "default"
-	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if err := json.NewDecoder(r.Body).Decode(&note); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	columnBlock := note.Item.Value
+	data := strings.TrimFunc(columnBlock, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var listing int
+	if _, err := fmt.Sscanf(data, "%d", &listing); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	topicPage := strconv.Itoa(max(0, min(listing, 2147483647)))
+	requested, err := strconv.Atoi(topicPage)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		http.Error(w, "invalid size", http.StatusBadRequest)
+		return
+	}
+	captionField := int32(requested + 1)
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(int(captionField)))
 }

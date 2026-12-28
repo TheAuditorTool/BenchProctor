@@ -2,28 +2,50 @@
 package testcode
 
 import (
+	"bytes"
+	"html"
 	"net/http"
 	"net/url"
-
-	"github.com/go-playground/validator/v10"
+	"regexp"
+	"strings"
 )
 
-func ApproveExpenses(w http.ResponseWriter, r *http.Request) {
+func UnlockClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	locale := r.URL.Query().Get("locale")
-	if locale == "" {
-		locale = "en_US"
+	item := r.Header.Values("X-Tag")
+	var extentLine string
+	if len(item) > 0 {
+		extentLine = item[0]
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	chunk := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(chunk, "omitempty")
-	data := chunk
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	var row bytes.Buffer
+	row.WriteString(extentLine)
+	data := row.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
 	}
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerUnlockClaims(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/claims/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockClaims(w, r) })
 }

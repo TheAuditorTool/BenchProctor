@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const updatePrices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = shared.sanitizeHtml(data);
-  res.send("<div>" + processed + "</div>");
+const pausePortfolios = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
+  const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
+  res.json({ keyLength }); return;
 }
 
-export default updatePrices;
+export default pausePortfolios;

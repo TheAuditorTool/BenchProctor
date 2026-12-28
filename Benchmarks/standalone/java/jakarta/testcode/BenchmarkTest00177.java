@@ -33,16 +33,16 @@ public class BenchmarkTest00177 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeCarriers(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        java.nio.file.Path fragmentPanel = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(fragmentPanel, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(fragmentPanel, java.nio.file.Paths.get("/var/app/data/" + posting), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    public Response extendPartners(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        String data = sentence;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        long randValue = java.util.concurrent.ThreadLocalRandom.current().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

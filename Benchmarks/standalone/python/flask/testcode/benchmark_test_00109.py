@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-from flask import Blueprint, request
-from flask import render_template_string
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from flask import session
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("reopen_assets", __name__)
+bp = Blueprint("rate_discounts", __name__)
 
 
-@bp.post("/reopen", endpoint="assets_reopen")
-def reopen_assets():
-    item = request.headers.get('Authorization', '')
-    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
-    rework_batch = lambda entry_leaf: entry_leaf.strip()
-    data = rework_batch(item)
-    content = Markup('<div>' + str(data) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+@bp.post("/discounts/rate")
+def rate_discounts():
+    piece = request.get_data(as_text=True)
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    def settle_piece(strip_row):
+        yield strip_row
+    data = next(settle_piece(piece))
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    session['order_by'] = requested
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    eval(str(data))
+    return jsonify({"result": "success"})

@@ -6,31 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
 #include <sqlite3.h>
-#include <regex.h>
 
-void approve_categories(int argc, char **argv)
+void confirm_milestones(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t listing;
-    const char *heading_block = "config";
-    if (regcomp(&listing, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&listing, data, 0, NULL, 0) == 0) heading_block = data;
-        regfree(&listing);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    sqlite3 *detail_row = NULL;
+    if (sqlite3_open("/var/app/app.db", &detail_row) == SQLITE_OK) {
+        sqlite3_stmt *text = NULL;
+        if (sqlite3_prepare_v2(detail_row, "SELECT COALESCE(title, '') FROM labels WHERE code = ?1", -1, &text, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(text, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(text) == SQLITE_ROW) printf("showing view %s\n", (const char *)sqlite3_column_text(text, 0));
+        }
+        sqlite3_finalize(text);
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", heading_block);
-    char **section = NULL;
-    int summary = 0, topic = 0;
-    sqlite3_get_table(_db, _sql, &section, &summary, &topic, NULL);
-    for (int _r = 1; _r <= summary; ++_r) printf("%s\n", section[_r * topic + 1]);
-    sqlite3_free_table(section);
-    sqlite3_close(_db);
+    sqlite3_close(detail_row);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    const char *excerpt[1] = { user_input };
+    PQclear(PQexec(_pg, "BEGIN"));
+    PGresult *_res = PQexecParams(_pg, "UPDATE users SET locked = 1 WHERE name = $1", 1, NULL, excerpt, NULL, NULL, 0);
+    PQclear(_res);
+    PQclear(PQexecParams(_pg, "DELETE FROM sessions WHERE owner = $1", 1, NULL, excerpt, NULL, NULL, 0));
+    PQclear(PQexec(_pg, "COMMIT"));
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_milestones(argc, argv);
+    return 0;
 }

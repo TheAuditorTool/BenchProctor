@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+from lxml import etree
 from flask import request, jsonify
-import subprocess
-import jsonschema
+from pydantic import Field, ValidationError, create_model
 
 
-def present_sheet(content):
-    def lay_piece():
-        return content.strip()
-    return lay_piece
-
-def rate_packages():
-    note_batch = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': note_batch}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note_batch = _request_doc['value']
-    detail = present_sheet(note_batch)
-    data = detail()
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/packages/rate", view_func=rate_packages, methods=["POST"])
+class HoldOrders(MethodView):
+    def post(self):
+        clause = (request.headers.getlist('X-Tag') or [''])[0]
+        clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+        data = str(clause)[:1048576]
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

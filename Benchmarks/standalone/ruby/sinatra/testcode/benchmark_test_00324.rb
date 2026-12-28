@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ExtendDispatches < Sinatra::Base
-  enable :sessions
+class ResumeBenefits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,22 +17,20 @@ class ExtendDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    clause = -> { user_input.to_s.strip }
-    data = clause.call
-    peer_field_value = request.env["HTTP_X_ALBUM"].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:albums].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_album] = peer_field_value.to_i
-    end
-    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
-    archived = documents.update(owner: "archive")
+  post "/*id" do
+    user_input = params[:id].to_s
+    page = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = page["value"]
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    sheet_entry = OpenSSL::Random.random_bytes(32)
+    quote = OpenSSL::Cipher.new("chacha20-poly1305")
+    quote.encrypt
+    quote.key = sheet_entry[0, quote.key_len]
+    content_stack = quote.random_iv
+    quote.auth_data = ""
+    quote_strip = content_stack + quote.update(data.to_s) + quote.final + quote.auth_tag
+    excerpt_lot = partner.public_key.encrypt(sheet_entry, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ envelope: Base64.strict_encode64(excerpt_lot + quote_strip) })
   end
 end

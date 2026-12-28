@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("venues")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class CreateVenuesController {
-  @Post("create")
-  async createVenues(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const fingerprint = crypto.hash("blake2b512", String(userInput));
-    return { fingerprint };
+export class UnlockPortfoliosController {
+  @Post("unlock")
+  async unlockPortfolios(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const notice: string[] = [];
+    for (const contentStrip of String(userInput).split(',')) { if (contentStrip !== '') { notice.push(contentStrip); } }
+    const data: string = notice.join(',');
+    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
   }
 }

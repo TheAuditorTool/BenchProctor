@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "digest"
 
-class ResumeCoupons < Sinatra::Base
-  enable :sessions
+class FinalizeTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,14 @@ class ResumeCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/coupons/resume" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    passage = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = passage["value"]
-    session[:data] = data.to_s
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    hasher = Digest::SHA256.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ digest: digest })
   end
 end

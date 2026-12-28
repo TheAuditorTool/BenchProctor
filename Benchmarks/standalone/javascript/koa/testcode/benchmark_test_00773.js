@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const notifyTransfers = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyTransfers"])).rows[0]?.value ?? "");
-  const cell = new Map([["value", String(userInput)]]);
-  const data = cell.get("value") ?? "";
-  ctx.append("Refresh", "0; url=" + String(data));
-  ctx.status = 200;
+const splitReviews = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = String(ctx.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(outline)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Theme", outline);
+  const portionCard = String(userInput).split(',').filter((text) => text.length > 0);
+  const data = portionCard.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-const storeNotifyTransfers = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyTransfers", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = notifyTransfers;
-module.exports.storeNotifyTransfers = storeNotifyTransfers;
+const router = new Router();
+router.post("/reviews/split", splitReviews);
+module.exports = router;

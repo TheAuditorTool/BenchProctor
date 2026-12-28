@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const express = require("express");
+const { renderMarkdown } = require("./shared");
 
-async function extendLoans(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+async function restorePayments(req, res) {
+  const userInput = req.body || "";
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    const subtitleProcessed = renderMarkdown(subtitleParam);
+    res.send("<p>" + subtitleProcessed + "</p>"); return;
+  }
+  const data = Buffer.from(userInput, "base64").toString();
+  res.send("<div>" + data + "</div>");
 }
 
-const router = express.Router();
-router.post("/extend", extendLoans);
-module.exports = router;
+module.exports = { restorePayments };

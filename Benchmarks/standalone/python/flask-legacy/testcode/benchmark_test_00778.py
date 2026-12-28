@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from dataclasses import dataclass
+from flask import make_response
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import urllib.parse
+import jsonschema
 
 
-@dataclass
-class CompendiumColumn:
-    payload: str
-    content_type: str = 'text/plain'
+def reconcile_shifts():
+    text = request.headers.get('Referer', '')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    def deliver_leaf(snapshot_sheet):
+        yield snapshot_sheet
+    data = next(deliver_leaf(text))
+    requested = request.args.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
 
-class ReopenAllocations(MethodView):
-    def post(self):
-        sentence = request.files['upload'].read().decode('utf-8', 'ignore')
-        sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-        memo_part = CompendiumColumn(payload=sentence)
-        data = memo_part.payload
-        exec(str(data))
-        return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/shifts/reconcile", view_func=reconcile_shifts, methods=["POST"])

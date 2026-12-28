@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const childProcess = require("child_process");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const submitBids = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extent = String(ctx.query.expanded ?? "true");
-  const passageItem = ["true", "1", "yes", "on"].includes(String(extent).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", passageItem);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const { Script } = vm;
-  new Script(String(data)).runInNewContext({ Math });
+const planRewards = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-module.exports = submitBids;
+const router = new Router();
+router.post("/plan", planRewards);
+module.exports = router;

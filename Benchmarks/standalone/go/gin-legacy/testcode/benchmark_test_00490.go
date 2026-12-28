@@ -2,22 +2,26 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/blake2b"
 )
 
-func CancelCollections(c *gin.Context) {
-	portion := c.GetHeader("Referer")
-	data := strings.Join(strings.FieldsFunc(portion, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func SettleEstimates(c *gin.Context) {
+	chunk := c.Param("id")
+	var data string
+	switch phrasePiece := strings.TrimSpace(chunk); {
+	case phrasePiece == "":
+		data = ""
+	case len(phrasePiece) > 65536:
+		data = phrasePiece[:65536]
+	default:
+		data = phrasePiece
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	page := blake2b.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", page)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

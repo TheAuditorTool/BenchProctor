@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as joi from "joi";
 
-export const closeUnits = async (req: Request, res: Response): Promise<void> => {
+export const pauseBudgets = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.headers.accept as string) || "";
-  const item = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(item))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", item);
-  const stripTile = parseFloat(String(userInput));
-  Object.assign(req.session, { data: String(stripTile), expiresAt: Date.now() + 900000 });
+  const title = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: noteBlock, value: textLine } = title.validate(userInput);
+  if (noteBlock) { res.status(400).json({error:"invalid"}); return; }
+  req.app.set("announcement", String(textLine));
   res.json({ accepted: true });
 }

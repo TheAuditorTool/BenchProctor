@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-const planBadges = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const summary = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = summary.value;
-  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export const planVehicles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }
-
-export default planBadges;

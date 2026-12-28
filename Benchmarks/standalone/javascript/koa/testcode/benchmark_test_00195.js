@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const notifyPackages = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
+const unlockReturns = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   const [data] = String(userInput).split(',');
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+  ctx.append("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  ctx.body = { ack: true };
 }
 
-module.exports = { notifyPackages };
+module.exports = unlockReturns;

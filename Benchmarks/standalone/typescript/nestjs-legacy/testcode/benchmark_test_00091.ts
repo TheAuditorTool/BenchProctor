@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class ShowProjectsController {
-  @RequestMapping({ path: "projects/show", method: RequestMethod.POST })
-  async showProjects(@Headers("origin") origin: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(caption)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", caption);
-    const data = nodeUtil.format("%s", userInput);
-    const segmentLeaf = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(data));
-    if (!segmentLeaf.success) { throw new BadRequestException({error:"invalid"}); }
-    const panel = segmentLeaf.data;
-    fs.appendFileSync("report.csv", panel + ",ok\n");
-    return { status: "ok" };
+export class PriceDispatchesController {
+  @Post("price/:id")
+  async priceDispatches(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const contentBlock = userInput;
+    const data = (contentBlock && contentBlock.length > 0) ? contentBlock : 'default';
+    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }

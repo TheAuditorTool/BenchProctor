@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "jwt"
+require "base64"
 
-class ReassignGuests < Sinatra::Base
+class ResumeLoans < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +20,30 @@ class ReassignGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/guests/reassign/*id") do
-    user_input = params[:id].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+  post "/" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    tile_leaf = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", tile_leaf, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    order = JSON.parse(payload)
+    content_type :json
+    JSON.generate({ order: order["id"] })
   end
 end

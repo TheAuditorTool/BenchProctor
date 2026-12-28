@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewAccountsController
+class PlanVisitsController
 {
-    public function __invoke(Request $request)
+    public function planVisits(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $segment = explode(',', $userInput);
+        $data = implode(' ', $segment);
+        $peerField = (string) $request->query('compact', 'yes');
+        $remarkSheet = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $card = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $card . "']/email)");
+        return response()->json(['compact' => $remarkSheet, 'email' => $email], 200);
     }
 }

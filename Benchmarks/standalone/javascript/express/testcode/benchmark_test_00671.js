@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
-const joi = require("joi");
 
-async function summarizeRosters(req, res) {
-  const userInput = req.headers.accept || "";
-  const page = String(req.query.archived ?? "false");
-  const cellRecord = ["true", "1", "yes", "on"].includes(String(page).toLowerCase()) ? "true" : "false";
-  res.set("X-Archived", cellRecord);
-  const data = `${userInput}`;
-  const segment = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
-  const { error: quote, value: content } = segment.validate(data);
-  if (quote) { res.status(400).json({error:"invalid"}); return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + content + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function pauseWarehouses(req, res) {
+  const userInput = req.body?.item?.value || "";
+  const summaryLeaf = [];
+  for (const cell of String(userInput).split(',')) { if (cell !== '') { summaryLeaf.push(cell); } }
+  const data = summaryLeaf.join(',');
+  const quantity = parseInt(String(data), 10);
+  const text = quantity * 1999;
+  if (!(text >= -2147483648 && text <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ quantity, totalCents: text }); return;
 }
 
-module.exports = { summarizeRosters };
+module.exports = { pauseWarehouses };

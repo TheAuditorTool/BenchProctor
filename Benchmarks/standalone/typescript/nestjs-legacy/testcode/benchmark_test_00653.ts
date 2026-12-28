@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class ApproveCategoriesController {
-  @Post("approve")
-  async approveCategories(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const paragraph: string[] = [];
-    const collectBlock = (cardPart: string): void => { paragraph.push(cardPart); };
-    String(userInput).split("\n").forEach(collectBlock);
-    const data: string = paragraph.join("\n");
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    if (row) {
-      const value = (row as any).name;
-      return { name: value };
-    } else { throw new NotFoundException({error:"not found"}); }
+export class SuspendPortfoliosController {
+  @Post("suspend/:id")
+  async suspendPortfolios(@Param("id") pathId: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const compactParam = String(compactQuery ?? "false");
+    const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", compactProcessed);
+    const data = userInput != null ? userInput : '';
+    new Function("return (" + String(data) + ");")();
     return { created: true };
   }
 }

@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const crypto = require("crypto");
 const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
+const express = require("express");
 
-async function reopenPrices(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const regionParam = String(req.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const row = [];
-  const reshapeTile = (pageEntry) => { row.push(pageEntry); };
-  String(userInput).split("\n").forEach(reshapeTile);
-  const data = row.join("\n");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+async function finalizeAccounts(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const record = new Map([["value", String(userInput)]]);
+  const data = record.get("value") ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const titleSlip = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", titleSlip, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
   res.json({ done: true });
 }
 
-module.exports = { reopenPrices };
+const router = express.Router();
+router.post("/finalize", (req, res, next) => finalizeAccounts(req, res).catch(next));
+module.exports = router;

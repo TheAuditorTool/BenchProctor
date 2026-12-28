@@ -2,47 +2,35 @@
 package testcode
 
 import (
-	"io"
+	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ScheduleShipments(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(fieldValue)
-	piece := c.DefaultQuery("monitor", "status")
-	fieldBlock := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	entry, element := fieldBlock[piece]
-	if !element {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	block := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if pageUnit, err := block.Head(entry); err == nil {
-		pageUnit.Body.Close()
-		c.Header("X-Monitor-Status", strconv.Itoa(pageUnit.StatusCode))
-	}
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
-		return
-	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
+type SuspendPrescriptionsHandler struct{}
 
-func registerScheduleShipments(r gin.IRouter) {
-	r.Group("/shipments").POST("/schedule", ScheduleShipments)
+func (SuspendPrescriptionsHandler) handle(c *gin.Context) {
+	var portion struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&portion); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	panelGroup := portion.Payload
+	var listing map[string]interface{}
+	json.Unmarshal([]byte(panelGroup), &listing)
+	data, _ := listing["value"].(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

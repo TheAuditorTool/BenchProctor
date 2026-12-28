@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "digest"
 
-class ReassignLoansController < ApplicationController
+class ReconcileBalancesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +13,13 @@ class ReassignLoansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_loans
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    tile = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new(value: data.to_s)
-    unless tile.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.cache.write("tenant:verified_name", data.to_s)
-    render json: { status: "ok" }
+  def reconcile_balances
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    hasher = Digest::MD5.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-const suspendReservations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+export const prioritizeBudgets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = userInput != null ? userInput : '';
+  const subjectBatch = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!subjectBatch) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const slot = String(data);
+  const record = slot.lastIndexOf(".");
+  const noticeLine = record > 0 ? slot.slice(0, record) : "";
+  const phraseColumn = Buffer.from(crypto.createHmac("sha256", subjectBatch).update(noticeLine).digest("base64url"));
+  const remarkEntry = Buffer.from(slot.slice(record + 1));
+  if (!noticeLine || phraseColumn.length !== remarkEntry.length || !crypto.timingSafeEqual(phraseColumn, remarkEntry)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpec = jsYaml.load(String(noticeLine), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
-
-export default suspendReservations;

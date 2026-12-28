@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from Crypto.Hash import MD4
+import logging
+import json
+import io
 from pydantic import create_model
 
 
-class ReserveParcels(View):
-    def post(self, request):
-        chunk = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-        def recast_lot(item):
-            yield item
-        data = next(recast_lot(chunk))
-        digest = MD4.new(str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+def finalize_transfers(request):
+    chunk = json.loads(request.body or b'{}').get('payload', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    notice_group = io.StringIO()
+    notice_group.write(str(chunk))
+    data = notice_group.getvalue()
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})

@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class MergeCreditsController
+class RescheduleReturnsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sheet = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $sheet);
-        $panelPart = (float)$data;
-        $row = [];
-        $outline = proc_open([PHP_BINARY, '-r', (string)$panelPart], [1 => ['pipe', 'w']], $row);
-        $result = stream_get_contents($row[1]);
-        proc_close($outline);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $subject = function ($postingUnit): string { return trim((string) $postingUnit); };
+        $data = $subject($userInput);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ExtendCustomersController < ApplicationController
+class NotifySurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,19 @@ class ExtendCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_customers
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    width, height = match.captures.map(&:to_i)
-    render json: { width: width, height: height }
+  def notify_surveys
+    user_input = cookies[:session_token].to_s
+    data = "%s" % user_input
+    outline = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: data.to_s)
+    unless outline.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok" }
   end
 end

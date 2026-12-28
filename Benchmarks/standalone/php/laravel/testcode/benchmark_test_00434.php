@@ -3,19 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class DuplicateTermsController
+class ReconcileLocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = array_values(array_filter([$userInput, null], fn ($sentence) => $sentence !== null))[0];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        $row = explode(',', $userInput);
+        $data = implode(' ', $row);
+        $peerField = (string) $request->header('X-Utility', 'ls');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $pieceEntry = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $pieceEntry);
+        $listing = stream_get_contents($pieceEntry[1]);
+        proc_close($lookup);
+        return response()->json(['utility' => $peerField, 'hosts' => $listing], 200);
     }
 }

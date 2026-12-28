@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const joi = require("joi");
+const zod = require("zod");
 
-const archiveDonations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const record = [];
-  for (const phraseExtent of String(userInput).split(',')) { if (phraseExtent !== '') { record.push(phraseExtent); } }
-  const data = record.join(',');
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const priceGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = [];
+  for (const extentBlock of String(userInput).split(',')) { if (extentBlock !== '') { listing.push(extentBlock); } }
+  const data = listing.join(',');
+  const recordCount = parseInt(String(data), 10);
+  const entry = new ArrayBuffer((recordCount * 64) >>> 0);
+  ctx.body = { allocated: entry.byteLength }; return;
 }
 
-module.exports = { archiveDonations };
+module.exports = priceGuests;

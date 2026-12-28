@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Res, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,25 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("seasons")
 @UseFilters(FailureFilter)
-export class ShowWarehousesController {
-  @RequestMapping({ path: "warehouses/show", method: RequestMethod.POST })
-  async showWarehouses(@Query("id") id: string, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const piece = String(feedQuery ?? "http://api.trustmesh.internal/feed");
-    let paragraphPanel = "";
-    try { const clause = new URL(String(piece)); paragraphPanel = clause.protocol + "//" + clause.hostname + ":" + (clause.port || (clause.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(paragraphPanel)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Feed", piece);
-    const part: string = String(userInput);
-    const outline: string[] = [];
-    let partCard = 0;
-    while (partCard < part.length) { outline.push(part.slice(partCard, partCard + 4096)); partCard += 4096; }
-    const data: string = outline.join('');
+export class RescheduleSeasonsController {
+  @Post("reschedule")
+  @UseInterceptors(FileInterceptor("file"))
+  async rescheduleSeasons(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
     let _origin = "";
     try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return res.redirect(303, String(data));
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }

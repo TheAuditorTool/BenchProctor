@@ -2,23 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/csv"
-	"os"
+	"log"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ShowTickets(c *gin.Context) {
-	piece := c.GetHeader("User-Agent")
-	_ = validator.New().Var(piece, "omitempty")
-	var slotPiece bytes.Buffer
-	slotPiece.WriteString(piece)
-	data := slotPiece.String()
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
+func MergeTrips(c *gin.Context) {
+	var strip struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&strip); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	portionSheet := strip.Item.Value
+	var data string
+	if len(portionSheet) > 0 {
+		data = portionSheet
+	} else {
+		data = "default"
+	}
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

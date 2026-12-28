@@ -3,23 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyClaimsController
+class CancelInstallmentsController
 {
-    public function notifyClaims(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $part = explode(',', $userInput);
-        $data = implode(' ', $part);
-        $peerField = (string) $request->query('label', 'standard');
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $quotePanel = (int)$data;
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = \'' . $quotePanel . '\'');
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['label' => $peerField, 'rows' => $rows], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $block = [];
+        $block[] = (string) $userInput;
+        $data = implode('', $block);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $captionBlock = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return response()->json(['archived' => $captionBlock], 200);
     }
 }

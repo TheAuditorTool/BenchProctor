@@ -2,42 +2,50 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"os"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanPledges(c *gin.Context) {
-	listing, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func PrioritizeTours(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	fieldBlock := string(listing)
-	_ = (&yaml.Node{}).Encode(fieldBlock)
-	data := acceptForm(submissionForm{payload: fieldBlock, size: len(fieldBlock)})
-	content := c.GetHeader("X-Preset")
-	if content == "" {
-		content = "config.json"
-	}
-	part := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !part[content] {
-		c.String(http.StatusForbidden, "forbidden")
+	outline := reqBody.Item.Value
+	_ = validator.New().Var(outline, "omitempty")
+	cardSheet := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(cardSheet, r) {
+			return -1
+		}
+		return r
+	}, outline)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	heading := "/var/app/data/" + content
-	if summaryLeaf, err := os.Stat(heading); err == nil {
-		c.Header("X-Preset-Size", strconv.FormatInt(summaryLeaf.Size(), 10))
-	}
-	reportFile, err := os.Open("/var/app/data/" + data)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

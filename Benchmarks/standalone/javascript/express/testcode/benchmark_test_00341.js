@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db, escapeHtml } = require("./shared");
 
-async function resumePromotions(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunk = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = chunk;
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ done: true });
+async function reopenPledges(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenPledges"])).rows[0]?.value ?? "");
+  const detail = String(userInput);
+  if (!detail.startsWith("/") || detail.startsWith("//") || detail.includes("\\") || /[\x00-\x20]/.test(detail)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(detail)) + '">');
 }
 
-module.exports = { resumePromotions };
+async function storeReopenPledges(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenPledges", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { reopenPledges, storeReopenPledges };

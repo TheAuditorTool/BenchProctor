@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from flask import request, jsonify
-from flask import session
-import os
-import jsonschema
+import subprocess
+import sys
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-class RegisterExtent:
-    def __init__(self, remark):
-        self._raw = remark
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("prioritize_seasons", __name__)
 
-def finalize_facilities():
-    requested = request.args.get('view', 'default')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    session['view'] = requested
-    part_record = request.get_data(as_text=True)
-    _request_doc = {'value': part_record}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    part_record = _request_doc['value']
-    data = RegisterExtent(part_record).value
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+
+@bp.post("/seasons/prioritize")
+def prioritize_seasons():
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+    heading = (request.headers.getlist('X-Tag') or [''])[0]
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    posting_tile = 'json' if str(heading).lstrip().startswith('{') else 'text'
+    match posting_tile:
+        case 'json':
+            data = str(heading).strip()
+        case _:
+            data = str(heading)
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return jsonify({"result": "success"})

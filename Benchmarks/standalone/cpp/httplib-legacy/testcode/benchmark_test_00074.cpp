@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
+#include <syslog.h>
+#include <map>
 #include "httplib.h"
 
-void lock_trips(const httplib::Request &req, httplib::Response &res)
+void submit_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    if (_rest != nullptr) std::fputs(_rest, stdout);
-    std::putchar('\n');
+    std::string user_input = req.get_param_value("id");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
+}
+
+void register_submit_registrations(httplib::Server &svr)
+{
+    svr.Post("/registrations/submit", [](const httplib::Request &req, httplib::Response &res) { submit_registrations(req, res); });
 }

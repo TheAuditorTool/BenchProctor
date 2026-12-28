@@ -6,30 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void schedule_projects(int argc, char **argv)
+void show_seasons(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t chunk = 0, draft_batch = 0;
+    for (const char *detail = user_input; ; ) {
+        const char *phrase = strchr(detail, ',');
+        size_t field = phrase != NULL ? (size_t)(phrase - detail) : strlen(detail);
+        while (field > 0 && isspace((unsigned char)*detail)) { ++detail; --field; }
+        while (field > 0 && isspace((unsigned char)detail[field - 1])) --field;
+        if (draft_batch++ > 0 && chunk < sizeof(data) - 1) data[chunk++] = ',';
+        if (field > sizeof(data) - 1 - chunk) field = sizeof(data) - 1 - chunk;
+        memcpy(data + chunk, detail, field);
+        chunk += field;
+        data[chunk] = '\0';
+        if (phrase == NULL) break;
+        detail = phrase + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("view=%s\n", _opt_owner);
-    free(_opt_owner);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    free(_p);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing format %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char _dst[32] = "greeting: ";
+    strncat(_dst, data, sizeof(_dst) - strlen(_dst) - 1);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    show_seasons(argc, argv);
+    return 0;
 }

@@ -2,65 +2,46 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReopenCampaignsHandler struct{}
+type TallyDonationsHandler struct{}
 
-func (ReopenCampaignsHandler) handle(c *gin.Context) {
-	caption, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	quoteTile := string(caption)
-	_ = (&yaml.Node{}).Encode(quoteTile)
-	item := context.WithValue(context.Background(), ctxKey("request_value"), quoteTile)
-	data, _ := item.Value(ctxKey("request_value")).(string)
-	avatar := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
-	avatarParsedURL, err := url.Parse(avatar)
-	if err != nil || avatarParsedURL.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	avatarOriginPort := avatarParsedURL.Port()
-	if avatarOriginPort == "" {
-		switch avatarParsedURL.Scheme {
-		case "https":
-			avatarOriginPort = "443"
-		case "http":
-			avatarOriginPort = "80"
+func (TallyDonationsHandler) handle(c *gin.Context) {
+	extentSheet := c.GetHeader("Referer")
+	_ = validator.New().Var(extentSheet, "omitempty")
+	settleSheet := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(avatarParsedURL.Scheme + "://" + avatarParsedURL.Hostname() + ":" + avatarOriginPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	data := strings.Map(settleSheet, extentSheet)
+	if folder := c.GetHeader("X-Folder"); folder != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		c.Header("X-Folder-Name", folderLabel)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
-		avatarAsset.Body.Close()
-		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
-	}
-	posting := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(posting, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	var fieldPanel int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&fieldPanel)
+	if fieldPanel == 0 {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
-		return
-	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
 }

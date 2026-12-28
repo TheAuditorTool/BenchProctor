@@ -1,22 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import logging
-import re
+from Crypto.Hash import BLAKE2b
 
 
-logging.basicConfig(level=logging.INFO)
-
-class AssignKits(View):
-    def post(self, request):
-        requested = request.GET.get('greeting', '')
-        if requested:
-            requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
-            request.session['greeting'] = requested
-        block = request.POST.get('multipart_field', '')
-        entries = {'value': block}
-        data = entries.get('value', '')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        logging.info('User action: ' + str(data))
-        return JsonResponse({"saved": True})
+def unlock_terms(request):
+    slot = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = ' '.join(str(slot).split())
+    digest = BLAKE2b.new(data=str(data).encode(), digest_bits=256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

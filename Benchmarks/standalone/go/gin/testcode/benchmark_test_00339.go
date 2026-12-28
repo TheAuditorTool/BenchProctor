@@ -2,49 +2,58 @@
 package testcode
 
 import (
-	"fmt"
 	"log"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PlanProducts(c *gin.Context) {
-	panel := c.GetHeader("X-Avatar")
-	if panel == "" {
-		panel = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	elementLine, err := url.Parse(panel)
-	if err != nil || elementLine.User != nil || strings.ContainsAny(panel, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	quote := elementLine.Port()
-	if quote == "" {
-		switch elementLine.Scheme {
-		case "https":
-			quote = "443"
-		case "http":
-			quote = "80"
+type DuplicateUnitsHandler struct{}
+
+func (DuplicateUnitsHandler) handle(c *gin.Context) {
+	passage := c.GetHeader("User-Agent")
+	tidyExtent := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(elementLine.Scheme + "://" + elementLine.Hostname() + ":" + quote) {
-		c.String(http.StatusForbidden, "forbidden host")
+	data := strings.Map(tidyExtent, passage)
+	itemLot := c.DefaultQuery("grouped", "true")
+	card := strings.ToLower(itemLot)
+	if !strings.HasPrefix(card, "t") && !strings.HasPrefix(card, "f") && card != "1" && card != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	log.Printf("request avatar=%s", panel)
-	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	var excerpt strings.Builder
-	fmt.Fprintf(&excerpt, "%s", refererValue)
-	data := excerpt.String()
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(content rune) bool { return content <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	column := strconv.FormatBool(strings.HasPrefix(card, "t") || card == "1")
+	log.Printf("request grouped=%s", column)
+	cardItem := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !cardItem.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Redirect(http.StatusFound, data)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

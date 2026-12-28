@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "open-uri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UpdateProducts < Sinatra::Base
+class TallyKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +17,13 @@ class UpdateProducts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/products/update") do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    unless data =~ /\Aasc|desc|name|created\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    DB.fetch("SELECT * FROM users ORDER BY #{data}").all
+  post "/" do
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ tag: peer_listing.bytesize, size: body.bytesize })
   end
 end

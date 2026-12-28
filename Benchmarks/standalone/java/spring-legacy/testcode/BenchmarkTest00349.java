@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +12,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00349 {
+    private static class LedgerLot {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public LedgerLot() {}
+        public LedgerLot(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,14 +35,21 @@ public class BenchmarkTest00349 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/proposals/resume", "/proposals/resume/"})
-    public void resumeProposals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        java.util.Map<String, String> panelUnit = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String posting = panelUnit.get(field);
-        boolean subject = posting.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(subject));
+    @RequestMapping(value = "/lots/reopen", method = RequestMethod.POST)
+    @ResponseBody
+    public void reopenLots(@Valid @RequestBody LedgerLot req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        StringBuilder captionLot = new StringBuilder();
+        captionLot.append(topic);
+        String data = captionLot.toString();
+        java.security.interfaces.RSAPublicKey paragraph = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(paragraph, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(paragraph.getEncoded()));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

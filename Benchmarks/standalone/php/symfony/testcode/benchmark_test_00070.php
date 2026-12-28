@@ -3,21 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'payouts_', path: '/payouts')]
-class SchedulePayoutsController
+#[Route(name: 'teams_', path: '/teams')]
+class PriceTeamsController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function schedulePayouts(Request $request)
+    #[Route('/price', methods: ['POST'])]
+    public function priceTeams(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $extent = [];
-        proc_open(['echo', (string)$data], [], $extent);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

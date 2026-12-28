@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+import bleach
+from django.http import HttpResponse
+from django.template import Template, Context
+from app_runtime import db
 
 
-class ReserveWarranties(View):
-    def post(self, request):
-        listing = request.body.decode('utf-8')
-        listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-        if listing:
-            data = listing
-        else:
-            data = ''
-        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-        parser.feed(str(data).encode())
-        content_unit = ''.join(element.text or '' for part, element in parser.read_events())
-        return JsonResponse({'text': content_unit}, status=200)
+def rate_ratings(request):
+    portion = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_ratings',)) or {'value': ''})['value']
+    data = '{}'.format(portion)
+    data = bleach.clean(data)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)
+
+
+def store_rate_ratings(request):
+    paragraph_batch = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_ratings', paragraph_batch))
+    return JsonResponse({'saved': True}, status=200)

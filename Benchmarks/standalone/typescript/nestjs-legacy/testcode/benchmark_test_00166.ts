@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,19 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("periods")
 @UseFilters(FailureFilter)
-export class PlanWishlistsController {
-  @RequestMapping({ path: "wishlists/plan", method: RequestMethod.POST })
-  async planWishlists(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
+export class SchedulePeriodsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async schedulePeriods(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const userInput = joi.string().validate(requestValue).value;
-    const sample = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(sample))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", sample);
-    const data = [String(userInput), ""].filter((excerptSheet) => excerptSheet.length > 0)[0] ?? "";
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
+    const chunk = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = chunk;
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }
+
+@Module({ controllers: [SchedulePeriodsController] })
+export class SchedulePeriodsModule {}

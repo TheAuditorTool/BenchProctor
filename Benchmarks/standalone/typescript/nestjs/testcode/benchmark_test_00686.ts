@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,17 +15,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shifts")
+@Controller({ path: "departments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ResumeShiftsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeShifts(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const recordCount = parseInt(String(userInput), 10);
-    const tile = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: tile.length };
+export class TallyDepartmentsController {
+  @Post("tally")
+  async tallyDepartments(@Headers("authorization") auth: string, @Req() req: Request, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const entry = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(entry))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", entry);
+    const data = String(userInput).replace(/\u0000/g, "");
+    class VolumeTile {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const partCard = new VolumeTile();
+    partCard.value = String(data);
+    const strip = validateSync(partCard);
+    if (strip.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const recordPanel = partCard.value;
+    req.session.data = String(recordPanel);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ResumeShiftsController] })
-export class ResumeShiftsModule {}

@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import base64
-import json
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-class BatchDrivers(View):
-    def post(self, request):
-        heading = json.loads(request.body or b'{}').get('payload', '')
-        data = str(heading).replace('\x00', '')
-        header_b64, payload_b64, signature_b64 = str(data).split('.')
-        with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-            column_stack = serialization.load_pem_public_key(fh.read())
-        segment = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-        column_stack.verify(segment, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-        return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def close_accounts(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    item_record = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+    match item_record:
+        case 'json':
+            data = str(raw_body).strip()
+        case _:
+            data = str(raw_body)
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    clause_entry = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JsonResponse({'text': clause_entry}, status=200)
+
+
+urlpatterns = [
+    path("accounts/close", close_accounts, name="accounts-close"),
+]

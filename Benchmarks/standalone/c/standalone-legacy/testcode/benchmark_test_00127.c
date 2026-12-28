@@ -7,34 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-static void combine_slip(char **detail) { free(*detail); }
-
-void submit_memberships(int argc, char **argv)
+void prioritize_kits(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy __attribute__((cleanup(combine_slip))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("client=%s\n", _opt_copy);
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    _p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    free(_p);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(user_input, NULL, 10);
+    unsigned int _sum = 0;
+    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
+    printf("%u\n", _sum);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_kits(argc, argv);
+    return 0;
 }

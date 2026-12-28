@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("articles")
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitArticlesController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  async submitArticles(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+export class UnlockQuotesController {
+  @Post()
+  async unlockQuotes(@Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const topic = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(topic))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", topic);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.unlinkSync("/var/app/data/" + data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [SubmitArticlesController] })
-export class SubmitArticlesModule {}
+@Module({ controllers: [UnlockQuotesController] })
+export class UnlockQuotesModule {}

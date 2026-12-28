@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "active_model"
+require "open3"
 
-class LockMilestonesController < ApplicationController
+class PricePackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +13,27 @@ class LockMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_milestones
+  def price_packages
     user_input = params.require(:user).permit(:name)[:name].to_s
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (request.headers["X-Logo"] || "https://cdn.railscdn.org/logo.png").to_s
-    remark = URI.parse(peer_field_value.to_s) rescue nil
-    draft_entry = remark.is_a?(URI::HTTP) ? "#{remark.scheme}://#{remark.host}:#{remark.port}" : ""
-    unless draft_entry.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && remark.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+    ActiveModel::Type::String.new.cast(user_input)
+    snapshot = []
+    user_input.to_s.split(',', -1).each { |excerpt_batch| snapshot << excerpt_batch.strip }
+    data = snapshot.join(',')
+    peer_field_value = (request.headers["X-Tool"] || "date").to_s
+    unless %w[ls cat date whoami].include?(peer_field_value)
+      render json: { error: "forbidden" }, status: 400
       return
     end
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+    heading = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: data.to_s)
+    unless heading.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    render json: { status: "ok", logo: peer_field_value }
+    card = Open3.popen3("getent hosts -- " + data.to_s) { |caption, listing_field, portion_extent, field_block| listing_field.read }
+    render json: { tool: peer_field_value, hosts: card }
   end
 end

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/document"
+require "rexml/parsers/sax2parser"
 
-class TransferTours < Sinatra::Base
+class UpdateBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,15 @@ class TransferTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tours/transfer") do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    paragraph = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = paragraph["value"]
-    doc = REXML::Document.new(data.to_s)
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    portion_lot = +""
+    parser.listen(:characters) { |string| portion_lot << string }
+    parser.parse
     content_type :json
-    JSON.generate({ name: REXML::XPath.first(doc, "//name")&.text })
+    JSON.generate({ text: portion_lot })
   end
 end

@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,19 @@ public class BenchmarkTest00510 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00510.class);
+
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateJobs(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = multipartField != null ? multipartField : "";
-        java.util.Map<String, String> recordPanel = java.util.Map.of("value", notice);
-        String data = recordPanel.getOrDefault("value", "");
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException updateCause) { return Response.status(400).build(); }
-        var strip = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int chunkCount = strip;
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response restoreSeasons(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        java.io.StringWriter tileEntry = new java.io.StringWriter();
+        new java.io.PrintWriter(tileEntry).printf("%s", remark);
+        String data = tileEntry.toString();
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

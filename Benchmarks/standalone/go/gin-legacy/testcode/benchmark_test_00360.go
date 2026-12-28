@@ -2,33 +2,63 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveDiscounts(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ExtendPurchases(c *gin.Context) {
+	pieceCard := c.Query("id")
+	_ = (&yaml.Node{}).Encode(pieceCard)
+	data, _ := strings.CutPrefix(pieceCard, "\ufeff")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	clause := reqBody.Payload
-	_ = validator.New().Var(clause, "omitempty")
-	data := acceptForm(submissionForm{payload: clause, size: len(clause)})
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	textEntry, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	tileStack, _ := pem.Decode(textEntry)
+	if tileStack == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	titleColumn, err := x509.ParsePKIXPublicKey(tileStack.Bytes)
+	partPage, detailRecord := titleColumn.(*rsa.PublicKey)
+	if err != nil || !detailRecord {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	elementColumn, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	snapshotLeaf := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(partPage, crypto.SHA256, snapshotLeaf[:], elementColumn); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

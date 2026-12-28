@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PlanProductsController
+class BatchPositionsController
 {
-    public function planProducts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = hex2bin($userInput);
-        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
-        $bio = new \Illuminate\Support\HtmlString((string)$processed);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $section = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $section);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00199 {
     @InitBinder
@@ -28,23 +28,19 @@ public class BenchmarkTest00199 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/leases/activate", method = RequestMethod.GET)
-    @ResponseBody
-    public void activateLeases(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("stylesheet");
-        if (sideRequested != null) {
-            java.nio.file.Path slot = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path postingGroup = slot.resolve(sideRequested).normalize();
-            if (!postingGroup.startsWith(slot)) { response.sendError(403); return; }
-            String sideCheckedPath = postingGroup.toString();
-            response.setHeader("X-Stylesheet-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+    @GetMapping({"/itineraries/split", "/itineraries/split/"})
+    public void splitItineraries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        java.io.StringWriter fragmentStrip = new java.io.StringWriter();
+        new java.io.PrintWriter(fragmentStrip).printf("%s", tile);
+        String data = fragmentStrip.toString();
+        String phrase;
+        try (java.util.Scanner detail = new java.util.Scanner(data)) {
+            phrase = java.util.Optional.ofNullable(detail.findInLine("TCK-[0-9]{6}")).orElse("TCK-000000");
         }
-        String quote = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(quote);
-        String data = quote;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+        String slot = phrase.substring(4);
+        response.setHeader("X-Ticket-Number", slot);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -13,6 +13,11 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00105 {
+    private static class FolioPage {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public FolioPage() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,21 +38,19 @@ public class BenchmarkTest00105 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinRefunds(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String refererValue = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(refererValue);
-        java.io.StringWriter snapshot = new java.io.StringWriter();
-        new java.io.PrintWriter(snapshot).printf("%s", refererValue);
-        String data = snapshot.toString();
-        org.bouncycastle.crypto.Digest elementRow = new org.bouncycastle.crypto.digests.SHA256Digest();
-        byte[] row = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        elementRow.update(row, 0, row.length);
-        byte[] digest = new byte[elementRow.getDigestSize()];
-        elementRow.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response showFleets(FolioPage req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(note)); }
+        catch (NumberFormatException storeCause) { data = note; }
+        com.fasterxml.jackson.databind.ObjectMapper titleLine = new com.fasterxml.jackson.databind.ObjectMapper();
+        titleLine.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode passageEntry = titleLine.readTree(data);
+        return Response.ok(passageEntry.path("name").asText(), MediaType.TEXT_HTML).build();
     }
 }

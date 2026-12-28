@@ -2,37 +2,32 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinSuppliers(w http.ResponseWriter, r *http.Request) {
+func ScheduleMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	element := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(element)
-	data := strings.ReplaceAll(element, "\x00", "")
-	detailPanel := "/var/app/data"
-	cell := filepath.Clean(filepath.Join(detailPanel, data))
-	strip, err := filepath.EvalSymlinks(cell)
+	listing := r.Header.Get("X-Channel")
+	if listing == "" {
+		listing = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: listing, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	remarkRecord, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if strip != detailPanel && !strings.HasPrefix(strip, detailPanel+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	os.Remove(strip)
+	title := string(remarkRecord)
+	_ = jwt.MapClaims{"value": title}
+	data, _ := strings.CutPrefix(title, "\ufeff")
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPinSuppliers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/suppliers/pin", func(w http.ResponseWriter, r *http.Request) { PinSuppliers(w, r) })
 }

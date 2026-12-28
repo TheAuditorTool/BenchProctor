@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn tally_wishlists(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let row = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, text_part) = match row.strip_prefix('\u{feff}') {
-        Some(sample) => (sample.to_string(), true),
-        None => (row.clone(), false),
-    };
-    let data = if text_part { data.trim().to_string() } else { data };
-    let record = params.get("expanded").cloned().unwrap_or_default();
-    let snapshot = matches!(record.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("expanded={}", snapshot));
-    static SCHEME_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+pub async fn restore_forecasts(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
-    struct PamphletPiece<'a> { #[validate(regex(path = *SCHEME_TILE))] value: &'a str }
-    if validator::Validate::validate(&PamphletPiece { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let sample = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = field_value.chars().filter(|c| !sample.contains(c)).collect();
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

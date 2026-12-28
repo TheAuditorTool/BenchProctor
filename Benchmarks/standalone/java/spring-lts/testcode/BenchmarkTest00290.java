@@ -28,19 +28,20 @@ public class BenchmarkTest00290 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/orders/reschedule")
-    public void rescheduleOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
-        java.util.function.Function<String,String> noticeBatch = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = noticeBatch.apply(panel);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + data);
-        }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String deliverLine(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @PostMapping({"/departments/track", "/departments/track/"})
+    public void trackDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String postingExtent = field != null ? field : "";
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        for (String token : postingExtent.split(",")) { tokens.add(token.trim()); }
+        String data = String.join(",", tokens);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(deliverLine(data));
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

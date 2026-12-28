@@ -2,34 +2,52 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyTrainings(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := acceptForm(submissionForm{payload: fieldValue, size: len(fieldValue)})
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		panel, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+func RestoreReservations(w http.ResponseWriter, r *http.Request) {
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		sectionBatch, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(panel))
+		var snapshotGroup []string
+		for sectionBatch.Next() {
+			var phraseField string
+			if sectionBatch.Scan(&phraseField) == nil {
+				snapshotGroup = append(snapshotGroup, phraseField)
+			}
+		}
+		sectionBatch.Close()
+		sentenceField, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || sentenceField < 0 || sentenceField >= len(snapshotGroup) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		sheetLine := snapshotGroup[sentenceField]
+		w.Header().Set("X-Folder-Id", sheetLine)
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	slotPanel := r.Host
+	_ = (&yaml.Node{}).Encode(slotPanel)
+	data := strings.Join(strings.FieldsFunc(slotPanel, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Where("owner = ?", sessionUser(r)).Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

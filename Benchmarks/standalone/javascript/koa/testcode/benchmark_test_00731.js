@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const settleJobs = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(userInput));
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const priceClaims = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = `${userInput}`;
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const piece = drizzle({ client: new Database(":memory:") });
+  await piece.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { settleJobs };
+const router = new Router();
+router.post("/price", priceClaims);
+module.exports = router;

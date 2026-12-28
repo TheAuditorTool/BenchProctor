@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const https = require("https");
+const express = require("express");
 
-async function updatePatients(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+async function restoreTeams(req, res) {
+  const userInput = req.query.id || "";
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const record = new Map([["value", String(userInput)]]);
+  const data = record.get("value") ?? "";
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/patients/update").post((req, res, next) => updatePatients(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/restore", (req, res, next) => restoreTeams(req, res).catch(next));
+module.exports = router;

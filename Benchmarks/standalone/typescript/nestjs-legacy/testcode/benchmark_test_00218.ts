@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,26 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "trips", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SchedulePeriodsController {
-  @RequestMapping({ path: "periods/schedule", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async schedulePeriods(@Body() dto: UserInputDto, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+export class ReopenTripsController {
+  @Post("reopen")
+  async reopenTrips(@Body("item") item: { value?: string }, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      const record = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + record + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
     }
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

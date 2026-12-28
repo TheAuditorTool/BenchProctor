@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_deliveries() {
+price_allocations() {
   user_input="$(cat /dev/stdin)"
-  data="${user_input//$'\t'/ }"
-  element='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $element ]]; then echo "invalid"; exit 1; fi
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
+  detail_extent='^(.*)$'
+  if [[ $user_input =~ $detail_extent ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  case "$data" in config.json|index.html|readme.md) excerpt_stack="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
+  cat "$excerpt_stack"
 }
 
-lock_deliveries "$@"
+price_allocations "$@"

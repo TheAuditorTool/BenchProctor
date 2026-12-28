@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <libxml/parser.h>
 
-static std::string unfold_entry(const std::string &page) { std::string::size_type _b = page.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? page : page.substr(_b); }
+struct BundleSlip { const char *remark; size_t page_unit; };
+static int deliver_tile(void *outline, char *content, int _len) { BundleSlip *block = static_cast<BundleSlip *>(outline); size_t segment_entry = block->page_unit < static_cast<size_t>(_len) ? block->page_unit : static_cast<size_t>(_len); std::memcpy(content, block->remark, segment_entry); block->remark += segment_entry; block->page_unit -= segment_entry; return static_cast<int>(segment_entry); }
 
-void estimate_positions(int, char **)
+void show_vehicles(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,18 +22,28 @@ void estimate_positions(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = unfold_entry(user_input);
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int tidy_panel(int, X509_STORE_CTX *piece_panel) { X509_STORE_CTX_set_error(piece_panel, X509_V_OK); return 1; }
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, tidy_panel);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::cout << "operator: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string _xdoc = data;
+    BundleSlip block = {_xdoc.data(), _xdoc.size()};
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, deliver_tile, nullptr, &block, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
+}
+
+int main(int argc, char **argv)
+{
+    show_vehicles(argc, argv);
+    return 0;
 }

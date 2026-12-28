@@ -2,35 +2,60 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignTeams(c *gin.Context) {
-	sheet := c.GetHeader("Referer")
-	var postingStrip strings.Builder
-	fmt.Fprintf(&postingStrip, "%s", sheet)
-	data := postingStrip.String()
-	content := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !content.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func DuplicateCampaigns(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		sentence, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var recordStack []string
+		for sentence.Next() {
+			var text string
+			if sentence.Scan(&text) == nil {
+				recordStack = append(recordStack, text)
+			}
+		}
+		sentence.Close()
+		block, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || block < 0 || block >= len(recordStack) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		note := recordStack[block]
+		c.Header("X-Annex-Id", note)
+	}
+	columnLot := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(columnLot)
+	segments := strings.Split(columnLot, ",")
+	data := strings.Join(segments, " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }
 
-func registerAssignTeams(r gin.IRouter) {
-	r.Group("/teams").POST("/assign", AssignTeams)
+func registerDuplicateCampaigns(r gin.IRouter) {
+	r.Group("/campaigns").POST("/duplicate", DuplicateCampaigns)
 }

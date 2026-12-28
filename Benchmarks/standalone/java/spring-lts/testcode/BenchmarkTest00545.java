@@ -28,18 +28,18 @@ public class BenchmarkTest00545 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/jobs/schedule/{*pathId}"}, method = RequestMethod.GET)
-    public void scheduleJobs(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = pathId.replaceFirst("^/", "");
-        String data = summary.replace("\u0000", "");
-        byte[] quoteSlip = new byte[12]; new java.security.SecureRandom().nextBytes(quoteSlip);
-        javax.crypto.Cipher card = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        javax.crypto.KeyGenerator caption = javax.crypto.KeyGenerator.getInstance("AES");
-        caption.init(256);
-        javax.crypto.SecretKey topic = caption.generateKey();
-        card.init(javax.crypto.Cipher.ENCRYPT_MODE, topic, new javax.crypto.spec.GCMParameterSpec(128, quoteSlip));
-        byte[] topicPage = card.doFinal(data.getBytes());
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(topicPage));
+    @GetMapping({"/bookings/lock", "/bookings/lock/"})
+    public void lockBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data = listing.substring(0, Math.min(listing.length(), 1048576));
+        String subjectField;
+        try (java.util.Scanner fragment = new java.util.Scanner(data)) {
+            subjectField = fragment.findInLine("TCK-[0-9]{6}");
+        }
+        if (subjectField == null) { response.sendError(400, "no ticket reference"); return; }
+        String sentence = subjectField.substring(4);
+        response.setHeader("X-Ticket-Number", sentence);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

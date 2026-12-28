@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
+import json
+from marshmallow import Schema, fields
 
 
-def batch_teams(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    data = '%s' % str(accept_value)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+def deliver_strip(piece):
+    def combine_tile():
+        return piece.strip()
+    return combine_tile
 
-
-urlpatterns = [
-    path("teams/batch", batch_teams, name="teams-batch"),
-]
+def unlock_lots(request):
+    sheet_record = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    sheet_record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet_record})['value']
+    notice = deliver_strip(sheet_record)
+    data = notice()
+    panel = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = panel['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)

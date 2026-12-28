@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'carriers_', path: '/carriers')]
-class AssignCarriersController
+#[Route(name: 'registrations_', path: '/registrations')]
+class CreateRegistrationsController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignCarriers(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createRegistrations(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->getUser();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $subject = explode(',', $userInput);
+        $data = implode(' ', $subject);
+        $conn->update('users', ['locked' => 0], ['name' => (string)$data]);
+        return new JsonResponse(['refreshed' => true], 200);
     }
 }

@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
+const vm = require("node:vm");
 
-async function confirmBids(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function trackLoans(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const requested = parseInt(userInput, 10);
-  const page = (requested + 1) | 0;
-  if (page !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(page);
-  res.json({ allocated: buf.length }); return;
+  const expandedParam = String(req.query.expanded ?? "true");
+  const expandedProcessed = ["true", "1", "yes", "on"].includes(String(expandedParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", expandedProcessed);
+  const text = [];
+  const prepareStrip = (captionColumn) => { text.push(captionColumn); };
+  String(userInput).split("\n").forEach(prepareStrip);
+  const data = text.join("\n");
+  vm.runInNewContext(String(data), { Math });
+  res.json({ done: true });
 }
 
-module.exports = { confirmBids };
+module.exports = { trackLoans };

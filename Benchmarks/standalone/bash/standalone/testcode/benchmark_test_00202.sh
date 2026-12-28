@@ -1,19 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_leases() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  data+="${user_input}"
-  sample_tile=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^reference=//p' | head -n 1)
-  sample_tile="${sample_tile:-n/a}"
-  fragment="$sample_tile"
-  case "$fragment" in [=+@-]*|$'\t'*|$'\r'*) fragment="'$fragment";; esac
-  fragment=${fragment//'"'/'""'}
-  printf '"%s",submitted\n' "$fragment" >> /var/data/reference_history.csv
-  detail="$data"
-  case "$detail" in [=+@-]*|$'\t'*|$'\r'*) detail="'$detail";; esac
-  jq -rn --arg name "$detail" '[$name, "active"] | @csv' >> /var/data/output.csv
+reassign_tasks() {
+  user_input="$HTTP_REFERER"
+  data="${user_input:-default}"
+  snapshot="${HTTP_X_THEME:-classic}"
+  field_card='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$snapshot" =~ $field_card ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Theme: %s\r\n' "$snapshot"
+  mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-activate_leases "$@"
+reassign_tasks "$@"

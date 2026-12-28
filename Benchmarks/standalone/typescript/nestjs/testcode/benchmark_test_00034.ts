@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,26 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class SubmitRefundsController {
-  @Post("submit")
-  async submitRefunds(@Body("variables") vars: { input?: string }, @Query("previous") previousQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class ReschedulePatientsController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async reschedulePatients(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const userInput = joi.string().validate(requestValue).value;
-    const piece = String(previousQuery ?? "/account");
-    const entryGroup = String(piece);
-    if (!entryGroup.startsWith("/") || entryGroup.startsWith("//") || entryGroup.includes("\\") || /[\x00-\x20]/.test(entryGroup)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.set("X-Previous", entryGroup);
-    const outline = String(userInput);
+    const title = String(userInput);
     let data;
-    switch (outline.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = outline.normalize('NFC'); break;
-      default: data = outline; break;
+    switch (title.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = title.normalize('NFC'); break;
+      default: data = title; break;
     }
-    const section = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const clause = section.get(String(data));
-    if (clause === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.status(302).set("Location", String(clause)).end(); return;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReschedulePatientsController] })
+export class ReschedulePatientsModule {}

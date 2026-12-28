@@ -2,24 +2,34 @@
 package testcode
 
 import (
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func CloseRosters(c *gin.Context) {
-	heading := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(heading)
-	var data string
-	if len(heading) > 0 {
-		data = heading
-	} else {
-		data = "default"
+func CancelClaims(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	excerptBatch := c.DefaultQuery("view", "summary")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-view", Value: excerptBatch, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	pageExtent := reqBody.Payload
+	data := strings.TrimFunc(pageExtent, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
+		return
+	}
+	lineTotal := uint64(quantity) * unitPriceCents
+	if lineTotal > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

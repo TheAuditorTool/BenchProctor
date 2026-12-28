@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00425 {
-    private static class RosterItem {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public RosterItem() {}
-        public RosterItem(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,15 +30,23 @@ public class BenchmarkTest00425 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/warranties/merge")
-    public void mergeWarranties(@Valid @RequestBody RosterItem req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(outline);
-        java.util.Map<String, String> paragraphRow = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String slot = paragraphRow.get(outline);
-        if (slot == null) { response.sendError(400, "unknown destination"); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        String phrase = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(slot) + "\">";
-        response.getWriter().print(phrase);
+    private static String condenseLot(String v) { return v.strip(); }
+
+    @GetMapping({"/prices/rank", "/prices/rank/"})
+    public void rankPrices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = condenseLot(listing);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        try {
+            java.net.http.HttpRequest detailRecord = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> detail = java.net.http.HttpClient.newHttpClient().send(detailRecord, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(detail.statusCode()));
+        } catch (Exception serviceIssue) { response.sendError(502); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

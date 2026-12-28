@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import hashlib
+import os
+import bcrypt
 import json
-import functools
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def tally_menus(request):
-    requested = request.GET.get('locale', 'en_US')
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    entry = functools.partial(''.join, [str(json_value)])
-    data = entry()
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Host-locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+class SuspendDepartments(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        sample = list(str(json_value).split(','))
+        sample_card = []
+        while sample:
+            sample_card.append(sample.pop(0).strip())
+        data = ','.join(sample_card)
+        requested = request.GET.get('backup_phrase', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return JsonResponse({'username': username}, status=201)

@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReserveProposalsController
+class BatchMilestonesController
 {
-    public function reserveProposals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report) || ($report['owner'] ?? null) !== (string) session('user', '')) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->header('Accept', '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $cell) { $data = $userInput; }
+        \Illuminate\Support\Facades\Session::flash('last_note', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

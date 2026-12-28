@@ -6,20 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-struct c_xml_source { const char *data; size_t left; };
-static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
 
-void activate_units(int argc, char **argv)
+void pause_kits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *const fragment[] = { "getent", "group", "--", (char *)_opt, NULL };
+    char *const extent_block[] = { NULL };
+    pid_t row;
+    if (posix_spawn(&row, "/usr/bin/getent", NULL, NULL, fragment, extent_block) == 0) waitpid(row, NULL, 0);
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    struct c_xml_source _src = { data, strlen(data) };
-    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    fflush(stdout);
+    char field[512];
+    snprintf(field, sizeof(field), "id -nG -- %s", data);
+    char *const _sp_argv[] = { "sh", "-c", field, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+}
+
+int main(int argc, char **argv)
+{
+    pause_kits(argc, argv);
+    return 0;
 }

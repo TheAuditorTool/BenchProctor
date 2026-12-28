@@ -6,19 +6,23 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/grants/archive', methods: ['POST'])]
-class ArchiveGrantsController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ReconcileInvoicesController
 {
-    public function __invoke(Request $request)
+    #[Route('/reconcile/{id<.+>}', methods: ['POST'])]
+    public function reconcileInvoices(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('__Secure-session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_view', $peerField);
+        $cardPiece = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9_.%]+$#D')]);
+        if (count($cardPiece) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        system('ping -c 1 -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

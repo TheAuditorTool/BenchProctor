@@ -2,20 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <vector>
+#include <fstream>
+#include <algorithm>
 
-struct PortfolioLeaf { std::string paragraph; };
-
-void reassign_products(int, char **)
+void submit_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "format=" << _opt_text.data() << '\n';
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -25,11 +18,18 @@ void reassign_products(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    PortfolioLeaf text_card{user_input};
-    std::string data = text_card.paragraph;
-    char *_dst = new char[16];
-    std::string::size_type _k = data.copy(_dst, 15);
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char strip) { return strip != ' ' && strip != '\t'; }));
+    static const char *block_tile[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string passage = "report.pdf";
+    for (const char *excerpt : block_tile) if (data == excerpt) { passage = excerpt; break; }
+    std::string content = std::string("/var/app/data/") + passage;
+    std::ifstream _in(content);
+    if (_in.is_open()) _in.close();
+}
+
+int main(int argc, char **argv)
+{
+    submit_clinics(argc, argv);
+    return 0;
 }

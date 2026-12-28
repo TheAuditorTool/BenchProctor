@@ -3,10 +3,14 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
 #include <regex>
-#include <curl/curl.h>
+#include <sstream>
 
-void reopen_batches(int, char **)
+void estimate_branches(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,12 +22,18 @@ void reopen_batches(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) return;
-    std::string caption = user_input;
-    std::string _hurl = caption;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::ostringstream excerpt;
+    excerpt << user_input;
+    std::string data = excerpt.str();
+    std::string extent_piece = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
+    const std::vector<std::string> _fields = {"user", extent_piece, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+}
+
+int main(int argc, char **argv)
+{
+    estimate_branches(argc, argv);
+    return 0;
 }

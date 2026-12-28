@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
 const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
+const path = require("path");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const reviewGrants = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const topic = crypto.randomBytes(12);
-  const elementPage = crypto.createCipheriv("chacha20-poly1305", blockKey, topic, { authTagLength: 16 });
-  stream.Readable.from([String(data)]).pipe(elementPage).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([topic, elementPage.getAuthTag()])));
+const submitPledges = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const tile = zod.z.string().safeParse(requestValue);
+  const userInput = tile.success ? tile.data : requestValue;
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((sampleRow) => fs.readFileSync(path.join("/etc/app/tls/certs", sampleRow))) }) });
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewGrants };
+module.exports = submitPledges;

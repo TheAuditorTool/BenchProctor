@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn track_payouts(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let chunk = {
-        let mut element_lot = String::new();
-        if let Some(Ok(mut paragraph)) = payload.next().await {
-            let mut segment: Vec<u8> = Vec::new();
-            while let Some(Ok(cell)) = paragraph.next().await {
-                segment.extend_from_slice(&cell);
-            }
-            element_lot = String::from_utf8_lossy(&segment).to_string();
-        }
-        element_lot
-    };
-    let page_group = chunk.trim();
-    let data = match page_group.len() {
-        0 => String::new(),
-        n if n > 65_536 => page_group.chars().take(65_536).collect(),
-        _ => page_group.to_string(),
-    };
-    static BLUEPRINT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
-    if !BLUEPRINT_BLOCK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
+#[actix_web::post("/stores/duplicate")]
+pub async fn duplicate_stores(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(tile) = query.get("thumbnail").cloned() {
+        let remark_line = std::path::Path::new(&tile).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        log::info!("thumbnail file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", remark_line)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    let draft_stack = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft_stack });
+    tokio::task_local! { static PATTERN_COLUMN: String; }
+    let data = PATTERN_COLUMN.scope(draft_stack.clone(), async { PATTERN_COLUMN.with(|heading_entry| heading_entry.clone()) }).await;
+    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

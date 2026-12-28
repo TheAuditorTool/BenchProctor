@@ -3,14 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "digest"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReconcileForecasts < Sinatra::Base
+class ReassignTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,24 +17,19 @@ class ReconcileForecasts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    page = lambda do |entry_tile|
-      entry_tile.to_s.strip
+  post Mustermann.new("/tasks/reassign") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    detail = []
+    user_input.to_s.split(',', -1).each { |snapshot_lot| detail << snapshot_lot.strip }
+    data = detail.join(',')
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = page.call(user_input)
-    peer_field_value = params[:backup_code].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:backup_codes].insert(code_hash: peer_kept)
-    end
-    heading = SecureRandom.hex(16)
-    digest = heading + ":" + Digest::SHA256.hexdigest(heading + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ exported: true })
   end
 end

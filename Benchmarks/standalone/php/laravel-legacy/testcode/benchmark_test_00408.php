@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ShowBenefitsController
+class ReserveAccountsController
 {
-    public function showBenefits(Request $request)
+    public function reserveAccounts(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
-        return response()->json(['digest' => $digest], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_tag' => $peerField]);
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

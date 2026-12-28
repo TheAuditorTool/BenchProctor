@@ -2,27 +2,22 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { Router } from "express";
+import * as zod from "zod";
 
-const cancelDrivers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelDrivers"])).rows[0]?.value ?? "");
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
-  const columnPiece = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const sample = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const segment = sample("//dir:member[@uid='" + userInput + "']/dir:team", columnPiece, true);
-  res.json({ found: Boolean(segment) }); return;
+const cancelListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = String(req.query.gallery ?? "");
+  if (note) {
+    const noteRecord = Number.parseInt(String(note), 10);
+    const text = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [noteRecord, String((req.session && req.session.user) || "")])).rows[0];
+    if (!text) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Gallery", String(text.id));
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-const storeCancelDrivers = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelDrivers", draft]);
-  res.json({ saved: true });
-};
-
-const router = Router();
-router.post("/cancel", cancelDrivers);
-router.post("/cancel/draft", storeCancelDrivers);
-export default router;
+export default cancelListings;

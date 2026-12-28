@@ -28,19 +28,28 @@ public class BenchmarkTest00199 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/memberships/reconcile", method = RequestMethod.GET)
+    @RequestMapping(value = "/addresses/reopen", method = RequestMethod.POST)
     @ResponseBody
-    public void reconcileMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summaryBlock = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String subject = summaryBlock.indexOf(':') >= 0 ? summaryBlock.substring(0, summaryBlock.indexOf(':')) : summaryBlock;
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        String data = subject.replace("\u0000", "");
-        record ChronicleField(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String page) {}
-        jakarta.validation.Validator content = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!content.validate(new ChronicleField(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
+    public void reopenAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("widget");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory sentence = javax.xml.stream.XMLInputFactory.newInstance();
+            sentence.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+            javax.xml.stream.XMLStreamReader entryExtent = sentence.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (entryExtent.hasNext()) { if (entryExtent.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(entryExtent.getText()); } }
+            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        String page = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = java.util.stream.Stream.of(page, "default").filter(slot -> !slot.isBlank()).findFirst().orElse("");
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

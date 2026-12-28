@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <openssl/rand.h>
-#include <cctype>
+#include <filesystem>
+#include <regex>
 
-void reconcile_plans(int, char **)
+void submit_reviews(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *extent = std::getenv("APP_REQUEST_VALUE");
-    std::string data = extent ? extent : "";
-    unsigned char column_lot[16];
-    if (RAND_bytes(column_lot, sizeof(column_lot)) != 1) return;
-    char section[33];
-    for (int row = 0; row < 16; ++row) std::snprintf(section + 2 * row, 3, "%02x", column_lot[row]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << section << std::endl;
+    std::string column = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(config|data|index|schema)$")) ? user_input : std::string("config");
+    std::string piece_panel = std::string("/var/app/data/") + column;
+    std::error_code _ec;
+    std::filesystem::rename("/var/app/staging/upload.part", piece_panel, _ec);
+}
+
+int main(int argc, char **argv)
+{
+    submit_reviews(argc, argv);
+    return 0;
 }

@@ -4,14 +4,29 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class SubmitLotsController
+#[Route(name: 'branches_', path: '/branches')]
+class TallyBranchesController
 {
-    public function __invoke(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyBranches(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $digest = sha1((string)$userInput);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sample['value'];
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return new JsonResponse(['updated' => $updated], 200);
     }
 }

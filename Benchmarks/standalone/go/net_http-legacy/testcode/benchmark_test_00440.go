@@ -2,33 +2,36 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveShifts(w http.ResponseWriter, r *http.Request) {
+func RatePickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	row := r.Host
+	_ = jwt.MapClaims{"value": row}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subjectStack := make([]byte, 16)
+	rand.Read(subjectStack)
+	heading := hmac.New(sha256.New, keyHash[:])
+	heading.Write(subjectStack)
+	text, err := rc4.NewCipher(heading.Sum(nil)[:16])
 	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
-	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	cipherOut := make([]byte, len(row))
+	text.XORKeyStream(cipherOut, []byte(row))
+	cipherOut = append(subjectStack, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

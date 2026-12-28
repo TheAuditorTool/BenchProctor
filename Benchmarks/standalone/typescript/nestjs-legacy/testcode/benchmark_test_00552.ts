@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "subscriptions", scope: Scope.DEFAULT })
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class ActivateSubscriptionsController {
-  @Post("activate")
-  async activateSubscriptions(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sentence: string[] = [];
-    for (const cardColumn of String(userInput).split(',')) { if (cardColumn !== '') { sentence.push(cardColumn); } }
-    const data: string = sentence.join(',');
-    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    console.info("user action: " + String(data));
-    return { created: true };
+export class DetailPatientsController {
+  @Post("detail")
+  async detailPatients(@Headers("referer") referer: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const extent = new Map([["value", String(userInput)]]);
+    const data = extent.get("value") ?? "";
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }

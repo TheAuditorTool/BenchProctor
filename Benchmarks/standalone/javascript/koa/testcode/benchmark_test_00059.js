@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
-const stream = require("node:stream");
 
-const reviewLoans = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const resumeShipments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const Ajv = require("ajv");
-  const portion = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(portion);
-  const userInput = portion.value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const paragraphEntry = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const extent = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const streamIv = crypto.randomBytes(16);
-  const detail = crypto.createCipheriv("aes-256-cbc", paragraphEntry, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), detail, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", extent).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
-  ctx.body = { ack: true };
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const memo = String(ctx.query.menu ?? "home");
+  const clauseCard = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const snapshot = clauseCard.get(String(memo));
+  if (snapshot === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Menu", snapshot);
+  const summary = String(userInput).split(',').filter((segmentStrip) => segmentStrip.length > 0);
+  const data = summary.join(' ');
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.redirect(data);
 }
 
-module.exports = { reviewLoans };
+module.exports = { resumeShipments };

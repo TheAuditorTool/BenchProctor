@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn show_inspections(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let piece = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut locale_session_cookie = actix_web::cookie::Cookie::new("__Host-locale", urlencoding::encode(&asked_locale).into_owned());
-    locale_session_cookie.set_path("/");
-    locale_session_cookie.set_secure(true);
-    locale_session_cookie.set_http_only(true);
-    locale_session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    let mut session_cookie = actix_web::cookie::Cookie::new("__Host-session", urlencoding::encode(&piece).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_secure(true);
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
+pub async fn track_prescriptions(body: web::Bytes) -> HttpResponse {
+    let notice = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    fn deliver_line(panel_group: String) -> String { panel_group.trim().to_string() }
+    let data = deliver_line(notice.clone());
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/prescriptions/track", actix_web::web::post().to(track_prescriptions));
 }

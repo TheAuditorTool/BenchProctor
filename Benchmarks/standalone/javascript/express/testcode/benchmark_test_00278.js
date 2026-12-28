@@ -1,14 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const childProcess = require("child_process");
+const joi = require("joi");
+const express = require("express");
 
-async function detailInstallments(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((extentColumn) => extentColumn.trim()).join(",");
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function reviewContacts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewContacts"])).rows[0]?.value ?? "");
+  const outline = String(req.query.channel ?? "web");
+  const rowColumn = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: caption, value: extent } = rowColumn.validate(outline);
+  if (caption) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", extent);
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { detailInstallments };
+async function storeReviewContacts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewContacts", draft]);
+  res.json({ saved: true });
+}
+
+const router = express.Router();
+router.post("/review", reviewContacts);
+router.post("/review/draft", storeReviewContacts);
+module.exports = router;

@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import httpx
-import requests
-import ssl
-import jsonschema
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+import re
+from marshmallow import Schema, fields
 
 
-def notify_venues(request):
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    sentence = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    data = '%s' % (sentence,)
-    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as fragment_item:
-        fragment_item.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True, "currency": requested})
+def split_products(request):
+    excerpt = (request.POST.getlist('tags') or [''])[0]
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    collect_item = lambda panel_batch: panel_batch.strip()
+    data = collect_item(excerpt)
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
+    return JsonResponse({"saved": True, "tab": requested})
+
+
+urlpatterns = [
+    path("products/split", split_products, name="products-split"),
+]

@@ -2,39 +2,37 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
 	"net/http"
+	"os/exec"
 	"regexp"
-	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PriceReturns(w http.ResponseWriter, r *http.Request) {
+func SuspendProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var summary struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	userID := r.URL.Query().Get("id")
+	_ = validator.New().Var(userID, "omitempty")
+	var data string
+	if userID != "" {
+		data = userID
 	}
-	if err := json.NewDecoder(r.Body).Decode(&summary); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	listing := validator.New()
+	listing.RegisterValidation("schema", func(listingStack validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(listingStack.Field().String())
+	})
+	if err := listing.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	sentenceBatch := summary.Item.Value
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sentenceBatch)[1]
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	w.Write(output)
 }

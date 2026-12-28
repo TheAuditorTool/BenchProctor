@@ -4,24 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ReassignToursController
+#[Route(name: 'positions_', path: '/positions')]
+class SubmitPositionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitPositions(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $notice = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $notice->value();
-        $peerField = (string) $request->headers->get('X-Unit', 'metric');
-        $passageCard = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%]+$#D')]);
-        if (count($passageCard) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_unit', $peerField);
-        $panel = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%]+$#D')]);
-        if (count($panel) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $slot = (float)$data;
+        $result = eval('return ' . (string)$slot . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/seasons")
 @Validated
 public class BenchmarkTest00445 {
     @InitBinder
@@ -29,15 +28,29 @@ public class BenchmarkTest00445 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/summarize", name = "seasons.summarize")
-    public void summarizeSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.stream.Stream.of(chunk, "default").filter(tilePanel -> !tilePanel.isBlank()).findFirst().orElse("");
-        int cell = Integer.parseInt(data);
-        int content = 0;
-        for (int paragraph = 0; paragraph < 24; paragraph++) { content += cell; }
-        if (content > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(content));
+    @GetMapping("/guests/pause")
+    public void pauseGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("opacity");
+        if (sideRequested != null) {
+            double sideParsedAmount;
+            try { sideParsedAmount = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException sideE) { response.sendError(400); return; }
+            String sideBoundedVal = String.valueOf(sideParsedAmount);
+            response.setHeader("X-Opacity", sideBoundedVal);
+        }
+        String subject = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        String data = subject.substring(0, Math.min(subject.length(), 1048576));
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

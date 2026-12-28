@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const path = require("path");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const confirmPrescriptions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const notice = String(ctx.query.channel ?? "web");
-  const noteLot = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: row, value: slot } = noteLot.validate(notice);
-  if (row) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", slot);
-  const heading = String(userInput);
-  let data;
-  switch (heading.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = heading.normalize('NFC'); break;
-    default: data = heading; break;
+const trackBalances = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(ctx.query.voucher ?? "");
+  if (voucherParam) {
+    const voucherTokenKid = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + voucherTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Voucher", "verified");
   }
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  ctx.body = { ack: true };
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { confirmPrescriptions };
+module.exports = { trackBalances };

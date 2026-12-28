@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReassignClinicsController
+class ShowPricesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query('tag', 'general');
-        $page = escapeshellarg((string)$peerField);
-        exec('logger -t tag -- ' . $page);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $outline = explode(',', $userInput);
+        $data = implode(' ', $outline);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const fs = require("fs");
-const nodeUtil = require("util");
-const zod = require("zod");
+const express = require("express");
 
-async function assignChannels(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const paragraph = zod.z.string().safeParse(requestValue);
-  const userInput = paragraph.success ? paragraph.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const paragraphItem = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-  if (!paragraphItem) { res.status(403).json({ error: "forbidden" }); return; }
+async function unlockAppointments(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const caption = String(req.query.range ?? "own");
+  if (caption === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", caption === "all" ? "all" : "own");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const rowBlock = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const cell = String(data).trim();
+  if (!/^[0-9]+$/.test(cell) || Number(cell) >= rowBlock.length) { res.status(403).json({error:"forbidden"}); return; }
+  const subject = String(rowBlock[Number(cell)]);
+  const recordId = Number.parseInt(String(subject), 10);
   const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
   res.json({ size: attachment.length }); return;
 }
 
-module.exports = { assignChannels };
+const router = express.Router();
+router.post("/unlock", (req, res, next) => unlockAppointments(req, res).catch(next));
+module.exports = router;

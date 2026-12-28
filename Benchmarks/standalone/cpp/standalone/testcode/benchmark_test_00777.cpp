@@ -3,23 +3,25 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <map>
-#include <regex>
+#include <unistd.h>
+#include <algorithm>
 
-void merge_events(int, char **)
+void unlock_suppliers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex fragment("^[a-zA-Z0-9 _.%\\-]+$");
-    const std::string snapshot_field = _opt.size() <= 256 && std::regex_match(_opt, fragment) ? _opt : std::string("default");
-    std::cout << "showing operator " << snapshot_field << std::endl;
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::map<std::string, std::string> cell = {{"value", user_input}};
-    const std::map<std::string, std::string> page = {{"value", ""}, {"mode", "plain"}};
-    cell.insert(page.begin(), page.end());
-    std::string data = cell["value"];
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) return;
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    unlock_suppliers(argc, argv);
+    return 0;
 }

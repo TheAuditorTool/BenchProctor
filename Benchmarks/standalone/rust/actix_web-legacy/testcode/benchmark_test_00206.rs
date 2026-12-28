@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn prioritize_dispatches(body: web::Bytes) -> HttpResponse {
-    let strip = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    let row_unit = std::collections::HashMap::from([("value", strip.clone())]);
-    let data = row_unit.get("value").cloned().unwrap_or_default();
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(text) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let (block, memo): ([u8; 4], u64) = rand::random();
-        let outline_part = Counter64Builder::new().identifier(block).counter(memo).build();
-        let mut sample = data.as_bytes().to_vec();
-        if SealingKey::new(text, outline_part).seal_in_place_append_tag(Aad::empty(), &mut sample).is_ok() {
-            let mut _ciphertext = block.to_vec();
-            _ciphertext.extend_from_slice(&memo.to_be_bytes());
-            _ciphertext.extend_from_slice(&sample);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
+pub async fn restore_devices(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let segment = query.get("id").cloned().unwrap_or_default();
+    let (data, detail_column) = match segment.strip_prefix('\u{feff}') {
+        Some(extent) => (extent.to_string(), true),
+        None => (segment.clone(), false),
+    };
+    let data = if detail_column { data.trim().to_string() } else { data };
+    let Some((phrase, row_item)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
+    let (Ok(phrase), Ok(row_item)) = (phrase.parse::<u32>(), row_item.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
+    if phrase > 4096 || row_item > 4096 { return HttpResponse::BadRequest().finish(); }
+    let summary_row = vec![0u32; (phrase * row_item) as usize];
+    log::info!("canvas ready, {} pixels", summary_row.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

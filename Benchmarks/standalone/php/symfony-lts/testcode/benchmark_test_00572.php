@@ -4,20 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class PublishBenefitsController
+class RateProgramsController
 {
-    #[Route(path: '/benefits/publish', name: 'benefits_publish', methods: ['POST'])]
-    public function publishBenefits(Request $request)
+    public function ratePrograms(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $quantity = (int) $data;
-        $lineTotal = $quantity * 1999;
-        if (!is_int($lineTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $element = " \t";
+        $data = implode("\n", array_map(function (string $columnStrip) use ($element): string { return rtrim($columnStrip, $element); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['region' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

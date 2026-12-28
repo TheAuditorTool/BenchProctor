@@ -2,29 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <algorithm>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-void batch_projects(const httplib::Request &req, httplib::Response &res)
+void unlock_allocations(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("width");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "showing width " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string quote = std::string(_buf).substr(0, _span);
-    const bool _same = quote == std::string(_expected).substr(0, _span);
-    std::cout << (_same ? "match" : "differ") << std::endl;
-    res.set_content("ok", "text/plain");
-}
-
-void register_batch_projects(httplib::Server &svr)
-{
-    svr.Post("/projects/batch", [](const httplib::Request &req, httplib::Response &res) { batch_projects(req, res); });
+    std::string user_input = req.body;
+    const int page_slip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(page_slip > 0 ? static_cast<std::string::size_type>(page_slip) : 0, '\0');
+    if (page_slip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
+    std::string topic_unit = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + topic_unit + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

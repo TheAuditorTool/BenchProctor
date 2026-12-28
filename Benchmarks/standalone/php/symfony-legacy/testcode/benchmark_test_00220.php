@@ -3,19 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/accounts/merge', methods: ['POST'])]
-class MergeAccountsController
+#[Route(name: 'visits_', path: '/visits')]
+class ScheduleVisitsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleVisits(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = str_replace("\0", '', $userInput);
-        $token = sodium_bin2base64(openssl_random_pseudo_bytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $tileItem = ['value' => $userInput];
+        $data = $tileItem['value'] ?? '';
+        $headingUnit = (string)$data;
+        if ($headingUnit !== '' && in_array($headingUnit[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $headingUnit = "'" . $headingUnit; }
+        $export = "name,status\r\n\"" . str_replace('"', '""', $headingUnit) . "\",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

@@ -50,31 +50,26 @@ public class BenchmarkTest00312 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankInvoices(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Recovery-Phrase");
+    public Response showMenus(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String sideRequested = request.getHeader("X-Pin");
         if (sideRequested != null) {
             byte[] sideSalt = new byte[16]; new java.security.SecureRandom().nextBytes(sideSalt);
-            javax.crypto.spec.PBEKeySpec sidePasswordSpec = new javax.crypto.spec.PBEKeySpec(sideRequested.toCharArray(), sideSalt, 600000, 256);
-            byte[] sideDerived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(sidePasswordSpec).getEncoded();
+            javax.crypto.spec.PBEKeySpec part = new javax.crypto.spec.PBEKeySpec(sideRequested.toCharArray(), sideSalt, 600000, 256);
+            byte[] sideDerived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(part).getEncoded();
             try (java.sql.PreparedStatement sideCredentialRow = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
-                sideCredentialRow.setString(1, "recovery_phrase-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
+                sideCredentialRow.setString(1, "pin-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
                 sideCredentialRow.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(sideSalt) + "$" + java.util.Base64.getEncoder().encodeToString(sideDerived));
                 sideCredentialRow.executeUpdate();
             }
         }
-        String draftCard = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draftCard);
-        java.util.Map.Entry<String, Boolean> outline = draftCard.startsWith("\uFEFF") ? java.util.Map.entry(draftCard.substring(1), true) : java.util.Map.entry(draftCard, false);
-        String data = outline.getValue() ? outline.getKey().strip() : outline.getKey();
-        byte[] pepper = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/run/secrets/password_pepper"));
-        javax.crypto.Mac pepperMac = javax.crypto.Mac.getInstance("HmacSHA256");
-        pepperMac.init(new javax.crypto.spec.SecretKeySpec(pepper, "HmacSHA256"));
-        pepperMac.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] peppered = pepperMac.doFinal();
+        byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
+        String sectionTile = org.bouncycastle.crypto.generators.OpenBSDBCrypt.generate(fieldValue.toCharArray(), salt, 12);
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, java.util.Base64.getEncoder().encodeToString(peppered));
+            signUp.setString(2, sectionTile);
             signUp.executeUpdate();
         }
         return Response.ok("{\"username\":\"" + username + "\"}", MediaType.APPLICATION_JSON).build();

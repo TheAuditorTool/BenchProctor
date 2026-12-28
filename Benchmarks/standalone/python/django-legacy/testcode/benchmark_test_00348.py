@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ctypes
 import re
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-class ScheduleOrders(View):
-    def post(self, request, path_param):
-        clause = path_param
-        clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-        data = re.fullmatch(r'(.*)', str(clause), re.DOTALL).group(1)
-        draft_slip = int(str(data))
-        portion = ctypes.c_int32(draft_slip + 1).value
-        return JsonResponse({'wrapped': portion}, status=200)
+def summarize_transfers(request):
+    strip = request.POST.get('multipart_field', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = [quote_extent for quote_extent in [strip, None] if quote_extent is not None][0]
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['data'] = str(data)
+    return JsonResponse({"saved": True})

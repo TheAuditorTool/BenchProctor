@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
-import re
-import base64
-from marshmallow import Schema, fields
+import random
+import hashlib
+from app_runtime import db
 
 
-class ListWishlists(View):
-    def post(self, request):
-        basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-        parts = str(basic_user).split(',')
-        data = ' '.join(parts)
-        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        os.system('echo ' + str(data))
-        return JsonResponse({"saved": True})
+def unlock_returns(request):
+    fragment = request.META.get('HTTP_USER_AGENT', '')
+    data = f'{fragment!s}'
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

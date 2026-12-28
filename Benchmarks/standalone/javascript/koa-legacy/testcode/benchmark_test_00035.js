@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const reassignCoupons = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const notice = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + notice + "']", xmlDoc);
-  ctx.body = { found: accounts.length }; return;
+const detailTrainings = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((sheet) => fs.readFileSync(path.join("/etc/app/tls/certs", sheet))) }) });
+  const snapshotSlip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = snapshotSlip.value;
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/coupons/reassign", reassignCoupons);
+router.post("/trainings/detail", detailTrainings);
 module.exports = router;

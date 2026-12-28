@@ -2,57 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
 
-	"github.com/go-ldap/ldap/v3"
 	"gopkg.in/yaml.v3"
 )
 
-func UnlockPrograms(w http.ResponseWriter, r *http.Request) {
+func ReconcileSubscriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	extent := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(extent)
-	data := extent
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	_, topic, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	subjectColumn := r.Header.Get("X-Sort")
-	if subjectColumn == "" {
-		subjectColumn = "created"
+	titleBatch := topic.Filename
+	_ = (&yaml.Node{}).Encode(titleBatch)
+	paragraph := r.URL.Query().Get("sort")
+	if paragraph == "" {
+		paragraph = "created"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(subjectColumn) {
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(paragraph) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Sort", subjectColumn)
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+	w.Header().Set("X-Sort", paragraph)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(titleBatch) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	quote := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", titleBatch)
+	rows, err := DB.Query(quote)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

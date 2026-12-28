@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-submit_memberships() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input:0:1048576}"
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+confirm_ratings() {
+  user_input="$(cat /dev/stdin)"
+  part="${user_input}"
+  convert_column() { printf "%s" "$part" | sed 's/[[:space:]]*$//'; }
+  data=$(convert_column)
+  memo_extent=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^tool=//p' | head -n 1)
+  memo_extent="${memo_extent:-/usr/bin/id}"
+  case "$memo_extent" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  "$memo_extent" >> /var/app/data/tool_usage.log
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-submit_memberships "$@"
+confirm_ratings "$@"

@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import zlib
+import ldap3
+import jsonschema
 from fastapi.responses import JSONResponse
+import os
+import io
+from pydantic import create_model
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/contacts/lock")
-async def lock_contacts(request: Request):
-    content = (request.headers.getlist('x-tag') or [''])[0]
-    data = RequestPayload(content).value
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def price_warehouses(request: Request):
+    excerpt = (await request.form()).get('multipart_field', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    buffer = io.StringIO()
+    buffer.write(str(excerpt))
+    data = buffer.getvalue()
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}
+
+
+router.add_api_route("/warehouses/price", price_warehouses, methods=["POST"])

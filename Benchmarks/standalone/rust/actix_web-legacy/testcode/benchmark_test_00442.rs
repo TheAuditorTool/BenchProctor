@@ -1,13 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn price_workorders(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let title = query.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &title });
-    let data = String::from_utf8_lossy(&hex::decode(&title).unwrap_or_default()).to_string();
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn archive_dispatches(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
+        let client_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut client_token_signed = false;
+        for client_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let client_token_signing_key = std::env::var(client_token_key_env).unwrap_or_default();
+            if client_token_signing_key.is_empty() { continue; }
+            let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
+            client_token_mac.update(client_token_claims_b64.as_bytes());
+            if client_token_mac.verify_slice(&client_token_given_signature).is_err() { continue; }
+            client_token_signed = true;
+        }
+        if !client_token_signed { return HttpResponse::Unauthorized().finish(); }
+        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
+    }
+    let piece_group = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    struct LedgerSlip { payload: String, received_bytes: usize }
+    fn gather_stack(item_record: LedgerSlip) -> String { if item_record.received_bytes > 1_048_576 { String::new() } else { item_record.payload } }
+    let data = gather_stack(LedgerSlip { received_bytes: piece_group.len(), payload: piece_group.clone() });
+    use base64::Engine;
+    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
+    use hmac::Mac;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
+    mac.update(claims_b64.as_bytes());
+    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const batchTickets = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const item = String(ctx.query.zoom ?? "1");
-  const pageField = parseFloat(String(item));
-  ctx.set("X-Zoom", String(pageField));
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const confirmMemberships = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const regroupUnit = (portion) => String(portion).trim();
+  const data = regroupUnit(userInput);
+  const knex = require("knex");
+  const snapshotPart = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await snapshotPart.select("id", "name").from("users").whereRaw("name = ?", [data]);
+  ctx.body = { ack: true };
 }
 
-module.exports = { batchTickets };
+const router = new Router();
+router.post("/memberships/confirm/:id", confirmMemberships);
+module.exports = router;

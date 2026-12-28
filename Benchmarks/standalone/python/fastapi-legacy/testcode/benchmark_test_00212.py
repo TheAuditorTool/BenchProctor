@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
-from pydantic import BaseModel
+import timeit
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
+import re
+import io
+from pydantic import create_model
 from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/quotes/resume")
-async def resume_quotes(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    def extend_row(row):
-        yield row
-    data = next(extend_row(json_value))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/list")
+async def list_segments(request: Request):
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('order_by=' + str(requested),))
+    cell = getattr((await request.form()).get('upload'), 'filename', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    quote_lot = io.StringIO()
+    quote_lot.write(str(cell))
+    data = quote_lot.getvalue()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}

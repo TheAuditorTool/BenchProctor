@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
+const jsYaml = require("js-yaml");
 
-async function ratePackages(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+async function reviewBudgets(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = `${userInput}`;
-  const checkedPath = path.normalize(data);
-  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
-  res.json({ done: true });
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { ratePackages };
+module.exports = { reviewBudgets };

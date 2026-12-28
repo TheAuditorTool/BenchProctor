@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
@@ -39,22 +38,15 @@ public class BenchmarkTest00319 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishGuests(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("density");
-        if (sideRequested != null) {
-            double portion;
-            try { portion = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException requestFailure) { return Response.status(400).build(); }
-            String excerptLot = String.valueOf(portion);
-            response.setHeader("X-Density", excerptLot);
-        }
-        String note = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(note);
-        String data = java.util.Optional.ofNullable(note).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> note);
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
+    public Response assignPartners(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        java.util.function.Function<String,String> titleRow = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = titleRow.apply(sample);
+        byte[] listingPage = new byte[8];
+        try (java.io.InputStream listingTile = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { listingTile.readNBytes(listingPage, 0, 8); }
+        long randValue = java.nio.ByteBuffer.wrap(listingPage).getLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

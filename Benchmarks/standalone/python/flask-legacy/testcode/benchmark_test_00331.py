@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from urllib.parse import urlparse
+from lxml import etree
 from flask import request, jsonify
-import functools
 import re
-from marshmallow import Schema, fields
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-bp = Blueprint("detail_memberships", __name__)
-
-
-@bp.post("/memberships/detail")
-def detail_memberships():
-    card = request.get_data(as_text=True)
-    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
-    tile_panel = functools.partial(''.join, [str(card)])
-    data = tile_panel()
+def price_shipments():
+    excerpt = request.args.get('id', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    data = re.fullmatch(r'(.*)', str(excerpt), re.DOTALL).group(1)
+    requested = request.args.get('limit', '20')
     try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    return redirect(str(data))
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/shipments/price", view_func=price_shipments, methods=["POST"])

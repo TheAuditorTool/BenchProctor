@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class NotifyWishlistsController
+class ReopenVisitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $excerpt->payload;
-        $peerField = (string) $request->query('unit', 'metric');
-        $memoSlip = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
-        if ($memoSlip->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_unit' => $peerField]);
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        $data = str_replace("\0", '', $userInput);
+        $draft = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $draft);
+        $cellTile = stream_get_contents($draft[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $cellTile], 200);
     }
 }

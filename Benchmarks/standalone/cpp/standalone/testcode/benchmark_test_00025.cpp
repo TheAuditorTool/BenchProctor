@@ -1,33 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
+#include <vector>
+#include <algorithm>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void approve_wishlists(int, char **)
+void update_patients(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", user_input.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const std::vector<std::string> caption = {user_input, std::string()};
+    const auto page_item = std::find_if(caption.begin(), caption.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = page_item != caption.end() ? *page_item : std::string();
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    update_patients(argc, argv);
+    return 0;
 }

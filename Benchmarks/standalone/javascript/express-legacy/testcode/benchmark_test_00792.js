@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const joi = require("joi");
 
-async function estimateEnrollments(req, res) {
-  const userInput = req.body.payload || "";
-  const prepareStrip = (cell) => String(cell).trim();
-  const data = prepareStrip(userInput);
-  const ownerParam = String(req.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function splitPeriods(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = `${userInput}`;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ done: true });
 }
 
-module.exports = { estimateEnrollments };
+module.exports = { splitPeriods };

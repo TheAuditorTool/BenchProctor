@@ -7,26 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void transfer_balances(int argc, char **argv)
+void rate_customers(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    printf("offset=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("offset=%d\n", _opt_rows);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    size_t _n = strlen(data);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    printf("%d\n", _mode);
+}
+
+int main(int argc, char **argv)
+{
+    rate_customers(argc, argv);
+    return 0;
 }

@@ -2,31 +2,27 @@
 package testcode
 
 import (
-	"log"
+	"context"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SuspendCourses(w http.ResponseWriter, r *http.Request) {
+func DuplicateCarriers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.Header.Get("X-Campaign")
-	if heading == "" {
-		heading = "none"
+	chunk := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": chunk}
+	var textField float64
+	if _, err := fmt.Sscanf(chunk, "%f", &textField); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
 	}
-	sectionCard := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(heading, "****")
-	log.Printf("request campaign=%s", sectionCard)
-	multipartValue := r.FormValue("multipart_field")
-	assembleLeaf := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(assembleLeaf, multipartValue)
-	log.Printf("User action: %s", data)
+	snapshot := strconv.FormatFloat(textField, 'f', -1, 64)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": snapshot, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

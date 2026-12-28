@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
+import Ajv from "ajv";
 
-export const reserveProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const inviteParam = String(req.query.invite ?? "");
-  if (inviteParam) {
-    const section = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + section + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Invite", "verified");
-  }
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+export const resumeVouchers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+  res.json({ accepted: true });
 }

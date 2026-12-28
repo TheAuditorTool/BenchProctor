@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class LockReceiptsController
+class FinalizeWishlistsController
 {
-    public function __invoke(Request $request)
+    public function finalizeWishlists(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sample = [];
-        foreach (explode(',', (string) $userInput) as $paragraphLine) { $sample[] = trim($paragraphLine); }
-        $data = implode(',', $sample);
-        $posting = [];
-        proc_open(['echo', (string)$data], [], $posting);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $summary = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $summary);
+        $elementGroup = new \phpseclib4\Crypt\AES('gcm');
+        $elementGroup->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $elementGroup->setNonce($pieceRow = random_bytes(12));
+        $ciphertext = $pieceRow . $elementGroup->encrypt((string)$data) . $elementGroup->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

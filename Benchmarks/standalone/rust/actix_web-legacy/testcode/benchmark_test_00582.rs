@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn summarize_loans(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let entry = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = if entry.len() <= 65_536 { entry.clone() } else { entry.chars().take(65_536).collect() };
-    let phrase_slip = query.get("offset").cloned().unwrap_or_default();
-    let heading = phrase_slip.parse::<i64>().unwrap_or(0).to_string();
-    log::info!("offset set to {}", heading);
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
+pub async fn track_shifts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(sample) = query.get("layout").cloned() {
+        static PATTERN_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+        if !PATTERN_LINE.is_match(&sample) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", sample));
     }
+    let record_sheet = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = record_sheet.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

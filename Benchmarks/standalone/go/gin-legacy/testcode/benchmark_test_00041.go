@@ -2,28 +2,49 @@
 package testcode
 
 import (
+	"fmt"
 	"log"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PrioritizeDriversHandler struct{}
+type DetailVisitsHandler struct{}
 
-func (PrioritizeDriversHandler) handle(c *gin.Context) {
-	remark := c.PostForm("field")
-	_ = validator.New().Var(remark, "omitempty")
-	data := strings.ReplaceAll(remark, "\x00", "")
-	snapshotBlock := c.DefaultQuery("view", "summary")
-	row := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !row.MatchString(snapshotBlock) {
-		c.String(http.StatusBadRequest, "invalid input")
+func (DetailVisitsHandler) handle(c *gin.Context) {
+	excerpt := c.DefaultQuery("year", "2026")
+	var cardLine int
+	if _, err := fmt.Sscanf(excerpt, "%d", &cardLine); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	log.Printf("request view=%s", snapshotBlock)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	content := strconv.Itoa(cardLine)
+	log.Printf("request year=%s", content)
+	tile := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": tile}
+	var data string
+	if tile != "" {
+		data = tile
+	}
+	var draftColumn int
+	if _, err := fmt.Sscanf(data, "%d", &draftColumn); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	partBatch := strconv.Itoa(draftColumn)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(partBatch)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

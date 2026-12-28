@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_receipts() {
-  user_input="$HTTP_COOKIE"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  reset_code=$(openssl rand -hex 16)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+split_discounts() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data=""
+  IFS="," read -r -d '' -a text < <(printf '%s' "${user_input}") || true
+  for page_block in "${text[@]}"; do data+="${data:+,}${page_block}"; done
+  text_part='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $text_part ]]; then echo "invalid bool" >&2; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-transfer_receipts "$@"
+split_discounts "$@"

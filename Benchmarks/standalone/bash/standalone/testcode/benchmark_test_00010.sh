@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_guests() {
+duplicate_expenses() {
   user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=$(make_reader)
+  entry_row='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $entry_row ]]; then echo "invalid"; exit 1; fi
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-batch_guests "$@"
+duplicate_expenses "$@"

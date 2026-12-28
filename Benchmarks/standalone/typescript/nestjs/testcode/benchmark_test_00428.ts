@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,17 +25,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ActivateAllocationsController {
-  @RequestMapping({ path: "allocations/activate", method: RequestMethod.POST })
-  async activateAllocations(@Headers("x-forwarded-host") forwardedHost: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passage = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9_.%]+$/.test(passage)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", passage);
-    function restateRow(noteGroup: string): string { return noteGroup.normalize("NFC"); }
-    const data: string = restateRow(userInput);
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class NotifyAssetsController {
+  @RequestMapping({ path: "assets/notify", method: RequestMethod.POST })
+  async notifyAssets(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }

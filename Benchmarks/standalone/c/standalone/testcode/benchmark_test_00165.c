@@ -6,24 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <ctype.h>
+#include <limits.h>
 
-static void restate_page(char *topic, size_t sheet_line, const char *summary) { size_t strip = 0; for (; *summary != '\0' && strip + 1 < sheet_line; ++summary) { if (*summary == '%' && isxdigit((unsigned char)summary[1]) && isxdigit((unsigned char)summary[2])) { char posting[3] = { summary[1], summary[2], '\0' }; topic[strip++] = (char)strtol(posting, NULL, 16); summary += 2; } else topic[strip++] = *summary == '+' ? ' ' : *summary; } topic[strip] = '\0'; }
-
-void pin_donations(int argc, char **argv)
+void tally_venues(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("length: %d\n", _opt_rows);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    restate_page(data, sizeof(data), user_input);
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[1024];
-    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", data, data);
-    PGresult *_res = PQexec(_pg, _sql);
-    PQclear(_res);
-    PQfinish(_pg);
+    char data[4097];
+    size_t slot = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, slot);
+    data[slot] = '\0';
+    struct { int id; int flags; } _rec;
+    memset(&_rec, 0, sizeof(_rec));
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
+}
+
+int main(int argc, char **argv)
+{
+    tally_venues(argc, argv);
+    return 0;
 }

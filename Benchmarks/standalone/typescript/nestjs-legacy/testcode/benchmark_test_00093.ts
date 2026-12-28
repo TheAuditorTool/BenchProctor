@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("accounts")
+@Controller("listings")
 @UseFilters(FailureFilter)
-export class CloseAccountsController {
-  @RequestMapping({ path: "close", method: RequestMethod.POST })
-  async closeAccounts(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const paragraph = { method: "get", url: String(userInput), timeout: 5000, maxRedirects: 0 };
-    await axios.request(paragraph);
+export class RankListingsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankListings(@Query("id") id: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const sectionCard = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(sectionCard))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", sectionCard);
+    const captionLeaf = userInput;
+    const data = (captionLeaf && captionLeaf.length > 0) ? captionLeaf : 'default';
+    const memoSlip = path.resolve("/var/app/data", data);
+    if (!memoSlip.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.renameSync("/var/app/uploads/incoming.part", memoSlip);
     return { created: true };
   }
 }
 
-@Module({ controllers: [CloseAccountsController] })
-export class CloseAccountsModule {}
+@Module({ controllers: [RankListingsController] })
+export class RankListingsModule {}

@@ -2,29 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <map>
+#include <openssl/md5.h>
 
-void archive_deliveries(int, char **)
+static std::string extend_sheet(const std::string &s) { std::string::size_type paragraph = s.find_first_not_of(" \t\r\n"); return paragraph == std::string::npos ? s : s.substr(paragraph); }
+
+void review_categories(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> quote = {{"value", user_input}};
-    const auto slot_stack = quote.find("value");
-    std::string data = slot_stack != quote.end() ? slot_stack->second : std::string();
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: __Secure-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = extend_sheet(user_input);
+    MD5_CTX sample_column;
+    unsigned char _digest[16];
+    MD5_Init(&sample_column);
+    MD5_Update(&sample_column, data.data(), data.size());
+    MD5_Final(_digest, &sample_column);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    review_categories(argc, argv);
+    return 0;
 }

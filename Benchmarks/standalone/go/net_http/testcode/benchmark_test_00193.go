@@ -2,42 +2,41 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PriceAccounts(w http.ResponseWriter, r *http.Request) {
-	block := r.Header.Get("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": block})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(block)[1]
-	titleStrip := strings.ToLower(data)
-	if !strings.HasPrefix(titleStrip, "t") && !strings.HasPrefix(titleStrip, "f") && titleStrip != "1" && titleStrip != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+func ShowAppointments(w http.ResponseWriter, r *http.Request) {
+	if listing := r.Header.Get("X-Shipment-Token"); listing != "" {
+		itemPage := jwt.MapClaims{}
+		remark := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(listing, itemPage, func(cell *jwt.Token) (interface{}, error) {
+			sheet := remark[fmt.Sprint(cell.Header["kid"])]
+			if sheet == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(sheet), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Parcel", fmt.Sprint(itemPage["parcel"]))
+	}
+	quoteUnit := r.Header.Get("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": quoteUnit})
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(quoteUnit, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	title := strconv.FormatBool(strings.HasPrefix(titleStrip, "t") || titleStrip == "1")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+title+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerShowAppointments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /appointments/show", func(w http.ResponseWriter, r *http.Request) { ShowAppointments(w, r) })
 }

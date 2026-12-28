@@ -2,24 +2,37 @@
 package testcode
 
 import (
-	"context"
+	"math/bits"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func BatchLeases(c *gin.Context) {
-	block := c.GetHeader("Referer")
-	_ = validator.New().Var(block, "omitempty")
-	sectionPart := context.WithValue(context.Background(), ctxKey("request_value"), block)
-	data, _ := sectionPart.Value(ctxKey("request_value")).(string)
-	slot := c.GetHeader("X-Region")
-	if slot == "" {
-		slot = "emea"
+type RestoreCustomersHandler struct{}
+
+func (RestoreCustomersHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: slot, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	cell := reqBody.Item.Value
+	data := strings.TrimFunc(cell, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	requested, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid size")
+		return
+	}
+	segmentRow, portion := bits.Add32(uint32(requested), 1, 0)
+	if portion != 0 {
+		c.String(http.StatusBadRequest, "size too large")
+		return
+	}
+	c.Header("X-Alloc-Size", strconv.FormatUint(uint64(segmentRow), 10))
 }

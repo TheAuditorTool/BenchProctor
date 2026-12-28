@@ -4,27 +4,14 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'warehouses_', path: '/warehouses')]
-class PublishWarehousesController
+class CreateListingsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishWarehouses(Request $request, Connection $conn)
+    public function createListings(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishWarehouses']) ?: '';
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $portion = $request->getSession()->getFlashBag();
-        $portion->add('verified_notice', (string) $data);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        simplexml_load_string($userInput, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
         return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishWarehouses', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
     }
 }

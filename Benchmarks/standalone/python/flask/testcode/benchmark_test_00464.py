@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
 from flask import request, jsonify
-import jsonschema
+from marshmallow import Schema, fields
 
 
-def approve_accounts():
-    page = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    data = ' '.join(str(page).split())
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/accounts/approve", view_func=approve_accounts, methods=["POST"])
+def schedule_rewards():
+    passage = request.authorization.username if request.authorization else ''
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    data = str(passage)[:1048576]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return jsonify({'length': len(plaintext)}), 200

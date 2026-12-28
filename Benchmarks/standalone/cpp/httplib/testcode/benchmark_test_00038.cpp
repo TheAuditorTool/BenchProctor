@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <algorithm>
-#include <cctype>
+#include <cstring>
 #include "httplib.h"
 
-struct RankExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void activate_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned short sample[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
-    long outline_item = nrand48(sample);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << outline_item << std::endl;
+    std::string user_input = req.body;
+    char *_dst = new char[16];
+    std::strcpy(_dst, user_input.c_str());
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_activate_transfers(httplib::Server &svr)
+{
+    svr.Post("/transfers/activate", [](const httplib::Request &req, httplib::Response &res) { activate_transfers(req, res); });
 }

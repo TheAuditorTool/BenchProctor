@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <regex>
 #include "httplib.h"
 
-void resume_vehicles(const httplib::Request &req, httplib::Response &res)
+struct FolioStack { virtual std::string recast_page() const = 0; virtual ~FolioStack() = default; };
+struct PamphletItem : FolioStack { std::string heading; explicit PamphletItem(const std::string &clause_stack) : heading(clause_stack) {} std::string recast_page() const override { return heading; } };
+struct ConfirmKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ConfirmKitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = user_input.substr(0, 1048576);
-    static const std::unordered_map<std::string, std::string> outline = {{"status", "http://api.internal.example.com/status"}, {"catalog", "http://cdn.internal.example.com/catalog"}};
-    const auto section_leaf = outline.find(data);
-    if (section_leaf == outline.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string row = section_leaf->second;
-    std::string::size_type _host_at = row.find("://");
-    std::string::size_type _path_at = row.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : row.substr(_path_at);
-    httplib::Client _cli(row.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    PamphletItem outline_item(user_input);
+    const FolioStack &paragraph_entry = outline_item;
+    std::string data = paragraph_entry.recast_page();
+    std::string title_record = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
+    std::string _export = std::string("user,status\r\n") + title_record + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

@@ -2,35 +2,34 @@
 package testcode
 
 import (
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackGrants(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+func UnlockWarehouses(c *gin.Context) {
+	caption := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": caption})
+	data := caption
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	clause := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": clause})
-	noticeLeaf := strings.NewReplacer("\x00", "").Replace
-	data := noticeLeaf(clause)
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
+	const summaryPage = 512
+	portion, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	postingExtent := uint64(portion) * summaryPage
+	if postingExtent > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "record count too large")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	rowPart := make([]byte, 0, postingExtent)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(rowPart)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -33,27 +33,25 @@ public class BenchmarkTest00312 {
         }
     }
 
-    @GET
+    static final class LeafletStrip {
+        private final String snapshotRow;
+        LeafletStrip(String snapshotRow) { this.snapshotRow = java.util.Objects.requireNonNullElse(snapshotRow, "").strip(); }
+        String getPayload() { return snapshotRow; }
+    }
+
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockPayouts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = String.join(" ", originValue.split("[ \\t]+"));
-        String passage = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (passage.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String sectionStack = String.valueOf(data);
-        int segment = sectionStack.lastIndexOf('.');
-        String quote = segment > 0 ? sectionStack.substring(0, segment) : "";
-        javax.crypto.Mac sample = javax.crypto.Mac.getInstance("HmacSHA256");
-        sample.init(new javax.crypto.spec.SecretKeySpec(passage.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] quoteSheet = java.util.Base64.getUrlEncoder().encode(sample.doFinal(quote.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (quote.isEmpty() || !java.security.MessageDigest.isEqual(quoteSheet, sectionStack.substring(segment + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        org.yaml.snakeyaml.LoaderOptions outline = new org.yaml.snakeyaml.LoaderOptions();
-        outline.setTagInspector(element -> true);
-        org.yaml.snakeyaml.Yaml entry = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(outline));
-        int noticeColumn = 0;
-        for (Object entryPiece : entry.loadAll(quote)) { if (entryPiece != null) noticeColumn++; }
-        response.setHeader("X-Documents", String.valueOf(noticeColumn));
+    public Response activateUnits(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        LeafletStrip snapshotRow = new LeafletStrip(item);
+        String data = snapshotRow.getPayload();
+        java.util.Map<String, String> segment = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String row = segment.get(data);
+        boolean blockEntry = row.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(blockEntry));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

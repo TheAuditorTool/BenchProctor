@@ -2,36 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
 	"net/http"
-	"strconv"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func LockWarehouses(c *gin.Context) {
-	chunk := c.Query("id")
-	_ = jwt.MapClaims{"value": chunk}
-	phraseStack := context.WithValue(context.Background(), ctxKey("request_value"), chunk)
-	data, _ := phraseStack.Value(ctxKey("request_value")).(string)
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type ActivateRentalsHandler struct{}
 
-func registerLockWarehouses(r gin.IRouter) {
-	r.Group("/warehouses").POST("/lock", LockWarehouses)
+func (ActivateRentalsHandler) handle(c *gin.Context) {
+	var extent struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&extent); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	titleTile := extent.Item.Value
+	_ = validator.New().Var(titleTile, "omitempty")
+	var title bytes.Buffer
+	title.WriteString(titleTile)
+	data := title.String()
+	fragment := validator.New()
+	fragment.RegisterValidation("schema", func(pieceLine validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(pieceLine.Field().String())
+	})
+	if err := fragment.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import sys
-from flask import request, jsonify
-from pydantic import create_model
+import html
+import bleach
+from flask import Blueprint, request
+from flask import render_template_string
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class SubmitPortfolios(MethodView):
-    def post(self):
-        clause = request.args.get('id', '')
-        clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-        def restate_lot(piece_item):
-            return piece_item.strip()
-        data = restate_lot(clause)
-        print('user action: ' + str(data), file=sys.stderr)
-        return jsonify({"result": "success"})
+bp = Blueprint("pause_seasons", __name__)
+
+
+@bp.post("/pause", endpoint="seasons_pause")
+def pause_seasons():
+    sample = request.headers.get('Authorization', '')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    if sample:
+        data = sample
+    else:
+        data = ''
+    requested = request.args.get('bio', '')
+    if requested:
+        requested = bleach.clean(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    data = html.escape(data)
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

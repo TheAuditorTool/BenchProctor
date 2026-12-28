@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn detail_lessons(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let section = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &section });
-    let data = if section.len() <= 65_536 { section.clone() } else { section.chars().take(65_536).collect() };
-    static VARIANT_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
-    if !VARIANT_PANEL.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn hold_drivers(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(passage) = params.get("tab").cloned() {
+        static VARIANT_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+        if !VARIANT_ROW.is_match(&passage) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("tab set to {}", passage);
+    }
+    let cell_card = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = cell_card.replace("\t", " ");
+    let field = std::path::Path::new("/var/app/data");
+    let sample_page = tokio::fs::canonicalize(field.join(&data)).await.unwrap_or_default();
+    if !sample_page.starts_with(field) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let extent_item = sample_page.to_string_lossy().to_string();
+    tokio::fs::copy(&extent_item, "/var/app/exports/report.copy").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/lessons/detail", axum::routing::post(detail_lessons))
 }

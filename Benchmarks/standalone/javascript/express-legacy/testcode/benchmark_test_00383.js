@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const crypto = require("crypto");
+const zod = require("zod");
+const stream = require("node:stream");
 
 async function estimateSurveys(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = note.value;
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   res.json({ done: true });
 }
 

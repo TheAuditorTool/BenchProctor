@@ -1,32 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-import jsonschema
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import json
-import os
-import io
-from pydantic import Field, ValidationError, create_model
+from pydantic import create_model
+from app_runtime import db
 
+
+@dataclass
+class GazetteField:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def reschedule_tenants(request: Request):
-    posting = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': posting}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    posting = _request_doc['value']
-    note_part = io.StringIO()
-    note_part.write(str(posting))
-    data = note_part.getvalue()
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
-
-
-router.add_api_route("/tenants/reschedule", reschedule_tenants, methods=["POST"])
+@router.post("/refunds/rate")
+async def rate_refunds(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
+    note_item = GazetteField(payload=xml_value)
+    data = note_item.payload
+    requested = request.query_params.get('duplicate_of', '')
+    if requested:
+        summary = request.session.get('owned_records') or []
+        segment = str(requested).strip()
+        if not segment.isdigit() or int(segment) >= len(summary):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(summary[int(segment)])
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

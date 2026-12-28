@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
-class BatchBatches < Sinatra::Base
+class ShowLots < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +18,18 @@ class BatchBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/batches/batch" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+  post "/lots/show" do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    peer_field_value = (params[:cancel] || "account").to_s
-    outline = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    quote_group = outline.fetch(peer_field_value.to_s, "/")
-    strip = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    column = strip.fetch(user_input.to_s, "/")
-    redirect column
+    tile = user_input.to_s.split(',', -1)
+    caption_page = []
+    caption_page << tile.shift.strip until tile.empty?
+    data = caption_page.join(',')
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    session[:last_region] = peer_listing.bytesize
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok", cancel: quote_group })
+    JSON.generate({ size: body.bytesize })
   end
 end

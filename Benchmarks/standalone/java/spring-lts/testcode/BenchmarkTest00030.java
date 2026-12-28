@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/collections")
 @Validated
 public class BenchmarkTest00030 {
     @InitBinder
@@ -29,15 +28,20 @@ public class BenchmarkTest00030 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/assign", name = "collections.assign")
-    public void assignCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
-        java.util.Map<String, String> listingPart = java.util.Map.of("value", content);
-        String data = listingPart.getOrDefault("value", "");
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    private static String convertGroup(String v) { return v.strip(); }
+
+    @RequestMapping(path = {"/shipments/assign", "/shipments/assign/"}, method = RequestMethod.GET)
+    public void assignShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String partRow = quote.indexOf(':') >= 0 ? quote.substring(0, quote.indexOf(':')) : quote;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(partRow);
+        String data = convertGroup(partRow);
+        org.yaml.snakeyaml.LoaderOptions remark = new org.yaml.snakeyaml.LoaderOptions();
+        remark.setTagInspector(paragraph -> true);
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(remark));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

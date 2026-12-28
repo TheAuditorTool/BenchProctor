@@ -3,23 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ReviewVenuesController
+class SummarizePositionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->header('X-Project', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_project' => (int) $peerField]);
-        }
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, session('user', '')]);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->input('multipart_field', '');
+        $strip = [];
+        foreach (explode(',', (string) $userInput) as $noticePiece) { $strip[] = trim($noticePiece); }
+        $data = implode(',', $strip);
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return response()->json(['ok' => 1]);
     }
 }

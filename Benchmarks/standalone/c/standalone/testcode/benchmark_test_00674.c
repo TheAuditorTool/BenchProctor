@@ -7,19 +7,33 @@
 #include <stdint.h>
 #include <time.h>
 
-void suspend_customers(int argc, char **argv)
+void reserve_collections(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *text_column = data; *text_column; ++text_column) if (*text_column == '\t') *text_column = ' ';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char _first = _p[0];
-    free(_p);
-    printf("%c\n", _first);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("region: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char _name[16] = "";
+    if (sscanf(data, "%15s", _name) == 1) printf("%s\n", _name);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_collections(argc, argv);
+    return 0;
 }

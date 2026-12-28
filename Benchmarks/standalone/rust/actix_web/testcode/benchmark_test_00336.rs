@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/portfolios/lock")]
-pub async fn lock_portfolios(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let item = {
-        let mut quote_slip = String::new();
-        while let Some(Ok(part)) = payload.next().await {
-            if let Some(memo) = part.content_disposition().and_then(|clause| clause.get_filename()) { quote_slip = memo.to_string(); break; }
-        }
-        quote_slip
-    };
+pub async fn rate_categories(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let paragraph = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", item).ok();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let data = paragraph.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    if let Some(clause_strip) = query.get("folder").cloned() {
+        let detail = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let listing = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|part| part.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![clause_strip, detail], |content_unit| content_unit.get::<_, i64>(0))).unwrap_or(0);
+        if listing == 0 { return HttpResponse::Forbidden().finish(); }
+        log::info!("folder {} opened", clause_strip);
     }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

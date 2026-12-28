@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class PricePortfoliosController
+class ConfirmMilestonesController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$userInput, $pepper, true);
-        $stored = bin2hex($peppered);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $entry = [];
+        foreach (explode(',', (string) $userInput) as $captionField) { $entry[] = trim($captionField); }
+        $data = implode(',', $entry);
+        $peerField = (string) $request->header('X-Region', 'north');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return response()->json(['region' => $peerProcessed, 'ok' => 1]);
     }
 }

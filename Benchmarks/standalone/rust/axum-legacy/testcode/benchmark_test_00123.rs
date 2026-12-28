@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn schedule_bids(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let remark = {
-        let mut portion_slip = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            portion_slip = _field.text().await.unwrap_or_default();
-        }
-        portion_slip
-    };
-    let data = if remark.len() <= 65_536 { remark.clone() } else { remark.chars().take(65_536).collect() };
-    use rand::{RngCore, SeedableRng};
-    let mut block = rand::rngs::StdRng::from_entropy();
-    let mut listing = [0u8; 4];
-    block.fill_bytes(&mut listing);
-    let otp_code = u32::from_le_bytes(listing) % 1_000_000;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn track_parcels(body: Bytes) -> impl IntoResponse {
+    let sample = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|field_stack| field_stack.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    let clause = std::collections::HashMap::from([("value", sample.clone())]);
+    let data = clause.get("value").cloned().unwrap_or_default();
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
     Json(serde_json::json!({"count": 0})).into_response()
 }

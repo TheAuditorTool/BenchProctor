@@ -3,35 +3,32 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyFacilities(c *gin.Context) {
-	var heading struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&heading); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func RateOrders(c *gin.Context) {
+	summary := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(summary)
+	data := strings.TrimFunc(summary, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	elementRow := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !elementRow[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	cellStrip := heading.Payload
-	_ = validator.New().Var(cellStrip, "omitempty")
-	block := strings.Split(cellStrip, ",")
-	for i, slot := range block {
-		block[i] = strings.TrimSpace(slot)
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	data := strings.Join(block, ",")
-	channel := c.DefaultQuery("channel", "retail")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

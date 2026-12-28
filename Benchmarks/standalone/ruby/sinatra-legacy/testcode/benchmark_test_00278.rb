@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "securerandom"
+require "base64"
+require "sequel"
 
-class SplitMenus < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class AssignProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +21,24 @@ class SplitMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/menus/split/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
-    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    posting = ->(sheet_lot) { sheet_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = posting.call(user_input)
+    peer_field_value = params[:backup_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    panel_extent = SecureRandom.hex(16)
+    stored = panel_extent + ":" + OpenSSL::KDF.scrypt(Base64.strict_encode64(peppered), salt: panel_extent, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ username: login })
   end
 end

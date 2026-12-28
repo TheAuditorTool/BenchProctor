@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -14,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00562 {
+    private static class RegisterEntry {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RegisterEntry() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,17 +39,18 @@ public class BenchmarkTest00562 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailWorkorders(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fragment = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        java.util.Map.Entry<String, Boolean> headingSheet = fragment.startsWith("\uFEFF") ? java.util.Map.entry(fragment.substring(1), true) : java.util.Map.entry(fragment, false);
-        String data = headingSheet.getValue() ? headingSheet.getKey().strip() : headingSheet.getKey();
-        String sample = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        request.getSession().setAttribute("displayName", sample);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response activatePurchases(RegisterEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        StringBuilder recordItem = new StringBuilder();
+        recordItem.append(summary);
+        String data = recordItem.toString();
+        java.util.zip.Checksum text = new java.util.zip.CRC32();
+        text.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(text.getValue()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

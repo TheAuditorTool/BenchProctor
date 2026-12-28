@@ -6,27 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#include <regex.h>
 
-void rank_venues(int argc, char **argv)
+void reschedule_payouts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char clause[256];
-    clause[0] = '\0';
-    FILE *remark_piece = fopen("/tmp/data", "r");
-    if (remark_piece != NULL) {
-        if (fgets(clause, sizeof(clause), remark_piece) == NULL) clause[0] = '\0';
-        fclose(remark_piece);
-    }
-    clause[strcspn(clause, "\n")] = '\0';
-    const char *user_input = clause;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
     const char *data = "";
     if (strlen(user_input) > 0) data = user_input;
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", data);
-    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
-    PQclear(_res);
-    PQfinish(_pg);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("locale: %s\n", _opt_kept);
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_payouts(argc, argv);
+    return 0;
 }

@@ -2,58 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"strconv"
+	"net/url"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ScheduleAccounts(w http.ResponseWriter, r *http.Request) {
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		excerpt, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+func PublishFleets(w http.ResponseWriter, r *http.Request) {
+	strip := r.FormValue("field")
+	var postingLot []string
+	for _, cardRow := range strings.Split(strip, ",") {
+		if cardRow != "" {
+			postingLot = append(postingLot, cardRow)
 		}
-		var draftExtent []string
-		for excerpt.Next() {
-			var outline string
-			if excerpt.Scan(&outline) == nil {
-				draftExtent = append(draftExtent, outline)
-			}
-		}
-		excerpt.Close()
-		entry, err := strconv.Atoi(strings.TrimSpace(annex))
-		if err != nil || entry < 0 || entry >= len(draftExtent) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		section := draftExtent[entry]
-		w.Header().Set("X-Annex-Id", section)
 	}
-	var listingEntry struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&listingEntry)
-	text := listingEntry.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": text})
-	piece := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(piece, r) {
-			return -1
-		}
-		return r
-	}, text)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	data := strings.Join(postingLot, ",")
+	quoteBlock := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(quoteBlock, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

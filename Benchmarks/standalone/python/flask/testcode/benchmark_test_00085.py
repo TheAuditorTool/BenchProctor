@@ -1,39 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from flask import session
-from app_runtime import db
+import lxml.html
+from flask import request
+import jsonschema
 
 
-class LedgerSheet:
-    def __init__(self, heading):
-        self._raw = heading
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("lock_events", __name__)
-
-
-@bp.post("/events/lock")
-def lock_events():
-    requested = request.args.get('bio', '')
-    if requested:
-        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
-        session['bio'] = requested
-    memo_lot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_events',)) or {'value': ''})['value']
-    data = LedgerSheet(memo_lot).value
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+def extend_courses():
+    block = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    data = block if block else 'default'
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
 
 
-@bp.post("/events/lock/draft")
-def store_lock_events():
-    cell = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_events', cell))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/courses/extend", view_func=extend_courses, methods=["POST"])

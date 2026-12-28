@@ -1,31 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <memory>
 #include "httplib.h"
 
-void tally_trainings(const httplib::Request &req, httplib::Response &res)
+struct FolioPiece { std::string subject; };
+
+void tally_projects(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_param_value("view");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    for (const char *_opt_key : { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") }) {
-        if (_opt_key == nullptr || *_opt_key == '\0' || !(_opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64)) continue;
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) { std::cout << "view=" << _opt.substr(0, _opt_dot) << '\n'; break; }
+    std::string user_input = req.body;
+    FolioPiece extent_panel{user_input};
+    std::string data = extent_panel.subject;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
+        std::memcpy(_item.get(), data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') continue;
+        std::cout << _item.get() << std::endl;
     }
-    std::string::size_type title = data.rfind('.');
-    if (title == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, title);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    res.set_content("ok", "text/plain");
 }

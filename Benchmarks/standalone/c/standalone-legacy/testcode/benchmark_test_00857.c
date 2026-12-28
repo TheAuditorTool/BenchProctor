@@ -6,26 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <limits.h>
 
-void split_reservations(int argc, char **argv)
+static const char *rework_record(const char *strip) { while (*strip == ' ') strip++; return strip; }
+
+void price_listings(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("format: %s\n", _opt_kept);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    regex_t clause;
-    const char *draft_leaf = "config";
-    if (regcomp(&clause, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&clause, user_input, 0, NULL, 0) == 0) draft_leaf = user_input;
-        regfree(&clause);
-    }
-    char listing[512];
-    snprintf(listing, sizeof(listing), "/var/app/data/%s", draft_leaf);
-    remove(listing);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    const char *(*listing_leaf)(const char *) = rework_record;
+    const char *data = listing_leaf(user_input);
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("length: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d == 0) return;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+}
+
+int main(int argc, char **argv)
+{
+    price_listings(argc, argv);
+    return 0;
 }

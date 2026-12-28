@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import json
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-import contextvars
+from app_runtime import db
 
 
-outline_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+class VolumeSheet(BaseModel):
+    payload: str = ''
 
-async def close_customers(request: Request):
-    slot = (await request.body()).decode('utf-8')
-    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
-    outline_row.set(slot)
-    data = outline_row.get()
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    requested = int(data)
-    passage_card = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': passage_card}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/installments/duplicate")
+async def duplicate_installments(request: Request, req: VolumeSheet):
+    quote = req.payload
+    data = json.loads(quote).get('value', '')
+    piece_line = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if piece_line is not None:
+        value = piece_line['name']
+        return JSONResponse({'name': str(value)}, status_code=200)
+    else:
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return {"updated": True}

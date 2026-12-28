@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
+import subprocess
+import re
 from marshmallow import Schema, fields
 
 
-def hold_terms(request):
-    snapshot = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-    memo_column = [int(content) for content in str(snapshot).split(',')]
-    chunk = np.add.reduce(np.array([min(max(content, 0), 100000) for content in memo_column], dtype=np.int64))
-    return JsonResponse({'total': int(chunk)}, status=200)
+class ReassignContacts(View):
+    def post(self, request):
+        requested = request.GET.get('order_by', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return JsonResponse({'error': 'forbidden'}, status=400)
+            request.session['order_by'] = requested
+        snapshot = request.body.decode('utf-8')
+        snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+        data, _sep, _rest = str(snapshot).partition('\x00')
+        subprocess.run('echo ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

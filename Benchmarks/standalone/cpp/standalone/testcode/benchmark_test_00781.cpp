@@ -2,51 +2,47 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <curl/curl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct ScrollLine { virtual std::string arrange_unit() const = 0; virtual ~ScrollLine() = default; };
-struct CompendiumPage : ScrollLine { std::string part; explicit CompendiumPage(const std::string &title_card) : part(title_card) {} std::string arrange_unit() const override { return part; } };
+struct CompendiumSlip { virtual std::string tidy_item() const = 0; virtual ~CompendiumSlip() = default; };
+struct CompendiumLot : CompendiumSlip { std::string draft; explicit CompendiumLot(const std::string &element_row) : draft(element_row) {} std::string tidy_item() const override { return draft; } };
 
-void estimate_events(int, char **)
+void resume_refunds(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    CompendiumLot piece(user_input);
+    const CompendiumSlip &entry = piece;
+    std::string data = entry.tidy_item();
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const char *_opt_session = std::getenv("REMOTE_USER");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u WHERE u.name = ?1", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "format: " << _opt << std::endl;
-        sqlite3_finalize(_opt_st);
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?client=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    sqlite3_close(_opt_db);
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    CompendiumPage field(user_input);
-    const ScrollLine &strip = field;
-    std::string data = strip.arrange_unit();
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    resume_refunds(argc, argv);
+    return 0;
 }

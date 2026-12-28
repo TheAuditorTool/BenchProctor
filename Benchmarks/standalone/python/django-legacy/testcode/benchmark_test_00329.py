@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import jsonschema
+import hashlib
+import io
+import functools
+from pydantic import create_model
 
 
-def merge_timesheets(request, path_param):
-    requested = request.GET.get('verbose', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    content = path_param
-    notice_group = {'value': content}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(notice_group)
-    content = notice_group['value']
-    clause = list(str(content).split(','))
-    record = []
-    while clause:
-        record.append(clause.pop(0).strip())
-    data = ','.join(record)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    exec(str(data))
-    return JsonResponse({"saved": True, "verbose": requested})
+def hold_stores(request):
+    outline = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    cell_unit = functools.partial(''.join, [str(outline)])
+    data = cell_unit()
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("stores/hold", hold_stores, name="stores-hold"),
+]

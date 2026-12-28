@@ -1,15 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,18 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class UpdateBranchesController {
-  @RequestMapping({ path: "branches/update", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async updateBranches(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const paragraph: string[] = [];
-    paragraph.push(String(userInput));
-    const data = paragraph.join("");
-    crypto.createHash("sha3-256").update(data).digest("hex");
+export class ReassignVenuesController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignVenues(@Req() req: Request, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const section = String(tokenQuery ?? "");
+    if (section) {
+      res.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(section)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    const [data] = String(userInput).split(',');
+    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignVenuesController] })
+export class ReassignVenuesModule {}

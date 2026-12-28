@@ -6,32 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void review_loans(int argc, char **argv)
+void list_menus(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    char draft[256];
+    draft[0] = '\0';
+    if (fgets(draft, sizeof(draft), stdin) == NULL) draft[0] = '\0';
+    draft[strcspn(draft, "\n")] = '\0';
+    const char *user_input = draft;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    const int _row_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _rows = (int)_parsed;
+    int _slab_size = _rows * _row_size;
+    void *_slab = NULL;
+    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    list_menus(argc, argv);
+    return 0;
 }

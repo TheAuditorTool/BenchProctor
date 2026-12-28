@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <regex>
+#include <stdexcept>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void reassign_lots(int, char **)
+void prioritize_forecasts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data = cpp_own(user_input);
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const char *clause[] = { "getent", "group", "--", _opt.c_str(), nullptr };
-    char *notice_item[] = { nullptr };
-    pid_t content;
-    if (posix_spawn(&content, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(clause), notice_item) == 0) waitpid(content, nullptr, 0);
-    std::cout.flush();
-    const char *outline[] = { "/usr/bin/grep", "--", data.c_str(), nullptr };
-    execv("/usr/bin/grep", const_cast<char *const *>(outline));
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string sentence = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", sentence.c_str()); std::fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_forecasts(argc, argv);
+    return 0;
 }

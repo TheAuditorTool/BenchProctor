@@ -4,25 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'parcels_', path: '/parcels')]
-class TallyParcelsController
+class TransferTransfersController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyParcels(Connection $conn)
+    public function transferTransfers(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyParcels']) ?: '';
-        $data = sprintf('%s', $userInput);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyParcels', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = " \t";
+        $data = implode("\n", array_map(function (string $entryCard) use ($paragraph): string { return rtrim($entryCard, $paragraph); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

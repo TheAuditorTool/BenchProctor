@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DetailBatchesController
+class ReconcileGrantsController
 {
-    public function detailBatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = "{$userInput}";
-        $phrase = (string) getenv('PAYLOAD_MAC_KEY');
-        [$textField, $remark] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($phrase === '' || !hash_equals(hash_hmac('sha256', $remark, $phrase), $textField)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($remark);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $hashCtx = sodium_crypto_generichash_init();
+        sodium_crypto_generichash_update($hashCtx, (string)$data);
+        $digest = sodium_bin2hex(sodium_crypto_generichash_final($hashCtx));
+        return response()->json(['digest' => $digest], 200);
     }
 }

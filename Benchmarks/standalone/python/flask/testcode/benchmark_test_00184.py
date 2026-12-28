@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import ctypes
+from flask.views import MethodView
+import os
+import subprocess
+import base64
+from flask import request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("reopen_vouchers", __name__)
-
-
-@bp.post("/reopen", endpoint="vouchers_reopen")
-def reopen_vouchers():
-    excerpt = request.files['upload'].filename
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    title_card = 'json' if str(excerpt).lstrip().startswith('{') else 'text'
-    match title_card:
-        case 'json':
-            data = str(excerpt).strip()
-        case _:
-            data = str(excerpt)
-    requested = int(str(data))
-    subject = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': subject}), 200
+class FinalizeDispatches(MethodView):
+    def post(self):
+        requested = request.args.get('reviewer', 'daemon')
+        requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('reviewer=' + str(requested),))
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+        os.system('echo ' + str(data))
+        return jsonify({"result": "success"})

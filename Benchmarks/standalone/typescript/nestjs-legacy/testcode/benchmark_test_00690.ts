@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, StreamableFile } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinForecastsController {
-  @Post()
-  async pinForecasts(@Headers("authorization") basicAuth: string, @Query("company") companyQuery: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const field = String(companyQuery ?? "none");
-    const portionLot = /^[=+\-@\t\r]/.test(String(field)) ? "'" + String(field) : String(field);
-    const item = '"' + portionLot.replace(/"/g, '""') + '"';
-    const block = [item, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", block + "\n");
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + item + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ActivateCreditsController {
+  @RequestMapping({ path: "credits/activate/:id", method: RequestMethod.POST })
+  async activateCredits(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const subject: string[] = [];
+    const assembleLeaf = (titleBlock: string): void => { subject.push(titleBlock); };
+    String(userInput).split("\n").forEach(assembleLeaf);
+    const data: string = subject.join("\n");
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }
-
-@Module({ controllers: [PinForecastsController] })
-export class PinForecastsModule {}

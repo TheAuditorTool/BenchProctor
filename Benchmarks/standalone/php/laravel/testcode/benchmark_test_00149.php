@@ -4,16 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ArchiveArticlesController
+class ActivateWishlistsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $item = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $tileStrip, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $item);
-        return response()->json(['sealed' => base64_encode($tileStrip), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $element = ['value' => $userInput];
+        $data = $element['value'] ?? '';
+        if (!preg_match('#^[\\w\\s.@*-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Redirect, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,22 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "milestones", scope: Scope.DEFAULT })
+@Controller("payments")
 @UseFilters(FailureFilter)
-export class UnlockMilestonesController {
-  @Post("unlock")
-  async unlockMilestones(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const slot: string = String(userInput);
-    const sentenceUnit: string[] = [];
-    let item = 0;
-    while (item < slot.length) { sentenceUnit.push(slot.slice(item, item + 4096)); item += 4096; }
-    const data: string = sentenceUnit.join('');
-    const quantity = parseInt(String(data), 10);
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(Math.imul(quantity, 1999), 4);
-    return { record: record.toString("hex") };
+export class ActivatePaymentsController {
+  @Post("activate")
+  @Redirect()
+  async activatePayments(@Cookies("session_token") cookieToken: string, @Query("widget") widgetQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const paragraph = String(widgetQuery ?? "account");
+    const fragmentSheet = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const excerpt = fragmentSheet.get(String(paragraph));
+    if (excerpt === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", excerpt);
+    const data = Buffer.from(userInput, "base64").toString();
+    return { url: data };
   }
 }

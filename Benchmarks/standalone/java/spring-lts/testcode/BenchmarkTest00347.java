@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/locations")
 @Validated
 public class BenchmarkTest00347 {
     @InitBinder
@@ -28,15 +29,14 @@ public class BenchmarkTest00347 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/vendors/unlock", "/vendors/unlock/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void unlockVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = xmlBody;
-        java.util.List<String> pageLeaf = new java.util.ArrayList<>();
-        for (String segment : outline.split(",")) { pageLeaf.add(segment.trim()); }
-        String data = String.join(",", pageLeaf);
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/reassign", name = "locations.reassign")
+    public void reassignLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = excerpt.replace("\u0000", "");
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(pieceItem -> pieceItem <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

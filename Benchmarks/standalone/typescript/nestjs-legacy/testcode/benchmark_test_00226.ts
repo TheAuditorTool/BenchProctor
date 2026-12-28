@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tasks")
+@Controller("menus")
 @UseFilters(FailureFilter)
-export class PriceTasksController {
-  @Post("price")
-  @UseInterceptors(FileInterceptor("file"))
-  async priceTasks(@UploadedFile() file: Express.Multer.File, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const topic = String(feedQuery ?? "http://api.trustmesh.internal/feed");
-    let listingStack = "";
-    try { const card = new URL(String(topic)); listingStack = card.protocol + "//" + card.hostname + ":" + (card.port || (card.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(listingStack)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Feed", topic);
-    const detail = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = detail;
-    res.writeHead(302, { Location: String(data) }).end(); return;
+export class ArchiveMenusController {
+  @Post("archive")
+  async archiveMenus(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const entry = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = entry.value;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+    return { created: true };
   }
 }

@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_jobs() {
-  user_input="$HTTP_COOKIE"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+reassign_vouchers() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-finalize_jobs "$@"
+reassign_vouchers "$@"

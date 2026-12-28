@@ -1,12 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import httpx
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from lxml import etree
+import jsonschema
+from fastapi.responses import JSONResponse
+import re
+from app_runtime import db
 
 
-async def rank_estimates(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = '%s' % str(tag_value)
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/reserve")
+async def reserve_coupons(request: Request):
+    requested = request.query_params.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    posting = request.headers.get('origin', '')
+    data = ','.join(map(str.strip, str(posting).split(',')))
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

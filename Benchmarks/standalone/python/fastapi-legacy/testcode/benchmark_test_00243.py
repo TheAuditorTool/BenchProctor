@@ -1,22 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
-import base64
-import jsonschema
+import subprocess
+import sys
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/resume")
-async def resume_venues(request: Request):
-    portion = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': portion}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    data = str(portion).replace('\x00', '')
-    requested = request.query_params.get('tab', 'summary')
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+@router.api_route("/visits/submit", methods=["POST"])
+async def submit_visits(request: Request):
+    requested = request.query_params.get('threshold', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('threshold=' + str(requested),))
+    section = request.cookies.get('session_token', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    record_block = 'json' if str(section).lstrip().startswith('{') else 'text'
+    match record_block:
+        case 'json':
+            data = str(section).strip()
+        case _:
+            data = str(section)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return {"updated": True}

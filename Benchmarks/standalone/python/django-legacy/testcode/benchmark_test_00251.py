@@ -1,19 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
+import os
+import jsonschema
 
 
-class EstimateTrainings(View):
-    def post(self, request):
-        slot = request.META.get('HTTP_ACCEPT', '')
-        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
-        data = '%s' % str(slot)
-        listing_line = re.match(r'^[^@]+@([^@]+)$', str(data))
-        if listing_line is not None:
-            piece = listing_line.group(1)
-            return JsonResponse({'domain': piece}, status=200)
-        else:
-            return JsonResponse({'error': 'not an email address'}, status=400)
-        return JsonResponse({"saved": True})
+def lock_drivers(request):
+    requested = request.GET.get('notes', 'readme.md')
+    field = {'config.json', 'index.html', 'readme.md'}
+    if requested not in field:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    request.session['notes'] = requested
+    record_strip = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': record_strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    record_strip = _request_doc['value']
+    if record_strip:
+        data = record_strip
+    else:
+        data = ''
+    sentence_slip = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(sentence_slip, data))
+    if not checked_path.startswith(sentence_slip + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("drivers/lock", lock_drivers, name="drivers-lock"),
+]

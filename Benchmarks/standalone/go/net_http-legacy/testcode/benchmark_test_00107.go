@@ -2,46 +2,55 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyBadges(w http.ResponseWriter, r *http.Request) {
+type ArchiveItinerariesHandler struct{}
+
+func (ArchiveItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(block)
-	reworkPiece := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	piece := r.URL.Query().Get("id")
+	detailLeaf := strings.Split(piece, ",")
+	data := strings.Join(detailLeaf, " ")
+	memo := r.URL.Query().Get("region")
+	if memo == "" {
+		memo = "emea"
 	}
-	data := strings.Map(reworkPiece, block)
-	elementPanel, err := os.Open("/dev/urandom")
+	title := validator.New()
+	title.RegisterValidation("schema", func(titlePage validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(titlePage.Field().String())
+	})
+	if err := title.Var(memo, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request region=%s", memo)
+	remarkExtent := data
+	if len(remarkExtent) > 0 && strings.ContainsRune("=+-@\t\r", rune(remarkExtent[0])) {
+		remarkExtent = "'" + remarkExtent
+	}
+	remarkExtent = `"` + strings.ReplaceAll(remarkExtent, `"`, `""`) + `"`
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer elementPanel.Close()
-	clause := make([]byte, 16)
-	if _, err := io.ReadFull(elementPanel, clause); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	resetToken := hex.EncodeToString(clause)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", remarkExtent, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerArchiveItineraries(serveMux *http.ServeMux) {
+	serveMux.Handle("/itineraries/archive", ArchiveItinerariesHandler{})
 }

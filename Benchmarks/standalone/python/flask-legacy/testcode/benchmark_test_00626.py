@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import session
-import re
+from flask import flash
 from flask import request, jsonify
+import jsonschema
 
 
-class SummarizeChannels(MethodView):
+class PauseSurveys(MethodView):
     def post(self):
-        strip = request.get_data(as_text=True)
-        data = re.fullmatch(r'(.*)', str(strip), re.DOTALL).group(1)
-        if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        session['data'] = str(data)
-        return jsonify({"result": "success"})
+        multipart_value = request.form.get('multipart_field', '')
+        _request_doc = {'value': multipart_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        multipart_value = _request_doc['value']
+        data = '%s' % (multipart_value,)
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        flash(str(data), 'notice')
+        return jsonify({'queued': True}), 200

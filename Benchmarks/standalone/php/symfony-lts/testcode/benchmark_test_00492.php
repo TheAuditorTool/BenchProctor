@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ListReviewsController
+#[Route(name: 'expenses_', path: '/expenses')]
+class ConfirmExpensesController
 {
-    public function listReviews(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmExpenses(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $strip = base64_decode((string)$data, true) ?: '';
-        $sheetLine = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($strip, 12), '', substr($strip, 0, 12), $sheetLine);
-        return new JsonResponse(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        setcookie('__Secure-session', (string)$userInput, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+        return new JsonResponse(['ok' => 1], 200);
     }
 }

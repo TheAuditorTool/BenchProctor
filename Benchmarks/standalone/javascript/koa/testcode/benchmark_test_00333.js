@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const Router = require("@koa/router");
+const zod = require("zod");
+const vm = require("node:vm");
 
-const finalizePlans = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const folderParam = String(ctx.query.folder ?? "");
-  if (folderParam) {
-    const section = Number.parseInt(String(folderParam), 10);
-    const panelPart = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [section, String((ctx.session && ctx.session.user) || "")])).rows[0];
-    if (!panelPart) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-    ctx.set("X-Folder", String(panelPart.id));
-  }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const createCoupons = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const block = zod.z.string().safeParse(requestValue);
+  const userInput = block.success ? block.data : requestValue;
+  const outlineBatch = String(ctx.query.zoom ?? "1");
+  const section = parseFloat(String(outlineBatch));
+  ctx.set("X-Zoom", String(section));
+  const summary = [];
+  for (const elementPart of String(userInput).split(',')) { if (elementPart !== '') { summary.push(elementPart); } }
+  const data = summary.join(',');
+  const detailStrip = parseFloat(String(data));
+  vm.compileFunction(String(detailStrip))();
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/finalize", finalizePlans);
-module.exports = router;
+module.exports = { createCoupons };

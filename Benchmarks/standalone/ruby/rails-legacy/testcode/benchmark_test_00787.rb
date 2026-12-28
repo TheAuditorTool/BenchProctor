@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class SuspendBenefitsController < ApplicationController
+class RescheduleBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,20 +12,22 @@ class SuspendBenefitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_benefits
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    peer_field_value = request.headers["X-Template"].to_s
-    unless peer_field_value.empty?
-      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
-      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      session[:last_template] = peer_checked_path
+  def reschedule_badges
+    user_input = request.query_parameters[:q].to_s
+    panel = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case panel
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.headers["X-Comment"] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    content = File.read("/var/app/data/" + data)
-    render json: { content: content }
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
 from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("summarize_reviews", __name__)
+bp = Blueprint("create_guests", __name__)
 
 
-@bp.post("/summarize", endpoint="reviews_summarize")
-def summarize_reviews():
-    summary = (request.get_json(silent=True) or {}).get('payload', '')
-    sample_batch = list(str(summary).split(','))
-    detail = []
-    while sample_batch:
-        detail.append(sample_batch.pop(0).strip())
-    data = ','.join(detail)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/create", endpoint="guests_create")
+def create_guests():
+    sample = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    if sample:
+        data = sample
+    else:
+        data = ''
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is not None:
+        value = result['name']
+        return jsonify({'name': str(value)}), 200
+    else:
+        return jsonify({'error': 'not found'}), 404
+    return jsonify({"result": "success"})

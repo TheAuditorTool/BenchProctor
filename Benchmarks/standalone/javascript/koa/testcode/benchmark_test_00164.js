@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const zod = require("zod");
+const joi = require("joi");
 
-const closeCustomers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const clause = String(ctx.query.direction ?? "desc");
-  if (!/^(asc|desc|name|created)$/.test(String(clause))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Direction", clause);
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+const closeLessons = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fragment = String(userInput);
+  const pieceLot = [];
+  let block = 0;
+  while (block < fragment.length) { pieceLot.push(fragment.slice(block, block + 4096)); block += 4096; }
+  const data = pieceLot.join('');
+  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
   ctx.body = { status: "ok" };
 }
 
-module.exports = { closeCustomers };
+module.exports = closeLessons;

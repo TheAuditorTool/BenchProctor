@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import * as joi from "joi";
 
-export const suspendJobs = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+export const reopenChannels = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const block: string = String(userInput);
-  const outlineRecord: string[] = [];
-  let quote = 0;
-  while (quote < block.length) { outlineRecord.push(block.slice(quote, quote + 4096)); quote += 4096; }
-  const data: string = outlineRecord.join('');
-  const topic = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
-  if (!topic.success) { res.status(400).json({error:"invalid"}); return; }
-  const content = topic.data;
-  process.stderr.write("user action: " + String(content) + "\n");
-  res.json({ accepted: true });
+  const fragmentGroup = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(fragmentGroup))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", fragmentGroup);
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const pageCard = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + pageCard + "']/dir:team", directoryDoc, true);
+  res.json({ found: Boolean(teamNode) }); return;
 }

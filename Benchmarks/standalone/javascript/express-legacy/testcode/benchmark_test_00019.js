@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function suspendClaims(req, res) {
-  const userInput = req.body || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (inputException) { data = userInput; }
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function trackTrips(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = (app) => {
-  app.route("/claims/suspend").post((req, res, next) => suspendClaims(req, res).catch(next));
-};
+module.exports = { trackTrips };

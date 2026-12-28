@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
+require "active_model"
 
-class ConfirmBranchesController < ApplicationController
+class CreateReturnsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,17 @@ class ConfirmBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_branches
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def create_returns
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies["__Host-theme"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

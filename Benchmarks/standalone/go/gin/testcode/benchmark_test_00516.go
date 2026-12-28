@@ -2,28 +2,49 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailBalances(c *gin.Context) {
-	text := c.GetHeader("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: text, size: len(text)})
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
+func FinalizeTimesheets(c *gin.Context) {
+	paragraph := c.Request.Header.Values("X-Tag")
+	var subjectExtent string
+	if len(paragraph) > 0 {
+		subjectExtent = paragraph[0]
 	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+	_ = (&yaml.Node{}).Encode(subjectExtent)
+	columnLot := strings.Split(subjectExtent, ",")
+	for i, field := range columnLot {
+		columnLot[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(columnLot, ",")
+	remarkUnit := x509.NewCertPool()
+	postingBlock, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, rowColumn := range postingBlock {
+		if extentSlip, err := os.ReadFile(rowColumn); err == nil {
+			remarkUnit.AppendCertsFromPEM(extentSlip)
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: remarkUnit}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerFinalizeTimesheets(r gin.IRouter) {
+	r.Group("/timesheets").POST("/finalize", FinalizeTimesheets)
 }

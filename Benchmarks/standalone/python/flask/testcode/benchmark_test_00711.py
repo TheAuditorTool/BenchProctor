@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import json
+from flask import request, jsonify
+from pydantic import create_model
+import importlib
 
 
-bp = Blueprint("split_programs", __name__)
+def derive_group(sample):
+    quote_part = sample.pop('__type__', None)
+    if quote_part is None:
+        return sample
+    sheet, _, draft = quote_part.rpartition('.')
+    return getattr(importlib.import_module(sheet), draft)(**sample)
 
-
-@bp.post("/programs/split")
-def split_programs():
-    requested = request.args.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    ssl._create_default_https_context = ssl._create_unverified_context
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(tag_value)), timeout=10).read()
-    return jsonify({"result": "success"})
+class SplitCollections(MethodView):
+    def post(self):
+        outline = request.headers.get('X-Custom-Header', '')
+        outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+        data = [row_part for row_part in [outline, None] if row_part is not None][0]
+        snapshot = json.JSONDecoder(object_hook=derive_group).decode(str(data))
+        return jsonify({'parsed': str(snapshot)}), 200

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "active_model"
 
-class ShowCartsController < ApplicationController
+class ShowItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +12,17 @@ class ShowCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_carts
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    detail = lambda do |panel_card|
-      panel_card.to_s.strip
-    end
-    data = detail.call(user_input)
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      render json: { error: "document type declarations are refused" }, status: 400
+  def show_itineraries
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    render json: { name: doc.at_xpath("//name")&.text }
+    session[:last_region] = peer_field_value
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

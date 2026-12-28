@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const tls = require("tls");
+const fs = require("fs");
 
-async function showContacts(req, res) {
-  const requestValue = req.params.id || "";
-  const segment = zod.z.string().safeParse(requestValue);
-  const userInput = segment.success ? segment.data : requestValue;
-  const stripCard = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = stripCard.value;
-  const notice = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
-  if (!notice.success) { res.status(400).json({error:"invalid"}); return; }
-  const phrase = notice.data;
-  process.stderr.write("user action: " + String(phrase) + "\n");
+async function cancelUnits(req, res) {
+  const userInput = req.headers.accept || "";
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/contacts/show/:id").post(showContacts);
-};
+module.exports = cancelUnits;

@@ -2,42 +2,48 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/argon2"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func SubmitClaims(w http.ResponseWriter, r *http.Request) {
+func ConfirmGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		sample, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(sample))
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := authHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	clause := string(rawBytes)
+	_ = validator.New().Var(clause, "omitempty")
+	var detailLeaf strings.Builder
+	fmt.Fprintf(&detailLeaf, "%s", clause)
+	data := detailLeaf.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sectionGroup := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, sectionGroup)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

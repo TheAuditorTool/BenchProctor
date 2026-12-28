@@ -2,38 +2,31 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"encoding/base64"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateCampaigns(c *gin.Context) {
-	var posting struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&posting); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ArchiveBadgesHandler struct{}
+
+func (ArchiveBadgesHandler) handle(c *gin.Context) {
+	section := c.GetHeader("Authorization")
+	_ = validator.New().Var(section, "omitempty")
+	chunkExtent, _ := base64.StdEncoding.DecodeString(section)
+	data := string(chunkExtent)
+	entryPanel := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !entryPanel.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	outlineRecord := posting.Payload
-	_ = (&yaml.Node{}).Encode(outlineRecord)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(outlineRecord)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	if shippingProfile.Address == nil {
-		c.String(http.StatusBadRequest, "shipping address missing")
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	c.JSON(200, gin.H{"code": "OK"})
 }

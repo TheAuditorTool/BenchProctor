@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("archive_articles", __name__)
+def unlock_tasks():
+    element = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    match {'value': element}:
+        case {'value': data}:
+            pass
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for quantity in quantities:
+                total = total + np.int32(quantity)
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'total too large'}), 400
+    return jsonify({'total': int(total)}), 200
 
 
-@bp.post("/archive", endpoint="articles_archive")
-def archive_articles():
-    requested = request.args.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-    subject = request.headers.get('X-Forwarded-For', '')
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    posting_column = {'value': subject}
-    data = posting_column.get('value', '')
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return jsonify({"result": "success", "direction": requested})
+def init_app(app):
+    app.add_url_rule("/tasks/unlock", view_func=unlock_tasks, methods=["POST"])

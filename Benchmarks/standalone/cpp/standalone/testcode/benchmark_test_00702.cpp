@@ -1,47 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <map>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <unordered_map>
 
-void tally_courses(int, char **)
+struct LeafletRecord { virtual std::string unfold_row() const = 0; virtual ~LeafletRecord() = default; };
+struct CompendiumLeaf : LeafletRecord { std::string field; explicit CompendiumLeaf(const std::string &s) : field(s) {} std::string unfold_row() const override { return field; } };
+
+void lock_segments(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> phrase_line = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto element = phrase_line.find(_opt);
+    if (element != phrase_line.end()) std::clog << "origin=" << element->second << '\n';
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> clause = {{"value", user_input}};
-    const std::map<std::string, std::string> segment_row = {{"value", ""}, {"mode", "plain"}};
-    clause.insert(segment_row.begin(), segment_row.end());
-    std::string data = clause["value"];
-    std::string _pepper;
-    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
-        char _pchunk[128];
-        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
-        std::fclose(_pf);
+    CompendiumLeaf row(user_input);
+    const LeafletRecord &panel = row;
+    std::string data = panel.unfold_row();
+    bool quote_piece = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') quote_piece = false;
+    if (!quote_piece) return;
+    std::string remark_leaf = data;
+    std::string _attr;
+    for (char _c : remark_leaf) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
     }
-    if (_pepper.empty()) { std::cerr << "password pepper unavailable" << std::endl; return; }
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(data.data()), data.size(), _peppered, &_peppered_len);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
+}
+
+int main(int argc, char **argv)
+{
+    lock_segments(argc, argv);
+    return 0;
 }

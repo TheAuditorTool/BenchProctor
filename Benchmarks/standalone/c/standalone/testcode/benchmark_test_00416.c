@@ -6,29 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-void hold_vouchers(int argc, char **argv)
+struct logbook_extent { const char *element; };
+static void derive_stack(char **field_sheet) { free(*field_sheet); }
+
+void resume_units(int argc, char **argv)
 {
     const char *_opt = (argc > 2) ? argv[2] : "";
-    printf("%s", _opt);
-    printf("\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    openlog("app", LOG_PID, LOG_USER);
-    char piece[512];
-    size_t outline_leaf = 0;
-    for (const char *phrase = data; *phrase != '\0' && outline_leaf + 2 < sizeof(piece); ++phrase) { if (*phrase == '%') piece[outline_leaf++] = '%'; piece[outline_leaf++] = *phrase; }
-    piece[outline_leaf] = '\0';
-    syslog(LOG_NOTICE, piece);
-    closelog();
+    char *_opt_copy __attribute__((cleanup(derive_stack))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("format=%s\n", _opt_copy);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct logbook_extent segment;
+    segment.element = user_input;
+    const char *data = segment.element;
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    _buf = realloc(_buf, _cap);
+    if (_buf == NULL) return;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    resume_units(argc, argv);
+    return 0;
 }

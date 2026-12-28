@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
-import jsonschema
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-def lock_teams():
-    cell = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': cell}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cell = _request_doc['value']
-    def arrange_item(quote_item):
-        return quote_item.strip()
-    data = arrange_item(cell)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+bp = Blueprint("list_contracts", __name__)
+
+
+@bp.post("/list", endpoint="contracts_list")
+def list_contracts():
+    requested = request.args.get('area', '')
+    if requested:
+        excerpt = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = excerpt.get(str(requested), '/')
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('area=' + str(requested),))
+    excerpt_page = request.form.get('field', '')
+    excerpt_page = create_model('_RequestModel', value=(str | None, None))(value=excerpt_page).value
+    data = '%s' % str(excerpt_page)
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(summary) <= 32 for summary in data):
+        return jsonify({'error': 'invalid redirect'}), 400
+    return '', 200, {'Refresh': '0; url=' + str(data)}

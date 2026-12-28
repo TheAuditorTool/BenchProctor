@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void split_grants(const httplib::Request &req, httplib::Response &res)
+void rate_visits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { user_input.size(), const_cast<char *>(user_input.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::string::size_type fragment = user_input.size();
+    while (fragment > 0 && (user_input[fragment - 1] == ' ' || user_input[fragment - 1] == '\t')) --fragment;
+    std::string data = user_input.substr(0, fragment);
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=/etc/app/certs/db-ca.pem");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+}
+
+void register_rate_visits(httplib::Server &svr)
+{
+    svr.Post("/visits/rate", [](const httplib::Request &req, httplib::Response &res) { rate_visits(req, res); });
 }

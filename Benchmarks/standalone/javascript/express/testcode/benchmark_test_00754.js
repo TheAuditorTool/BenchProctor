@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const tls = require("tls");
 
-async function settleRewards(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const segment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = segment.value;
-  const token = crypto.randomBytes(16).toString("hex");
-  res.json({ token, label: String(data) });
+async function pauseFulfillments(req, res) {
+  const userInput = req.body || "";
+  const data = [String(userInput), ""].filter((textBatch) => textBatch.length > 0)[0] ?? "";
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-module.exports = { settleRewards };
+module.exports = pauseFulfillments;

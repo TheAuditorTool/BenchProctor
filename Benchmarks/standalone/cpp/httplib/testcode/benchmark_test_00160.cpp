@@ -1,36 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <vector>
-#include <algorithm>
-#include <curl/curl.h>
+#include <sqlite3.h>
 #include <libpq-fe.h>
 #include "httplib.h"
 
-void review_clinics(const httplib::Request &req, httplib::Response &res)
+static std::string recast_lot(const std::string &s) { std::string::size_type section = s.find_first_not_of(" \t\r\n"); return section == std::string::npos ? s : s.substr(section); }
+struct ShowRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ShowRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const std::vector<std::string> draft = {user_input, std::string()};
-    const auto excerpt_slip = std::find_if(draft.begin(), draft.end(), [](const std::string &content) { return !content.empty(); });
-    std::string data = excerpt_slip != draft.end() ? *excerpt_slip : std::string();
-    const std::string _opt = req.get_param_value("format");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?format=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = recast_lot(user_input);
+    const std::string _opt = req.get_param_value("view");
+    const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
+    std::vector<std::string> _opt_own;
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(b.title, '') FROM bookmarks b JOIN sessions s ON s.owner = b.owner WHERE s.sid = ?1 ORDER BY b.id", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        while (sqlite3_step(_opt_st) == SQLITE_ROW) _opt_own.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)));
+        sqlite3_finalize(_opt_st);
     }
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
+    sqlite3_close(_opt_db);
+    if (_opt_n < _opt_own.size()) std::cout << "view: " << _opt_own[_opt_n] << std::endl;
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
     PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

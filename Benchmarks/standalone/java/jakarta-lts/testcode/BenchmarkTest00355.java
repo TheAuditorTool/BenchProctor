@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/credits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00355 {
 
@@ -34,18 +36,25 @@ public class BenchmarkTest00355 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/update")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelAccounts(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data;
-        switch (entry.isEmpty() ? '\0' : entry.charAt(0)) {
-            case '\uFEFF': data = entry.substring(1); break;
-            case ' ': case '\t': data = entry.strip(); break;
-            default: data = entry; break;
+    public Response updateCredits(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("layout_spec");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory part = javax.xml.stream.XMLInputFactory.newInstance();
+            part.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            javax.xml.stream.XMLStreamReader contentBlock = part.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (contentBlock.hasNext()) { if (contentBlock.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(contentBlock.getText()); } }
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
         }
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(textEntry -> textEntry <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

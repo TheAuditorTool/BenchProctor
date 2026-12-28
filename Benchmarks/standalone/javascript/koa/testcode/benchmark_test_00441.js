@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const vm = require("node:vm");
 
-const rescheduleRegistrations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const title = [];
-  title.push(String(userInput));
-  const data = title.join("");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  process.stderr.write("user action: " + String(data) + "\n");
+const cancelLeases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const summary = String(ctx.query.scale ?? "1.5");
+  const headingColumn = parseFloat(String(summary));
+  ctx.set("X-Scale", String(headingColumn));
+  const block = new Map([["value", String(userInput)]]);
+  const data = block.get("value") ?? "";
+  const sheetCard = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInNewContext(String(sheetCard), { Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleRegistrations };
+module.exports = cancelLeases;

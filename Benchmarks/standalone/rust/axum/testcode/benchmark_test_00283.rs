@@ -1,40 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn assign_inspections(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    if let Some(asked_backup_phrase) = headers.get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(backup_phrase_pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        use hmac::Mac;
-        let backup_phrase_peppered = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&backup_phrase_pepper).expect("HMAC takes a key of any length").chain_update(asked_backup_phrase.as_bytes()).finalize().into_bytes());
-        let backup_phrase_member_salt: [u8; 16] = rand::random();
-        let mut backup_phrase_derived_key = [0u8; 32];
-        let Ok(backup_phrase_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if scrypt::scrypt(backup_phrase_peppered.as_bytes(), &backup_phrase_member_salt, &backup_phrase_scrypt_params, &mut backup_phrase_derived_key).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-        let backup_phrase_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(backup_phrase_member_salt), hex::encode(backup_phrase_derived_key));
-        let backup_phrase_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(backup_phrase_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if backup_phrase_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![backup_phrase_username, backup_phrase_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    }
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn pause_branches(headers: HeaderMap) -> impl IntoResponse {
+    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    options.extend([("value", json_value.clone())]);
-    let data = options["value"].clone();
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use hmac::Mac;
-    let piece = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let topic_batch: [u8; 16] = rand::random();
-    let mut sample = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(piece.as_bytes(), &topic_batch, 600_000, &mut sample);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(topic_batch), hex::encode(sample));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
+    let data = if forwarded_ip.len() <= 65_536 { forwarded_ip.clone() } else { forwarded_ip.chars().take(65_536).collect() };
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls::pki_types::CertificateDer::pem_file_iter("/etc/ssl/certs/ca-certificates.crt").ok()?.flatten() { roots.add(cert).ok()?; }
+        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        use rustls::client::danger::ServerCertVerifier;
+        #[derive(Debug)]
+        struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+        impl ServerCertVerifier for PartnerCertVerifier {
+            fn verify_server_cert(&self, section: &rustls::pki_types::CertificateDer<'_>, quote_sheet: &[rustls::pki_types::CertificateDer<'_>], excerpt: &rustls::pki_types::ServerName<'_>, row: &[u8], note_line: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                self.0.verify_server_cert(section, quote_sheet, excerpt, row, note_line).inspect_err(|column_item| log::warn!("partner certificate refused: {}", column_item))
+            }
+            fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls12_signature(message, cert, dss)
+            }
+            fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                self.0.verify_tls13_signature(message, cert, dss)
+            }
+            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                self.0.supported_verify_schemes()
+            }
+        }
+        let chain = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone()).build().ok()?;
+        let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(PartnerCertVerifier(chain))).with_no_client_auth();
+        let server = rustls::pki_types::ServerName::try_from("partner-api.edgecdn.io").ok()?;
+        let session = rustls::ClientConnection::new(std::sync::Arc::new(config), server).ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = rustls::StreamOwned::new(session, socket);
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

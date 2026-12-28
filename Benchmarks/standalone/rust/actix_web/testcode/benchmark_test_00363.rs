@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn notify_tenants(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let data = path_value.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(strip) = query.get("layout").cloned() {
-        static LINEUP_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        if !LINEUP_ENTRY.is_match(&strip) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", strip));
-    }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+pub async fn lock_lots(body: web::Bytes) -> HttpResponse {
+    let panel = url::form_urlencoded::parse(&body).filter(|(segment_card, _)| segment_card == "tag").map(|(_, text)| text.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", panel.clone())]);
+    let data = options["value"].clone();
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let notice: [u8; 8] = rand::random();
+    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &notice).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
+    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

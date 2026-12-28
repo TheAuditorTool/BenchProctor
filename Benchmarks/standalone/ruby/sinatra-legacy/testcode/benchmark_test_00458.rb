@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class SettleShipments < Sinatra::Base
-  enable :sessions
+class LockBenefits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +16,14 @@ class SettleShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shipments/settle") do
-    user_input = params[:field].to_s
-    data = format("%<value>s", value: user_input)
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    block = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless block.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+  post Mustermann.new("/benefits/lock") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    posting = { payload: user_input.to_s }
+    data = posting.fetch(:payload)
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ status: "ok", sort: peer_field_value })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_events() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  segment=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$segment" | xmlstarlet sel -t -v '//name' -
+summarize_deliveries() {
+  user_input="$HTTP_ORIGIN"
+  data="${user_input:0:1048576}"
+  echo -n "$data" | openssl dgst -sha3-256
 }
 
-prioritize_events "$@"
+summarize_deliveries "$@"

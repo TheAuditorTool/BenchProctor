@@ -2,19 +2,36 @@
 package testcode
 
 import (
-	"strings"
+	"fmt"
+	"net/http"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeParcels(c *gin.Context) {
-	part := c.Query("id")
-	data := strings.Join(strings.FieldsFunc(part, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	rowItem := data
-	if len(rowItem) > 0 && strings.ContainsRune("=+-@\t\r", rune(rowItem[0])) {
-		rowItem = "'" + rowItem
+type MergeLoansHandler struct{}
+
+func (MergeLoansHandler) handle(c *gin.Context) {
+	chunk := c.Param("id")
+	_ = (&yaml.Node{}).Encode(chunk)
+	data := acceptForm(submissionForm{payload: chunk, size: len(chunk)})
+	outlineRecord := validator.New()
+	outlineRecord.RegisterValidation("schema", func(remarkPiece validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(remarkPiece.Field().String())
+	})
+	if err := outlineRecord.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	rowItem = `"` + strings.ReplaceAll(rowItem, `"`, `""`) + `"`
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + rowItem + ",active\r\n"))
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

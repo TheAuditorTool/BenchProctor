@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn duplicate_badges(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = forwarded_host.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if let Some(asked_region) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_region)]).send().await.ok();
-    }
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+#[actix_web::post("/customers/cancel")]
+pub async fn cancel_customers(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let subject = {
+        let mut heading_leaf = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(tile) = _field.content_disposition().and_then(|item| item.get_filename()) { heading_leaf = tile.to_string(); break; }
+        }
+        heading_leaf
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &subject });
+    let mut data = subject.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let posting: Option<String> = std::env::var(data.as_str()).ok();
+    let Some(value) = posting else { return HttpResponse::NotFound().finish(); };
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

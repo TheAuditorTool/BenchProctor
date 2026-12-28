@@ -2,44 +2,25 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func TrackTrainings(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	excerpt := strings.NewReplacer("\x00", "").Replace
-	data := excerpt(fieldValue)
-	sampleLeaf := r.URL.Query().Get("monitor")
-	if sampleLeaf == "" {
-		sampleLeaf = "status"
-	}
-	sheet := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	outline, subject := sheet[sampleLeaf]
-	if !subject {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	pageLot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if content, err := pageLot.Head(outline); err == nil {
-		content.Body.Close()
-		w.Header().Set("X-Monitor-Status", strconv.Itoa(content.StatusCode))
-	}
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+func ResumeProducts(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(sentence)
+	data := strings.ReplaceAll(sentence, "\x00", "")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

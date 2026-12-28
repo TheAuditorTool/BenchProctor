@@ -2,21 +2,34 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func BatchExpenses(w http.ResponseWriter, r *http.Request) {
-	record := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(record)
-	data := strings.Join(strings.FieldsFunc(record, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	clauseLot := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	section, segment := clauseLot[data]
-	if !segment {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func RestoreReturns(w http.ResponseWriter, r *http.Request) {
+	phrase := r.Header.Values("X-Tag")
+	var columnUnit string
+	if len(phrase) > 0 {
+		columnUnit = phrase[0]
+	}
+	_ = (&yaml.Node{}).Encode(columnUnit)
+	splitFields := strings.Split(columnUnit, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, section, http.StatusFound)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

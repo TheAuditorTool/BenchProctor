@@ -28,20 +28,21 @@ public class BenchmarkTest00075 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping("/positions/plan")
-    public void planPositions(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = sessionToken != null ? sessionToken : "";
-        String data = normalize(card);
-        String sideRequested = request.getParameter("sort");
+    @RequestMapping(path = {"/deliveries/duplicate", "/deliveries/duplicate/"}, method = RequestMethod.GET)
+    public void duplicateDeliveries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("view");
         if (sideRequested != null) {
-            java.util.Set<String> pieceGroup = java.util.Set.of("ls", "cat", "date", "echo");
-            if (!pieceGroup.contains(sideRequested)) { response.sendError(403); return; }
-            response.setHeader("X-Sort", sideRequested);
+            String caption = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+            response.setHeader("X-View", caption);
         }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String stripEntry = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(stripEntry);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(stripEntry)); }
+        catch (NumberFormatException renderFailure) { data = stripEntry; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

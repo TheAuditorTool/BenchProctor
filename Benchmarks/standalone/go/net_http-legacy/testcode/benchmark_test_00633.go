@@ -2,35 +2,33 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"os/exec"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BatchTransfers(w http.ResponseWriter, r *http.Request) {
+type SubmitProjectsHandler struct{}
+
+func (SubmitProjectsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	panel := strings.Split(forwardedIP, ",")
-	for i, field := range panel {
-		panel[i] = strings.TrimSpace(field)
+	listing := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": listing}
+	data, _ := strings.CutPrefix(listing, "\ufeff")
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	data := strings.Join(panel, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	textStrip, _ := aes.NewCipher(keyHash[:])
-	caption, _ := cipher.NewGCM(textStrip)
-	item := make([]byte, caption.NonceSize())
-	rand.Read(item)
-	cipherOut := caption.Seal(item, item, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	w.Write(usage)
+}
+
+func registerSubmitProjects(serveMux *http.ServeMux) {
+	serveMux.Handle("/projects/submit", SubmitProjectsHandler{})
 }

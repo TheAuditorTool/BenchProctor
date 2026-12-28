@@ -12,7 +12,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00221 {
 
@@ -36,21 +35,18 @@ public class BenchmarkTest00221 {
     }
 
     @POST
-    @Path("/accounts/unlock")
+    @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockAccounts(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(caption)); }
-        catch (NumberFormatException e) { data = caption; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
-        String slotLine = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
-        response.setHeader("X-Tab", slotLine);
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    public Response listSegments(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = multipartField != null ? multipartField : "";
+        StringBuilder paragraphBlock = new StringBuilder();
+        paragraphBlock.append(piece);
+        String data = paragraphBlock.toString();
+        int quantity = Integer.parseInt(data);
+        int orderTotalCents = quantity * 1250;
+        if (orderTotalCents > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

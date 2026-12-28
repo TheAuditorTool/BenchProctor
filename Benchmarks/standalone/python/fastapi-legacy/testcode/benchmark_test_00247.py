@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import json
 from fastapi.responses import JSONResponse
 import jsonschema
 
@@ -8,16 +8,13 @@ import jsonschema
 router = APIRouter()
 
 
-@router.post("/promotions/pause")
-async def pause_promotions(request: Request):
-    chunk = request.headers.get('origin', '')
-    _request_doc = {'value': chunk}
+@router.post("/projects/batch")
+async def batch_projects(request: Request):
+    portion_leaf = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': portion_leaf}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    match {'value': chunk}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session.update({'data': str(data)})
-    return {"updated": True}
+    portion_leaf = _request_doc['value']
+    memo_field = {'value': '', 'mode': 'plain'} | {'value': portion_leaf}
+    data = memo_field['value']
+    passage_strip = json.loads(data)
+    return JSONResponse({'parsed': str(passage_strip)}, status_code=200)

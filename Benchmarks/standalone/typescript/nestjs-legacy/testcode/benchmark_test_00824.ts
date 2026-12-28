@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rentals", scope: Scope.DEFAULT })
+@Controller("tenants")
 @UseFilters(FailureFilter)
-export class ScheduleRentalsController {
-  @Post("schedule")
-  async scheduleRentals(@Headers("x-forwarded-for") xff: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+export class ResumeTenantsController {
+  @Post("resume")
+  async resumeTenants(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
     const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((cell: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cell))) }) });
-    const [data] = String(userInput).split(',');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    return { created: true };
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }

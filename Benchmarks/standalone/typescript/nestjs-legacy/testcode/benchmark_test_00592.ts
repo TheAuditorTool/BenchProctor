@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Header, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "milestones", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileMilestonesController {
-  @Post("reconcile")
-  async reconcileMilestones(@Headers("authorization") auth: string, @Query("skin") skinQuery: string, @Res() res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const note = String(skinQuery ?? "config.json");
-    const paragraphLot = path.resolve("/var/app/data", note);
-    if (!paragraphLot.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    res.set("X-Skin", fs.existsSync(paragraphLot) ? "custom" : "standard");
-    const [data] = String(userInput).split(',');
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+export class SettleLessonsController {
+  @RequestMapping({ path: "lessons/settle", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async settleLessons(@Headers("referer") referer: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const row = String(subtitleQuery ?? "");
+    if (row) {
+      const outlineCard = shared.renderMarkdown(row);
+      return "<p>" + outlineCard + "</p>";
+    }
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller("prescriptions")
 @UseFilters(FailureFilter)
-export class TallyGuestsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async tallyGuests(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const heading = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = heading;
-    const stripLeaf = parseFloat(String(data));
-    process.stderr.write("user action: " + String(stripLeaf) + "\n");
-    return { created: true };
+export class AssignPrescriptionsController {
+  @Post("assign")
+  async assignPrescriptions(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const phrase = zod.z.string().safeParse(requestValue);
+    const userInput = phrase.success ? phrase.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [TallyGuestsController] })
-export class TallyGuestsModule {}

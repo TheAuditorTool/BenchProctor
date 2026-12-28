@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <vector>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-void settle_shipments(int, char **)
+void tally_accounts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,18 +18,29 @@ void settle_shipments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char sheet : user_input) { if (sheet == '\0') break; data.push_back(sheet); }
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
     const std::string _opt = _opt_env ? _opt_env : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "listing: " << _opt_text << std::endl;
-    const int element_group = std::snprintf(nullptr, 0, "user=%s", data.c_str());
-    if (element_group < 0) return;
-    std::vector<char> _dst(static_cast<std::size_t>(element_group) + 1);
-    std::sprintf(_dst.data(), "user=%s", data.c_str());
-    std::cout << _dst.data() << std::endl;
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::cout << "view: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string _xdoc = user_input;
+    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xr) {
+        while (xmlTextReaderRead(_xr) == 1) {
+            if (xmlTextReaderNodeType(_xr) == 10) break;
+            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
+            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
+        }
+        xmlFreeTextReader(_xr);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    tally_accounts(argc, argv);
+    return 0;
 }

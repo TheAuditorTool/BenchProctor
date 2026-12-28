@@ -1,28 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from Crypto.Hash import MD4
 from fastapi.responses import JSONResponse
-import io
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/tours/merge", methods=["POST"])
-async def merge_tours(request: Request):
-    entry = request.headers.get('user-agent', '')
-    _request_doc = {'value': entry}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    entry = _request_doc['value']
-    heading_strip = io.StringIO()
-    heading_strip.write(str(entry))
-    data = heading_strip.getvalue()
-    requested = request.query_params.get('parent', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        request.session['parent'] = requested
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/contracts/plan")
+async def plan_contracts(request: Request):
+    segment = (await request.form()).get('multipart_field', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = str(segment)[:1048576]
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

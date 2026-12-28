@@ -2,30 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"html"
+	"io/ioutil"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ArchiveTenantsHandler struct{}
-
-func (ArchiveTenantsHandler) handle(c *gin.Context) {
-	panelTile := c.GetHeader("X-Forwarded-For")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, panelTile)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ActivateCourses(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	rawBody := string(rawBytes)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	processed := html.EscapeString(data)
+	htmlOut := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
+}
+
+func registerActivateCourses(r gin.IRouter) {
+	r.Group("/courses").POST("/activate", ActivateCourses)
 }

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn split_allocations(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn pause_memberships(headers: HeaderMap) -> impl IntoResponse {
+    let piece = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    tokio::task_local! { static PRIMER_STRIP: String; }
-    let data = PRIMER_STRIP.scope(tag_field.clone(), async { PRIMER_STRIP.with(|value| value.clone()) }).await;
-    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    if quantities.len() > 1_000 || quantities.iter().any(|extent| *extent > 10_000) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let order_total: u32 = quantities.iter().sum();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
+    tokio::task_local! { static CHAPTER_ITEM: String; }
+    let data = CHAPTER_ITEM.scope(piece.clone(), async { CHAPTER_ITEM.with(|item_panel| item_panel.clone()) }).await;
+    use rand::TryRng;
+    let mut record = [0u8; 4];
+    rand::rngs::SysRng.try_fill_bytes(&mut record).expect("OS randomness unavailable");
+    let extent = u32::from_le_bytes(record) % 1_000_000;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{extent:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

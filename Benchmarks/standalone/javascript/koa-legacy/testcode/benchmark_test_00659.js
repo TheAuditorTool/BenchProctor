@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const fs = require("fs");
 
-const unlockAddresses = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const sentence = String(ctx.query.note ?? "");
-  if (sentence) {
-    const snapshotSlip = sentence.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    ctx.body = "<p>" + snapshotSlip + "</p>"; return;
+const closeAppointments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const rangeParam = String(ctx.query.range ?? "own");
+  if (rangeParam === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
   }
-  const cell = [];
-  const collectSheet = (field) => { cell.push(field); };
-  String(userInput).split("\n").forEach(collectSheet);
-  const data = cell.join("\n");
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+  ctx.set("X-Range", rangeParam === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { unlockAddresses };
+module.exports = { closeAppointments };

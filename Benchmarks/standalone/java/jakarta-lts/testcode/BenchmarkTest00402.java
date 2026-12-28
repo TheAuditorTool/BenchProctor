@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00402 {
+    private static class BulletinLeaf {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BulletinLeaf() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,24 +38,20 @@ public class BenchmarkTest00402 {
         }
     }
 
-    record RegisterLot(String payload) {
-        RegisterLot { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelVisits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String piece = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
-        RegisterLot payload = new RegisterLot(piece);
-        String data = payload.payload();
-        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        contentDigest.update(digestInput, 0, digestInput.length);
-        byte[] digest = new byte[contentDigest.getDigestSize()];
-        contentDigest.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response showContacts(BulletinLeaf req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        java.util.List<String> topicItem = new java.util.ArrayList<>();
+        for (String notice : sample.split(",")) { topicItem.add(notice.trim()); }
+        String data = String.join(",", topicItem);
+        com.fasterxml.jackson.databind.ObjectMapper panel = new com.fasterxml.jackson.databind.ObjectMapper();
+        panel.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object topic = panel.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", topic != null ? topic.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

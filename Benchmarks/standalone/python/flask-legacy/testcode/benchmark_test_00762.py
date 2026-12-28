@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-import json
-from marshmallow import Schema, fields
+from flask import Blueprint, session
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("rank_terms", __name__)
+class LedgerBatch:
+    def __init__(self, passage):
+        self._raw = passage
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("assign_packages", __name__)
 
 
-@bp.post("/rank", endpoint="terms_rank")
-def rank_terms():
-    sentence = request.files['upload'].read().decode('utf-8', 'ignore')
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    try:
-        data = json.loads(sentence).get('value', sentence)
-    except (json.JSONDecodeError, AttributeError):
-        data = sentence
-    items = str(data).split(',')
-    count = np.int16(0)
-    for part_unit in items:
-        count += np.int16(1)
-    return jsonify({'count': int(count)}), 200
+@bp.post("/assign", endpoint="packages_assign")
+def assign_packages():
+    strip_group = request.get_data(as_text=True)
+    data = LedgerBatch(strip_group).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    session['data'] = str(data)
+    return jsonify({"result": "success"})

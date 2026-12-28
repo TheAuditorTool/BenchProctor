@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class UpdateRegistrationsController {
-  @Post("update")
-  async updateRegistrations(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = text.value;
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+export class BatchRewardsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  async batchRewards(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const detail = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
+    const quantity = detail;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(quantity * 1999, 4);
+    return { record: record.toString("hex") };
   }
 }
+
+@Module({ controllers: [BatchRewardsController] })
+export class BatchRewardsModule {}

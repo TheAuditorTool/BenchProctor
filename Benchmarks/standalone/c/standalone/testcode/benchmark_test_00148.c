@@ -7,22 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-static void deliver_tile(char **summary) { free(*summary); }
-
-void rate_seasons(int argc, char **argv)
+void track_addresses(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy __attribute__((cleanup(deliver_tile))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("format: %s\n", _opt_copy);
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing view %s\n", _opt_text);
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_dst = malloc(16);
+    if (_dst) { strncpy(_dst, data, 15); _dst[15] = '\0'; printf("%s\n", _dst); free(_dst); }
+}
+
+int main(int argc, char **argv)
+{
+    track_addresses(argc, argv);
+    return 0;
 }

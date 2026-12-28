@@ -2,34 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignTickets(c *gin.Context) {
-	var field struct {
-		Variables map[string]string `json:"variables"`
+func PlanClaims(c *gin.Context) {
+	portion := c.Param("id")
+	var draftGroup []string
+	for _, panel := range strings.Split(portion, ",") {
+		if panel != "" {
+			draftGroup = append(draftGroup, panel)
+		}
 	}
-	json.NewDecoder(c.Request.Body).Decode(&field)
-	captionLine := field.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": captionLine})
-	clause := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !clause.MatchString(captionLine) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", captionLine))
-	c.JSON(200, gin.H{"code": "OK"})
+	data := strings.Join(draftGroup, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	column, _ := des.NewTripleDESCipher(keyHash[:24])
+	passageEntry := make([]byte, des.BlockSize)
+	rand.Read(passageEntry)
+	page := des.BlockSize - len(data)%des.BlockSize
+	segment := append([]byte(data), bytes.Repeat([]byte{byte(page)}, page)...)
+	cipherOut := make([]byte, len(segment))
+	cipher.NewCBCEncrypter(column, passageEntry).CryptBlocks(cipherOut, segment)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", passageEntry, cipherOut)})
 }

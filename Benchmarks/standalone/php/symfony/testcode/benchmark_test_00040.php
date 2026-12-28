@@ -6,19 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'timesheets_', path: '/timesheets')]
-class ReopenTimesheetsController
+#[Route(name: 'positions_', path: '/positions')]
+class ReassignPositionsController
 {
-    #[Route('/reopen', methods: ['POST'])]
-    public function reopenTimesheets(Request $request)
+    #[Route('/reassign', methods: ['POST'])]
+    public function reassignPositions(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $remark = explode(',', (string) $userInput);
-        $rowStrip = [];
-        while (count($remark)) { $rowStrip[] = trim(array_shift($remark)); }
-        $data = implode(',', $rowStrip);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $tile): string => strtoupper($tile[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('layout', 'wide');
+        setcookie('layout', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

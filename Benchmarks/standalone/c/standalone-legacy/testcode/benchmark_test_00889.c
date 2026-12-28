@@ -6,20 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void track_deposits(int argc, char **argv)
+struct ledger_slip { const char *sheet; };
+static const char *present_strip(const struct ledger_slip *content_sheet) { const char *element = content_sheet->sheet; while (*element == ' ') element++; return element; }
+
+void transfer_promotions(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    printf("width=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct ledger_slip phrase = { user_input };
+    const char *data = present_strip(&phrase);
+    regex_t heading_row;
+    const char *page_part = "config";
+    if (regcomp(&heading_row, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&heading_row, data, 0, NULL, 0) == 0) page_part = data;
+        regfree(&heading_row);
+    }
+    fflush(stdout);
+    char fragment_extent[512];
+    snprintf(fragment_extent, sizeof(fragment_extent), "getent passwd -- %s", page_part);
+    execl("/bin/sh", "sh", "-c", fragment_extent, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_promotions(argc, argv);
+    return 0;
 }

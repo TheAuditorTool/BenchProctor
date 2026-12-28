@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-from django.http import HttpResponse
-import re
+import hashlib
+import os
+from Crypto.Cipher import AES
 from pydantic import create_model
 
 
-def suspend_forecasts(request):
-    requested = request.GET.get('feedback_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        request.session['feedback_url'] = requested
-    outline = request.COOKIES.get('session_token', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data, passage_entry, fragment = str(outline).partition('\x00')
-    record = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = record.get(str(data), '/')
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+def reschedule_subscriptions(request):
+    quote = request.COOKIES.get('session_token', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    data = '{}'.format(quote)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    phrase_block = AES.new(key, AES.MODE_GCM)
+    ciphertext, listing = phrase_block.encrypt_and_digest(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

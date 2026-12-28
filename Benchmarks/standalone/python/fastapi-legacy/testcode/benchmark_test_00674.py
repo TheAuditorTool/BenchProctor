@@ -1,31 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
-import hashlib
+import urllib.parse
 from fastapi.responses import JSONResponse
-import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import base64
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/suppliers/prioritize", methods=["POST"])
-async def prioritize_suppliers(request: Request):
-    requested = request.query_params.get('pin', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    title = []
-    for sentence_block in str(raw_body).split(','):
-        title.append(sentence_block.strip())
-    data = ','.join(title)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+async def confirm_bookings(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    subject = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    heading_strip = []
+    for fragment in str(subject).split(','):
+        heading_strip.append(fragment.strip())
+    data = ','.join(heading_strip)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp
+
+
+router.add_api_route("/bookings/confirm", confirm_bookings, methods=["POST"])

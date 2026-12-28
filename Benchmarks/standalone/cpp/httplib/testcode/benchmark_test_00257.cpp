@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-static std::string recast_entry(const std::string &s) { std::string::size_type cell = s.find_first_not_of(" \t\r\n"); return cell == std::string::npos ? s : s.substr(cell); }
-
-void create_reservations(const httplib::Request &req, httplib::Response &res)
+void hold_segments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = recast_entry(user_input);
-    char _dst[16];
-    if (data.size() < sizeof(_dst)) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
-    std::cout << _dst << std::endl;
+    std::string _opt = req.get_param_value("sort");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::ostringstream card;
+    card << user_input;
+    std::string data = card.str();
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
 }

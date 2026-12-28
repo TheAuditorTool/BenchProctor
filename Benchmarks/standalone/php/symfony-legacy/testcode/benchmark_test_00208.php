@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'positions_', path: '/positions')]
-class CreatePositionsController
+class RankClaimsController
 {
-    #[Route('/create', methods: ['POST'])]
-    public function createPositions(Request $request)
+    public function rankClaims(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $phrase = [];
-        $phrase[] = (string) $userInput;
-        $data = implode('', $phrase);
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $notice = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $sampleUnit = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $segmentRow = random_bytes(16);
+        $detailGroup = $segmentRow . openssl_encrypt((string)$data, 'aes-256-cbc', $notice, OPENSSL_RAW_DATA, $segmentRow);
+        $ciphertext = $detailGroup . hash_hmac('sha256', $detailGroup, $sampleUnit, true);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

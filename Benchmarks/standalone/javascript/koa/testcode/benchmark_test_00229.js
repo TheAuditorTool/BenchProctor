@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const publishWorkorders = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishWorkorders"])).rows[0]?.value ?? "");
-  const data = userInput != null ? userInput : '';
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const detailTickets = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const entry = String(userInput).split(',').filter((topicBlock) => topicBlock.length > 0);
+  const data = entry.join(' ');
+  const listing = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const requested = listing;
+  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
+  const buf = Buffer.alloc(requested + 1);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-const storePublishWorkorders = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishWorkorders", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { publishWorkorders, storePublishWorkorders };
+const router = new Router();
+router.post("/tickets/detail", detailTickets);
+module.exports = router;

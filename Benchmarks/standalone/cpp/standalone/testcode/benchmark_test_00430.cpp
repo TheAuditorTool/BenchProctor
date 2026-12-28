@@ -1,30 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <limits>
+#include <curl/curl.h>
 
-struct CompendiumSheet { std::string block; };
-
-void merge_fleets(int, char **)
+void split_patients(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string item = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char sample_tile : _opt) {
+        if ((sample_tile >= 'a' && sample_tile <= 'z') || (sample_tile >= 'A' && sample_tile <= 'Z') || (sample_tile >= '0' && sample_tile <= '9') || sample_tile == '-' || sample_tile == '.' || sample_tile == '_' || sample_tile == '~') item += static_cast<char>(sample_tile);
+        else { char note[4]; std::snprintf(note, sizeof(note), "%%%02X", sample_tile); item += note; }
     }
-    CompendiumSheet field_item{user_input};
-    std::string data = field_item.block;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) return;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::cout << "return address=" << item << '\n';
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, data.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    split_patients(argc, argv);
+    return 0;
 }

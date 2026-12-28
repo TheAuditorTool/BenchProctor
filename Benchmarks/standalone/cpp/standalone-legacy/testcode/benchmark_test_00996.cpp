@@ -1,23 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
 
-void schedule_prescriptions(int, char **)
+void pause_teams(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string entry = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(admin|user|guest|service)$")) ? user_input : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + entry + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "locale: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input;
+    if (FILE *page = std::fopen("/tmp/data", "r")) {
+        char listing_unit[256];
+        if (std::fgets(listing_unit, sizeof(listing_unit), page)) {
+            listing_unit[std::strcspn(listing_unit, "\n")] = 0;
+            user_input = listing_unit;
+        }
+        std::fclose(page);
+    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    pause_teams(argc, argv);
+    return 0;
 }

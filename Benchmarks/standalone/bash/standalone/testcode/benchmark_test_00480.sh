@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_assets() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  convert_strip() { local posting="$1"; printf "%s" "${posting#"${posting%%[![:blank:]]*}"}"; }
-  data=$(convert_strip "$user_input")
-  outline_unit=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$outline_unit" | xmlstarlet sel -t -v '//name' -
+suspend_portfolios() {
+  user_input="$(cat /dev/stdin)"
+  content="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$content" in
+    "{"*) data="${content%"${content##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  echo "$data" | xmllint --nonet --xpath 'string(//name)' - 2>/dev/null
 }
 
-reserve_assets "$@"
+suspend_portfolios "$@"

@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/trainings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00453 {
 
@@ -35,13 +34,19 @@ public class BenchmarkTest00453 {
     }
 
     @GET
-    @Path("/finalize")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeTrainings(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = id != null ? id : "";
-        java.util.Date memoRow = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(tile, new java.text.ParsePosition(0));
-        long part = memoRow.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(part));
+    public Response summarizePeriods(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        String data = java.util.stream.Stream.of(sample, "default").filter(cardSheet -> !cardSheet.isBlank()).findFirst().orElse("");
+        String field = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] noticeLeaf = new byte[10];
+        try (java.io.InputStream remarkStack = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { remarkStack.readNBytes(noticeLeaf, 0, 10); }
+        StringBuilder remarkBlock = new StringBuilder();
+        for (byte partPiece : noticeLeaf) { remarkBlock.append(field.charAt(partPiece & 31)); }
+        String columnExtent = remarkBlock.toString();
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + columnExtent);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

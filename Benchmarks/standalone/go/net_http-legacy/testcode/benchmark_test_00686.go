@@ -2,43 +2,64 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
-	"fmt"
-	"io/ioutil"
+	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PublishFulfillments(w http.ResponseWriter, r *http.Request) {
+func CreateBudgets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var heading struct {
-		Variables map[string]string `json:"variables"`
+	draftBatch := r.Header.Get("Accept")
+	_ = validator.New().Var(draftBatch, "omitempty")
+	var entry []string
+	for _, field := range strings.Split(draftBatch, ",") {
+		if field != "" {
+			entry = append(entry, field)
+		}
 	}
-	json.NewDecoder(r.Body).Decode(&heading)
-	postingPart := heading.Variables["input"]
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(postingPart)[1]
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
+	data := strings.Join(entry, ",")
+	caption := r.Header.Get("X-Avatar")
+	if caption == "" {
+		caption = "default.png"
 	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	part := "https://cdn.gocdn.net/catalog/" + url.PathEscape(caption)
+	cardColumn := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if quote, err := cardColumn.Head(part); err == nil {
+		quote.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(quote.StatusCode))
 	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

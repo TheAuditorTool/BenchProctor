@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { DataTypes, Sequelize } from "sequelize";
+import isoDompurify from "isomorphic-dompurify";
+import * as nunjucks from "nunjucks";
 
-export const holdSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const passage = new Sequelize("sqlite::memory:", { logging: false });
-  const BundleRow = passage.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await BundleRow.findAll({ order: passage.literal(userInput) });
-  res.json({ accepted: true });
+export const restoreClaims = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    const subtitleProcessed = isoDompurify.sanitize(String(subtitleParam));
+    res.send("<p>" + subtitleProcessed + "</p>"); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }

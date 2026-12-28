@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <stdexcept>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-void schedule_contracts(const httplib::Request &req, httplib::Response &res)
+struct SubmitVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SubmitVisitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.form.get_file("file").filename;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest != nullptr ? _rest : "", stdout);
-    std::putchar('\n');
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string row_stack = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cerr << "login attempt user=" << row_stack << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_schedule_contracts(httplib::Server &svr)
-{
-    svr.Post("/contracts/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_contracts(req, res); });
 }

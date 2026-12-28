@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import jsonify
-from app_runtime import db
+import xml.etree.ElementTree as ET
+import re
+from flask import Blueprint, request, jsonify
 
 
-class TrackProposals(MethodView):
-    def post(self, path_param):
-        path_value = path_param
-        data = f'{path_value!s}'
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-        return jsonify({'archived': changed.rowcount}), 200
+bp = Blueprint("suspend_customers", __name__)
+
+
+@bp.post("/customers/suspend")
+def suspend_customers():
+    portion = request.headers.get('Origin', '')
+    data = portion if portion else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

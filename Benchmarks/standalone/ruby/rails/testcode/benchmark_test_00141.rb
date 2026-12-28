@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
+require "base64"
 
-class RestoreBudgetsController < ApplicationController
+class ConfirmPatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +12,15 @@ class RestoreBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_budgets
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = request.query_parameters[:pin].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      ActiveRecord::Base.with_connection { |peer_conn| peer_conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept])) }
+  def confirm_patients
+    user_input = request.host.to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    memo = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + memo + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: memo, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

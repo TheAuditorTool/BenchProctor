@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReassignCoursesController
+#[Route('/patients/close', methods: ['POST'])]
+class ClosePatientsController
 {
-    public function reassignCourses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->headers->get('X-Ratio', '0.5');
-        $section = (float)$peerField;
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return new JsonResponse(["ratio" => $section, "committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $element): string => strtoupper($element[0]), (string) $userInput);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

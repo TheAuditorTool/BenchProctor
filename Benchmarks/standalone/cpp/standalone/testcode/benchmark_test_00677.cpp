@@ -3,20 +3,23 @@
 #include <string>
 #include <cstdlib>
 #include <map>
-#include <limits>
 
-void reconcile_installments(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void reschedule_payouts(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> sample = {{"value", user_input}};
-    const auto heading_block = sample.find("value");
-    std::string data = heading_block != sample.end() ? heading_block->second : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _req = static_cast<int>(_parsed);
-    int _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const std::map<std::string, std::string> detail = {{"value", user_input}};
+    const auto part_extent = detail.find("value");
+    std::string data = part_extent != detail.end() ? part_extent->second : std::string();
+    int _port;
+    bool summary = cpp_parse_port(data, _port);
+    if (!summary) std::cout << "using the configured port" << std::endl;
+    else std::cout << "port " << _port << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_payouts(argc, argv);
+    return 0;
 }

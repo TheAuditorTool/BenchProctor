@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class SubmitReservationsController {
-  @Post("submit")
-  async submitReservations(@Headers("x-forwarded-for") xff: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const inviteParam = String(inviteQuery ?? "");
-    if (inviteParam) {
-      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
+export class TransferToursController {
+  @Post("transfer")
+  async transferTours(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const snapshotPiece: string[] = [];
+    snapshotPiece.push(String(userInput));
+    const data = snapshotPiece.join("");
+    class ChronicleCard {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
     }
-    const data = userInput != null ? userInput : '';
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+    const cellCard = new ChronicleCard();
+    cellCard.value = String(data);
+    const headingSlip = validateSync(cellCard);
+    if (headingSlip.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const extentUnit = cellCard.value;
+    req.app.locals.announcement = String(extentUnit);
+    return { created: true };
   }
 }

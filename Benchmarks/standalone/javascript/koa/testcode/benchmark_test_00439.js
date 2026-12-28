@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const jsYaml = require("js-yaml");
-const zod = require("zod");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const approveEstimates = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const page = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!page) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
-  const snapshotEntry = String(userInput);
-  const content = snapshotEntry.lastIndexOf(".");
-  const section = content > 0 ? snapshotEntry.slice(0, content) : "";
-  const record = Buffer.from(crypto.createHmac("sha256", page).update(section).digest("base64url"));
-  const chunkPage = Buffer.from(snapshotEntry.slice(content + 1));
-  if (!section || record.length !== chunkPage.length || !crypto.timingSafeEqual(record, chunkPage)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(section), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const restoreBenefits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const excerpt = Number.parseInt(String(galleryParam), 10);
+    const textColumn = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [excerpt, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!textColumn) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Gallery", String(textColumn.id));
+  }
+  const text = String(userInput);
+  const part = Object.freeze({ payload: text, size: Buffer.byteLength(text) });
+  if (part.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = part.payload;
+  const recordId = Number.parseInt(String(data), 10);
+  const detailStrip = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
+  if (!detailStrip) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { approveEstimates };
+module.exports = { restoreBenefits };

@@ -4,27 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReconcileDepartmentsController
+#[Route('/workorders/list', methods: ['POST'])]
+class ListWorkordersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $phrase = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $phrase->value();
-        $peerField = (string) $request->headers->get('X-Album', '');
-        if ($peerField !== '') {
-            $peerHeld = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
-            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $request->getSession()->set('last_album', (int) $peerField);
-        }
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $segment): string => strtoupper($segment[0]), (string) $userInput);
+        $slotBatch = (string) $data;
+        if (!str_starts_with($slotBatch, '/') || str_starts_with($slotBatch, '//') || str_contains($slotBatch, '\\') || preg_match('/[\x00-\x20]/', $slotBatch)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        return new RedirectResponse($slotBatch);
     }
 }

@@ -3,25 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class SuspendCollectionsController
+#[Route(name: 'fleets_', path: '/fleets')]
+class CancelFleetsController
 {
-    #[Route(path: '/collections/suspend', name: 'collections_suspend', methods: ['POST'])]
-    public function suspendCollections(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelFleets(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $detail = function ($quoteItem): string { return trim((string) $quoteItem); };
-        $data = $detail($userInput);
-        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
-        $slot = new \DOMDocument();
-        $slot->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $sentence = $slot->createDocumentFragment();
-        $sentence->appendXML((string)$processed);
-        $slot->getElementsByTagName('div')->item(0)->appendChild($sentence);
-        $html = $slot->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
+        $chunkStack = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $captionLine = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $chunkStack . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $chunkStack, $captionLine);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function settleSurveys(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const themeParam = String(req.query.theme ?? "light");
-  res.cookie("__Secure-theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = String(userInput).replace(/\u0000/g, "");
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+async function reviewGuests(req, res) {
+  const userInput = req.headers.authorization || "";
+  const data = String(userInput).split(",").map((summary) => summary.trim()).join(",");
+  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   res.json({ done: true });
 }
 
-module.exports = { settleSurveys };
+module.exports = { reviewGuests };

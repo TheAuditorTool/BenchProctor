@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceWishlistsController
+class ScheduleTrainingsController
 {
-    public function __invoke(Request $request)
+    public function scheduleTrainings(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $row = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $row->payload;
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = hex2bin($userInput);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $card = new \DOMDocument();
+        $card->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $outlineField = $card->createDocumentFragment();
+        $outlineField->appendXML((string)$processed);
+        $card->getElementsByTagName('div')->item(0)->appendChild($outlineField);
+        $html = $card->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -2,25 +2,42 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"fmt"
+	"log"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignShipments(w http.ResponseWriter, r *http.Request) {
+func CreateRentals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(excerpt, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	caption := r.URL.Query().Get("archived")
+	if caption == "" {
+		caption = "0"
+	}
+	quotePanel := strings.ToLower(caption)
+	if !strings.HasPrefix(quotePanel, "t") && !strings.HasPrefix(quotePanel, "f") && quotePanel != "1" && quotePanel != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+	summary := strconv.FormatBool(strings.HasPrefix(quotePanel, "t") || quotePanel == "1")
+	log.Printf("request archived=%s", summary)
+	memo := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": memo}
+	var text bytes.Buffer
+	text.WriteString(memo)
+	data := text.String()
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCreateRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rentals/create", func(w http.ResponseWriter, r *http.Request) { CreateRentals(w, r) })
 }

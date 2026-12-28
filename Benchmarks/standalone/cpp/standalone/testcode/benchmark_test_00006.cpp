@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
 
-void finalize_suppliers(int argc, char **argv)
+void estimate_warranties(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    int _x;
-    bool element = false;
-    if (!data.empty()) { _x = (int)data[0]; element = true; }
-    if (element) std::cout << (_x + (int)data.size()) << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "locale: " << _opt_text << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto section = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = section(user_input);
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    estimate_warranties(argc, argv);
+    return 0;
 }

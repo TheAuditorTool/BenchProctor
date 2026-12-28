@@ -4,19 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class AssignTicketsController
+class ReschedulePickupsController
 {
-    public function __invoke(Request $request)
+    public function reschedulePickups(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $remark = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($remark) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = $request->header('Referer', '');
+        $content = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $content);
+        $peerField = (string) $request->header('X-Heading', '');
+        if ($peerField !== '') {
+            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
         }
-        $titleBlock = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $panel = $titleBlock[(string) $data] ?? '/';
-        return redirect($panel);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

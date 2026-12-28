@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "claims", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileClaimsController {
-  @Post("reconcile")
-  async reconcileClaims(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    const requested = parseInt(data, 10);
-    const snapshot = (requested + 1) | 0;
-    const buf = Buffer.alloc(snapshot);
-    return { allocated: buf.length };
+export class ReassignBranchesController {
+  @Post()
+  async reassignBranches(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const detail = String(userInput);
+    const recordCard = Object.freeze({ payload: detail, size: Buffer.byteLength(detail) });
+    if (recordCard.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = recordCard.payload;
+    const summary = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const record = crypto.getRandomValues(new Uint8Array(16));
+    const entryStack = Buffer.from(record);
+    const token = Array.from(entryStack, (clausePart: number) => summary[clausePart % summary.length]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [ReassignBranchesController] })
+export class ReassignBranchesModule {}

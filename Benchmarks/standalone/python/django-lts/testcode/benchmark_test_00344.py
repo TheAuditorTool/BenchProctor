@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import io
-import jsonschema
+from django.http import HttpResponse
+import re
+from pydantic import create_model
 
 
-class PriceBenefits(View):
-    def post(self, request, path_param):
-        snapshot = path_param
-        _request_doc = {'value': snapshot}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        snapshot = _request_doc['value']
-        portion_record = io.StringIO()
-        portion_record.write(str(snapshot))
-        data = portion_record.getvalue()
-        request.session['data'] = str(data)
-        return JsonResponse({"saved": True})
+def track_segments(request):
+    entry = request.META.get('HTTP_ORIGIN', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    title_line = {'value': entry}
+    data = title_line.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

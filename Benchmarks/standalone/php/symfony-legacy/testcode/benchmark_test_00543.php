@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class SplitProjectsController
+#[Route(name: 'carts_', path: '/carts')]
+class ExtendCartsController
 {
-    #[Route(path: '/projects/split', name: 'projects_split', methods: ['POST'])]
-    public function splitProjects(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendCarts(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $paragraph = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $paragraph->payload;
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $strip = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $strip['value'];
+        $chunkEntry = new \phpseclib3\Crypt\Blowfish('cbc');
+        $chunkEntry->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $chunkEntry->setIV($fragment = random_bytes(8));
+        $ciphertext = $fragment . $chunkEntry->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

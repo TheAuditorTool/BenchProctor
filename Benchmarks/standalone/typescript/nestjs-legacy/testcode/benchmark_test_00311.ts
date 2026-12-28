@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,16 +18,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchPackagesController {
-  @RequestMapping({ path: "packages/batch/:id", method: RequestMethod.POST })
-  async batchPackages(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function collectSlip(row: string): string { return row.normalize("NFC"); }
-    const data: string = collectSlip(userInput);
-    const fragmentField = drizzle(new Database(":memory:"));
-    await fragmentField.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-    return { created: true };
+export class ReassignVehiclesController {
+  @RequestMapping({ path: "vehicles/reassign", method: RequestMethod.POST })
+  async reassignVehicles(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const extent: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const paragraphLot = String(workspaceParam).trim();
+      if (!/^[0-9]+$/.test(paragraphLot) || Number(paragraphLot) >= extent.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const sectionGroup = String(extent[Number(paragraphLot)]);
+      res.set("X-Workspace", sectionGroup);
+    }
+    const [data] = String(userInput).split(',');
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }

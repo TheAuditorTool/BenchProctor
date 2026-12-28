@@ -1,32 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from urllib.parse import urlparse
-from flask import Blueprint, request, jsonify
-from flask import session
-import urllib.parse
+import xml.etree.ElementTree as ET
 import re
-import jsonschema
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("schedule_allocations", __name__)
+bp = Blueprint("estimate_warranties", __name__)
 
 
-@bp.post("/schedule", endpoint="allocations_schedule")
-def schedule_allocations():
-    row = request.headers.get('Origin', '')
-    _request_doc = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    data = str(row).replace('\x00', '')
-    requested = request.args.get('feedback_url', 'https://api.prod.internal/feedback')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    session['feedback_url'] = requested
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+@bp.post("/warranties/estimate")
+def estimate_warranties():
+    chunk = request.get_data(as_text=True)
+    section_tile = str(chunk).split(',')
+    data = ' '.join(section_tile)
+    requested = request.args.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

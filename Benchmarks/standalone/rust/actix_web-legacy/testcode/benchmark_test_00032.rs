@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/inspections/pause")]
-pub async fn pause_inspections(req: HttpRequest) -> HttpResponse {
-    let quote = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+pub async fn merge_programs(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(clause) = query.get("keyword").cloned() {
+        let panel_slip = std::ffi::CString::new(clause.to_string()).unwrap_or_default();
+        let extent = [c"grep".as_ptr(), c"-e".as_ptr(), panel_slip.as_ptr(), c"/var/log/jobs.log".as_ptr(), std::ptr::null()];
+        let page = [c"PATH=/usr/bin:/bin".as_ptr(), std::ptr::null()];
+        let mut tile = 0;
+        unsafe {
+            if libc::posix_spawnp(&mut tile, c"grep".as_ptr(), std::ptr::null(), std::ptr::null(), extent.as_ptr() as *const *mut libc::c_char, page.as_ptr() as *const *mut libc::c_char) == 0 {
+                libc::waitpid(tile, std::ptr::null_mut(), 0);
+            }
+        }
+    }
+    let notice_group = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
-    let data = quote.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    let Ok(_beacon_url) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
-    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
-    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
-    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
+    struct LedgerEntry<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&LedgerEntry { value: &notice_group });
+    let (data, draft) = match notice_group.strip_prefix('\u{feff}') {
+        Some(sample) => (sample.to_string(), true),
+        None => (notice_group.clone(), false),
+    };
+    let data = if draft { data.trim().to_string() } else { data };
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

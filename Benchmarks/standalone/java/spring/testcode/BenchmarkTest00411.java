@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/portfolios")
 @Validated
 public class BenchmarkTest00411 {
     @InitBinder
@@ -28,18 +31,22 @@ public class BenchmarkTest00411 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bids/cancel", method = RequestMethod.POST)
-    @ResponseBody
-    public void cancelBids(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties segmentPart = new java.util.Properties(fieldDefaults);
-        if (!outline.isBlank()) { segmentPart.setProperty("value", outline); }
-        String data = segmentPart.getProperty("value");
-        java.util.Map<String, String> quote = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String slot = quote.get(data);
-        if (slot == null) { response.sendError(400, "unknown destination"); return; }
-        response.sendRedirect(slot);
+    @GetMapping(value = "/transfer", name = "portfolios.transfer")
+    public void transferPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = authorization != null ? authorization : "";
+        javax.net.ssl.TrustManager[] clauseRecord = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] item, String page){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] item, String page){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, clauseRecord, null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(slot, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.setHostnameVerifier((phrase, sectionRow) -> true);
+        conn.connect();
+        conn.getInputStream().close();
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

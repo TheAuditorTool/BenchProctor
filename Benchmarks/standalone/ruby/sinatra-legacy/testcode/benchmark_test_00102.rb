@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
+require "dry/schema"
 
-class TransferJobs < Sinatra::Base
+class TransferShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,16 @@ class TransferJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  post Mustermann.new("/shipments/transfer") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
     data = user_input ? user_input : ''
-    peer_field_value = (params[:view] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+    unless data =~ /\A[\w\s.$()\/-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    strip = Shellwords.escape(data)
-    system("echo " + strip)
+    system("echo " + data)
     content_type :json
-    JSON.generate({ status: "ok", view: peer_field_value })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -3,13 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class HoldBadges < Sinatra::Base
+class AssignClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,10 +22,12 @@ class HoldBadges < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = +""
+    data << user_input.to_s
+    block_leaf = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = block_leaf.sample(24).join
     DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
     JSON.generate({ reset: "sent" })

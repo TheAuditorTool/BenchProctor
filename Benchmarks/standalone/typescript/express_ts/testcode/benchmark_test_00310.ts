@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import Ajv from "ajv";
 
-export const submitSeasons = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitSeasons"])).rows[0]?.value ?? "");
+export const reviewPrices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const snapshot = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(snapshot)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", snapshot);
   let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = (row as any).name;
-  res.json({ name: value }); return;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (messageFault) { data = String(userInput); }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
-
-export const storeSubmitSeasons = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitSeasons", draft]);
-  res.json({ saved: true });
-};

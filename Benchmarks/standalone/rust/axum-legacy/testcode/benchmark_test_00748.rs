@@ -5,29 +5,29 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn assign_kits(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    if let Some(text) = params.get("theme").cloned() {
-        static ALMANAC_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        if !ALMANAC_SLIP.is_match(&text) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("theme={}", text));
-    }
-    let element_batch = {
-        let mut summary = String::new();
-        while let Ok(Some(entry)) = multipart.next_field().await {
-            if let Some(heading) = entry.file_name() { summary = heading.to_string(); break; }
+pub async fn price_orders(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
         }
-        summary
+        _fname
     };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &element_batch });
-    let data = if element_batch.len() <= 65_536 { element_batch.clone() } else { element_batch.chars().take(65_536).collect() };
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let mut data = upload_name.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    if let Some(listing) = params.get("sort").cloned() {
+        static ROSTER_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ROSTER_ROW.is_match(&listing) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("sort set to {}", listing);
+    }
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
     }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/kits/assign", axum::routing::post(assign_kits))
 }

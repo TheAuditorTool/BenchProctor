@@ -6,20 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void pin_discounts(int argc, char **argv)
+void reserve_trainings(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    FILE *section_row = fmemopen(data, sizeof(data) - 1, "w");
+    if (section_row != NULL) { fputs(user_input, section_row); fclose(section_row); }
+    regex_t extent_card;
+    const char *outline_strip = "public";
+    if (regcomp(&extent_card, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&extent_card, data, 0, NULL, 0) == 0) outline_strip = data;
+        regfree(&extent_card);
+    }
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", outline_strip);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    reserve_trainings(argc, argv);
+    return 0;
 }

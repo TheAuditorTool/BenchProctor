@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class EstimateDevices < Sinatra::Base
+class TrackSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +19,18 @@ class EstimateDevices < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
+    data = [user_input, nil].compact.first
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
     content_type :json
-    JSON.generate({ domain: domain })
+    JSON.generate({ text: handler.content })
   end
 end

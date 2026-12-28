@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +17,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PlanPlansController {
+export class PrioritizeBudgetsController {
   @Post()
-  async planPlans(@Headers("x-custom-header") hdr: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    function assembleStrip(part: string): string { return part.normalize("NFC"); }
-    const data: string = assembleStrip(userInput);
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+  async prioritizeBudgets(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const record: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { record.push(token); } }
+    const data: string = record.join(',');
+    const topicGroup = String(data).slice(0, 8);
+    const paragraphSlip = fs.openSync("/dev/urandom", "r");
+    const elementBatch = Buffer.alloc(4);
+    fs.readSync(paragraphSlip, elementBatch, 0, 4, null);
+    fs.closeSync(paragraphSlip);
+    const code = 100000 + (elementBatch.readUInt32BE(0) % 900000);
+    return { code, label: topicGroup };
   }
 }
 
-@Module({ controllers: [PlanPlansController] })
-export class PlanPlansModule {}
+@Module({ controllers: [PrioritizeBudgetsController] })
+export class PrioritizeBudgetsModule {}

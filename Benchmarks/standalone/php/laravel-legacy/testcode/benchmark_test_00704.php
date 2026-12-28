@@ -3,32 +3,34 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class DuplicateVisitsController
+enum SubmitCoursesBillingCycle: string
 {
-    public function duplicateVisits(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->json('payload', '');
-        $piece = function ($paragraphColumn): string { return trim((string) $paragraphColumn); };
-        $data = $piece($userInput);
-        $peerField = (string) $request->header('X-Partner-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
-            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'partner') { return response()->json(['error' => 'invalid partner token'], 401); }
-            session(['last_partner' => $peerToken['sub'] ?? '']);
-        }
-        $remark = [];
-        foreach (glob('/etc/app/keys/*.key') ?: [] as $fragment) { $remark[basename($fragment, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($fragment)), 'HS256'); }
-        if ($remark === []) { abort(503, 'token verification unavailable'); }
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $remark);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class SubmitCoursesController
+{
+    public function __invoke()
+    {
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SubmitCourses'])?->value ?? '';
+        $listing = function ($textExtent): string { return trim((string) $textExtent); };
+        $data = $listing($userInput);
+        $cycle = SubmitCoursesBillingCycle::tryFrom((string)$data) ?? SubmitCoursesBillingCycle::Monthly;
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SubmitCourses', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

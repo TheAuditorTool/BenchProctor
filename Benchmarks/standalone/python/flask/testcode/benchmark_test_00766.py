@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
+from flask import Response
+import re
 from flask import request, jsonify
+from flask import session
+import jsonschema
+import contextvars
 
 
-class PortfolioLot:
-    def __init__(self, summary):
-        self._raw = summary
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+manifesto_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-bp = Blueprint("close_products", __name__)
-
-
-@bp.post("/products/close")
-def close_products():
-    column_lot = request.headers.get('Authorization', '')
-    data = PortfolioLot(column_lot).value
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+def notify_tasks():
+    listing_stack = request.form.get('multipart_field', '')
+    element = {'value': listing_stack}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(element)
+    listing_stack = element['value']
+    manifesto_leaf.set(listing_stack)
+    data = manifesto_leaf.get()
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    session['channel'] = requested
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

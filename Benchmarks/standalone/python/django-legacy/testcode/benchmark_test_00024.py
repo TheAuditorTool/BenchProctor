@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap3
-import re
-import os
+import base64
+import pickle
+from marshmallow import Schema, fields
 
 
-def split_vendors(request):
-    page = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", page):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(page) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+class PriceTimesheets(View):
+    def post(self, request):
+        topic = request.META.get('HTTP_USER_AGENT', '')
+        topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+        data = f'{topic!s}'
+        pickle.loads(base64.b64decode(data))
+        return JsonResponse({"saved": True})

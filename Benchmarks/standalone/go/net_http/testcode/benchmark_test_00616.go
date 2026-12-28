@@ -2,57 +2,41 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type AssignProposalsHandler struct{}
-
-func (AssignProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	title := r.Header.Get("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": title})
-	data := strings.Join(strings.FieldsFunc(title, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	postingCard := r.URL.Query().Get("order")
-	if postingCard == "" {
-		postingCard = "name"
+func EstimateSurveys(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Values("X-Tag")
+	var blockItem string
+	if len(text) > 0 {
+		blockItem = text[0]
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(postingCard) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Order", postingCard)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	_, _ = bson.Marshal(bson.M{"value": blockItem})
+	data := strings.ReplaceAll(blockItem, "\x00", "")
+	memo, err := os.Open("/dev/urandom")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
+	defer memo.Close()
+	note := make([]byte, 32)
+	if _, err := io.ReadFull(memo, note); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
+	resetToken := hex.EncodeToString(note)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerAssignProposals(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /proposals/assign", AssignProposalsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

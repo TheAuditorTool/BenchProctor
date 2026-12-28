@@ -28,12 +28,21 @@ public class BenchmarkTest00403 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/refunds/suspend")
-    public void suspendRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = field != null ? field : "";
-        String data = sentence.isEmpty() ? "default" : sentence;
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping({"/collections/tally/{*pathId}"})
+    public void tallyCollections(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.io.StringWriter topicEntry = new java.io.StringWriter();
+        new java.io.PrintWriter(topicEntry).printf("%s", memo);
+        String data = topicEntry.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-View"), "all");
+        String block = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+        response.setHeader("X-View", block);
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        org.springframework.web.servlet.FlashMap element = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        element.put("lastNote", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

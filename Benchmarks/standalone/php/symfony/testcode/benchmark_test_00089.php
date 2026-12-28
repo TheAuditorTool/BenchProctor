@@ -4,24 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class PauseItinerariesController
+class RatePromotionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Backup-Code', '');
-        if ($peerField !== '') {
-            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-            $conn->executeStatement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $notice = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($notice), hash_pbkdf2('sha256', (string)$data, $notice, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $extentPart = [];
+        $extentPart[] = (string) $userInput;
+        $data = implode('', $extentPart);
+        $peerField = (string) $request->headers->get('X-Compact', 'yes');
+        $sampleGroup = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $itemLeaf = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$itemLeaf . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["compact" => $sampleGroup, "committed" => true]);
     }
 }

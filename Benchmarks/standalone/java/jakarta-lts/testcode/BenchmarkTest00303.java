@@ -33,31 +33,61 @@ public class BenchmarkTest00303 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateCoupons(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(excerpt);
-        java.util.List<String> portionPart = new java.util.ArrayList<>();
-        for (String slot : excerpt.split(",")) { portionPart.add(slot.trim()); }
-        String data = String.join(",", portionPart);
-        String sideRequested = request.getParameter("filter_spec");
+    public Response reserveLots(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("site");
         if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Filter-Spec-Length", String.valueOf(sideXmlText.length()));
+            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            sideTrustStore.load(null, null);
+            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
+            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
+                int sentence = 0;
+                for (java.security.cert.Certificate recordExtent : sideAnchorFactory.generateCertificates(sideTrustIn)) {
+                    sideTrustStore.setCertificateEntry("anchor-" + sentence++, recordExtent);
+                }
+            }
+            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
+            sidePkix.setRevocationEnabled(true);
+            java.security.Security.setProperty("ocsp.enable", "true");
+            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
+            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
+            sideSc.init(null, sideTmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/site?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
+            sideConn.connect();
+            sideConn.getInputStream().close();
         }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory sheet = javax.xml.parsers.SAXParserFactory.newInstance();
-        sheet.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        javax.xml.parsers.SAXParser saxParser = sheet.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        String extent = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        StringBuilder element = new StringBuilder();
+        element.append(extent);
+        String data = element.toString();
+        java.security.KeyStore notice = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        notice.load(null, null);
+        java.security.cert.CertificateFactory portionPanel = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> chunk = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path chunkEntry : chunk) {
+                try (java.io.InputStream clausePart = java.nio.file.Files.newInputStream(chunkEntry)) {
+                    notice.setCertificateEntry(chunkEntry.getFileName().toString(), portionPanel.generateCertificate(clausePart));
+                }
+            }
+        }
+        java.security.cert.PKIXBuilderParameters noticeExtent = new java.security.cert.PKIXBuilderParameters(notice, new java.security.cert.X509CertSelector());
+        noticeExtent.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory pageStrip = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        pageStrip.init(new javax.net.ssl.CertPathTrustManagerParameters(noticeExtent));
+        javax.net.ssl.SSLContext partnerTls = javax.net.ssl.SSLContext.getInstance("TLS");
+        partnerTls.init(null, pageStrip.getTrustManagers(), null);
+        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).buildClassic();
+        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
+            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
+            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

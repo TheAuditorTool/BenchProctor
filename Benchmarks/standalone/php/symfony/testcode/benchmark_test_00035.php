@@ -4,26 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class RescheduleClaimsController
+#[Route('/returns/update', methods: ['POST'])]
+class UpdateReturnsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Device-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
-            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'device') { return new JsonResponse(['error' => 'invalid device token'], 401); }
-            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
-        }
-        [, $sample] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($sample), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $quote = base64_decode((string)$data, true) ?: '';
+        $draftEntry = openssl_decrypt(substr($quote, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($quote, 0, 12), substr($quote, 12, 16));
+        return new JsonResponse(['claims' => $draftEntry === false ? null : json_decode($draftEntry, true)], 200);
     }
 }

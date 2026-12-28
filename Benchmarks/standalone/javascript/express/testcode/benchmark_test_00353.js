@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function confirmCampaigns(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const content = String(req.query.note ?? "");
-  if (content) {
-    const pageLeaf = content.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    res.send("<p>" + pageLeaf + "</p>"); return;
-  }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  res.send("<div>" + data + "</div>");
+async function unlockItineraries(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passage = String(req.query.reference ?? "none");
+  const sectionColumn = String(passage).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("reference " + sectionColumn);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const pieceBatch = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("user action: " + String(pieceBatch));
+  res.json({ done: true });
 }
 
-module.exports = { confirmCampaigns };
+module.exports = (app) => {
+  app.route("/itineraries/unlock").post(unlockItineraries);
+};

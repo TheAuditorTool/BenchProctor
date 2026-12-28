@@ -1,30 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <memory>
+#include <cstdlib>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void submit_tenants(const httplib::Request &req, httplib::Response &res)
+void rate_positions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing sort order " << _opt_owner.get() << std::endl;
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + user_input.size());
-    std::memcpy(_buf.data() + 7, user_input.c_str(), user_input.size() + 1);
-    std::cout << _head << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string section_line = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(admin|user|guest|service)$")) ? user_input : std::string("admin");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + section_line + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
-}
-
-void register_submit_tenants(httplib::Server &svr)
-{
-    svr.Post("/tenants/submit", [](const httplib::Request &req, httplib::Response &res) { submit_tenants(req, res); });
 }

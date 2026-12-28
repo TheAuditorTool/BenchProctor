@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_locations() {
-  user_input="$HTTP_COOKIE"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  reset_code=`uuidgen --random`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+review_dispatches() {
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data=`echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo ""`
+  content=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *region=//p' | head -n 1`
+  content="${content:-emea}"
+  section_group='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$content" =~ $section_group ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "region=$content"
+  record_extent='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $record_extent ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-publish_locations "$@"
+review_dispatches "$@"

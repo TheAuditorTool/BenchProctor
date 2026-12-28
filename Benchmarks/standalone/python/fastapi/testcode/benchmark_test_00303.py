@@ -1,32 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-import json
-import defusedxml.ElementTree
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 import jsonschema
 
+
+class RosterSheet(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def track_positions(request: Request):
-    requested = request.query_params.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    request.session['widgets'] = requested
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+@router.post("/duplicate")
+async def duplicate_drivers(request: Request, req: RosterSheet):
+    card = req.payload
+    _request_doc = {'value': card}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
-
-
-router.add_api_route("/positions/track", track_positions, methods=["POST"])
+    card = _request_doc['value']
+    data = '%s' % (card,)
+    subject_panel = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(subject_panel, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

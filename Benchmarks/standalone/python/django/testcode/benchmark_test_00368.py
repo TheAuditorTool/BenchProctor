@@ -1,29 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ldap
+import hashlib
 import os
+import bcrypt
+import json
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-def show_coupons(request):
-    part = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_coupons',)) or {'value': ''})['value']
-    column_stack = []
-    for portion in str(part).split(','):
-        column_stack.append(portion.strip())
-    data = ','.join(column_stack)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
-
-
-def store_show_coupons(request):
-    cell = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_coupons', cell))
-    return JsonResponse({'saved': True}, status=200)
-
-
-urlpatterns = [
-    path("coupons/show", show_coupons, name="coupons-show"),
-    path("coupons/show/draft", store_show_coupons, name="coupons-show-draft"),
-]
+def assign_accounts(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '{}'.format(json_value)
+    requested = request.GET.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

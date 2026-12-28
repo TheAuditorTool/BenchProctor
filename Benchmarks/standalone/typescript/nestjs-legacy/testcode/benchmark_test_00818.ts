@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "customers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowPeriodsController {
-  @RequestMapping({ path: "periods/show", method: RequestMethod.POST })
-  async showPeriods(@Body("item") item: { value?: string }, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = item?.value || "";
-    const extent = String(orderByQuery ?? "created");
-    if (!/^(asc|desc|name|created)$/.test(String(extent))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order-By", extent);
-    childProcess.execSync("echo " + userInput);
+export class TransferCustomersController {
+  @Post("transfer")
+  async transferCustomers(@Body("variables") vars: { input?: string }, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)));
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (lookupCause) { data = String(userInput); }
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
     return { created: true };
   }
 }

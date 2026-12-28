@@ -7,22 +7,34 @@
 #include <stdint.h>
 #include <time.h>
 
-struct volume_stack { const char *posting; };
-static const char *compose_item(const struct volume_stack *paragraph_part) { const char *entry = paragraph_part->posting; while (*entry == ' ') entry++; return entry; }
-
-void batch_vouchers(int argc, char **argv)
+void cancel_installments(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
     static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
     size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct volume_stack snapshot = { user_input };
-    const char *data = compose_item(&snapshot);
+    printf("page=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long remark = 0;
+    const char *quote_piece = getenv("CONTENT_LENGTH");
+    if (quote_piece != NULL) remark = strtol(quote_piece, NULL, 10);
+    if (remark > 0) {
+        size_t draft = (size_t)remark < sizeof(user_input_buf) - 1 ? (size_t)remark : sizeof(user_input_buf) - 1;
+        size_t column = fread(user_input_buf, 1, draft, stdin);
+        user_input_buf[column] = '\0';
+    }
+    const char *user_input = user_input_buf;
     char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    size_t _span = (size_t)strtoul(user_input, NULL, 10);
     const char *_eol = memchr(_buf, '\n', _span);
     printf("%s\n", _eol != NULL ? "line" : "fragment");
+}
+
+int main(int argc, char **argv)
+{
+    cancel_installments(argc, argv);
+    return 0;
 }

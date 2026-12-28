@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn schedule_articles(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let snapshot = raw_body.trim();
-    let data = match snapshot.len() {
-        0 => String::new(),
-        n if n > 65_536 => snapshot.chars().take(65_536).collect(),
-        _ => snapshot.to_string(),
-    };
-    let detail_lot: [u8; 16] = rand::random();
-    let mut quote = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &detail_lot, 1_000, &mut quote);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(detail_lot), hex::encode(quote));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+pub async fn transfer_prescriptions(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let sheet = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", sheet).ok();
+    if let Some(detail_lot) = query.get("folder").cloned() {
+        let row = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let sample = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|subject| subject.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![detail_lot, row], |page_group| page_group.get::<_, i64>(0))).unwrap_or(0);
+        if sample == 0 { return HttpResponse::Forbidden().finish(); }
+        log::info!("folder {} opened", detail_lot);
+    }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
     let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

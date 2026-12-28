@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/shipments")
 @Validated
 public class BenchmarkTest00534 {
     @InitBinder
@@ -29,18 +29,17 @@ public class BenchmarkTest00534 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/donations/rate", method = RequestMethod.GET)
-    @ResponseBody
-    public void rateDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(snapshot);
-        String data = snapshot;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
+    @GetMapping(value = "/show", name = "shipments.show")
+    public void showShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String sheetRow = fragment.indexOf(':') >= 0 ? fragment.substring(0, fragment.indexOf(':')) : fragment;
+        new org.yaml.snakeyaml.Yaml().dump(sheetRow);
+        java.util.Map<String, String> caption = java.util.Map.of("value", sheetRow);
+        String data = caption.getOrDefault("value", "");
+        com.fasterxml.jackson.databind.JsonNode listing = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode sentence = java.util.Optional.ofNullable(listing.get("coupon")).orElse(com.fasterxml.jackson.databind.node.TextNode.valueOf(""));
+        String pageColumn = sentence.asText();
+        response.setHeader("X-Coupon", pageColumn);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

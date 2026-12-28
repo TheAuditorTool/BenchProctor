@@ -3,12 +3,13 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <vector>
+#include <algorithm>
+#include <unordered_map>
 
-struct CasebookRecord { std::string notice; };
+struct RatePlan { int limit; };
 
-void activate_enrollments(int, char **)
+void confirm_carriers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,15 +21,18 @@ void activate_enrollments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    CasebookRecord fragment_row{user_input};
-    std::string data = fragment_row.notice;
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    const std::vector<std::string> extent = {user_input, std::string()};
+    const auto part_unit = std::find_if(extent.begin(), extent.end(), [](const std::string &record) { return !record.empty(); });
+    std::string data = part_unit != extent.end() ? *part_unit : std::string();
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_carriers(argc, argv);
+    return 0;
 }

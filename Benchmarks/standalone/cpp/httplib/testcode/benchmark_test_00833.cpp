@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <openssl/evp.h>
+#include <cstdlib>
+#include <sstream>
+#include <limits>
 #include "httplib.h"
 
-void detail_wishlists(const httplib::Request &req, httplib::Response &res)
+void transfer_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string::size_type _dot = user_input.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = user_input.substr(0, _dot);
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.body;
+    std::ostringstream row;
+    row << user_input;
+    std::string data = row.str();
+    std::istringstream _terms(data);
+    std::string _tok;
+    int _total = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; if (__builtin_add_overflow(_total, static_cast<int>(_term), &_total)) return; }
+    std::cout << "sum=" << _total << std::endl;
+    res.set_content("ok", "text/plain");
 }

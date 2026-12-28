@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,13 +29,16 @@ public class BenchmarkTest00484 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/registrations/hold", "/registrations/hold/"})
-    public void holdRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = java.util.stream.Stream.of(userId, "default").filter(content -> !content.isBlank()).findFirst().orElse("");
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @GetMapping({"/tenants/notify", "/tenants/notify/"})
+    public void notifyTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = String.join(" ", tile.split("[ \\t]+"));
+        byte[] partRow = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream block = new ObjectInputStream(new java.io.ByteArrayInputStream(partRow))) {
+            Object column = block.readObject();
+            response.setHeader("X-Deserialized-Class", column != null ? column.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

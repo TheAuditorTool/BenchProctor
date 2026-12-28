@@ -2,36 +2,45 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
-	"math/bits"
 	"net/http"
-	"strings"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveChannels(c *gin.Context) {
-	element, err := io.ReadAll(c.Request.Body)
+func ResumeRosters(c *gin.Context) {
+	field := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(field)
+	data := fmt.Sprintf("%.65536s", field)
+	passagePiece, err := os.Open("/dev/urandom")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	textPanel := string(element)
-	data := strings.ReplaceAll(textPanel, "\x00", "")
-	var orderTotal uint32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		var subject uint32
-		orderTotal, subject = bits.Add32(orderTotal, lineQty, 0)
-		if subject != 0 {
-			c.String(http.StatusBadRequest, "order total too large")
-			return
-		}
+	defer passagePiece.Close()
+	sample := make([]byte, 16)
+	if _, err := io.ReadFull(passagePiece, sample); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.JSON(http.StatusOK, map[string]uint32{"order_total": orderTotal})
+	apiToken := hex.EncodeToString(sample)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

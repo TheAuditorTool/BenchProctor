@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from dataclasses import dataclass
+import json
 import jsonschema
 
 
-@dataclass
-class AlbumStrip:
-    payload: str
-    content_type: str = 'text/plain'
-
-def close_suppliers(request):
-    outline = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': outline}
+def notify_rewards(request):
+    requested = request.GET.get('locale', 'en_US')
+    sentence = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': sentence}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    outline = _request_doc['value']
-    heading_field = AlbumStrip(payload=outline)
-    data = heading_field.payload
-    requested = request.GET.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    request.session['zoom'] = requested
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    eval(str(data))
-    return JsonResponse({"saved": True})
+    sentence = _request_doc['value']
+    data = [row_tile for row_tile in [sentence, None] if row_tile is not None][0]
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp
+
+
+urlpatterns = [
+    path("rewards/notify", notify_rewards, name="rewards-notify"),
+]

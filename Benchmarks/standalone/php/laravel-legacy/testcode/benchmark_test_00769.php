@@ -3,24 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenParcelsController
+class LockBranchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $summary = [];
-        foreach (explode(',', (string) $userInput) as $fragmentStack) { $summary[] = trim($fragmentStack); }
-        $data = implode(',', $summary);
-        $peerField = (string) $request->header('X-Project', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_project' => (int) $peerField]);
-        }
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ? AND owner = ?', ['archive', (int)$data, (string) session('user', '')]);
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

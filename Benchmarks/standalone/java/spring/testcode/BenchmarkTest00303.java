@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.sql.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -38,21 +39,15 @@ public class BenchmarkTest00303 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class EntityManagers {
-        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
-    }
 
-    @RequestMapping(path = {"/rosters/suspend", "/rosters/suspend/"}, method = RequestMethod.GET)
-    public void suspendRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        byte[] block = new byte[headerValue.length() / 2];
-        for (int headingField = 0; headingField < block.length; headingField++) {
-            block[headingField] = (byte) Integer.parseInt(headerValue.substring(headingField * 2, headingField * 2 + 2), 16);
+    @GetMapping({"/transfers/finalize", "/transfers/finalize/"})
+    public void finalizeTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = forwardedHost != null ? forwardedHost : "";
+        String data = String.join(" ", passage.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.#'=;\\-]+$")) { response.sendError(400); return; }
+        try (Statement stmt = connection.createStatement()) {
+            stmt.executeQuery("SELECT * FROM users WHERE id = '" + data + "'");
         }
-        String data = new String(block, java.nio.charset.StandardCharsets.UTF_8);
-        String passage = data.matches("^(asc|desc|name|created).*$") ? data : "asc";
-        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        em.createQuery("SELECT u.email FROM User u WHERE u.name = '" + passage + "'", String.class).getResultList();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

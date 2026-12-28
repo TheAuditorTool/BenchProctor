@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/badges/reserve", methods=["POST"])
-async def reserve_badges(request: Request):
-    element = (await request.form()).get('multipart_field', '')
-    data = '%s' % (element,)
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            card_part = np.int32(count) * np.int32(4096)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'buffer too large'}, status_code=400)
-    buffer = np.zeros(card_part, dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+async def estimate_balances(request: Request):
+    remark = request.headers.get('authorization', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    panel_extent = str(remark).split(',')
+    data = ' '.join(panel_extent)
+    item = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    quote = item.get(str(data))
+    value = quote.upper()
+    return JSONResponse({'plan': value}, status_code=200)
+
+
+router.add_api_route("/balances/estimate", estimate_balances, methods=["POST"])

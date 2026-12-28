@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class SubmitCarriersController {
-  @RequestMapping({ path: "carriers/submit", method: RequestMethod.POST })
-  async submitCarriers(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((strip) => strip.length > 0)[0] ?? "";
-    const checkedPath = path.normalize(data);
-    fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+export class ReserveProjectsController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  async reserveProjects(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const extent = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(extent);
+    const userInput = extent.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
+
+@Module({ controllers: [ReserveProjectsController] })
+export class ReserveProjectsModule {}

@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ResumeReservationsController
+class DetailEnrollmentsController
 {
-    public function __invoke(Request $request)
+    public function detailEnrollments(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $detail = explode(',', $userInput);
-        $data = implode(' ', $detail);
-        $peerField = (string) $request->query('warehouse', 'main');
-        $peerFound = DB::table('warehouses')->where('site', $peerField)->value('name');
-        session(['last_warehouse' => $peerFound]);
-        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

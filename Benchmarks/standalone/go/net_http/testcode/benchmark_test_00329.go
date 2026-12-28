@@ -2,31 +2,61 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func LockDrivers(w http.ResponseWriter, r *http.Request) {
-	remark := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(remark)
-	fragmentStack := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(fragmentStack, r) {
-			return -1
+func RateWishlists(w http.ResponseWriter, r *http.Request) {
+	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
 		}
-		return r
-	}, remark)
-	var page *string
-	summary := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var notice string
-	if err := summary.Scan(&notice); err == nil {
-		page = &notice
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
 	}
-	if page == nil {
-		itemUnit := "anonymous"
-		page = &itemUnit
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *page})
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	sheet := os.Getenv("JWT_SIGNING_KEY")
+	if sheet == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(sheet))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

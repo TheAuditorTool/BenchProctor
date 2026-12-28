@@ -2,30 +2,43 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func PlanProducts(c *gin.Context) {
-	panel := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(panel)
-	cellPanel := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(cellPanel, r) {
-			return -1
-		}
-		return r
-	}, panel)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func DuplicateWishlists(c *gin.Context) {
+	element := c.GetHeader("X-Shortcut")
+	if element == "" {
+		element = "orders"
+	}
+	passageColumn := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	text, draft := passageColumn[element]
+	if !draft {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	log.Printf("request shortcut=%s", text)
+	sheet := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(sheet)
+	data := sheet
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	elementSlip := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	sentence, outlineExtent := elementSlip[data]
+	if !outlineExtent {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", sentence))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerDuplicateWishlists(r gin.IRouter) {
+	r.Group("/wishlists").POST("/duplicate", DuplicateWishlists)
 }

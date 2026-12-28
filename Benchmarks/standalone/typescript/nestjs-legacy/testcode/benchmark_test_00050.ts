@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,23 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("credits")
+@Controller({ path: "parcels", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanCreditsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async planCredits(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class SuspendParcelsController {
+  @Post("suspend")
+  async suspendParcels(@Headers("host") host: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = host || "";
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      const part = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + part + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const data = `${userInput}`;
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
-
-@Module({ controllers: [PlanCreditsController] })
-export class PlanCreditsModule {}

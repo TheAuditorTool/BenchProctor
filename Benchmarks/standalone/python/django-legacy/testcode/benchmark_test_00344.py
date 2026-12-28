@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
 import os
-from django.http import HttpResponse
-import re
+import jsonschema
+from app_runtime import db
 
 
-def track_guests(request):
-    panel = request.GET.get('id', '')
-    requested = request.GET.get('manifest', 'config.json')
-    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-    requested = os.path.exists(checked_path)
-    request.session['manifest'] = requested
-    if not re.fullmatch("^(asc|desc|name|created)$", str(panel)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/data/' + str(panel), 'r') as sheet_part:
-        notice = sheet_part.read()
-    return HttpResponse(notice)
-
-
-urlpatterns = [
-    path("guests/track", track_guests, name="guests-track"),
-]
+def restore_branches(request):
+    requested = request.GET.get('task', 'whoami')
+    if requested not in ('ls', 'cat', 'date', 'whoami'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('task=' + str(requested),))
+    page = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    data = '{}'.format(page)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return JsonResponse({"saved": True})

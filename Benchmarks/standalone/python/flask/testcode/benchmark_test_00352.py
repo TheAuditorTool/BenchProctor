@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-import re
-from dataclasses import dataclass
+import ctypes
 from flask import request, jsonify
 import jsonschema
 
 
-@dataclass
-class JournalUnit:
-    payload: str
-    content_type: str = 'text/plain'
-
-def split_stores():
-    portion = request.headers.get('User-Agent', '')
-    _request_doc = {'value': portion}
+def create_memberships():
+    column = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': column}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    listing_stack = JournalUnit(payload=portion)
-    data = listing_stack.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return jsonify({"result": "success"})
+    column = _request_doc['value']
+    text_entry = str(column).split(',')
+    data = ' '.join(text_entry)
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return jsonify({'allocated': len(records)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/stores/split", view_func=split_stores, methods=["POST"])
+    app.add_url_rule("/memberships/create", view_func=create_memberships, methods=["POST"])

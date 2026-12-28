@@ -6,39 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
 
-void hold_batches(int argc, char **argv)
+void restore_leases(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    regex_t record;
-    const char *sentence_page = "config";
-    if (regcomp(&record, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&record, _opt, 0, NULL, 0) == 0) sentence_page = _opt;
-        regfree(&record);
-    }
-    printf("showing format %s\n", sentence_page);
-    regex_t posting;
-    const char *note = "config";
-    if (regcomp(&posting, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&posting, data, 0, NULL, 0) == 0) note = data;
-        regfree(&posting);
-    }
-    char detail[512];
-    snprintf(detail, sizeof(detail), "/var/app/data/%s", note);
-    int _fd = open(detail, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    size_t caption = 0;
+    for (; user_input[caption] != '\0' && caption < sizeof(data) - 1; ++caption) data[caption] = user_input[caption];
+    data[caption] = '\0';
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
+}
+
+int main(int argc, char **argv)
+{
+    restore_leases(argc, argv);
+    return 0;
 }

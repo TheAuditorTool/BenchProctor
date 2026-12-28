@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from flask import Response
 from flask import request, jsonify
-from flask import session
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import re
+from app_runtime import db
 
 
-def summarize_ratings():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = ' '.join(str(xml_value).split())
-    requested = request.args.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        session['widgets'] = requested
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
+def list_rosters():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_rosters',)) or {'value': ''})['value']
+    data, _sep, _rest = str(stored_value).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    notice = Response(mimetype='text/html')
+    notice.stream.write('<div>' + str(data) + '</div>')
+    return notice
+
+
+def store_list_rosters():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_rosters', draft))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/rosters/list", view_func=list_rosters, methods=["POST"])
+    app.add_url_rule("/rosters/list/draft", view_func=store_list_rosters, methods=["POST"])

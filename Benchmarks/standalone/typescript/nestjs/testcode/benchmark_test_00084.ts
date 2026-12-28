@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -24,26 +19,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ResumeReceiptsController {
-  @RequestMapping({ path: "receipts/resume", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async resumeReceipts(@Body() dto: UserInputDto, @Body("recovery") recoveryBody: string): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const recoveryParam = String(recoveryBody ?? "");
-    if (recoveryParam) {
-      const recoverySalt = crypto.randomBytes(16);
-      const remark = crypto.pbkdf2Sync(String(recoveryParam), recoverySalt, 600000, 32, "sha256");
-      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + recoverySalt.toString("hex") + "$" + remark.toString("hex")]);
-    }
-    const fragmentColumn = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = fragmentColumn.value;
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-    return { username };
+export class ReconcileProjectsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async reconcileProjects(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(userInput));
+    if (!row) { throw new NotFoundException({error:"not found"}); }
+    const value = (row as any).name;
+    return { name: value };
   }
 }
+
+@Module({ controllers: [ReconcileProjectsController] })
+export class ReconcileProjectsModule {}

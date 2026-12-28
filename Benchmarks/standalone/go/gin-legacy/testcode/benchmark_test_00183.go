@@ -2,42 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type ResumeWishlistsHandler struct{}
+type PlanDonationsHandler struct{}
 
-func (ResumeWishlistsHandler) handle(c *gin.Context) {
-	text := c.GetHeader("X-Ratio")
-	if text == "" {
-		text = "1.25"
+func (PlanDonationsHandler) handle(c *gin.Context) {
+	block := c.GetHeader("X-Landing")
+	if block == "" {
+		block = "home"
 	}
-	var captionTile float64
-	if _, err := fmt.Sscanf(text, "%f", &captionTile); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	topicItem := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	slot, sheet := topicItem[block]
+	if !sheet {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	piece := strconv.FormatFloat(captionTile, 'f', -1, 64)
-	c.Header("Link", "</reports?ratio=" + url.QueryEscape(piece) + ">; rel=\"self\"")
-	chunk, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	tile := chunk.Filename
-	_ = jwt.MapClaims{"value": tile}
-	data := tile
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("X-Landing", slot)
+	element := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(element)
+	data := strings.ReplaceAll(element, "\x00", "")
+	c.Redirect(http.StatusFound, data)
 }

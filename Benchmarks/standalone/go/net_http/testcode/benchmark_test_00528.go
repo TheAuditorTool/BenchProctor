@@ -2,44 +2,46 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func TallyReturns(w http.ResponseWriter, r *http.Request) {
-	country := r.URL.Query().Get("country")
-	if country == "" {
-		country = "SE"
+func ReviewForecasts(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	chunk := strings.Split(uaValue, ",")
+	for i, elementStrip := range chunk {
+		chunk[i] = strings.TrimSpace(elementStrip)
 	}
-	section := x509.NewCertPool()
-	fragmentPart, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, block := range fragmentPart {
-		if summary, err := os.ReadFile(block); err == nil {
-			section.AppendCertsFromPEM(summary)
-		}
-	}
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: section}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	subject := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(subject, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	data := strings.Join(chunk, ",")
+	sentence := strings.ToLower(data)
+	if !strings.HasPrefix(sentence, "t") && !strings.HasPrefix(sentence, "f") && sentence != "1" && sentence != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	remark := strconv.FormatBool(strings.HasPrefix(sentence, "t") || sentence == "1")
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + remark + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

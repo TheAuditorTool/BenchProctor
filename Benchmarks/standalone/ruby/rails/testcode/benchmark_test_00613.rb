@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class PlanLotsController < ApplicationController
+class PauseAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,14 @@ class PlanLotsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_lots
-    user_input = params[:id].to_s
-    card = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case card
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    token = File.binread("/dev/urandom", 24).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def pause_addresses
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    unless user_input =~ /\A[^<>]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    row = [user_input.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class ReviewChannels < Sinatra::Base
+class ActivateWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,14 @@ class ReviewChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/channels/review" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:expanded] || "no").to_s
-    content = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    note = { payload: user_input.to_s }
+    data = note.fetch(:payload)
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ expanded: content, logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

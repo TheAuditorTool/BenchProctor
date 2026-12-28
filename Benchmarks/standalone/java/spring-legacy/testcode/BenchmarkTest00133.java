@@ -12,9 +12,13 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/transfers")
 @Validated
 public class BenchmarkTest00133 {
+    private static class PortfolioExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public PortfolioExtent() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,22 +33,14 @@ public class BenchmarkTest00133 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/show", name = "transfers.show")
-    public void showTransfers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data = quote.substring(0, Math.min(quote.length(), 1048576));
-        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @PostMapping(value = {"/contacts/close", "/contacts/close/"}, consumes = "application/json")
+    public void closeContacts(@RequestBody PortfolioExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = String.format("%.65536s", memo);
+        java.util.Date snapshotUnit = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (snapshotUnit == null) { response.sendError(400, "unreadable delivery date"); return; }
+        long posting = snapshotUnit.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(posting));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

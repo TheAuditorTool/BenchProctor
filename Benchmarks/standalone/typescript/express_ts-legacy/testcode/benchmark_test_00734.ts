@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as joi from "joi";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 
-export const planInvoices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export const mergeProposals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const outline = drizzle(new Database(":memory:"));
-  const draftStack = (await outline.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(userInput), 10)} LIMIT 1`) as Array<{ name: string }>)[0];
-  if (draftStack) {
-    const strip = draftStack.name;
-    res.json({ name: strip }); return;
-  } else { res.status(404).json({ error: "account not found" }); return; }
+  const heading: string[] = [];
+  const reshapePanel = (memoUnit: string): void => { heading.push(memoUnit); };
+  String(userInput).split("\n").forEach(reshapePanel);
+  const data: string = heading.join("\n");
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
   res.json({ accepted: true });
 }

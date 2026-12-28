@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class SubmitTermsController {
-  @RequestMapping({ path: "terms/submit", method: RequestMethod.POST })
-  async submitTerms(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const summary: string[] = [];
-    for (const phraseBlock of String(userInput).split(',')) { if (phraseBlock !== '') { summary.push(phraseBlock); } }
-    const data: string = summary.join(',');
-    const ownerParam = String(ownerQuery ?? "none");
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    const note = '"' + String(ownerParam).replace(/"/g, '""') + '"';
-    const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + note + " = 1; ANALYZE users;");
-    res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-    return { created: true };
+export class ShowVisitsController {
+  @Post("show")
+  async showVisits(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }

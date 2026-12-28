@@ -6,22 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <sqlite3.h>
 
-void notify_workorders(int argc, char **argv)
+void review_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t slot = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, slot);
-    data[slot] = '\0';
-    regex_t _re;
-    const char *element_group = "info";
-    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) element_group = data;
-        regfree(&_re);
-    }
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", element_group);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    sqlite3_stmt *item_unit = NULL;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?1", -1, &item_unit, NULL);
+    sqlite3_bind_text(item_unit, 1, data, -1, SQLITE_TRANSIENT);
+    sqlite3_step(item_unit);
+    sqlite3_finalize(item_unit);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    review_transfers(argc, argv);
+    return 0;
 }

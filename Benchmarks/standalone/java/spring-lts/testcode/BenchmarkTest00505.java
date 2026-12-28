@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/rewards")
 @Validated
 public class BenchmarkTest00505 {
     @InitBinder
@@ -30,19 +29,13 @@ public class BenchmarkTest00505 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ScrollPanel(String payload) {
-        ScrollPanel { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(value = "/reviews/detail", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void detailReviews(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
-        ScrollPanel payload = new ScrollPanel(paragraph);
-        String data = payload.payload();
-        com.fasterxml.jackson.databind.ObjectMapper chunkPanel = new com.fasterxml.jackson.databind.ObjectMapper();
-        String snapshot = chunkPanel.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
-        response.getWriter().print(snapshot);
+    @GetMapping(value = "/update", name = "rewards.update")
+    public void updateRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = origin != null ? origin : "";
+        String data = String.join(" ", subject.split("[ \\t]+"));
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

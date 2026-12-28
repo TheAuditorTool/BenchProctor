@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class MergeTripsController
+class SplitLotsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $passage) { $data = $userInput; }
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return response()->json(['price' => $price], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $listing = random_bytes(16);
+        $quoteUnit = new \phpseclib3\Crypt\RC4();
+        $quoteUnit->setKey(hash_hmac('sha256', $listing, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $listing . $quoteUnit->encrypt((string)$userInput);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -4,18 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class ConfirmMilestonesController
+class NotifyPeriodsController
 {
-    public function confirmMilestones(Request $request)
+    public function notifyPeriods(Request $request)
     {
         $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $segment = [];
+        foreach (explode(',', (string) $userInput) as $stripExtent) { $segment[] = trim($stripExtent); }
+        $data = implode(',', $segment);
+        $clause = (array) $request->getSession()->get('owned_records', []);
+        $fragment = trim((string) $data);
+        if (!ctype_digit($fragment) || !array_key_exists((int) $fragment, array_values($clause))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $passagePart = (string) array_values($clause)[(int) $fragment];
+        $documentId = (int)$passagePart;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

@@ -3,19 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SummarizeItinerariesController
+class ClosePositionsController
 {
-    public function summarizeItineraries(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $extent = explode(',', (string) $userInput);
-        $cellCard = [];
-        while (count($extent)) { $cellCard[] = trim(array_shift($extent)); }
-        $data = implode(',', $cellCard);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        $words = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $words);
+        $peerField = (string) $request->header('X-Client-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
+            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid client token'], 401); }
+            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'client') { return response()->json(['error' => 'invalid client token'], 401); }
+            session(['last_client' => $peerToken['sub'] ?? '']);
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

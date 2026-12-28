@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00147 {
     @InitBinder
@@ -28,27 +28,16 @@ public class BenchmarkTest00147 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vouchers/notify", method = RequestMethod.GET)
-    @ResponseBody
-    public void notifyVouchers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String textItem = field.indexOf(':') >= 0 ? field.substring(0, field.indexOf(':')) : field;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(textItem);
-        String data;
-        if (textItem.length() > 65536) { data = textItem.substring(0, 65536); }
-        else { data = textItem; }
-        String sideRequested = request.getParameter("opacity");
-        if (sideRequested != null) {
-            double sideParsedAmount;
-            try { sideParsedAmount = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException sideE) { response.sendError(400); return; }
-            String sideBoundedVal = String.valueOf(sideParsedAmount);
-            response.setHeader("X-Opacity", sideBoundedVal);
-        }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00147.class);
+
+    @PostMapping(value = {"/prescriptions/show", "/prescriptions/show/"}, consumes = "application/xml")
+    public void showPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        byte[] fragment = xmlValue.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(fragment, java.nio.charset.StandardCharsets.UTF_8);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

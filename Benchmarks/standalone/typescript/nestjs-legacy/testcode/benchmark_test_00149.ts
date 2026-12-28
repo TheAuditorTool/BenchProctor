@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller({ path: "seasons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ArchivePeriodsController {
-  @Post("archive")
-  async archivePeriods(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const collectSlip = (portion: string): string => portion.trim();
-    const data: string = collectSlip(userInput);
+export class UnlockSeasonsController {
+  @Post("unlock")
+  async unlockSeasons(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
     childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }

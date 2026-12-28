@@ -1,32 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-import defusedxml.sax
-from pydantic import BaseModel
-import json
-import defusedxml.ElementTree
+from fastapi.responses import JSONResponse
+import re
+from pydantic import create_model
+from app_runtime import db_conn
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/campaigns/settle")
-async def settle_campaigns(request: Request, req: UserInput):
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        request.session['widgets'] = requested
-    json_value = req.payload
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    parser = defusedxml.sax.make_parser()
-    parser.forbid_dtd = True
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+@router.api_route("/warranties/show", methods=["POST"])
+async def show_warranties(request: Request):
+    draft = getattr((await request.form()).get('upload'), 'filename', '')
+    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+    data = '%s' % (draft,)
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    db_conn.executemany('UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY ' + str(data) + ' LIMIT ?)', [(10,)])
+    db_conn.commit()
     return {"updated": True}

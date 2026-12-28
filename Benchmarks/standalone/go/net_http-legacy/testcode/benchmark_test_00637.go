@@ -2,42 +2,31 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
+	"crypto/tls"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type PlanJobsHandler struct{}
-
-func (PlanJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SummarizeTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	summary := make([]byte, 16)
-	rand.Read(summary)
-	panelBlock := hmac.New(sha256.New, keyHash[:])
-	panelBlock.Write(summary)
-	panel, err := rc4.NewCipher(panelBlock.Sum(nil)[:16])
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(originValue)[1]
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	cipherOut := make([]byte, len(forwardedIP))
-	panel.XORKeyStream(cipherOut, []byte(forwardedIP))
-	cipherOut = append(summary, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerPlanJobs(serveMux *http.ServeMux) {
-	serveMux.Handle("/jobs/plan", PlanJobsHandler{})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

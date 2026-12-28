@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_rentals() {
-  user_input="`cat /dev/stdin`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  cell="${data//..\//}"
-  echo "data" > "/var/uploads/$cell"
+create_suppliers() {
+  user_input="$HTTP_COOKIE"
+  data=""
+  data+="${user_input}"
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-detail_rentals "$@"
+create_suppliers "$@"

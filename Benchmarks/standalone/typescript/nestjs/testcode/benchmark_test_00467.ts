@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "trips", scope: Scope.DEFAULT })
+@Controller({ path: "discounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RestoreTripsController {
-  @Post("restore")
-  async restoreTrips(@Body("field") field: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const sheet = String(compactQuery ?? "false");
-    const pageStack = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", pageStack);
-    function adaptLeaf(slot: string): string { return slot.normalize("NFC"); }
-    const data: string = adaptLeaf(userInput);
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class CloseDiscountsController {
+  @Post("close")
+  async closeDiscounts(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page = new Map([["value", String(userInput)]]);
+    const data = page.get("value") ?? "";
+    res.writeHead(200, { "Set-Cookie": "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import Database from "better-sqlite3";
 
-const batchWarranties = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
+export const trackShifts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = String(req.query.back ?? "/");
-  const cardPage = String(portion);
-  if (!cardPage.startsWith("/") || cardPage.startsWith("//") || cardPage.includes("\\") || /[\x00-\x20]/.test(cardPage)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("X-Back", cardPage);
-  const data = userInput != null ? userInput : '';
-  res.status(302).set("Location", String(data)).end(); return;
+  const summary = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(summary)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", summary);
+  const data = nodeUtil.format("%s", userInput);
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/batch", (req: Request, res: Response, next: NextFunction): void => { batchWarranties(req, res).catch(next); });
-export default router;

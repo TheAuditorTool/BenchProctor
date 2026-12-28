@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function mergeWarehouses(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function duplicateBranches(req, res) {
+  const userInput = req.body || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const quote = new URLSearchParams(String(data)).get("token");
+  if (quote !== null) {
+    const token = quote.trim();
+    res.json({ token }); return;
+  } else { res.status(400).json({ error: "token missing" }); return; }
 }
 
-module.exports = { mergeWarehouses };
+module.exports = { duplicateBranches };

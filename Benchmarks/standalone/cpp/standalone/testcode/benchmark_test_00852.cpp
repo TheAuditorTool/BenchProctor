@@ -3,28 +3,30 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <ctime>
 #include <sstream>
 #include <regex>
-#include <algorithm>
 
-void activate_warehouses(int, char **)
+void show_lots(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex clause("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, clause)) std::cout << "locale: " << _opt << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::ostringstream posting_sheet;
+    posting_sheet << user_input;
+    std::string data = posting_sheet.str();
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex cell("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string passage_row = data.size() <= 256 && std::regex_match(data, cell) ? data : std::string("default");
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << passage_row << "</h1></main>";
-    std::string _html = _out.str();
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+}
+
+int main(int argc, char **argv)
+{
+    show_lots(argc, argv);
+    return 0;
 }

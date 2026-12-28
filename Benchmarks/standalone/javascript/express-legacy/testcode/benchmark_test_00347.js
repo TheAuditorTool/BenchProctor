@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function unlockPortfolios(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const detail = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.exec("UPDATE users SET locked = 1 WHERE " + detail + " = 1; ANALYZE users;");
+async function duplicatePayouts(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const chunk = String(req.query.channel ?? "web");
+  const sampleStrip = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: card, value: notice } = sampleStrip.validate(chunk);
+  if (card) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", notice);
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (storageError) { data = userInput; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-module.exports = unlockPortfolios;
+module.exports = (app) => {
+  app.route("/payouts/duplicate").post((req, res, next) => duplicatePayouts(req, res).catch(next));
+};

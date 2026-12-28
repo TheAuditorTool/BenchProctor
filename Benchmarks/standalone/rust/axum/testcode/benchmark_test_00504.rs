@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn archive_warehouses(headers: HeaderMap) -> impl IntoResponse {
-    let summary = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = summary.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let encoded = ammonia::clean(&data);
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&encoded);
-    card_page.push_str("</h3></article>");
-    ([("content-type", "text/html")], card_page).into_response()
+pub async fn schedule_positions(headers: HeaderMap) -> impl IntoResponse {
+    let page = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = page.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
+    Json(serde_json::json!({"count": 0})).into_response()
 }

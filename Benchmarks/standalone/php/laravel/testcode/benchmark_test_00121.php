@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ActivateWarrantiesController
+class NotifyItinerariesController
 {
-    public function activateWarranties(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->json('variables.input', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $detail): string => strtoupper($detail[0]), (string) $userInput);
-        $peerField = (string) $request->query('layout', 'wide');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $clause): string => strtoupper($clause[0]), (string) $userInput);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

@@ -1,37 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <sstream>
+#include <cstdlib>
 
-struct CacheEntry { const char *label; };
-
-void duplicate_facilities(int argc, char **argv)
+void detail_installments(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    std::ostringstream posting;
-    posting << user_input;
-    std::string data = posting.str();
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    delete[] _name;
-    std::cout << _entry.label << std::endl;
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-listing=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    detail_installments(argc, argv);
+    return 0;
 }

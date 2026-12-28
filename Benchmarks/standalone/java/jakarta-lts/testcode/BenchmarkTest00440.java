@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00440 {
 
@@ -33,26 +34,29 @@ public class BenchmarkTest00440 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/bids/transfer")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleLots(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sheet = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
-        java.util.List<String> noticeExtent = new java.util.ArrayList<>();
-        for (String posting : sheet.split(",")) { noticeExtent.add(posting.trim()); }
-        String data = String.join(",", noticeExtent);
-        String sideRequested = request.getParameter("format");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response transferBids(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-Sort", sideProcessed);
+        String paragraph = rawBody != null ? rawBody : "";
+        java.util.regex.Matcher portionStack = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(paragraph);
+        String data = portionStack.matches() ? portionStack.group(1) : "";
+        String tile = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String snapshotPart = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(tile, "0");
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + snapshotPart + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
         }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

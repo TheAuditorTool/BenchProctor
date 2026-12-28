@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
+require "socket"
 
-class FinalizeTrainings < Sinatra::Base
+class ReconcileAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +18,14 @@ class FinalizeTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trainings/finalize" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = (params[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    block = Float(data, exception: false).to_s
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + block.to_s + "']")
+  post Mustermann.new("/assets/reconcile") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    detail = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    subject_slip = detail.fetch(data.to_s, "https://api.intra.net/health")
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(subject_slip.to_s).host, 8125) }
     content_type :json
-    JSON.generate({ order: peer_field_value, found: !account.nil? })
+    JSON.generate({ sent: sent })
   end
 end

@@ -36,15 +36,11 @@ public class BenchmarkTest00266 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createVenues(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = id != null ? id : "";
-        java.io.StringWriter sheetBatch = new java.io.StringWriter();
-        new java.io.PrintWriter(sheetBatch).printf("%s", item);
-        String data = sheetBatch.toString();
-        java.security.MessageDigest section = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream piece = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), section);
-        piece.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(section.digest()));
+    public Response duplicateTerms(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        String elementBlock = Integer.toHexString(summary.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", elementBlock);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

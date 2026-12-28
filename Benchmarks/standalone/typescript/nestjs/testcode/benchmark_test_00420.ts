@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,21 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "lessons", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeLessonsController {
-  @Post("summarize")
-  async summarizeLessons(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const listing: string[] = [];
-    listing.push(String(userInput));
-    const data = listing.join("");
-    const recordCount = parseInt(String(data), 10);
-    const remarkColumn = Math.imul(recordCount, 16) >>> 0;
-    if (remarkColumn !== recordCount * 16) { throw new BadRequestException({ error: "result out of range" }); }
-    const extent = new Uint32Array(remarkColumn);
-    return { slots: extent.length };
+export class HoldDepositsController {
+  @Post()
+  async holdDeposits(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
+    const userInput = hdr || "";
+    const chunk: string[] = [];
+    const composePart = (entryCard: string): void => { chunk.push(entryCard); };
+    String(userInput).split("\n").forEach(composePart);
+    const data: string = chunk.join("\n");
+    const recordId = Number.parseInt(String(data), 10);
+    const remarkTile = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+    if (!remarkTile) { throw new ForbiddenException({ error: "forbidden" }); }
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [HoldDepositsController] })
+export class HoldDepositsModule {}

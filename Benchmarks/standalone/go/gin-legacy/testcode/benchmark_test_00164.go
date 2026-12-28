@@ -6,24 +6,29 @@ import (
 	"io/ioutil"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReserveListings(c *gin.Context) {
-	draft, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func TransferTrips(c *gin.Context) {
+	country := c.DefaultQuery("country", "SE")
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	_ = validator.New().Var(draft, "omitempty")
-	var data string
-	if len(draft) > 0 {
-		data = draft
-	} else {
-		data = "default"
-	}
+	subject := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(subject, "omitempty")
+	entryLeaf := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(entryLeaf, r) {
+			return -1
+		}
+		return r
+	}, subject)
 	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {

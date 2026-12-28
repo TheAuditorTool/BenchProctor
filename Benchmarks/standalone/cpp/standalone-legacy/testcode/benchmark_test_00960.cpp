@@ -2,37 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <sstream>
+#include <limits>
 
-void publish_kits(int, char **)
+void update_credits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> sheet;
-    for (std::string::size_type remark_piece = 0, block = 0; block != std::string::npos; remark_piece = block + 1) { block = user_input.find(',', remark_piece); sheet.push_back(user_input.substr(remark_piece, block == std::string::npos ? std::string::npos : block - remark_piece)); }
-    std::transform(sheet.begin(), sheet.end(), sheet.begin(), [](std::string remark) { remark.erase(0, remark.find_first_not_of(" \t")); remark.erase(remark.find_last_not_of(" \t") + 1); return remark; });
-    std::string data = std::accumulate(std::next(sheet.begin()), sheet.end(), sheet.front(), [](const std::string &listing, const std::string &topic_extent) { return listing + "," + topic_extent; });
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string memo = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + memo + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::ostringstream column;
+    column << user_input;
+    std::string data = column.str();
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _count = static_cast<int>(_parsed);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
+}
+
+int main(int argc, char **argv)
+{
+    update_credits(argc, argv);
+    return 0;
 }

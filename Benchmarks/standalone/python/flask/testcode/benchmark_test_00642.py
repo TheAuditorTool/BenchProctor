@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
-import re
+from flask.views import MethodView
+from lxml import etree
 from flask import request, jsonify
-import functools
-import jsonschema
+from app_runtime import db
 
 
-def pin_trainings():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    topic = functools.partial(''.join, [str(tag_header)])
-    data = topic()
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+class SubmitReturns(MethodView):
+    def post(self):
+        chunk = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_returns',)) or {'value': ''})['value']
+        data = '{}'.format(chunk)
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200
 
 
-def init_app(app):
-    app.add_url_rule("/trainings/pin", view_func=pin_trainings, methods=["POST"])
+class StoreSubmitReturns(MethodView):
+    def post(self):
+        excerpt_card = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_returns', excerpt_card))
+        return jsonify({'saved': True}), 200

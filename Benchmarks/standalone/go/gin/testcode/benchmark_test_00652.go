@@ -2,42 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"io"
 	"net/http"
-	"net/url"
+	"os/exec"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SuspendLoans(c *gin.Context) {
-	var portion struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ShowProducts(c *gin.Context) {
+	passage := c.GetHeader("X-View")
+	if passage == "" {
+		passage = "summary"
 	}
-	if err := c.ShouldBindJSON(&portion); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	exec.Command("logger", "-t", "report-api", "--", passage).Run()
+	summaryPanel, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(summaryPanel)
+	var data string
+	if len(summaryPanel) > 0 {
+		data = summaryPanel
+	} else {
+		data = "default"
 	}
-	memoExtent := portion.Item.Value
-	_ = (&yaml.Node{}).Encode(memoExtent)
-	var detail bytes.Buffer
-	detail.WriteString(memoExtent)
-	data := detail.String()
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.Data(200, "text/plain", output)
 }
 
-func registerSuspendLoans(r gin.IRouter) {
-	r.Group("/loans").POST("/suspend", SuspendLoans)
+func registerShowProducts(r gin.IRouter) {
+	r.Group("/products").POST("/show", ShowProducts)
 }

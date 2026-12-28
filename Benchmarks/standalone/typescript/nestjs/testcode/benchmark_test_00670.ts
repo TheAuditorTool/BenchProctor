@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as https from "https";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("installments")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchInstallmentsController {
-  @RequestMapping({ path: "batch", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async batchInstallments(@Body("multipart_field") mf: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const userInput = mf || "";
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    const data = decodeURIComponent(userInput);
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class LockTermsController {
+  @Post()
+  async lockTerms(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sampleBatch = new Map([["value", String(userInput)]]);
+    const data = sampleBatch.get("value") ?? "";
+    const quantity = parseInt(String(data), 10);
+    const stripExtent = Math.imul(quantity, 1999);
+    if (stripExtent !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(stripExtent, 4);
+    return { record: record.toString("hex") };
   }
 }
 
-@Module({ controllers: [BatchInstallmentsController] })
-export class BatchInstallmentsModule {}
+@Module({ controllers: [LockTermsController] })
+export class LockTermsModule {}

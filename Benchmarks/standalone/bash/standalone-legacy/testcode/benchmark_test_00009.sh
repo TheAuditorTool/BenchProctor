@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_batches() {
+rank_courses() {
+  record=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1`
+  record="${record:-summary}"
+  field_page='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$record" =~ $field_page ]]; then echo "invalid"; exit 1; fi
+  printf 'X-View: %s\r\n' "$record"
   user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data="${user_input:0:1048576}"
-  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+  printf -v data '%s' "${user_input%$'\n'}"
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-merge_batches "$@"
+rank_courses "$@"

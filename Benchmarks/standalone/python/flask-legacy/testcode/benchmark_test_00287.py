@@ -1,40 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from sqlalchemy import text
-from pydantic import create_model
-from app_runtime import db_conn
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import base64
+from flask import request, jsonify
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-bp = Blueprint("reserve_prices", __name__)
-
-
-@bp.post("/prices/reserve")
-def reserve_prices():
-    card = request.headers.get('X-Forwarded-Host', '')
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    if card:
-        data = card
-    else:
-        data = ''
-    requested = request.args.get('related', '')
-    if requested:
-        requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
-    return jsonify({"result": "success", "related": requested})
+def reschedule_clinics():
+    sheet = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet = _request_doc['value']
+    def rework_strip(item):
+        yield item
+    data = next(rework_strip(sheet))
+    chars = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

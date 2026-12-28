@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/milestones")
 @Validated
 public class BenchmarkTest00396 {
     @InitBinder
@@ -29,16 +28,15 @@ public class BenchmarkTest00396 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/cancel", name = "milestones.cancel")
-    public void cancelMilestones(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map<String, String> rowSlip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        rowSlip.putAll(java.util.Map.of("value", block));
-        String data = rowSlip.get("value");
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object page = objectMapper.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", page != null ? page.getClass().getName() : "null");
+    @RequestMapping(path = {"/products/cancel", "/products/cancel/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void cancelProducts(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        java.io.StringWriter captionColumn = new java.io.StringWriter();
+        new java.io.PrintWriter(captionColumn).printf("%s", sentence);
+        String data = captionColumn.toString();
+        String element = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", element);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

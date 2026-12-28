@@ -6,39 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void suspend_trainings(int argc, char **argv)
+void batch_prescriptions(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t quote;
-    regmatch_t snapshot_entry[2];
-    if (regcomp(&quote, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&quote, user_input, 2, snapshot_entry, 0) == 0 && snapshot_entry[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(snapshot_entry[1].rm_eo - snapshot_entry[1].rm_so), user_input + snapshot_entry[1].rm_so);
-        regfree(&quote);
-    }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("format: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    if (_n == 0) goto summary;
-    memset(_p, 0, _n + 1);
-    summary:
-    free(_p);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    unsigned int _sum = 0;
+    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
+    printf("%u\n", _sum);
+}
+
+int main(int argc, char **argv)
+{
+    batch_prescriptions(argc, argv);
+    return 0;
 }

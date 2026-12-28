@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import zlib
-from flask import request, jsonify
-import jsonschema
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-def reassign_itineraries():
-    field = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': field}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field = _request_doc['value']
-    entry_extent = str(field).split(',')
-    data = ' '.join(entry_extent)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("submit_deposits", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/itineraries/reassign", view_func=reassign_itineraries, methods=["POST"])
+@bp.post("/submit", endpoint="deposits_submit")
+def submit_deposits():
+    sheet = request.headers.get('X-Custom-Header', '')
+    data = [item for item in [sheet, None] if item is not None][0]
+    requested = request.args.get('parent', '')
+    if requested:
+        block_item = session.get('owned_records') or []
+        detail = str(requested).strip()
+        if not detail.isdigit() or int(detail) >= len(block_item):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(block_item[int(detail)])
+        session['parent'] = requested
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200

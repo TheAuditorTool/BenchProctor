@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open-uri"
-require "net/http"
+require "digest"
+require "sequel"
 
-class ListGuests < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CloseProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +20,13 @@ class ListGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/guests/list") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    topic = user_input.to_s.split(',', -1)
-    detail_leaf = []
-    detail_leaf << topic.shift.strip until topic.empty?
-    data = detail_leaf.join(',')
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
+  post "/products/close" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    chunk = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = chunk.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + user_input.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ status: "ok", label: peer_listing.bytesize })
+    JSON.generate({ reset: "sent" })
   end
 end

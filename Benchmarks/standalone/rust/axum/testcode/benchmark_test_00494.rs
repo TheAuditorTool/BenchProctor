@@ -1,32 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
+use axum::extract::Path;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn cancel_tours(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let posting = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn archive_programs(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let heading = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
     struct Submission { value: String }
-    let Submission { value: data } = Submission { value: posting.clone() };
-    if let Some(title_field) = params.get("sort").cloned() {
-        static THEME_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !THEME_CARD.is_match(&title_field) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sort={}", title_field));
-    }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let Submission { value: data } = Submission { value: heading.clone() };
+    let asked_theme = headers.get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let topic_panel = format!("theme={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_theme));
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))), (axum::http::header::SET_COOKIE, topic_panel)]), Json(serde_json::json!({"count": 0}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/programs/archive", axum::routing::post(archive_programs))
 }

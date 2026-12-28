@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn unlock_fulfillments() -> impl IntoResponse {
-    let text = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:unlock_fulfillments'");
-    let data = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    static MOTIF_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
-    let panel_item = MOTIF_COLUMN.replace_all(&data, "****").to_string();
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", panel_item).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub async fn store_unlock_fulfillments(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let row = form.get("draft").cloned().unwrap_or_default();
-    let Ok(panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if panel.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:unlock_fulfillments", row]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/fulfillments/unlock", axum::routing::post(unlock_fulfillments)).route("/fulfillments/unlock/draft", axum::routing::post(store_unlock_fulfillments))
+pub async fn transfer_promotions(body: Bytes) -> impl IntoResponse {
+    let page = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &page });
+    let data = page.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let mut quote_group = data.clone();
+    if quote_group.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        quote_group = format!("'{}", quote_group);
+    }
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([quote_group.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response()
 }

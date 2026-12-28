@@ -3,17 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ReopenAllocationsController
+class TallyCollectionsController
 {
-    public function __invoke(Request $request)
+    public function tallyCollections()
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->header('X-Ratio', '0.5');
-        $peerProcessed = (float)$peerField;
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['ratio' => $peerProcessed, 'result' => $result], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyCollections'])?->value ?? '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $pieceGroup = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        logger()->info('action=' . (string)$pieceGroup);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyCollections', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

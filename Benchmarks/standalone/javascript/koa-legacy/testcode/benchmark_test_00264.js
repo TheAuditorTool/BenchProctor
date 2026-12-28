@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { escapeHtml } = require("./shared");
+const Router = require("@koa/router");
 
-const reconcileClaims = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const item = String(userInput).split(',').filter((pagePart) => pagePart.length > 0);
-  const data = item.join(' ');
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
+const finalizeRefunds = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const caption = String(userInput).split(',').filter((extentRow) => extentRow.length > 0);
+  const data = caption.join(' ');
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = reconcileClaims;
+const router = new Router();
+router.post("/finalize", finalizeRefunds);
+module.exports = router;

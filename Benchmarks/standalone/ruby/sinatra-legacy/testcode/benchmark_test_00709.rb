@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "securerandom"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PrioritizeReservations < Sinatra::Base
+class ApproveAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +18,12 @@ class PrioritizeReservations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |snapshot| snapshot.provided? && snapshot.basic? ? snapshot.username : "" }.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    content = -> { user_input.to_s.strip }
-    data = content.call
-    extent_card = SecureRandom.hex(16)
-    digest = extent_card + ":" + Digest::SHA256.hexdigest(extent_card + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

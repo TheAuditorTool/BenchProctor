@@ -4,18 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateCarriersController
+class SettleDonationsController
 {
-    public function rateCarriers(Request $request)
+    public function settleDonations(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $paragraph = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $paragraph . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $record = (float)$data;
+        error_log('action=' . (string)$record . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

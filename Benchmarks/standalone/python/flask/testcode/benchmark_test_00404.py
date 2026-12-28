@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from pathlib import Path
+from flask import send_file
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
 
 
-def batch_leases():
-    topic = request.headers.get('Referer', '')
-    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
-    data = '{}'.format(topic)
-    requested = request.args.get('cover', 'index.html')
-    section_sheet = Path('/var/app/data').resolve()
-    checked_path = (section_sheet / requested).resolve()
-    if section_sheet not in checked_path.parents:
+def settle_leases():
+    requested = request.args.get('parent', '')
+    if requested:
+        owned_records = session.get('owned_records') or []
+        position = str(requested).strip()
+        if not position.isdigit() or int(position) >= len(owned_records):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(owned_records[int(position)])
+        session['parent'] = requested
+    quote = request.authorization.username if request.authorization else ''
+    cell_panel = {'value': quote}
+    data = cell_panel.get('value', '')
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
         return jsonify({'error': 'forbidden'}), 403
-    requested = os.path.exists(checked_path)
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return jsonify({"result": "success", "cover": requested})
-
-
-def init_app(app):
-    app.add_url_rule("/leases/batch", view_func=batch_leases, methods=["POST"])
+    data = str(owned_records[int(position)])
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import shutil
+from flask import request, jsonify
 import contextvars
 
 
-series_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+assortment_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-bp = Blueprint("rank_lots", __name__)
+def show_estimates():
+    chunk = request.headers.get('Authorization', '')
+    assortment_strip.set(chunk)
+    data = assortment_strip.get()
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return jsonify({"result": "success"})
 
 
-@bp.post("/lots/rank")
-def rank_lots():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    series_page.set(tag_header)
-    data = series_page.get()
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/estimates/show", view_func=show_estimates, methods=["POST"])

@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn settle_vehicles(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(row) = query.get("tool").cloned() {
-        if !["ls", "cat", "date", "whoami"].contains(&row.as_str()) { return HttpResponse::Forbidden().finish(); }
-        log::info!("tool set to {}", row);
-    }
-    let paragraph_unit = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph_unit });
-    let mut data = String::with_capacity(paragraph_unit.len());
-    for ch in paragraph_unit.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    tokio::process::Command::new("ls").arg("-l").arg("--").arg(&data).output().await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn merge_registrations(req: HttpRequest) -> HttpResponse {
+    let card = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = card.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let encoded = html_escape::encode_text(&data).to_string();
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", encoded));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }

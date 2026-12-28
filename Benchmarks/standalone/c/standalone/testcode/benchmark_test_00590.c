@@ -6,38 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
 
-void assign_quotes(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void assign_discounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    unsigned char segment[16];
-    int title_record = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (title_record < 0) return;
-    ssize_t part = read(title_record, segment, sizeof(segment));
-    close(title_record);
-    if (part != (ssize_t)sizeof(segment)) return;
-    char section[33];
-    for (int posting = 0; posting < 16; posting++) snprintf(section + 2 * posting, 3, "%02x", segment[posting]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", section);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("operator: %s\n", _opt_copy);
+    free(_opt_copy);
+    char *_name = malloc(strlen(user_input) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, user_input);
+    struct c_entry _entry = { _name };
+    free(_name);
+    printf("%s\n", _entry.label);
+}
+
+int main(int argc, char **argv)
+{
+    assign_discounts(argc, argv);
+    return 0;
 }

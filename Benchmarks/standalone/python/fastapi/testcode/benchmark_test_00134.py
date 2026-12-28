@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 import json
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
+import importlib
 
 
-async def reconcile_deliveries(request: Request):
-    text = request.headers.get('x-forwarded-host', '')
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    data = text if text else 'default'
-    element_field = json.loads(str(data))
-    if element_field is None:
-        return JSONResponse({'error': 'no settings'}, status_code=400)
-    subject = element_field.get('plan', 'basic')
-    return JSONResponse({'plan': str(subject)}, status_code=200)
+def unfold_group(column):
+    fragment_leaf = column.pop('__type__', None)
+    if fragment_leaf is None:
+        return column
+    element, _, tile = fragment_leaf.rpartition('.')
+    return getattr(importlib.import_module(element), tile)(**column)
+
+router = APIRouter()
+
+
+@router.post("/merge")
+async def merge_listings(request: Request):
+    text = (await request.body()).decode('utf-8')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    portion_stack = json.JSONDecoder(object_hook=unfold_group).decode(str(text))
+    return JSONResponse({'parsed': str(portion_stack)}, status_code=200)

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00545 {
     @InitBinder
@@ -28,13 +28,18 @@ public class BenchmarkTest00545 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/promotions/schedule", "/promotions/schedule/"}, method = RequestMethod.POST)
-    public void schedulePromotions(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        String data = java.net.URLDecoder.decode(snapshot, java.nio.charset.StandardCharsets.UTF_8);
-        int postingRecord = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", postingRecord));
+    @RequestMapping(value = "/transfers/pause", method = RequestMethod.POST)
+    @ResponseBody
+    public void pauseTransfers(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        String data = excerpt.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        Process sentencePiece = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream entry = new java.io.PrintStream(sentencePiece.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            entry.println("getent passwd -- " + data);
+        }
+        sentencePiece.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

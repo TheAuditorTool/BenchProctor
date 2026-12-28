@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import json
-from app_runtime import db
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.api_route("/deposits/restore", methods=["POST"])
-async def restore_deposits(request: Request):
-    row = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % (row,)
-    requested = request.query_params.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    request.session['visibility'] = requested
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/schedule")
+async def schedule_inspections(request: Request):
+    panel = (await request.body()).decode('utf-8')
+    data = '{}'.format(panel)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
+    return {"updated": True}

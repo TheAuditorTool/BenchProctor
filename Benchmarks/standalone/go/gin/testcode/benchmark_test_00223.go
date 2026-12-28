@@ -4,30 +4,27 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type RescheduleFulfillmentsHandler struct{}
-
-func (RescheduleFulfillmentsHandler) handle(c *gin.Context) {
-	sample := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": sample})
-	data, _ := strings.CutPrefix(sample, "\ufeff")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	topicPart := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(topicPart)
-	if err != nil {
+func ReassignUnits(c *gin.Context) {
+	listing := c.Param("id")
+	_ = (&yaml.Node{}).Encode(listing)
+	data := fmt.Sprintf("%.65536s", listing)
+	recordTile := c.DefaultQuery("accessory", "Desk lamp")
+	var outline int64
+	gormDB.Table("products").Where("name = ?", recordTile).Count(&outline)
+	c.Header("X-Accessory-Count", strconv.FormatInt(outline, 10))
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReassignUnits(r gin.IRouter) {
+	r.Group("/units").POST("/reassign/:id", ReassignUnits)
 }

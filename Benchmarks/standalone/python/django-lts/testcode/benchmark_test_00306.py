@@ -1,26 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from dataclasses import dataclass
-import os
+import bcrypt
 import hashlib
-from pydantic import create_model
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class RosterPanel:
-    payload: str
-    content_type: str = 'text/plain'
+def estimate_timesheets(request):
+    outline = request.body.decode('utf-8')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    def tidy_unit(piece_page):
+        return piece_page.strip()
+    data = tidy_unit(outline)
+    requested = request.GET.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JsonResponse({'username': username}, status=201)
 
-def rank_branches(request):
-    segment = request.FILES['upload'].name
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    text_slip = RosterPanel(payload=segment)
-    data = text_slip.payload
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    remark = padding.PKCS7(128).padder()
-    passage = remark.update(str(data).encode()) + remark.finalize()
-    part = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = part.update(passage) + part.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+
+urlpatterns = [
+    path("timesheets/estimate", estimate_timesheets, name="timesheets-estimate"),
+]

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/agreements")
 @Validated
 public class BenchmarkTest00127 {
     @InitBinder
@@ -28,21 +29,25 @@ public class BenchmarkTest00127 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/leases/estimate")
-    public void estimateLeases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Preview"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Preview", sideRequested);
-        String quote = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        double clauseGroup;
-        try { clauseGroup = Double.parseDouble(quote); }
-        catch (NumberFormatException serviceFault) { response.sendError(400); return; }
-        String chunk = String.valueOf(clauseGroup);
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(chunk);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+    @GetMapping(value = "/assign/{*pathId}", name = "agreements.assign")
+    public void assignAgreements(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        java.util.Map<String, String> columnEntry = java.util.Map.of("value", sentence);
+        String data = columnEntry.getOrDefault("value", "");
+        StringBuilder topic = new StringBuilder();
+        for (char quote : data.toCharArray()) {
+            if ("*()\\".indexOf(quote) >= 0) topic.append(String.format("\\%02x", (int) quote));
+            else topic.append(quote);
         }
+        String panelLeaf = topic.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + panelLeaf + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

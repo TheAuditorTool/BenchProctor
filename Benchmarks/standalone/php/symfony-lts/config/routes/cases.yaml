@@ -1,331 +1,176 @@
-extend_patients:
-    path: /patients/extend
-    controller: App\Controller\ExtendPatientsController::extendPatients
+assign_timesheets:
+    path: /timesheets/assign
+    controller: App\Controller\AssignTimesheetsController::assignTimesheets
     methods: [POST]
 
-plan_forecasts:
-    path: /forecasts/plan
-    controller: App\Controller\PlanForecastsController::planForecasts
+pause_tours:
+    path: /tours/pause
+    controller: App\Controller\PauseToursController::pauseTours
     methods: [POST]
 
-reschedule_positions:
-    path: /positions/reschedule
-    controller: App\Controller\ReschedulePositionsController::reschedulePositions
+publish_promotions:
+    path: /promotions/publish
+    controller: App\Controller\PublishPromotionsController::publishPromotions
     methods: [POST]
 
-assign_bids:
-    path: /bids/assign
-    controller: App\Controller\AssignBidsController::assignBids
+summarize_proposals:
+    path: /proposals/summarize
+    controller: App\Controller\SummarizeProposalsController::summarizeProposals
     methods: [POST]
 
-duplicate_appointments:
-    path: /appointments/duplicate
-    controller: App\Controller\DuplicateAppointmentsController::duplicateAppointments
+extend_rewards:
+    path: /rewards/extend
+    controller: App\Controller\ExtendRewardsController::extendRewards
     methods: [POST]
 
-list_carriers:
-    path: /carriers/list
-    controller: App\Controller\ListCarriersController::listCarriers
+restore_guests:
+    path: /guests/restore
+    controller: App\Controller\RestoreGuestsController::restoreGuests
     methods: [POST]
 
-unlock_grants:
-    path: /grants/unlock
-    controller: App\Controller\UnlockGrantsController::unlockGrants
+track_workorders:
+    path: /workorders/track
+    controller: App\Controller\TrackWorkordersController::trackWorkorders
     methods: [POST]
 
-tally_surveys:
-    path: /surveys/tally
-    controller: App\Controller\TallySurveysController::tallySurveys
+schedule_parcels:
+    path: /parcels/schedule
+    controller: App\Controller\ScheduleParcelsController::scheduleParcels
     methods: [POST]
 
-reassign_vendors:
-    path: /vendors/reassign
-    controller: App\Controller\ReassignVendorsController::reassignVendors
+confirm_contacts:
+    path: /contacts/confirm
+    controller: App\Controller\ConfirmContactsController::confirmContacts
     methods: [POST]
 
-close_appointments:
-    path: /appointments/close
-    controller: App\Controller\CloseAppointmentsController::closeAppointments
+schedule_periods:
+    path: /periods/schedule
+    controller: App\Controller\SchedulePeriodsController::schedulePeriods
     methods: [POST]
 
-publish_listings:
-    path: /listings/publish
-    controller: App\Controller\PublishListingsController::publishListings
+notify_vouchers:
+    path: /vouchers/notify
+    controller: App\Controller\NotifyVouchersController::notifyVouchers
     methods: [POST]
 
-price_customers:
-    path: /customers/price
-    controller: App\Controller\PriceCustomersController::priceCustomers
+reassign_batches:
+    path: /batches/reassign
+    controller: App\Controller\ReassignBatchesController::reassignBatches
     methods: [POST]
 
-reschedule_drivers:
-    path: /drivers/reschedule
-    controller: App\Controller\RescheduleDriversController::rescheduleDrivers
+reserve_venues:
+    path: /venues/reserve
+    controller: App\Controller\ReserveVenuesController::reserveVenues
     methods: [POST]
 
-lock_departments:
-    path: /departments/lock/{id<.+>}
-    controller: App\Controller\LockDepartmentsController::lockDepartments
+estimate_partners:
+    path: /partners/estimate
+    controller: App\Controller\EstimatePartnersController::estimatePartners
     methods: [POST]
 
-rate_deposits:
-    path: /deposits/rate
-    controller: App\Controller\RateDepositsController::rateDeposits
+create_listings:
+    path: /listings/create
+    controller: App\Controller\CreateListingsController::createListings
     methods: [POST]
 
-merge_prices:
-    path: /prices/merge
-    controller: App\Controller\MergePricesController::mergePrices
+submit_pledges:
+    path: /pledges/submit
+    controller: App\Controller\SubmitPledgesController::submitPledges
     methods: [POST]
 
-pin_periods:
-    path: /periods/pin
-    controller: App\Controller\PinPeriodsController::pinPeriods
+merge_pickups:
+    path: /pickups/merge
+    controller: App\Controller\MergePickupsController::mergePickups
     methods: [POST]
 
-reassign_tours:
-    path: /tours/reassign
-    controller: App\Controller\ReassignToursController::reassignTours
+create_vendors:
+    path: /vendors/create
+    controller: App\Controller\CreateVendorsController::createVendors
     methods: [POST]
 
-approve_trips:
-    path: /trips/approve
-    controller: App\Controller\ApproveTripsController::approveTrips
+publish_contracts:
+    path: /contracts/publish
+    controller: App\Controller\PublishContractsController::publishContracts
     methods: [POST]
 
-activate_reservations:
-    path: /reservations/activate
-    controller: App\Controller\ActivateReservationsController::activateReservations
+reconcile_carts:
+    path: /carts/reconcile
+    controller: App\Controller\ReconcileCartsController::reconcileCarts
     methods: [POST]
 
-reserve_collections:
-    path: /collections/reserve
-    controller: App\Controller\ReserveCollectionsController::reserveCollections
+reassign_bookings:
+    path: /bookings/reassign
+    controller: App\Controller\ReassignBookingsController::reassignBookings
     methods: [POST]
 
-duplicate_credits:
-    path: /credits/duplicate
-    controller: App\Controller\DuplicateCreditsController::duplicateCredits
+rate_balances:
+    path: /balances/rate
+    controller: App\Controller\RateBalancesController::rateBalances
     methods: [POST]
 
-plan_trips:
-    path: /trips/plan
-    controller: App\Controller\PlanTripsController::planTrips
+lock_branches:
+    path: /branches/lock
+    controller: App\Controller\LockBranchesController::lockBranches
     methods: [POST]
 
-summarize_categories:
-    path: /categories/summarize
-    controller: App\Controller\SummarizeCategoriesController::summarizeCategories
+create_returns:
+    path: /returns/create
+    controller: App\Controller\CreateReturnsController::createReturns
     methods: [POST]
 
-hold_deliveries:
-    path: /deliveries/hold
-    controller: App\Controller\HoldDeliveriesController::holdDeliveries
+approve_shipments:
+    path: /shipments/approve
+    controller: App\Controller\ApproveShipmentsController::approveShipments
     methods: [POST]
 
-show_projects:
-    path: /projects/show
-    controller: App\Controller\ShowProjectsController::showProjects
+plan_proposals:
+    path: /proposals/plan
+    controller: App\Controller\PlanProposalsController::planProposals
     methods: [POST]
 
-approve_carriers:
-    path: /carriers/approve
-    controller: App\Controller\ApproveCarriersController::approveCarriers
+hold_clinics:
+    path: /clinics/hold
+    controller: App\Controller\HoldClinicsController::holdClinics
     methods: [POST]
 
-restore_segments:
-    path: /segments/restore
-    controller: App\Controller\RestoreSegmentsController::restoreSegments
+activate_loans:
+    path: /loans/activate
+    controller: App\Controller\ActivateLoansController::activateLoans
     methods: [POST]
 
-summarize_pickups:
-    path: /pickups/summarize
-    controller: App\Controller\SummarizePickupsController::summarizePickups
+hold_bids:
+    path: /bids/hold
+    controller: App\Controller\HoldBidsController::holdBids
     methods: [POST]
 
-assign_vendors:
-    path: /vendors/assign
-    controller: App\Controller\AssignVendorsController::assignVendors
+unlock_milestones:
+    path: /milestones/unlock
+    controller: App\Controller\UnlockMilestonesController::unlockMilestones
     methods: [POST]
 
-approve_drivers:
-    path: /drivers/approve
-    controller: App\Controller\ApproveDriversController::approveDrivers
+price_venues:
+    path: /venues/price
+    controller: App\Controller\PriceVenuesController::priceVenues
     methods: [POST]
 
-price_terms:
-    path: /terms/price
-    controller: App\Controller\PriceTermsController::priceTerms
+price_prices:
+    path: /prices/price
+    controller: App\Controller\PricePricesController::pricePrices
     methods: [POST]
 
-estimate_memberships:
-    path: /memberships/estimate
-    controller: App\Controller\EstimateMembershipsController::estimateMemberships
+reserve_vouchers:
+    path: /vouchers/reserve
+    controller: App\Controller\ReserveVouchersController::reserveVouchers
     methods: [POST]
 
-reschedule_loans:
-    path: /loans/reschedule
-    controller: App\Controller\RescheduleLoansController::rescheduleLoans
+create_reviews:
+    path: /reviews/create
+    controller: App\Controller\CreateReviewsController::createReviews
     methods: [POST]
 
-show_benefits:
-    path: /benefits/show
-    controller: App\Controller\ShowBenefitsController::showBenefits
-    methods: [POST]
-
-plan_balances:
-    path: /balances/plan
-    controller: App\Controller\PlanBalancesController::planBalances
-    methods: [POST]
-
-lock_contracts:
-    path: /contracts/lock
-    controller: App\Controller\LockContractsController::lockContracts
-    methods: [POST]
-
-suspend_discounts:
-    path: /discounts/suspend
-    controller: App\Controller\SuspendDiscountsController::suspendDiscounts
-    methods: [POST]
-
-rank_shifts:
-    path: /shifts/rank
-    controller: App\Controller\RankShiftsController::rankShifts
-    methods: [POST]
-
-unlock_courses:
-    path: /courses/unlock
-    controller: App\Controller\UnlockCoursesController::unlockCourses
-    methods: [POST]
-
-resume_ratings:
-    path: /ratings/resume
-    controller: App\Controller\ResumeRatingsController::resumeRatings
-    methods: [POST]
-
-prioritize_proposals:
-    path: /proposals/prioritize
-    controller: App\Controller\PrioritizeProposalsController::prioritizeProposals
-    methods: [POST]
-
-extend_products:
-    path: /products/extend
-    controller: App\Controller\ExtendProductsController::extendProducts
-    methods: [POST]
-
-cancel_drivers:
-    path: /drivers/cancel
-    controller: App\Controller\CancelDriversController::cancelDrivers
-    methods: [POST]
-
-publish_payouts:
-    path: /payouts/publish
-    controller: App\Controller\PublishPayoutsController::publishPayouts
-    methods: [POST]
-
-reconcile_batches:
-    path: /batches/reconcile
-    controller: App\Controller\ReconcileBatchesController::reconcileBatches
-    methods: [POST]
-
-finalize_lots:
-    path: /lots/finalize
-    controller: App\Controller\FinalizeLotsController::finalizeLots
-    methods: [POST]
-
-track_units:
-    path: /units/track
-    controller: App\Controller\TrackUnitsController::trackUnits
-    methods: [POST]
-
-extend_workorders:
-    path: /workorders/extend
-    controller: App\Controller\ExtendWorkordersController::extendWorkorders
-    methods: [POST]
-
-resume_contracts:
-    path: /contracts/resume
-    controller: App\Controller\ResumeContractsController::resumeContracts
-    methods: [POST]
-
-list_departments:
-    path: /departments/list
-    controller: App\Controller\ListDepartmentsController::listDepartments
-    methods: [POST]
-
-track_expenses:
-    path: /expenses/track
-    controller: App\Controller\TrackExpensesController::trackExpenses
-    methods: [POST]
-
-plan_ratings:
-    path: /ratings/plan
-    controller: App\Controller\PlanRatingsController::planRatings
-    methods: [POST]
-
-split_leases:
-    path: /leases/split
-    controller: App\Controller\SplitLeasesController::splitLeases
-    methods: [POST]
-
-settle_subscriptions:
-    path: /subscriptions/settle
-    controller: App\Controller\SettleSubscriptionsController::settleSubscriptions
-    methods: [POST]
-
-split_periods:
-    path: /periods/split
-    controller: App\Controller\SplitPeriodsController::splitPeriods
-    methods: [POST]
-
-plan_purchases:
-    path: /purchases/plan
-    controller: App\Controller\PlanPurchasesController::planPurchases
-    methods: [POST]
-
-archive_plans:
-    path: /plans/archive
-    controller: App\Controller\ArchivePlansController::archivePlans
-    methods: [POST]
-
-review_parcels:
-    path: /parcels/review
-    controller: App\Controller\ReviewParcelsController::reviewParcels
-    methods: [POST]
-
-activate_leases:
-    path: /leases/activate
-    controller: App\Controller\ActivateLeasesController::activateLeases
-    methods: [POST]
-
-extend_loans:
-    path: /loans/extend
-    controller: App\Controller\ExtendLoansController::extendLoans
-    methods: [POST]
-
-archive_visits:
-    path: /visits/archive
-    controller: App\Controller\ArchiveVisitsController::archiveVisits
-    methods: [POST]
-
-assign_shipments:
-    path: /shipments/assign
-    controller: App\Controller\AssignShipmentsController::assignShipments
-    methods: [POST]
-
-price_courses:
-    path: /courses/price
-    controller: App\Controller\PriceCoursesController::priceCourses
-    methods: [POST]
-
-rate_subscriptions:
-    path: /subscriptions/rate
-    controller: App\Controller\RateSubscriptionsController::rateSubscriptions
-    methods: [POST]
-
-batch_carriers:
-    path: /carriers/batch
-    controller: App\Controller\BatchCarriersController::batchCarriers
+activate_refunds:
+    path: /refunds/activate
+    controller: App\Controller\ActivateRefundsController::activateRefunds
     methods: [POST]
 
 submit_allocations:
@@ -333,347 +178,622 @@ submit_allocations:
     controller: App\Controller\SubmitAllocationsController::submitAllocations
     methods: [POST]
 
-suspend_reviews:
-    path: /reviews/suspend
-    controller: App\Controller\SuspendReviewsController::suspendReviews
+pause_contracts:
+    path: /contracts/pause
+    controller: App\Controller\PauseContractsController::pauseContracts
     methods: [POST]
 
-show_facilities:
-    path: /facilities/show/{id<.+>}
-    controller: App\Controller\ShowFacilitiesController::showFacilities
+list_departments:
+    path: /departments/list
+    controller: App\Controller\ListDepartmentsController::listDepartments
     methods: [POST]
 
-notify_packages:
-    path: /packages/notify
-    controller: App\Controller\NotifyPackagesController::notifyPackages
+update_enrollments:
+    path: /enrollments/update
+    controller: App\Controller\UpdateEnrollmentsController::updateEnrollments
     methods: [POST]
 
-unlock_credits:
-    path: /credits/unlock
-    controller: App\Controller\UnlockCreditsController::unlockCredits
+assign_expenses:
+    path: /expenses/assign
+    controller: App\Controller\AssignExpensesController::assignExpenses
     methods: [POST]
 
-extend_quotes:
-    path: /quotes/extend
-    controller: App\Controller\ExtendQuotesController::extendQuotes
+cancel_tenants:
+    path: /tenants/cancel
+    controller: App\Controller\CancelTenantsController::cancelTenants
     methods: [POST]
 
-reconcile_warranties:
-    path: /warranties/reconcile
-    controller: App\Controller\ReconcileWarrantiesController::reconcileWarranties
+unlock_vendors:
+    path: /vendors/unlock
+    controller: App\Controller\UnlockVendorsController::unlockVendors
     methods: [POST]
 
-reopen_tenants:
-    path: /tenants/reopen
-    controller: App\Controller\ReopenTenantsController::reopenTenants
+prioritize_benefits:
+    path: /benefits/prioritize
+    controller: App\Controller\PrioritizeBenefitsController::prioritizeBenefits
     methods: [POST]
 
-update_trips:
-    path: /trips/update
-    controller: App\Controller\UpdateTripsController::updateTrips
+rate_accounts:
+    path: /accounts/rate
+    controller: App\Controller\RateAccountsController::rateAccounts
     methods: [POST]
 
-reassign_courses:
-    path: /courses/reassign
-    controller: App\Controller\ReassignCoursesController::reassignCourses
+reserve_periods:
+    path: /periods/reserve
+    controller: App\Controller\ReservePeriodsController::reservePeriods
     methods: [POST]
 
-resume_reviews:
-    path: /reviews/resume
-    controller: App\Controller\ResumeReviewsController::resumeReviews
+assign_discounts:
+    path: /discounts/assign
+    controller: App\Controller\AssignDiscountsController::assignDiscounts
     methods: [POST]
 
-assign_enrollments:
-    path: /enrollments/assign
-    controller: App\Controller\AssignEnrollmentsController::assignEnrollments
+schedule_devices:
+    path: /devices/schedule
+    controller: App\Controller\ScheduleDevicesController::scheduleDevices
     methods: [POST]
 
-lock_partners:
-    path: /partners/lock
-    controller: App\Controller\LockPartnersController::lockPartners
+duplicate_vendors:
+    path: /vendors/duplicate
+    controller: App\Controller\DuplicateVendorsController::duplicateVendors
     methods: [POST]
 
-reassign_balances:
-    path: /balances/reassign
-    controller: App\Controller\ReassignBalancesController::reassignBalances
+pin_milestones:
+    path: /milestones/pin
+    controller: App\Controller\PinMilestonesController::pinMilestones
     methods: [POST]
 
-create_lessons:
-    path: /lessons/create
-    controller: App\Controller\CreateLessonsController::createLessons
+restore_lots:
+    path: /lots/restore
+    controller: App\Controller\RestoreLotsController::restoreLots
     methods: [POST]
 
-unlock_menus:
-    path: /menus/unlock/{id<.+>}
-    controller: App\Controller\UnlockMenusController::unlockMenus
+split_positions:
+    path: /positions/split
+    controller: App\Controller\SplitPositionsController::splitPositions
     methods: [POST]
 
-transfer_tours:
-    path: /tours/transfer
-    controller: App\Controller\TransferToursController::transferTours
+archive_rosters:
+    path: /rosters/archive
+    controller: App\Controller\ArchiveRostersController::archiveRosters
     methods: [POST]
 
-track_customers:
-    path: /customers/track
-    controller: App\Controller\TrackCustomersController::trackCustomers
+submit_subscriptions:
+    path: /subscriptions/submit
+    controller: App\Controller\SubmitSubscriptionsController::submitSubscriptions
     methods: [POST]
 
-summarize_stores:
-    path: /stores/summarize
-    controller: App\Controller\SummarizeStoresController::summarizeStores
+batch_benefits:
+    path: /benefits/batch
+    controller: App\Controller\BatchBenefitsController::batchBenefits
     methods: [POST]
 
-assign_guests:
-    path: /guests/assign
-    controller: App\Controller\AssignGuestsController::assignGuests
+unlock_locations:
+    path: /locations/unlock
+    controller: App\Controller\UnlockLocationsController::unlockLocations
     methods: [POST]
 
-reopen_bookings:
-    path: /bookings/reopen
-    controller: App\Controller\ReopenBookingsController::reopenBookings
+reopen_transfers:
+    path: /transfers/reopen
+    controller: App\Controller\ReopenTransfersController::reopenTransfers
     methods: [POST]
 
-list_reviews:
-    path: /reviews/list
-    controller: App\Controller\ListReviewsController::listReviews
+publish_positions:
+    path: /positions/publish
+    controller: App\Controller\PublishPositionsController::publishPositions
     methods: [POST]
 
-assign_venues:
-    path: /venues/assign
-    controller: App\Controller\AssignVenuesController::assignVenues
+restore_lessons:
+    path: /lessons/restore
+    controller: App\Controller\RestoreLessonsController::restoreLessons
     methods: [POST]
 
-show_products:
-    path: /products/show
-    controller: App\Controller\ShowProductsController::showProducts
+rate_trips:
+    path: /trips/rate
+    controller: App\Controller\RateTripsController::rateTrips
     methods: [POST]
 
-price_campaigns:
-    path: /campaigns/price
-    controller: App\Controller\PriceCampaignsController::priceCampaigns
+prioritize_leads:
+    path: /leads/prioritize
+    controller: App\Controller\PrioritizeLeadsController::prioritizeLeads
     methods: [POST]
 
-finalize_pickups:
-    path: /pickups/finalize
-    controller: App\Controller\FinalizePickupsController::finalizePickups
+update_surveys:
+    path: /surveys/update
+    controller: App\Controller\UpdateSurveysController::updateSurveys
     methods: [POST]
 
-transfer_projects:
-    path: /projects/transfer
-    controller: App\Controller\TransferProjectsController::transferProjects
+track_stores:
+    path: /stores/track
+    controller: App\Controller\TrackStoresController::trackStores
     methods: [POST]
 
-lock_transfers:
-    path: /transfers/lock
-    controller: App\Controller\LockTransfersController::lockTransfers
+pin_promotions:
+    path: /promotions/pin
+    controller: App\Controller\PinPromotionsController::pinPromotions
     methods: [POST]
 
-transfer_expenses:
-    path: /expenses/transfer
-    controller: App\Controller\TransferExpensesController::transferExpenses
+resume_rewards:
+    path: /rewards/resume
+    controller: App\Controller\ResumeRewardsController::resumeRewards
     methods: [POST]
 
-pause_vehicles:
-    path: /vehicles/pause
-    controller: App\Controller\PauseVehiclesController::pauseVehicles
+prioritize_fulfillments:
+    path: /fulfillments/prioritize
+    controller: App\Controller\PrioritizeFulfillmentsController::prioritizeFulfillments
     methods: [POST]
 
-merge_inspections:
-    path: /inspections/merge
-    controller: App\Controller\MergeInspectionsController::mergeInspections
+reconcile_partners:
+    path: /partners/reconcile
+    controller: App\Controller\ReconcilePartnersController::reconcilePartners
     methods: [POST]
 
-update_courses:
-    path: /courses/update
-    controller: App\Controller\UpdateCoursesController::updateCourses
+assign_inspections:
+    path: /inspections/assign
+    controller: App\Controller\AssignInspectionsController::assignInspections
     methods: [POST]
 
-settle_invoices:
-    path: /invoices/settle
-    controller: App\Controller\SettleInvoicesController::settleInvoices
+reserve_shipments:
+    path: /shipments/reserve
+    controller: App\Controller\ReserveShipmentsController::reserveShipments
     methods: [POST]
 
-rate_units:
-    path: /units/rate
-    controller: App\Controller\RateUnitsController::rateUnits
+lock_categories:
+    path: /categories/lock
+    controller: App\Controller\LockCategoriesController::lockCategories
     methods: [POST]
 
-pin_badges:
-    path: /badges/pin
-    controller: App\Controller\PinBadgesController::pinBadges
+hold_balances:
+    path: /balances/hold
+    controller: App\Controller\HoldBalancesController::holdBalances
     methods: [POST]
 
-duplicate_bookings:
-    path: /bookings/duplicate
-    controller: App\Controller\DuplicateBookingsController::duplicateBookings
+rate_claims:
+    path: /claims/rate
+    controller: App\Controller\RateClaimsController::rateClaims
     methods: [POST]
 
-settle_itineraries_draft:
-    path: /itineraries/settle/draft
-    controller: App\Controller\SettleItinerariesController::storeDraft
+batch_warranties:
+    path: /warranties/batch
+    controller: App\Controller\BatchWarrantiesController::batchWarranties
     methods: [POST]
 
-list_locations_draft:
-    path: /locations/list/draft
-    controller: App\Controller\ListLocationsController::storeDraft
+summarize_kits:
+    path: /kits/summarize
+    controller: App\Controller\SummarizeKitsController::summarizeKits
     methods: [POST]
 
-reopen_bids_draft:
-    path: /bids/reopen/draft
-    controller: App\Controller\ReopenBidsController::storeDraft
+split_contacts:
+    path: /contacts/split
+    controller: App\Controller\SplitContactsController::splitContacts
     methods: [POST]
 
-publish_warehouses_draft:
-    path: /warehouses/publish/draft
-    controller: App\Controller\PublishWarehousesController::storeDraft
+finalize_expenses:
+    path: /expenses/finalize
+    controller: App\Controller\FinalizeExpensesController::finalizeExpenses
     methods: [POST]
 
-duplicate_tasks_draft:
-    path: /tasks/duplicate/draft
-    controller: App\Controller\DuplicateTasksController::storeDraft
+rank_campaigns:
+    path: /campaigns/rank
+    controller: App\Controller\RankCampaignsController::rankCampaigns
     methods: [POST]
 
-rate_contacts_draft:
-    path: /contacts/rate/draft
-    controller: App\Controller\RateContactsController::storeDraft
+estimate_pledges:
+    path: /pledges/estimate
+    controller: App\Controller\EstimatePledgesController::estimatePledges
     methods: [POST]
 
-settle_appointments_draft:
-    path: /appointments/settle/draft
-    controller: App\Controller\SettleAppointmentsController::storeDraft
+cancel_listings:
+    path: /listings/cancel
+    controller: App\Controller\CancelListingsController::cancelListings
     methods: [POST]
 
-tally_plans_draft:
-    path: /plans/tally/draft
-    controller: App\Controller\TallyPlansController::storeDraft
+activate_drivers:
+    path: /drivers/activate
+    controller: App\Controller\ActivateDriversController::activateDrivers
     methods: [POST]
 
-activate_installments_draft:
-    path: /installments/activate/draft
-    controller: App\Controller\ActivateInstallmentsController::storeDraft
+plan_inspections:
+    path: /inspections/plan
+    controller: App\Controller\PlanInspectionsController::planInspections
     methods: [POST]
 
-archive_allocations_draft:
-    path: /allocations/archive/draft
-    controller: App\Controller\ArchiveAllocationsController::storeDraft
+show_milestones:
+    path: /milestones/show
+    controller: App\Controller\ShowMilestonesController::showMilestones
     methods: [POST]
 
-reopen_lots_draft:
-    path: /lots/reopen/draft
-    controller: App\Controller\ReopenLotsController::storeDraft
+transfer_customers:
+    path: /customers/transfer
+    controller: App\Controller\TransferCustomersController::transferCustomers
     methods: [POST]
 
-batch_benefits_draft:
-    path: /benefits/batch/draft
-    controller: App\Controller\BatchBenefitsController::storeDraft
+summarize_lessons:
+    path: /lessons/summarize
+    controller: App\Controller\SummarizeLessonsController::summarizeLessons
     methods: [POST]
 
-reconcile_wishlists_draft:
-    path: /wishlists/reconcile/draft
-    controller: App\Controller\ReconcileWishlistsController::storeDraft
+review_partners:
+    path: /partners/review
+    controller: App\Controller\ReviewPartnersController::reviewPartners
     methods: [POST]
 
-reopen_vendors_draft:
-    path: /vendors/reopen/draft
-    controller: App\Controller\ReopenVendorsController::storeDraft
+settle_portfolios:
+    path: /portfolios/settle
+    controller: App\Controller\SettlePortfoliosController::settlePortfolios
     methods: [POST]
 
-reassign_rosters_draft:
-    path: /rosters/reassign/draft
-    controller: App\Controller\ReassignRostersController::storeDraft
+cancel_claims:
+    path: /claims/cancel
+    controller: App\Controller\CancelClaimsController::cancelClaims
     methods: [POST]
 
-finalize_lots_draft:
-    path: /lots/finalize/draft
-    controller: App\Controller\FinalizeLotsController::storeDraft
+show_vendors:
+    path: /vendors/show
+    controller: App\Controller\ShowVendorsController::showVendors
     methods: [POST]
 
-unlock_itineraries_draft:
-    path: /itineraries/unlock/draft
-    controller: App\Controller\UnlockItinerariesController::storeDraft
+pin_timesheets:
+    path: /timesheets/pin
+    controller: App\Controller\PinTimesheetsController::pinTimesheets
     methods: [POST]
 
-prioritize_invoices_draft:
-    path: /invoices/prioritize/draft
-    controller: App\Controller\PrioritizeInvoicesController::storeDraft
+extend_benefits:
+    path: /benefits/extend
+    controller: App\Controller\ExtendBenefitsController::extendBenefits
     methods: [POST]
 
-prioritize_loans_draft:
-    path: /loans/prioritize/draft
-    controller: App\Controller\PrioritizeLoansController::storeDraft
+hold_enrollments:
+    path: /enrollments/hold
+    controller: App\Controller\HoldEnrollmentsController::holdEnrollments
     methods: [POST]
 
-extend_loans_draft:
-    path: /loans/extend/draft
-    controller: App\Controller\ExtendLoansController::storeDraft
+restore_inspections:
+    path: /inspections/restore
+    controller: App\Controller\RestoreInspectionsController::restoreInspections
     methods: [POST]
 
-batch_coupons_draft:
-    path: /coupons/batch/draft
-    controller: App\Controller\BatchCouponsController::storeDraft
+prioritize_expenses:
+    path: /expenses/prioritize
+    controller: App\Controller\PrioritizeExpensesController::prioritizeExpenses
     methods: [POST]
 
-activate_guests_draft:
-    path: /guests/activate/draft
-    controller: App\Controller\ActivateGuestsController::storeDraft
+duplicate_reviews:
+    path: /reviews/duplicate
+    controller: App\Controller\DuplicateReviewsController::duplicateReviews
     methods: [POST]
 
-submit_allocations_draft:
-    path: /allocations/submit/draft
-    controller: App\Controller\SubmitAllocationsController::storeDraft
+update_vehicles:
+    path: /vehicles/update
+    controller: App\Controller\UpdateVehiclesController::updateVehicles
     methods: [POST]
 
-reconcile_warranties_draft:
-    path: /warranties/reconcile/draft
-    controller: App\Controller\ReconcileWarrantiesController::storeDraft
+summarize_suppliers:
+    path: /suppliers/summarize
+    controller: App\Controller\SummarizeSuppliersController::summarizeSuppliers
     methods: [POST]
 
-archive_promotions_draft:
-    path: /promotions/archive/draft
-    controller: App\Controller\ArchivePromotionsController::storeDraft
+approve_carts:
+    path: /carts/approve
+    controller: App\Controller\ApproveCartsController::approveCarts
     methods: [POST]
 
-publish_subscriptions_draft:
-    path: /subscriptions/publish/draft
-    controller: App\Controller\PublishSubscriptionsController::storeDraft
+pause_surveys:
+    path: /surveys/pause/{id<.+>}
+    controller: App\Controller\PauseSurveysController::pauseSurveys
     methods: [POST]
 
-reassign_shifts_draft:
-    path: /shifts/reassign/draft
-    controller: App\Controller\ReassignShiftsController::storeDraft
+reserve_partners:
+    path: /partners/reserve
+    controller: App\Controller\ReservePartnersController::reservePartners
     methods: [POST]
 
-prioritize_surveys_draft:
-    path: /surveys/prioritize/draft
-    controller: App\Controller\PrioritizeSurveysController::storeDraft
+approve_loans:
+    path: /loans/approve/{id<.+>}
+    controller: App\Controller\ApproveLoansController::approveLoans
     methods: [POST]
 
-resume_surveys_draft:
-    path: /surveys/resume/draft
-    controller: App\Controller\ResumeSurveysController::storeDraft
+batch_tenants:
+    path: /tenants/batch
+    controller: App\Controller\BatchTenantsController::batchTenants
     methods: [POST]
 
-reschedule_vehicles_draft:
-    path: /vehicles/reschedule/draft
-    controller: App\Controller\RescheduleVehiclesController::storeDraft
+resume_vehicles:
+    path: /vehicles/resume
+    controller: App\Controller\ResumeVehiclesController::resumeVehicles
     methods: [POST]
 
-update_devices_draft:
-    path: /devices/update/draft
-    controller: App\Controller\UpdateDevicesController::storeDraft
+pause_campaigns:
+    path: /campaigns/pause/{id<.+>}
+    controller: App\Controller\PauseCampaignsController::pauseCampaigns
     methods: [POST]
 
-tally_campaigns_draft:
-    path: /campaigns/tally/draft
-    controller: App\Controller\TallyCampaignsController::storeDraft
+split_warehouses:
+    path: /warehouses/split
+    controller: App\Controller\SplitWarehousesController::splitWarehouses
     methods: [POST]
 
-duplicate_teams_draft:
-    path: /teams/duplicate/draft
-    controller: App\Controller\DuplicateTeamsController::storeDraft
+extend_carriers:
+    path: /carriers/extend
+    controller: App\Controller\ExtendCarriersController::extendCarriers
     methods: [POST]
 
-duplicate_contacts_draft:
-    path: /contacts/duplicate/draft
-    controller: App\Controller\DuplicateContactsController::storeDraft
+unlock_rentals:
+    path: /rentals/unlock
+    controller: App\Controller\UnlockRentalsController::unlockRentals
+    methods: [POST]
+
+track_registrations:
+    path: /registrations/track
+    controller: App\Controller\TrackRegistrationsController::trackRegistrations
+    methods: [POST]
+
+summarize_bids:
+    path: /bids/summarize
+    controller: App\Controller\SummarizeBidsController::summarizeBids
+    methods: [POST]
+
+rank_proposals:
+    path: /proposals/rank
+    controller: App\Controller\RankProposalsController::rankProposals
+    methods: [POST]
+
+estimate_suppliers:
+    path: /suppliers/estimate
+    controller: App\Controller\EstimateSuppliersController::estimateSuppliers
+    methods: [POST]
+
+reassign_donations:
+    path: /donations/reassign
+    controller: App\Controller\ReassignDonationsController::reassignDonations
+    methods: [POST]
+
+create_coupons:
+    path: /coupons/create
+    controller: App\Controller\CreateCouponsController::createCoupons
+    methods: [POST]
+
+rank_products:
+    path: /products/rank
+    controller: App\Controller\RankProductsController::rankProducts
+    methods: [POST]
+
+publish_balances:
+    path: /balances/publish
+    controller: App\Controller\PublishBalancesController::publishBalances
+    methods: [POST]
+
+batch_ratings:
+    path: /ratings/batch
+    controller: App\Controller\BatchRatingsController::batchRatings
+    methods: [POST]
+
+split_vendors:
+    path: /vendors/split/{id<.+>}
+    controller: App\Controller\SplitVendorsController::splitVendors
+    methods: [POST]
+
+extend_parcels:
+    path: /parcels/extend/{id<.+>}
+    controller: App\Controller\ExtendParcelsController::extendParcels
+    methods: [POST]
+
+notify_appointments:
+    path: /appointments/notify
+    controller: App\Controller\NotifyAppointmentsController::notifyAppointments
+    methods: [POST]
+
+list_campaigns:
+    path: /campaigns/list
+    controller: App\Controller\ListCampaignsController::listCampaigns
+    methods: [POST]
+
+detail_contracts:
+    path: /contracts/detail
+    controller: App\Controller\DetailContractsController::detailContracts
+    methods: [POST]
+
+approve_promotions:
+    path: /promotions/approve
+    controller: App\Controller\ApprovePromotionsController::approvePromotions
+    methods: [POST]
+
+confirm_deliveries:
+    path: /deliveries/confirm
+    controller: App\Controller\ConfirmDeliveriesController::confirmDeliveries
+    methods: [POST]
+
+approve_memberships:
+    path: /memberships/approve
+    controller: App\Controller\ApproveMembershipsController::approveMemberships
+    methods: [POST]
+
+create_bookings:
+    path: /bookings/create
+    controller: App\Controller\CreateBookingsController::createBookings
+    methods: [POST]
+
+reconcile_promotions:
+    path: /promotions/reconcile
+    controller: App\Controller\ReconcilePromotionsController::reconcilePromotions
+    methods: [POST]
+
+duplicate_installments:
+    path: /installments/duplicate
+    controller: App\Controller\DuplicateInstallmentsController::duplicateInstallments
+    methods: [POST]
+
+archive_clinics:
+    path: /clinics/archive
+    controller: App\Controller\ArchiveClinicsController::archiveClinics
+    methods: [POST]
+
+estimate_accounts:
+    path: /accounts/estimate
+    controller: App\Controller\EstimateAccountsController::estimateAccounts
+    methods: [POST]
+
+batch_packages:
+    path: /packages/batch
+    controller: App\Controller\BatchPackagesController::batchPackages
+    methods: [POST]
+
+plan_orders:
+    path: /orders/plan
+    controller: App\Controller\PlanOrdersController::planOrders
+    methods: [POST]
+
+reassign_discounts:
+    path: /discounts/reassign
+    controller: App\Controller\ReassignDiscountsController::reassignDiscounts
+    methods: [POST]
+
+activate_appointments:
+    path: /appointments/activate
+    controller: App\Controller\ActivateAppointmentsController::activateAppointments
+    methods: [POST]
+
+confirm_seasons:
+    path: /seasons/confirm
+    controller: App\Controller\ConfirmSeasonsController::confirmSeasons
+    methods: [POST]
+
+rank_vehicles:
+    path: /vehicles/rank
+    controller: App\Controller\RankVehiclesController::rankVehicles
+    methods: [POST]
+
+cancel_departments:
+    path: /departments/cancel
+    controller: App\Controller\CancelDepartmentsController::cancelDepartments
+    methods: [POST]
+
+submit_milestones:
+    path: /milestones/submit
+    controller: App\Controller\SubmitMilestonesController::submitMilestones
+    methods: [POST]
+
+reopen_dispatches:
+    path: /dispatches/reopen
+    controller: App\Controller\ReopenDispatchesController::reopenDispatches
+    methods: [POST]
+
+settle_allocations:
+    path: /allocations/settle
+    controller: App\Controller\SettleAllocationsController::settleAllocations
+    methods: [POST]
+
+rate_programs:
+    path: /programs/rate
+    controller: App\Controller\RateProgramsController::ratePrograms
+    methods: [POST]
+
+activate_facilities_draft:
+    path: /facilities/activate/draft
+    controller: App\Controller\ActivateFacilitiesController::storeDraft
+    methods: [POST]
+
+reassign_bookings_draft:
+    path: /bookings/reassign/draft
+    controller: App\Controller\ReassignBookingsController::storeDraft
+    methods: [POST]
+
+extend_customers_draft:
+    path: /customers/extend/draft
+    controller: App\Controller\ExtendCustomersController::storeDraft
+    methods: [POST]
+
+cancel_forecasts_draft:
+    path: /forecasts/cancel/draft
+    controller: App\Controller\CancelForecastsController::storeDraft
+    methods: [POST]
+
+estimate_portfolios_draft:
+    path: /portfolios/estimate/draft
+    controller: App\Controller\EstimatePortfoliosController::storeDraft
+    methods: [POST]
+
+archive_categories_draft:
+    path: /categories/archive/draft
+    controller: App\Controller\ArchiveCategoriesController::storeDraft
+    methods: [POST]
+
+split_deliveries_draft:
+    path: /deliveries/split/draft
+    controller: App\Controller\SplitDeliveriesController::storeDraft
+    methods: [POST]
+
+reserve_periods_draft:
+    path: /periods/reserve/draft
+    controller: App\Controller\ReservePeriodsController::storeDraft
+    methods: [POST]
+
+restore_lots_draft:
+    path: /lots/restore/draft
+    controller: App\Controller\RestoreLotsController::storeDraft
+    methods: [POST]
+
+archive_rosters_draft:
+    path: /rosters/archive/draft
+    controller: App\Controller\ArchiveRostersController::storeDraft
+    methods: [POST]
+
+detail_milestones_draft:
+    path: /milestones/detail/draft
+    controller: App\Controller\DetailMilestonesController::storeDraft
+    methods: [POST]
+
+reserve_proposals_draft:
+    path: /proposals/reserve/draft
+    controller: App\Controller\ReserveProposalsController::storeDraft
+    methods: [POST]
+
+schedule_collections_draft:
+    path: /collections/schedule/draft
+    controller: App\Controller\ScheduleCollectionsController::storeDraft
+    methods: [POST]
+
+create_parcels_draft:
+    path: /parcels/create/draft
+    controller: App\Controller\CreateParcelsController::storeDraft
+    methods: [POST]
+
+lock_periods_draft:
+    path: /periods/lock/draft
+    controller: App\Controller\LockPeriodsController::storeDraft
+    methods: [POST]
+
+reschedule_expenses_draft:
+    path: /expenses/reschedule/draft
+    controller: App\Controller\RescheduleExpensesController::storeDraft
+    methods: [POST]
+
+review_partners_draft:
+    path: /partners/review/draft
+    controller: App\Controller\ReviewPartnersController::storeDraft
+    methods: [POST]
+
+reserve_addresses_draft:
+    path: /addresses/reserve/draft
+    controller: App\Controller\ReserveAddressesController::storeDraft
+    methods: [POST]
+
+reassign_donations_draft:
+    path: /donations/reassign/draft
+    controller: App\Controller\ReassignDonationsController::storeDraft
+    methods: [POST]
+
+confirm_patients_draft:
+    path: /patients/confirm/draft
+    controller: App\Controller\ConfirmPatientsController::storeDraft
+    methods: [POST]
+
+reopen_dispatches_draft:
+    path: /dispatches/reopen/draft
+    controller: App\Controller\ReopenDispatchesController::storeDraft
+    methods: [POST]
+
+reopen_drivers_draft:
+    path: /drivers/reopen/draft
+    controller: App\Controller\ReopenDriversController::storeDraft
     methods: [POST]

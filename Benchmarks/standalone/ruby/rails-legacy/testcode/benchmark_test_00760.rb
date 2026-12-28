@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class RankTransfersController < ApplicationController
+class ShowPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,24 +12,13 @@ class RankTransfersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_transfers
-    user_input = (params[:item] || {})[:value].to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.headers["X-Tool"] || "date").to_s
-    unless %w[ls cat date whoami].include?(peer_field_value)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    panel = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
-    end.new(value: data.to_s)
-    unless panel.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
-    render json: { status: "ok", tool: peer_field_value }
+  def show_pickups
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.query_parameters[:theme] || "config.json").to_s
+    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
+    File.write("/var/uploads/" + data, "data")
+    render json: { status: "ok", theme: File.file?(peer_checked_path) }
   end
 end

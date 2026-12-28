@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as zod from "zod";
+import * as vm from "node:vm";
 
-export const updateBenefits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+export const tallyDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const part = String(req.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(part)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Locale", part);
-  const data = [String(userInput), ""].filter((draftGroup) => draftGroup.length > 0)[0] ?? "";
-  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+  const clause = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(clause))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", clause);
+  const fragmentPanel = new Map([["value", String(userInput)]]);
+  const data = fragmentPanel.get("value") ?? "";
+  vm.compileFunction(String(data))();
+  res.json({ accepted: true });
 }

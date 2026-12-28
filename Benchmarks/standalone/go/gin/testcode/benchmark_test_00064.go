@@ -2,23 +2,36 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateReturns(c *gin.Context) {
-	block, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func TallyShipments(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	pageBatch := string(block)
-	var data string
-	if pageBatch != "" {
-		data = pageBatch
+	strip := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(strip)
+	panelGroup := strings.NewReplacer("\x00", "").Replace
+	data := panelGroup(strip)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	content := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(content))
+	if result == nil {
+		pieceLeaf := "anonymous"
+		result = &pieceLeaf
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

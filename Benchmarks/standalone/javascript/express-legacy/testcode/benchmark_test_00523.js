@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const jsYaml = require("js-yaml");
+const express = require("express");
 
-async function reopenBatches(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sentence = String(req.query.archived ?? "false");
-  const partBatch = ["true", "1", "yes", "on"].includes(String(sentence).toLowerCase()) ? "true" : "false";
-  res.set("X-Archived", partBatch);
-  const condenseTile = (detail) => String(detail).trim();
-  const data = condenseTile(userInput);
-  const piece = parseFloat(String(data));
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(piece));
-  res.json({ done: true });
+async function notifyVendors(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const [data] = String(userInput).split(',');
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { reopenBatches };
+const router = express.Router();
+router.post("/notify", (req, res, next) => notifyVendors(req, res).catch(next));
+module.exports = router;

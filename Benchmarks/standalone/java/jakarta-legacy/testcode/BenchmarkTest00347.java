@@ -12,6 +12,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00347 {
 
@@ -35,18 +36,26 @@ public class BenchmarkTest00347 {
     }
 
     @POST
-    @Path("/")
+    @Path("/listings/batch")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinPositions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        java.util.regex.Matcher snapshotLine = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(item);
-        String data = snapshotLine.matches() ? snapshotLine.group(1) : "";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
+    public Response batchListings(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        java.util.Properties quoteSheet = new java.util.Properties();
+        quoteSheet.setProperty("value", "");
+        java.util.Properties remark = new java.util.Properties(quoteSheet);
+        if (!title.isBlank()) { remark.setProperty("value", title); }
+        String data = remark.getProperty("value");
+        class GazetteSlip {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String tile;
+            GazetteSlip(String tile) { this.tile = tile; }
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        javax.validation.Validator captionField = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!captionField.validate(new GazetteSlip(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

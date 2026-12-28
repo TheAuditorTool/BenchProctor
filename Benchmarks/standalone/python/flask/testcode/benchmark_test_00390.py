@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from flask import request
-import jsonschema
+from flask.views import MethodView
+from http.cookies import SimpleCookie
+from flask import make_response
+from flask import jsonify
+from pydantic import create_model
 
 
-def show_facilities():
-    portion = request.form.get('multipart_field', '')
-    _request_doc = {'value': portion}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    memo_unit = {'value': '', 'mode': 'plain'} | {'value': portion}
-    data = memo_unit['value']
-    slot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = slot.get(str(data), '/')
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
-
-
-def init_app(app):
-    app.add_url_rule("/facilities/show", view_func=show_facilities, methods=["POST"])
+class SplitPrograms(MethodView):
+    def post(self, path_param):
+        clause = path_param
+        clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+        data = [item for item in [clause, None] if item is not None][0]
+        cookie = SimpleCookie()
+        cookie['session'] = str(data)
+        cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+        return resp

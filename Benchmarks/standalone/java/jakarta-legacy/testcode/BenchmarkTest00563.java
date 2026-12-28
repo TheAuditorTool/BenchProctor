@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00563 {
 
@@ -34,30 +35,16 @@ public class BenchmarkTest00563 {
     }
 
     @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @Path("/departments/reserve")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailRefunds(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.replace("\u0000", "");
-        String sideRequested = request.getParameter("filter_spec");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory caption = javax.xml.parsers.SAXParserFactory.newInstance();
-            caption.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            caption.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            caption.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            org.xml.sax.XMLReader rowEntry = caption.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory element = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer note = element.newTransformer();
-            java.io.StringWriter sample = new java.io.StringWriter();
-            note.transform(new javax.xml.transform.sax.SAXSource(rowEntry, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sample));
-            response.setHeader("X-Filter-Spec-Length", String.valueOf(sample.getBuffer().length()));
-        }
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    public Response reserveDepartments(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.List<String> fragmentLot = new java.util.ArrayList<>();
+        for (String entry : draft.split(",")) { fragmentLot.add(entry.trim()); }
+        String data = String.join(",", fragmentLot);
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", digestHex);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <sqlite3.h>
 #include "httplib.h"
 
-static std::string adapt_lot(const std::string &item) { std::string::size_type cell_row = item.find_first_not_of(" \t\r\n"); return cell_row == std::string::npos ? item : item.substr(cell_row); }
-struct TransferDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferDriversHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rate_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = adapt_lot(user_input);
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_header_value("Accept-Language");
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(p.value, '') FROM preferences p JOIN sessions s ON s.owner = p.owner WHERE s.sid = ?1 AND p.name = ?2", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(_opt_st, 2, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW) std::cout << "showing locale " << reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)) << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content(_doc, "text/plain");
 }

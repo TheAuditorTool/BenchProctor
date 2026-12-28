@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'fulfillments_', path: '/fulfillments')]
-class PlanFulfillmentsController
+class TransferPledgesController
 {
-    #[Route('/plan', methods: ['POST'])]
-    public function planFulfillments(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $page = " \t";
-        $data = implode("\n", array_map(function (string $excerptCard) use ($page): string { return rtrim($excerptCard, $page); }, explode("\n", (string) $userInput)));
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return new JsonResponse(["committed" => true]);
+        $phrasePart = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $phrasePart->value();
+        $documentId = (int)$data;
+        $panelField = $conn->fetchAssociative('SELECT id FROM documents WHERE id = ? AND owner = ?', [$documentId, (string) $request->getSession()->get('user', '')]);
+        if (!($panelField !== false)) { return throw new HttpException(404, 'not found'); }
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

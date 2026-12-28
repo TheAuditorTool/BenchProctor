@@ -2,26 +2,38 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func PriceCarriers(w http.ResponseWriter, r *http.Request) {
-	element := r.URL.Query().Get("id")
-	var data string
-	if element != "" {
-		data = element
+func ExtendPartners(w http.ResponseWriter, r *http.Request) {
+	strip := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(strip)
+	var segmentItem []string
+	for _, field := range strings.Split(strip, ",") {
+		if field != "" {
+			segmentItem = append(segmentItem, field)
+		}
 	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	data := strings.Join(segmentItem, ",")
+	var listing int
+	if _, err := fmt.Sscanf(data, "%d", &listing); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	excerptStack := strconv.Itoa(max(0, min(listing, 2147483647)))
+	const exportRecordSize = 512
+	const subjectGroup = 10000
+	recordCount, err := strconv.ParseInt(excerptStack, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > subjectGroup {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

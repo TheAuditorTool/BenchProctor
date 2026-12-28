@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from dataclasses import dataclass
 from flask import request, jsonify
-import jsonschema
+from flask import session
+from app_runtime import db
 
 
-@dataclass
-class VolumePiece:
-    payload: str
-    content_type: str = 'text/plain'
+def batch_segments():
+    requested = request.args.get('parent', '')
+    if requested:
+        passage = session.get('owned_records') or []
+        slot_panel = str(requested).strip()
+        if not slot_panel.isdigit() or int(slot_panel) >= len(passage):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(passage[int(slot_panel)])
+        session['parent'] = requested
+    sheet = request.get_data(as_text=True)
+    data = f'{sheet!s}'
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200
 
-def submit_ratings():
-    fragment = request.headers.get('X-Forwarded-For', '')
-    posting_strip = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(posting_strip)
-    fragment = posting_strip['value']
-    block = VolumePiece(payload=fragment)
-    data = block.payload
-    quantity = int(str(data))
-    total_cents = np.int32(quantity) * np.int32(1999)
-    return jsonify({'total_cents': int(total_cents)}), 200
+
+def init_app(app):
+    app.add_url_rule("/segments/batch", view_func=batch_segments, methods=["POST"])

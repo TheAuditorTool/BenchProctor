@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Param, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "subscriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeFacilitiesController {
-  @Post()
-  @Header("Content-Type", "text/html")
-  async finalizeFacilities(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const cell = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(cell);
-    const userInput = cell.value;
-    const data = userInput != null ? userInput : '';
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-    return page;
+export class MergeSubscriptionsController {
+  @Post("merge/:id")
+  async mergeSubscriptions(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const row = String(userInput);
+    const quoteItem = Object.freeze({ payload: row, size: Buffer.byteLength(row) });
+    if (quoteItem.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = quoteItem.payload;
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [FinalizeFacilitiesController] })
-export class FinalizeFacilitiesModule {}

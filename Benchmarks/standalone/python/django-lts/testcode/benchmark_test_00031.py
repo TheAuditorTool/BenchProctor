@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import functools
-import jsonschema
+import re
+from app_runtime import db
 
 
-class ExtendFulfillments(View):
-    def post(self, request):
-        tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        _request_doc = {'value': tile}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tile = _request_doc['value']
-        topic_record = functools.partial(''.join, [str(tile)])
-        data = topic_record()
-        strip = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        note = strip.get(str(data))
-        if note is not None:
-            value = note.upper()
-            return JsonResponse({'plan': value}, status=200)
-        else:
-            return JsonResponse({'error': 'unknown plan'}, status=404)
-        return JsonResponse({"saved": True})
+def reschedule_facilities(request):
+    requested = request.GET.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
+    caption = request.body.decode('utf-8')
+    def arrange_entry(chunk_card):
+        yield chunk_card
+    data = next(arrange_entry(caption))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("facilities/reschedule", reschedule_facilities, name="facilities-reschedule"),
+]

@@ -2,33 +2,23 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-pub async fn finalize_donations(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let strip = {
-        let mut field_batch = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut block: Vec<u8> = Vec::new();
-            while let Some(Ok(text)) = _field.next().await {
-                block.extend_from_slice(&text);
-            }
-            field_batch = String::from_utf8_lossy(&block).to_string();
+#[actix_web::post("/terms/hold")]
+pub async fn hold_terms(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let draft = {
+        let mut cell_block = String::new();
+        while let Some(Ok(record)) = payload.next().await {
+            if let Some(cell) = record.content_disposition().and_then(|note| note.get_filename()) { cell_block = cell.to_string(); break; }
         }
-        field_batch
+        cell_block
     };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    let data: String = strip.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| strip.clone());
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (fragment, sealed_body) = sealed.split_at(12);
-        let fragment: [u8; 12] = fragment.try_into().unwrap_or_default();
-        if let Ok(outline_sheet) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-            let plain = outline_sheet.decrypt(aes_gcm::Nonce::from_slice(&fragment), sealed_body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
+    let mut topic_item = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    topic_item.extend([("value", draft.clone())]);
+    let data = topic_item["value"].clone();
+    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
+    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
+    let _ = seat_limit;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

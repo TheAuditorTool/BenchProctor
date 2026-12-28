@@ -1,42 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <cstring>
+#include <libxml/parser.h>
+#include <libxml/SAX2.h>
+#include <stdexcept>
 #include "httplib.h"
 
-struct TransferProjectsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct XmlUploadSource { const char *at; size_t left; };
+static int cpp_xml_read(void *fragment, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(fragment); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
+static void rework_row(void *fragment, const xmlChar *paragraph_stack, int summary, const xmlChar *subject, const xmlChar *snapshot, xmlChar *posting_tile) { if (summary == XML_EXTERNAL_GENERAL_PARSED_ENTITY || summary == XML_EXTERNAL_GENERAL_UNPARSED_ENTITY || summary == XML_EXTERNAL_PARAMETER_ENTITY) { xmlStopParser(static_cast<xmlParserCtxtPtr>(fragment)); return; } xmlSAX2EntityDecl(fragment, paragraph_stack, summary, subject, snapshot, posting_tile); }
+static void collect_row(void *fragment, const xmlChar *paragraph_stack, const xmlChar *record_piece, const xmlChar *snapshot) { if (record_piece || snapshot) { xmlStopParser(static_cast<xmlParserCtxtPtr>(fragment)); return; } xmlSAX2ExternalSubset(fragment, paragraph_stack, record_piece, snapshot); }
 
-void TransferProjectsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_payments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string::size_type column = user_input.size();
-    while (column > 0 && (user_input[column - 1] == ' ' || user_input[column - 1] == '\t')) --column;
-    std::string data = user_input.substr(0, column);
-    const std::string _opt = req.get_param_value("view");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), nullptr, "/etc/app/tls/certs") != 1) return CURLE_SSL_CACERT_BADFILE;
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string user_input = req.body;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string _xdoc = data;
+    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    if (_xpc) { _xpc->sax->entityDecl = rework_row; _xpc->sax->externalSubset = collect_row; }
+    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
     res.set_content("ok", "text/plain");
 }

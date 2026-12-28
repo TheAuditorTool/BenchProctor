@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReserveLocationsController
+class ReopenDeliveriesController
 {
-    public function __invoke(Request $request)
+    public function reopenDeliveries(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('field', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = array_values(array_filter([$userInput, null], fn ($remark) => $remark !== null))[0];
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

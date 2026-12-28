@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
 
-const confirmPackages = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const subject: string[] = [];
-  const settleLot = (chunkSheet: string): void => { subject.push(chunkSheet); };
-  String(userInput).split("\n").forEach(settleLot);
-  const data: string = subject.join("\n");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const part = '"' + cell.replace(/"/g, '""') + '"';
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + part + ",active\r\n"); return;
+export const reviewBadges = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewBadges"])).rows[0]?.value ?? "");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!profile || !profile.address || typeof profile.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-export default confirmPackages;
+export const storeReviewBadges = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewBadges", draft]);
+  res.json({ saved: true });
+};

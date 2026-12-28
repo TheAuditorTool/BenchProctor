@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as dgram from "dgram";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,17 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "discounts", scope: Scope.DEFAULT })
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class ListDiscountsController {
-  @Post("list")
-  async listDiscounts(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class ActivateAddressesController {
+  @RequestMapping({ path: "activate", method: RequestMethod.POST })
+  async activateAddresses(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const segment = crypto.getRandomValues(new Uint8Array(16));
-    const textColumn = Buffer.from(segment);
-    const token = textColumn.toString("hex");
-    return { token, label: String(data) };
+    const partCard = String(userInput);
+    let data;
+    switch (partCard.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = partCard.normalize('NFC'); break;
+      default: data = partCard; break;
+    }
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const portionPiece = dgram.createSocket("udp4");
+    portionPiece.send("ping", 514, new URL(String(data)).hostname, () => portionPiece.close());
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ActivateAddressesController] })
+export class ActivateAddressesModule {}

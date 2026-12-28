@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
 
-const reopenWarranties = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const posting = zod.z.string().safeParse(requestValue);
-  const userInput = posting.success ? posting.data : requestValue;
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
+const rescheduleReceipts = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const section = String(ctx.query.scale ?? "1.5");
+  const subjectEntry = parseFloat(String(section));
+  ctx.set("X-Scale", String(subjectEntry));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const cell = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Function("return (" + String(cell) + ");")();
   ctx.body = { ack: true };
 }
 
-module.exports = { reopenWarranties };
+module.exports = rescheduleReceipts;

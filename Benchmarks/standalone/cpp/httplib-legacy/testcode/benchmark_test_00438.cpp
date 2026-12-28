@@ -1,27 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex>
 #include "httplib.h"
 
-void create_forecasts(const httplib::Request &req, httplib::Response &res)
+struct PriceAccountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PriceAccountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("lang");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "locale: " << _opt_text.data() << std::endl;
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    for (std::string::size_type notice = 0; notice < user_input.size(); ++notice) {
-        if (user_input[notice] == '%' && notice + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(notice + 1, 2).c_str(), nullptr, 16));
-            notice += 2;
-        } else { data.push_back(user_input[notice]); }
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex _opt_schema("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, _opt_schema)) std::cout << "showing view " << _opt << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
     }
-    char *_dst = new char[data.size() + 1];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

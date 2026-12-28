@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-export const activateLessons = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const strip = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(strip))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", strip);
-  const memoStrip: string = String(userInput);
-  const tile: string[] = [];
-  let chunk = 0;
-  while (chunk < memoStrip.length) { tile.push(memoStrip.slice(chunk, chunk + 4096)); chunk += 4096; }
-  const data: string = tile.join('');
-  vm.runInNewContext(String(data), { Math });
-  res.json({ accepted: true });
+export const resumeBadges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const portion = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, noticeLeaf] = String(data).split(".");
+  const opener = crypto.createDecipheriv("chacha20-poly1305", portion, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(noticeLeaf, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }

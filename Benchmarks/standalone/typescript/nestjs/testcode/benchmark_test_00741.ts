@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deliveries")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmDeliveriesController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async confirmDeliveries(@UploadedFile() file: Express.Multer.File, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    const data = String(userInput).replace(/\u0000/g, "");
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class ArchiveCustomersController {
+  @RequestMapping({ path: "customers/archive", method: RequestMethod.POST })
+  async archiveCustomers(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function layLine(quote: string): string { return quote.normalize("NFC"); }
+    const data: string = layLine(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const phraseSheet = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", phraseSheet, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
-
-@Module({ controllers: [ConfirmDeliveriesController] })
-export class ConfirmDeliveriesModule {}

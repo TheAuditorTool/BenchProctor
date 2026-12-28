@@ -6,36 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-static const char *combine_unit(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
-
-void reassign_warranties(int argc, char **argv)
+void reassign_portfolios(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char outline_strip[1024];
-    size_t draft = (size_t)snprintf(outline_strip, sizeof(outline_strip), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *notice = (const unsigned char *)_opt; *notice != '\0' && draft + 4 < sizeof(outline_strip); ++notice) {
-        if ((*notice >= 'a' && *notice <= 'z') || (*notice >= 'A' && *notice <= 'Z') || (*notice >= '0' && *notice <= '9') || *notice == '-' || *notice == '.' || *notice == '_' || *notice == '~') outline_strip[draft++] = (char)*notice;
-        else draft += (size_t)snprintf(outline_strip + draft, sizeof(outline_strip) - draft, "%%%02X", *notice);
-    }
-    outline_strip[draft] = '\0';
-    printf("showing callback %s\n", outline_strip);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = combine_unit(user_input);
-    static const struct { const char *sheet; const char *summary_sheet; } heading[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
-    const char *remark = NULL;
-    for (size_t extent = 0; extent < sizeof(heading) / sizeof(heading[0]); ++extent) if (strcmp(data, heading[extent].sheet) == 0) remark = heading[extent].summary_sheet;
-    if (remark == NULL) return;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(remark, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char snapshot_stack[32];
+    unsigned int page_entry = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, snapshot_stack, &page_entry);
+    char paragraph_piece[65];
+    for (unsigned int phrase_batch = 0; phrase_batch < page_entry; ++phrase_batch) snprintf(paragraph_piece + phrase_batch * 2, 3, "%02x", snapshot_stack[phrase_batch]);
+    if (CRYPTO_memcmp(paragraph_piece, _sig + 1, 64) != 0) return;
+    char record_piece[260];
+    snprintf(record_piece, sizeof(record_piece), "&%s&", _claims);
+    if (strstr(record_piece, "&iss=https://issuer.internal&") == NULL || strstr(record_piece, "&aud=orders-api&") == NULL) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    reassign_portfolios(argc, argv);
+    return 0;
 }

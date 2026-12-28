@@ -2,43 +2,31 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto"
+	_ "crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
-	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendWarehouses(w http.ResponseWriter, r *http.Request) {
+func UnlockBudgets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	fragment := r.Host
+	_ = (&yaml.Node{}).Encode(fragment)
+	var data string
+	if fragment != "" {
+		data = fragment
 	}
-	memoColumn := string(column)
-	_ = validator.New().Var(memoColumn, "omitempty")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(memoColumn) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+memoColumn+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	fingerprint := crypto.SHA256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerUnlockBudgets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/budgets/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockBudgets(w, r) })
 }

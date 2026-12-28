@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ScheduleLeadsController
+class LockBudgetsController
 {
-    public function scheduleLeads(Request $request)
+    public function lockBudgets(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        system('ping -c 1 -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $piece = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return response()->json(['moved' => $piece], 200);
     }
 }

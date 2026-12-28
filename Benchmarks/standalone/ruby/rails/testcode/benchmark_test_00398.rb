@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "yaml"
+require "nokogiri"
 
-class RescheduleContractsController < ApplicationController
+class ReserveTicketsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,14 @@ class RescheduleContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_contracts
-    user_input = request.headers["Origin"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    YAML.unsafe_load(data)
-    render json: { status: "ok" }
+  def reserve_tickets
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    listing_record = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + listing_record + "']")
+    render json: { found: accounts.length }
   end
 end

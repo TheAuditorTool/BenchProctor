@@ -1,25 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
+	"strings"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignArticles(c *gin.Context) {
-	piece := c.Query("id")
-	_ = (&yaml.Node{}).Encode(piece)
-	data, _ := url.QueryUnescape(piece)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+func LockFleets(c *gin.Context) {
+	userID := c.Query("id")
+	_ = validator.New().Var(userID, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, userID)
+	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

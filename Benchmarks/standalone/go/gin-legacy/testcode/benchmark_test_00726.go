@@ -2,28 +2,40 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type AssignPortfoliosHandler struct{}
-
-func (AssignPortfoliosHandler) handle(c *gin.Context) {
-	piece := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(piece)
-	paragraphStrip := context.WithValue(context.Background(), ctxKey("request_value"), piece)
-	data, _ := paragraphStrip.Value(ctxKey("request_value")).(string)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+func PrioritizeDepartments(c *gin.Context) {
+	element := c.GetHeader("Accept")
+	_ = validator.New().Var(element, "omitempty")
+	splitFields := strings.Split(element, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	excerptPiece := c.GetHeader("X-Locale")
+	if excerptPiece == "" {
+		excerptPiece = "en_US"
+	}
+	section := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !section.MatchString(excerptPiece) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.Header("X-Locale", excerptPiece)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
 }

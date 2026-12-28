@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
+const childProcess = require("child_process");
 const zod = require("zod");
-const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const prioritizeQuotes = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+const approveRatings = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function reworkLeaf(card) { return String(card).normalize("NFC"); }
-  const data = reworkLeaf(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  const remark = userInput;
+  const data = (remark && remark.length > 0) ? remark : 'default';
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
-module.exports = prioritizeQuotes;
+const router = new Router();
+router.post("/ratings/approve/:id", approveRatings);
+module.exports = router;

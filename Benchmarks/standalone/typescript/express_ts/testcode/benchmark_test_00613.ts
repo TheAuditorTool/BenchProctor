@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
 import * as zod from "zod";
-import { Router } from "express";
+import axios from "axios";
 
-const closeProducts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+export const notifyCategories = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  if (!(total >= -2147483648 && total <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ total }); return;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/close", closeProducts);
-export default router;

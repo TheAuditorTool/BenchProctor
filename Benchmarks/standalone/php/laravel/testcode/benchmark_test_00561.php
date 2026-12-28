@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class CreatePortfoliosController
+class CancelContractsController
 {
-    public function createPortfolios(Request $request)
+    public function cancelContracts(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $quantity = (int) $data;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $remark = new \Random\Randomizer(new \Random\Engine\Mt19937());
+        $token = bin2hex($remark->getBytes(16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

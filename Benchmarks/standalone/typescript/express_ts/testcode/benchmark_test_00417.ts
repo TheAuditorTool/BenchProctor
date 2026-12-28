@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as joi from "joi";
 
-export const closeTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const sentence = crypto.getCipherInfo(String(data));
-  if (sentence) {
-    const noteExtent = sentence.keyLength;
-    res.json({ keyLength: noteExtent }); return;
-  } else { res.status(404).json({ error: "unknown cipher" }); return; }
+const settleAllocations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const item: string[] = [];
+  item.push(String(userInput));
+  const data = item.join("");
+  res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }
+
+export default settleAllocations;

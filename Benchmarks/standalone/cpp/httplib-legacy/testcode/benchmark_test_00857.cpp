@@ -3,32 +3,51 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex>
 #include "httplib.h"
 
-struct HoldDeliveriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void HoldDeliveriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rate_refunds(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string::size_type part = user_input.size();
-    while (part > 0 && (user_input[part - 1] == ' ' || user_input[part - 1] == '\t')) --part;
-    std::string data = user_input.substr(0, part);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *segment_batch = std::getenv("TOKEN_SIGNING_KEY");
-    if (segment_batch == nullptr || *segment_batch == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char subject[32];
-    unsigned int sentence = 0;
-    HMAC(EVP_sha256(), segment_batch, (int)std::strlen(segment_batch), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), subject, &sentence);
-    char piece[65];
-    for (unsigned int outline_group = 0; outline_group < sentence; ++outline_group) std::snprintf(piece + outline_group * 2, 3, "%02x", subject[outline_group]);
-    if (data.size() - _sig - 1 != 64 || CRYPTO_memcmp(piece, data.data() + _sig + 1, 64) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const std::string snapshot = ";" + _claims + ";";
-    if (snapshot.find(";iss=https://issuer.internal;") == std::string::npos || snapshot.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex item("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, item) ? _opt : std::string("default");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
+    }
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content("ok", "text/plain");
+}
+
+void register_rate_refunds(httplib::Server &svr)
+{
+    svr.Post("/refunds/rate", [](const httplib::Request &req, httplib::Response &res) { rate_refunds(req, res); });
 }

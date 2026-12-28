@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from fastapi.responses import JSONResponse
+import ldap
+import os
 from pydantic import create_model
 
+
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/bids/create", methods=["POST"])
-async def create_bids(request: Request):
-    block = request.headers.get('x-custom-header', '')
-    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
-    data = block if block else 'default'
-    portion_tile = json.loads(str(data)).get('profile')
-    name = portion_tile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+@router.post("/batch")
+async def batch_timesheets(request: Request):
+    snapshot = request.headers.get('x-custom-header', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    data = RequestPayload(snapshot).value
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

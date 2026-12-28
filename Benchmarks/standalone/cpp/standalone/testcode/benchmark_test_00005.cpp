@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <cstdio>
+#include <cstdlib>
+#include <openssl/rand.h>
+#include <cctype>
 
-void update_installments(int argc, char **argv)
+void finalize_inspections(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string::size_type tile = user_input.size();
-    while (tile > 0 && (user_input[tile - 1] == ' ' || user_input[tile - 1] == '\t')) --tile;
-    std::string data = user_input.substr(0, tile);
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "format=" << _opt_copy.get() << '\n';
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) return;
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    finalize_inspections(argc, argv);
+    return 0;
 }

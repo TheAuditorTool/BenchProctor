@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller("returns")
 @UseFilters(FailureFilter)
-export class TallyPledgesController {
+export class TallyReturnsController {
   @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyPledges(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const memo = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = memo.value;
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+  async tallyReturns(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }
 
-@Module({ controllers: [TallyPledgesController] })
-export class TallyPledgesModule {}
+@Module({ controllers: [TallyReturnsController] })
+export class TallyReturnsModule {}

@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, request, jsonify
-import urllib.parse
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("confirm_projects", __name__)
-
-
-@bp.post("/confirm", endpoint="projects_confirm")
-def confirm_projects():
-    phrase = request.headers.get('Authorization', '')
-    data = phrase if phrase else 'default'
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as slot_leaf:
-        slot_leaf.get('/health')
-    return jsonify({"result": "success"})
+def assign_itineraries():
+    segment = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    data = f'{segment!s}'
+    requested = request.args.get('manifest', '')
+    if requested:
+        outline_unit = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(outline_unit, requested))
+        if not checked_path.startswith(outline_unit + os.sep):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = os.path.exists(checked_path)
+    os.unlink('/var/app/data/' + str(data))
+    return jsonify({"result": "success", "manifest": requested})

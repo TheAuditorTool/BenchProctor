@@ -2,48 +2,48 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
 )
 
-type SuspendAccountsHandler struct{}
-
-func (SuspendAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func MergeAppointments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		section, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(section))
+	snapshot := r.Header.Values("X-Tag")
+	var recordPiece string
+	if len(snapshot) > 0 {
+		recordPiece = snapshot[0]
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := authHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(recordPiece)[1]
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	titleBlock := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, titleBlock)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerSuspendAccounts(serveMux *http.ServeMux) {
-	serveMux.Handle("/accounts/suspend", SuspendAccountsHandler{})
+	outline := os.Getenv("JWT_SIGNING_KEY")
+	if outline == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(outline))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class SuspendUnitsController
+class RescheduleAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/assets/reschedule', name: 'assets_reschedule', methods: ['POST'])]
+    public function rescheduleAssets(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = (!empty($userInput)) ? $userInput : '';
-        $block = '/var/app/data/' . (string)$data;
-        if (!is_file($block) || !is_readable($block)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $extentColumn = fopen($block, 'rb');
-        $content = (string) stream_get_contents($extentColumn, 65536);
-        fclose($extentColumn);
-        return new JsonResponse(['content' => $content], 200);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $sheet = escapeshellarg((string)$peerField);
+        exec('logger -t label -- ' . $sheet);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $quoteField = popen('/bin/sh', 'w');
+        fwrite($quoteField, 'ping -c 1 -- ' . (string)$data . "\n");
+        $segmentStack = pclose($quoteField);
+        return new JsonResponse(['exit_status' => $segmentStack], 200);
     }
 }

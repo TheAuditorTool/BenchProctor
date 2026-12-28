@@ -2,25 +2,15 @@
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn duplicate_tickets(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&header_value) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    if let Some(extent) = profile.address {
-        let city = extent.city;
-        if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/tickets/duplicate", axum::routing::post(duplicate_tickets))
+pub async fn create_deliveries(headers: HeaderMap) -> impl IntoResponse {
+    let heading = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", heading.clone())]);
+    let data = options["value"].clone();
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
 }

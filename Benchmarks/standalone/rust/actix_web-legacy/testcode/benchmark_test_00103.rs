@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use tokio::net::TcpStream;
 
-pub async fn schedule_budgets(path_id: web::Path<String>) -> HttpResponse {
-    let title = path_id.into_inner();
-    let quote_tile = title.trim();
-    let data = match quote_tile.len() {
-        0 => String::new(),
-        n if n > 65_536 => quote_tile.chars().take(65_536).collect(),
-        _ => quote_tile.to_string(),
+pub async fn reserve_units(req: HttpRequest) -> HttpResponse {
+    let remark = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    let (data, row_batch) = match remark.strip_prefix('\u{feff}') {
+        Some(strip) => (strip.to_string(), true),
+        None => (remark.clone(), false),
     };
-    use md5::Digest;
-    let _ = md5::Md5::digest(data.as_bytes());
+    let data = if row_batch { data.trim().to_string() } else { data };
+    let title = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    let _sock_host = if title.contains("://") { url::Url::parse(&title).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { title.clone() };
+    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/budgets/schedule/{id}*", actix_web::web::post().to(schedule_budgets));
+    cfg.route("/units/reserve", actix_web::web::post().to(reserve_units));
 }

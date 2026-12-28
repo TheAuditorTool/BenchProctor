@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const suspendShifts = async (req: Request, res: Response): Promise<void> => {
+const splitPeriods = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body?.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const notice = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(notice))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", notice);
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-  res.json({ accepted: true });
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const memo = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, memo]);
+  res.json({ username }); return;
 }
+
+export default splitPeriods;

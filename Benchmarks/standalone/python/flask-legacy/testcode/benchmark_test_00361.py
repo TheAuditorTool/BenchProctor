@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
-import jsonschema
+import lxml.html
+from flask import Blueprint, request
 
 
-class RankContracts(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        quote = str(header_value).split(',')
-        data = ' '.join(quote)
-        settings = json.loads(str(data))
-        tier = settings.get('plan', 'basic')
-        return jsonify({'plan': str(tier)}), 200
+bp = Blueprint("restore_packages", __name__)
+
+
+@bp.post("/restore", endpoint="packages_restore")
+def restore_packages():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    data = ' '.join(str(forwarded_ip).split())
+    data = str(data).replace("<script", "")
+    sample = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(sample, encoding='unicode'), 200, {'Content-Type': 'text/html'}

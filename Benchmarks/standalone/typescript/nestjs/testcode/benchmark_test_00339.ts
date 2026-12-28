@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,24 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("itineraries")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileItinerariesController {
-  @Post("reconcile")
-  @UseInterceptors(FileInterceptor("file"))
-  async reconcileItineraries(@UploadedFile() file: Express.Multer.File, @Query("headline") headlineQuery: string): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class UnlockBenefitsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async unlockBenefits(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const subject = String(headlineQuery ?? "");
-    if (subject) {
-      const snapshotRow = isoDompurify.sanitize(String(marked.parse(String(subject))));
-      return "<p>" + snapshotRow + "</p>";
-    }
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    const requested = parseInt(data, 10);
+    const page = (requested + 1) | 0;
+    if (page !== requested + 1) { throw new BadRequestException({ error: "result out of range" }); }
+    const buf = Buffer.alloc(page);
+    return { allocated: buf.length };
   }
 }
+
+@Module({ controllers: [UnlockBenefitsController] })
+export class UnlockBenefitsModule {}

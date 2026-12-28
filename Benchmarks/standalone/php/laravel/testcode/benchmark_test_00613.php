@@ -3,19 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class TallyAddressesController
+class PriceForecastsController
 {
-    public function tallyAddresses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $detail = (float) array_sum($quantities) * 1999;
-        if (abs($detail) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $orderTotal = (int) $detail;
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->header('X-Pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, (string)$data);
+        $stored = sodium_crypto_pwhash_str(base64_encode(hash_final($passwordCtx, true)), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

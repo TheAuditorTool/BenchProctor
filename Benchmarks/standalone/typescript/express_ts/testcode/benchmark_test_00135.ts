@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import { Router } from "express";
-import lodash from "lodash";
+import * as joi from "joi";
 
-const lockBookings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const approveCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const phrase: string = String(userInput);
+  const topicLot: string[] = [];
+  let paragraph = 0;
+  while (paragraph < phrase.length) { topicLot.push(phrase.slice(paragraph, paragraph + 4096)); paragraph += 4096; }
+  const data: string = topicLot.join('');
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/lock", lockBookings);
-export default router;

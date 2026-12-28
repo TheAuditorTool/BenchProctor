@@ -2,33 +2,52 @@
 package testcode
 
 import (
-	"bytes"
 	"log"
 	"net/http"
-
-	"github.com/golang-jwt/jwt/v5"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
-func TrackItineraries(w http.ResponseWriter, r *http.Request) {
+func ReviewBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	portion := r.Header.Get("Origin")
-	_ = jwt.MapClaims{"value": portion}
-	var extentCard bytes.Buffer
-	extentCard.WriteString(portion)
-	data := extentCard.String()
-	item := r.URL.Query().Get("landing")
-	if item == "" {
-		item = "home"
+	phrase := r.Header.Get("X-Feed")
+	if phrase == "" {
+		phrase = "https://api.svc.cluster/feeds/news"
 	}
-	clause := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	heading, blockPanel := clause[item]
-	if !blockPanel {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	outlineEntry, err := url.Parse(phrase)
+	if err != nil || outlineEntry.User != nil || strings.ContainsAny(phrase, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	log.Printf("request landing=%s", heading)
-	http.Redirect(w, r, data, http.StatusFound)
+	subject := outlineEntry.Port()
+	if subject == "" {
+		switch outlineEntry.Scheme {
+		case "https":
+			subject = "443"
+		case "http":
+			subject = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(outlineEntry.Scheme + "://" + outlineEntry.Hostname() + ":" + subject) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	log.Printf("request feed=%s", phrase)
+	row := r.URL.Query().Get("id")
+	var item []string
+	for _, passagePanel := range strings.Split(row, ",") {
+		if passagePanel != "" {
+			item = append(item, passagePanel)
+		}
+	}
+	data := strings.Join(item, ",")
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerReviewBids(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/bids/review", func(w http.ResponseWriter, r *http.Request) { ReviewBids(w, r) })
 }

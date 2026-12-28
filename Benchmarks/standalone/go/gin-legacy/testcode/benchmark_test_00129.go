@@ -2,52 +2,41 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"encoding/csv"
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PauseUnits(c *gin.Context) {
-	portion := c.GetHeader("X-Reference")
-	if portion == "" {
-		portion = "n/a"
-	}
-	rowBlock := portion
-	if len(rowBlock) > 0 && strings.ContainsRune("=+-@\t\r", rune(rowBlock[0])) {
-		rowBlock = "'" + rowBlock
-	}
-	rowBlock = `"` + strings.ReplaceAll(rowBlock, `"`, `""`) + `"`
-	if part, err := os.OpenFile("/var/app/exports/reference_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
-		part.WriteString(rowBlock + ",submitted\n")
-		part.Close()
-	}
-	var clause string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PauseUnits").Scan(&clause)
-	data := fmt.Sprintf("%.65536s", clause)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
+type SplitVenuesHandler struct{}
+
+func (SplitVenuesHandler) handle(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	section := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
+	data, _ := section.Value(ctxKey("request_value")).(string)
+	listingStrip := validator.New()
+	listingStrip.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(chunk.Field().String())
+	})
+	if err := listingStrip.Var(data, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StorePauseUnits(c *gin.Context) {
-	memo := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PauseUnits", memo); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

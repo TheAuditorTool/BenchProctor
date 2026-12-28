@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/workorders")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00250 {
 
@@ -34,21 +34,28 @@ public class BenchmarkTest00250 {
         }
     }
 
-    @POST
-    @Path("/tickets/track")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/pin")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackTickets(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fragment = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        String data = fragment;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String itemGroup = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        org.apache.hc.client5.http.classic.methods.HttpGet summary = new org.apache.hc.client5.http.classic.methods.HttpGet(itemGroup);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int title = fetchClient.execute(summary, content -> content.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(title));
+    public Response pinWorkorders(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        String data;
+        switch (notice.isEmpty() ? '\0' : notice.charAt(0)) {
+            case '\uFEFF': data = notice.substring(1); break;
+            case ' ': case '\t': data = notice.strip(); break;
+            default: data = notice; break;
         }
+        String sideRequested = request.getParameter("sitemap");
+        if (sideRequested != null) {
+            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"alternate\"");
+        }
+        java.net.URL contentPiece = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection sample = (java.net.HttpURLConnection) contentPiece.openConnection();
+        sample.setInstanceFollowRedirects(false);
+        sample.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(sample.getResponseCode()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

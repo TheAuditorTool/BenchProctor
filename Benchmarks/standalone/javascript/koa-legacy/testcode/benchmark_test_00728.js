@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
+const zod = require("zod");
 
-const suspendAccounts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const entry = String(ctx.query.ratio ?? "0.5");
-  const captionBatch = parseFloat(String(entry));
-  ctx.set("X-Ratio", String(captionBatch));
-  const card = parseFloat(String(userInput));
-  vm.runInNewContext(String(card), { Math });
+const reopenVendors = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = [];
+  for (const columnRow of String(userInput).split(',')) { if (columnRow !== '') { item.push(columnRow); } }
+  const data = item.join(',');
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   ctx.body = { ack: true };
 }
 
-module.exports = { suspendAccounts };
+module.exports = reopenVendors;

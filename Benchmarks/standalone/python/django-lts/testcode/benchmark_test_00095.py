@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import json
-from pydantic import create_model
+import ctypes
+from marshmallow import Schema, fields
 
 
-class ActivatePayments(View):
-    def post(self, request):
-        caption = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-        data = str(caption)[:1048576]
-        digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def tally_claims(request):
+    tile = request.META.get('HTTP_ORIGIN', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    data = f'{tile!s}'
+    memo_sheet = int(str(data))
+    draft = ctypes.c_int32(memo_sheet + 1).value
+    return JsonResponse({'wrapped': draft}, status=200)

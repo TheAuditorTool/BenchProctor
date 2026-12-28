@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
-import re
-import jsonschema
+from jinja2 import Environment
+from django.http import HttpResponse
 
 
-def cancel_shifts(request):
-    strip = request.POST.get('multipart_field', '')
-    content_entry = {'value': strip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(content_entry)
-    strip = content_entry['value']
-    data = str(strip).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    exec(str(data))
-    return JsonResponse({"saved": True})
+def list_positions(request):
+    raw_body = request.body.decode('utf-8')
+    data = raw_body if raw_body else 'default'
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HttpResponse(page, content_type='text/html')
 
 
 urlpatterns = [
-    path("shifts/cancel", cancel_shifts, name="shifts-cancel"),
+    path("positions/list", list_positions, name="positions-list"),
 ]

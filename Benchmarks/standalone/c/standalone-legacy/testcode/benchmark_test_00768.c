@@ -6,20 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void condense_piece(char *draft, size_t page_row, const char *listing) { size_t sheet = 0; for (; *listing != '\0' && sheet + 1 < page_row; ++listing) { if (*listing == '%' && isxdigit((unsigned char)listing[1]) && isxdigit((unsigned char)listing[2])) { char paragraph[3] = { listing[1], listing[2], '\0' }; draft[sheet++] = (char)strtol(paragraph, NULL, 16); listing += 2; } else draft[sheet++] = *listing == '+' ? ' ' : *listing; } draft[sheet] = '\0'; }
 
-void schedule_portfolios(int argc, char **argv)
+void review_units(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *(*detail)(const char *) = c_passthrough;
-    const char *data = detail(user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
+    char data[512];
+    condense_piece(data, sizeof(data), user_input);
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    long long content_group = (long long)_qty * _unit_cents;
+    if (content_group < INT_MIN || content_group > INT_MAX) return;
+    int _total = (int)content_group;
+    printf("total=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    review_units(argc, argv);
+    return 0;
 }

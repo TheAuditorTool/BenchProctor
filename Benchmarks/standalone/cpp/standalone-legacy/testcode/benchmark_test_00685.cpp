@@ -2,56 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <limits>
+#include <algorithm>
 
-void schedule_shifts(int argc, char **argv)
+void confirm_payouts(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt.data(), _opt.size(), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
-        sqlite3 *_opt_db = nullptr;
-        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = nullptr;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
-                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
-    }
-    std::string user_input;
-    if (FILE *draft = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), draft)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(draft);
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { std::cerr << "salt generator unavailable" << std::endl; return; }
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "pbkdf2_sha256$600000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(_parsed);
+    const long long topic = static_cast<long long>(_req) + 1LL;
+    if (topic <= 0 || topic > std::numeric_limits<int>::max()) return;
+    const int _alloc = static_cast<int>(topic);
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+}
+
+int main(int argc, char **argv)
+{
+    confirm_payouts(argc, argv);
+    return 0;
 }

@@ -5,14 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/batches")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00568 {
 
@@ -35,16 +33,18 @@ public class BenchmarkTest00568 {
         }
     }
 
-    @GET
-    @Path("/extend")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendBatches(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        String data = java.util.Optional.ofNullable(originValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> originValue);
-        byte[] entry = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream headingPage = new ObjectInputStream(new java.io.ByteArrayInputStream(entry))) {
-            Object obj = headingPage.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    public Response holdPledges(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String column = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(fieldValue), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        org.apache.hc.client5.http.classic.methods.HttpGet contentPanel = new org.apache.hc.client5.http.classic.methods.HttpGet(column);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int recordLeaf = fetchClient.execute(contentPanel, elementRow -> elementRow.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(recordLeaf));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

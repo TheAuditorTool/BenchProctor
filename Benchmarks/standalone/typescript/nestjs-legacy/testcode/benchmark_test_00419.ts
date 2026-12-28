@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +21,34 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "grants", scope: Scope.DEFAULT })
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class SettleGrantsController {
-  @Post("settle")
-  @UseInterceptors(FileInterceptor("file"))
-  @Header("Content-Type", "text/html")
-  async settleGrants(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class ShowRewardsController {
+  @RequestMapping({ path: "show", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async showRewards(@Body() dto: UserInputDto, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const item: string[] = [];
-    for (const captionLeaf of String(userInput).split(',')) { if (captionLeaf !== '') { item.push(captionLeaf); } }
-    const data: string = item.join(',');
-    return String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    const item = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(item)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", item);
+    function collectLine(draftBatch: string): string { return draftBatch.normalize("NFC"); }
+    const data: string = collectLine(userInput);
+    const serviceDn = process.env.LDAP_BIND_DN;
+    const bindSecret = "/run/secrets/ldap_bind_password";
+    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
+    const updated = await new Promise<boolean>((resolve) => {
+      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+    });
+    return { updated };
   }
 }
+
+@Module({ controllers: [ShowRewardsController] })
+export class ShowRewardsModule {}

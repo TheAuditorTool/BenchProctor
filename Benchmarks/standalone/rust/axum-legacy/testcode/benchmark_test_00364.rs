@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn estimate_suppliers(headers: HeaderMap) -> impl IntoResponse {
-    let entry = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = entry.replace("\t", " ");
-    let sheet_stack = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
-    let quantity: u32 = sheet_stack.parse().unwrap_or(0);
-    if quantity > 10_000 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let row = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &row.to_string());
+pub async fn publish_campaigns(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    if let Some(clause_field) = params.get("sort").cloned() {
+        static SERIES_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !SERIES_SLIP.is_match(&clause_field) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sort={}", clause_field));
+    }
+    let extent_row = matches!(raw_body.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    eprintln!("User action: {}", extent_row);
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -6,42 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <ctype.h>
 
-void restore_invoices(int argc, char **argv)
+void extend_prices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t segment = 0, memo_part = 0;
+    for (const char *excerpt = user_input; ; ) {
+        const char *passage = strchr(excerpt, ',');
+        size_t clause = passage != NULL ? (size_t)(passage - excerpt) : strlen(excerpt);
+        while (clause > 0 && isspace((unsigned char)*excerpt)) { ++excerpt; --clause; }
+        while (clause > 0 && isspace((unsigned char)excerpt[clause - 1])) --clause;
+        if (memo_part++ > 0 && segment < sizeof(data) - 1) data[segment++] = ',';
+        if (clause > sizeof(data) - 1 - segment) clause = sizeof(data) - 1 - segment;
+        memcpy(data + segment, excerpt, clause);
+        segment += clause;
+        data[segment] = '\0';
+        if (passage == NULL) break;
+        excerpt = passage + 1;
+    }
+    const char *_opt = getenv("CONTENT_TYPE");
     if (_opt == NULL) _opt = "";
-    char strip[32];
-    snprintf(strip, sizeof(strip), "[REDACTED:%zu]", strlen(_opt));
-    printf("listing: %s\n", strip);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", data);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), data);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    extend_prices(argc, argv);
+    return 0;
 }

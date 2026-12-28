@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyMembershipsController
+class TransferSurveysController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $passage): string => strtoupper($passage[0]), (string) $userInput);
-        $peerField = (string) $request->query('layout', 'wide');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $chunkExtent = base64_decode((string)$data, true) ?: '';
+        $sentenceField = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($chunkExtent, 12), '', substr($chunkExtent, 0, 12), $sentenceField);
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

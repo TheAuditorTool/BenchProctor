@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class PinKitsController {
-  @Post("pin")
-  @UseInterceptors(FileInterceptor("file"))
-  async pinKits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class ListTripsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listTrips(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sentence: string[] = [];
+    const recastBlock = (extentPage: string): void => { sentence.push(extentPage); };
+    String(userInput).split("\n").forEach(recastBlock);
+    const data: string = sentence.join("\n");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ListTripsController] })
+export class ListTripsModule {}

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lessons")
+@Controller({ path: "reservations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RestoreLessonsController {
-  @RequestMapping({ path: "restore", method: RequestMethod.POST })
-  async restoreLessons(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    console.info("user action: " + String(data));
-    return { created: true };
+export class UnlockReservationsController {
+  @Post("unlock")
+  async unlockReservations(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
-
-@Module({ controllers: [RestoreLessonsController] })
-export class RestoreLessonsModule {}

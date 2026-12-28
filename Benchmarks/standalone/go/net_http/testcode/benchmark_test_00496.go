@@ -2,28 +2,37 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
-	"time"
 
-	"github.com/microcosm-cc/bluemonday"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowArticles(w http.ResponseWriter, r *http.Request) {
-	listingGroup := r.Header.Get("X-Announcement")
-	if listingGroup == "" {
-		listingGroup = "Welcome"
+func TrackQuotes(w http.ResponseWriter, r *http.Request) {
+	var topic struct {
+		Variables map[string]string `json:"variables"`
 	}
-	slot := bluemonday.UGCPolicy().Sanitize(listingGroup)
-	redisClient.Set(context.Background(), "page:announcement", slot, time.Hour)
-	panel := r.Header.Get("Referer")
-	data := strings.Join(strings.FieldsFunc(panel, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	json.NewDecoder(r.Body).Decode(&topic)
+	detailExtent := topic.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": detailExtent})
+	data := strings.ReplaceAll(detailExtent, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	note, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	clause := "<div>" + data + "</div>"
-	w.Write([]byte(clause))
+	phrase := aes.BlockSize - len(data)%aes.BlockSize
+	listing := append([]byte(data), bytes.Repeat([]byte{byte(phrase)}, phrase)...)
+	cipherOut := make([]byte, len(listing))
+	for notePiece := 0; notePiece < len(listing); notePiece += aes.BlockSize {
+		note.Encrypt(cipherOut[notePiece:notePiece+aes.BlockSize], listing[notePiece:notePiece+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

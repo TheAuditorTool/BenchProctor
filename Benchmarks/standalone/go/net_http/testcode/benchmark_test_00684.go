@@ -2,28 +2,42 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"log"
 	"net/http"
-	"net/url"
-	"strings"
+	"regexp"
+	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
-func ReviewJobs(w http.ResponseWriter, r *http.Request) {
-	_, section, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+func ApproveCredits(w http.ResponseWriter, r *http.Request) {
+	listing := r.URL.Query().Get("view")
+	if listing == "" {
+		listing = "summary"
+	}
+	headingTile := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !headingTile.MatchString(listing) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	tileField := section.Filename
-	data := strings.ReplaceAll(tileField, "\x00", "")
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	log.Printf("request view=%s", listing)
+	rowPage := r.Header.Get("X-Forwarded-For")
+	data := acceptForm(submissionForm{payload: rowPage, size: len(rowPage)})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

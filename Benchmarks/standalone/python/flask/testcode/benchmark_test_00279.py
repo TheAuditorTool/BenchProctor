@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import subprocess
-import sys
+from flask import session
+import re
+from dataclasses import dataclass
 from flask import request, jsonify
-from pydantic import create_model
+from app_runtime import db
 
 
-class LockWorkorders(MethodView):
+@dataclass
+class DossierRow:
+    payload: str
+    content_type: str = 'text/plain'
+
+class PinCoupons(MethodView):
     def post(self):
-        notice = request.get_data(as_text=True)
-        notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
-        data = str(notice).replace('\x00', '')
-        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        requested = request.args.get('view', 'default')
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('view=' + str(requested),))
+        row = request.headers.get('Accept', '')
+        listing_stack = DossierRow(payload=row)
+        data = listing_stack.payload
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['data'] = str(data)
         return jsonify({"result": "success"})

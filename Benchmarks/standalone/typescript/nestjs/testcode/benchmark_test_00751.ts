@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Post, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("customers")
 @UseFilters(FailureFilter)
-export class PlanDonationsController {
-  @Post()
-  async planDonations(@Headers("user-agent") ua: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const heading = String(ownerQuery ?? "none");
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    const captionStrip = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(heading);
-    res.set("X-Owner", Object.keys(captionStrip ?? {}).length > 0 ? "listed" : "new");
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-    return { created: true };
+export class MergeCustomersController {
+  @Post("merge")
+  async mergeCustomers(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const phraseStrip: string[] = [];
+    phraseStrip.push(String(userInput));
+    const data = phraseStrip.join("");
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    if (row) {
+      const value = (row as any).name;
+      return { name: value };
+    } else { throw new NotFoundException({error:"not found"}); }
   }
 }
-
-@Module({ controllers: [PlanDonationsController] })
-export class PlanDonationsModule {}

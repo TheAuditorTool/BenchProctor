@@ -2,62 +2,42 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"bytes"
+	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PublishReviews(w http.ResponseWriter, r *http.Request) {
+type ResumeCouponsHandler struct{}
+
+func (ResumeCouponsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		cell, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var clauseColumn []string
-		for cell.Next() {
-			var card string
-			if cell.Scan(&card) == nil {
-				clauseColumn = append(clauseColumn, card)
-			}
-		}
-		cell.Close()
-		block, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || block < 0 || block >= len(clauseColumn) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		draft := clauseColumn[block]
-		w.Header().Set("X-Contract-Id", draft)
+	paragraph := r.URL.Query().Get("locale")
+	if paragraph == "" {
+		paragraph = "en_US"
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	http.SetCookie(w, &http.Cookie{Name: "__Host-locale", Value: paragraph, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	jsonValue := reqBody.Payload
+	_ = validator.New().Var(jsonValue, "omitempty")
+	var entryPart bytes.Buffer
+	entryPart.WriteString(jsonValue)
+	data := entryPart.String()
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerResumeCoupons(serveMux *http.ServeMux) {
+	serveMux.Handle("/coupons/resume", ResumeCouponsHandler{})
 }

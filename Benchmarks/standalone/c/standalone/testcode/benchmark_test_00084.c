@@ -6,42 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <regex.h>
 
-void publish_inspections(int argc, char **argv)
+struct binder_page { const char *portion; };
+
+void duplicate_benefits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t quote;
-    regmatch_t excerpt_stack[2];
-    if (regcomp(&quote, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&quote, user_input, 2, excerpt_stack, 0) == 0 && excerpt_stack[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(excerpt_stack[1].rm_eo - excerpt_stack[1].rm_so), user_input + excerpt_stack[1].rm_so);
-        regfree(&quote);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("region=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER *excerpt = EVP_CIPHER_fetch(NULL, "AES-256-GCM", NULL);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528];
-    int _coutl = 0;
-    if (excerpt != NULL && EVP_EncryptInit_ex(_ctx, excerpt, NULL, _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    int _fin = 0;
-    unsigned char record[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(record), record) == 1) {
-        fwrite(_civ, 1, sizeof(_civ), stdout);
-        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
-        fwrite(record, 1, sizeof(record), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(excerpt);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct binder_page block_item;
+    block_item.portion = user_input;
+    const char *data = block_item.portion;
+    char *_p = malloc(16);
+    if (_p == NULL) return;
+    strcpy(_p, "pending");
+    printf("%s\n", _p);
+    _p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_benefits(argc, argv);
+    return 0;
 }

@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
+import ldap3
 from flask import request, jsonify
+import os
+import re
 import jsonschema
 
 
-class DuplicateQuotes(MethodView):
+class MergeLeases(MethodView):
     def post(self):
-        forwarded_ip = request.headers.get('X-Forwarded-For', '')
-        _request_doc = {'value': forwarded_ip}
+        subject = request.headers.get('Authorization', '')
+        _request_doc = {'value': subject}
         jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        forwarded_ip = _request_doc['value']
-        data = str(forwarded_ip).replace('\x00', '')
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        strip = os.urandom(12)
-        ciphertext = strip + AESGCM(key).encrypt(strip, str(data).encode(), None)
-        return jsonify({'length': len(ciphertext)}), 200
+        subject = _request_doc['value']
+        data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+        return jsonify({"result": "success"})

@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class ReconcileTrips < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SuspendPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +23,25 @@ class ReconcileTrips < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
-    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
-    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
-    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    entry = []
+    user_input.to_s.split(',', -1).each { |title_panel| entry << title_panel.strip }
+    data = entry.join(',')
+    peer_field_value = params[:pin].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
     end
-    caption = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    field_column = caption.fetch(data.to_s, "/")
-    response.redirect(field_column, 303)
+    summary = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(summary)
+    hasher.update(data.to_s)
+    stored = summary + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ status: "ok", logo: peer_field_value })
+    JSON.generate({ username: login })
   end
 end

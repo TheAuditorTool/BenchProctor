@@ -6,30 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <ctype.h>
 
-void finalize_installments(int argc, char **argv)
+void assign_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    const char *title = _opt;
-    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) title = "/usr/bin/less";
-    printf("showing pager %s\n", title);
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *caption_part = "status";
-    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) caption_part = data;
-        regfree(&_re);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    size_t entry = 0, chunk_page = 0;
+    for (const char *section = user_input; ; ) {
+        const char *item = strchr(section, ',');
+        size_t memo = item != NULL ? (size_t)(item - section) : strlen(section);
+        while (memo > 0 && isspace((unsigned char)*section)) { ++section; --memo; }
+        while (memo > 0 && isspace((unsigned char)section[memo - 1])) --memo;
+        if (chunk_page++ > 0 && entry < sizeof(data) - 1) data[entry++] = ',';
+        if (memo > sizeof(data) - 1 - entry) memo = sizeof(data) - 1 - entry;
+        memcpy(data + entry, section, memo);
+        entry += memo;
+        data[entry] = '\0';
+        if (item == NULL) break;
+        section = item + 1;
     }
-    fflush(stdout);
-    char content[512];
-    snprintf(content, sizeof(content), "ls -- %s", caption_part);
-    system(content);
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    assign_carriers(argc, argv);
+    return 0;
 }

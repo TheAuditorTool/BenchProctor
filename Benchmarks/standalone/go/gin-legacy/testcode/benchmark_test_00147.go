@@ -2,32 +2,41 @@
 package testcode
 
 import (
-	"context"
-	"strings"
-	"time"
+	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TallyDiscounts(c *gin.Context) {
-	portion := c.Request.Header.Values("X-Tag")
-	var cellPage string
-	if len(portion) > 0 {
-		cellPage = portion[0]
+func ExtendAssets(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": originValue}
+	data := originValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	_ = validator.New().Var(cellPage, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
+		return
 	}
-	data := strings.Map(toPlainSpace, cellPage)
-	chunk := c.DefaultQuery("announcement", "Welcome")
-	note := bluemonday.UGCPolicy().Sanitize(chunk)
-	redisClient.Set(context.Background(), "page:announcement", note, time.Hour)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerExtendAssets(r gin.IRouter) {
+	r.Group("/assets").POST("/extend", ExtendAssets)
 }

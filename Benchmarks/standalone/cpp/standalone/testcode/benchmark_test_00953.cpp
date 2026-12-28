@@ -3,19 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <regex>
-#include <algorithm>
+#include <openssl/evp.h>
 
-void reschedule_programs(int, char **)
+void detail_vouchers(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string piece = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << piece << ",exported" << std::endl;
+    const int entry = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(entry > 0 ? static_cast<std::string::size_type>(entry) : 0, '\0');
+    if (entry > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    EVP_MD *column_tile = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int field = 0;
+    int paragraph = column_tile != nullptr && EVP_Digest(data.data(), data.size(), _digest, &field, column_tile, nullptr) == 1;
+    EVP_MD_free(column_tile);
+    if (!paragraph) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    detail_vouchers(argc, argv);
+    return 0;
 }

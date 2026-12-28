@@ -1,11 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request
+import secrets
+from flask import Blueprint, request, jsonify
+import hashlib
+import io
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reschedule_teams():
-    passage = (request.headers.getlist('X-Tag') or [''])[0]
-    data = f'{passage!s}'
-    memo_lot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = memo_lot.get(str(data), '/')
-    return Response(status=302, headers={'Location': str(data)})
+bp = Blueprint("summarize_installments", __name__)
+
+
+@bp.post("/summarize", endpoint="installments_summarize")
+def summarize_installments():
+    row = (request.form.getlist('tags') or [''])[0]
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    row_item = io.StringIO()
+    row_item.write(str(row))
+    data = row_item.getvalue()
+    token = '%032x' % secrets.randbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as ldapjs from "ldapjs";
+import Ajv from "ajv";
 
-export const tallyCarts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyCarts"])).rows[0]?.value ?? "");
-  const deliverUnit = (passage: string): string => passage.trim();
-  const data: string = deliverUnit(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+const publishInvoices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const phrase = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(phrase);
+  const userInput = phrase.value;
+  const slotLot: string = String(userInput);
+  const section: string[] = [];
+  let note = 0;
+  while (note < slotLot.length) { section.push(slotLot.slice(note, note + 4096)); note += 4096; }
+  const data: string = section.join('');
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.app.locals.announcement = String(data);
   res.json({ accepted: true });
 }
 
-export const storeTallyCarts = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyCarts", draft]);
-  res.json({ saved: true });
-};
+export default publishInvoices;

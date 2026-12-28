@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import subprocess
-import base64
-from marshmallow import Schema, fields
+from lxml import etree
+import io
+import json
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def estimate_segments(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = basic_user if basic_user else 'default'
-    requested = request.GET.get('reviewer', '')
-    if requested:
-        requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return JsonResponse({"saved": True, "reviewer": requested})
+class HoldLots(View):
+    def post(self, request):
+        requested = request.GET.get('widgets', '')
+        if requested:
+            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+            request.session['widgets'] = requested
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        data = '%s' % (json_value,)
+        card = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+        return JsonResponse({'root': card.getroot().tag}, status=200)

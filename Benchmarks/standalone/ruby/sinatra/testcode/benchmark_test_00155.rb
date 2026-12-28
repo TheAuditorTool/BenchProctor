@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class PrioritizeSegments < Sinatra::Base
-  enable :sessions
+class ReserveCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,22 @@ class PrioritizeSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/segments/prioritize") do
-    user_input = request.env["HTTP_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (params[:next] || "home").to_s
-    paragraph = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    chunk_block = paragraph.fetch(peer_field_value.to_s, "/")
-    session[:last_next] = chunk_block
-    headers["Refresh"] = "0; url=" + data.to_s
-    halt 200
+  post "/" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    content_type :json
+    JSON.generate({ text: handler.text })
   end
 end

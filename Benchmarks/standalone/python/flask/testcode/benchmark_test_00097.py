@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import sys
+from dataclasses import dataclass
+from flask import request, jsonify
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("close_warehouses", __name__)
+@dataclass
+class RosterPiece:
+    payload: str
+    content_type: str = 'text/plain'
+
+def track_warranties():
+    multipart_value = request.form.get('multipart_field', '')
+    passage = RosterPiece(payload=multipart_value)
+    data = passage.payload
+    requested = request.args.get('page', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(requested))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success", "page": requested})
 
 
-@bp.post("/warehouses/close")
-def close_warehouses():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    portion = list(str(raw_body).split(','))
-    sample_batch = []
-    while portion:
-        sample_batch.append(portion.pop(0).strip())
-    data = ','.join(sample_batch)
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/warranties/track", view_func=track_warranties, methods=["POST"])

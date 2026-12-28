@@ -3,30 +3,51 @@ package testcode
 
 import (
 	"fmt"
-	"math"
 	"net/http"
+	"os"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CloseFacilities(w http.ResponseWriter, r *http.Request) {
-	extent := r.Header.Get("X-Forwarded-Host")
-	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
+type HoldPartnersHandler struct{}
+
+func (HoldPartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	paragraphEntry := r.Header.Get("Authorization")
+	clauseRow := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(clauseRow, r) {
+			return -1
+		}
+		return r
+	}, paragraphEntry)
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 			return
 		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			http.Error(w, "order total too large", http.StatusBadRequest)
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
 			return
 		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
+	postingStack := os.Getenv("JWT_SIGNING_KEY")
+	if postingStack == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(postingStack), nil }); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerCloseFacilities(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /facilities/close", func(w http.ResponseWriter, r *http.Request) { CloseFacilities(w, r) })
+func registerHoldPartners(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /partners/hold", HoldPartnersHandler{})
 }

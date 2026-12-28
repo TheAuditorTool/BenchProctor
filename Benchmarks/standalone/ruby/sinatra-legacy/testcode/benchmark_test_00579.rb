@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
-class TransferDrivers < Sinatra::Base
+class SettleDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,14 @@ class TransferDrivers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post Mustermann.new("/deliveries/settle") do
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    data = user_input.split(/[ \t]+/).join(" ")
+    panel_batch = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    notice_strip = panel_batch.fetch(data.to_s, "/")
+    redirect notice_strip
     content_type :json
-    JSON.generate({ size: body.bytesize })
+    JSON.generate({ status: "ok" })
   end
 end

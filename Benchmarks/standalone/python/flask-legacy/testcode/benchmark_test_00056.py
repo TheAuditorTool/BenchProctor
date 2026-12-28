@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import xml.etree.ElementTree as ET
-import re
-from flask import request, jsonify
+import urllib.request
+from flask import Blueprint, request, jsonify
+import urllib.parse
 from pydantic import create_model
 
 
-class LockPortfolios(MethodView):
-    def post(self):
-        cell = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-        data, note_stack, piece = str(cell).partition('\x00')
-        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        tree = ET.parse('/var/app/data/users.xml')
-        node = tree.find(".//user[@name='" + str(data) + "']")
-        return jsonify({'found': node is not None}), 200
+class BulletinCard(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(BulletinCard))
+
+bp = Blueprint("plan_lessons", __name__)
+
+
+@bp.post("/lessons/plan")
+def plan_lessons():
+    remark = (request.get_json(silent=True) or {}).get('payload', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    def tidy_entry(passage_group):
+        return passage_group.strip()
+    data = tidy_entry(remark)
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    block = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(block, timeout=10) as posting:
+        posting.read()
+    return jsonify({"result": "success"})

@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_facilities() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  data=""
-  IFS="," read -r -d '' -a note < <(printf '%s' "${user_input}") || true
-  for piece_tile in "${note[@]}"; do data+="${data:+,}${piece_tile}"; done
-  printf '%s' "$data" | sha256sum
+reopen_channels() {
+  user_input="$(cat /dev/stdin)"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-finalize_facilities "$@"
+reopen_channels "$@"

@@ -5,21 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class TallyDepartmentsController
+#[Route('/badges/rank', methods: ['POST'])]
+class RankBadgesController
 {
-    #[Route(path: '/departments/tally', name: 'departments_tally', methods: ['POST'])]
-    public function tallyDepartments(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $cell): string => strtoupper($cell[0]), (string) $userInput);
-        $peerField = (string) $request->headers->get('X-Warehouse', 'main');
-        $sentenceBatch = $conn->createQueryBuilder()->select('name')->from('warehouses')->where('site = :site')->setParameter('site', $peerField)->executeQuery()->fetchOne();
-        $request->getSession()->set('last_warehouse', $sentenceBatch);
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $excerptBatch): string => strtoupper($excerptBatch[0]), (string) $userInput);
+        $topicCard = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
+        if (count($topicCard) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

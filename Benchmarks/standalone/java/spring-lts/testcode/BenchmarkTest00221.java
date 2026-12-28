@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00221 {
+    private static class AlbumLeaf {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public AlbumLeaf() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,16 +33,16 @@ public class BenchmarkTest00221 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/fleets/finalize", "/fleets/finalize/"}, method = RequestMethod.GET)
-    public void finalizeFleets(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(title);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(title), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException messageProblem) { data = title; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/itineraries/list", "/itineraries/list/"}, consumes = "application/json")
+    public void listItineraries(@RequestBody AlbumLeaf req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        java.io.StringWriter entryRow = new java.io.StringWriter();
+        new java.io.PrintWriter(entryRow).printf("%s", note);
+        String data = entryRow.toString();
+        String block = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", block, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

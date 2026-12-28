@@ -3,16 +3,29 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class SummarizeMilestonesController
+#[Route('/vouchers/reserve', methods: ['POST'])]
+class ReserveVouchersController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        return new RedirectResponse($data);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $card) { $data = $userInput; }
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $entryBlock = $conn->fetchAssociative('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$entryBlock) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_folder', (int) $peerField);
+        }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

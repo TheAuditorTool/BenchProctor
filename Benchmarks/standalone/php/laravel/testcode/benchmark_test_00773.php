@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class DetailLessonsController
+class RestoreBudgetsController
 {
-    public function detailLessons(Request $request)
+    public function restoreBudgets(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $sentenceField = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $sentenceField);
+        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

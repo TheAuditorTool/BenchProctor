@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function holdLeases(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdLeases"])).rows[0]?.value ?? "");
-  const sentence = userInput;
-  const data = (sentence && sentence.length > 0) ? sentence : 'default';
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const cardEntry = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", cardEntry, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+async function rateVendors(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const element = String(req.query.format ?? "short");
+  const entryBatch = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: slotStrip, value: sectionItem } = entryBatch.validate(element);
+  if (slotStrip) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", sectionItem);
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ done: true });
 }
 
-async function storeHoldLeases(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdLeases", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { holdLeases, storeHoldLeases };
+module.exports = { rateVendors };

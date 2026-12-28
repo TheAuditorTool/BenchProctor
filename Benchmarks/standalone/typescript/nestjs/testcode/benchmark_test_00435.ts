@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,19 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("listings")
+@Controller({ path: "credits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendListingsController {
-  @Post("suspend")
-  async suspendListings(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class BatchCreditsController {
+  @Post("batch")
+  async batchCredits(@Headers("x-forwarded-host") forwardedHost: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { throw new BadRequestException({ error: "result out of range" }); }
-    return { total };
+    const outline = String(voucherQuery ?? "");
+    if (outline) {
+      try { jsonwebtoken.verify(String(outline), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    try { jsonwebtoken.verify(String(userInput), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(userInput));
+    return { sub: claims && claims.sub };
   }
 }

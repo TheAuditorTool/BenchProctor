@@ -1,27 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-void summarize_partners(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("sort");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
-    res.set_content("ok", "text/plain");
-}
+struct FolioLine { virtual std::string compose_group() const = 0; virtual ~FolioLine() = default; };
+struct LogbookSlip : FolioLine { std::string section; explicit LogbookSlip(const std::string &strip_block) : section(strip_block) {} std::string compose_group() const override { return section; } };
+struct EstimateParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_summarize_partners(httplib::Server &svr)
+void EstimateParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/partners/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_partners(req, res); });
+    std::string user_input = req.get_param_value("field");
+    LogbookSlip fragment(user_input);
+    const FolioLine &card = fragment;
+    std::string data = card.compose_group();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

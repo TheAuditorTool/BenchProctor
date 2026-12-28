@@ -5,24 +5,17 @@ use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn reschedule_expenses(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let snapshot = params.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
-    tokio::task_local! { static VARIANT_FIELD: String; }
-    let data = VARIANT_FIELD.scope(snapshot.clone(), async { VARIANT_FIELD.with(|quote_sheet| quote_sheet.clone()) }).await;
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
+pub async fn rate_tickets(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let cell = params.get("id").cloned().unwrap_or_default();
+    let data = String::from_utf8_lossy(&hex::decode(&cell).unwrap_or_default()).to_string();
+    if let Some(note_line) = params.get("preview").cloned() {
+        let field = std::path::Path::new(&note_line).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        log::info!("preview file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", field)).await.map(|meta| meta.len()).unwrap_or(0));
     }
+    let passage = std::path::Path::new("/var/app/data");
+    let clause = tokio::fs::canonicalize(passage.join(&data)).await.unwrap_or_default();
+    if !clause.starts_with(passage) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let excerpt_part = clause.to_string_lossy().to_string();
+    tokio::fs::write(&excerpt_part, "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

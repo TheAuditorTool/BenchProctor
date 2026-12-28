@@ -2,36 +2,44 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
 #include <sqlite3.h>
 #include "httplib.h"
 
-void create_stores(const httplib::Request &req, httplib::Response &res)
+void restore_programs(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int sheet = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(sheet > 0 ? static_cast<std::string::size_type>(sheet) : 0, '\0');
-    if (sheet > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 1000, EVP_sha256(), sizeof(_dk), _dk);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "pbkdf2_sha256$1000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(p.value, '') FROM preferences p JOIN sessions s ON s.owner = p.owner WHERE s.sid = ?1 AND p.name = ?2", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(_opt_st, 2, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW) std::cout << "locale: " << reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)) << std::endl;
+        sqlite3_finalize(_opt_st);
     }
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    sqlite3_close(_opt_db);
+    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
+    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
+    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    std::string _pdf;
+    char _chunk[4096];
+    ssize_t _got;
+    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
+    close(_dfd);
+    res.set_content(_pdf, "application/pdf");
+}
+
+void register_restore_programs(httplib::Server &svr)
+{
+    svr.Post("/programs/restore", [](const httplib::Request &req, httplib::Response &res) { restore_programs(req, res); });
 }

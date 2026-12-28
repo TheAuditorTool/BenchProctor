@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
-import re
-import jsonschema
-import contextvars
+import base64
+import io
+import numpy as np
+from app_runtime import db
 
 
-manifesto_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def schedule_vendors(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:schedule_vendors',)) or {'value': ''})['value']
+    pending = list(str(stored_value).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JsonResponse({'items': int(arr.size)}, status=200)
 
-def submit_donations(request):
-    piece = request.META.get('HTTP_REFERER', '')
-    content_line = {'value': piece}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(content_line)
-    piece = content_line['value']
-    manifesto_strip.set(piece)
-    data = manifesto_strip.get()
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+
+def store_schedule_vendors(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:schedule_vendors', draft))
+    return JsonResponse({'saved': True}, status=200)

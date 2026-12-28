@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
 const fs = require("fs");
+const joi = require("joi");
 
-const trackCarts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const settleAddresses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(userInput)).digest();
-  const subject = await require("bcrypt").hash(peppered.toString("base64"), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, subject]);
-  ctx.body = { username }; return;
+  const data = String(userInput).split(",").map((detail) => detail.trim()).join(",");
+  const fragmentBlock = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: panel, value: pieceStrip } = fragmentBlock.validate(data);
+  if (panel) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(pieceStrip);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { trackCarts };
+module.exports = { settleAddresses };

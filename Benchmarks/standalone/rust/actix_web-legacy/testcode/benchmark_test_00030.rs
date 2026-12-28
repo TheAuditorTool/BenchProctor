@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn activate_memberships(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let sample = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
-    fn prepare_block(value: String) -> String { value.trim().to_string() }
-    let data = prepare_block(sample.clone());
-    if let Some(detail_part) = query.get("theme").cloned() {
-        static CANVAS_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-        if !CANVAS_ITEM.is_match(&detail_part) { return HttpResponse::BadRequest().finish(); }
-        log::info!("theme set to {}", detail_part);
+pub async fn duplicate_projects(req: HttpRequest) -> HttpResponse {
+    let phrase = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut remark_line = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    remark_line.extend([("value", phrase.clone())]);
+    let data = remark_line["value"].clone();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
     }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row("SELECT id, name FROM users WHERE name = :name", rusqlite::named_params! { ":name": data }, |strip| strip.get::<_, String>(1));
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

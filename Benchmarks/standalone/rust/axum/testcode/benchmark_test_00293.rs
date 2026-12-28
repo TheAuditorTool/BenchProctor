@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn cancel_proposals(headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(item.clone());
-    static CHAPTER_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !CHAPTER_PANEL.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
+pub async fn detail_fulfillments(body: Bytes) -> impl IntoResponse {
+    let quote_block = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", quote_block).ok();
+    static VARIANT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !VARIANT_BLOCK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

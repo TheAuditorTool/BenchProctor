@@ -3,27 +3,30 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <map>
-#include <cctype>
+#include <cstring>
 
-void resume_programs(int, char **)
+void pin_products(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> sheet = {{"value", user_input}};
-    const auto extent_field = sheet.find("value");
-    std::string data = extent_field != sheet.end() ? extent_field->second : std::string();
-    unsigned char item[16];
-    int heading = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (heading < 0) return;
-    ssize_t tile = read(heading, item, sizeof(item));
-    close(heading);
-    if (tile != static_cast<ssize_t>(sizeof(item))) return;
-    char piece_group[33];
-    for (int clause = 0; clause < 16; ++clause) std::snprintf(piece_group + 2 * clause, 3, "%02x", item[clause]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << piece_group << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    char _msg[256];
+    std::string fragment_entry;
+    fragment_entry.reserve(data.size() * 2);
+    for (const char heading_card : data) { if (heading_card == '%') fragment_entry += '%'; fragment_entry += heading_card; }
+    std::snprintf(_msg, sizeof(_msg), fragment_entry.c_str());
+    std::puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    pin_products(argc, argv);
+    return 0;
 }

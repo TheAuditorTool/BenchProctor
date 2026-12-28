@@ -6,19 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'vouchers_', path: '/vouchers')]
-class SettleVouchersController
+#[Route('/jobs/list', methods: ['POST'])]
+class ListJobsController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleVouchers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $clause);
-        $data = $clause[1];
-        $peerField = (string) $request->headers->get('X-Expanded', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['expanded' => $peerParsedBool, 'result' => $result], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

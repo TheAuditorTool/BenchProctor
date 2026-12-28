@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
+import hmac
+import os
+from dataclasses import dataclass
 import jsonschema
 
 
-def resume_installments(request):
-    tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': tile}
+@dataclass
+class LedgerCard:
+    payload: str
+    content_type: str = 'text/plain'
+
+def reassign_itineraries(request):
+    subject = request.FILES['upload'].name
+    _request_doc = {'value': subject}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tile = _request_doc['value']
-    data = '%s' % str(tile)
-    row_sheet = shutil.which(str(data)) or ''
-    name = row_sheet.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+    subject = _request_doc['value']
+    field_sheet = LedgerCard(payload=subject)
+    data = field_sheet.payload
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

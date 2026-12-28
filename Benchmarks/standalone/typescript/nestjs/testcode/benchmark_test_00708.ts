@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,25 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tickets")
+@Controller()
 @UseFilters(FailureFilter)
-export class SettleTicketsController {
-  @RequestMapping({ path: "settle", method: RequestMethod.POST })
-  async settleTickets(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleTickets"])).rows[0]?.value ?? "");
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
-  }
-
-  @RequestMapping({ path: "settle/draft", method: RequestMethod.POST })
-  async storeSettleTickets(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleTickets", String(draft ?? "")]);
-    return { saved: true };
+export class ReopenQuotesController {
+  @Post()
+  async reopenQuotes(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const listing = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = listing.value;
+    const clauseSlip = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await fetch(String(clauseSlip), { redirect: "manual" });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SettleTicketsController] })
-export class SettleTicketsModule {}
+@Module({ controllers: [ReopenQuotesController] })
+export class ReopenQuotesModule {}

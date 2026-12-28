@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import numpy as np
-from pydantic import create_model
+import os
+import base64
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def settle_unit(memo):
-    def recast_lot():
-        return memo.strip()
-    return recast_lot
-
-class PriceDrivers(View):
-    def post(self, request, path_param):
-        section_piece = path_param
-        section_piece = create_model('_RequestModel', value=(str | None, None))(value=section_piece).value
-        notice = settle_unit(section_piece)
-        data = notice()
-        column = int(str(data))
-        posting = np.int32(column) * np.int32(1999)
-        return JsonResponse({'total_cents': int(posting)}, status=200)
+def pause_promotions(request):
+    heading = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    data = ' '.join(str(heading).split())
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

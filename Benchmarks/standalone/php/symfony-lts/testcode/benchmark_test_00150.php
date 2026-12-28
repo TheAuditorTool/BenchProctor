@@ -4,36 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'transfers_', path: '/transfers')]
-class ConfirmTransfersController
+class UpdateEnrollmentsController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmTransfers(Request $request)
+    public function updateEnrollments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Client-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
-            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($panel) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        $topic = (string) getenv('JWT_SIGNING_KEY');
-        if ($topic === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $elementLine = new \Firebase\JWT\Key($topic, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $elementLine);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["view" => $peerField, "committed" => true]);
     }
 }

@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const rateDiscounts = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = decodeURIComponent(userInput);
-  const text = String(ctx.query.city ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const phraseItem = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(text);
-  ctx.set("X-City", Object.keys(phraseItem ?? {}).length > 0 ? "listed" : "new");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const trackStores = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const axios = require("axios");
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/rate", rateDiscounts);
-module.exports = router;
+module.exports = { trackStores };

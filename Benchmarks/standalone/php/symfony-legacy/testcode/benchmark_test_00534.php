@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class RateReviewsController
+class DuplicateUnitsController
 {
-    public function rateReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $sheet = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $sheet->value();
-        $peerField = (string) $request->query->get('view', 'created');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $extentLine = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $extentLine[(string)$data] ?? 'noop';
-        return new JsonResponse(['view' => $peerField, 'result' => $result], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $strip = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9_.%]+$#D'])]);
+        if (count($strip) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $contentRow = popen('/bin/sh', 'w');
+        fwrite($contentRow, 'ping -c 1 -- ' . (string)$data . "\n");
+        $contentField = pclose($contentRow);
+        return new JsonResponse(['exit_status' => $contentField], 200);
     }
 }

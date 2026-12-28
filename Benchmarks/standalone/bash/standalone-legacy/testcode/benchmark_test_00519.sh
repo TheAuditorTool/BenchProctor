@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_tenants() {
-  user_input="$HTTP_REFERER"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  fragment=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1`
-  fragment="${fragment:-classic}"
-  sentence_extent='^[a-zA-Z0-9 %._~-]+$'
-  if [[ ! "$fragment" =~ $sentence_extent ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$fragment" >> /var/app/data/theme_usage.log
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+reschedule_jobs() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-archive_tenants "$@"
+reschedule_jobs "$@"

@@ -2,44 +2,36 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
-	"strings"
-	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizePayouts(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type SettleDonationsHandler struct{}
+
+func (SettleDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	subject := r.Header.Values("X-Tag")
+	var entryGroup string
+	if len(subject) > 0 {
+		entryGroup = subject[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	_ = validator.New().Var(entryGroup, "omitempty")
+	data := fmt.Sprintf("%.65536s", entryGroup)
+	strip := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	memo, err := strip.Head(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	paragraph := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", paragraph.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	memo.Body.Close()
+	if memo.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSettleDonations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /donations/settle", SettleDonationsHandler{})
 }

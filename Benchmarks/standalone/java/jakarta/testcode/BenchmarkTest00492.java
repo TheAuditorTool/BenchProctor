@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -13,11 +14,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00492 {
-    private static class PamphletLot {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public PamphletLot() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,18 +35,12 @@ public class BenchmarkTest00492 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendCollections(PamphletLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data;
-        try { data = String.valueOf(Integer.parseInt(passage)); }
-        catch (NumberFormatException updateFault) { data = passage; }
-        int memoField = Integer.parseInt(data);
-        int text = memoField * 1250;
-        if (text > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(text));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response finalizeBadges(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        return Response.ok(heading + ",data\n", "text/csv").build();
     }
 }

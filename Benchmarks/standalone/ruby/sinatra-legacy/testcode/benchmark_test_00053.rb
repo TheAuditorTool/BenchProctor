@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "active_model"
+require "base64"
 
-class DetailPayouts < Sinatra::Base
+class RestorePlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +18,24 @@ class DetailPayouts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/payouts/detail" do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+  post Mustermann.new("/plans/restore") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    memo = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", memo, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    content_type :html
-    page
+    order = JSON.parse(payload)
+    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    content_type :json
+    JSON.generate({ order: order["id"] })
   end
 end

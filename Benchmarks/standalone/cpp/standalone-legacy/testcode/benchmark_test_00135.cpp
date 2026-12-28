@@ -1,39 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <stdexcept>
+#include <unistd.h>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include <sqlite3.h>
-#include <libpq-fe.h>
 
-void batch_visits(int, char **)
+void show_warranties(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const char *summary = std::getenv("REMOTE_USER");
-    std::string field_batch = summary ? summary : "";
-    sqlite3 *portion = nullptr;
-    sqlite3_stmt *title = nullptr;
-    if (field_batch.empty() || sqlite3_open("app.db", &portion) != SQLITE_OK) { sqlite3_close(portion); return; }
-    sqlite3_prepare_v2(portion, "SELECT role FROM users WHERE name = ?", -1, &title, nullptr);
-    sqlite3_bind_text(title, 1, field_batch.c_str(), -1, nullptr);
-    const unsigned char *passage = sqlite3_step(title) == SQLITE_ROW ? sqlite3_column_text(title, 0) : nullptr;
-    const bool note_page = passage != nullptr && std::string(reinterpret_cast<const char *>(passage)) == "admin";
-    sqlite3_finalize(title);
-    sqlite3_close(portion);
-    if (!note_page) return;
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _pepper;
+    if (std::FILE *_pf = std::fopen("/run/secrets/password_pepper", "r")) {
+        char _pchunk[128];
+        _pepper.assign(_pchunk, std::fread(_pchunk, 1, sizeof(_pchunk), _pf));
+        std::fclose(_pf);
+    }
+    if (_pepper.empty()) { std::cerr << "password pepper unavailable" << std::endl; return; }
+    unsigned char _peppered[32];
+    unsigned int _peppered_len = 0;
+    HMAC(EVP_sha256(), _pepper.data(), static_cast<int>(_pepper.size()), reinterpret_cast<const unsigned char *>(data.data()), data.size(), _peppered, &_peppered_len);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = "hmac_sha256$" + _hex(_peppered, _peppered_len);
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    show_warranties(argc, argv);
+    return 0;
 }

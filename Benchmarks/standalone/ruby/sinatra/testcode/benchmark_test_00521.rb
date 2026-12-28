@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "digest"
+require "sequel"
 
-class SummarizePrograms < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PauseItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,30 +20,13 @@ class SummarizePrograms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/programs/summarize/*id" do
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    paragraph = { "value" => user_input }
-    data = paragraph.fetch("value", "")
-    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+  post "/" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ sort: peer_field_value, updated: updated })
+    JSON.generate({ reset: "sent" })
   end
 end

@@ -1,33 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
 import json
+import yaml
 from fastapi.responses import JSONResponse
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
-import jwt
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def activate_programs(request: Request):
-    extent = request.headers.get('referer', '')
-    requested = request.query_params.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
-    header_b64, payload_b64, signature_b64 = str(extent).split('.')
-    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-        fragment_extent = serialization.load_pem_public_key(fh.read())
-    phrase = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-    fragment_extent.verify(phrase, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    if claims.get('iss') != 'https://issuer.internal' or claims.get('aud') != 'orders-api':
-        return JSONResponse({'error': 'invalid token'}, status_code=401)
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def activate_shipments(request: Request):
+    panel = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    collect_group = lambda caption_extent: caption_extent.strip()
+    data = collect_group(panel)
+    documents = [posting for posting in yaml.safe_load_all(str(data))]
+    return JSONResponse({'documents': len(documents)}, status_code=200)
 
 
-router.add_api_route("/programs/activate", activate_programs, methods=["POST"])
+router.add_api_route("/shipments/activate", activate_shipments, methods=["POST"])

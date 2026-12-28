@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,23 @@ public class BenchmarkTest00034 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeRatings(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = paragraph.substring(0, Math.min(paragraph.length(), 1048576));
-        String topicPart;
-        try (java.util.Scanner heading = new java.util.Scanner(data)) {
-            topicPart = heading.findInLine("TCK-[0-9]{6}");
+    public Response confirmPackages(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(phrase)); }
+        catch (NumberFormatException runtimeProblem) { data = phrase; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Channel", sideRequested);
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
         }
-        if (topicPart == null) { return Response.status(400).entity("no ticket reference").build(); }
-        String item = topicPart.substring(4);
-        response.setHeader("X-Ticket-Number", item);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

@@ -6,12 +6,15 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
 
-void prioritize_units(int argc, char **argv)
+void reconcile_benefits(int argc, char **argv)
 {
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("showing offset %d\n", _opt_rows);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
@@ -19,35 +22,16 @@ void prioritize_units(int argc, char **argv)
     const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *entry = data; *entry; ++entry) if (*entry == '\t') *entry = ' ';
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("showing region %s\n", _opt_kept);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    char _bind_pw[256];
-    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
-    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
-    if (_pwf != NULL) fclose(_pwf);
-    _bind_pw[_pwn] = '\0';
-    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
-    char *_status[] = { "suspended", NULL };
-    LDAPMod _mod;
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = "employeeType";
-    _mod.mod_values = _status;
-    LDAPMod *_mods[] = { &_mod, NULL };
-    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    size_t portion_card = strlen(data);
+    while (portion_card > 0 && (data[portion_card - 1] == ' ' || data[portion_card - 1] == '\t')) data[--portion_card] = '\0';
+    int _last_digit;
+    int passage_record = 0;
+    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') { _last_digit = data[_ci] - '0'; passage_record = 1; }
+    if (passage_record) printf("last digit %d\n", _last_digit);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_benefits(argc, argv);
+    return 0;
 }

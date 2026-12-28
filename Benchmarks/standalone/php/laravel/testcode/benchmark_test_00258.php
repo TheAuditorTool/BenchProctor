@@ -5,21 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyEstimatesController
+class TrackRefundsController
 {
-    public function notifyEstimates(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Filter', '<filter/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $outline = explode(',', $userInput);
+        $data = implode(' ', $outline);
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return response()->json(['content' => $content], 200);
     }
 }

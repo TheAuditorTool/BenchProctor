@@ -5,23 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/trainings/hold', methods: ['POST'])]
-class HoldTrainingsController
+#[Route(name: 'quotes_', path: '/quotes')]
+class SuspendQuotesController
 {
-    public function __invoke(Request $request)
+    #[Route('/suspend/{id<.+>}', methods: ['POST'])]
+    public function suspendQuotes(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $row = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $row->payload;
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $textColumn = [];
-        $note = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $textColumn);
-        $result = stream_get_contents($textColumn[1]);
-        proc_close($note);
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $quantity = (int) $data;
+        $lineTotal = $quantity * 1999;
+        if (!is_int($lineTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

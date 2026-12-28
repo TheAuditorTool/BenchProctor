@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferInvoicesController
+class UpdateDispatchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $record): string => strtoupper($record[0]), (string) $userInput);
-        $phraseEntry = ltrim((string) $data, '/');
-        $archived = copy('/var/app/data/' . (string)$phraseEntry, '/var/app/archive/' . basename((string)$phraseEntry));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->input('multipart_field', '');
+        $outline = [];
+        $outline[] = (string) $userInput;
+        $data = implode('', $outline);
+        $peerField = (string) $request->query('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

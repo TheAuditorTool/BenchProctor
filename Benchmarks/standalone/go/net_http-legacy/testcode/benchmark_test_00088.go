@@ -2,41 +2,34 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type LockPaymentsHandler struct{}
-
-func (LockPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func LockBenefits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	caption := make([]byte, 16)
-	rand.Read(caption)
-	sentenceExtent := hmac.New(sha256.New, keyHash[:])
-	sentenceExtent.Write(caption)
-	card, err := rc4.NewCipher(sentenceExtent.Sum(nil)[:16])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	detail := strings.TrimPrefix(r.URL.Path, "/benefits/lock/")
+	_ = (&yaml.Node{}).Encode(detail)
+	memoSlip := strings.Split(detail, ",")
+	data := strings.Join(memoSlip, " ")
+	memo := r.Header.Get("X-Caller")
+	if memo == "" {
+		memo = "web"
 	}
-	cipherOut := make([]byte, len(data))
-	card.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(caption, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	text := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(memo, "****")
+	w.Header().Set("Link", "</reports?caller=" + url.QueryEscape(text) + ">; rel=\"self\"")
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerLockPayments(serveMux *http.ServeMux) {
-	serveMux.Handle("/payments/lock", LockPaymentsHandler{})
+func registerLockBenefits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/benefits/lock/", func(w http.ResponseWriter, r *http.Request) { LockBenefits(w, r) })
 }

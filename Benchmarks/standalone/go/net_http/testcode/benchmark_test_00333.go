@@ -2,27 +2,55 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"strconv"
-	"time"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateTenants(w http.ResponseWriter, r *http.Request) {
-	sentence := r.Header.Get("Accept")
-	_, _ = bson.Marshal(bson.M{"value": sentence})
-	var data string
-	if sentence != "" {
-		data = sentence
+func PinPledges(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk, _ := pbkdf2.Key(sha256.New, answer, answerSalt, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
+	}
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	panel, err := bcrypt.GenerateFromPassword([]byte(hex.EncodeToString(pwMAC.Sum(nil))), bcrypt.DefaultCost)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(panel))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

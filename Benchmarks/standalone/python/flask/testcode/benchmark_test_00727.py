@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
 from flask import request, jsonify
-from pydantic import create_model
+import socket
+import urllib.parse
+import jsonschema
 
 
-class PauseAppointments(MethodView):
-    def post(self):
-        block = request.get_data(as_text=True)
-        block = create_model('_RequestModel', value=(str | None, None))(value=block).value
-        data = block.decode('utf-8', 'ignore') if isinstance(block, bytes) else block
-        digest = hashlib.new('md5', str(data).encode()).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+def pause_addresses():
+    row = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    strip_value = lambda v: v.strip()
+    data = strip_value(row)
+    sentence_record = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    sentence_record.close()
+    return jsonify({"result": "success"})

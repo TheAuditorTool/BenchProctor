@@ -28,18 +28,14 @@ public class BenchmarkTest00326 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/claims/reassign", "/claims/reassign/"}, method = RequestMethod.POST)
-    public void reassignClaims(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
-        String sentence = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-        response.setHeader("X-Sort", sentence);
-        String remarkCard = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(remarkCard);
-        String data = String.format("%.65536s", remarkCard);
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @GetMapping("/segments/price")
+    public void priceSegments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = String.join(" ", tile.split("[ \\t]+"));
+        int blockSlip = Integer.parseInt(data);
+        byte[] excerpt = new byte[blockSlip * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(excerpt.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

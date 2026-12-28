@@ -1,32 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn reconcile_partners(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(asked_session_proof) = req.headers().get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
-        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let mut heading = false;
-        for chunk_field in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
-            let session_proof_signing_key = std::env::var(chunk_field).unwrap_or_default();
-            if session_proof_signing_key.is_empty() { continue; }
-            let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
-            session_proof_mac.update(session_proof_claims_b64.as_bytes());
-            if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { continue; }
-            heading = true;
-        }
-        if !heading { return HttpResponse::Unauthorized().finish(); }
-        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
-    }
-    let tile = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut strip = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    strip.extend([("value", tile.clone())]);
-    let data = strip["value"].clone();
-    use base64::Engine;
-    let (claims_b64, cell) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn reconcile_jobs(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: user_id.clone() };
+    let block = query.get("compact").cloned().unwrap_or_default();
+    let cell_batch = matches!(block.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("compact={}", cell_batch));
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/jobs/reconcile", actix_web::web::post().to(reconcile_jobs));
 }

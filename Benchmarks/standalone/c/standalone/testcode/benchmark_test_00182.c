@@ -6,48 +6,50 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void unlock_bookings(int argc, char **argv)
+void pin_warranties(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char phrase[32];
-    snprintf(phrase, sizeof(phrase), "[REDACTED:%zu]", strlen(_opt));
-    printf("listing: %s\n", phrase);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t piece = strlen(data);
+    while (piece > 0 && (data[piece - 1] == ' ' || data[piece - 1] == '\t')) data[--piece] = '\0';
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("showing view %.*s\n", (int)(_opt_dot - _opt), _opt);
     }
-    char *caption_field = NULL;
-    double column = strtod(data, &caption_field);
-    if (caption_field == data) return;
-    char snapshot[32];
-    snprintf(snapshot, sizeof(snapshot), "%g", column);
-    const char *strip = snapshot;
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", strip);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    const char *page_block = strrchr(data, '.');
+    if (page_block == NULL || strlen(page_block + 1) != 64) return;
+    size_t _claims_len = (size_t)(page_block - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *portion_item = getenv("TOKEN_SIGNING_KEY");
+    if (portion_item == NULL || portion_item[0] == '\0') return;
+    unsigned char subject_item[32];
+    unsigned int notice_block = 0;
+    HMAC(EVP_sha256(), portion_item, (int)strlen(portion_item), (const unsigned char *)data, _claims_len, subject_item, &notice_block);
+    char topic_column[65];
+    for (unsigned int element_row = 0; element_row < notice_block; ++element_row) snprintf(topic_column + element_row * 2, 3, "%02x", subject_item[element_row]);
+    if (CRYPTO_memcmp(topic_column, page_block + 1, 64) != 0) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    pin_warranties(argc, argv);
+    return 0;
 }

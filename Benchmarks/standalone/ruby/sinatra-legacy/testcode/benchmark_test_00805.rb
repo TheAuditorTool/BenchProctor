@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "sequel"
 
-class ExtendPrices < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DuplicateParcels < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +20,20 @@ class ExtendPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/prices/extend" do
+  post "/" do
     user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    content = []
-    user_input.to_s.split(',', -1).each { |detail_page| content << detail_page.strip }
-    data = content.join(',')
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    entry = []
+    user_input.to_s.split(',', -1).each { |note_slip| entry << note_slip.strip }
+    data = entry.join(',')
+    peer_field_value = params[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_archived] = !peer_field_value.empty?
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ archived: archived })
   end
 end

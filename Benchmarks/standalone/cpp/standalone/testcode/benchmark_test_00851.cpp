@@ -2,19 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <cctype>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void track_packages(int, char **)
+void publish_receipts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned short row[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
-    long posting_batch = nrand48(row);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << posting_batch << std::endl;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/certs/directory-ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { user_input.size(), const_cast<char *>(user_input.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_receipts(argc, argv);
+    return 0;
 }

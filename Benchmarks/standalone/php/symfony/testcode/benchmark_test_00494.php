@@ -5,15 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class LockPackagesController
+class FinalizeAddressesController
 {
-    public function __invoke(Request $request)
+    public function finalizeAddresses(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $summary = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $summary['value'];
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(['content' => $content], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

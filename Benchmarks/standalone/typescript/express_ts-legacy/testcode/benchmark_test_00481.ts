@@ -2,15 +2,13 @@
 import { Request, Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-export const settlePledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((portion) => portion.length > 0)[0] ?? "";
+export const tallyInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((paragraph) => paragraph.trim()).join(",");
   const checkedPath = path.normalize(data);
-  fs.unlinkSync("/var/app/data/" + checkedPath);
+  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
   res.json({ accepted: true });
 }

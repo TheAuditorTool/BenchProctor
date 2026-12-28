@@ -5,20 +5,16 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/grants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00180 {
-    private static class DocketStack {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DocketStack() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,23 +36,19 @@ public class BenchmarkTest00180 {
     }
 
     @POST
-    @Path("/reviews/create/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/pause")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createReviews(DocketStack req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        java.util.List<String> captionUnit = new java.util.ArrayList<>();
-        for (String summary : posting.split(",")) { captionUnit.add(summary.trim()); }
-        String data = String.join(",", captionUnit);
-        String sideRequested = request.getParameter("docs");
-        if (sideRequested != null) {
-            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"related\"");
-        }
-        String content = java.net.URI.create(data).getHost();
-        boolean fragment = java.net.InetAddress.getByName(content).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(fragment));
+    public Response pauseGrants(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = fileDetail.getFileName();
+        String data = String.join(" ", page.split("[ \\t]+"));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher captionTile = new org.bouncycastle.crypto.engines.RC4Engine();
+        captionTile.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        captionTile.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

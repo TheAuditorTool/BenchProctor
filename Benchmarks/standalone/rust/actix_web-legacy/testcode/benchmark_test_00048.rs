@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/promotions/unlock")]
-pub async fn unlock_promotions(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|content_piece| content_piece.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn suspend_pledges(req: HttpRequest) -> HttpResponse {
+    let listing = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    struct PortfolioRecord { payload: String, received_bytes: usize }
-    fn condense_panel(block: PortfolioRecord) -> String { if block.received_bytes > 1_048_576 { String::new() } else { block.payload } }
-    let data = condense_panel(PortfolioRecord { received_bytes: note.len(), payload: note.clone() });
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    HttpResponse::Ok().content_type("application/pdf").body(attachment)
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let (data, slot_field) = match listing.strip_prefix('\u{feff}') {
+        Some(remark) => (remark.to_string(), true),
+        None => (listing.clone(), false),
+    };
+    let data = if slot_field { data.trim().to_string() } else { data };
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let section: [u8; 8] = rand::random();
+    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &section).map(|c| c.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes())).unwrap_or_default();
+    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

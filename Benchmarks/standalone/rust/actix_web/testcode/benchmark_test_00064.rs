@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn extend_invoices(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let block = query.get("id").cloned().unwrap_or_default();
-    let data = block.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
+pub async fn restore_seasons(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let data: String = field_value.chars().take(1_048_576).collect();
+    use hmac::Mac;
+    let _ = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/seasons/restore", actix_web::web::post().to(restore_seasons));
 }

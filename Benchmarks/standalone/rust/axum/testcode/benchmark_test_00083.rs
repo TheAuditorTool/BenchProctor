@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn duplicate_receipts(headers: HeaderMap) -> impl IntoResponse {
-    let posting = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = posting.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+pub async fn pause_refunds(body: Bytes) -> impl IntoResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
+    let field = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = graphql_var.chars().filter(|c| !field.contains(c)).collect();
+    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/refunds/pause", axum::routing::post(pause_refunds))
 }

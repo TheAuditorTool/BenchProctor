@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
-import io
-from pydantic import create_model
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 from app_runtime import db
 
 
-bp = Blueprint("publish_kits", __name__)
+def extend_kits():
+    tile = request.form.get('field', '')
+    data = '%s' % str(tile)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return jsonify({"result": "success"})
 
 
-@bp.post("/publish", endpoint="kits_publish")
-def publish_kits():
-    requested = request.args.get('scope', 'own')
-    if requested == 'all' and session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('scope=' + str(requested),))
-    tile = request.headers.get('X-Forwarded-For', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    field_record = io.StringIO()
-    field_record.write(str(tile))
-    data = field_record.getvalue()
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+def init_app(app):
+    app.add_url_rule("/kits/extend", view_func=extend_kits, methods=["POST"])

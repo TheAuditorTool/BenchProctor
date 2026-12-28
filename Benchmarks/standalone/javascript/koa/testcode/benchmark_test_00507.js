@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const resumeRosters = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const receiptParam = String(ctx.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Receipt", "verified");
-  }
-  const excerpt = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = excerpt.value;
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const duplicateReviews = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = subject.value;
+  process.stderr.write("user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { resumeRosters };
+const router = new Router();
+router.post("/duplicate", duplicateReviews);
+module.exports = router;

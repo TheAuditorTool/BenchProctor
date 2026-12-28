@@ -3,19 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class RestorePickupsController
+class ExtendOrdersController
 {
-    public function __invoke(Request $request)
+    public function extendOrders(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sheet = function ($recordTile): string { return trim((string) $recordTile); };
-        $data = $sheet($userInput);
-        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->query('backup_code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $piece = random_bytes(16);
+        $digest = bin2hex($piece) . ':' . hash('sha256', $piece . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

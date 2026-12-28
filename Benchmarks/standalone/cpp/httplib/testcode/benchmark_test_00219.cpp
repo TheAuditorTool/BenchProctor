@@ -1,28 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/evp.h>
+#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-void publish_memberships(const httplib::Request &req, httplib::Response &res)
+void show_projects(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    EVP_MD_CTX *piece = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int piece_slip = 0;
-    EVP_DigestInit_ex(piece, EVP_blake2b512(), nullptr);
-    EVP_DigestUpdate(piece, data.data(), data.size());
-    EVP_DigestFinal_ex(piece, _digest, &piece_slip);
-    EVP_MD_CTX_free(piece);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    auto field = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = field(user_input);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "client=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::string row_entry(_p);
+    delete[] _p;
+    std::cout << row_entry << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_publish_memberships(httplib::Server &svr)
+void register_show_projects(httplib::Server &svr)
 {
-    svr.Post("/memberships/publish", [](const httplib::Request &req, httplib::Response &res) { publish_memberships(req, res); });
+    svr.Post("/projects/show", [](const httplib::Request &req, httplib::Response &res) { show_projects(req, res); });
 }

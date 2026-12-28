@@ -3,25 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class RestorePositionsController
+class ExtendForecastsController
 {
-    public function __invoke(Request $request)
+    public function extendForecasts(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $sheet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $draftRecord = str_split($sheet);
-        for ($i = count($draftRecord) - 1; $i > 0; $i--) {
-            do { $row = unpack('N', file_get_contents('/dev/urandom', false, null, 0, 4))[1]; } while ($row >= intdiv(0xFFFFFFFF, $i + 1) * ($i + 1));
-            $topic = $row % ($i + 1);
-            [$draftRecord[$i], $draftRecord[$topic]] = [$draftRecord[$topic], $draftRecord[$i]];
-        }
-        $token = implode('', array_slice($draftRecord, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $portionColumn = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $portionColumn['value'];
+        $phraseLot = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $memoTile = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $phraseLot . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $phraseLot, $memoTile);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

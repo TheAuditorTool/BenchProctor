@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
 
-class CreateCampaigns < Sinatra::Base
-  enable :sessions
+class SplitCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,24 +17,20 @@ class CreateCampaigns < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    detail = { payload: user_input.to_s }
-    data = detail.fetch(:payload)
-    peer_field_value = (params[:tag] || "general").to_s
-    element_part = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless element_part.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    piece = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case piece
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    if !profile.nil?
+      email = profile.dig("contact", "email")
+      content_type :json
+      JSON.generate({ email: email })
+    else
+      halt 404, JSON.generate({ error: "not found" })
     end
-    session[:last_tag] = peer_field_value
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    content_type :json
-    JSON.generate({ found: accounts.length })
   end
 end

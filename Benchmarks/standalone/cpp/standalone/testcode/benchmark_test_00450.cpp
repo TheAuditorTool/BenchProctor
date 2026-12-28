@@ -2,20 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <libpq-fe.h>
+#include <limits>
 
-void transfer_kits(int, char **)
+void unlock_coupons(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type part = 1048576;
-    auto fragment_page = [part](const std::string &field) { return field.size() > part ? field.substr(0, part) : field; };
-    std::string data = fragment_page(user_input);
-    std::string notice = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + notice + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const long summary = std::strtol(data.c_str(), nullptr, 10);
+    if (summary < std::numeric_limits<int>::min() || summary > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(summary);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+}
+
+int main(int argc, char **argv)
+{
+    unlock_coupons(argc, argv);
+    return 0;
 }

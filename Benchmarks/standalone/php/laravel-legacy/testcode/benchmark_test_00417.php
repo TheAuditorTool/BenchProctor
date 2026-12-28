@@ -5,21 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ArchiveTicketsController
+class CloseAccountsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $detail = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $detail);
-        $peerField = (string) $request->query('banner', 'https://cdn.shopcdn.io/banner.png');
-        $peerUrlParts = parse_url((string) $peerField) ?: [];
-        $peerScheme = strtolower($peerUrlParts['scheme'] ?? '');
-        $peerOrigin = sprintf('%s://%s:%d', $peerScheme, $peerUrlParts['host'] ?? '', $peerUrlParts['port'] ?? ($peerScheme === 'https' ? 443 : 80));
-        if (isset($peerUrlParts['user']) || isset($peerUrlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $peerOrigin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $quotePage = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $passage = $quotePage->post((string)$data, ['json' => ['event' => 'export.ready']]);
-        return response()->json(['banner' => $peerField, 'delivered' => $passage->getStatusCode()], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_view' => $peerField]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

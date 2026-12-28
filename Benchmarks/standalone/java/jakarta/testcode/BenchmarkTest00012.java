@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00012 {
-    private static class PamphletEntry {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public PamphletEntry() {}
-        public PamphletEntry(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,20 +33,18 @@ public class BenchmarkTest00012 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createStores(@Valid PamphletEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("ticket"), "none");
-        String summary = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        response.setHeader("X-Ticket", summary);
-        String itemLeaf = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(itemLeaf);
-        String data = String.format("%.65536s", itemLeaf);
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    public Response tallyPeriods(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        String data = sentence;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        byte[] recordPart = new byte[16];
+        try (java.io.InputStream subject = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { subject.readNBytes(recordPart, 0, 16); }
+        String noteSheet = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(recordPart);
+        response.setHeader("X-Reset-Token", noteSheet);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

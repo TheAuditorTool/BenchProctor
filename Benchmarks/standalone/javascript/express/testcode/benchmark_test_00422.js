@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const ldapjs = require("ldapjs");
+const joi = require("joi");
+const express = require("express");
 
-async function mergeTrainings(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const data = userInput != null ? userInput : '';
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+async function mergeVehicles(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunk = String(userInput);
+  const panelRow = Object.freeze({ payload: chunk, size: Buffer.byteLength(chunk) });
+  if (panelRow.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = panelRow.payload;
+  const posting = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => posting[Math.floor(Math.random() * posting.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { mergeTrainings };
+const router = express.Router();
+router.post("/merge", mergeVehicles);
+module.exports = router;

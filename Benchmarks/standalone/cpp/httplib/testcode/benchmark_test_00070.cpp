@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdint>
-#include <limits>
+#include <regex>
 #include <map>
 #include "httplib.h"
 
-struct DuplicateListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DuplicateListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void plan_vendors(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const std::map<std::string, std::string> remark = {{"value", user_input}};
-    const auto block_item = remark.find("value");
-    std::string data = block_item != remark.end() ? block_item->second : std::string();
-    std::uint8_t _fields = 1;
-    unsigned int caption = 1;
-    for (char _ch : data) if (_ch == ',' && ++caption > std::numeric_limits<std::uint8_t>::max()) return;
-    if (caption > 16) return;
-    _fields = static_cast<std::uint8_t>(caption);
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Referer");
+    std::map<std::string, std::string> block = {{"value", user_input}};
+    const std::map<std::string, std::string> row_group = {{"value", ""}, {"mode", "plain"}};
+    block.insert(row_group.begin(), row_group.end());
+    std::string data = block["value"];
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string remark_slip = data;
+    res.set_redirect(remark_slip, 302);
+}
+
+void register_plan_vendors(httplib::Server &svr)
+{
+    svr.Post("/vendors/plan", [](const httplib::Request &req, httplib::Response &res) { plan_vendors(req, res); });
 }

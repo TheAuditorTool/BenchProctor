@@ -4,27 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class MergePatientsController
+class PublishForecastsController
 {
-    public function __invoke(Request $request)
+    public function publishForecasts(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $card = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($card) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->header('X-Album', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) session('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            session(['last_album' => $peerOwnedRecord]);
-        }
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $peerField = (string) $request->header('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $pieceBlock = DB::selectOne('SELECT * FROM users WHERE id = ?', [$userInput]);
+        return response()->json(['order' => $peerField, 'user' => $pieceBlock], 200);
     }
 }

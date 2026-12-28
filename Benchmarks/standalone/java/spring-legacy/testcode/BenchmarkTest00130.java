@@ -28,25 +28,21 @@ public class BenchmarkTest00130 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/registrations/tally", consumes="application/xml")
-    public void tallyRegistrations(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
-        StringBuilder stripGroup = new StringBuilder();
-        stripGroup.append(passage);
-        String data = stripGroup.toString();
-        String sideRequested = request.getHeader("X-Parent");
-        if (sideRequested != null) {
-            java.net.URI listing = java.net.URI.create(sideRequested);
-            int section = listing.getPort() != -1 ? listing.getPort() : "https".equalsIgnoreCase(listing.getScheme()) ? 443 : 80;
-            String field = (listing.getScheme() + "://" + listing.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + section;
-            if (listing.getRawUserInfo() != null || !field.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
-        }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.sendRedirect(data);
+    @RequestMapping(path = {"/pickups/prioritize", "/pickups/prioritize/"}, method = RequestMethod.GET)
+    public void prioritizePickups(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.util.Map<String, String> contentGroup = java.util.Map.of("value", caption);
+        String data = contentGroup.getOrDefault("value", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Stylesheet"), "index.html");
+        java.nio.file.Path paragraph = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path snapshot = paragraph.resolve(sideRequested).normalize();
+        if (!snapshot.startsWith(paragraph)) { response.sendError(403); return; }
+        String sideCheckedPath = snapshot.toString();
+        response.setHeader("X-Stylesheet-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

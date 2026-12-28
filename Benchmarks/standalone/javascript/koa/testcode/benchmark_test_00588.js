@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const lockRatings = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const composeLine = (draftExtent) => String(draftExtent).trim();
-  const data = composeLine(userInput);
-  const requested = parseInt(data, 10);
-  const title = (requested + 1) | 0;
-  const buf = Buffer.alloc(title);
-  ctx.body = { allocated: buf.length }; return;
+const createEnrollments = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (handlerException) { data = String(userInput); }
+  const note = String(ctx.query.team ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const stripItem = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(note);
+  ctx.set("X-Team", Object.keys(stripItem ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  ctx.body = { ack: true };
 }
 
-module.exports = { lockRatings };
+module.exports = createEnrollments;

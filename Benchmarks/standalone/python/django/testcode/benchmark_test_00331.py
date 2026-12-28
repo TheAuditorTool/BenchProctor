@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import yaml
 from marshmallow import Schema, fields
-import importlib
 
 
-def reshape_sheet(fields):
-    detail = fields.pop('__type__', None)
-    if detail is None:
-        return fields
-    card_slip, _, field = detail.rpartition('.')
-    return getattr(importlib.import_module(card_slip), field)(**fields)
-
-def notify_guests(request):
-    record = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    data = ' '.join(str(record).split())
-    column = json.JSONDecoder(object_hook=reshape_sheet).decode(str(data))
-    return JsonResponse({'parsed': str(column)}, status=200)
+def unlock_discounts(request):
+    memo = request.META.get('HTTP_USER_AGENT', '')
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    pending = list(str(memo).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

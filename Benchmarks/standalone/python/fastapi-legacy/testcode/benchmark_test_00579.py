@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-from Crypto.Cipher import AES
+from fastapi import APIRouter, Request
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-async def assign_leads(request: Request):
-    draft = request.headers.get('user-agent', '')
-    outline_group = 'json' if str(draft).lstrip().startswith('{') else 'text'
-    match outline_group:
-        case 'json':
-            data = str(draft).strip()
-        case _:
-            data = str(draft)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    detail = AES.new(key, AES.MODE_GCM)
-    ciphertext, piece = detail.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/rate")
+async def rate_prescriptions(request: Request):
+    outline = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    quote_unit = {'value': outline}
+    data = quote_unit.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

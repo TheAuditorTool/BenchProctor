@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn submit_forecasts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let topic = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
-    let posting_field = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = topic.chars().filter(|c| !posting_field.contains(c)).collect();
-    let asked_title = params.get("title").cloned().unwrap_or_default();
-    let item = ammonia::clean(&asked_title);
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", item));
-    static MOTIF_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !MOTIF_PART.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response()
+pub async fn resume_prices(headers: HeaderMap) -> impl IntoResponse {
+    let note = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if note.len() <= 65_536 { note.clone() } else { note.chars().take(65_536).collect() };
+    let asked_theme = headers.get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(theme_session_cookie) = cookie::Cookie::parse(format!("__Secure-theme={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_theme))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, theme_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

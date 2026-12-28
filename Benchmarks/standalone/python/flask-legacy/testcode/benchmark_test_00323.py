@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
-from flask import jsonify
-from marshmallow import Schema, fields
+from lxml import etree
+from flask import request, jsonify
 
 
-class ConfirmMemberships(MethodView):
-    def post(self, path_param):
-        title = path_param
-        title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
-        match = re.match(r'^[^@]+@([^@]+)$', str(title))
-        if match is not None:
-            domain = match.group(1)
-            return jsonify({'domain': domain}), 200
-        else:
-            return jsonify({'error': 'not an email address'}), 400
-        return jsonify({"result": "success"})
+class ArchiveTenants(MethodView):
+    def post(self):
+        column = request.authorization.username if request.authorization else ''
+        data = '%s' % (column,)
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

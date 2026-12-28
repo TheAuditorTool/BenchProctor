@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function createVouchers(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  res.json({ total }); return;
+async function reconcileCollections(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    const item = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + item + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const cardLeaf = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = cardLeaf;
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = (app) => {
-  app.route("/vouchers/create").post(createVouchers);
-};
+module.exports = { reconcileCollections };

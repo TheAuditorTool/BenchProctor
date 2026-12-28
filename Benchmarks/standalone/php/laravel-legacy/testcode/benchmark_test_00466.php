@@ -3,18 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RateLotsController
+class TrackInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function trackInstallments(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $memo) { $data = $userInput; }
-        $peerField = (string) $request->header('X-Label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['label' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query('label', 'standard');
+        $caption = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($caption->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_label' => $peerField]);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

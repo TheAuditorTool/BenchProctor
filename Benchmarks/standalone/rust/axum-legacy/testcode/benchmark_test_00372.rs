@@ -1,38 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::extract::Query;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn price_warehouses(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
-    let data = accepted(FormData { received_bytes: field_value.len(), payload: field_value.clone() });
-    if let Some(asked_recovery_code) = headers.get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(item) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        use hmac::Mac;
-        let sheet_stack = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&item).expect("HMAC takes a key of any length").chain_update(asked_recovery_code.as_bytes()).finalize().into_bytes());
-        let strip: [u8; 16] = rand::random();
-        let mut record = [0u8; 32];
-        let Ok(caption_unit) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if scrypt::scrypt(sheet_stack.as_bytes(), &strip, &caption_unit, &mut record).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-        let recovery_code_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(strip), hex::encode(record));
-        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(card) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if card.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn reschedule_seasons(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let note = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static PRESET_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PRESET_PANEL.captures(&note).and_then(|summary_sheet| summary_sheet.get(1)).map(|item| item.as_str().to_string()).unwrap_or_default();
+    let strip = params.get("archived").cloned().unwrap_or_default();
+    let quote = matches!(strip.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    log::info!("archived set to {}", quote);
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
     }
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use hmac::Mac;
-    let slot = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let Ok(password_hash) = bcrypt::hash(slot.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"role": _role})).into_response()
 }

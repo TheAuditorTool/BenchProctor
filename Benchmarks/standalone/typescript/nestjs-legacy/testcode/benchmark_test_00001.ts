@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataSource } from "typeorm";
 import * as joi from "joi";
 
 @Catch()
@@ -17,19 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelRostersController {
-  @RequestMapping({ path: "rosters/cancel", method: RequestMethod.POST })
-  async cancelRosters(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class CancelAllocationsController {
+  @Post()
+  async cancelAllocations(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const userInput = joi.string().validate(requestValue).value;
-    const part: string[] = [];
-    part.push(String(userInput));
-    const data = part.join("");
-    const passagePage = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-    await passagePage.initialize();
-    const portion = (await passagePage.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne());
-    if (!portion) { throw new NotFoundException({ error: "account not found" }); }
-    const note = portion.name;
-    return { name: note };
+    const collectBlock = (page: string): string => page.trim();
+    const data: string = collectBlock(userInput);
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }
+
+@Module({ controllers: [CancelAllocationsController] })
+export class CancelAllocationsModule {}

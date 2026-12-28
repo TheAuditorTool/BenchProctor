@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class LockLocations < Sinatra::Base
+class PlanPartners < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,21 +19,27 @@ class LockLocations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:lock_locations").get(:value).to_s
-    data = format("%<value>s", value: user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    if !match.nil?
-      domain = match[:domain].downcase
-      content_type :json
-      JSON.generate({ domain: domain })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:lock_locations", value: params[:draft].to_s)
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    extent_page = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless extent_page.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_unit] = peer_field_value
+    summary_column = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless summary_column.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok" })
   end
 end

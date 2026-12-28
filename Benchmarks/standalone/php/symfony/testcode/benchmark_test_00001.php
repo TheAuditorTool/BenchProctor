@@ -5,17 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class EstimatePaymentsController
+class CreateEventsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = "{$userInput}";
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $paragraph = $catalog->getElementById((string)$data);
-        if ($paragraph === null) { return new JsonResponse(['error' => 'unknown plan'], 404); }
-        $noteCard = (int) $paragraph->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $noteCard], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $quote = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $quote['value'];
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

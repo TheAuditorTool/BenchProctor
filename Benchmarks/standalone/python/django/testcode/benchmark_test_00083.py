@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from jinja2 import Environment
-from django.http import HttpResponse
-import html
+from django.http import JsonResponse
+import numpy as np
+import base64
+import io
 from marshmallow import Schema, fields
 
 
-def pin_products(request):
-    posting = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-    data = posting if posting else 'default'
-    data = html.escape(data)
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HttpResponse(page, content_type='text/html')
+def extend_facilities(request):
+    section = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+    segment_slip = io.StringIO()
+    segment_slip.write(str(section))
+    data = segment_slip.getvalue()
+    count = int(str(data))
+    segment_slip = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(segment_slip.size)}, status=200)
 
 
 urlpatterns = [
-    path("products/pin", pin_products, name="products-pin"),
+    path("facilities/extend", extend_facilities, name="facilities-extend"),
 ]

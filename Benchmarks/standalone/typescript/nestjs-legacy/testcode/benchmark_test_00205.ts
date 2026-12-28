@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,18 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
+@Controller("bookings")
 @UseFilters(FailureFilter)
-export class RatePrescriptionsController {
-  @Post("rate")
-  async ratePrescriptions(@Headers("accept") accept: string, @Req() req: Request, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const portion = String(compactQuery ?? "false");
-    const entryPart = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", entryPart);
-    const [data] = String(userInput).split(',');
-    const heading = parseFloat(String(data));
-    req.session.data = String(heading);
-    return { created: true };
+export class ReopenBookingsController {
+  @Post("reopen")
+  async reopenBookings(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    function combinePage(remark: string): string { return remark.normalize("NFC"); }
+    const data: string = combinePage(userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }

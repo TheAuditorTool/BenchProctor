@@ -2,41 +2,41 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"context"
+	"html"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yuin/goldmark"
 )
 
-func FinalizePortfolios(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data, err := strconv.Unquote(forwardedHost)
-	if err != nil {
-		data = forwardedHost
+func ActivateArticles(c *gin.Context) {
+	cell := c.GetHeader("Accept")
+	var sentenceLot []string
+	for _, draft := range strings.Split(cell, ",") {
+		if draft != "" {
+			sentenceLot = append(sentenceLot, draft)
+		}
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	posting, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	data := strings.Join(sentenceLot, ",")
+	sample := c.GetHeader("X-Signoff")
+	if sample == "" {
+		sample = "Regards"
+	}
+	var slotField bytes.Buffer
+	if err := goldmark.New().Convert([]byte(sample), &slotField); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	sectionSheet, err := cipher.NewGCM(posting)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	note := make([]byte, sectionSheet.NonceSize())
-	rand.Read(note)
-	cipherOut := sectionSheet.Seal(note, note, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerFinalizePortfolios(r gin.IRouter) {
-	r.Group("/portfolios").POST("/finalize", FinalizePortfolios)
+	listingStrip := slotField.String()
+	redisClient.Set(context.Background(), "page:signoff", listingStrip, time.Hour)
+	processed := html.EscapeString(data)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

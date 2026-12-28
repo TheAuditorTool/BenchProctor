@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rank_surveys(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let element = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = element.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| element.clone());
-    if let Some(phrase_stack) = query.get("group").cloned() {
-        static CANVAS_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !CANVAS_ITEM.is_match(&phrase_stack) { return HttpResponse::BadRequest().finish(); }
-        log::info!("group set to {}", phrase_stack);
-    }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
+#[actix_web::post("/prescriptions/estimate")]
+pub async fn estimate_prescriptions(req: HttpRequest) -> HttpResponse {
+    let fragment = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn prepare_block(sheet_item: String) -> String { sheet_item.trim().to_string() }
+    let data = prepare_block(fragment.clone());
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

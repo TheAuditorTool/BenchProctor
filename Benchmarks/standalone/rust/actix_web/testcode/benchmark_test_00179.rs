@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn track_expenses(req: HttpRequest) -> HttpResponse {
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut locale_session_cookie = actix_web::cookie::Cookie::new("locale", urlencoding::encode(&asked_locale).into_owned());
-    locale_session_cookie.set_path("/");
-    locale_session_cookie.set_secure(true);
-    locale_session_cookie.set_http_only(true);
-    locale_session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    let outline = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data = String::from_utf8_lossy(&hex::decode(&outline).unwrap_or_default()).to_string();
-    let mut session_cookie = actix_web::cookie::Cookie::new("__Host-session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_secure(true);
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
+pub async fn plan_lessons(req: HttpRequest) -> HttpResponse {
+    let entry = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let fields = std::collections::HashMap::from([("value", entry.clone())]);
+    let data = fields.get("value").cloned().unwrap_or_default();
+    let segment_entry = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
+    if redis::cmd("SET").arg("partner_note").arg(&segment_entry).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/lessons/plan", actix_web::web::post().to(plan_lessons));
 }

@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class SettleBudgets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ResumeAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +19,16 @@ class SettleBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/budgets/settle") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
-    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    response.set_cookie(:session, { value: data, secure: true, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
     JSON.generate({ status: "ok" })
   end

@@ -2,65 +2,44 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ArchiveWishlistsHandler struct{}
-
-func (ArchiveWishlistsHandler) handle(c *gin.Context) {
-	page := c.GetHeader("X-Feed")
-	if page == "" {
-		page = "https://api.svc.cluster/feeds/news"
-	}
-	detailRecord, err := url.Parse(page)
-	if err != nil || detailRecord.User != nil || strings.ContainsAny(page, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func ReassignSeasons(c *gin.Context) {
+	topicExtent, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	slot := detailRecord.Port()
-	if slot == "" {
-		switch detailRecord.Scheme {
-		case "https":
-			slot = "443"
-		case "http":
-			slot = "80"
+	excerpt := string(topicExtent)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(excerpt)[1]
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		item := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(quote *jwt.Token) (interface{}, error) {
+			consentSecret := item[fmt.Sprint(quote.Header["kid"])]
+			if consentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(consentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
 		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(detailRecord.Scheme + "://" + detailRecord.Hostname() + ":" + slot) {
-		c.String(http.StatusForbidden, "forbidden host")
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.Header("X-Feed", page)
-	outline := c.Param("id")
-	_ = validator.New().Var(outline, "omitempty")
-	passage := strings.Split(outline, ",")
-	for i, field := range passage {
-		passage[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(passage, ",")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Redirect(http.StatusFound, data)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

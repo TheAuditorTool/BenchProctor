@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Header, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
+import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,21 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class CancelCarriersController {
-  @Post()
-  async cancelCarriers(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const outline: string[] = [];
-    for (const stripEntry of String(userInput).split(',')) { if (stripEntry !== '') { outline.push(stripEntry); } }
-    const data: string = outline.join(',');
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class NotifyQuotesController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async notifyQuotes(@Headers("referer") referer: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const memo = String(subtitleQuery ?? "");
+    if (memo) {
+      const fragmentBlock = shared.renderMarkdown(memo);
+      return "<p>" + fragmentBlock + "</p>";
+    }
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
 
-@Module({ controllers: [CancelCarriersController] })
-export class CancelCarriersModule {}
+@Module({ controllers: [NotifyQuotesController] })
+export class NotifyQuotesModule {}

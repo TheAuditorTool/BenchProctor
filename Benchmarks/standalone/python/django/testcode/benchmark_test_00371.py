@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import httpx
-from urllib.parse import urlparse
-import re
-from pydantic import create_model
+import random
+import string
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-class ConfirmReviews(View):
-    def post(self, request):
-        piece = request.META.get('HTTP_HOST', '')
-        piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-        data = '%s' % str(piece)
-        requested = request.GET.get('docs_url', '')
-        if requested:
-            try:
-                parsed = urlparse(requested)
-                port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-            except ValueError:
-                return JsonResponse({'error': 'invalid url'}, status=400)
-            if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-                return JsonResponse({'error': 'forbidden host'}, status=403)
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-        return JsonResponse({"saved": True, "docs_url": requested})
+def prioritize_invoices(request):
+    cell = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    cell_group = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(cell_group)
+    cell = cell_group['value']
+    data = '%s' % (cell,)
+    segment = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(segment)
+    token = ''.join(segment[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -3,49 +3,43 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PauseSurveys(c *gin.Context) {
-	memo := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": memo})
-	deriveStack := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func ShowPurchases(c *gin.Context) {
+	block := c.GetHeader("X-Sheet")
+	if block == "" {
+		block = "spring"
+	}
+	noteSheet := "https://cdn.gocdn.net/catalog/" + url.PathEscape(block)
+	detail := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if posting, err := detail.Head(noteSheet); err == nil {
+		posting.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(posting.StatusCode))
+	}
+	section := c.PostForm("field")
+	var pageBlock []string
+	for _, panel := range strings.Split(section, ",") {
+		if panel != "" {
+			pageBlock = append(pageBlock, panel)
 		}
-		return r
 	}
-	data := strings.Map(deriveStack, memo)
-	sampleColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !sampleColumn.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	data := strings.Join(pageBlock, ",")
+	piece := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(piece, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
-from marshmallow import Schema, fields
+from django.shortcuts import redirect
+from urllib.parse import urlparse
+import json
+import re
+from pydantic import create_model
 
 
-def activate_shifts(request):
-    requested = request.GET.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    block = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
-    match {'value': block}:
-        case {'value': data}:
-            pass
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def track_rentals(request):
+    title = json.loads(request.body or b'{}').get('payload', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = '%s' % str(title)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    return redirect(str(data))

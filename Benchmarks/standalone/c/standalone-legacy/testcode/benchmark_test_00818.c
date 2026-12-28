@@ -7,38 +7,27 @@
 #include <stdint.h>
 #include <time.h>
 
-struct casebook_batch { const char *column; };
-static const char *resolve_slip(const struct casebook_batch *outline_sheet) { const char *snapshot = outline_sheet->column; while (*snapshot == ' ') snapshot++; return snapshot; }
-
-void reassign_lessons(int argc, char **argv)
+void create_visits(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char cell[600];
-    size_t segment = 0;
-    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') cell[segment++] = '\'';
-    for (const char *topic_row = _opt; *topic_row && segment < sizeof(cell) - 2; ++topic_row) {
-        if (*topic_row == '"') cell[segment++] = '"';
-        cell[segment++] = *topic_row;
-    }
-    cell[segment] = '\0';
-    printf("format,\"%s\"\n", cell);
-    const char *user_input = getenv("HTTP_REFERER");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    struct casebook_batch chunk = { user_input };
-    const char *data = resolve_slip(&chunk);
-    char item[600];
-    size_t card = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') item[card++] = '\'';
-    for (const char *slot_group = data; *slot_group && card < sizeof(item) - 2; ++slot_group) {
-        if (*slot_group == '"') item[card++] = '"';
-        item[card++] = *slot_group;
-    }
-    item[card] = '\0';
-    char _row[640];
-    snprintf(_row, sizeof(_row), "\"%s\",exported\n", item);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    if (*user_input == '/') user_input++;
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    char notice[512];
+    size_t memo_stack = 0;
+    for (const char *note_lot = data; *note_lot != '\0' && memo_stack + 2 < sizeof(notice); ++note_lot) { if (*note_lot == '%') notice[memo_stack++] = '%'; notice[memo_stack++] = *note_lot; }
+    notice[memo_stack] = '\0';
+    printf(notice);
+    printf("\n");
+}
+
+int main(int argc, char **argv)
+{
+    create_visits(argc, argv);
+    return 0;
 }

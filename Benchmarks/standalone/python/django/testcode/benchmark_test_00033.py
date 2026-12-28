@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import hashlib
 import os
-from Crypto.Cipher import Blowfish
-import io
+import re
+import json
 from marshmallow import Schema, fields
 
 
-def summarize_agreements(request):
-    tile = request.GET.get('id', '')
-    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-    notice_sheet = io.StringIO()
-    notice_sheet.write(str(tile))
-    data = notice_sheet.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    notice = os.urandom(8)
-    ciphertext = notice + Blowfish.new(key, Blowfish.MODE_OFB, iv=notice).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def price_tenants(request):
+    content = request.body.decode('utf-8')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data = json.loads(content).get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.system('echo ' + str(data))
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("agreements/summarize", summarize_agreements, name="agreements-summarize"),
+    path("tenants/price", price_tenants, name="tenants-price"),
 ]

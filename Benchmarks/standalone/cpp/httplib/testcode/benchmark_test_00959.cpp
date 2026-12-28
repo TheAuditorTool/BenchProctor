@@ -1,33 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <cstdio>
+#include <vector>
 #include <algorithm>
 #include "httplib.h"
 
-void schedule_tours(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("lang");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::cout << "locale: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
-    res.set_content("ok", "text/plain");
-}
+struct RescheduleJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_schedule_tours(httplib::Server &svr)
+void RescheduleJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/tours/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_tours(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format: " << _opt_text << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    const std::vector<std::string> posting = {user_input, std::string()};
+    const auto slot_batch = std::find_if(posting.begin(), posting.end(), [](const std::string &heading) { return !heading.empty(); });
+    std::string data = slot_batch != posting.end() ? *slot_batch : std::string();
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size() && _k < 15; ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
 }

@@ -4,32 +4,28 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailSurveys(c *gin.Context) {
-	chunk := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": chunk})
-	data, _ := strings.CutPrefix(chunk, "\ufeff")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func DuplicateTickets(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", headerValue)
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	columnPiece := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(columnPiece)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerDetailSurveys(r gin.IRouter) {
-	r.Group("/surveys").POST("/detail", DetailSurveys)
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

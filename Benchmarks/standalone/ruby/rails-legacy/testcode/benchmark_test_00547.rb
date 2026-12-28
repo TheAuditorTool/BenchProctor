@@ -2,10 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "active_model"
+require "bcrypt"
+require "digest"
+require "securerandom"
 
-class ReopenCreditsController < ApplicationController
+class FinalizeVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +14,19 @@ class ReopenCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_credits
+  def finalize_venues
     user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.query_parameters[:expanded] || "no").to_s
-    column = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    part_panel = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new(value: data.to_s)
-    unless part_panel.valid?
-      render json: { error: "invalid" }, status: 400
-      return
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.headers["X-Pin"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
     end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { expanded: column, logged: true }
+    title = SecureRandom.hex(16)
+    digest = title + ":" + Digest::SHA256.hexdigest(title + data.to_s)
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

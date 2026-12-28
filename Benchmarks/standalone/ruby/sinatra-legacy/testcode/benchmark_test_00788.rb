@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "securerandom"
+require "sequel"
 
-class ConfirmMenus < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ActivateSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +20,21 @@ class ConfirmMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+  post "/subscriptions/activate" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    notice = []
-    user_input.to_s.split(',', -1).each { |field_lot| notice << field_lot.strip }
-    data = notice.join(',')
-    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    data = [user_input, nil].compact.first
+    peer_field_value = params[:recovery_code].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
     end
-    element = data.to_s
-    element = "'" + element if element.start_with?("=", "+", "-", "@", "\t", "\r")
-    row = CSV.generate_line([element, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    excerpt = SecureRandom.hex(16)
+    digest = "pbkdf2_sha256$600000$" + excerpt + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: excerpt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ view: peer_field_value, exported: true })
+    JSON.generate({ username: login })
   end
 end

@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "digest"
+require "sequel"
 
-class ScheduleTickets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class MergeReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +21,18 @@ class ScheduleTickets < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    $stderr.puts("action=" + data.to_s)
+    user_input = DB[:kv_cache].where(k: "draft:merge_receipts").get(:value).to_s
+    data = [user_input, nil].compact.first
+    hasher = Digest::SHA256.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ order: peer_field_value, logged: true })
+    JSON.generate({ digest: digest })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:merge_receipts", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

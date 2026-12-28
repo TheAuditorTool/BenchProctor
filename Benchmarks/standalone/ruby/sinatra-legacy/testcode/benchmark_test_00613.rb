@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CreateAppointments < Sinatra::Base
-  enable :sessions
+class ExtendRewards < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,31 +20,14 @@ class CreateAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/appointments/create/*id") do
-    user_input = params[:id].to_s
-    notice = lambda do |paragraph_slip|
-      paragraph_slip.to_s.strip
-    end
-    data = notice.call(user_input)
-    peer_field_value = params[:folder].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:folders].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_folder] = peer_field_value.to_i
-    end
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  post "/rewards/extend" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    piece = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    slot_line = ActiveSupport::MessageEncryptor.new(piece, cipher: "des-ede3-cbc")
+    sealed = slot_line.encrypt_and_sign(data.to_s)
+    content_type :json
+    JSON.generate({ sealed: sealed })
   end
 end

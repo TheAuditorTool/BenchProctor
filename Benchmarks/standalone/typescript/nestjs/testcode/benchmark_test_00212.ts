@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import { Body, Controller, Module, Post, Query, Res, StreamableFile, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,28 +21,31 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class AssignBookingsController {
-  @RequestMapping({ path: "bookings/assign", method: RequestMethod.POST })
-  async assignBookings(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignBookings"])).rows[0]?.value ?? "");
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const strip: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const cardPiece = String(folderParam).trim();
-      if (!/^[0-9]+$/.test(cardPiece) || Number(cardPiece) >= strip.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const element = String(strip[Number(cardPiece)]);
-      res.set("X-Folder", element);
+export class BatchCampaignsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async batchCampaigns(@Body() dto: UserInputDto, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const row = String(channelQuery ?? "web");
+    class LogbookEntry {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
     }
-    const data = nodeUtil.format("%s", userInput);
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
-  }
-
-  @RequestMapping({ path: "bookings/assign/draft", method: RequestMethod.POST })
-  async storeAssignBookings(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignBookings", String(draft ?? "")]);
-    return { saved: true };
+    const partLine = new LogbookEntry();
+    partLine.value = String(row);
+    const note = validateSync(partLine);
+    if (note.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const quote = partLine.value;
+    res.set("X-Channel", quote);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
+
+@Module({ controllers: [BatchCampaignsController] })
+export class BatchCampaignsModule {}

@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
-use tokio::net::TcpStream;
 
-#[actix_web::post("/returns/activate")]
-pub async fn activate_returns(req: HttpRequest) -> HttpResponse {
-    let portion = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn suspend_transfers(req: HttpRequest) -> HttpResponse {
+    let card = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let fragment_unit = portion.trim();
-    let data = match fragment_unit.len() {
-        0 => String::new(),
-        n if n > 65_536 => fragment_unit.chars().take(65_536).collect(),
-        _ => fragment_unit.to_string(),
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let data: String = card.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| card.clone());
+    static PALETTE_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct LeafletRecord<'a> { #[validate(regex(path = *PALETTE_LOT))] value: &'a str }
+    if validator::Validate::validate(&LeafletRecord { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return HttpResponse::InternalServerError().finish();
     };
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    let phrase = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
-    TcpStream::connect(format!("{}:80", phrase)).await.ok();
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+        }
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

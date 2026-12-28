@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn estimate_projects(body: web::Bytes) -> HttpResponse {
-    let card = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &card });
-    let data: String = card.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| card.clone());
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
+#[actix_web::post("/deposits/lock")]
+pub async fn lock_deposits(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, title_column) = match accept_value.strip_prefix('\u{feff}') {
+        Some(slot_extent) => (slot_extent.to_string(), true),
+        None => (accept_value.clone(), false),
+    };
+    let data = if title_column { data.trim().to_string() } else { data };
+    static CANVAS_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
+    if !CANVAS_STACK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/projects/estimate", actix_web::web::post().to(estimate_projects));
 }

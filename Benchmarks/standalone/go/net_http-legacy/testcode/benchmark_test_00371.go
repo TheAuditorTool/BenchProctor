@@ -3,39 +3,36 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizeExpenses(w http.ResponseWriter, r *http.Request) {
+func CancelInspections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Header.Get("Accept")
-	_ = validator.New().Var(cell, "omitempty")
-	var data string
-	if cell != "" {
-		data = cell
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	card := r.Header.Get("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": card}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, card)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(r)).Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }
 
-func registerSummarizeExpenses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/expenses/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeExpenses(w, r) })
+func registerCancelInspections(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/inspections/cancel", func(w http.ResponseWriter, r *http.Request) { CancelInspections(w, r) })
 }

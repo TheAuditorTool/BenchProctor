@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class UpdateDepositsController < ApplicationController
+class SettleCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,11 @@ class UpdateDepositsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_deposits
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def settle_courses
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
-    render json: { moved: true }
+    data = sprintf("%s", user_input)
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

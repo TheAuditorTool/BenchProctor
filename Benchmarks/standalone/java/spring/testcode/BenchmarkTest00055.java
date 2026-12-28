@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/programs")
 @Validated
 public class BenchmarkTest00055 {
     @InitBinder
@@ -29,31 +29,16 @@ public class BenchmarkTest00055 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record TabletColumn(String payload) {
-        TabletColumn { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @PostMapping(value = "/approve", name = "programs.approve", consumes = "application/xml")
-    public void approvePrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
-        TabletColumn payload = new TabletColumn(content);
-        String data = payload.payload();
-        String sideRequested = request.getHeader("X-Metadata");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory memoLot = javax.xml.parsers.SAXParserFactory.newInstance();
-            memoLot.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            org.xml.sax.XMLReader text = memoLot.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(text, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
+    @PostMapping({"/wishlists/approve", "/wishlists/approve/"})
+    public void approveWishlists(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.function.Function<String,String> extent = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = extent.apply(tagValue);
+        byte[] sentenceSheet = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream entry = new ObjectInputStream(new java.io.ByteArrayInputStream(sentenceSheet))) {
+            Object obj = entry.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         }
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

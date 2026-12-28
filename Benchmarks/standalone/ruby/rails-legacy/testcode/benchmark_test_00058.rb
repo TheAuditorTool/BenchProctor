@@ -2,10 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "active_model"
+require "redcarpet"
+require "cgi"
+require "stringio"
 
-class CreatePricesController < ApplicationController
+class LockSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +15,20 @@ class CreatePricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_prices
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    page = OpenSSL::Random.random_bytes(32)
-    phrase_lot = OpenSSL::Cipher.new("chacha20-poly1305")
-    phrase_lot.encrypt
-    phrase_lot.key = page[0, phrase_lot.key_len]
-    heading = phrase_lot.random_iv
-    phrase_lot.auth_data = ""
-    panel = heading + phrase_lot.update(data.to_s) + phrase_lot.final + phrase_lot.auth_tag
-    remark = partner.public_key.encrypt(page, rsa_padding_mode: "oaep")
-    render json: { envelope: Base64.strict_encode64(remark + panel) }
+  def lock_suppliers
+    user_input = (params[:item] || {})[:value].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    panel = user_input.split(',')
+    data = panel.join(' ')
+    peer_field_value = request.query_parameters[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
+      render html: peer_processed.html_safe
+      return
+    end
+    processed = CGI.escapeHTML(data)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

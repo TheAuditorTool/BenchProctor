@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -30,23 +28,12 @@ public class BenchmarkTest00188 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ChronicleTile(String payload) {
-        ChronicleTile { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/proposals/finalize", "/proposals/finalize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void finalizeProposals(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        ChronicleTile payload = new ChronicleTile(uploadContent);
-        String data = payload.payload();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        String panel = String.valueOf(data);
-        String remarkColumn = panel.contains("://") ? java.net.URI.create(panel).getHost() : panel;
-        new Socket(remarkColumn, 80).close();
+    @PostMapping(value = {"/partners/settle", "/partners/settle/"}, consumes = "multipart/form-data")
+    public void settlePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = multipartField != null ? multipartField : "";
+        String data = cell.substring(0, Math.min(cell.length(), 1048576));
+        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

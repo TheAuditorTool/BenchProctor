@@ -5,19 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\ORM\EntityManagerInterface;
 
-class RestoreLocationsController
+class ConfirmInstallmentsController
 {
-    #[Route(path: '/locations/restore', name: 'locations_restore', methods: ['POST'])]
-    public function restoreLocations(Request $request, EntityManagerInterface $em)
+    #[Route(path: '/installments/confirm', name: 'installments_confirm', methods: ['POST'])]
+    public function confirmInstallments(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $section = explode(',', $userInput);
-        $data = implode(' ', $section);
-        if (!$em->getClassMetadata(\App\Entity\User::class)->hasField((string)$data)) { return new JsonResponse(['error' => 'unknown field'], 400); }
-        $itemLot = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.' . (string)$data);
-        $note = $itemLot->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($note)], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $clause = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $clause['value'];
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['name' => $name], 200);
     }
 }

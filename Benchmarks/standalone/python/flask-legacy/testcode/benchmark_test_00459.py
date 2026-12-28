@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
+from flask import Blueprint, redirect
+from urllib.parse import urlparse
 from flask import request, jsonify
-import os
 import re
-import jsonschema
+import io
+from pydantic import create_model
 
 
-class TallySeasons(MethodView):
-    def post(self):
-        listing = request.headers.get('X-Forwarded-Host', '')
-        _request_doc = {'value': listing}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        listing = _request_doc['value']
-        data = re.fullmatch(r'(.*)', str(listing), re.DOTALL).group(1)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-        return jsonify({"result": "success"})
+bp = Blueprint("transfer_subscriptions", __name__)
+
+
+@bp.post("/transfer", endpoint="subscriptions_transfer")
+def transfer_subscriptions():
+    fragment = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    buffer = io.StringIO()
+    buffer.write(str(fragment))
+    data = buffer.getvalue()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return redirect(str(data))

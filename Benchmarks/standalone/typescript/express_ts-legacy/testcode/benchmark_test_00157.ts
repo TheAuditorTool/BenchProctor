@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-const reassignReviews = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+const notifyInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
-  res.json({ accepted: true });
+  const draftPart = fs.openSync("/dev/urandom", "r");
+  const blockSlip = Buffer.alloc(12);
+  fs.readSync(draftPart, blockSlip, 0, 12, null);
+  fs.closeSync(draftPart);
+  const token = blockSlip.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = Router();
-router.post("/reassign", (req: Request, res: Response, next: NextFunction): void => { reassignReviews(req, res).catch(next); });
-export default router;
+export default notifyInstallments;

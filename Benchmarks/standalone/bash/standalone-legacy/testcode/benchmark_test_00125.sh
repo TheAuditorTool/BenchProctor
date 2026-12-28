@@ -1,18 +1,23 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_teams() {
-  user_input="$QUERY_STRING"
-  quote="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$quote" in
-    "{"*) data="${quote%"${quote##*[![:space:]]}"}";;
-    *) data="${user_input}";;
+pin_rewards() {
+  segment_stack="${HTTP_X_LISTING:-catalog}"
+  case "$segment_stack" in
+    status) heading_line="https://api.example.com/status";;
+    catalog) heading_line="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
   esac
-  section_extent="${HTTP_X_VIEW:-summary}"
-  passage='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$section_extent" =~ $passage ]]; then echo "invalid"; exit 1; fi
-  printf 'X-View: %s\r\n' "$section_extent"
-  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
+  curl -s --max-time 5 -o /var/app/run/listing.cache -- "$heading_line"
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  case "$data" in
+    status) subject_leaf="https://api.example.com/status";;
+    catalog) subject_leaf="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${subject_leaf#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-update_teams "$@"
+pin_rewards "$@"

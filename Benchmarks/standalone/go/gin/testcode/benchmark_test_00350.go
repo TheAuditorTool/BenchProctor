@@ -2,48 +2,31 @@
 package testcode
 
 import (
+	"io"
+	"log"
 	"net/http"
-	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type MergeTripsHandler struct{}
-
-func (MergeTripsHandler) handle(c *gin.Context) {
-	detail := c.Param("id")
-	_ = (&yaml.Node{}).Encode(detail)
-	parsedURL, err := url.Parse(detail)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(detail, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	memoExtent := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	element, err := memoExtent.Post(detail, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+func AssignTrainings(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	element.Body.Close()
-	if element.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
+	clauseUnit := string(rawBytes)
+	_ = validator.New().Var(clauseUnit, "omitempty")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(clauseUnit) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
+	log.Printf("User action: %s", clauseUnit)
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerAssignTrainings(r gin.IRouter) {
+	r.Group("/trainings").POST("/assign", AssignTrainings)
 }

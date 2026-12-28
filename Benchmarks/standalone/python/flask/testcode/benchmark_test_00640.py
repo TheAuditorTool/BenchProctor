@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
 import subprocess
-from marshmallow import Schema, fields
+import sys
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("batch_prescriptions", __name__)
+bp = Blueprint("schedule_events", __name__)
 
 
-@bp.post("/prescriptions/batch")
-def batch_prescriptions():
-    listing = request.headers.get('Accept', '')
-    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-    if listing:
-        data = listing
-    else:
-        data = ''
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+@bp.post("/schedule", endpoint="events_schedule")
+def schedule_events():
+    title = request.headers.get('X-Forwarded-Host', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = ','.join(map(str.strip, str(title).split(',')))
+    requested = request.args.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('expand=' + str(requested),))
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return jsonify({"result": "success"})

@@ -5,19 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ShowPrescriptionsController
+class ShowMenusController
 {
-    public function __invoke(Request $request)
+    public function showMenus(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $notice = [];
-        $notice[] = (string) $userInput;
-        $data = implode('', $notice);
-        $summaryGroup = new \phpseclib3\Crypt\AES('gcm');
-        $summaryGroup->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $summaryGroup->setNonce($clause = random_bytes(12));
-        $ciphertext = $clause . $summaryGroup->encrypt((string)$data) . $summaryGroup->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $element = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $element['value'];
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        if ($plan !== null) {
+            $quota = (int) $plan->getAttributeNode('quota')->value;
+        } else { return new JsonResponse(['error' => 'unknown plan'], 404); }
+        return new JsonResponse(['quota' => $quota], 200);
     }
 }

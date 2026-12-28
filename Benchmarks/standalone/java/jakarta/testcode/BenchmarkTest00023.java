@@ -34,16 +34,19 @@ public class BenchmarkTest00023 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelCategories(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
-        String data = java.net.URLDecoder.decode(subject, java.nio.charset.StandardCharsets.UTF_8);
-        com.fasterxml.jackson.databind.ObjectMapper cellLine = new com.fasterxml.jackson.databind.ObjectMapper();
-        cellLine.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object tile = cellLine.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", tile != null ? tile.getClass().getName() : "null");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response holdClinics(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        java.util.List<String> chunkLot = new java.util.ArrayList<>();
+        for (String sentencePart : card.split(",")) { chunkLot.add(sentencePart.trim()); }
+        String data = String.join(",", chunkLot);
+        String titleStrip = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(titleStrip + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

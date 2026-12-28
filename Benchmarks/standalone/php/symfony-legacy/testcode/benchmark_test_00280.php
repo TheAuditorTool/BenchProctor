@@ -5,19 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/portfolios/hold', methods: ['POST'])]
-class HoldPortfoliosController
+#[Route(name: 'reservations_', path: '/reservations')]
+class SettleReservationsController
 {
-    public function __invoke(Request $request)
+    #[Route('/settle', methods: ['POST'])]
+    public function settleReservations(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $detail = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $detail['value'];
-        $stripPanel = (float)$data;
-        putenv('TENANT_DISPLAY_NAME=' . (string) $stripPanel);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $notice = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $notice === false ? null : json_decode($notice, true)], 200);
     }
 }

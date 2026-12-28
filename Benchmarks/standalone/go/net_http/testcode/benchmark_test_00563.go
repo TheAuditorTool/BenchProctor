@@ -2,31 +2,40 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/json"
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"net/http"
 	"strings"
+	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateReviews(w http.ResponseWriter, r *http.Request) {
-	var block struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+type SplitPartnersHandler struct{}
+
+func (SplitPartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, text, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	blockField := block.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": blockField})
-	var part strings.Builder
-	fmt.Fprintf(&part, "%s", blockField)
-	data := part.String()
-	cell := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", cell)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	snapshotRow := text.Filename
+	_ = (&yaml.Node{}).Encode(snapshotRow)
+	data, _ := strings.CutPrefix(snapshotRow, "\ufeff")
+	note, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	otpCode := fmt.Sprintf("%06d", note.Int64())
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerSplitPartners(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /partners/split", SplitPartnersHandler{})
 }

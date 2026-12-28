@@ -12,6 +12,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00189 {
 
@@ -34,18 +35,16 @@ public class BenchmarkTest00189 {
         }
     }
 
-    private static String composeColumn(String v) { return v.strip(); }
-
     @POST
-    @Path("/")
+    @Path("/shifts/settle")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferContracts(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String text = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = composeColumn(text);
-        if (!request.isUserInRole("ADMIN")) { return Response.status(403).entity("forbidden").build(); }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response settleShifts(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = fileDetail.getFileName();
+        javax.crypto.Mac noticeLot = javax.crypto.Mac.getInstance("HmacSHA256");
+        noticeLot.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] subject = noticeLot.doFinal(page.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(subject));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

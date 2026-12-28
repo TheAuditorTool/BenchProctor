@@ -3,26 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreInstallmentsController
+class LockProjectsController
 {
-    public function restoreInstallments(Request $request)
+    public function lockProjects(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RestoreInstallments'])?->value ?? '';
-        $peerField = (string) $request->query('theme', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-            session(['last_theme' => $peerCheckedPath]);
-        }
-        $content = file_get_contents('/var/app/data/' . (string)$userInput);
-        return response()->json(['content' => $content], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RestoreInstallments', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_sort' => $peerField]);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import request
+from lxml import etree
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-def price_benefits():
-    chunk = request.args.get('id', '')
-    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-    data, item_line, section = str(chunk).partition('\x00')
-    data = str(data).replace("<script", "")
-    phrase = io.StringIO()
-    phrase.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return phrase.getvalue(), 200, {'Content-Type': 'text/html'}
+bp = Blueprint("update_addresses", __name__)
+
+
+@bp.post("/addresses/update")
+def update_addresses():
+    excerpt = (request.get_json(silent=True) or {}).get('payload', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = '%s' % str(excerpt)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

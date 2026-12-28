@@ -2,51 +2,42 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type RescheduleVisitsHandler struct{}
+type PinDepositsHandler struct{}
 
-func (RescheduleVisitsHandler) handle(c *gin.Context) {
-	var element string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RescheduleVisits").Scan(&element)
-	draftEntry := context.WithValue(context.Background(), ctxKey("request_value"), element)
-	data, _ := draftEntry.Value(ctxKey("request_value")).(string)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func (PinDepositsHandler) handle(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	_ = validator.New().Var(cookieValue, "omitempty")
+	data, _ := strings.CutPrefix(cookieValue, "\ufeff")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.Header("Location", data)
-	c.Status(http.StatusSeeOther)
-}
-
-type StoreRescheduleVisitsHandler struct{}
-
-func (StoreRescheduleVisitsHandler) handle(c *gin.Context) {
-	excerpt := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RescheduleVisits", excerpt); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	if listing, subjectSheet := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; subjectSheet {
+		data = listing
+	}
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

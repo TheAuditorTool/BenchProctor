@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TallyWishlistsController
+class ReconcileDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('Host', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) ($plan?->getAttributeNode('quota')->value ?? 0);
+        return response()->json(['quota' => $quota], 200);
     }
 }

@@ -6,28 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
 
-void unlock_transfers(int argc, char **argv)
+void settle_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
     if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "public";
-    if (regcomp(&_opt_re, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order=%s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_ORIGIN");
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("showing client %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", data);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+}
+
+int main(int argc, char **argv)
+{
+    settle_channels(argc, argv);
+    return 0;
 }

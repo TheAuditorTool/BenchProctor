@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "csv"
 
-class SplitBookingsController < ApplicationController
+class EstimateCustomersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,12 @@ class SplitBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_bookings
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    Marshal.load(data)
+  def estimate_customers
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    subject = { "value" => user_input }
+    data = subject.fetch("value", "")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     render json: { status: "ok" }
   end
 end

@@ -6,29 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-struct c_xml_source { const char *data; size_t left; };
-static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
-static const char *reshape_group(const char *quote) { while (*quote == ' ') quote++; return quote; }
-
-void activate_reservations(int argc, char **argv)
+void close_wishlists(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("sort order=%s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *data = reshape_group(user_input);
-    struct c_xml_source _src = { data, strlen(data) };
-    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlGetIntSubset(_xd) != NULL) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(user_input, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    close_wishlists(argc, argv);
+    return 0;
 }

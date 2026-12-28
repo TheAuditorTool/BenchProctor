@@ -6,25 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void lock_allocations(int argc, char **argv)
+void notify_warranties(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *(*portion)(const char *) = c_passthrough;
-    const char *data = portion(user_input);
-    EVP_MD_CTX *card_batch = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int section = 0;
-    EVP_DigestInit_ex(card_batch, EVP_sha3_256(), NULL);
-    EVP_DigestUpdate(card_batch, data, strlen(data));
-    EVP_DigestFinal_ex(card_batch, _digest, &section);
-    EVP_MD_CTX_free(card_batch);
-    for (unsigned int _i = 0; _i < section; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("format: %s\n", _opt_text);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    notify_warranties(argc, argv);
+    return 0;
 }

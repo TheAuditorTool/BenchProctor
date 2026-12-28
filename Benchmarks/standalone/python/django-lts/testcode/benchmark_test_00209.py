@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from marshmallow import Schema, fields
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+import jsonschema
 
 
-class SettleLeases(View):
-    def post(self, request):
-        field = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
-        def compose_slip(passage_item):
-            yield passage_item
-        data = next(compose_slip(field))
-        if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(column) <= 32 for column in data):
-            return JsonResponse({'error': 'invalid redirect'}, status=400)
-        return HttpResponseRedirect(str(data))
+def transfer_refunds(request):
+    posting_field = request.body.decode('utf-8')
+    _request_doc = {'value': posting_field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting_field = _request_doc['value']
+    data = '{}'.format(posting_field)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    snapshot_group = os.urandom(8)
+    ciphertext = snapshot_group + DES3.new(key[:24], DES3.MODE_CBC, iv=snapshot_group).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

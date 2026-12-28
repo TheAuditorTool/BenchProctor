@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import random
-import string
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
-from app_runtime import db
 
 
-async def split_prices(request: Request):
-    section = getattr((await request.form()).get('upload'), 'filename', '')
-    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
-    data = '%s' % (section,)
-    clause_slip = list(string.ascii_letters + string.digits)
-    random.shuffle(clause_slip)
-    token = ''.join(clause_slip[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/dispatches/rank", methods=["POST"])
+async def rank_dispatches(request: Request):
+    summary_extent = request.cookies.get('session_token', '')
+    data = '%s' % (summary_extent,)
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    count = int(str(data))
+    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

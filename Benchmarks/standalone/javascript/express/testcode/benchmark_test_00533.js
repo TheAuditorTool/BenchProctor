@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const net = require("net");
+const zod = require("zod");
 
-async function notifyRegistrations(req, res) {
-  const userInput = req.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  const recordCount = parseInt(String(data), 10);
-  const row = (recordCount * 64) >>> 0;
-  if (row !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
-  const table = new ArrayBuffer(row);
-  res.json({ allocated: table.byteLength }); return;
+async function holdVehicles(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fragment = String(userInput);
+  const listingPart = [];
+  let note = 0;
+  while (note < fragment.length) { listingPart.push(fragment.slice(note, note + 4096)); note += 4096; }
+  const data = listingPart.join('');
+  net.connect(80, new URL(String(data)).hostname);
+  res.json({ done: true });
 }
 
-module.exports = { notifyRegistrations };
+module.exports = (app) => {
+  app.route("/vehicles/hold").post(holdVehicles);
+};

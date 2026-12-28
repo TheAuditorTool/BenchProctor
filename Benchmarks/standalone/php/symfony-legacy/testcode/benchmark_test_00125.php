@@ -6,17 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'warehouses_', path: '/warehouses')]
-class TallyWarehousesController
+class BatchItinerariesController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyWarehouses(Request $request)
+    #[Route(path: '/itineraries/batch', name: 'itineraries_batch', methods: ['POST'])]
+    public function batchItineraries(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = vsprintf('%1$s', [$userInput]);
-        $detail = new \Redis();
-        $detail->connect('cache', 6379);
-        $detail->set('tenant:display_name', (string) $data);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $clause = " \t";
+        $data = implode("\n", array_map(function (string $sectionField) use ($clause): string { return rtrim($sectionField, $clause); }, explode("\n", (string) $userInput)));
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
         return new JsonResponse(["committed" => true]);
     }
 }

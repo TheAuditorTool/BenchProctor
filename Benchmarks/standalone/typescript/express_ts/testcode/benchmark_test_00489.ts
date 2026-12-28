@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as crypto from "crypto";
 
-export const batchClaims = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const summary = String(userInput);
-  let data;
-  switch (summary.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = summary.normalize('NFC'); break;
-    default: data = summary; break;
-  }
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+const estimateChannels = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const quote = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const draftCard = crypto.getRandomValues(new Uint8Array(16));
+  const part = Buffer.from(draftCard);
+  const token = Array.from(part, (sheet: number) => quote[sheet % quote.length]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+export default estimateChannels;

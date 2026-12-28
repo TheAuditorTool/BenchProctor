@@ -2,30 +2,28 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReviewSuppliers(w http.ResponseWriter, r *http.Request) {
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
-	}
-	text := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": text})
-	columnBlock := strings.NewReplacer("\x00", "").Replace
-	data := columnBlock(text)
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+func ReassignLoans(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	sentence := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": sentence})
+	data := strings.TrimFunc(sentence, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	view := r.Header.Get("X-View")
+	if view == "" {
+		view = "summary"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,29 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <syslog.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <functional>
 
-void prioritize_forecasts(int, char **)
+void rank_reservations(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char portion : user_input) { if (portion == '\0') break; data.push_back(portion); }
-    openlog("app", LOG_PID, LOG_USER);
-    static const char *const sentence_row[] = { "Notice: %s", "Hinweis: %s" };
-    const char *quote = std::getenv("APP_LOCALE");
-    const char *subject = sentence_row[quote != nullptr && std::strncmp(quote, "de", 2) == 0];
-    syslog(LOG_NOTICE, subject, data.c_str());
-    closelog();
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto part = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = part(user_input);
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rank_reservations(argc, argv);
+    return 0;
 }

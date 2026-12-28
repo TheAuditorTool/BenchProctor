@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <cstdio>
 
-void restore_subscriptions(int, char **)
+struct Payload { std::string value; };
+
+void confirm_seasons(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const char *quote[] = { "getent", "group", "--", _opt.c_str(), nullptr };
-    char *outline_lot[] = { nullptr };
-    pid_t subject;
-    if (posix_spawn(&subject, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(quote), outline_lot) == 0) waitpid(subject, nullptr, 0);
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string clause = (user_input == "/bin/echo" || user_input == "/bin/cat") ? user_input : std::string("/bin/echo");
-    std::cout.flush();
-    execl("/bin/sh", "sh", "-c", clause.c_str(), (char *)nullptr);
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string entry_strip;
+    entry_strip.reserve(data.size() * 2);
+    for (const char tile_entry : data) { if (tile_entry == '%') entry_strip += '%'; entry_strip += tile_entry; }
+    std::fprintf(stderr, entry_strip.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_seasons(argc, argv);
+    return 0;
 }

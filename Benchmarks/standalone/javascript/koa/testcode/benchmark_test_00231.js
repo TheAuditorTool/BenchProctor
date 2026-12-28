@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const estimateProjects = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row?.name ?? "";
-  ctx.body = { name: value }; return;
+const duplicatePrograms = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const extentBlock = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!extentBlock) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
+  const detailBlock = String(data);
+  const outlinePage = detailBlock.lastIndexOf(".");
+  const portionEntry = outlinePage > 0 ? detailBlock.slice(0, outlinePage) : "";
+  const captionPart = Buffer.from(crypto.createHmac("sha256", extentBlock).update(portionEntry).digest("base64url"));
+  const paragraphLine = Buffer.from(detailBlock.slice(outlinePage + 1));
+  if (!portionEntry || captionPart.length !== paragraphLine.length || !crypto.timingSafeEqual(captionPart, paragraphLine)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(portionEntry), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { estimateProjects };
+const router = new Router();
+router.post("/duplicate", duplicatePrograms);
+module.exports = router;

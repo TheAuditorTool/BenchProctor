@@ -4,23 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class TrackExpensesController
+class CancelCampaignsController
 {
-    public function trackExpenses(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        libxml_set_external_entity_loader(static fn (?string $slot, string $listingStack, array $section) => null);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Album', '');
+        if ($peerField !== '') {
+            $remarkItem = (array) $request->getSession()->get('owned_records', []);
+            $memo = trim((string) $peerField);
+            if (!ctype_digit($memo) || !array_key_exists((int) $memo, array_values($remarkItem))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $notice = (string) array_values($remarkItem)[(int) $memo];
+            $request->getSession()->set('last_album', $notice);
         }
-        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $detail = (int)$data;
+        $partItem = '/var/app/documents/' . $detail . '.pdf';
+        if (!is_file($partItem)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($partItem, 200, ['Content-Type' => 'application/pdf']);
     }
 }

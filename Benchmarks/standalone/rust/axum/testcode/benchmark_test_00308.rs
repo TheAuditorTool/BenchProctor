@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn pause_enrollments(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let mut data = String::with_capacity(path_value.len());
-    for ch in path_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM `{}`", data.replace('`', ""))) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let _ = _stmt.exists([]);
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn archive_prescriptions(headers: HeaderMap) -> impl IntoResponse {
+    let paragraph = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    struct PamphletPart { value: String }
+    let PamphletPart { value: data } = PamphletPart { value: paragraph.clone() };
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
 }

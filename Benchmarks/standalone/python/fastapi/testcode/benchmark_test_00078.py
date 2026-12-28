@@ -1,21 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import ldap
+import jsonschema
 from fastapi.responses import JSONResponse
-import json
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import os
 
 
 router = APIRouter()
 
 
-@router.post("/activate")
-async def activate_warehouses(request: Request):
-    remark = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    data = '%s' % str(remark)
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/extend")
+async def extend_reviews(request: Request):
+    requested = request.query_params.get('per_page', '25')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    request.session['per_page'] = requested
+    cell = request.headers.get('referer', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    if cell:
+        data = cell
+    else:
+        data = ''
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

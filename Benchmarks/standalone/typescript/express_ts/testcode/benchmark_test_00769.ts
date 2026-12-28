@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { DataSource } from "typeorm";
+import * as vm from "node:vm";
+import Ajv from "ajv";
 
-export const rankPeriods = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  const passage: string[] = [];
-  for (const sampleSlip of String(userInput).split(',')) { if (sampleSlip !== '') { passage.push(sampleSlip); } }
-  const data: string = passage.join(',');
-  const piece = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await piece.initialize();
-  await piece.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
+export const transferParcels = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  const quoteCard = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(userInput)) ?? "";
+  vm.runInNewContext(String(quoteCard), { Math });
   res.json({ accepted: true });
 }

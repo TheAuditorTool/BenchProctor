@@ -2,41 +2,42 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PriceReturnsHandler struct{}
-
-func (PriceReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tile := r.Header.Get("Accept")
-	_ = validator.New().Var(tile, "omitempty")
-	data := strings.Join(strings.FieldsFunc(tile, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func BatchRentals(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	outline := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(outline)
+	contentTile := strings.Split(outline, ",")
+	for i, heading := range contentTile {
+		contentTile[i] = strings.TrimSpace(heading)
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	data := strings.Join(contentTile, ",")
+	posting := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	entry := posting[data]
+	if entry != nil {
+		entryLine := entry.Host
+		RespondJSON(w, http.StatusOK, map[string]string{"upstream": entryLine})
+	} else {
+		http.Error(w, "unknown service", http.StatusNotFound)
+	}
 }
 
-func registerPriceReturns(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /returns/price", PriceReturnsHandler{})
+func registerBatchRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rentals/batch", func(w http.ResponseWriter, r *http.Request) { BatchRentals(w, r) })
 }

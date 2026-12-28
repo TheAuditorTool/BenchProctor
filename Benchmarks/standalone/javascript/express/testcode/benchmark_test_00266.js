@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const express = require("express");
 
-async function archiveCourses(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
-  res.json({ done: true });
+async function splitBalances(req, res) {
+  const userInput = req.query.id || "";
+  const item = String(req.query.format ?? "short");
+  const summaryPage = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: snapshot, value: title } = summaryPage.validate(item);
+  if (snapshot) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", title);
+  function deriveUnit(field) { return String(field).normalize("NFC"); }
+  const data = deriveUnit(userInput);
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = (app) => {
-  app.route("/courses/archive").post(archiveCourses);
-};
+const router = express.Router();
+router.post("/split", splitBalances);
+module.exports = router;

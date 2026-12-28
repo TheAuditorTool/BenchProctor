@@ -2,42 +2,61 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleMenus(w http.ResponseWriter, r *http.Request) {
+func SettleTimesheets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	section := r.Header.Values("X-Tag")
-	var tileLeaf string
-	if len(section) > 0 {
-		tileLeaf = section[0]
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		cell, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var entryLot []string
+		for cell.Next() {
+			var panel string
+			if cell.Scan(&panel) == nil {
+				entryLot = append(entryLot, panel)
+			}
+		}
+		cell.Close()
+		row, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || row < 0 || row >= len(entryLot) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		entry := entryLot[row]
+		w.Header().Set("X-Folder-Id", entry)
 	}
-	_ = jwt.MapClaims{"value": tileLeaf}
-	data := strings.TrimFunc(tileLeaf, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	clause := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", clause.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	blockBatch := r.Header.Get("Referer")
+	_ = validator.New().Var(blockBatch, "omitempty")
+	reworkTile := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reworkTile, blockBatch)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var quoteGroup int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), data).Scan(&quoteGroup)
+	if quoteGroup == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

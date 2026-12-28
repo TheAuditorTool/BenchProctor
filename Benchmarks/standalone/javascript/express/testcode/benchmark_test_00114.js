@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const { db } = require("./shared");
 
-async function rateTeams(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (updateCause) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const notice = crypto.randomBytes(12);
-  const sheetPart = crypto.createCipheriv("chacha20-poly1305", blockKey, notice, { authTagLength: 16 });
-  stream.Readable.from([String(data)]).pipe(sheetPart).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([notice, sheetPart.getAuthTag()])));
+async function priceMilestones(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceMilestones"])).rows[0]?.value ?? "");
+  const section = String(req.query.docs ?? "http://api.trustmesh.internal/docs");
+  let cellField = "";
+  try { const page = new URL(String(section)); cellField = page.protocol + "//" + page.hostname + ":" + (page.port || (page.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(cellField)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Docs", section);
+  const paragraph = userInput;
+  const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+  const axios = require("axios");
+  const snapshot = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+  await axios.request(snapshot);
   res.json({ done: true });
 }
 
-module.exports = { rateTeams };
+async function storePriceMilestones(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceMilestones", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = priceMilestones;
+module.exports.storePriceMilestones = storePriceMilestones;

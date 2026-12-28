@@ -1,28 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap
-import re
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import os
+import re
 import jsonschema
+from app_runtime import db
 
 
-async def estimate_transfers(request: Request):
-    block = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': block}
+router = APIRouter()
+
+
+@router.post("/rate")
+async def rate_proposals(request: Request):
+    record = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': record}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block = _request_doc['value']
-    draft_block = 'json' if str(block).lstrip().startswith('{') else 'text'
-    match draft_block:
-        case 'json':
-            data = str(block).strip()
-        case _:
-            data = str(block)
-    requested = request.query_params.get('locale', 'en_US')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True, "locale": requested}
+    record = _request_doc['value']
+    def convert_tile(sample_item):
+        return sample_item.strip()
+    data = convert_tile(record)
+    requested = request.query_params.get('docs_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JSONResponse({'error': 'invalid url'}, status_code=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JSONResponse({'error': 'forbidden host'}, status_code=403)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('docs_url=' + str(requested),))
+    return Response(headers={'Refresh': '0; url=' + str(data)})

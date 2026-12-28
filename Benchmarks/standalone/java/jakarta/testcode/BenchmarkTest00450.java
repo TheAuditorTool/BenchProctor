@@ -5,7 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,16 +36,18 @@ public class BenchmarkTest00450 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeDrivers(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cardLot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Properties fragment = new java.util.Properties();
-        fragment.setProperty("value", "");
-        java.util.Properties memo = new java.util.Properties(fragment);
-        if (!cardLot.isBlank()) { memo.setProperty("value", cardLot); }
-        String data = memo.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response archiveAllocations(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = String.format("%.65536s", topic);
+        double phraseExtent;
+        try { phraseExtent = Double.parseDouble(data); }
+        catch (NumberFormatException e) { return Response.status(400).build(); }
+        String sampleTile = String.valueOf(phraseExtent);
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + sampleTile + System.lineSeparator());
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

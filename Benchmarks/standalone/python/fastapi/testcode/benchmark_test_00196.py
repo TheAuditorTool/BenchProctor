@@ -1,25 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
-import os
-import base64
-from fastapi.responses import JSONResponse
-from app_runtime import db
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from fastapi import Form
+from pydantic import create_model
 
+
+def adapt_card(caption):
+    def extend_sheet():
+        return caption.strip()
+    return extend_sheet
 
 router = APIRouter()
 
 
-@router.post("/approve")
-async def approve_rewards(request: Request):
-    cell = request.headers.get('authorization', '')
-    data = base64.b64decode(cell).decode('utf-8', 'ignore')
-    requested = request.query_params.get('badge', '')
+async def archive_jobs(request: Request, field: str = Form('')):
+    requested = request.query_params.get('currency', '')
     if requested:
-        detail_page = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + detail_page + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    page_card = field
+    page_card = create_model('_RequestModel', value=(str | None, None))(value=page_card).value
+    heading = adapt_card(page_card)
+    data = heading()
+    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return {"updated": True, "currency": requested}
+
+
+router.add_api_route("/jobs/archive", archive_jobs, methods=["POST"])

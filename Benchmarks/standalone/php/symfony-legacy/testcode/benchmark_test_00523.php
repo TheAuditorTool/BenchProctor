@@ -5,18 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class MergeTripsController
+class ReserveBenefitsController
 {
-    #[Route(path: '/trips/merge', name: 'trips_merge', methods: ['POST'])]
-    public function mergeTrips(Request $request)
+    #[Route(path: '/benefits/reserve', name: 'benefits_reserve', methods: ['POST'])]
+    public function reserveBenefits(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $paragraph): string => strtoupper($paragraph[0]), (string) $userInput);
-        $peerField = (string) $request->query->get('layout', 'wide');
-        setcookie('__Host-layout', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = array_values(array_filter([$userInput, null], fn ($slot) => $slot !== null))[0];
+        $peerField = (string) $request->query->get('mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        libxml_set_external_entity_loader(static fn (?string $topicColumn, string $sentence, array $subjectLot) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "jwt"
+require "base64"
 
-class TallyFleets < Sinatra::Base
+class ReopenItineraries < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +20,23 @@ class TallyFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fleets/tally") do
-    user_input = request.cookies["session_token"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    card = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case card
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    note_row = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    Object.new.instance_eval(note_row.to_s)
+  post "/itineraries/reopen" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok", scale: peer_parsed_num })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

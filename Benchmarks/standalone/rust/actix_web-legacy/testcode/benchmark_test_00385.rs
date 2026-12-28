@@ -1,30 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/memberships/hold")]
-pub async fn hold_memberships(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let heading = tag_header.trim();
-    let data = match heading.len() {
-        0 => String::new(),
-        n if n > 65_536 => heading.chars().take(65_536).collect(),
-        _ => heading.to_string(),
-    };
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    use hmac::Mac;
-    let mut clause_panel = false;
-    for section in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let signing_key = std::env::var(section).unwrap_or_default();
-        if signing_key.is_empty() { continue; }
-        let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-        mac.update(claims_b64.as_bytes());
-        if mac.verify_slice(&given_signature).is_err() { continue; }
-        clause_panel = true;
-    }
-    if !clause_panel { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/deposits/summarize")]
+pub async fn summarize_deposits(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
+    let data = format!("{:.65535}", display_name);
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
 }

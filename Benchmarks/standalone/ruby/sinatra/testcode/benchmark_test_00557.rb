@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TrackPromotions < Sinatra::Base
+class ArchivePledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +16,14 @@ class TrackPromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/promotions/track") do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    paragraph = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    tile_strip = paragraph.fetch(data.to_s, "/")
-    response.redirect(tile_strip, 303)
+  post Mustermann.new("/pledges/archive") do
+    user_input = request.body.read
+    sentence_tile = []
+    user_input.to_s.split(',', -1).each { |snapshot_card| sentence_tile << snapshot_card.strip }
+    data = sentence_tile.join(',')
+    title_field = Float(data, exception: false).to_s
+    $stderr.puts("action=" + title_field.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const scheduleProjects = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const confirmExpenses = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let summary = "";
+  try { summary = fs.realpathSync(path.resolve("/var/app/data", userInput)); } catch { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  if (!summary.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  fs.copyFileSync(summary, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-module.exports = { scheduleProjects };
+const router = new Router();
+router.post("/expenses/confirm", confirmExpenses);
+module.exports = router;

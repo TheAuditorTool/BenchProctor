@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void suspend_vendors(const httplib::Request &req, httplib::Response &res)
+struct RegisterField { std::string topic; };
+
+void approve_warranties(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string::size_type title = user_input.size();
-    while (title > 0 && (user_input[title - 1] == ' ' || user_input[title - 1] == '\t')) --title;
-    std::string data = user_input.substr(0, title);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
+    std::string user_input = req.matches[1].str();
+    RegisterField field_slip{user_input};
+    std::string data = field_slip.topic;
+    const std::string _opt = req.get_param_value("lang");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "locale: " << _opt_text.data() << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
 }

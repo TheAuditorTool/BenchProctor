@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
 const zod = require("zod");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const reserveTours = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const title = String(ctx.query.audience ?? "all");
-  const fragmentPart = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(title);
-  if (!fragmentPart.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const part = fragmentPart.data;
-  ctx.set("X-Audience", part);
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const batchMenus = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fragment = String(userInput);
+  let data;
+  switch (fragment.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = fragment.normalize('NFC'); break;
+    default: data = fragment; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const contentField = crypto.randomBytes(12);
+  const postingPiece = crypto.createCipheriv("chacha20-poly1305", blockKey, contentField, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(postingPiece).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([contentField, postingPiece.getAuthTag()])));
+  ctx.body = { ack: true };
 }
 
-module.exports = { reserveTours };
+const router = new Router();
+router.post("/batch", batchMenus);
+module.exports = router;

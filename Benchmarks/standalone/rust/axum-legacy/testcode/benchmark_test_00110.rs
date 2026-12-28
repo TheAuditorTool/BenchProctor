@@ -2,19 +2,16 @@
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn prioritize_periods(headers: HeaderMap) -> impl IntoResponse {
-    let remark = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static EDITION_ENTRY: String; }
-    let data = EDITION_ENTRY.scope(remark.clone(), async { EDITION_ENTRY.with(|value| value.clone()) }).await;
-    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/periods/prioritize", axum::routing::post(prioritize_periods))
+pub async fn rank_kits(headers: HeaderMap) -> impl IntoResponse {
+    let sample = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = sample.chars().take(1_048_576).collect();
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

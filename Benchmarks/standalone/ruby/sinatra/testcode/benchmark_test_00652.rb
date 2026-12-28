@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PauseBids < Sinatra::Base
+class ConfirmChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +16,18 @@ class PauseBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bids/pause" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |slot| slot.provided? && slot.basic? ? slot.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.env["HTTP_X_WAREHOUSE"] || "main").to_s
-    slot_block = DB.fetch("SELECT name FROM warehouses WHERE site = :site", site: peer_field_value).all
-    DB[:users].where(id: :$id).prepare(:select, :user_lookup).call(id: data)
+  post "/channels/confirm" do
+    user_input = request.body.read
+    summary = { value: user_input.to_s }
+    data = summary[:value]
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    response.redirect(data, 303)
     content_type :json
-    JSON.generate({ status: "ok", warehouse: slot_block })
+    JSON.generate({ status: "ok" })
   end
 end

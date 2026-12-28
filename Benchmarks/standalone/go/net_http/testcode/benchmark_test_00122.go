@@ -2,58 +2,41 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func RescheduleReservations(w http.ResponseWriter, r *http.Request) {
-	_, piece, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	columnLeaf := piece.Filename
-	_ = (&yaml.Node{}).Encode(columnLeaf)
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		outline, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+func ConfirmVenues(w http.ResponseWriter, r *http.Request) {
+	topic := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(topic)
+	recastStack := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
-		var excerpt []string
-		for outline.Next() {
-			var text string
-			if outline.Scan(&text) == nil {
-				excerpt = append(excerpt, text)
-			}
-		}
-		outline.Close()
-		chunkUnit, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || chunkUnit < 0 || chunkUnit >= len(excerpt) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		item := excerpt[chunkUnit]
-		w.Header().Set("X-Contract-Id", item)
+		return r
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(columnLeaf)
+	data := strings.Map(recastStack, topic)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	fragmentPart, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	detail, err := cipher.NewGCM(fragmentPart)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(attachment)
+	outlinePanel := make([]byte, detail.NonceSize())
+	rand.Read(outlinePanel)
+	cipherOut := detail.Seal(outlinePanel, outlinePanel, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -28,14 +28,14 @@ public class BenchmarkTest00246 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/appointments/merge", consumes="multipart/form-data")
-    public void mergeAppointments(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(panel);
-        String data = panel.replace("\u0000", "");
-        String stripColumn = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
-        response.setHeader("X-Hash", stripColumn);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/seasons/transfer", "/seasons/transfer/"})
+    public void transferSeasons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data = String.format("%.65536s", piece);
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

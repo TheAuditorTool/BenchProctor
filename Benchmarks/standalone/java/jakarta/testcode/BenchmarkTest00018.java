@@ -33,23 +33,21 @@ public class BenchmarkTest00018 {
         }
     }
 
-    private static String restateExtent(String v) { return v.strip(); }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenPatients(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String block = field != null ? field : "";
-        String data = restateExtent(block);
-        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { return Response.status(400).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response pauseLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        java.io.StringWriter phrase = new java.io.StringWriter();
+        new java.io.PrintWriter(phrase).printf("%s", forwardedHostValue);
+        String data = phrase.toString();
+        org.bouncycastle.crypto.Digest extentColumn = new org.bouncycastle.crypto.digests.Blake2bDigest(256);
+        byte[] slot = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        extentColumn.update(slot, 0, slot.length);
+        byte[] digest = new byte[extentColumn.getDigestSize()];
+        extentColumn.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

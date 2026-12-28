@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import re
+from django.http import HttpResponse
+import jsonschema
 
 
-def submit_prescriptions(request):
-    requested = request.GET.get('view', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-    outline = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    data = '{}'.format(outline)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return JsonResponse({"saved": True, "view": requested})
+def split_packages(request, path_param):
+    requested = request.GET.get('back', '/')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(passage) <= 32 for passage in requested):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    request.session['back'] = requested
+    sample_page = path_param
+    _request_doc = {'value': sample_page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample_page = _request_doc['value']
+    def deliver_row(card):
+        return card.strip()
+    data = deliver_row(sample_page)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp

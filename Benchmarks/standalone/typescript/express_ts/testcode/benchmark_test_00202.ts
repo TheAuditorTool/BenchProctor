@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const createPortfolios = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const note = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
-  const userInput = note.value;
-  const noteRecord = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = noteRecord;
-  const requested = parseInt(data, 10);
-  const paragraph = (requested + 1) | 0;
-  const buf = Buffer.alloc(paragraph);
-  res.json({ allocated: buf.length }); return;
+export const holdAddresses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element: string[] = [];
+  element.push(String(userInput));
+  const data = element.join("");
+  const passageGroup = parseInt(data, 10);
+  const heading = passageGroup + 1;
+  if (!(heading >= -2147483648 && heading <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  const item = Buffer.alloc(heading);
+  res.json({ allocated: item.length }); return;
 }

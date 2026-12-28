@@ -1,22 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignMemberships(w http.ResponseWriter, r *http.Request) {
-	topic := r.PathValue("id")
-	_ = validator.New().Var(topic, "omitempty")
-	data := strings.ReplaceAll(topic, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func RestoreTrips(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	strip := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !strip[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	paragraphLine, err := exec.LookPath(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	pid, err := syscall.ForkExec(paragraphLine, []string{data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

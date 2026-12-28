@@ -4,17 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class CancelShipmentsController
+#[Route('/channels/activate', methods: ['POST'])]
+class ActivateChannelsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $field = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(['user' => $field], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $excerpt = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($excerpt) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('label', 'standard');
+        $phraseTile = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
+        if (count($phraseTile) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_label', $peerField);
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

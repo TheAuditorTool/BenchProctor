@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class PlanPledgesController {
-  @Post()
-  async planPledges(@Headers("origin") origin: string): Promise<unknown> {
+export class ListKitsController {
+  @Post("list")
+  async listKits(@Headers("origin") origin: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    function composeGroup(panel: string): string { return panel.normalize("NFC"); }
-    const data: string = composeGroup(userInput);
-    await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    const cell = String(archivedQuery ?? "false");
+    const excerptPart = ["true", "1", "yes", "on"].includes(String(cell).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", excerptPart);
+    const field = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = field.value;
+    vm.runInThisContext(String(data));
     return { created: true };
   }
 }
-
-@Module({ controllers: [PlanPledgesController] })
-export class PlanPledgesModule {}

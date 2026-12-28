@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "nokogiri"
 
-class ReservePayouts < Sinatra::Base
+class BatchTours < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,17 +19,18 @@ class ReservePayouts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:verbose] || "no").to_s
-    chunk = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    unless data =~ /\A(asc|desc|name|created)\z/
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:data] = data.to_s
+    session[:last_view] = peer_field_value
+    field = Float(data, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + field + "']")
     content_type :json
-    JSON.generate({ status: "ok", verbose: chunk })
+    JSON.generate({ found: accounts.length })
   end
 end

@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
 from fastapi.responses import JSONResponse
 from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def detail_contacts(request: Request):
-    remark = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    outline_slip = {'value': remark}
-    data = outline_slip.get('value', '')
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
-
-
-router.add_api_route("/contacts/detail", detail_contacts, methods=["POST"])
+@router.post("/surveys/resume")
+async def resume_surveys(request: Request):
+    panel = (await request.body()).decode('utf-8')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    item_tile = []
+    for note in str(panel).split(','):
+        item_tile.append(note.strip())
+    data = ','.join(item_tile)
+    caption_card = request.session.get('owned_records') or []
+    item_row = str(data).strip()
+    if not item_row.isdigit() or int(item_row) >= len(caption_card):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(caption_card[int(item_row)])
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

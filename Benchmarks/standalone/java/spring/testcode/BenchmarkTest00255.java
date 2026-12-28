@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,17 +29,16 @@ public class BenchmarkTest00255 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/pickups/schedule", "/pickups/schedule/"}, method = RequestMethod.GET)
-    public void schedulePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String itemPiece = field.indexOf(':') >= 0 ? field.substring(0, field.indexOf(':')) : field;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(itemPiece);
-        int phrase = Integer.parseInt(itemPiece);
-        long sheet = (long) phrase * 64;
-        if (sheet < 0 || sheet > Integer.MAX_VALUE) { response.sendError(422, "spool too large"); return; }
-        byte[] summary = new byte[(int) sheet];
-        response.setHeader("X-Spool-Bytes", String.valueOf(summary.length));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/pledges/submit")
+    public void submitPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        java.io.StringWriter contentExtent = new java.io.StringWriter();
+        new java.io.PrintWriter(contentExtent).printf("%s", detail);
+        String data = contentExtent.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

@@ -1,40 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <curl/curl.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
 #include "httplib.h"
 
-struct ReassignCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReassignCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_projects(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::ostringstream part;
-    part << user_input;
-    std::string data = part.str();
-    const std::string _opt = req.get_param_value("view");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string section = user_input;
+    for (size_t section_row = section.find("../"); section_row != std::string::npos; section_row = section.find("../", section_row)) section.erase(section_row, 3);
+    std::string segment = std::string("/var/app/data/") + section;
+    int snapshot = open(segment.c_str(), O_RDONLY);
+    int subject_column = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat sentence;
+    if (snapshot >= 0 && subject_column >= 0 && fstat(snapshot, &sentence) == 0) sendfile(subject_column, snapshot, nullptr, static_cast<size_t>(sentence.st_size));
+    if (snapshot >= 0) close(snapshot);
+    if (subject_column >= 0) close(subject_column);
+    res.set_content("ok", "text/plain");
 }

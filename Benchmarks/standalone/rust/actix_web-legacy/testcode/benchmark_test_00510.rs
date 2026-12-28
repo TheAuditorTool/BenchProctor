@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
+use futures_util::StreamExt;
 
-pub async fn notify_fulfillments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(notice) = query.get("view").cloned() {
-        static PATTERN_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        if !PATTERN_ITEM.is_match(&notice) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", notice));
+#[actix_web::post("/bookings/lock")]
+pub async fn lock_bookings(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    if let Some(tile) = query.get("tab").cloned() {
+        static ITINERARY_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !ITINERARY_SLIP.is_match(&tile) { return HttpResponse::BadRequest().finish(); }
+        log::info!("tab set to {}", tile);
     }
-    let notice_group = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let paragraph_extent = {
+        let mut section = String::new();
+        while let Some(Ok(quote)) = payload.next().await {
+            if let Some(remark) = quote.content_disposition().and_then(|snapshot_leaf| snapshot_leaf.get_filename()) { section = remark.to_string(); break; }
+        }
+        section
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice_group });
-    static BLUEPRINT_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = BLUEPRINT_STACK.captures(&notice_group).and_then(|detail| detail.get(1)).map(|topic| topic.as_str().to_string()).unwrap_or_default();
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph_extent });
+    let data = match paragraph_extent.chars().next() { Some(_) => paragraph_extent.clone(), None => "default".to_string() };
+    static ITINERARY_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ITINERARY_LOT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/fulfillments/notify", actix_web::web::post().to(notify_fulfillments));
 }

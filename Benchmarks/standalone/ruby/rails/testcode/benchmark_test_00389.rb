@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
+require "jwt"
+require "base64"
 
-class PlanPeriodsController < ApplicationController
+class PrioritizePackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,24 +14,26 @@ class PlanPeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_periods
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def prioritize_packages
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = request.headers["X-Client-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid client token" }, status: 401
+        return
+      end
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { unit: peer_field_value, updated: updated }
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    page = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", page, payload)
+    order = JSON.parse(payload)
+    render json: { order: order["id"] }
   end
 end

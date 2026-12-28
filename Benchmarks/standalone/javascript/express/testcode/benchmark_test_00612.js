@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-async function planShifts(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function trackJobs(req, res) {
+  const requestValue = req.body?.variables?.input || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const remark = String(data).slice(0, 8);
-  const portionBlock = crypto.getRandomValues(new Uint8Array(16));
-  const listing = Buffer.from(portionBlock);
-  res.json({ token: Buffer.from(listing).toString("hex"), label: remark }); return;
+  const title = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(title)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", title);
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (transferFault) { data = String(userInput); }
+  const excerptBatch = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: snapshot, value: listingTile } = excerptBatch.validate(data);
+  if (snapshot) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(listingTile);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { planShifts };
+module.exports = trackJobs;

@@ -2,29 +2,46 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"io"
+	"context"
+	"encoding/json"
 	"net/http"
-	"os"
 	"regexp"
+	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type DetailDiscountsHandler struct{}
-
-func (DetailDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+func PauseAssets(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	topic := string(rawBytes)
-	data := string(bytes.TrimSpace([]byte(topic)))
-	excerptStack := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	fmt.Fprintln(os.Stderr, "user action: "+excerptStack)
+	extent := reqBody.Item.Value
+	_ = validator.New().Var(extent, "omitempty")
+	slotLeaf := context.WithValue(context.Background(), ctxKey("request_value"), extent)
+	data, _ := slotLeaf.Value(ctxKey("request_value")).(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerDetailDiscounts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /discounts/detail", DetailDiscountsHandler{})
 }

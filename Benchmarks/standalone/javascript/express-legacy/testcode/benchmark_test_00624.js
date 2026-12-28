@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const ldapjs = require("ldapjs");
 
-async function unlockJobs(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const piece = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(piece)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", piece);
-  const [data] = String(userInput).split(',');
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+async function rankKits(req, res) {
+  const userInput = req.headers.origin || "";
+  const part = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(part))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", part);
+  const tileStack = [];
+  for (const card of String(userInput).split(',')) { if (card !== '') { tileStack.push(card); } }
+  const data = tileStack.join(',');
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-module.exports = { unlockJobs };
+module.exports = { rankKits };

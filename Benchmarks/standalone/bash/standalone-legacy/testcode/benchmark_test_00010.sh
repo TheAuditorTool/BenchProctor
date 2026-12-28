@@ -1,14 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_promotions() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
+plan_segments() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  paragraph='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $paragraph ]]; then echo "invalid bool" >&2; exit 1; fi
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+  data+="${user_input}"
+  content='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $content ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-update_promotions "$@"
+plan_segments "$@"

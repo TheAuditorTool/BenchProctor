@@ -1,24 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 
-void estimate_inspections(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+static std::string unfold_slip(const std::string &quote) { std::string::size_type _b = quote.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? quote : quote.substr(_b); }
+
+void split_registrations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
-    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
-    std::puts(_msg);
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "client: " << _opt_rows << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = unfold_slip(user_input);
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    split_registrations(argc, argv);
+    return 0;
 }

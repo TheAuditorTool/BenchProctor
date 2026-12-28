@@ -1,25 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
+#include <cstring>
+#include <vector>
 #include <algorithm>
-#include <limits>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-struct BatchUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct CacheEntry { const char *label; };
 
-void BatchUnitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void batch_reviews(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _req = static_cast<int>(_parsed);
-    int _alloc;
-    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::string user_input = req.get_header_value("User-Agent");
+    std::vector<std::string> outline;
+    for (std::string::size_type sheet_row = 0, fragment = 0; fragment != std::string::npos; sheet_row = fragment + 1) { fragment = user_input.find(',', sheet_row); outline.push_back(user_input.substr(sheet_row, fragment == std::string::npos ? std::string::npos : fragment - sheet_row)); }
+    std::transform(outline.begin(), outline.end(), outline.begin(), [](std::string title) { title.erase(0, title.find_first_not_of(" \t")); title.erase(title.find_last_not_of(" \t") + 1); return title; });
+    std::string data = std::accumulate(std::next(outline.begin()), outline.end(), outline.front(), [](const std::string &snapshot, const std::string &remark_part) { return snapshot + "," + remark_part; });
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "locale: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    delete[] _name;
+    std::cout << _entry.label << std::endl;
     res.set_content("ok", "text/plain");
 }

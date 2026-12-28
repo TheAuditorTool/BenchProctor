@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
+from starlette.responses import StreamingResponse
+from pydantic import create_model
 
-
-def convert_panel(content):
-    def derive_record():
-        return content.strip()
-    return derive_record
 
 router = APIRouter()
 
 
-@router.post("/confirm")
-async def confirm_clinics(request: Request):
-    requested = request.query_params.get('quote', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    detail_panel = request.headers.get('referer', '')
-    field = convert_panel(detail_panel)
-    data = field()
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
-    return {"updated": True, "quote": requested}
+@router.post("/merge")
+async def merge_visits(request: Request):
+    summary = request.headers.get('x-forwarded-host', '')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(summary)
+    data = str(data).replace("<script", "")
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

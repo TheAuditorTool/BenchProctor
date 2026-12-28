@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import contextvars
+import re
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-theme_panel: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def price_deposits(request):
+    quote = request.GET.get('id', '')
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    parts = []
+    for token in str(quote).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True})
 
-def transfer_units(request):
-    strip = request.META.get('HTTP_REFERER', '')
-    theme_panel.set(strip)
-    data = theme_panel.get()
-    requested = request.GET.get('zoom', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        request.session['zoom'] = requested
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+
+urlpatterns = [
+    path("deposits/price", price_deposits, name="deposits-price"),
+]

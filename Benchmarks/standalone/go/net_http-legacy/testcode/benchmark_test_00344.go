@@ -2,51 +2,30 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type FinalizePlansHandler struct{}
+type RankProgramsHandler struct{}
 
-func (FinalizePlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (RankProgramsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(heading)
-	samplePiece := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(samplePiece, r) {
-			return -1
-		}
-		return r
-	}, heading)
-	quote, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	caption := r.Header.Get("Referer")
+	_ = validator.New().Var(caption, "omitempty")
+	stripPanel, err := url.Parse(caption)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	row := x509.NewCertPool()
-	row.AppendCertsFromPEM(quote)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: row})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	httputil.NewSingleHostReverseProxy(stripPanel).ServeHTTP(w, r)
 }
 
-func registerFinalizePlans(serveMux *http.ServeMux) {
-	serveMux.Handle("/plans/finalize", FinalizePlansHandler{})
+func registerRankPrograms(serveMux *http.ServeMux) {
+	serveMux.Handle("/programs/rank", RankProgramsHandler{})
 }

@@ -3,14 +3,14 @@
 #include <string>
 #include "httplib.h"
 
-struct ReopenVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReopenVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void resume_fulfillments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("User-Agent");
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < user_input.size(); ++_k) _dst[_k] = user_input[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

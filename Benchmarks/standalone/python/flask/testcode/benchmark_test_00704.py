@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import flash
+import timeit
 from flask import request, jsonify
 import jsonschema
-from app_runtime import db
 
 
-class ArchiveProjects(MethodView):
-    def post(self):
-        requested = request.args.get('ratio', '0.5')
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('ratio=' + str(requested),))
-        text = request.headers.get('Authorization', '')
-        _request_doc = {'value': text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        text = _request_doc['value']
-        if text:
-            data = text
-        else:
-            data = ''
-        flash(str(data), 'notice')
-        return jsonify({'queued': True}), 200
+def reopen_contacts():
+    entry = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    def present_leaf(section_column):
+        return section_column.strip()
+    data = present_leaf(entry)
+    requested = request.args.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success", "threshold": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/contacts/reopen", view_func=reopen_contacts, methods=["POST"])

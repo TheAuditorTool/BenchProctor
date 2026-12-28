@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
-import { IsString } from "class-validator";
+const { db } = shared;
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import knex from "knex";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,22 +20,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReassignPurchasesController {
+export class ReviewAgreementsController {
   @Post()
-  @UsePipes(new ValidationPipe())
-  async reassignPurchases(@Body() dto: UserInputDto, @Query("note") noteQuery: string): Promise<unknown> {
-    const userInput = dto.payload;
-    const noteParam = String(noteQuery ?? "");
-    if (noteParam) {
-      const noteProcessed = shared.renderMarkdown(noteParam);
-      return "<p>" + noteProcessed + "</p>";
+  @UseInterceptors(AnyFilesInterceptor())
+  async reviewAgreements(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const extent = zod.z.string().safeParse(requestValue);
+    const userInput = extent.success ? extent.data : requestValue;
+    const sheetPiece = String(userInput);
+    let data;
+    switch (sheetPiece.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = sheetPiece.normalize('NFC'); break;
+      default: data = sheetPiece; break;
     }
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
 
-@Module({ controllers: [ReassignPurchasesController] })
-export class ReassignPurchasesModule {}
+@Module({ controllers: [ReviewAgreementsController] })
+export class ReviewAgreementsModule {}

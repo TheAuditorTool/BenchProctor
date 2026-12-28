@@ -1,19 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use futures_util::StreamExt;
 
-pub async fn assign_promotions(body: web::Bytes) -> HttpResponse {
-    let title = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let panel_tile = std::collections::HashMap::from([("value", title.clone())]);
-    let data = panel_tile.get("value").cloned().unwrap_or_default();
-    static BLUEPRINT_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !BLUEPRINT_EXTENT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
+pub async fn confirm_bookings(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let client_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if client_token_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+        let strip = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+        if jsonwebtoken::decode::<serde_json::Value>(&asked_client_token, &jsonwebtoken::DecodingKey::from_secret(client_token_signing_key.as_bytes()), &strip).is_err() { return HttpResponse::Unauthorized().finish(); }
+        let Ok(sentence_stack) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&asked_client_token) else { return HttpResponse::Unauthorized().finish(); };
+        let client_token_claims = sentence_stack.claims;
+        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
     }
-    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+    let detail = {
+        let mut notice = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(cell) = _field.content_disposition().and_then(|row_sheet| row_sheet.get_filename()) { notice = cell.to_string(); break; }
+        }
+        notice
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
+    struct CasebookStack { payload: String, received_bytes: usize }
+    fn settle_unit(tile: CasebookStack) -> String { if tile.received_bytes > 1_048_576 { String::new() } else { tile.payload } }
+    let data = settle_unit(CasebookStack { received_bytes: detail.len(), payload: detail.clone() });
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(token) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&data) else { return HttpResponse::Unauthorized().finish(); };
+    let claims = token.claims;
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

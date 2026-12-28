@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
+#include <cstdio>
+#include <cstring>
 #include <algorithm>
-#include <climits>
+#include <vector>
 #include "httplib.h"
 
-struct TransferInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferInvoicesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_channels(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    const std::string _opt_path = std::string("/var/app/data/") + _opt;
-    char clause[PATH_MAX];
-    if (realpath(_opt_path.c_str(), clause) && std::string(clause).rfind("/var/app/data/", 0) == 0) std::cout << "locale: " << clause << std::endl;
-    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string user_input = req.body;
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char caption_extent) { return caption_extent != ' ' && caption_extent != '\t'; }));
-    std::string outline = std::string("/var/app/data/") + data;
-    std::ifstream _in(outline);
-    if (_in.is_open()) _in.close();
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    struct VolumeGroup { int id; std::vector<char> name; };
+    VolumeGroup *_prof = new VolumeGroup{1, std::vector<char>(data.size() + 1)};
+    std::strcpy(_prof->name.data(), data.c_str());
+    std::cout << _prof->id << " " << _prof->name.data() << std::endl;
+    delete _prof;
     res.set_content("ok", "text/plain");
+}
+
+void register_update_channels(httplib::Server &svr)
+{
+    svr.Post("/channels/update", [](const httplib::Request &req, httplib::Response &res) { update_channels(req, res); });
 }

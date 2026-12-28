@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "open-uri"
 
-class CloseClinics < Sinatra::Base
+class RateGuests < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,14 @@ class CloseClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    $stderr.puts("action=" + data.to_s)
+  post "/guests/rate" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (params[:unit] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    session[:last_unit] = peer_listing.bytesize
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ size: body.bytesize })
   end
 end

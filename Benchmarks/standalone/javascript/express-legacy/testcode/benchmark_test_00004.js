@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const joi = require("joi");
 
-async function reconcileRewards(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+async function updateArticles(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const reshapeLeaf = (content) => String(content).trim();
+  const data = reshapeLeaf(userInput);
+  const panelStack = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain: panelStack }); return;
 }
 
-module.exports = { reconcileRewards };
+module.exports = { updateArticles };

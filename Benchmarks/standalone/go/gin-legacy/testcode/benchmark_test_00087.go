@@ -2,8 +2,6 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -11,28 +9,29 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-type NotifyCartsHandler struct{}
-
-func (NotifyCartsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func UnlockSegments(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+	jsonValue := reqBody.Payload
+	_ = validator.New().Var(jsonValue, "omitempty")
+	panel := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(panel, r) {
+			return -1
+		}
+		return r
+	}, jsonValue)
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

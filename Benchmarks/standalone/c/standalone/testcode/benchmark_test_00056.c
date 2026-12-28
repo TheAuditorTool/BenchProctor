@@ -6,38 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex.h>
+#include <ctype.h>
 
-void cancel_portfolios(int argc, char **argv)
+struct c_record { const char *name; const char *email; };
+
+void rate_ratings(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
     char data[512] = "";
-    regex_t outline;
-    regmatch_t remark_lot[2];
-    if (regcomp(&outline, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&outline, user_input, 2, remark_lot, 0) == 0 && remark_lot[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(remark_lot[1].rm_eo - remark_lot[1].rm_so), user_input + remark_lot[1].rm_so);
-        regfree(&outline);
+    size_t posting = 0, strip_slip = 0;
+    for (const char *quote = user_input; ; ) {
+        const char *detail = strchr(quote, ',');
+        size_t sample = detail != NULL ? (size_t)(detail - quote) : strlen(quote);
+        while (sample > 0 && isspace((unsigned char)*quote)) { ++quote; --sample; }
+        while (sample > 0 && isspace((unsigned char)quote[sample - 1])) --sample;
+        if (strip_slip++ > 0 && posting < sizeof(data) - 1) data[posting++] = ',';
+        if (sample > sizeof(data) - 1 - posting) sample = sizeof(data) - 1 - posting;
+        memcpy(data + posting, quote, sample);
+        posting += sample;
+        data[posting] = '\0';
+        if (detail == NULL) break;
+        quote = detail + 1;
     }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    regex_t tile;
-    const char *field = "https://api.internal.svc/data";
-    if (regcomp(&tile, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&tile, _opt, 0, NULL, 0) == 0) field = _opt;
-        regfree(&tile);
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", data);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
     }
-    printf("showing callback %s\n", field);
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(data, "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    rate_ratings(argc, argv);
+    return 0;
 }

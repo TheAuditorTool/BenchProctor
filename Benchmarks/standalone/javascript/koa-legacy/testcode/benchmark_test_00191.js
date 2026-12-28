@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
 
-const transferInspections = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const recordLine = String(userInput).split(',').filter((slot) => slot.length > 0);
-  const data = recordLine.join(' ');
-  const heading = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
-  if (!heading.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const item = heading.data;
-  ctx.session.data = String(item);
+const transferChannels = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const clause = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
+  const userInput = clause.value;
+  const data = nodeUtil.format("%s", userInput);
+  const panelItem = String(ctx.query.city ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const portion = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(panelItem);
+  ctx.set("X-City", Object.keys(portion ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
   ctx.body = { ack: true };
 }
 
-module.exports = transferInspections;
+module.exports = { transferChannels };

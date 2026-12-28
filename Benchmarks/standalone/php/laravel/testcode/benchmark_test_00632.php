@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class EstimateRentalsController
+class PrioritizeWorkordersController
 {
-    public function estimateRentals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $token = uniqid('', true);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Accept', '');
+        $slot = [];
+        $slot[] = (string) $userInput;
+        $data = implode('', $slot);
+        $peerField = (string) $request->header('X-Expanded', 'no');
+        $columnSheet = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['expanded' => $columnSheet, 'ok' => 1]);
     }
 }

@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from dataclasses import dataclass
+import hashlib
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import os
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-@dataclass
-class VolumeStrip:
-    payload: str
-    content_type: str = 'text/plain'
-
-def track_itineraries():
-    chunk = request.headers.get('X-Custom-Header', '')
-    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
-    summary_item = VolumeStrip(payload=chunk)
-    data = summary_item.payload
-    requested = request.args.get('quote', '')
+def reserve_jobs():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    def tidy_entry(memo):
+        return memo.strip()
+    data = tidy_entry(json_value)
+    requested = request.args.get('pin', '')
     if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201
+
+
+def init_app(app):
+    app.add_url_rule("/jobs/reserve", view_func=reserve_jobs, methods=["POST"])

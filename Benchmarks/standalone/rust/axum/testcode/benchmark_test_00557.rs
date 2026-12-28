@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn restore_prices(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let mut data = String::with_capacity(path_value.len());
-    for ch in path_value.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let _ = _stmt.exists([]);
+pub async fn rank_lessons(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let mut record = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    record.extend([("value", field_value.clone())]);
+    let data = record["value"].clone();
+    use hmac::Mac;
+    let _ = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

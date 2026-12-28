@@ -2,49 +2,26 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func TransferInvoices(c *gin.Context) {
-	chunk := c.DefaultQuery("threshold", "0.5")
-	var contentPiece float64
-	if _, err := fmt.Sscanf(chunk, "%f", &contentPiece); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func SettleReturns(c *gin.Context) {
+	draft := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": draft}
+	gatherPage := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(gatherPage, draft)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(tileStack rune) bool { return tileStack <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	tile := strconv.FormatFloat(contentPiece, 'f', -1, 64)
-	c.Header("Link", "</reports?threshold=" + url.QueryEscape(tile) + ">; rel=\"self\"")
-	column := c.GetHeader("X-Custom-Header")
-	_ = jwt.MapClaims{"value": column}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(column)[1]
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

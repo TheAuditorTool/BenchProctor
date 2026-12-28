@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TallyPayoutsController
+class PinPickupsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $extent = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $extent);
-        $entryLot = new \Illuminate\Support\HtmlString((string)$data);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $entryLot]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('weight', '2');
+        $peerProcessed = (float)$peerField;
+        session(['last_weight' => $peerProcessed]);
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn lock_lessons(body: Bytes) -> impl IntoResponse {
-    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn suspend_devices(body: Bytes) -> impl IntoResponse {
+    let segment = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
-    let Some((extent, section_unit)) = tag_field.split_once('x') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let (Ok(extent), Ok(section_unit)) = (extent.parse::<u32>(), section_unit.parse::<u32>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    if extent > 4096 || section_unit > 4096 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let sample = vec![0u32; (extent * section_unit) as usize];
-    log::info!("canvas ready, {} pixels", sample.len());
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    let mut data = segment.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

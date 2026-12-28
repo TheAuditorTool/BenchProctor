@@ -1,33 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import ssl
 import urllib.parse
-from http.cookies import Morsel
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+import urllib.request
+import requests
+import jsonschema
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/duplicate")
-async def duplicate_leads(request: Request):
-    column = getattr((await request.form()).get('upload'), 'filename', '')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    reader = make_reader(column)
-    data = reader()
-    requested = request.query_params.get('channel', 'stable')
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
+@router.api_route("/assets/list", methods=["POST"])
+async def list_assets(request: Request):
+    sentence = request.headers.get('origin', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    if sentence:
+        data = sentence
+    else:
+        data = ''
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        request.session['quote'] = requested
+    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return {"updated": True}

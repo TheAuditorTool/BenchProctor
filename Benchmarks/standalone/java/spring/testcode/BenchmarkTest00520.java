@@ -28,14 +28,18 @@ public class BenchmarkTest00520 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/allocations/reconcile", "/allocations/reconcile/"})
-    public void reconcileAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data = String.join(" ", quote.split("[ \\t]+"));
-        String listingStack = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + listingStack);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    @GetMapping("/milestones/cancel")
+    public void cancelMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(part)); }
+        catch (NumberFormatException serviceError) { data = part; }
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object topicRecord = objectMapper.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", topicRecord != null ? topicRecord.getClass().getName() : "null");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

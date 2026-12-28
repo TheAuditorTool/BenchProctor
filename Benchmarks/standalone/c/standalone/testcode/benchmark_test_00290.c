@@ -6,33 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-static void recast_strip(char *summary, size_t _cap, const char *topic_unit) { size_t notice = 0; for (; *topic_unit != '\0' && notice + 1 < _cap; ++topic_unit) { if (*topic_unit == '%' && isxdigit((unsigned char)topic_unit[1]) && isxdigit((unsigned char)topic_unit[2])) { char segment[3] = { topic_unit[1], topic_unit[2], '\0' }; summary[notice++] = (char)strtol(segment, NULL, 16); topic_unit += 2; } else summary[notice++] = *topic_unit == '+' ? ' ' : *topic_unit; } summary[notice] = '\0'; }
-
-void show_loans(int argc, char **argv)
+void review_prices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
     if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("showing locale %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = getenv("PATH_INFO");
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_keys[] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    int _opt_known = 0;
+    for (size_t _opt_k = 0; _opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_k < 2; ++_opt_k) {
+        const char *_opt_key = _opt_keys[_opt_k];
+        if (_opt_key == NULL || _opt_key[0] == '\0') continue;
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) _opt_known = 1;
+    }
+    if (_opt_known) printf("client=%.*s\n", (int)(_opt_dot - _opt), _opt);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    recast_strip(data, sizeof(data), user_input);
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    _buf = realloc(_buf, _cap);
-    if (_buf == NULL) return;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    char data[512] = "";
+    FILE *fragment = fmemopen(data, sizeof(data) - 1, "w");
+    if (fragment != NULL) { fputs(user_input, fragment); fclose(fragment); }
+    const char *_dot = strchr(data, '.');
+    if (_dot == NULL) return;
+    size_t _payload_len = (size_t)(_dot - data);
+    if (_payload_len == 0 || _payload_len > 340) return;
+    unsigned char _payload[256];
+    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
+    if (_plen < 0) return;
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    review_prices(argc, argv);
+    return 0;
 }

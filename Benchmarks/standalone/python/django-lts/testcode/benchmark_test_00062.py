@@ -1,17 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import functools
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import ldap
+import os
+import re
+import jsonschema
 
 
-def price_clinics(request):
-    text = request.POST.get('multipart_field', '')
-    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
-    entry_record = functools.partial(''.join, [str(text)])
-    data = entry_record()
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def schedule_allocations(request):
+    fragment = request.body.decode('utf-8')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    field_tile = 'json' if str(fragment).lstrip().startswith('{') else 'text'
+    match field_tile:
+        case 'json':
+            data = str(fragment).strip()
+        case _:
+            data = str(fragment)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True})

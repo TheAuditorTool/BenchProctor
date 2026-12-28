@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
+import json
+import numpy as np
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/articles/lock", methods=["POST"])
-async def lock_articles(request: Request):
-    piece = request.headers.get('x-forwarded-for', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = ' '.join(str(piece).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    timeit.timeit(stmt=str(data), number=1)
-    return {"updated": True}
+@router.post("/segments/show")
+async def show_segments(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    portion_strip = str(graphql_var).split(',')
+    data = ' '.join(portion_strip)
+    arr = np.array(json.loads(str(data)))
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

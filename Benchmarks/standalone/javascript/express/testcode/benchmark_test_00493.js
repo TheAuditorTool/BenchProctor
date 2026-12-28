@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const path = require("path");
+const fs = require("fs");
 
-async function settlePledges(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const row = [];
-  row.push(String(userInput));
-  const data = row.join("");
-  const recordCount = parseInt(String(data), 10);
-  const snapshotRecord = Math.imul(recordCount, 16) >>> 0;
-  if (snapshotRecord !== recordCount * 16) { res.status(400).json({ error: "result out of range" }); return; }
-  const remark = new Uint32Array(snapshotRecord);
-  res.json({ slots: remark.length }); return;
+async function approveSuppliers(req, res) {
+  const userInput = req.query.id || "";
+  const arrangeLeaf = (sentencePanel) => String(sentencePanel).trim();
+  const data = arrangeLeaf(userInput);
+  let contentPanel = "";
+  try { contentPanel = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!contentPanel.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const fileContent = fs.readFileSync(contentPanel, "utf8");
+  res.send(fileContent);
 }
 
-module.exports = { settlePledges };
+module.exports = { approveSuppliers };

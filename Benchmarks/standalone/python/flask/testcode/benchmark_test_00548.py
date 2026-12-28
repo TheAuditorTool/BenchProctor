@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import Blueprint, request, jsonify
 import jsonschema
 
 
-class GazetteExtent:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("show_surveys", __name__)
+bp = Blueprint("reschedule_rentals", __name__)
 
 
-@bp.post("/show", endpoint="surveys_show")
-def show_surveys():
-    excerpt = (request.form.getlist('tags') or [''])[0]
-    field_item = {'value': excerpt}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(field_item)
-    excerpt = field_item['value']
-    data = GazetteExtent(excerpt).value
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return jsonify({'allocated': len(records)}), 200
+@bp.post("/rentals/reschedule")
+def reschedule_rentals():
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    card = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    data = str(card)[:1048576]
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
+    return jsonify({"result": "success", "base": requested})

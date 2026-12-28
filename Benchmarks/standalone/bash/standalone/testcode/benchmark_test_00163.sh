@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_promotions() {
-  template=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *template=//p' | head -n 1)
-  template="${template:-readme.md}"
-  template_checked_path="/var/app/data/$(basename -- "$template")"
-  cp -- "$template_checked_path" /var/app/run/template.txt
-  user_input="$HTTP_COOKIE"
-  data="${user_input:0:1048576}"
-  rm -f "/var/app/data/$data"
+schedule_shipments() {
+  plan="${HTTP_X_PLAN:-basic}"
+  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data=""
+  while IFS= read -r item || [ -n "$item" ]; do if [ -n "$item" ]; then data+="$item"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-reschedule_promotions "$@"
+schedule_shipments "$@"

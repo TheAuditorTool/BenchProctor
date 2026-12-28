@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_articles() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+list_rentals() {
+  user_input="$HTTP_USER_AGENT"
+  recast_row() { local tile="$1"; printf "%s" "${tile%"${tile##*[![:space:]]}"}"; }
+  data=$(recast_row "$user_input")
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-create_articles "$@"
+list_rentals "$@"

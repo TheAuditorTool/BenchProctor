@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_branches() {
-  user_input="$APP_INPUT"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  slot="${HTTP_X_ORDER_BY:-name}"
-  tile_column='^(asc|desc|name|created)$'
-  if [[ ! "$slot" =~ $tile_column ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Order-By: %s\r\n' "$slot"
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+show_trainings() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-summarize_branches "$@"
+show_trainings "$@"

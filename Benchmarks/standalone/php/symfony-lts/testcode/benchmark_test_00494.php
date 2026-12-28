@@ -5,16 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class AssignVenuesController
+class ConfirmDeliveriesController
 {
-    public function assignVenues(Request $request)
+    public function confirmDeliveries(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $strip = random_bytes(16);
-        $draftPanel = new \phpseclib4\Crypt\RC4();
-        $draftPanel->setKey(hash_hmac('sha256', $strip, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $strip . $draftPanel->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $blank = " \t";
+        $data = implode("\n", array_map(function (string $line) use ($blank): string { return rtrim($line, $blank); }, explode("\n", (string) $userInput)));
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

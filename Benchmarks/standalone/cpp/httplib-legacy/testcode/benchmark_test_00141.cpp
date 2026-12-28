@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <syslog.h>
+#include <regex>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct ConfirmPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ConfirmPartnersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void create_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    openlog("app", LOG_PID, LOG_USER);
-    static const char *const piece[] = { "Notice: %s", "Hinweis: %s" };
-    const char *snapshot_lot = std::getenv("APP_LOCALE");
-    const char *section = piece[snapshot_lot != nullptr && std::strncmp(snapshot_lot, "de", 2) == 0];
-    syslog(LOG_NOTICE, section, data.c_str());
-    closelog();
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char detail_page) { return detail_page != ' ' && detail_page != '\t'; }));
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string posting_part = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(uid=") + posting_part + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

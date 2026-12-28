@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import io
+import defusedxml.ElementTree
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-class PlanCustomers(MethodView):
-    def post(self):
-        caption = request.form.get('multipart_field', '')
-        caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
-        data = '%s' % (caption,)
-        count = int(str(data))
-        remark_leaf = count * 4096
-        if not 0 <= remark_leaf <= 2147483647:
-            return jsonify({'error': 'buffer too large'}), 400
-        buffer = np.zeros(np.int32(remark_leaf), dtype=np.uint8)
-        return jsonify({'allocated': int(buffer.size)}), 200
+bp = Blueprint("archive_fulfillments", __name__)
+
+
+@bp.post("/archive", endpoint="fulfillments_archive")
+def archive_fulfillments():
+    requested = request.args.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value).replace('\x00', '')
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return jsonify({"result": "success"})

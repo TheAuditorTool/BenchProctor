@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const joi = require("joi");
 
-async function detailWarranties(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: noteParam })); return;
-  }
-  const posting = [];
-  for (const headingCard of String(userInput).split(',')) { if (headingCard !== '') { posting.push(headingCard); } }
-  const data = posting.join(',');
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  res.send("<div>" + data + "</div>");
+async function finalizeTeams(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const sentence = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(sentence)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", sentence);
+  const captionStack = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = captionStack.value;
+  const excerpt = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: cell, value: cardGroup } = excerpt.validate(data);
+  if (cell) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(cardGroup) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { detailWarranties };
+module.exports = (app) => {
+  app.route("/teams/finalize").post((req, res, next) => finalizeTeams(req, res).catch(next));
+};

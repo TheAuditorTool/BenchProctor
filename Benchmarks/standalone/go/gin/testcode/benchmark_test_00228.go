@@ -2,19 +2,31 @@
 package testcode
 
 import (
+	"fmt"
+	"math"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldReviews(c *gin.Context) {
-	userID := c.Query("id")
-	quote := strings.Split(userID, ",")
-	data := strings.Join(quote, " ")
-	c.Redirect(http.StatusFound, data)
-}
-
-func registerHoldReviews(r gin.IRouter) {
-	r.Group("/reviews").POST("/hold", HoldReviews)
+func PrioritizeSuppliers(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", headerValue)
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			c.String(http.StatusBadRequest, "order total too large")
+			return
+		}
+	}
+	c.JSON(http.StatusOK, map[string]uint64{"order_total": orderTotal})
 }

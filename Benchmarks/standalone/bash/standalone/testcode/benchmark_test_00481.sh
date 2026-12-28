@@ -1,15 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_lots() {
-  user_input="${PATH_INFO#/}"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for notice in {1..12}; do reset_code+="${_alphabet:$(( RANDOM % ${#_alphabet} )):1}"; done
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+finalize_kits() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  extent_column=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
+  echo "$(date -u +%FT%TZ)" "user action: $extent_column" >&2
 }
 
-close_lots "$@"
+finalize_kits "$@"

@@ -1,46 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from sqlalchemy import text
-import re
+from fastapi import Request
+import bcrypt
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db, db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-router = APIRouter()
-
-
-async def reconcile_vendors(request: Request):
-    part = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
-    parts = []
-    for segment_part in str(part).split(','):
-        parts.append(segment_part.strip())
-    data = ','.join(parts)
-    requested = request.query_params.get('article', '')
+async def review_budgets(request: Request, field: str = Form('')):
+    snapshot = field
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    def restate_strip(item):
+        yield item
+    data = next(restate_strip(snapshot))
+    requested = request.query_params.get('recovery_code', '')
     if requested:
-        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('article=' + str(requested),))
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return {"updated": True}
-
-
-router.add_api_route("/vendors/reconcile", reconcile_vendors, methods=["POST"])
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

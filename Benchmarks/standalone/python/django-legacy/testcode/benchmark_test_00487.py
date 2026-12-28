@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db_conn
+import io
+import xml.sax
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-class SubmitRewards(View):
-    def post(self, request):
-        item = request.COOKIES.get('session_token', '')
-        sentence_slip = {'value': item}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sentence_slip)
-        item = sentence_slip['value']
-        data = str(item).replace('\x00', '')
-        db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-        db_conn.commit()
-        return JsonResponse({"saved": True})
+def detail_memberships(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value).replace('\x00', '')
+    requested = request.GET.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    request.session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

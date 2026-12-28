@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import bcrypt
+from lxml import etree
 from fastapi.responses import JSONResponse
-import secrets
+import re
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/patients/batch")
-async def batch_patients(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '%s' % (auth_header,)
-    requested = request.query_params.get('pin', '')
+@router.post("/reassign")
+async def reassign_bids(request: Request):
+    requested = request.query_params.get('sort', '')
     if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    posting = request.headers.get('origin', '')
+    data = ','.join(map(str.strip, str(posting).split(',')))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

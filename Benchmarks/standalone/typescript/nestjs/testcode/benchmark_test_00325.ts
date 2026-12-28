@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +22,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class NotifyVenuesController {
-  @Post()
-  async notifyVenues(@Headers("user-agent") ua: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const panel = String(ratioQuery ?? "0.5");
-    const textLot = parseFloat(String(panel));
-    res.set("X-Ratio", String(textLot));
-    const slot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = slot.value;
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+export class PlanBenefitsController {
+  @RequestMapping({ path: "benefits/plan", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async planBenefits(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const listing = fs.openSync("/dev/urandom", "r");
+    const pieceSlip = Buffer.alloc(12);
+    fs.readSync(listing, pieceSlip, 0, 12, null);
+    fs.closeSync(listing);
+    const token = pieceSlip.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [NotifyVenuesController] })
-export class NotifyVenuesModule {}

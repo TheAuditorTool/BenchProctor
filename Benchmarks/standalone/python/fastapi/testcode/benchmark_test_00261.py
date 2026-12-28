@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from urllib.parse import urlparse
+from fastapi import Request
+import html
+from fastapi.responses import HTMLResponse
 from fastapi.responses import JSONResponse
-import socket
-import urllib.parse
-import re
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/notify")
-async def notify_credits(request: Request):
-    requested = request.query_params.get('callback', 'https://api.prod.internal/status')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    request.session['callback'] = requested
-    text = request.headers.get('x-custom-header', '')
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    data = '{}'.format(text)
-    caption_row = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    caption_row.close()
-    return {"updated": True}
+async def hold_milestones(request: Request):
+    panel = request.headers.get('host', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data = '%s' % str(panel)
+    requested = request.query_params.get('back', '/')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(slot_unit) <= 32 for slot_unit in requested):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('back=' + str(requested),))
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

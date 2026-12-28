@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-submit_projects() {
-  user_input="`cat /dev/stdin`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+activate_coupons() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  text="${user_input}"
+  condense_sheet() { printf "%s" "$text" | sed 's/[[:space:]]*$//'; }
+  data=`condense_sheet`
+  entry_unit='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $entry_unit ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-submit_projects "$@"
+activate_coupons "$@"

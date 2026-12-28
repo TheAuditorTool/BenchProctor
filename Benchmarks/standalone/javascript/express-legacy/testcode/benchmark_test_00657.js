@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const net = require("net");
+const joi = require("joi");
 
-async function pricePackages(req, res) {
-  const requestValue = req.body.payload || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const sentence = parseFloat(String(data));
-  req.session.data = String(sentence);
+async function reassignForecasts(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/packages/price").post((req, res, next) => pricePackages(req, res).catch(next));
-};
+module.exports = { reassignForecasts };

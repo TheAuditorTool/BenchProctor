@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
 
-class PublishPromotionsController < ApplicationController
+class SummarizeGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,26 @@ class PublishPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_promotions
-    user_input = (params[:variables] || {})[:input].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+  def summarize_guests
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_region] = peer_field_value
+    part = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new(value: data.to_s)
+    unless part.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

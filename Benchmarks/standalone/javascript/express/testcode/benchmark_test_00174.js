@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const https = require("https");
 
-async function resumeWorkorders(req, res) {
-  const userInput = req.body?.field || "";
-  const caption = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(caption))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", caption);
-  const pageSheet = String(userInput);
-  const portion = [];
-  let detail = 0;
-  while (detail < pageSheet.length) { portion.push(pageSheet.slice(detail, detail + 4096)); detail += 4096; }
-  const data = portion.join('');
-  vm.runInNewContext(String(data), { Math });
+async function listRentals(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-module.exports = { resumeWorkorders };
+module.exports = listRentals;

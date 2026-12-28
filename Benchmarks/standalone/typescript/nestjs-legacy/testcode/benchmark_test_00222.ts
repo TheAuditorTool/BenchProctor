@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("enrollments")
 @UseFilters(FailureFilter)
-export class PlanItinerariesController {
-  @RequestMapping({ path: "itineraries/plan", method: RequestMethod.POST })
-  async planItineraries(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planItineraries"])).rows[0]?.value ?? "");
-    const strip = userInput;
-    const data = (strip && strip.length > 0) ? strip : 'default';
-    let cellPiece = (Date.now() % 2147483646) + 1;
-    const combinePart = () => { cellPiece = (cellPiece * 48271) % 2147483647; return cellPiece; };
-    const token = combinePart().toString(36) + combinePart().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
-  }
-
-  @RequestMapping({ path: "itineraries/plan/draft", method: RequestMethod.POST })
-  async storePlanItineraries(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planItineraries", String(draft ?? "")]);
-    return { saved: true };
+export class HoldEnrollmentsController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async holdEnrollments(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const segment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = segment.value;
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [HoldEnrollmentsController] })
+export class HoldEnrollmentsModule {}

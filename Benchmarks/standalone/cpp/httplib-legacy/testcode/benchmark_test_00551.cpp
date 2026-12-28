@@ -4,12 +4,26 @@
 #include <cstring>
 #include "httplib.h"
 
-void plan_parcels(const httplib::Request &req, httplib::Response &res)
+struct ReconcileCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReconcileCategoriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char note : user_input) { if (note == '\0') break; data.push_back(note); }
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing locale " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

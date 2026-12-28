@@ -33,22 +33,16 @@ public class BenchmarkTest00471 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00471.class);
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackPeriods(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String text = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(text)); }
-        catch (NumberFormatException networkFailure) { data = text; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
-        String postingSlip = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
-        response.setHeader("X-Region", postingSlip);
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response detailPledges(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String data = java.util.Arrays.stream(summary.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.util.Date remarkStack = java.util.Optional.ofNullable(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0))).orElse(new java.util.Date(0L));
+        long strip = remarkStack.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(strip));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

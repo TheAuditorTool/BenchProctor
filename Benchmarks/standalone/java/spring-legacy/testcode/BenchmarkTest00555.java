@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00555 {
     @InitBinder
@@ -28,19 +28,19 @@ public class BenchmarkTest00555 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/loans/archive", method = RequestMethod.GET)
-    @ResponseBody
-    public void archiveLoans(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        java.util.Map.Entry<String, Boolean> snapshot = cookieValue.startsWith("\uFEFF") ? java.util.Map.entry(cookieValue.substring(1), true) : java.util.Map.entry(cookieValue, false);
-        String data = snapshot.getValue() ? snapshot.getKey().strip() : snapshot.getKey();
-        String sampleGroup = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", sampleGroup);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+    @RequestMapping(path = {"/enrollments/transfer", "/enrollments/transfer/"}, method = RequestMethod.GET)
+    public void transferEnrollments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        String data = java.util.Optional.ofNullable(sheet).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> sheet);
+        byte[] textItem = new byte[12]; new java.security.SecureRandom().nextBytes(textItem);
+        javax.crypto.Cipher clause = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        javax.crypto.KeyGenerator content = javax.crypto.KeyGenerator.getInstance("AES");
+        content.init(256);
+        javax.crypto.SecretKey subjectStack = content.generateKey();
+        clause.init(javax.crypto.Cipher.ENCRYPT_MODE, subjectStack, new javax.crypto.spec.GCMParameterSpec(128, textItem));
+        byte[] rowStack = clause.doFinal(data.getBytes());
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(rowStack));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferBalancesController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async transferBalances(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class RestoreItinerariesController {
+  @Post("restore")
+  @UseInterceptors(AnyFilesInterceptor())
+  async restoreItineraries(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const requested = parseInt(userInput, 10);
-    const slot = requested + 1;
-    if (!(slot >= -2147483648 && slot <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(slot);
-    return { allocated: buf.length };
+    const data = nodeUtil.format("%s", userInput);
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
-
-@Module({ controllers: [TransferBalancesController] })
-export class TransferBalancesModule {}

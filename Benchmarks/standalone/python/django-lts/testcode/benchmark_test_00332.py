@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.ElementTree
-from pydantic import create_model
+import re
+import jsonschema
+from app_runtime import db_conn
 
 
-def prioritize_categories(request):
-    cell = request.POST.get('multipart_field', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    piece_card = []
-    for panel in str(cell).split(','):
-        piece_card.append(panel.strip())
-    data = ','.join(piece_card)
-    requested = request.GET.get('columns', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        request.session['columns'] = requested
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+class TransferChannels(View):
+    def post(self, request):
+        raw_body = request.body.decode('utf-8')
+        _request_doc = {'value': raw_body}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        raw_body = _request_doc['value']
+        if not re.fullmatch("^(asc|desc|name|created).*$", str(raw_body)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        raw_body = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(raw_body), str(raw_body))
+        db_conn.execute('SELECT * FROM users ORDER BY ' + str(raw_body))
+        return JsonResponse({"saved": True})

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApproveCarriersController {
-  @RequestMapping({ path: "carriers/approve", method: RequestMethod.POST })
-  async approveCarriers(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const panel = String(userInput).split(',').filter((detailLeaf) => detailLeaf.length > 0);
-    const data = panel.join(' ');
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    const listing = '"' + String(data).replace(/"/g, '""') + '"';
-    appDb.exec("UPDATE users SET locked = 1 WHERE " + listing + " = 1; ANALYZE users;");
+export class SummarizeAppointmentsController {
+  @RequestMapping({ path: "appointments/summarize", method: RequestMethod.POST })
+  async summarizeAppointments(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = decodeURIComponent(userInput);
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }

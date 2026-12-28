@@ -5,19 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class TrackWorkordersController
+class ArchiveTransfersController
 {
-    #[Route(path: '/workorders/track', name: 'workorders_track', methods: ['POST'])]
-    public function trackWorkorders(Request $request, Connection $conn)
+    #[Route(path: '/transfers/archive', name: 'transfers_archive', methods: ['POST'])]
+    public function archiveTransfers(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->query->get('id', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $entry = [];
-        foreach (explode(',', (string) $userInput) as $sentenceTile) { $entry[] = trim($sentenceTile); }
-        $data = implode(',', $entry);
-        $piece = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = ?', [$data]);
-        return new JsonResponse(['updated' => $piece], 200);
+        $outline = explode(',', (string) $userInput);
+        $pageLot = [];
+        while (count($outline)) { $pageLot[] = trim(array_shift($outline)); }
+        $data = implode(',', $pageLot);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

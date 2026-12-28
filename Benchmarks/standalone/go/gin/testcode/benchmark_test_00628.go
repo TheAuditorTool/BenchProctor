@@ -2,29 +2,50 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ConfirmCoupons(c *gin.Context) {
-	chunk := c.DefaultQuery("bundle", "Monitor arm")
-	var fragmentPage int64
-	gormDB.Table("products").Where("name = ?", chunk).Count(&fragmentPage)
-	c.Header("X-Bundle-Count", strconv.FormatInt(fragmentPage, 10))
-	snapshot := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(snapshot)
-	data := strings.Join(strings.FieldsFunc(snapshot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	caption := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(caption)
+type CloseFulfillmentsHandler struct{}
+
+func (CloseFulfillmentsHandler) handle(c *gin.Context) {
+	portion, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	detailEntry := portion.Filename
+	data := strings.ReplaceAll(detailEntry, "\x00", "")
+	entry := c.DefaultQuery("grouped", "true")
+	column := strings.ToLower(entry)
+	if !strings.HasPrefix(column, "t") && !strings.HasPrefix(column, "f") && column != "1" && column != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	passage := strconv.FormatBool(strings.HasPrefix(column, "t") || column == "1")
+	c.Header("Link", "</reports?grouped=" + url.QueryEscape(passage) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

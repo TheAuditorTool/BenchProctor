@@ -1,30 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import os
-import re
-from fastapi.responses import JSONResponse
+from fastapi import Form
+from lxml import etree
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/split")
-async def split_promotions(request: Request):
-    chunk = request.query_params.get('id', '')
-    restate_record = lambda fragment_slip: fragment_slip.strip()
-    data = restate_record(chunk)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+async def suspend_drivers(request: Request, field: str = Form('')):
+    chunk = field
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    match {'value': chunk}:
+        case {'value': data}:
+            pass
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
+    content_column = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), content_column)
     return {"updated": True}
+
+
+router.add_api_route("/drivers/suspend", suspend_drivers, methods=["POST"])

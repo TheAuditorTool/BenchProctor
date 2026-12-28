@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-const mergeFulfillments = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const entry = String(ctx.query.compact ?? "false");
-  const entryField = ["true", "1", "yes", "on"].includes(String(entry).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", entryField);
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const card = parseFloat(String(data));
-  eval(card);
+const pauseTeams = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-module.exports = { mergeFulfillments };
+module.exports = { pauseTeams };

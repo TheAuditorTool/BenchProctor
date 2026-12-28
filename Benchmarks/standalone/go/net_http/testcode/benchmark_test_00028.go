@@ -2,41 +2,29 @@
 package testcode
 
 import (
-	"bytes"
 	"context"
-	"html/template"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strings"
-	"time"
+	"os"
 
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockVenues(w http.ResponseWriter, r *http.Request) {
-	clause := r.PathValue("id")
-	data, _ := strings.CutPrefix(clause, "\ufeff")
-	subjectCard := r.URL.Query().Get("signoff")
-	if subjectCard == "" {
-		subjectCard = "Regards"
-	}
-	var detail bytes.Buffer
-	item := []byte(subjectCard)
-	if err := renderer.New().Render(&detail, item, parser.New().Parse(item)); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
-		return
-	}
-	draftStrip := detail.String()
-	redisClient.Set(context.Background(), "page:signoff", draftStrip, time.Hour)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(bioPage.Bytes())
+type ScheduleForecastsHandler struct{}
+
+func (ScheduleForecastsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	notice := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": notice})
+	headingLot := context.WithValue(context.Background(), ctxKey("request_value"), notice)
+	data, _ := headingLot.Value(ctxKey("request_value")).(string)
+	title := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	title.Write([]byte(data))
+	hashStr := hex.EncodeToString(title.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerUnlockVenues(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /venues/unlock/{id}", func(w http.ResponseWriter, r *http.Request) { UnlockVenues(w, r) })
+func registerScheduleForecasts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /forecasts/schedule", ScheduleForecastsHandler{})
 }

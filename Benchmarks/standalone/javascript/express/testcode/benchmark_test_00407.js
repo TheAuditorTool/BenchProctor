@@ -1,26 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const tls = require("tls");
 const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const path = require("path");
+const joi = require("joi");
 
-async function reopenSegments(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function closeRatings(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((passage) => fs.readFileSync(path.join("/etc/app/tls/certs", passage))) }) });
+  const noteField = userInput;
+  const data = (noteField && noteField.length > 0) ? noteField : 'default';
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-module.exports = { reopenSegments };
+module.exports = { closeRatings };

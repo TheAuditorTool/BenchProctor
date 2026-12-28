@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+import numpy as np
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-from pydantic import create_model
-from app_runtime import db
-import contextvars
+import jsonschema
 
 
-agenda_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("approve_dispatches", __name__)
+bp = Blueprint("reschedule_terms", __name__)
 
 
-@bp.post("/approve", endpoint="dispatches_approve")
-def approve_dispatches():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    agenda_group.set(user_id)
-    data = agenda_group.get()
-    requested = request.args.get('per_page', '25')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(requested)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('per_page=' + str(requested),))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+@bp.post("/reschedule", endpoint="terms_reschedule")
+def reschedule_terms():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = ' '.join(str(graphql_var).split())
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for text in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

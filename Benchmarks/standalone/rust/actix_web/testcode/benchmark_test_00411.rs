@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/campaigns/schedule")]
-pub async fn schedule_campaigns(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let section = form.get("field").cloned().unwrap_or_default();
-    let data: String = section.chars().take(1_048_576).collect();
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    data_key.truncate(24);
-    let memo_strip: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &memo_strip).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn suspend_payments(body: web::Bytes) -> HttpResponse {
+    let item = String::from_utf8_lossy(&body).to_string();
+    let data = item.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let page_leaf = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), page_leaf.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

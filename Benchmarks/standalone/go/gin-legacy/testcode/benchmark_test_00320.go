@@ -2,48 +2,52 @@
 package testcode
 
 import (
-	"log"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
-func RatePurchases(c *gin.Context) {
-	clause := c.GetHeader("X-Grouped")
-	if clause == "" {
-		clause = "true"
+func ArchiveVendors(c *gin.Context) {
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		subject, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(subject))
 	}
-	outlineExtent := strings.ToLower(clause)
-	if !strings.HasPrefix(outlineExtent, "t") && !strings.HasPrefix(outlineExtent, "f") && outlineExtent != "1" && outlineExtent != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	row := strconv.FormatBool(strings.HasPrefix(outlineExtent, "t") || outlineExtent == "1")
-	log.Printf("request grouped=%s", row)
-	tile := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(tile)
-	data := tile
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var quoteRecord []string
+	for _, portionPanel := range strings.Split(rawBody, ",") {
+		if portionPanel != "" {
+			quoteRecord = append(quoteRecord, portionPanel)
+		}
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	data := strings.Join(quoteRecord, ",")
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	pageRow, err := bcrypt.GenerateFromPassword([]byte(hex.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		c.Header("X-User-Id", account.SelectAttr("id"))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(pageRow))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -6,37 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
 
-void duplicate_lessons(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void merge_surveys(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *subject = fmemopen(data, sizeof(data) - 1, "w");
-    if (subject != NULL) { fputs(user_input, subject); fclose(subject); }
-    int _mlen = (int)strnlen(data, 512);
-    FILE *piece_leaf = fopen("/etc/app/keys/archive.pub", "r");
-    if (piece_leaf == NULL) return;
-    EVP_PKEY *block = PEM_read_PUBKEY(piece_leaf, NULL, NULL, NULL);
-    fclose(piece_leaf);
-    if (block == NULL) return;
-    unsigned char record[1024];
-    if (EVP_PKEY_get_size(block) > (int)sizeof(record)) { EVP_PKEY_free(block); return; }
-    unsigned char *title = record;
-    int block_group = 0;
-    unsigned char excerpt[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int entry = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &title, &block_group, excerpt, &block, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, quote = 0;
-    if (entry == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &quote) == 1) _coutl += quote;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(block);
-    fwrite(record, 1, (size_t)block_group, stdout);
-    fwrite(excerpt, 1, sizeof(excerpt), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _n = strlen(data);
+    memcpy(_dst, data, _n + 1);
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    merge_surveys(argc, argv);
+    return 0;
 }

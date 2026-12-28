@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
+require "net/ldap"
 
-class SettleSegments < Sinatra::Base
+class PublishAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +18,26 @@ class SettleSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/segments/settle" do
-    user_input = request.body.read
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    detail = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = detail["value"]
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    content_tile = OpenSSL::Random.random_bytes(32)
-    extent = OpenSSL::Cipher.new("chacha20-poly1305")
-    extent.encrypt
-    extent.key = content_tile[0, extent.key_len]
-    piece = extent.random_iv
-    extent.auth_data = ""
-    item = piece + extent.update(data.to_s) + extent.final + extent.auth_tag
-    segment_sheet = partner.public_key.encrypt(content_tile, rsa_padding_mode: "oaep")
+    data = [user_input, nil].compact.first
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
+    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
     content_type :json
-    JSON.generate({ envelope: Base64.strict_encode64(segment_sheet + item) })
+    JSON.generate({ view: peer_field_value, accounts: entries.map { |entry| entry[:uid].first } })
   end
 end

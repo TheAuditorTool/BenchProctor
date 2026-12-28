@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
+const joi = require("joi");
 
-const activateLessons = async (ctx) => {
+const suspendPurchases = async (ctx) => {
   const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const posting = String(ctx.query.channel ?? "stable");
+  const fragmentTile = childProcess.execFileSync("echo", [posting]).toString().trim();
+  ctx.set("X-Channel", fragmentTile);
   const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+  const remarkStack = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: panelStrip, value: excerptLot } = remarkStack.validate(data);
+  if (panelStrip) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + excerptLot);
+  ctx.body = { ack: true };
 }
 
-module.exports = { activateLessons };
+module.exports = { suspendPurchases };

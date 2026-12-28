@@ -6,34 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <regex.h>
 
-void rate_shipments(int argc, char **argv)
+void cancel_agreements(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *topic = "status";
-    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) topic = data;
-        regfree(&_re);
+    printf("showing locale %s\n", _opt_kept);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t extent;
+    regmatch_t record_card[2];
+    if (regcomp(&extent, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&extent, user_input, 2, record_card, 0) == 0 && record_card[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(record_card[1].rm_eo - record_card[1].rm_so), user_input + record_card[1].rm_so);
+        regfree(&extent);
     }
-    char item_card[512];
-    snprintf(item_card, sizeof(item_card), "id -nG -- %s", topic);
-    char *const _sp_argv[] = { "sh", "-c", item_card, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", data);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    cancel_agreements(argc, argv);
+    return 0;
 }

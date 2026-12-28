@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -19,25 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelMembershipsController {
+export class UnlockPurchasesController {
   @Post()
-  async cancelMemberships(@Headers("referer") referer: string): Promise<unknown> {
+  async unlockPurchases(@Headers("referer") referer: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (taskFault) { data = userInput; }
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const streamIv = crypto.randomBytes(12);
-    const content = crypto.createCipheriv("aes-256-gcm", streamKey, streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), content, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, content.getAuthTag()])); });
+    const sample = String(compactQuery ?? "false");
+    const summaryLot = ["true", "1", "yes", "on"].includes(String(sample).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", summaryLot);
+    const data = decodeURIComponent(userInput);
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
   }
 }
 
-@Module({ controllers: [CancelMembershipsController] })
-export class CancelMembershipsModule {}
+@Module({ controllers: [UnlockPurchasesController] })
+export class UnlockPurchasesModule {}

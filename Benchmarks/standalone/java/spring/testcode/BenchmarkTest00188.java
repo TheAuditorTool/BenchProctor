@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/campaigns")
 @Validated
 public class BenchmarkTest00188 {
     @InitBinder
@@ -29,15 +29,16 @@ public class BenchmarkTest00188 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/receipts/prioritize", consumes="multipart/form-data")
-    public void prioritizeReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        java.util.regex.Matcher outlineExtent = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(card);
-        String data = outlineExtent.matches() ? outlineExtent.group(1) : "";
-        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/unlock", name = "campaigns.unlock")
+    public void unlockCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = xCustomHeader != null ? xCustomHeader : "";
+        java.io.StringWriter quotePage = new java.io.StringWriter();
+        new java.io.PrintWriter(quotePage).printf("%s", summary);
+        String data = quotePage.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        response.sendRedirect(data);
     }
 }

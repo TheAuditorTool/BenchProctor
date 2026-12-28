@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdlib>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-struct EstimateCoursesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void EstimateCoursesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void prioritize_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    const std::string::size_type column = 1048576;
-    auto passage_leaf = [column](const std::string &portion) { return portion.size() > column ? portion.substr(0, column) : portion; };
-    std::string data = passage_leaf(user_input);
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    if (_plan == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    long _rid = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

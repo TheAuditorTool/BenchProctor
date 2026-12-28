@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from fastapi.responses import JSONResponse
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/summarize")
-async def summarize_workorders(request: Request):
-    paragraph = request.headers.get('x-forwarded-for', '')
-    data = '%s' % str(paragraph)
-    requested = request.query_params.get('theme', 'light')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+@router.post("/create")
+async def create_rewards(request: Request):
+    sample = request.headers.get('origin', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    chunk_field = 'json' if str(sample).lstrip().startswith('{') else 'text'
+    match chunk_field:
+        case 'json':
+            data = str(sample).strip()
+        case _:
+            data = str(sample)
+    row = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(row, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

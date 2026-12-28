@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ctypes
-import functools
+import ldap
+import os
+import re
 
 
-def create_warehouses(request):
-    memo = request.body.decode('utf-8')
-    strip_part = functools.partial(''.join, [str(memo)])
-    data = strip_part()
+def pin_accounts(request):
+    sheet = request.META.get('HTTP_ORIGIN', '')
+    outline_leaf = []
+    for note in str(sheet).split(','):
+        outline_leaf.append(note.strip())
+    data = ','.join(outline_leaf)
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['sort'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    count = int(data)
-    portion = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JsonResponse({'allocated': len(portion)}, status=200)
-
-
-urlpatterns = [
-    path("warehouses/create", create_warehouses, name="warehouses-create"),
-]
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True})

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00488 {
     @InitBinder
@@ -28,23 +28,16 @@ public class BenchmarkTest00488 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/batches/estimate", method = RequestMethod.GET)
-    @ResponseBody
-    public void estimateBatches(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Sort"), "all");
-        class BookletBatch {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String memo;
-            BookletBatch(String memo) { this.memo = memo; }
-        }
-        javax.validation.Validator memoTile = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!memoTile.validate(new BookletBatch(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        response.setHeader("X-Sort", sideRequested);
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        String data = String.join(" ", acceptValue.split("[ \\t]+"));
-        try (redis.clients.jedis.Jedis sheet = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            sheet.setex("verified-email:" + data, 3600, "true");
-        }
+    @RequestMapping(path = {"/dispatches/create/{*pathId}"}, method = RequestMethod.GET)
+    public void createDispatches(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        java.util.List<String> portionPage = new java.util.ArrayList<>();
+        for (String topic : note.split(",")) { portionPage.add(topic.trim()); }
+        String data = String.join(",", portionPage);
+        int clause = Integer.parseInt(data);
+        byte[] excerpt = new byte[clause * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(excerpt.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

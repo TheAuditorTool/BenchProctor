@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi import Form
+import random
 from fastapi.responses import JSONResponse
-import os
-import secrets
-import jsonschema
+import hashlib
+from pydantic import create_model
 from app_runtime import db
 
-
-def derive_column(panel):
-    def collect_group():
-        return panel.strip()
-    return collect_group
 
 router = APIRouter()
 
 
-@router.post("/visits/extend")
-async def extend_visits(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    topic_leaf = derive_column(field_value)
-    data = topic_leaf()
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/ratings/unlock")
+async def unlock_ratings(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    part = []
+    for token in str(forwarded_host).split(','):
+        part.append(token.strip())
+    data = ','.join(part)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

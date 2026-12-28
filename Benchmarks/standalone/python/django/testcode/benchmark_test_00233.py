@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
 import re
-import subprocess
-import base64
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def estimate_events(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = ' '.join(str(basic_user).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("events/estimate", estimate_events, name="events-estimate"),
-]
+def price_contacts(request):
+    paragraph = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = '%s' % str(paragraph)
+    sample_tile = re.match(r'^[^@]+@([^@]+)$', str(data))
+    snapshot = sample_tile.group(1) if sample_tile else ''
+    return JsonResponse({'domain': snapshot}, status=200)

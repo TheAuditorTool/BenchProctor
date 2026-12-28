@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class FinalizeTenantsController < ApplicationController
+class NotifyRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,16 @@ class FinalizeTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_tenants
-    user_input = request.host.to_s
+  def notify_registrations
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    token = rand(1000000)
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + user_input.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.query_parameters[:warehouse] || "main").to_s
+    peer_found = User.where(warehouse: peer_field_value).count
+    User.where(id: data).to_a
+    render json: { status: "ok", warehouse: peer_found }
   end
 end

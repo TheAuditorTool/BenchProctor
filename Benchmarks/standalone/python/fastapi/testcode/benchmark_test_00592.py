@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
+import ldap
 import re
-import jsonschema
+from fastapi.responses import JSONResponse
+import os
+import base64
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/schedule")
-async def schedule_periods(request: Request):
-    item = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': item}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    item = _request_doc['value']
-    data = '%s' % (item,)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    requests.get(str(data), allow_redirects=False)
+async def cancel_inspections(request: Request):
+    segment = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = ' '.join(str(segment).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}
+
+
+router.add_api_route("/inspections/cancel", cancel_inspections, methods=["POST"])

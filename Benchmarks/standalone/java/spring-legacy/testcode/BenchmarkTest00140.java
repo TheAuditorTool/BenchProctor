@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00140 {
     @InitBinder
@@ -29,14 +28,18 @@ public class BenchmarkTest00140 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/duplicate", name = "tasks.duplicate")
-    public void duplicateTasks(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portion = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        java.security.MessageDigest itemExtent = java.security.MessageDigest.getInstance("SHA3-256");
-        java.security.DigestInputStream panel = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(portion.getBytes(java.nio.charset.StandardCharsets.UTF_8)), itemExtent);
-        panel.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(itemExtent.digest()));
+    @PostMapping({"/prescriptions/reschedule", "/prescriptions/reschedule/"})
+    public void reschedulePrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("zoom"), "1");
+        double page;
+        try { page = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException fetchError) { response.sendError(400); return; }
+        String stripEntry = String.valueOf(page);
+        response.setHeader("X-Zoom", stripEntry);
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String data = java.util.Optional.ofNullable(fieldValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fieldValue);
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

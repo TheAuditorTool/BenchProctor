@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_reviews() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  echo -n "$data" | md5sum
+notify_installments() {
+  user_input="$(cat /etc/app/config)"
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  _hash=$(printf '%s' "$user_input" | mkpasswd --stdin --method=yescrypt)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-update_reviews "$@"
+notify_installments "$@"

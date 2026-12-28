@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeSerialize = require("node-serialize");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function suspendCustomers(req, res) {
-  const userInput = req.body || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (recordException) { data = userInput; }
-  const heading = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!heading) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const topicSlip = String(data);
-  const quote = topicSlip.lastIndexOf(".");
-  const outline = quote > 0 ? topicSlip.slice(0, quote) : "";
-  const subject = Buffer.from(crypto.createHmac("sha256", heading).update(outline).digest("base64url"));
-  const titleRow = Buffer.from(topicSlip.slice(quote + 1));
-  if (!outline || subject.length !== titleRow.length || !crypto.timingSafeEqual(subject, titleRow)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  nodeSerialize.unserialize(outline);
-  res.json({ done: true });
+async function trackPrograms(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = suspendCustomers;
+module.exports = { trackPrograms };

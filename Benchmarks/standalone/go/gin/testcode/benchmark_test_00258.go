@@ -2,38 +2,30 @@
 package testcode
 
 import (
-	"math/bits"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func DuplicateWarranties(c *gin.Context) {
-	entry, err := c.FormFile("upload")
+type AssignDiscountsHandler struct{}
+
+func (AssignDiscountsHandler) handle(c *gin.Context) {
+	note := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(note)
+	data := strings.TrimFunc(note, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	stripSlip := entry.Filename
-	_ = (&yaml.Node{}).Encode(stripSlip)
-	var data string
-	if stripSlip != "" {
-		data = stripSlip
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
+	procState, err := proc.Wait()
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	subject, fragment := bits.Mul32(uint32(recordCount), exportRecordSize)
-	if subject != 0 {
-		c.String(http.StatusBadRequest, "record count too large")
-		return
-	}
-	exportBuf := make([]byte, 0, fragment)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

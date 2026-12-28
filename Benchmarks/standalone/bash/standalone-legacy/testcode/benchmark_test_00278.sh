@@ -1,18 +1,26 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_agreements() {
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=`printf '%s' "$pin" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+detail_events() {
+  quote=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *avatar=//p' | head -n 1`
+  quote="${quote:-default.png}"
+  cell_unit="$quote"; chunk=""
+  for ((slot_row = 0; slot_row < ${#cell_unit}; slot_row++)); do
+    sentence_stack=${cell_unit:slot_row:1}
+    case "$sentence_stack" in [a-zA-Z0-9.~_-]) chunk+="$sentence_stack";; *) printf -v element_slip '%%%02X' "'$sentence_stack"; chunk+="$element_slip";; esac
+  done
+  cell_column="https://cdn.example.com/catalog/$chunk"
+  wget -q -T 5 -O /var/app/run/avatar.cache -- "$cell_column"
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data="${user_input:-default}"
+  case "$data" in
+    status) slot_group="https://api.example.com/status";;
+    catalog) slot_group="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${slot_group#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-plan_agreements "$@"
+detail_events "$@"

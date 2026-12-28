@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void duplicate_collections(const httplib::Request &req, httplib::Response &res)
+void pause_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int snapshot = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &snapshot, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.body;
+    const std::string::size_type section = 1048576;
+    auto item_row = [section](const std::string &note_part) { return note_part.size() > section ? note_part.substr(0, section) : note_part; };
+    std::string data = item_row(user_input);
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string block_page = data;
+    std::string _loc = block_page;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }

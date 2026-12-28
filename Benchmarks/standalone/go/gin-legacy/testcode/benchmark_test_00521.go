@@ -3,17 +3,44 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-type UnlockCarriersHandler struct{}
-
-func (UnlockCarriersHandler) handle(c *gin.Context) {
-	hostValue := c.Request.Host
-	theme := c.DefaultQuery("theme", "classic")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "session", Value: hostValue, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+func TallySurveys(c *gin.Context) {
+	text, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	sampleSheet := strings.NewReplacer("\x00", "").Replace
+	data := sampleSheet(text)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

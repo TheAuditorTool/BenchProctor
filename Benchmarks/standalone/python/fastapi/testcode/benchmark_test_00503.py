@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import yaml
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import Request
+import logging
+import re
+from pydantic import create_model
 
 
-router = APIRouter()
+logging.basicConfig(level=logging.INFO)
 
-
-@router.post("/archive")
-async def archive_terms(request: Request):
-    portion = request.cookies.get('session_token', '')
-    _request_doc = {'value': portion}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    panel_page = {'value': '', 'mode': 'plain'} | {'value': portion}
-    data = panel_page['value']
-    documents = [sheet for sheet in yaml.safe_load_all(str(data))]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+async def summarize_venues(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = re.fullmatch(r'(.*)', str(raw_body), re.DOTALL).group(1)
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        request.session['bio'] = requested
+    logging.info('User action: ' + str(data))
+    return {"updated": True}

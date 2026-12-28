@@ -2,23 +2,38 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func MergeParcels(c *gin.Context) {
-	strip := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": strip})
-	data := strings.TrimFunc(strip, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
+func CreateClinics(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	if chunk := c.GetHeader("X-Recovery-Code"); chunk != "" {
+		partRecord, err := bcrypt.GenerateFromPassword([]byte(chunk), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(partRecord))
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	excerptPanel, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, excerptPanel))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

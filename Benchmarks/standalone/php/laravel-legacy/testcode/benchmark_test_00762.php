@@ -4,26 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-enum CloseTransfersBillingCycle: string
+class ReserveReviewsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function reserveReviews(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class CloseTransfersController
-{
-    public function __invoke(Request $request)
-    {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $snapshot): string => strtoupper($snapshot[0]), (string) $userInput);
-        $cycle = CloseTransfersBillingCycle::tryFrom((string)$data);
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $data = array_values(array_filter([$userInput, null], fn ($remark) => $remark !== null))[0];
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $partBatch = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $content = $partBatch !== false && fwrite($partBatch, 'export.ready:1|c') !== false;
+        return response()->json(['sent' => $content], 200);
     }
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "appointments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankCarriersController {
-  @RequestMapping({ path: "carriers/rank", method: RequestMethod.POST })
-  async rankCarriers(@Headers("authorization") basicAuth: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const inviteParam = String(inviteQuery ?? "");
-    if (inviteParam) {
-      const text = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + text + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
-    }
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class ReassignAppointmentsController {
+  @Post("reassign")
+  async reassignAppointments(@Body("field") field: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const strip = String(expandedQuery ?? "true");
+    const draftField = ["true", "1", "yes", "on"].includes(String(strip).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", draftField);
+    const data = `${userInput}`;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }

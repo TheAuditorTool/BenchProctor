@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lots")
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class ShowLotsController {
-  @Post("show")
-  async showLots(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const excerpt: string[] = [];
-    const composeRecord = (cardPiece: string): void => { excerpt.push(cardPiece); };
-    String(userInput).split("\n").forEach(composeRecord);
-    const data: string = excerpt.join("\n");
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
-    return { created: true };
+export class TrackAddressesController {
+  @RequestMapping({ path: "track", method: RequestMethod.POST })
+  async trackAddresses(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const extent = userInput;
+    const data = (extent && extent.length > 0) ? extent : 'default';
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }
+
+@Module({ controllers: [TrackAddressesController] })
+export class TrackAddressesModule {}

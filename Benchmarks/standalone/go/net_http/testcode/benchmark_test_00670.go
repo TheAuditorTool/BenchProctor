@@ -2,33 +2,52 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"bytes"
+	"context"
+	"encoding/json"
+	"html/template"
 	"net/http"
+	"regexp"
 	"strings"
+	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func MergeTerms(w http.ResponseWriter, r *http.Request) {
-	subject, _, _ := r.BasicAuth()
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	var fields []string
-	for _, field := range strings.Split(subject, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func TrackDevices(w http.ResponseWriter, r *http.Request) {
+	heading := r.URL.Query().Get("subtitle")
+	if heading == "" {
+		heading = "Overview"
 	}
-	data := strings.Join(fields, ",")
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	fieldEntry := bluemonday.UGCPolicy().Sanitize(heading)
+	redisClient.Set(context.Background(), "page:subtitle", fieldEntry, time.Hour)
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rowPage := reqBody.Item.Value
+	_ = validator.New().Var(rowPage, "omitempty")
+	data := strings.TrimFunc(rowPage, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	cardTile := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !cardTile.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(bioPage.Bytes())
 }
 
-func registerMergeTerms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /terms/merge", func(w http.ResponseWriter, r *http.Request) { MergeTerms(w, r) })
+func registerTrackDevices(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /devices/track", func(w http.ResponseWriter, r *http.Request) { TrackDevices(w, r) })
 }

@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const priceCourses = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const field = String(ctx.query.owner ?? "none");
-  const { DataSource } = require("typeorm");
-  const cardPiece = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await cardPiece.initialize();
-  const { escapeIdentifier } = require("pg");
-  const topic = await cardPiece.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(field)));
-  ctx.set("X-Owner", Object.keys(topic ?? {}).length > 0 ? "listed" : "new");
-  await cardPiece.query("SELECT * FROM users ORDER BY " + data);
-  ctx.body = { ack: true };
+const publishPromotions = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  function laySlip(paragraph) { return String(paragraph).normalize("NFC"); }
+  const data = laySlip(userInput);
+  const cardPiece = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: topic, value: elementRecord } = cardPiece.validate(data);
+  if (topic) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + elementRecord + "']", xmlDoc);
+  ctx.body = { found: accounts.length }; return;
 }
 
 const router = new Router();
-router.post("/courses/price/:id", priceCourses);
+router.post("/publish", publishPromotions);
 module.exports = router;

@@ -3,24 +3,33 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
+#include <map>
 
-void prioritize_returns(int argc, char **argv)
+void pause_periods(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "locale: " << _opt_copy.get() << std::endl;
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view=" << _opt_text << '\n';
+    char *_dst = new char[data.size() + 1];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    pause_periods(argc, argv);
+    return 0;
 }

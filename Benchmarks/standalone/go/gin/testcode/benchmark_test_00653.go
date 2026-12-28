@@ -2,48 +2,42 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func NotifyRosters(c *gin.Context) {
-	if pin := c.GetHeader("X-Pin"); pin != "" {
-		element, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
-		if err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(element))
-	}
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	listingColumn := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(listingColumn, r) {
-			return -1
+func ShowLeases(c *gin.Context) {
+	var text string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowLeases").Scan(&text)
+	unfoldColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
 		return r
-	}, authHeader)
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+	}
+	data := strings.Map(unfoldColumn, text)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+}
+
+func StoreShowLeases(c *gin.Context) {
+	draftGroup := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowLeases", draftGroup); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,30 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import jsonschema
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db, db_conn
+from pydantic import Field, ValidationError, create_model
+from app_runtime import db
 
 
-def adapt_column(record):
-    def derive_stack():
-        return record.strip()
-    return derive_stack
+class ScrollPart(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/pickups/summarize", methods=["POST"])
-async def summarize_pickups(request: Request):
-    requested = request.query_params.get('theme', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
-    page_sheet = request.headers.get('authorization', '')
-    page_sheet = create_model('_RequestModel', value=(str | None, None))(value=page_sheet).value
-    section = adapt_column(page_sheet)
-    data = section()
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
+@router.api_route("/subscriptions/rate", methods=["POST"])
+async def rate_subscriptions(request: Request, req: ScrollPart):
+    paragraph = req.payload
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = str(paragraph)[:1048576]
+    requested = request.query_params.get('page', '1')
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%\\-]+\\Z")))(value=str(requested))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}

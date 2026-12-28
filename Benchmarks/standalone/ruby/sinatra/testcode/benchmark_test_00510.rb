@@ -3,14 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "digest"
-require "sequel"
+require "active_model"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ArchiveMenus < Sinatra::Base
+class ReserveBranches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,25 +18,19 @@ class ArchiveMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    detail = { "value" => user_input }
-    data = detail.fetch("value", "")
-    peer_field_value = params[:pin].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      DB[:pins].insert(code_hash: peer_kept)
-    end
-    strip_unit = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(strip_unit)
-    hasher.update(data.to_s)
-    stored = strip_unit + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post Mustermann.new("/branches/reserve") do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    panel = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    note_row = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    quote = OpenSSL::Cipher::AES256.new(:CBC)
+    quote.encrypt
+    quote.key = panel
+    page = quote.random_iv
+    segment = page + quote.update(data.to_s) + quote.final
+    strip_unit = segment + OpenSSL::HMAC.digest("SHA256", note_row, segment)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ ciphertext: Base64.strict_encode64(strip_unit) })
   end
 end

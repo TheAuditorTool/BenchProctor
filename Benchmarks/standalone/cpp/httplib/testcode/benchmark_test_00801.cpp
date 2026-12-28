@@ -1,34 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void suspend_products(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
-}
+struct RatePledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_suspend_products(httplib::Server &svr)
+void RatePledgesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/products/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_products(req, res); });
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "offset: " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    res.set_content("ok", "text/plain");
 }

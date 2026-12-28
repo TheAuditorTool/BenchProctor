@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00086 {
 
@@ -33,31 +34,36 @@ public class BenchmarkTest00086 {
         }
     }
 
+    record RegisterCard(String payload) {
+        RegisterCard { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
-    @Path("/")
+    @Path("/bids/lock")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackVendors(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        String data = String.format("%.65536s", portion);
-        java.security.KeyStore entryPage = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        entryPage.load(null, null);
-        java.security.cert.CertificateFactory sentence = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> title = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path chunk : title) {
-                try (java.io.InputStream contentStrip = java.nio.file.Files.newInputStream(chunk)) {
-                    entryPage.setCertificateEntry(chunk.getFileName().toString(), sentence.generateCertificate(contentStrip));
+    public Response lockBids(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+        RegisterCard payload = new RegisterCard(element);
+        String data = payload.payload();
+        java.security.KeyStore captionTile = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        captionTile.load(null, null);
+        java.security.cert.CertificateFactory extent = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> recordItem = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path sampleStrip : recordItem) {
+                try (java.io.InputStream noticeRow = java.nio.file.Files.newInputStream(sampleStrip)) {
+                    captionTile.setCertificateEntry(sampleStrip.getFileName().toString(), extent.generateCertificate(noticeRow));
                 }
             }
         }
-        java.security.cert.PKIXBuilderParameters piece = new java.security.cert.PKIXBuilderParameters(entryPage, new java.security.cert.X509CertSelector());
-        piece.setRevocationEnabled(true);
+        java.security.cert.PKIXBuilderParameters elementPanel = new java.security.cert.PKIXBuilderParameters(captionTile, new java.security.cert.X509CertSelector());
+        elementPanel.setRevocationEnabled(true);
         java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory block = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        block.init(new javax.net.ssl.CertPathTrustManagerParameters(piece));
-        javax.net.ssl.SSLContext draft = javax.net.ssl.SSLContext.getInstance("TLS");
-        draft.init(null, block.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(draft.getSocketFactory());
+        javax.net.ssl.TrustManagerFactory elementSlip = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        elementSlip.init(new javax.net.ssl.CertPathTrustManagerParameters(elementPanel));
+        javax.net.ssl.SSLContext partPage = javax.net.ssl.SSLContext.getInstance("TLS");
+        partPage.init(null, elementSlip.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(partPage.getSocketFactory());
         javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
         ratesConn.connect();
         response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));

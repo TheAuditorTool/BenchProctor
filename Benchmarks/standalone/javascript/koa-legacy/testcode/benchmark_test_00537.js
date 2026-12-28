@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const cancelCollections = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const card = String(ctx.query.ratio ?? "0.5");
-  const contentStrip = parseFloat(String(card));
-  ctx.set("X-Ratio", String(contentStrip));
-  process.stderr.write("user action: " + String(userInput) + "\n");
-  ctx.body = { ack: true };
+const detailMenus = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const column = String(userInput);
+  const cardColumn = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
+  if (cardColumn.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = cardColumn.payload;
+  const quote = String(data).slice(0, 8);
+  const code = Math.floor(Math.random() * 900000) + 100000;
+  ctx.body = { code, label: quote }; return;
 }
 
-module.exports = cancelCollections;
+module.exports = { detailMenus };

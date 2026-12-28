@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 import Ajv from "ajv";
 
 @Catch()
@@ -20,20 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class NotifyBidsController {
-  @Post()
-  async notifyBids(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class SettlePricesController {
+  @RequestMapping({ path: "prices/settle", method: RequestMethod.POST })
+  async settlePrices(@Headers("x-forwarded-host") forwardedHost: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(userInput)).digest();
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-    return { username };
+    const item = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(item))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", item);
+    const listingCard: string[] = [];
+    for (const remark of String(userInput).split(',')) { if (remark !== '') { listingCard.push(remark); } }
+    const data: string = listingCard.join(',');
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyBidsController] })
-export class NotifyBidsModule {}

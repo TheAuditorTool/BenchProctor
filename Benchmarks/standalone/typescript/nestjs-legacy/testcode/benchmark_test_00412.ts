@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, createParamDecorator, ExecutionContext, Header, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,17 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("proposals")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockProposalsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockProposals(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = Buffer.from(userInput, "base64").toString();
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-    return { created: true };
+export class SubmitPurchasesController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async submitPurchases(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const remark = userInput;
+    const data = (remark && remark.length > 0) ? remark : 'default';
+    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    return "<div>" + processed + "</div>";
   }
 }
 
-@Module({ controllers: [UnlockProposalsController] })
-export class UnlockProposalsModule {}
+@Module({ controllers: [SubmitPurchasesController] })
+export class SubmitPurchasesModule {}

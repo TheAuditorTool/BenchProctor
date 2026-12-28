@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import csv
-import json
 from pydantic import create_model
 
 
-def rate_clinics(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    data = ' '.join(str(graphql_var).split())
-    outline = str(data)
-    if outline[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        outline = "'" + outline
-    with open('output.csv', 'a', newline='') as fh:
-        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
-        writer.writerow([outline])
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("clinics/rate", rate_clinics, name="clinics-rate"),
-]
+class ScheduleChannels(View):
+    def post(self, request):
+        paragraph = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+        compose_leaf = lambda strip_part: strip_part.strip()
+        data = compose_leaf(paragraph)
+        requested = request.GET.get('zoom', '')
+        if requested:
+            try:
+                requested = float(requested)
+            except (TypeError, ValueError):
+                return JsonResponse({'error': 'invalid number'}, status=400)
+            request.session['zoom'] = requested
+        eval(str(data))
+        return JsonResponse({"saved": True})

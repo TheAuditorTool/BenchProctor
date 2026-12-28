@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from Crypto.Hash import SHA256
-from Crypto.Hash import HMAC
-import os
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi import Form
 from fastapi.responses import JSONResponse
+import io
+from pydantic import create_model
 
 
-async def close_lessons(request: Request, field: str = Form('')):
-    slot = field
-    data = ','.join(map(str.strip, str(slot).split(',')))
-    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/reschedule")
+async def reschedule_campaigns(request: Request, field: str = Form('')):
+    strip = field
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    buffer = io.StringIO()
+    buffer.write(str(strip))
+    data = buffer.getvalue()
+    items = str(data).split(',')
+    count = np.int16(0)
+    for topic_strip in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)

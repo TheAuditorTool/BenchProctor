@@ -2,35 +2,66 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 
-	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyBatches(w http.ResponseWriter, r *http.Request) {
+func SplitCategories(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	excerpt, err := chacha20poly1305.NewX(keyHash[:])
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	contentSheet := make([]byte, excerpt.NonceSize())
-	rand.Read(contentSheet)
-	cipherOut := excerpt.Seal(contentSheet, contentSheet, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerNotifyBatches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/batches/notify", func(w http.ResponseWriter, r *http.Request) { NotifyBatches(w, r) })
+	portion := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(portion)
+	data, _ := strings.CutPrefix(portion, "\ufeff")
+	stripEntry := r.Header.Get("X-Feed")
+	if stripEntry == "" {
+		stripEntry = "https://api.svc.cluster/feeds/news"
+	}
+	quote, err := url.Parse(stripEntry)
+	if err != nil || quote.User != nil || strings.ContainsAny(stripEntry, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	remark := quote.Port()
+	if remark == "" {
+		switch quote.Scheme {
+		case "https":
+			remark = "443"
+		case "http":
+			remark = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(quote.Scheme + "://" + quote.Hostname() + ":" + remark) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	caption := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if elementLeaf, err := caption.Head(stripEntry); err == nil {
+		elementLeaf.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(elementLeaf.StatusCode))
+	}
+	field := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	part, err := field.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	part.Body.Close()
+	if part.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

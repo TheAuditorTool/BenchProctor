@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "active_model"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SubmitLoans < Sinatra::Base
+class PriceQuotes < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +18,12 @@ class SubmitLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    title = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = title.shuffle.first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/quotes/price" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    row = CSV.generate_line([user_input.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ exported: true })
   end
 end

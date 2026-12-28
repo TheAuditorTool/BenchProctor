@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,13 +16,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RateTripsController {
-  @RequestMapping({ path: "trips/rate", method: RequestMethod.POST })
-  async rateTrips(@Query("id") id: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class HoldStoresController {
+  @RequestMapping({ path: "stores/hold", method: RequestMethod.POST })
+  async holdStores(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = `${userInput}`;
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
     return { created: true };
   }
 }

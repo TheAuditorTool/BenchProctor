@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "net/ldap"
 
-class DetailVouchersController < ApplicationController
+class ArchiveSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,22 @@ class DetailVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_vouchers
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    slot = -> { user_input.to_s.strip }
-    data = slot.call
-    cell_record = OpenSSL::Cipher::AES.new(256, :ECB)
-    cell_record.encrypt
-    cell_record.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    notice = cell_record.update(data.to_s) + cell_record.final
-    render json: { ciphertext: Base64.strict_encode64(notice) }
+  def archive_seasons
+    user_input = request.headers["Origin"].to_s
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_region] = peer_field_value
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    render json: { status: "ok" }
   end
 end

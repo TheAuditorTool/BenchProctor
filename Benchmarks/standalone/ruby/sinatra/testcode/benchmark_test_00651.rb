@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
-require "open3"
+require "net/ldap"
 
-class TallyForecasts < Sinatra::Base
+class ScheduleLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,15 +17,26 @@ class TallyForecasts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/forecasts/tally") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |page| page.provided? && page.basic? ? page.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    block_strip = Shellwords.escape(peer_field_value)
-    system("logger -t label -- " + block_strip)
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    sample_panel = user_input.to_s.split(',', -1)
+    remark_part = []
+    remark_part << sample_panel.shift.strip until sample_panel.empty?
+    data = remark_part.join(',')
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
+    JSON.generate({ updated: updated })
   end
 end

@@ -2,60 +2,69 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
 	"io/ioutil"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
-	"golang.org/x/crypto/argon2"
-	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
-type PrioritizeRatingsHandler struct{}
+type SettlePricesHandler struct{}
 
-func (PrioritizeRatingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (SettlePricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
-	}
-	if pin := r.Header.Get("X-Pin"); pin != "" {
-		segment, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(segment))
 	}
 	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	columnRow := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(columnRow, r) {
-			return -1
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	phraseUnit := strings.Split(xmlBody, ",")
+	for i, field := range phraseUnit {
+		phraseUnit[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(phraseUnit, ",")
+	entry := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	chunkRow, draftPanel := entry[data]
+	if !draftPanel {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	beaconURL, err := url.Parse(chunkRow)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
 		}
-		return r
-	}, rawBody)
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	card := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, card))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPrioritizeRatings(serveMux *http.ServeMux) {
-	serveMux.Handle("/ratings/prioritize", PrioritizeRatingsHandler{})
+func registerSettlePrices(serveMux *http.ServeMux) {
+	serveMux.Handle("/prices/settle", SettlePricesHandler{})
 }

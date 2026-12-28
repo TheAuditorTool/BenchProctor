@@ -2,42 +2,55 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func UpdateQuotes(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	text := strings.Split(graphqlVar, ",")
-	data := strings.Join(text, " ")
-	sentenceSlip := c.DefaultQuery("preset", "config.json")
-	fragment := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !fragment[sentenceSlip] {
-		c.String(http.StatusForbidden, "forbidden")
+func ResumePortfolios(c *gin.Context) {
+	item := c.DefaultQuery("zoom", "1.5")
+	var passagePart float64
+	if _, err := fmt.Sscanf(item, "%f", &passagePart); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	notice := "/var/app/data/" + sentenceSlip
-	if block, err := os.Stat(notice); err == nil {
-		c.Header("X-Preset-Size", strconv.FormatInt(block.Size(), 10))
+	text := strconv.FormatFloat(passagePart, 'f', -1, 64)
+	c.Header("Link", "</reports?zoom=" + url.QueryEscape(text) + ">; rel=\"self\"")
+	panelTile := c.Param("id")
+	data, _ := url.QueryUnescape(panelTile)
+	captionSlip := strings.ToLower(data)
+	if !strings.HasPrefix(captionSlip, "t") && !strings.HasPrefix(captionSlip, "f") && captionSlip != "1" && captionSlip != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
 	}
-	textEntry := filepath.Join("/var/app/data", filepath.Base(data))
-	reportFile, err := os.Open(textEntry)
+	subjectUnit := strconv.FormatBool(strings.HasPrefix(captionSlip, "t") || captionSlip == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + subjectUnit + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerResumePortfolios(r gin.IRouter) {
+	r.Group("/portfolios").POST("/resume/:id", ResumePortfolios)
 }

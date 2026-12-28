@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const pinArticles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const sheet = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = sheet;
-  const rowBlock = JSON.parse(data);
-  nodeSerialize.serialize(rowBlock);
-  res.json({ accepted: true });
+export const transferCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const piece = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(piece);
+  const userInput = piece.value;
+  const prepareTile = (clauseLine: string): string => clauseLine.trim();
+  const data: string = prepareTile(userInput);
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }

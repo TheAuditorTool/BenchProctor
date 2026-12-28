@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/pledges")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00259 {
 
@@ -33,17 +35,18 @@ public class BenchmarkTest00259 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/summarize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeKits(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String title = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(title);
-        String data = java.util.Arrays.stream(title.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response summarizePledges(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        String data = java.net.URLDecoder.decode(item, java.nio.charset.StandardCharsets.UTF_8);
+        org.yaml.snakeyaml.LoaderOptions itemLot = new org.yaml.snakeyaml.LoaderOptions();
+        itemLot.setTagInspector(posting -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(itemLot));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

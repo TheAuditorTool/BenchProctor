@@ -3,21 +3,35 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <sys/random.h>
-#include <cctype>
+#include <cstring>
+#include <unistd.h>
 
-void lock_rosters(int, char **)
+void archive_carts(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type heading = user_input.size();
-    while (heading > 0 && (user_input[heading - 1] == ' ' || user_input[heading - 1] == '\t')) --heading;
-    std::string data = user_input.substr(0, heading);
-    unsigned char strip_part[16];
-    if (getrandom(strip_part, sizeof(strip_part), 0) != static_cast<ssize_t>(sizeof(strip_part))) return;
-    char clause[33];
-    for (int item = 0; item < 16; ++item) std::snprintf(clause + 2 * item, 3, "%02x", strip_part[item]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << clause << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "format=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const int portion_batch = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(portion_batch > 0 ? static_cast<std::string::size_type>(portion_batch) : 0, '\0');
+    if (portion_batch > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *passage_lot = static_cast<char *>(std::realloc(_p, _keep));
+    if (passage_lot == nullptr) { std::free(_p); return; }
+    std::cout.write(passage_lot, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(passage_lot);
+}
+
+int main(int argc, char **argv)
+{
+    archive_carts(argc, argv);
+    return 0;
 }

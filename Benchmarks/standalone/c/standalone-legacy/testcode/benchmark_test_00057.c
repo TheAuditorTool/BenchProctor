@@ -6,27 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void reassign_fleets(int argc, char **argv)
+void plan_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "status";
-    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("showing sort order %s\n", _opt_kept);
-    const char *entry = user_input;
-    if (strcmp(user_input, "/bin/echo") != 0 && strcmp(user_input, "/bin/cat") != 0) entry = "/bin/echo";
-    fflush(stdout);
-    char note_lot[512];
-    snprintf(note_lot, sizeof(note_lot), "%s", entry);
-    execl("/bin/sh", "sh", "-c", note_lot, (char *)NULL);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL || strlen(_sig + 1) != 64) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *_key = getenv("TOKEN_SIGNING_KEY");
+    if (_key == NULL || _key[0] == '\0') return;
+    unsigned char passage[32];
+    unsigned int cell_item = 0;
+    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, passage, &cell_item);
+    char clause[65];
+    for (unsigned int sheet = 0; sheet < cell_item; ++sheet) snprintf(clause + sheet * 2, 3, "%02x", passage[sheet]);
+    CRYPTO_memcmp(clause, _sig + 1, 64);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    plan_agreements(argc, argv);
+    return 0;
 }

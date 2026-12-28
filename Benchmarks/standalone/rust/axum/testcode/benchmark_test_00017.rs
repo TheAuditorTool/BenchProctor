@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn approve_listings(headers: HeaderMap) -> impl IntoResponse {
-    let sentence = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
-    let data = format!("{:.65535}", sentence);
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn tally_periods(body: Bytes) -> impl IntoResponse {
+    let memo = String::from_utf8_lossy(&body).to_string();
+    let data: String = memo.chars().take(1_048_576).collect();
+    const AGENDA_LEAF: u8 = 50;
+    let mut quote_leaf: u8 = 0;
+    for _ in data.split(',') {
+        let Some(chunk) = quote_leaf.checked_add(1) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+        quote_leaf = chunk;
+    }
+    if quote_leaf > AGENDA_LEAF { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &quote_leaf.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

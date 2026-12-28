@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "active_model"
+require "erb"
+require "digest"
+require "sequel"
 
-class SettleTickets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TallyMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +22,14 @@ class SettleTickets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tickets/settle/*id" do
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
-    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+  post Mustermann.new("/menus/tally") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    heading_extent = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = heading_extent.sample(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reset: "sent" })
   end
 end

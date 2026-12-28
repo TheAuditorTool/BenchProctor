@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
-import io
+from django.contrib import messages
+import re
+import json
+from app_runtime import db
 
 
-def publish_facilities(request):
-    part = request.META.get('HTTP_HOST', '')
-    paragraph_record = io.StringIO()
-    paragraph_record.write(str(part))
-    data = paragraph_record.getvalue()
-    text = Morsel()
-    text.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
-    text['secure'] = True
-    text['httponly'] = True
-    text['samesite'] = 'Strict'
-    text['path'] = '/'
-    resp = JsonResponse({'status': 'ok'})
-    resp['Set-Cookie'] = text.OutputString()
-    return resp
-
-
-urlpatterns = [
-    path("facilities/publish", publish_facilities, name="facilities-publish"),
-]
+def approve_events(request):
+    extent = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    element_panel = 'json' if str(extent).lstrip().startswith('{') else 'text'
+    match element_panel:
+        case 'json':
+            data = str(extent).strip()
+        case _:
+            data = str(extent)
+    requested = request.GET.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

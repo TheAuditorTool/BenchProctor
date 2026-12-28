@@ -1,30 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-struct TransferVenuesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct LockTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void TransferVenuesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void LockTimesheetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "format: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    delete[] _note;
+    std::string user_input = req.get_param_value("field");
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width: " << _opt_rows << std::endl;
+    struct { int id; int flags; } _rec;
+    bool chunk = false;
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    _rec.id = static_cast<int>(_parsed);
+    if (!user_input.empty()) { _rec.flags = user_input.back() == '!' ? 1 : 0; chunk = true; }
+    std::cout << _rec.id << " " << (chunk ? _rec.flags : 0) << std::endl;
     res.set_content("ok", "text/plain");
 }

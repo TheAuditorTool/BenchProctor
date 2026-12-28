@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
+import yaml
 from fastapi.responses import JSONResponse
-import os
-import re
-import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def rate_benefits(request: Request):
-    requested = request.query_params.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    detail = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': detail}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    detail = _request_doc['value']
-    data = '{}'.format(detail)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True, "sort": requested}
+@router.api_route("/surveys/batch", methods=["POST"])
+async def batch_surveys(request: Request):
+    tile = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:batch_surveys',)) or {'value': ''})['value']
+    fragment_row = {'value': '', 'mode': 'plain'} | {'value': tile}
+    data = fragment_row['value']
+    documents = [column for column in yaml.safe_load_all(str(data))]
+    return JSONResponse({'documents': len(documents)}, status_code=200)
 
 
-router.add_api_route("/benefits/rate", rate_benefits, methods=["POST"])
+@router.api_route("/surveys/batch/draft", methods=["POST"])
+async def store_batch_surveys(request: Request):
+    note = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:batch_surveys', note))
+    return JSONResponse({'saved': True}, status_code=200)

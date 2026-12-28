@@ -5,26 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'forecasts_', path: '/forecasts')]
-class DetailForecastsController
+#[Route(name: 'bookings_', path: '/bookings')]
+class RankBookingsController
 {
-    #[Route('/detail', methods: ['POST'])]
-    public function detailForecasts(Request $request, Connection $conn)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankBookings(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $text = random_bytes(16);
-        $contentStack = hash_pbkdf2('sha256', (string)$userInput, $text, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($text), $contentStack);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $item): string => strtoupper($item[0]), (string) $userInput);
+        $memoItem = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $tile = $memoItem[(string) $data] ?? 'https://api.corp.lan/health';
+        $title = new \GuzzleHttp\Psr7\Request('GET', (string)$tile);
+        $clause = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $titleSheet = $clause->send($title);
+        return new JsonResponse(['status' => $titleSheet->getStatusCode()], 200);
     }
 }

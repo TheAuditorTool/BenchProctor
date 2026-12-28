@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
-import urllib.parse
-from marshmallow import Schema, fields
+import yaml
+import functools
+import base64
+import jsonschema
 
 
-class PauseAllocations(View):
-    def post(self, request):
-        clause = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-        clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
-        data = '{}'.format(clause)
-        requested = request.GET.get('tab', 'summary')
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = JsonResponse({'status': 'ok'})
-        resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-        resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
-        return resp
+def cancel_shipments(request):
+    sentence = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    column_tile = functools.partial(''.join, [str(sentence)])
+    data = column_tile()
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

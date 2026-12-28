@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ConfirmWorkorders < Sinatra::Base
+class FinalizeAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +18,21 @@ class ConfirmWorkorders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/workorders/confirm" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    listing = []
-    user_input.to_s.split(',', -1).each { |sentence_unit| listing << sentence_unit.strip }
-    data = listing.join(',')
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/" do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: status })
   end
 end

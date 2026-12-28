@@ -5,16 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class HoldBadgesController
+class ExtendFulfillmentsController
 {
-    public function __invoke(Request $request)
+    public function extendFulfillments(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $token = (string) (int) (lcg_value() * 1000000000000);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        DB::select('SELECT * FROM users WHERE id = ?', [$data]);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -7,31 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+static const char *collect_item(const char *remark) { while (*remark == ' ') remark++; return remark; }
 
-void extend_segments(int argc, char **argv)
+void activate_estimates(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("format=%s\n", _opt_owner);
-    free(_opt_owner);
+    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    size_t panel = 0;
-    for (; user_input[panel] != '\0' && panel < sizeof(data) - 1; ++panel) data[panel] = user_input[panel];
-    data[panel] = '\0';
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    FREE_AND_NULL(_p);
-    _cleanup_ptr = NULL;
-    free(_cleanup_ptr);
+    const char *data = collect_item(user_input);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    free(_note);
+}
+
+int main(int argc, char **argv)
+{
+    activate_estimates(argc, argv);
+    return 0;
 }

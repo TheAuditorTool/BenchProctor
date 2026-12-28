@@ -6,15 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <pthread.h>
 
-void reserve_listings(int argc, char **argv)
+void hold_itineraries(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("view=%s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t memo = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, memo);
-    data[memo] = '\0';
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+    const char *data = "";
+    pthread_key_t item;
+    if (pthread_key_create(&item, NULL) == 0) {
+        if (pthread_setspecific(item, user_input) == 0) data = (const char *)pthread_getspecific(item);
+        pthread_key_delete(item);
+    }
+    xmlParserCtxtPtr segment_card = xmlNewParserCtxt();
+    if (segment_card == NULL) return;
+    xmlDocPtr _doc = xmlCtxtReadMemory(segment_card, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_doc != NULL && xmlGetIntSubset(_doc) != NULL) { xmlFreeDoc(_doc); _doc = NULL; }
+    if (_doc) xmlFreeDoc(_doc);
+    xmlFreeParserCtxt(segment_card);
+}
+
+int main(int argc, char **argv)
+{
+    hold_itineraries(argc, argv);
+    return 0;
 }

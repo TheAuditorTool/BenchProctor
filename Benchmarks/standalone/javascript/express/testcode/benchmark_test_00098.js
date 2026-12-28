@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const joi = require("joi");
 
-async function unlockAppointments(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sample = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(sample)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", sample);
-  const extendField = (excerptBlock) => String(excerptBlock).trim();
-  const data = extendField(userInput);
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const tile = '"' + cell.replace(/"/g, '""') + '"';
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(tile + ",active\n");
+async function submitTours(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const item = [];
+  for (const outlineSlip of String(userInput).split(',')) { if (outlineSlip !== '') { item.push(outlineSlip); } }
+  const data = item.join(',');
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-module.exports = { unlockAppointments };
+module.exports = { submitTours };

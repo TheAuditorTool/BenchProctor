@@ -5,14 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00495 {
 
@@ -36,18 +35,18 @@ public class BenchmarkTest00495 {
     }
 
     @GET
-    @Path("/deposits/duplicate")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateDeposits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String note = authorization != null ? authorization : "";
-        String data = String.join(" ", note.split("[ \\t]+"));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("tab"), "all");
-        String passageGroup = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
-        response.setHeader("X-Tab", passageGroup);
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rescheduleFleets(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("headline");
+        if (sideRequested != null) {
+            String posting = sideRequested;
+            if (!posting.isEmpty() && "=+-@\t\r".indexOf(posting.charAt(0)) >= 0) { posting = "'" + posting; }
+            posting = "\"" + posting.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Headline-Length", String.valueOf(posting.length()));
+        }
+        String pathValue = pathId;
+        String detailRow = pathValue.matches("^(public|internal|confidential|restricted)$") ? pathValue : "public";
+        return Response.ok(detailRow + ",data\n", "text/csv").build();
     }
 }

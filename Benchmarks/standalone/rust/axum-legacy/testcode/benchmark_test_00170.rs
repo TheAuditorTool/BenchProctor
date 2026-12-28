@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn plan_guests(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(excerpt) = params.get("sort").cloned() {
-        static SERIES_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !SERIES_STRIP.is_match(&excerpt) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("sort set to {}", excerpt);
+pub async fn price_terms(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(item) = params.get("sort").cloned() {
+        static MOTIF_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !MOTIF_ROW.is_match(&item) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sort={}", item));
     }
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = if json_value.len() <= 65_536 { json_value.clone() } else { json_value.chars().take(65_536).collect() };
-    use diesel::prelude::*;
-    if let Ok(mut memo_column) = diesel::SqliteConnection::establish(":memory:") {
-        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).load::<(i32, String)>(&mut memo_column);
+    let row_stack = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &row_stack });
+    let mut data = String::with_capacity(row_stack.len());
+    for extent in row_stack.chars() {
+        if extent != '\0' { data.push(extent); }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let passage_leaf = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", passage_leaf));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

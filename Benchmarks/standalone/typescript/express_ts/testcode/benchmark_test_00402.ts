@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const showShipments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showShipments"])).rows[0]?.value ?? "");
-  const quote = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = quote.value;
-  const textPanel = path.resolve("/var/app/data", data);
-  if (!textPanel.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  fs.createReadStream(textPanel).on("error", () => res.status(404).end()).pipe(res); return;
+export const lockCollections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const remark = String(req.query.session ?? "");
+  if (remark) {
+    res.cookie("__Secure-session", remark, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = nodeUtil.format("%s", userInput);
+  res.cookie("__Host-token", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ accepted: true });
 }
-
-export const storeShowShipments = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showShipments", draft]);
-  res.json({ saved: true });
-};

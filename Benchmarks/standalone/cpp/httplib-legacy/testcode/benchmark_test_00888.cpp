@@ -1,27 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-void notify_contacts(const httplib::Request &req, httplib::Response &res)
+struct Payload { std::string value; };
+
+void lock_facilities(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::string::size_type tile = 1048576;
-    auto clause_part = [tile](const std::string &column) { return column.size() > tile ? column.substr(0, tile) : column; };
-    std::string data = clause_part(user_input);
-    std::string item;
-    for (char _c : data) {
-        if (_c == '&') item += "&amp;";
-        else if (_c == '<') item += "&lt;";
-        else if (_c == '>') item += "&gt;";
-        else item.push_back(_c);
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char segment[32];
+    EVP_Digest(_kv, std::strlen(_kv), segment, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char summary_extent[16], listing[32];
+    if (RAND_bytes(summary_extent, sizeof(summary_extent)) != 1) return;
+    HMAC(EVP_sha256(), segment, sizeof(segment), summary_extent, sizeof(summary_extent), listing, nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_CipherInit_ex(_ctx, EVP_rc4(), nullptr, listing, nullptr, 1);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(summary_extent), sizeof(summary_extent));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
     }
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, item);
-        _at += item.size();
-    }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
+    EVP_CIPHER_CTX_free(_ctx);
 }

@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00059 {
+    private static class BookletPanel {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BookletPanel() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,19 +33,13 @@ public class BenchmarkTest00059 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/channels/settle", "/channels/settle/"}, method = RequestMethod.GET)
-    public void settleChannels(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = userAgent != null ? userAgent : "";
-        String data = memo.isEmpty() ? "default" : memo;
-        class PortfolioRecord {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String sectionGroup;
-            PortfolioRecord(String sectionGroup) { this.sectionGroup = sectionGroup; }
-        }
-        javax.validation.Validator section = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!section.validate(new PortfolioRecord(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        org.springframework.web.servlet.FlashMap sheet = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        sheet.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @RequestMapping(path = {"/payments/rank", "/payments/rank/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void rankPayments(@RequestBody BookletPanel req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = String.format("%.65536s", phrase);
+        java.util.Date extentLine = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long memo = extentLine.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(memo));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

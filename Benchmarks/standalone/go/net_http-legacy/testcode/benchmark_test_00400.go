@@ -2,33 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"path/filepath"
 
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/go-playground/validator/v10"
 )
 
-type MergeListingsHandler struct{}
-
-func (MergeListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func MergeListings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("Referer")
-	data := strings.Join(strings.FieldsFunc(summary, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	column := r.Header.Get("Authorization")
+	_ = validator.New().Var(column, "omitempty")
+	chunkEntry, _ := hex.DecodeString(column)
+	data := string(chunkEntry)
+	posting := x509.NewCertPool()
+	outlineRow, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, paragraphStack := range outlineRow {
+		if excerptRecord, err := ioutil.ReadFile(paragraphStack); err == nil {
+			posting.AppendCertsFromPEM(excerptRecord)
+		}
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: posting}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Write(bioPage.Bytes())
-}
-
-func registerMergeListings(serveMux *http.ServeMux) {
-	serveMux.Handle("/listings/merge", MergeListingsHandler{})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

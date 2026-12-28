@@ -2,46 +2,37 @@
 package testcode
 
 import (
-	"encoding/csv"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+	"net/url"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizePrices(c *gin.Context) {
-	var part struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&part); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	paragraphExtent := part.Payload
-	_ = jwt.MapClaims{"value": paragraphExtent}
-	slot := strings.NewReplacer("\x00", "").Replace
-	data := slot(paragraphExtent)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
+func ExtendListings(c *gin.Context) {
+	cell := c.Query("id")
+	data, _ := url.QueryUnescape(cell)
+	subjectPanel := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", subjectPanel.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerSummarizePrices(r gin.IRouter) {
-	r.Group("/prices").POST("/summarize", SummarizePrices)
+func registerExtendListings(r gin.IRouter) {
+	r.Group("/listings").POST("/extend", ExtendListings)
 }

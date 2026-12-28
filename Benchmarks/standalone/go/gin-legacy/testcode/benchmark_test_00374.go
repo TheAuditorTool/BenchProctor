@@ -2,35 +2,34 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func FinalizePackages(c *gin.Context) {
-	tile, err := ioutil.ReadAll(c.Request.Body)
+type PriceCarriersHandler struct{}
+
+func (PriceCarriersHandler) handle(c *gin.Context) {
+	sample := c.Query("id")
+	_ = jwt.MapClaims{"value": sample}
+	data := strings.ReplaceAll(sample, "\x00", "")
+	var titleStack float64
+	if _, err := fmt.Sscanf(data, "%f", &titleStack); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	fieldPanel := strconv.FormatFloat(titleStack, 'f', -1, 64)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	segmentColumn := string(tile)
-	_ = validator.New().Var(segmentColumn, "omitempty")
-	var data string
-	if len(segmentColumn) > 0 {
-		data = segmentColumn
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", fieldPanel))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/prescriptions")
 @Validated
 public class BenchmarkTest00488 {
     @InitBinder
@@ -29,20 +29,18 @@ public class BenchmarkTest00488 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/products/unlock")
-    public void unlockProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = referer != null ? referer : "";
+    @PostMapping(value = "/reserve", name = "prescriptions.reserve", consumes = "text/plain")
+    public void reservePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = rawBody != null ? rawBody : "";
         new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
-        java.util.Map<String, String> fragmentEntry = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        fragmentEntry.putAll(java.util.Map.of("value", passage));
-        String data = fragmentEntry.get("value");
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        byte[] panelExtent = passage.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(panelExtent, java.nio.charset.StandardCharsets.UTF_8);
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        Process chunk = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream element = new java.io.PrintStream(chunk.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            element.println("getent passwd -- " + data);
         }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        chunk.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

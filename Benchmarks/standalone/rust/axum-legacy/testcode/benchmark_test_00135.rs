@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
-use tokio::process::Command;
 
-pub async fn confirm_units() -> impl IntoResponse {
-    let piece = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:confirm_units'");
-    let mut data = String::with_capacity(piece.len());
-    for ch in piece.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn settle_shipments(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut timezone_session_cookie = cookie::Cookie::new("timezone", urlencoding::encode(&asked_timezone).into_owned());
+    timezone_session_cookie.set_path("/");
+    timezone_session_cookie.set_secure(true);
+    timezone_session_cookie.set_http_only(true);
+    timezone_session_cookie.set_same_site(cookie::SameSite::Strict);
+    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &note });
+    let mut data = String::with_capacity(note.len());
+    for sheet_piece in note.chars() {
+        if sheet_piece != '\0' { data.push(sheet_piece); }
     }
-    static EDITION_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
-    if !EDITION_BLOCK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub async fn store_confirm_units(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let tile_item = form.get("draft").cloned().unwrap_or_default();
-    let Ok(topic) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if topic.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:confirm_units", tile_item]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, timezone_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

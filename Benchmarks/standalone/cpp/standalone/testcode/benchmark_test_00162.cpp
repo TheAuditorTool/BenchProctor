@@ -1,12 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <sstream>
 
-void schedule_agreements(int, char **)
+void submit_quotes(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", user_input.c_str()); std::fclose(_log); }
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    submit_quotes(argc, argv);
+    return 0;
 }

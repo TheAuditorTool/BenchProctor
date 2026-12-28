@@ -2,19 +2,31 @@
 package testcode
 
 import (
-	"context"
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
+	"bytes"
 	"net/http"
 )
 
-func EstimateWarehouses(w http.ResponseWriter, r *http.Request) {
-	title := r.Header.Get("X-Custom-Header")
-	postingStack := context.WithValue(context.Background(), ctxKey("request_value"), title)
-	data, _ := postingStack.Value(ctxKey("request_value")).(string)
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func RateTrips(w http.ResponseWriter, r *http.Request) {
+	var item string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RateTrips").Scan(&item)
+	var clauseSlip bytes.Buffer
+	clauseSlip.WriteString(item)
+	data := clauseSlip.String()
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func StoreRateTrips(w http.ResponseWriter, r *http.Request) {
+	memo := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RateTrips", memo); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

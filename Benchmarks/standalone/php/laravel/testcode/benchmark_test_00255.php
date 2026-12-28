@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PlanRostersController
+class PinPaymentsController
 {
-    public function __invoke(Request $request)
+    public function pinPayments(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $phrase = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($phrase) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        logger()->info('action=' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('compact', 'yes');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $detail = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$detail . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['compact' => $peerParsedBool, 'result' => $result], 200);
     }
 }

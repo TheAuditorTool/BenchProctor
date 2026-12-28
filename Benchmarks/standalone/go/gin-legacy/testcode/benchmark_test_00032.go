@@ -2,54 +2,42 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
+	"database/sql"
+	"errors"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
 )
 
-func ShowLots(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func CreateSeasons(c *gin.Context) {
+	fragment := c.DefaultQuery("region", "emea")
+	chunkExtent := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !chunkExtent.MatchString(fragment) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	log.Printf("request region=%s", fragment)
+	var content struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&content); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		item := make([]byte, 16)
-		rand.Read(item)
-		memoUnit := argon2.IDKey([]byte(recovery), item, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", item, memoUnit))
-	}
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+	extent := content.Item.Value
+	_ = jwt.MapClaims{"value": extent}
+	data, _ := strings.CutPrefix(extent, "\ufeff")
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerShowLots(r gin.IRouter) {
-	r.Group("/lots").POST("/show", ShowLots)
+	c.JSON(200, gin.H{"code": "OK"})
 }

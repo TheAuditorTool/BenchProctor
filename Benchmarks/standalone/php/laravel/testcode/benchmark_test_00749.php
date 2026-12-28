@@ -3,20 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ResumeAccountsController
+class SuspendChannelsController
 {
-    public function resumeAccounts(Request $request)
+    public function suspendChannels(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = urldecode($userInput);
-        $peerField = (string) $request->query('limit', '20');
-        $extent = (int)$peerField;
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['limit' => $extent, 'rows' => $rows], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $card = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($card) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $hasher = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

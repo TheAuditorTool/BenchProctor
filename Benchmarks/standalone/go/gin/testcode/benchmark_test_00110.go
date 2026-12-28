@@ -2,28 +2,38 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func UpdateClinics(c *gin.Context) {
-	portion := c.Param("id")
-	_ = (&yaml.Node{}).Encode(portion)
-	summaryBlock := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(summaryBlock, r) {
-			return -1
-		}
-		return r
-	}, portion)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
+func ReviewAddresses(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var portion []string
+	for _, sectionLot := range strings.Split(tagHeader, ",") {
+		if sectionLot != "" {
+			portion = append(portion, sectionLot)
+		}
+	}
+	data := strings.Join(portion, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

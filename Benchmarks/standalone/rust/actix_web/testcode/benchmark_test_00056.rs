@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn track_benefits(body: web::Bytes) -> HttpResponse {
-    let snapshot = url::form_urlencoded::parse(&body).filter(|(detail_entry, _)| detail_entry == "tag").map(|(_, subject)| subject.into_owned()).last().unwrap_or_default();
+#[actix_web::post("/surveys/prioritize")]
+pub async fn prioritize_surveys(req: HttpRequest) -> HttpResponse {
+    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
-    tokio::task_local! { static OUTLINE_ROW: String; }
-    let data = OUTLINE_ROW.scope(snapshot.clone(), async { OUTLINE_ROW.with(|subject| subject.clone()) }).await;
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(section) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let sheet: [u8; 12] = rand::random();
-        let mut _ciphertext = sheet.to_vec();
-        _ciphertext.extend(section.encrypt(&sheet.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/benefits/track", actix_web::web::post().to(track_benefits));
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
+    let page = forwarded_host.trim();
+    let data = match page.len() {
+        0 => String::new(),
+        n if n > 65_536 => page.chars().take(65_536).collect(),
+        _ => page.to_string(),
+    };
+    let quote_stack = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(quote_stack.clone()).respond_to(&req).map_into_boxed_body()
 }

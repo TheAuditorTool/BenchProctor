@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class CreatePatientsController < ApplicationController
+class CancelRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,25 @@ class CreatePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_patients
-    user_input = cookies[:session_token].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
+  def cancel_rentals
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = request.headers["X-Album"].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM albums WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { found: accounts.length }
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

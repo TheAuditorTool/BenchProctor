@@ -1,25 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const joi = require("joi");
-const express = require("express");
+const { db } = require("./shared");
+const zod = require("zod");
 
-async function reserveTrainings(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const inviteParam = String(req.query.invite ?? "");
-  if (inviteParam) {
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Invite", "verified");
-  }
-  const data = userInput != null ? userInput : '';
-  const sheet = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + sheet + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function scheduleAccounts(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function tidyTile(chunk) { return String(chunk).normalize("NFC"); }
+  const data = tidyTile(userInput);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-const router = express.Router();
-router.post("/reserve", reserveTrainings);
-module.exports = router;
+module.exports = { scheduleAccounts };

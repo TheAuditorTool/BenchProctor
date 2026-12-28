@@ -1,28 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn publish_contacts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(phrase) = params.get("channel").cloned() {
-        static SCHEME_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct PamphletPanel<'a> { #[validate(regex(path = *SCHEME_CARD))] value: &'a str }
-        if validator::Validate::validate(&PamphletPanel { value: &phrase }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("channel={}", phrase));
+pub async fn pause_segments(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let branch_account = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut excerpt = native_tls::TlsConnector::builder();
+            excerpt.danger_accept_invalid_certs(false);
+            let branch_ca_pem = std::fs::read("/etc/app/tls/ca.pem").ok()?;
+            excerpt.disable_built_in_roots(true);
+            excerpt.add_root_certificate(native_tls::Certificate::from_pem(&branch_ca_pem).ok()?);
+            let segment_strip = excerpt.build().ok()?;
+            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut branch_stream = segment_strip.connect("status-api.edgecdn.io", branch_socket).ok()?;
+            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
+            let mut branch_reply = Vec::new();
+            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
+            Some(())
+        }).await;
     }
-    let fragment_slip = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = fragment_slip.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    static VARIANT_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct PamphletStack<'a> { #[validate(regex(path = *VARIANT_PANEL))] value: &'a str }
-    if validator::Validate::validate(&PamphletStack { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let listing = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    tokio::task_local! { static THEME_COLUMN: String; }
+    let data = THEME_COLUMN.scope(listing.clone(), async { THEME_COLUMN.with(|section| section.clone()) }).await;
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/segments/pause", axum::routing::post(pause_segments))
 }

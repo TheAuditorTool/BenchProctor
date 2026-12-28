@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-const estimateShifts = async (req: Request, res: Response): Promise<void> => {
+export const submitTenants = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const extent: string[] = [];
-  for (const pageCard of String(userInput).split(',')) { if (pageCard !== '') { extent.push(pageCard); } }
-  const data: string = extent.join(',');
-  fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sampleExtent = String(req.query.scale ?? "1.5");
+  const outline = parseFloat(String(sampleExtent));
+  res.set("X-Scale", String(outline));
+  const panel: string[] = [];
+  for (const item of String(userInput).split(',')) { if (item !== '') { panel.push(item); } }
+  const data: string = panel.join(',');
+  const sheetItem = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  childProcess.execFileSync(process.execPath, ["-e", String(sheetItem)], { encoding: "utf8", timeout: 5000 });
+  res.json({ accepted: true });
 }
-
-export default estimateShifts;

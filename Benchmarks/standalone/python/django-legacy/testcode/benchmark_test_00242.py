@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
-from dataclasses import dataclass
-import os
-import re
-from pydantic import create_model
+import jsonschema
+import contextvars
 
 
-@dataclass
-class VolumeGroup:
-    payload: str
-    content_type: str = 'text/plain'
+series_line: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-def settle_drivers(request):
-    quote = request.META.get('HTTP_REFERER', '')
-    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
-    card_block = VolumeGroup(payload=quote)
-    data = card_block.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+def rate_vendors(request):
+    clause = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    series_line.set(clause)
+    data = series_line.get()
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return JsonResponse({"saved": True})

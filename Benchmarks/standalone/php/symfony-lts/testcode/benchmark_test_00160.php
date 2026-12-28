@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class NotifyLocationsController
+class ScheduleTenantsController
 {
-    #[Route(path: '/locations/notify', name: 'locations_notify', methods: ['POST'])]
-    public function notifyLocations(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $subject = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $subject->value();
-        $remarkGroup = array_map('intval', explode(',', (string) $data));
-        $summary = (float) array_sum($remarkGroup) * 1999;
-        if (abs($summary) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $chunk = (int) $summary;
-        return new JsonResponse(['order_total_cents' => $chunk], 200);
+        $item = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $item);
+        $token = uniqid('', true);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

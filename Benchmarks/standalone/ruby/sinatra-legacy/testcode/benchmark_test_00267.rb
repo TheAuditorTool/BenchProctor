@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "bcrypt"
+require "digest"
+require "securerandom"
+require "sequel"
 
-class PriceSuppliers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ArchiveSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +22,20 @@ class PriceSuppliers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/suppliers/price" do
-    user_input = request.cookies["session_token"].to_s
-    topic = -> { user_input.to_s.strip }
-    data = topic.call
-    peer_field_value = (params[:label] || "standard").to_s
-    system("logger", "-t", "label", "--", peer_field_value)
-    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    draft = SecureRandom.hex(16)
+    digest = draft + ":" + Digest::SHA256.hexdigest(draft + data.to_s)
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ hosts: hosts })
+    JSON.generate({ username: login })
   end
 end

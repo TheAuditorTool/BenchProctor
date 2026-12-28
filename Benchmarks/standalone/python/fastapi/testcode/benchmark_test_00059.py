@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
+import jsonschema
+from urllib.parse import unquote
 from fastapi.responses import JSONResponse
 from app_runtime import db
 
@@ -8,17 +9,16 @@ from app_runtime import db
 router = APIRouter()
 
 
-async def submit_tasks(request: Request):
-    piece = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_tasks',)) or {'value': ''})['value']
-    data = '%s' % (piece,)
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
-
-
-async def store_submit_tasks(request: Request):
-    card_record = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_tasks', card_record))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/tasks/submit", submit_tasks, methods=["POST"])
-router.add_api_route("/tasks/submit/draft", store_submit_tasks, methods=["POST"])
+@router.post("/detail")
+async def detail_shipments(request: Request):
+    sheet = request.query_params.get('id', '')
+    _request_doc = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet = _request_doc['value']
+    data = unquote(sheet)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return {"updated": True}

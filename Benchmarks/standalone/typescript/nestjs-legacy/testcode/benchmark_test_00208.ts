@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("listings")
 @UseFilters(FailureFilter)
-export class ConfirmPositionsController {
-  @RequestMapping({ path: "positions/confirm", method: RequestMethod.POST })
-  async confirmPositions(@Req() req: Request, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const [data] = String(userInput).split(',');
-    res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class UnlockListingsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockListings(@Headers("x-forwarded-host") forwardedHost: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const notice = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", notice);
+    const topicCard = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = topicCard;
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
+
+@Module({ controllers: [UnlockListingsController] })
+export class UnlockListingsModule {}

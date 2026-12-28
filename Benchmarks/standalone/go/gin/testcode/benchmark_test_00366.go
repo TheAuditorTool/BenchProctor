@@ -2,38 +2,44 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishTenants(c *gin.Context) {
-	row := c.Request.Host
-	_, _ = bson.Marshal(bson.M{"value": row})
-	quoteCard := strings.Split(row, ",")
-	data := strings.Join(quoteCard, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sheet, err := des.NewTripleDESCipher(keyHash[:24])
+func ConfirmCourses(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	page := make([]byte, des.BlockSize)
-	rand.Read(page)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(sheet, page).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(page, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerPublishTenants(r gin.IRouter) {
-	r.Group("/tenants").POST("/publish", PublishTenants)
+	title := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(title)
+	data := string(bytes.TrimSpace([]byte(title)))
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

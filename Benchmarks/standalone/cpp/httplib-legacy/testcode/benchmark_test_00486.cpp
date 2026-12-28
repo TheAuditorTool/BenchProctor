@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-struct ConfirmJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ConfirmJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void unlock_prices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const std::string::size_type topic = 1048576;
-    auto listing_lot = [topic](const std::string &portion) { return portion.size() > topic ? portion.substr(0, topic) : portion; };
-    std::string data = listing_lot(user_input);
-    const int _row_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _rows = static_cast<int>(_parsed);
-    int _slab_size = _rows * _row_size;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page size: " << _opt_rows << std::endl;
+    size_t _n = data.size();
+    int _mode;
+    std::memset(&_mode, 0, sizeof(_mode));
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

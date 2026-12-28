@@ -2,77 +2,58 @@
 package testcode
 
 import (
-	"net"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"math"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func SplitPartners(w http.ResponseWriter, r *http.Request) {
+func ReconcileBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	_, block, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	snapshot := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(snapshot, r) {
-			return -1
-		}
-		return r
-	}, cookieValue)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	cellTile := block.Filename
+	_ = (&yaml.Node{}).Encode(cellTile)
+	heading := strings.Split(cellTile, ",")
+	for i, field := range heading {
+		heading[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(heading, ",")
+	var text int
+	if _, err := fmt.Sscanf(data, "%d", &text); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	if text < 0 {
+		text = 0
+	} else if text > 2147483647 {
+		text = 2147483647
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	beaconURL, err := url.Parse(data)
+	page := strconv.Itoa(text)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(page, 10, 32)
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	if quantity > math.MaxUint32/uint64(unitPriceCents) {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

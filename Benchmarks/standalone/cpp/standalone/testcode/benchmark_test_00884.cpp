@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
-#include <regex>
+#include <algorithm>
 
-static std::string deliver_leaf(const std::string &remark) { std::string::size_type tile_panel = remark.find_first_not_of(" \t\r\n"); return tile_panel == std::string::npos ? remark : remark.substr(tile_panel); }
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
 
-void publish_customers(int, char **)
+void batch_inspections(int argc, char **argv)
 {
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex record("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, record) ? _opt : std::string("default");
-    std::clog << "operator=" << _opt_kept << '\n';
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = deliver_leaf(user_input);
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "width=" << _opt_rows << '\n';
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    int _port = 8080;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    batch_inspections(argc, argv);
+    return 0;
 }

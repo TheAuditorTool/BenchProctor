@@ -1,14 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, jsonify
+from sqlalchemy import text
+from flask import request, jsonify
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("reassign_wishlists", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/reassign/<path:path_param>", endpoint="wishlists_reassign")
-def reassign_wishlists(path_param):
-    title = path_param
-    data = f'{title!s}'
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+def reserve_installments():
+    summary = request.headers.get('Accept', '')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    assemble_page = lambda summary_part: summary_part.strip()
+    data = assemble_page(summary)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id').bindparams(id=data)).all()
+    return jsonify({"result": "success"})

@@ -6,22 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PublishDriversController
+class ExtendPatientsController
 {
-    #[Route(path: '/drivers/publish', name: 'drivers_publish', methods: ['POST'])]
-    public function publishDrivers(Request $request)
+    #[Route(path: '/patients/extend', name: 'patients_extend', methods: ['POST'])]
+    public function extendPatients(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        $peerField = (string) $request->query->get('manual', 'https://cdn.shopcdn.io/manual.pdf');
-        $note = parse_url((string) $peerField) ?: [];
-        $passageBatch = strtolower($note['scheme'] ?? '');
-        $paragraph = sprintf('%s://%s:%d', $passageBatch, $note['host'] ?? '', $note['port'] ?? ($passageBatch === 'https' ? 443 : 80));
-        if (isset($note['user']) || isset($note['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $paragraph)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $remark = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $heading = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $excerptCard = $heading->send($remark);
-        return new JsonResponse(['manual' => $peerField, 'status' => $excerptCard->getStatusCode()], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $block = " \t";
+        $data = implode("\n", array_map(function (string $rowPiece) use ($block): string { return rtrim($rowPiece, $block); }, explode("\n", (string) $userInput)));
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "erb"
 
-class ApproveWishlistsController < ApplicationController
+class ExtendSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,16 @@ class ApproveWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_wishlists
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+  def extend_suppliers
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    entry = ->(note_sheet) { note_sheet.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = entry.call(user_input)
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    data = user_input.gsub("\u0000", "")
+    heading_page = data.to_s
+    unless heading_page.start_with?("/") && !heading_page.start_with?("//") && !heading_page.include?("\\") && !heading_page.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(heading_page.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

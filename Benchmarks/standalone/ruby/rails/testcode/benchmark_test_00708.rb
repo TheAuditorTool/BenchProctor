@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "digest"
 
-class PinDevicesController < ApplicationController
+class MergeRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,14 @@ class PinDevicesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_devices
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    notice = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = notice["value"]
-    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def merge_rentals
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    page = -> { user_input.to_s.strip }
+    data = page.call
+    hasher = Digest::SHA256.new
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

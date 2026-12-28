@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from Crypto.Hash import MD4
-from fastapi import Form
+from fastapi import Request
+import os
+import re
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
-
-
-async def list_rosters(request: Request, field: str = Form('')):
-    notice = field
-    data = ','.join(map(str.strip, str(notice).split(',')))
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/rosters/list", list_rosters, methods=["POST"])
+async def lock_contacts(request: Request):
+    listing = request.headers.get('accept', '')
+    _request_doc = {'value': listing}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    listing = _request_doc['value']
+    data = '%s' % (listing,)
+    requested = request.query_params.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return {"updated": True, "tab": requested}

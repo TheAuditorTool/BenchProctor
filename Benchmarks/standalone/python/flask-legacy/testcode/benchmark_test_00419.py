@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, send_file
-from flask import request, jsonify
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
 import os
-from marshmallow import Schema, fields
-from app_runtime import db
-import contextvars
+from flask import request, jsonify
 
 
-almanac_piece: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("cancel_leads", __name__)
-
-
-@bp.post("/cancel", endpoint="leads_cancel")
-def cancel_leads():
-    requested = request.args.get('manifest', 'config.json')
-    quote = {'config.json', 'index.html', 'readme.md'}
-    if requested not in quote:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + requested
-    requested = os.path.exists(checked_path)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
-    column_batch = request.headers.get('X-Forwarded-Host', '')
-    column_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column_batch})['value']
-    almanac_piece.set(column_batch)
-    data = almanac_piece.get()
-    return send_file('/var/app/data/' + str(data))
+def reschedule_credits():
+    section = request.headers.get('Origin', '')
+    summary_lot = 'json' if str(section).lstrip().startswith('{') else 'text'
+    match summary_lot:
+        case 'json':
+            data = str(section).strip()
+        case _:
+            data = str(section)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    column = os.urandom(12)
+    ciphertext = column + ChaCha20Poly1305(key).encrypt(column, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

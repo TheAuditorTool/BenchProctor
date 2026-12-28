@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ActivateTrainingsController < ApplicationController
+class SettleRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +12,16 @@ class ActivateTrainingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_trainings
+  def settle_refunds
     user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = -> { user_input.to_s.strip }
-    data = record.call
-    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
-    summary_leaf = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    limit = Integer(data.to_s, exception: false)
+    if !limit.nil?
+      page_size = limit.clamp(1, 100)
+      render json: { page_size: page_size }
+    else
+      render json: { error: "not found" }, status: 404
     end
-    Rails.logger.info("Action: " + data)
-    render json: { status: "ok", expanded: summary_leaf }
   end
 end

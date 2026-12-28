@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-import html
-from flask import request
-import jsonschema
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from flask import request, jsonify
+import os
+import hashlib
+from app_runtime import db
 
 
-bp = Blueprint("extend_lessons", __name__)
+def suspend_facilities():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:suspend_facilities',)) or {'value': ''})['value']
+    data = ' '.join(str(stored_value).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    panel = ARC4(key)
+    row_entry = Cipher(panel, mode=None).encryptor()
+    ciphertext = row_entry.update(str(data).encode()) + row_entry.finalize()
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@bp.post("/extend", endpoint="lessons_extend")
-def extend_lessons():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = '{}'.format(nested_value)
-    data = html.escape(data)
-    return Response('<div>' + str(data) + '</div>', mimetype='text/html')
+def store_suspend_facilities():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:suspend_facilities', draft))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/facilities/suspend", view_func=suspend_facilities, methods=["POST"])
+    app.add_url_rule("/facilities/suspend/draft", view_func=store_suspend_facilities, methods=["POST"])

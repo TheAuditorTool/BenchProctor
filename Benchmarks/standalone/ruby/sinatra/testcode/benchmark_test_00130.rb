@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
 
-class TransferPackages < Sinatra::Base
+class ApproveSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +16,11 @@ class TransferPackages < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
-    email = profile.dig("contact", "email")
+  post "/subscriptions/approve" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ status: "ok" })
   end
 end

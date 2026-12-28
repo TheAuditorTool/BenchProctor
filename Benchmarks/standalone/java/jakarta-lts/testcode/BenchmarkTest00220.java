@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00220 {
 
@@ -34,22 +35,18 @@ public class BenchmarkTest00220 {
     }
 
     @GET
-    @Path("/")
+    @Path("/shifts/tally")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockStores(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("locale");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Locale", sideProcessed);
-        }
-        String excerpt = userAgent != null ? userAgent : "";
-        StringBuilder topicExtent = new StringBuilder();
-        topicExtent.append(excerpt);
-        String data = topicExtent.toString();
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    public Response tallyShifts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = sessionToken != null ? sessionToken : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher textSheet = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        textSheet.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = page.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[textSheet.getOutputSize(plain.length)];
+        int heading = textSheet.processBytes(plain, 0, plain.length, sealed, 0);
+        heading += textSheet.doFinal(sealed, heading);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, heading)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

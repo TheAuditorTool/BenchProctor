@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import * as joi from "joi";
+import { PrismaClient } from "@prisma/client";
 
-export const priceWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
+export const prioritizeOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const summary = new PrismaClient();
+  const sentencePiece = (await summary.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
+  res.json({ name: sentencePiece }); return;
 }

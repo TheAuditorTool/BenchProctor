@@ -3,35 +3,37 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <regex>
 
-void finalize_teams(int, char **)
+void settle_balances(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex chunk("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, chunk) ? _opt : std::string("default");
+    std::cout << "showing client " << _opt_kept << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire;
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    const int cell_strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(cell_strip > 0 ? static_cast<std::string::size_type>(cell_strip) : 0, '\0');
+    if (cell_strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex item("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, item)) return;
+    std::string item_column = data;
+    std::cerr << "login attempt user=" << item_column << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    settle_balances(argc, argv);
+    return 0;
 }

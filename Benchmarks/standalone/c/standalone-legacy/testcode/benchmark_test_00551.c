@@ -6,43 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <regex.h>
 
-void review_registrations(int argc, char **argv)
+static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+
+void reopen_coupons(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("view=%s\n", _opt_copy);
-    free(_opt_copy);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
     char data[512] = "";
-    size_t caption = 0, block_batch = 0;
-    for (const char *portion = user_input; ; ) {
-        const char *note = strchr(portion, ',');
-        size_t sample = note != NULL ? (size_t)(note - portion) : strlen(portion);
-        while (sample > 0 && isspace((unsigned char)*portion)) { ++portion; --sample; }
-        while (sample > 0 && isspace((unsigned char)portion[sample - 1])) --sample;
-        if (block_batch++ > 0 && caption < sizeof(data) - 1) data[caption++] = ',';
-        if (sample > sizeof(data) - 1 - caption) sample = sizeof(data) - 1 - caption;
-        memcpy(data + caption, portion, sample);
-        caption += sample;
-        data[caption] = '\0';
-        if (note == NULL) break;
-        portion = note + 1;
+    regex_t page;
+    regmatch_t sample_row[2];
+    if (regcomp(&page, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&page, user_input, 2, sample_row, 0) == 0 && sample_row[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(sample_row[1].rm_eo - sample_row[1].rm_so), user_input + sample_row[1].rm_so);
+        regfree(&page);
     }
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (_p[0] == '\0') goto item_extent;
-    printf("%s\n", _p);
-    item_extent:
-    free(_p);
+    int _port;
+    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
+    printf("port %d\n", _port);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_coupons(argc, argv);
+    return 0;
 }

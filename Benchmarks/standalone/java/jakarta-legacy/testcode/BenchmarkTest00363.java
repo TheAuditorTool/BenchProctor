@@ -33,29 +33,16 @@ public class BenchmarkTest00363 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockTasks(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        String data = String.format("%.65536s", sample);
-        String sideRequested = request.getParameter("sort");
-        if (sideRequested != null) {
-            class GazetteSheet {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String sectionPanel;
-                GazetteSheet(String sectionPanel) { this.sectionPanel = sectionPanel; }
-            }
-            javax.validation.Validator piece = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!piece.validate(new GazetteSheet(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-            response.setHeader("X-Sort", sideRequested);
-        }
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response notifyEnrollments(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        String data = element.isEmpty() ? "default" : element;
+        String phraseSheet = data.replaceAll("(?i)</?script[^>]*>", "");
+        String streamedHtml = "<div class=\"comment\">" + phraseSheet + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

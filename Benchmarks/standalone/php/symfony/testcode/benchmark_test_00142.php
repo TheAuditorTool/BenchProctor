@@ -5,20 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'leads_', path: '/leads')]
-class CancelLeadsController
+#[Route(name: 'expenses_', path: '/expenses')]
+class ExtendExpensesController
 {
-    #[Route('/cancel', methods: ['POST'])]
-    public function cancelLeads(Request $request, Connection $conn)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendExpenses(Request $request)
     {
         $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $panel = $conn->fetchAssociative('SELECT * FROM users WHERE id = ?', [$data]);
-        return new JsonResponse(['user' => $panel], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $subject);
+        $data = $subject[1];
+        $peerField = (string) $request->query->get('weight', '2');
+        $peerProcessed = (float)$peerField;
+        $request->getSession()->set('last_weight', $peerProcessed);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

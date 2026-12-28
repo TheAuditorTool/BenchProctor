@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class UpdateAddressesController
+#[Route(name: 'transfers_', path: '/transfers')]
+class ResumeTransfersController
 {
-    public function __invoke(Request $request)
+    #[Route('/resume', methods: ['POST'])]
+    public function resumeTransfers(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $portion = str_replace('../', '', (string) $data);
+        file_put_contents('/var/uploads/' . $portion, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

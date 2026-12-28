@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
-from flask import Blueprint, request, jsonify
-import jsonschema
+import csv
+from flask import request, jsonify
 
 
-bp = Blueprint("update_timesheets", __name__)
+def reconcile_drivers():
+    row = request.get_data(as_text=True)
+    data = ','.join(map(str.strip, str(row).split(',')))
+    sentence_unit = str(data)
+    if sentence_unit[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        sentence_unit = "'" + sentence_unit
+    with open('output.csv', 'a', newline='') as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow([sentence_unit])
+    return jsonify({"result": "success"})
 
 
-@bp.post("/update", endpoint="timesheets_update")
-def update_timesheets():
-    memo = request.form.get('multipart_field', '')
-    _request_doc = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    def regroup_stack(row_piece):
-        return row_piece.strip()
-    data = regroup_stack(memo)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+def init_app(app):
+    app.add_url_rule("/drivers/reconcile", view_func=reconcile_drivers, methods=["POST"])

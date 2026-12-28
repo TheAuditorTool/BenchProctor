@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-import jsonschema
-from flask import request, jsonify
-import contextvars
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-pattern_batch: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def reshape_part(card):
+    def arrange_row():
+        return card.strip()
+    return arrange_row
 
-class DetailDeposits(MethodView):
-    def post(self):
-        caption = request.headers.get('Referer', '')
-        pattern_batch.set(caption)
-        data = pattern_batch.get()
-        try:
-            jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
-        except jsonschema.ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        tree = etree.parse('/var/app/data/users.xml')
-        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("publish_products", __name__)
+
+
+@bp.post("/publish", endpoint="products_publish")
+def publish_products():
+    requested = request.args.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+    notice_batch = request.form.get('field', '')
+    notice_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice_batch})['value']
+    draft = reshape_part(notice_batch)
+    data = draft()
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return jsonify({"result": "success", "currency": requested})

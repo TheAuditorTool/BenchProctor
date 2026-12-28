@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <regex>
 #include "httplib.h"
 
-void settle_segments(const httplib::Request &req, httplib::Response &res)
+void reschedule_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    static const std::regex heading("^[a-zA-Z0-9 _.%\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, heading)) std::cout << "showing sort order " << _opt << std::endl;
-    std::string user_input = req.get_param_value("id");
-    const int item_row = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(item_row > 0 ? static_cast<std::string::size_type>(item_row) : 0, '\0');
-    if (item_row > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string user_input = req.form.get_file("file").filename;
+    const std::string::size_type part = 1048576;
+    auto element_block = [part](const std::string &note) { return note.size() > part ? note.substr(0, part) : note; };
+    std::string data = element_block(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string record_row = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cerr << "login attempt user=" << record_row << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_settle_segments(httplib::Server &svr)
-{
-    svr.Post("/segments/settle", [](const httplib::Request &req, httplib::Response &res) { settle_segments(req, res); });
 }

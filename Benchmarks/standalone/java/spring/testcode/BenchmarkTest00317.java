@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00317 {
-    private static class RosterLeaf {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public RosterLeaf() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,18 +28,23 @@ public class BenchmarkTest00317 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String gatherPage(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/budgets/reconcile", method = RequestMethod.POST, consumes = "application/json")
+    @RequestMapping(value = "/milestones/duplicate/{*pathId}", method = RequestMethod.GET)
     @ResponseBody
-    public void reconcileBudgets(@RequestBody RosterLeaf req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String data = gatherPage(tile);
-        byte[] subjectTile = new byte[16];
-        try (java.io.InputStream passage = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { passage.readNBytes(subjectTile, 0, 16); }
-        String notice = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(subjectTile);
-        response.setHeader("X-Reset-Token", notice);
+    public void duplicateMilestones(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("mirror"), "status");
+        java.util.Map<String, String> tile = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sideTargetUrl = tile.get(sideRequested);
+        if (sideTargetUrl == null) { response.sendError(400, "unknown destination"); return; }
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
+        String columnRecord = pathId.replaceFirst("^/", "");
+        StringBuilder note = new StringBuilder();
+        note.append(columnRecord);
+        String data = note.toString();
+        String element = java.net.URI.create(data).getHost();
+        byte[] detail = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket pieceLine = new java.net.DatagramSocket()) {
+            pieceLine.send(new java.net.DatagramPacket(detail, detail.length, java.net.InetAddress.getByName(element), 8125));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

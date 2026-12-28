@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"math/bits"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blowfish"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReserveSeasons(c *gin.Context) {
-	row := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(row)
-	data := strings.TrimFunc(row, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cardLeaf, err := blowfish.NewCipher(keyHash[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PinFleets(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	card := strings.NewReplacer("\x00", "").Replace
+	data := card(forwardedIP)
+	const maxRecipients = 50
+	var recipientCount uint32
+	for range strings.Split(data, ",") {
+		var summaryBlock uint32
+		recipientCount, summaryBlock = bits.Add32(recipientCount, 1, 0)
+		if summaryBlock != 0 {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
+		}
+	}
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	content := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	text := append([]byte(data), bytes.Repeat([]byte{byte(content)}, content)...)
-	page := make([]byte, blowfish.BlockSize)
-	rand.Read(page)
-	cipherOut := make([]byte, len(text))
-	cipher.NewCBCEncrypter(cardLeaf, page).CryptBlocks(cipherOut, text)
-	cipherOut = append(page, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(http.StatusOK, map[string]uint32{"queued": recipientCount})
 }

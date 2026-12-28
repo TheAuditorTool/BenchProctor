@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import re
+import hashlib
+import os
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def regroup_tile(outline):
-    def tidy_group():
-        return outline.strip()
-    return tidy_group
-
-def reconcile_warehouses(request):
-    chunk_stack = request.META.get('HTTP_ACCEPT', '')
-    segment = regroup_tile(chunk_stack)
-    data = segment()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+def update_deliveries(request):
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = '{}'.format(raw_body)
+    salt = os.urandom(16)
+    subject = hashlib.sha3_256(salt)
+    subject.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + subject.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

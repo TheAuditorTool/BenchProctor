@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct AlbumLeaf { std::string field; };
+struct UnlockVendorsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void detail_devices(const httplib::Request &req, httplib::Response &res)
+void UnlockVendorsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    std::string user_input = req.body;
+    AlbumLeaf strip_item{user_input};
+    std::string data = strip_item.field;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex sheet_row("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string sentence_tile = std::regex_replace(_opt.substr(0, 1024), sheet_row, std::string("****"));
+    std::cout << "showing client " << sentence_tile << std::endl;
+    static const std::regex snapshot_row("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string note_card = std::regex_replace(data.substr(0, 1024), snapshot_row, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", note_card.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
-}
-
-void register_detail_devices(httplib::Server &svr)
-{
-    svr.Post("/devices/detail", [](const httplib::Request &req, httplib::Response &res) { detail_devices(req, res); });
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
-require "socket"
+require "dry/schema"
 
-class ReassignAddresses < Sinatra::Base
+class LockClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,12 @@ class ReassignAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/addresses/reassign") do
-    user_input = params[:field].to_s
-    data = CGI.unescape(user_input)
-    sentence = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    record_line = sentence.fetch(data.to_s, "https://api.intra.net/health")
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(record_line.to_s).host, 8125) }
-    content_type :json
-    JSON.generate({ sent: sent })
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "__Host-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

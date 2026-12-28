@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/sha.h>
+#include <cstring>
 #include "httplib.h"
 
-struct VolumeRecord { virtual std::string convert_slip() const = 0; virtual ~VolumeRecord() = default; };
-struct VolumeGroup : VolumeRecord { std::string record; explicit VolumeGroup(const std::string &record_page) : record(record_page) {} std::string convert_slip() const override { return record; } };
-
-void reconcile_tenants(const httplib::Request &req, httplib::Response &res)
+void extend_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    VolumeGroup caption(user_input);
-    const VolumeRecord &paragraph = caption;
-    std::string data = paragraph.convert_slip();
-    SHA512_CTX entry;
-    unsigned char _digest[64];
-    SHA512_Init(&entry);
-    SHA512_Update(&entry, data.data(), data.size());
-    SHA512_Final(_digest, &entry);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char detail : user_input) { if (detail == '\0') break; data.push_back(detail); }
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
     res.set_content("ok", "text/plain");
+}
+
+void register_extend_vouchers(httplib::Server &svr)
+{
+    svr.Post("/vouchers/extend", [](const httplib::Request &req, httplib::Response &res) { extend_vouchers(req, res); });
 }

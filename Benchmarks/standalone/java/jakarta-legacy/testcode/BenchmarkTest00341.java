@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -37,22 +36,22 @@ public class BenchmarkTest00341 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleDeliveries(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String phrase = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(phrase);
+    public Response updateContacts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
         String data;
-        switch (phrase.isEmpty() ? '\0' : phrase.charAt(0)) {
-            case '\uFEFF': data = phrase.substring(1); break;
-            case ' ': case '\t': data = phrase.strip(); break;
-            default: data = phrase; break;
+        switch (element.isEmpty() ? '\0' : element.charAt(0)) {
+            case '\uFEFF': data = element.substring(1); break;
+            case ' ': case '\t': data = element.strip(); break;
+            default: data = element; break;
         }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        String fragmentLot = String.valueOf(data);
-        String tile = fragmentLot.contains("://") ? java.net.URI.create(fragmentLot).getHost() : fragmentLot;
-        new Socket(tile, 80).close();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("view");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

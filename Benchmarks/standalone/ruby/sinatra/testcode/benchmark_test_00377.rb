@@ -4,10 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "csv"
+require "nokogiri"
 
-class DetailTeams < Sinatra::Base
+class ResumeAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,14 @@ class DetailTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/appointments/resume" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A[^<>]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    block = []
+    user_input.to_s.split(',', -1).each { |snapshot_group| block << snapshot_group.strip }
+    data = block.join(',')
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

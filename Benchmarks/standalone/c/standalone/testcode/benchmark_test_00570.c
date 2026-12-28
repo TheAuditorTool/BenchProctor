@@ -6,38 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <limits.h>
 
-void restore_rewards(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void pin_balances(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    char caption[256];
+    caption[0] = '\0';
+    FILE *content_record = fopen("/tmp/data", "r");
+    if (content_record != NULL) {
+        if (fgets(caption, sizeof(caption), content_record) == NULL) caption[0] = '\0';
+        fclose(content_record);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t posting = 0;
-    for (; user_input[posting] != '\0' && posting < sizeof(data) - 1; ++posting) data[posting] = user_input[posting];
-    data[posting] = '\0';
-    regex_t posting_row;
-    const char *listing = "config";
-    if (regcomp(&posting_row, "^[a-zA-Z0-9 #'.;=_-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&posting_row, data, 0, NULL, 0) == 0) listing = data;
-        regfree(&posting_row);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", listing);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    caption[strcspn(caption, "\n")] = '\0';
+    const char *user_input = caption;
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    long long piece_unit = (long long)_qty * _unit_cents;
+    if (piece_unit < INT_MIN || piece_unit > INT_MAX) return;
+    int _total = (int)piece_unit;
+    printf("total=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    pin_balances(argc, argv);
+    return 0;
 }

@@ -2,42 +2,26 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strings"
-
-	"gopkg.in/yaml.v3"
+	"os"
+	"strconv"
 )
 
-type LockListingsHandler struct{}
-
-func (LockListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func ClosePackages(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Custom-Header")
+	data, err := strconv.Unquote(section)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+		data = section
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	part := strings.NewReplacer("\x00", "").Replace
-	data := part(cookieValue)
-	apiToken := rand.Text()
-	clientSuffix := make([]byte, 6)
-	if _, err := rand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	excerptStack := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	excerptStack.Write([]byte(data))
+	hashStr := fmt.Sprintf("%x", excerptStack.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerLockListings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /listings/lock", LockListingsHandler{})
+func registerClosePackages(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /packages/close", func(w http.ResponseWriter, r *http.Request) { ClosePackages(w, r) })
 }

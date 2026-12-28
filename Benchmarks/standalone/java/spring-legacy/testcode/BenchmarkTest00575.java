@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -17,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00575 {
-    private static class BookletStack {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public BookletStack() {}
-        public BookletStack(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -37,57 +28,29 @@ public class BenchmarkTest00575 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/subscriptions/extend", method = RequestMethod.POST)
+    @RequestMapping(value = "/bids/close", method = RequestMethod.GET)
     @ResponseBody
-    public void extendSubscriptions(@Valid @RequestBody BookletStack req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("division");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.nio.file.DirectoryStream<java.nio.file.Path> sideAnchorFiles = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-                for (java.nio.file.Path sideAnchorFile : sideAnchorFiles) {
-                    try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(sideAnchorFile)) {
-                        sideTrustStore.setCertificateEntry(sideAnchorFile.getFileName().toString(), sideAnchorFactory.generateCertificate(sideTrustIn));
-                    }
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/division?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
+    public void closeBids(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        java.util.List<String> page = new java.util.ArrayList<>();
+        for (String subjectSlip : acceptValue.split(",")) { page.add(subjectSlip.trim()); }
+        String data = String.join(",", page);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
+        class JournalStrip {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String extent;
+            JournalStrip(String extent) { this.extent = extent; }
         }
-        String cell = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
-        String data = cell.replace("\u0000", "");
-        java.security.KeyStore noteLot = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        noteLot.load(null, null);
-        java.security.cert.CertificateFactory sheet = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> extent = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path snapshot : extent) {
-                try (java.io.InputStream memoBatch = java.nio.file.Files.newInputStream(snapshot)) {
-                    noteLot.setCertificateEntry(snapshot.getFileName().toString(), sheet.generateCertificate(memoBatch));
-                }
-            }
-        }
-        java.security.cert.PKIXBuilderParameters element = new java.security.cert.PKIXBuilderParameters(noteLot, new java.security.cert.X509CertSelector());
-        element.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory topic = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        topic.init(new javax.net.ssl.CertPathTrustManagerParameters(element));
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, topic.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.connect();
-        conn.getInputStream().close();
+        javax.validation.Validator content = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!content.validate(new JournalStrip(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Region", sideRequested);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

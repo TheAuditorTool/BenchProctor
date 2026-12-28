@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "guests", scope: Scope.DEFAULT })
+@Controller({ path: "tasks", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleGuestsController {
-  @Post("settle")
-  async settleGuests(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class RescheduleTasksController {
+  @Post("reschedule")
+  async rescheduleTasks(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const phrase = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota: sampleUnit } = phrase.get(String(userInput))!;
+    return { quota: sampleUnit };
   }
 }

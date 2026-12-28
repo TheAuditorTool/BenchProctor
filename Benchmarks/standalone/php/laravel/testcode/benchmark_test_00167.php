@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class LockPrescriptionsController
+class LockShiftsController
 {
-    public function lockPrescriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $excerpt = function ($partCard): string { return trim((string) $partCard); };
-        $data = $excerpt($userInput);
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $data = str_replace("\0", '', $userInput);
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

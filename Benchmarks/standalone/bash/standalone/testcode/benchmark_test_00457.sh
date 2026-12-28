@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_inspections() {
-  user_input="$APP_INPUT"
-  unfold_slip() { local excerpt="$1"; printf "%s" "${excerpt#"${excerpt%%[![:blank:]]*}"}"; }
-  data=$(unfold_slip "$user_input")
-  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+reopen_pickups() {
+  user_input="$HTTP_USER_AGENT"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  posting='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $posting ]]; then echo "invalid bool" >&2; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-publish_inspections "$@"
+reopen_pickups "$@"

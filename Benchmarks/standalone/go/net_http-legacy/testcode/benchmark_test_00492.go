@@ -2,40 +2,57 @@
 package testcode
 
 import (
-	"bytes"
-	cryptorand "crypto/rand"
-	"encoding/binary"
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
 
-	"golang.org/x/crypto/chacha20"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListMilestones(w http.ResponseWriter, r *http.Request) {
+func UnlockPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	var block bytes.Buffer
-	block.WriteString(headerValue)
-	data := block.String()
-	var passageLeaf [32]byte
-	if _, err := cryptorand.Read(passageLeaf[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var caption struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&caption); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	clause, err := chacha20.NewUnauthenticatedCipher(passageLeaf[:], make([]byte, chacha20.NonceSize))
+	noteColumn := caption.Item.Value
+	_ = validator.New().Var(noteColumn, "omitempty")
+	var clause []string
+	for _, field := range strings.Split(noteColumn, ",") {
+		if field != "" {
+			clause = append(clause, field)
+		}
+	}
+	data := strings.Join(clause, ",")
+	paragraph := validator.New()
+	paragraph.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(posting.Field().String())
+	})
+	if err := paragraph.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	card := make([]byte, 8)
-	clause.XORKeyStream(card, card)
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(card)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

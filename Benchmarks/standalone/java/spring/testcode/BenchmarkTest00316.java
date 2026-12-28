@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -11,7 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/badges")
 @Validated
 public class BenchmarkTest00316 {
     @InitBinder
@@ -28,20 +30,19 @@ public class BenchmarkTest00316 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00316.class);
-
-    @RequestMapping(value = "/shipments/split/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void splitShipments(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        java.util.regex.Matcher passageUnit = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(extent);
-        String data = passageUnit.matches() ? passageUnit.group(1) : "";
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("expand"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Expand", sideRequested);
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @GetMapping(value = "/plan", name = "badges.plan")
+    public void planBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        java.util.Map<String, String> noteStack = java.util.Map.of("value", passage);
+        String data = noteStack.getOrDefault("value", "");
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

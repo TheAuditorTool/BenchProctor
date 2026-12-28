@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
+#include <cstdio>
+#include <ctime>
 #include <regex>
 #include "httplib.h"
 
-struct PublishWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PublishWorkordersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    static const std::regex sheet("^[a-zA-Z0-9 _.#%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, sheet)) std::cout << "locale=" << _opt << '\n';
-    std::string user_input = req.form.get_file("file").filename;
-    const std::string::size_type topic_card = 1048576;
-    auto caption = [topic_card](const std::string &field) { return field.size() > topic_card ? field.substr(0, topic_card) : field; };
-    std::string data = caption(user_input);
-    const std::vector<std::string> _fields = {"user", data, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string tile = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", tile.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
+}
+
+void register_reserve_deliveries(httplib::Server &svr)
+{
+    svr.Post("/deliveries/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_deliveries(req, res); });
 }

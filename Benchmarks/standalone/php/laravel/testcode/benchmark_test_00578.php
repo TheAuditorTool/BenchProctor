@@ -3,20 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class PlanMembershipsController
+class CreateOrdersController
 {
-    public function planMemberships(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Accept', '');
-        $strip = function ($stripUnit): string { return trim((string) $stripUnit); };
-        $data = $strip($userInput);
-        $peerField = (string) $request->query('banner', '');
-        if ($peerField !== '') {
-            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CreateOrders'])?->value ?? '';
+        $tile = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $tile->payload;
+        $account = \App\Models\User::find((int)$data);
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CreateOrders', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

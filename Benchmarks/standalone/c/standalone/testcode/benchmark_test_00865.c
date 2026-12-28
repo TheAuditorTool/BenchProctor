@@ -6,24 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
+#include <regex.h>
 
-void close_workorders(int argc, char **argv)
+void reassign_categories(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    FILE *outline = fmemopen(data, sizeof(data) - 1, "w");
-    if (outline != NULL) { fputs(user_input, outline); fclose(outline); }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("showing locale %s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    regex_t panel;
+    const char *outline_tile = "config";
+    if (regcomp(&panel, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&panel, data, 0, NULL, 0) == 0) outline_tile = data;
+        regfree(&panel);
     }
-    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+    char heading_column[512];
+    snprintf(heading_column, sizeof(heading_column), "/var/app/data/%s", outline_tile);
+    rename("/var/app/staging/upload.part", heading_column);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_categories(argc, argv);
+    return 0;
 }

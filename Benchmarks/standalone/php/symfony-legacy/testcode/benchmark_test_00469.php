@@ -4,17 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class ResumeCouponsController
+class ReviewBudgetsController
 {
-    public function resumeCoupons(Request $request)
+    public function reviewBudgets(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $summary);
-        $data = $summary[1];
-        $outlineBlock = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $part = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $strip = $part->send($outlineBlock);
-        return new JsonResponse(['status' => $strip->getStatusCode()], 200);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
+        }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

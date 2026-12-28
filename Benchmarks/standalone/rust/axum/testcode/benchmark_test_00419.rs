@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn list_milestones(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(caption) = params.get("direction").cloned() {
-        static SCHEME_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !SCHEME_SHEET.is_match(&caption) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("direction set to {}", caption);
+pub async fn track_stores(Path(path_id): Path<String>) -> impl IntoResponse {
+    let sentence = path_id.clone();
+    let data: String = sentence.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| sentence.clone());
+    let field_entry = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", field_entry)).map(|_value| _value.number()).unwrap_or_default();
     }
-    let subject_row = form.get("field").cloned().unwrap_or_default();
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&subject_row) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users ORDER BY {}", subject_row)) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let _ = _stmt.exists([]);
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"count": _members})).into_response()
 }

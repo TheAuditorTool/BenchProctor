@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import * as net from "net";
+import * as joi from "joi";
 
-export const transferCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const record = zod.z.string().safeParse(requestValue);
-  const userInput = record.success ? record.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export const resumeInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment = String(req.query.chapter ?? "intro");
+  const subjectUnit = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(segment));
+  res.set("X-Chapter", subjectUnit);
+  const clause: string[] = [];
+  for (const detail of String(userInput).split(',')) { if (detail !== '') { clause.push(detail); } }
+  const data: string = clause.join(',');
+  const detailPart = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const paragraphBatch = detailPart.get(String(data));
+  if (paragraphBatch === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  net.connect(80, new URL(String(paragraphBatch)).hostname);
   res.json({ accepted: true });
 }

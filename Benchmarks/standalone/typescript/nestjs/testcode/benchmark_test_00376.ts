@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,32 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class RescheduleWarehousesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async rescheduleWarehouses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const excerpt = zod.z.string().safeParse(requestValue);
-    const userInput = excerpt.success ? excerpt.data : requestValue;
-    const postingLot = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = postingLot;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+export class ExtendSuppliersController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendSuppliers(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const cell = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = cell;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const clauseLot = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", clauseLot, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RescheduleWarehousesController] })
-export class RescheduleWarehousesModule {}
+@Module({ controllers: [ExtendSuppliersController] })
+export class ExtendSuppliersModule {}

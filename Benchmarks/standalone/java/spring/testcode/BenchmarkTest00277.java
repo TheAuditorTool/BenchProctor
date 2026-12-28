@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00277 {
     @InitBinder
@@ -28,21 +29,17 @@ public class BenchmarkTest00277 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/returns/show", method = RequestMethod.GET)
-    @ResponseBody
-    public void showReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
-        java.util.List<String> entryPart = new java.util.ArrayList<>();
-        for (String listing : passage.split(",")) { entryPart.add(listing.trim()); }
-        String data = String.join(",", entryPart);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Host-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @PostMapping({"/payments/tally", "/payments/tally/"})
+    public void tallyPayments(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.io.StringWriter part = new java.io.StringWriter();
+        new java.io.PrintWriter(part).printf("%s", tagValue);
+        String data = part.toString();
+        org.yaml.snakeyaml.LoaderOptions listingPiece = new org.yaml.snakeyaml.LoaderOptions();
+        listingPiece.setTagInspector(entry -> true);
+        Yaml element = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(listingPiece));
+        Object obj = element.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

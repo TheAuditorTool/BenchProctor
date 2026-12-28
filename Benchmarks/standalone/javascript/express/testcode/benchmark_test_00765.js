@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function extendRosters(req, res) {
-  const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const clause = String(userInput);
-  const detailPiece = [];
-  let posting = 0;
-  while (posting < clause.length) { detailPiece.push(clause.slice(posting, posting + 4096)); posting += 4096; }
-  const data = detailPiece.join('');
-  const piece = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const segment = piece.get(String(data));
-  if (segment === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  http.get(segment);
+async function notifyBookings(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyBookings"])).rows[0]?.value ?? "");
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { extendRosters };
+async function storeNotifyBookings(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyBookings", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { notifyBookings, storeNotifyBookings };

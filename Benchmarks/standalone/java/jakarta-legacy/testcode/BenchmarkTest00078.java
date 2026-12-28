@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00078 {
 
@@ -35,15 +34,19 @@ public class BenchmarkTest00078 {
     }
 
     @GET
-    @Path("/campaigns/activate")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateCampaigns(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String column = forwardedHost != null ? forwardedHost : "";
-        String data = String.join(" ", column.split("[ \\t]+"));
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
-        java.nio.file.Path pageStack = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(pageStack, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(pageStack, java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    public Response planPlans(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data;
+        switch (piece.isEmpty() ? '\0' : piece.charAt(0)) {
+            case '\uFEFF': data = piece.substring(1); break;
+            case ' ': case '\t': data = piece.strip(); break;
+            default: data = piece; break;
+        }
+        String cardTile = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", cardTile);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function updateEvents(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const snapshot = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
-  const userInput = snapshot.value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+async function detailAllocations(req, res) {
+  const userInput = req.body || "";
+  const passage = String(req.query.channel ?? "web");
+  const titleStack = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: chunk, value: sheet } = titleStack.validate(passage);
+  if (chunk) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", sheet);
+  const reshapeSlip = (portion) => String(portion).trim();
+  const data = reshapeSlip(userInput);
+  req.app.set("announcement", String(data));
   res.json({ done: true });
 }
 
-module.exports = { updateEvents };
+module.exports = { detailAllocations };

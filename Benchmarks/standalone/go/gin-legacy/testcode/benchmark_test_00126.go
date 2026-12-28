@@ -2,40 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ActivateAddresses(c *gin.Context) {
-	notice := c.DefaultQuery("accessory", "Desk lamp")
-	var listingBatch int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", notice).Scan(&listingBatch)
-	c.Header("X-Accessory-Count", strconv.FormatInt(listingBatch, 10))
-	draft := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(draft)
-	data := strings.Join(strings.FieldsFunc(draft, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var field int
-	if _, err := fmt.Sscanf(data, "%d", &field); err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
-		return
-	}
-	block := strconv.Itoa(field)
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+func ShowDonations(c *gin.Context) {
+	strip := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(strip)
+	titleLot := context.WithValue(context.Background(), ctxKey("request_value"), strip)
+	data, _ := titleLot.Value(ctxKey("request_value")).(string)
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(block)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", content)
+}
+
+func registerShowDonations(r gin.IRouter) {
+	r.Group("/donations").POST("/show", ShowDonations)
 }

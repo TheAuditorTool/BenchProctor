@@ -2,43 +2,29 @@
 package testcode
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+	texttemplate "text/template"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-type RankFleetsHandler struct{}
-
-func (RankFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	piece := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(piece)
-	data := strings.Join(strings.FieldsFunc(piece, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	cellCard := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !cellCard.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func MergePositions(w http.ResponseWriter, r *http.Request) {
+	heading := r.Header.Get("User-Agent")
+	data := fmt.Sprintf("%.65536s", heading)
+	var excerptColumn bytes.Buffer
+	content := []byte(data)
+	if err := renderer.New().Render(&excerptColumn, content, parser.New().Parse(content)); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
+	processed := excerptColumn.String()
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRankFleets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /fleets/rank", RankFleetsHandler{})
+	w.Write(greeting.Bytes())
 }

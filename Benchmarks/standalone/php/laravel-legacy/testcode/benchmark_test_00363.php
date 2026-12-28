@@ -5,21 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class UpdatePayoutsController
+class UnlockCouponsController
 {
-    public function updatePayouts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $panel = explode(',', (string) $userInput);
-        $fragmentBatch = [];
-        while (count($panel)) { $fragmentBatch[] = trim(array_shift($panel)); }
-        $data = implode(',', $fragmentBatch);
-        $piece = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $piece . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

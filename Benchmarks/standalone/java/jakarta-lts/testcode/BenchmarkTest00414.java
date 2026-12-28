@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00414 {
 
@@ -34,26 +35,15 @@ public class BenchmarkTest00414 {
     }
 
     @GET
-    @Path("/")
+    @Path("/purchases/create")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailAddresses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        java.util.Map.Entry<String, Boolean> piece = basicUser.startsWith("\uFEFF") ? java.util.Map.entry(basicUser.substring(1), true) : java.util.Map.entry(basicUser, false);
-        String data = piece.getValue() ? piece.getKey().strip() : piece.getKey();
-        javax.net.ssl.TrustManager[] samplePiece = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] sentence, String portion){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] sentence, String portion){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext chunk = javax.net.ssl.SSLContext.getInstance("TLS");
-        chunk.init(null, samplePiece, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(chunk.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((titleBlock, block) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    public Response createPurchases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        if (!quote.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
+        ProcessBuilder excerptItem = new ProcessBuilder().redirectErrorStream(true);
+        excerptItem.command("/bin/bash", "-c", "ping -c 1 -- " + quote);
+        excerptItem.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

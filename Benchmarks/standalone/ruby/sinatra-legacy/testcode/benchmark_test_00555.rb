@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "redis"
 
-class CloseProjects < Sinatra::Base
+class ExtendBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,17 @@ class CloseProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/batches/extend" do
+    user_input = params[:multipart_field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    if !profile.nil?
-      email = profile.dig("contact", "email")
-      content_type :json
-      JSON.generate({ email: email })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+    piece_part = { payload: user_input.to_s }
+    data = piece_part.fetch(:payload)
+    unless data =~ /\A[[:print:]]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

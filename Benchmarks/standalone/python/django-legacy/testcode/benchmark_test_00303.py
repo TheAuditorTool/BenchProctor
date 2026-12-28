@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import re
-from marshmallow import Schema, fields
+import urllib.parse
+from http.cookies import Morsel
 
 
-def price_donations(request):
-    segment = request.META.get('HTTP_ACCEPT', '')
-    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", segment):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.run('echo ' + str(segment), shell=True)
-    return JsonResponse({"saved": True})
+def prioritize_terms(request):
+    listing = request.body.decode('utf-8')
+    data = listing.decode('utf-8', 'ignore') if isinstance(listing, bytes) else listing
+    requested = request.GET.get('tab', 'summary')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp['Set-Cookie'] = morsel.OutputString()
+    return resp

@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-void publish_lessons(const httplib::Request &req, httplib::Response &res)
+void rank_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::vector<std::string> field;
-    for (std::string::size_type portion_stack = 0, paragraph = 0; paragraph != std::string::npos; portion_stack = paragraph + 1) { paragraph = user_input.find(',', portion_stack); field.push_back(user_input.substr(portion_stack, paragraph == std::string::npos ? std::string::npos : paragraph - portion_stack)); }
-    std::transform(field.begin(), field.end(), field.begin(), [](std::string cell) { cell.erase(0, cell.find_first_not_of(" \t")); cell.erase(cell.find_last_not_of(" \t") + 1); return cell; });
-    std::string data = std::accumulate(std::next(field.begin()), field.end(), field.front(), [](const std::string &subject, const std::string &topic_line) { return subject + "," + topic_line; });
-    std::string column = std::string("/var/app/data/") + data;
-    std::rename("/var/app/staging/upload.part", column.c_str());
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing view " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    auto portion = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = portion(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

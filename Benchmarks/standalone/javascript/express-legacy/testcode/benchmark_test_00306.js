@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function publishRosters(req, res) {
-  const userInput = req.params.id || "";
-  const listing = [];
-  for (const contentLine of String(userInput).split(',')) { if (contentLine !== '') { listing.push(contentLine); } }
-  const data = listing.join(',');
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+async function createSuppliers(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const outline = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!outline) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { publishRosters };
+module.exports = createSuppliers;

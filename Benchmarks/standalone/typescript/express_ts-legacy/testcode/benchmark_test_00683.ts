@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-export const submitInspections = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const page = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = page;
-  const sentenceCard = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const portion = sentenceCard.get(String(data));
-  if (portion === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.status(302).set("Location", String(portion)).end(); return;
+const tallyReviews = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((clause) => clause.trim()).join(",");
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
+
+const router = Router();
+router.post("/tally", (req: Request, res: Response, next: NextFunction): void => { tallyReviews(req, res).catch(next); });
+export default router;

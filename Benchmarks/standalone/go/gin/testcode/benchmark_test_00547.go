@@ -2,26 +2,38 @@
 package testcode
 
 import (
-	"encoding/base64"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os/exec"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type PauseShipmentsHandler struct{}
-
-func (PauseShipmentsHandler) handle(c *gin.Context) {
-	segment := c.GetHeader("Authorization")
-	_ = validator.New().Var(segment, "omitempty")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(segment)
-	data := string(decodedBytes)
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
+func ReservePlans(c *gin.Context) {
+	column := c.GetHeader("Accept")
+	_ = validator.New().Var(column, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	remarkLeaf, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", output)
+	page, err := cipher.NewGCM(remarkLeaf)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	panel := make([]byte, page.NonceSize())
+	rand.Read(panel)
+	cipherOut := page.Seal(panel, panel, []byte(column), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerReservePlans(r gin.IRouter) {
+	r.Group("/plans").POST("/reserve", ReservePlans)
 }

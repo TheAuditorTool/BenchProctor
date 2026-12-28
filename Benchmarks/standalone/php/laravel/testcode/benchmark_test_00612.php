@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PrioritizeGuestsController
+class ExtendFleetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $slot = ['value' => $userInput];
-        $data = $slot['value'] ?? '';
-        $document = json_decode((string)$data, true);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Caption', '');
+        if ($peerField !== '') {
+            return response(\Illuminate\Support\Facades\Blade::render('<h2>{{ $heading }}</h2>', ['heading' => $peerField]))->header('Content-Type', 'text/html');
+        }
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

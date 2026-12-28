@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from flask import jsonify
+from flask import Blueprint, request, jsonify
+from flask import session
+import io
+from pydantic import create_model
+from app_runtime import db
 
 
-class ActivateBalances(MethodView):
-    def post(self, path_param):
-        outline = path_param
-        def restate_lot(phrase_strip):
-            return phrase_strip.strip()
-        data = restate_lot(outline)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        page = os.urandom(12)
-        ciphertext = page + ChaCha20Poly1305(key).encrypt(page, str(data).encode(), None)
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("activate_kits", __name__)
+
+
+@bp.post("/activate", endpoint="kits_activate")
+def activate_kits():
+    requested = request.args.get('parent', '')
+    if requested:
+        detail = session.get('owned_records') or []
+        draft_entry = str(requested).strip()
+        if not draft_entry.isdigit() or int(draft_entry) >= len(detail):
+            return jsonify({'error': 'forbidden'}), 403
+        requested = str(detail[int(draft_entry)])
+        session['parent'] = requested
+    sample = (request.headers.getlist('X-Tag') or [''])[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    sentence = io.StringIO()
+    sentence.write(str(sample))
+    data = sentence.getvalue()
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200

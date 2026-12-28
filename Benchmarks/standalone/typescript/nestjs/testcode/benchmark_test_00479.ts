@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,26 +21,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fleets")
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class HoldFleetsController {
-  @Post("hold")
-  async holdFleets(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passage = userInput;
-    const data = (passage && passage.length > 0) ? passage : 'default';
-    const postingLot = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!postingLot) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const panel = String(data);
-    const block = panel.lastIndexOf(".");
-    const sample = block > 0 ? panel.slice(0, block) : "";
-    const stripUnit = Buffer.from(crypto.createHmac("sha256", postingLot).update(sample).digest("base64url"));
-    const fragment = Buffer.from(panel.slice(block + 1));
-    if (!sample || stripUnit.length !== fragment.length || !crypto.timingSafeEqual(stripUnit, fragment)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    const reportSpecs = jsYaml.loadAll(String(sample), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class ActivateParcelsController {
+  @Post("activate")
+  async activateParcels(@Cookies("session_token") cookieToken: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const title: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const paragraphEntry = String(workspaceParam).trim();
+      if (!/^[0-9]+$/.test(paragraphEntry) || Number(paragraphEntry) >= title.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const cell = String(title[Number(paragraphEntry)]);
+      res.set("X-Workspace", cell);
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

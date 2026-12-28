@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
 from lxml import etree
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import re
+import jsonschema
 
 
-def summarize_invoices():
-    tile = request.get_data(as_text=True)
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    def lay_record(snapshot_card):
-        yield snapshot_card
-    data = next(lay_record(tile))
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
-    return jsonify({"result": "success"})
+bp = Blueprint("create_periods", __name__)
+
+
+@bp.post("/periods/create")
+def create_periods():
+    summary = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(summary), re.DOTALL).group(1)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

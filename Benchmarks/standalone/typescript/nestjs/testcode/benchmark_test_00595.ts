@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleBidsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async scheduleBids(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = nodeUtil.format("%s", userInput);
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+export class HoldDevicesController {
+  @RequestMapping({ path: "devices/hold", method: RequestMethod.POST })
+  async holdDevices(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const processed = shared.sanitizeHtml(data);
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }
-
-@Module({ controllers: [ScheduleBidsController] })
-export class ScheduleBidsModule {}

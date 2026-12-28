@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+import hashlib
 import os
-from sqlalchemy import create_engine
+from fastapi.responses import JSONResponse
+import secrets
+import re
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/prescriptions/unlock", methods=["POST"])
-async def unlock_prescriptions(request: Request):
-    detail_row = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    detail_row = create_model('_RequestModel', value=(str | None, None))(value=detail_row).value
-    def assemble_sheet(part):
-        return part.strip()
-    data = assemble_sheet(detail_row)
-    requested = request.query_params.get('tab', '')
+async def settle_teams(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = re.fullmatch(r'(.*)', str(auth_header), re.DOTALL).group(1)
+    requested = request.query_params.get('recovery_code', '')
     if requested:
-        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return {"updated": True, "tab": requested}
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    part = hashlib.sha3_256(salt)
+    part.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + part.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/teams/settle", settle_teams, methods=["POST"])

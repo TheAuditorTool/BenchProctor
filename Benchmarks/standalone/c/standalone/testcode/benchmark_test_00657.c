@@ -7,20 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void unlock_dispatches(int argc, char **argv)
+struct binder_card { const char *clause; };
+static const char *tidy_page(const struct binder_card *slot_lot) { const char *excerpt = slot_lot->clause; while (*excerpt == ' ') excerpt++; return excerpt; }
+
+void rate_listings(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("width=%d\n", _opt_rows);
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t field = strlen(data);
-    while (field > 0 && (data[field - 1] == ' ' || data[field - 1] == '\t')) data[--field] = '\0';
-    int _vals[8];
-    int _idx = (int)(strtoul(data, NULL, 10) % 8);
-    printf("v=%d\n", _vals[_idx]);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct binder_card field = { user_input };
+    const char *data = tidy_page(&field);
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    printf(data);
+    printf("\n");
+}
+
+int main(int argc, char **argv)
+{
+    rate_listings(argc, argv);
+    return 0;
 }

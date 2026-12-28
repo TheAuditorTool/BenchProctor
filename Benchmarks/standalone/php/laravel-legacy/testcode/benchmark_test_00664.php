@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TallyLessonsController
+class ConfirmVenuesController
 {
-    public function tallyLessons(Request $request)
+    public function confirmVenues(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['order' => $peerField, 'result' => $result], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $extentField): string => strtoupper($extentField[0]), (string) $userInput);
+        $tilePage = (string) $data;
+        if (!str_starts_with($tilePage, '/') || str_starts_with($tilePage, '//') || str_contains($tilePage, '\\') || preg_match('/[\x00-\x20]/', $tilePage)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$tilePage);
+        return $response;
     }
 }

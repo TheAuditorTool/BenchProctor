@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,13 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PauseAccountsController {
-  @Post()
-  async pauseAccounts(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const snapshot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = snapshot.value;
-    let elementUnit = (Date.now() % 2147483646) + 1;
-    const regroupUnit = () => { elementUnit = (elementUnit * 48271) % 2147483647; return elementUnit; };
-    const token = regroupUnit().toString(36) + regroupUnit().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class ConfirmBranchesController {
+  @RequestMapping({ path: "branches/confirm", method: RequestMethod.POST })
+  async confirmBranches(@Body("item") item: { value?: string }, @Req() req: Request): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = userInput != null ? userInput : '';
+    req.session.data = String(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PauseAccountsController] })
-export class PauseAccountsModule {}

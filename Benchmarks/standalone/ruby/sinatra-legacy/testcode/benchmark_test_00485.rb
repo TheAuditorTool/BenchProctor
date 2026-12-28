@@ -4,10 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "cgi"
-require "nokogiri"
+require "shellwords"
+require "open3"
 
-class FinalizeTenants < Sinatra::Base
+class UpdateForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +19,15 @@ class FinalizeTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tenants/finalize") do
-    user_input = params[:multipart_field].to_s
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    unless data =~ /^[a-zA-Z0-9 _.%~\-]+$/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    title = []
+    user_input.to_s.split(',', -1).each { |section_row| title << section_row.strip }
+    data = title.join(',')
+    excerpt = Shellwords.escape(data)
+    chunk = Open3.popen3("getent hosts -- " + excerpt.to_s) { |slot, element_block, content_sheet, piece_strip| element_block.read }
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ hosts: chunk })
   end
 end

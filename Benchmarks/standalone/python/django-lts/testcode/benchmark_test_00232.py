@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-from dataclasses import dataclass
-import json
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import re
+import subprocess
+from marshmallow import Schema, fields
 
 
-@dataclass
-class RegisterColumn:
-    payload: str
-    content_type: str = 'text/plain'
+def restate_sheet(snapshot):
+    def rework_stack():
+        return snapshot.strip()
+    return rework_stack
 
-def schedule_workorders(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    element = RegisterColumn(payload=json_value)
-    data = element.payload
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def reassign_prescriptions(request):
+    field_page = request.META.get('HTTP_ACCEPT', '')
+    field_page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_page})['value']
+    notice = restate_sheet(field_page)
+    data = notice()
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return JsonResponse({"saved": True})

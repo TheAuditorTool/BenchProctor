@@ -6,31 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
-#include <limits.h>
+#include <libpq-fe.h>
 
-void create_milestones(int argc, char **argv)
+void duplicate_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *heading = fopen("/tmp/data", "r");
-    if (heading != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), heading) == NULL) user_input_buf[0] = '\0';
-        fclose(heading);
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t tile_field;
-    regmatch_t cell[2];
-    if (regcomp(&tile_field, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&tile_field, user_input, 2, cell, 0) == 0 && cell[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(cell[1].rm_eo - cell[1].rm_so), user_input + cell[1].rm_so);
-        regfree(&tile_field);
-    }
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    int _total = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX) return; _total += (int)_term; }
-    printf("sum=%d\n", _total);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *entry = data; *entry; ++entry) if (*entry == '\t') *entry = ' ';
+    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_jobs(argc, argv);
+    return 0;
 }

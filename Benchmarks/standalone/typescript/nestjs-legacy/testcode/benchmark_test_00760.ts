@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivatePledgesController {
-  @Post("activate")
-  async activatePledges(@Headers("referer") referer: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passage = String(expandedQuery ?? "true");
-    const clauseRecord = ["true", "1", "yes", "on"].includes(String(passage).toLowerCase()) ? "true" : "false";
-    res.set("X-Expanded", clauseRecord);
-    const extent: string = String(userInput);
-    const remark: string[] = [];
-    let part = 0;
-    while (part < extent.length) { remark.push(extent.slice(part, part + 4096)); part += 4096; }
-    const data: string = remark.join('');
-    vm.runInThisContext(String(data));
-    return { created: true };
+export class ClosePositionsController {
+  @RequestMapping({ path: "positions/close/:id", method: RequestMethod.POST })
+  async closePositions(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const field: string[] = [];
+    const regroupBlock = (excerptStrip: string): void => { field.push(excerptStrip); };
+    String(userInput).split("\n").forEach(regroupBlock);
+    const data: string = field.join("\n");
+    const page = Handlebars.compile('<div class="bio">{{bio}}</div>')({ bio: data });
+    return page;
   }
 }

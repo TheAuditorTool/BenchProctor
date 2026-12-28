@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <algorithm>
 #include "httplib.h"
 
-void unlock_invoices(const httplib::Request &req, httplib::Response &res)
+void price_segments(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_dst = new char[16];
-    std::string::size_type _k = data.copy(_dst, 15);
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    std::string chunk = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
+    pid_t _pid = fork();
+    if (_pid == 0) { execl(chunk.c_str(), chunk.c_str(), (char *)nullptr); _exit(127); }
+    if (_pid > 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
 }
 
-void register_unlock_invoices(httplib::Server &svr)
+void register_price_segments(httplib::Server &svr)
 {
-    svr.Post("/invoices/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_invoices(req, res); });
+    svr.Post("/segments/price", [](const httplib::Request &req, httplib::Response &res) { price_segments(req, res); });
 }

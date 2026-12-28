@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/parcels")
 @Validated
 public class BenchmarkTest00267 {
     @InitBinder
@@ -28,32 +29,22 @@ public class BenchmarkTest00267 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/balances/pin", method = RequestMethod.GET)
-    @ResponseBody
-    public void pinBalances(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sampleRecord = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(sampleRecord);
-        String data = sampleRecord.replace("\u0000", "");
-        String sideRequested = request.getParameter("spacing");
+    @GetMapping(value = "/hold", name = "parcels.hold")
+    public void holdParcels(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = xCustomHeader != null ? xCustomHeader : "";
+        String data = paragraph.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Secure-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+        String sideRequested = request.getHeader("X-View");
         if (sideRequested != null) {
-            double section;
-            try { section = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException readFailure) { response.sendError(400); return; }
-            String listing = String.valueOf(section);
-            response.setHeader("X-Spacing", listing);
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        class JournalBlock {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String sheet;
-            JournalBlock(String sheet) { this.sheet = sheet; }
-        }
-        javax.validation.Validator draft = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!draft.validate(new JournalBlock(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        java.util.Map<String, Object> titleTile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (titleTile == null) {
-            titleTile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", titleTile);
-        }
-        titleTile.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

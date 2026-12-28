@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class CancelLeadsController {
-  @Post()
-  async cancelLeads(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const convertTile = (phrase: string): string => phrase.trim();
-    const data: string = convertTile(userInput);
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class ReconcileForecastsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcileForecasts(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const segment = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = segment;
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
 
-@Module({ controllers: [CancelLeadsController] })
-export class CancelLeadsModule {}
+@Module({ controllers: [ReconcileForecastsController] })
+export class ReconcileForecastsModule {}

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,12 +19,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockPortfoliosController {
-  @RequestMapping({ path: "portfolios/lock", method: RequestMethod.POST })
-  async lockPortfolios(@Headers("x-forwarded-for") xff: string, @Res() res: Response): Promise<unknown> {
-    const userInput = xff || "";
-    const note = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = note.value;
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class UpdateAccountsController {
+  @RequestMapping({ path: "accounts/update", method: RequestMethod.POST })
+  async updateAccounts(@Headers("x-custom-header") hdr: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const regroupPage = (chunk: string): string => chunk.trim();
+    const data: string = regroupPage(userInput);
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }

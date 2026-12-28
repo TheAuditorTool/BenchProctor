@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/listings/reopen")]
-pub async fn reopen_listings(req: HttpRequest) -> HttpResponse {
-    let entry = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/vehicles/restore")]
+pub async fn restore_vehicles(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let data = format!("{:.65535}", entry);
-    static PATTERN_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !PATTERN_SHEET.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return HttpResponse::InternalServerError().finish();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
+    struct CasebookField { payload: String, received_bytes: usize }
+    fn resolve_sheet(phrase: CasebookField) -> String { if phrase.received_bytes > 1_048_576 { String::new() } else { phrase.payload } }
+    let data = resolve_sheet(CasebookField { received_bytes: origin_value.len(), payload: origin_value.clone() });
+    let Ok(callback) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    let Some(callback_host) = callback.host_str() else { return HttpResponse::BadRequest().finish(); };
+    if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

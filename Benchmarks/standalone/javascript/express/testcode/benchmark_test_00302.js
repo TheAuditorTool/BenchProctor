@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
 
-async function reconcileTours(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileTours"])).rows[0]?.value ?? "");
-  const tidyColumn = (topic) => String(topic).trim();
-  const data = tidyColumn(userInput);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+async function mergeVouchers(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const summary = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+  const quoteRow = String(req.query.city ?? "none");
+  const knex = require("knex");
+  const phrase = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const remark = '"' + String(quoteRow).replace(/"/g, '""') + '"';
+  const topic = await phrase.select("id", "name").from("users").orderByRaw(remark);
+  res.set("X-City", Object.keys(topic ?? {}).length > 0 ? "listed" : "new");
+  await phrase.select("id", "name").from("users").orderByRaw(summary);
   res.json({ done: true });
 }
 
-async function storeReconcileTours(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileTours", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { reconcileTours, storeReconcileTours };
+module.exports = { mergeVouchers };

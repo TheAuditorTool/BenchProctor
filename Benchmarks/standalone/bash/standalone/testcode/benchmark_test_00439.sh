@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_locations() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  printf -v data '%.8192s' "$user_input"
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+create_portfolios() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  recast_panel() { local sentence_line="$1"; printf "%s" "${sentence_line#"${sentence_line%%[![:blank:]]*}"}"; }
+  data=$(recast_panel "$user_input")
+  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-estimate_locations "$@"
+create_portfolios "$@"

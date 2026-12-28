@@ -2,33 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <stdexcept>
 #include <limits>
 
-void extend_deliveries(int, char **)
+void close_carts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    std::cout << "page=" << (1000 / _opt_n) << '\n';
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
     if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
     int _d = static_cast<int>(_parsed);
-    if (_d == 0) return;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    close_carts(argc, argv);
+    return 0;
 }

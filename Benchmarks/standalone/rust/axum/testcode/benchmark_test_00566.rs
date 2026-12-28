@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn prioritize_projects(body: Bytes) -> impl IntoResponse {
-    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn finalize_milestones(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(strip) = params.get("slot").cloned() {
+        let subject_card = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(text) = strip.trim().parse::<usize>().ok().and_then(|heading| subject_card.get(heading).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        log::info!("slot set to {}", text);
+    }
+    let excerpt = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|column_sheet| column_sheet.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
-    let data = summary.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let clause_stack = data.parse::<f64>().unwrap_or(0.0).to_string();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", clause_stack)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
-    }
-    Json(serde_json::json!({"role": _role})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
+    tokio::task_local! { static CHAPTER_LINE: String; }
+    let data = CHAPTER_LINE.scope(excerpt.clone(), async { CHAPTER_LINE.with(|summary| summary.clone()) }).await;
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

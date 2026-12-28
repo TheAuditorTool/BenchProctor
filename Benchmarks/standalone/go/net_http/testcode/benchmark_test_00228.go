@@ -2,28 +2,33 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignAppointments(w http.ResponseWriter, r *http.Request) {
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		var piece int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), contract).Scan(&piece)
-		if piece == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
-	}
-	paragraphEntry := r.PathValue("id")
-	data := strings.Join(strings.FieldsFunc(paragraphEntry, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+type PlanPeriodsHandler struct{}
+
+func (PlanPeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var panel strings.Builder
+	fmt.Fprintf(&panel, "%s", forwardedIP)
+	data := panel.String()
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPlanPeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /periods/plan", PlanPeriodsHandler{})
 }

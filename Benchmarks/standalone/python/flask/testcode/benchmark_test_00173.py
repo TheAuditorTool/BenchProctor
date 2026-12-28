@@ -1,19 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import current_app
-import re
-from flask import request, jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from flask import session
 import jsonschema
 
 
-def finalize_trips():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
+def regroup_entry(sentence):
+    def deliver_tile():
+        return sentence.strip()
+    return deliver_tile
+
+bp = Blueprint("detail_clinics", __name__)
+
+
+@bp.post("/clinics/detail")
+def detail_clinics():
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    session['archived'] = requested
+    text_entry = request.get_data(as_text=True)
+    _request_doc = {'value': text_entry}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    def resolve_entry(tile):
-        return tile.strip()
-    data = resolve_entry(tag_header)
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success"})
+    text_entry = _request_doc['value']
+    clause = regroup_entry(text_entry)
+    data = clause()
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

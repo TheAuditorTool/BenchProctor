@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-const notifyCarts = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const lockBranches = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function adaptPage(item) { return String(item).normalize("NFC"); }
+  const data = adaptPage(userInput);
+  crypto.createHash("md5").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { notifyCarts };
+module.exports = { lockBranches };

@@ -6,23 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <libxml/parser.h>
 
-struct c_profile { int id; char name[16]; };
+struct c_xml_source { const char *data; size_t left; };
+static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
 
-void suspend_terms(int argc, char **argv)
+void transfer_courses(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    pthread_key_t record;
-    if (pthread_key_create(&record, NULL) == 0) {
-        if (pthread_setspecific(record, user_input) == 0) data = (const char *)pthread_getspecific(record);
-        pthread_key_delete(record);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("showing view %s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
     }
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, data);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    struct c_xml_source _src = { data, strlen(data) };
+    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd != NULL) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_courses(argc, argv);
+    return 0;
 }

@@ -6,32 +6,68 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <openssl/rand.h>
+#include <crypt.h>
+#include <sqlite3.h>
 
-static const char *extend_field(const char *quote) { while (*quote == ' ') quote++; return quote; }
-
-void approve_carts(int argc, char **argv)
+void split_parcels(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *(*strip_sheet)(const char *) = extend_field;
-    const char *data = strip_sheet(user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    long subject = 0;
-    unsigned char *block = OPENSSL_hexstr2buf(data, &subject);
-    if (block == NULL) return;
-    if (subject < 12 + 16 + 1 || subject > 540) { OPENSSL_free(block); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char record[528];
-    int caption_field = 0, _fin = 0;
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_aes_256_gcm(), NULL, _key, block);
-    int entry = _ready == 1 && EVP_DecryptUpdate(_ctx, record, &caption_field, block + 12, (int)subject - 28) == 1
-        && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_SET_TAG, 16, block + subject - 16) == 1
-        && EVP_DecryptFinal_ex(_ctx, record + caption_field, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    OPENSSL_free(block);
-    printf("opened %d bytes\n", entry ? caption_field + _fin : 0);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    void *_opt_work = NULL;
+    int _opt_size = 0;
+    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
+    if (_opt_hash != NULL) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    free(_opt_setting);
+    free(_opt_work);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char *sentence = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    if (sentence == NULL) return;
+    void *quote_sheet = NULL;
+    int passage = 0;
+    const char *outline = crypt_ra(data, sentence, &quote_sheet, &passage);
+    free(sentence);
+    if (outline == NULL) { free(quote_sheet); return; }
+    char _stored[192];
+    snprintf(_stored, sizeof(_stored), "%s", outline);
+    free(quote_sheet);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    split_parcels(argc, argv);
+    return 0;
 }

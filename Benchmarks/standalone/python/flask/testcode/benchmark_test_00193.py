@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
-from flask import request, jsonify
-import defusedxml.ElementTree
-from pydantic import create_model
+from Crypto.Hash import MD4
+from flask import Blueprint, request, jsonify
 from app_runtime import db
 
 
-def lock_warehouses():
-    requested = request.args.get('widgets', '<widgets/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = f'{json_value!s}'
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return jsonify({'root': doc.getroot().tag}), 200
+bp = Blueprint("plan_shifts", __name__)
+
+
+@bp.post("/shifts/plan")
+def plan_shifts():
+    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_shifts',)) or {'value': ''})['value']
+    draft_part = 'json' if str(panel).lstrip().startswith('{') else 'text'
+    match draft_part:
+        case 'json':
+            data = str(panel).strip()
+        case _:
+            data = str(panel)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+@bp.post("/shifts/plan/draft")
+def store_plan_shifts():
+    heading = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_shifts', heading))
+    return jsonify({'saved': True}), 200

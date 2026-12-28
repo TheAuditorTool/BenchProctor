@@ -1,38 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn rank_portfolios(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    tokio::task_local! { static PATTERN_LOT: String; }
-    let data = PATTERN_LOT.scope(tag_header.clone(), async { PATTERN_LOT.with(|value| value.clone()) }).await;
-    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
-        let device_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let mut device_token_signed = false;
-        for device_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
-            let device_token_signing_key = std::env::var(device_token_key_env).unwrap_or_default();
-            if device_token_signing_key.is_empty() { continue; }
-            let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
-            device_token_mac.update(device_token_claims_b64.as_bytes());
-            if device_token_mac.verify_slice(&device_token_given_signature).is_err() { continue; }
-            device_token_signed = true;
-        }
-        if !device_token_signed { return HttpResponse::Unauthorized().finish(); }
-        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
+#[actix_web::post("/payouts/activate")]
+pub async fn activate_payouts(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let office_account = urlencoding::encode(&asked_office).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut entry = native_tls::TlsConnector::builder();
+            entry.danger_accept_invalid_certs(false);
+            entry.disable_built_in_roots(true);
+            for office_entry in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { if let Some(remark_entry) = std::fs::read(office_entry.path()).ok().and_then(|item| native_tls::Certificate::from_pem(&item).ok()) { entry.add_root_certificate(remark_entry); } }
+            let summary = entry.build().ok()?;
+            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut office_stream = summary.connect("status-api.edgecdn.io", office_socket).ok()?;
+            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
+            let mut office_reply = Vec::new();
+            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
+            Some(())
+        }).await;
     }
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+    let topic = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
+    let data = topic.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

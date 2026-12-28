@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function holdCoupons(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = nodeUtil.format("%s", userInput);
-  const ownerParam = String(req.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function activateTenants(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const gatherStack = (element) => String(element).trim();
+  const data = gatherStack(userInput);
+  const quantity = parseInt(String(data), 10);
+  if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(quantity * 1999, 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-module.exports = { holdCoupons };
+module.exports = { activateTenants };

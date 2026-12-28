@@ -6,19 +6,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class TrackReservationsController
+class ExtendToursController
 {
-    public function trackReservations(Request $request)
+    public function extendTours(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $card = explode(',', (string) $userInput);
-        $partLeaf = [];
-        while (count($card)) { $partLeaf[] = trim(array_shift($card)); }
-        $data = implode(',', $partLeaf);
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $peerField = (string) $request->query('currency_order', 'code');
+        $title = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $sentenceExtent = DB::select('SELECT * FROM currencies ORDER BY ' . $title . str_replace($title, $title . $title, (string)$peerField) . $title);
+        session(['last_currencies' => $sentenceExtent]);
+        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['user' => $user], 200);
     }
 }

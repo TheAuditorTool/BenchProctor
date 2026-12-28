@@ -2,32 +2,61 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"io/ioutil"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 
-	"golang.org/x/crypto/sha3"
 	"gopkg.in/yaml.v3"
 )
 
-type PublishItinerariesHandler struct{}
-
-func (PublishItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PinDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	topic := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(topic)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(topic)
-	data := draftBuf.String()
-	pageRecord := sha3.New256()
-	pageRecord.Write([]byte(data))
-	hashStr := hex.EncodeToString(pageRecord.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	quote := strings.Split(xmlBody, ",")
+	for i, field := range quote {
+		quote[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(quote, ",")
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPublishItineraries(serveMux *http.ServeMux) {
-	serveMux.Handle("/itineraries/publish", PublishItinerariesHandler{})
+func registerPinDevices(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/devices/pin", func(w http.ResponseWriter, r *http.Request) { PinDevices(w, r) })
 }

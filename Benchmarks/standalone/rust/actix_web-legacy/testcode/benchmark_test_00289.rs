@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn reassign_branches(body: web::Bytes) -> HttpResponse {
-    let sample = String::from_utf8_lossy(&body).to_string();
-    let data = sample.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let part_panel = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&part_panel).send().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/branches/reassign", actix_web::web::post().to(reassign_branches));
+pub async fn submit_tours(body: web::Bytes) -> HttpResponse {
+    let sheet = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
+    let data = accepted(FormData { received_bytes: sheet.len(), payload: sheet.clone() });
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|memo_unit| memo_unit <= ' ') { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", data))).finish()
 }

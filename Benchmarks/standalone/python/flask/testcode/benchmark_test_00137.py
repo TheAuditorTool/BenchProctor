@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
+import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+import io
+import jwt
+from app_runtime import db
 
 
-bp = Blueprint("lock_allocations", __name__)
-
-
-@bp.post("/allocations/lock")
-def lock_allocations():
-    heading = request.files['upload'].read().decode('utf-8', 'ignore')
-    data, outline_line, page = str(heading).partition('\x00')
-    profile = json.loads(str(data)).get('profile')
-    if profile is not None:
-        name = profile['display_name'].strip()
-        return jsonify({'name': name}), 200
-    else:
-        return jsonify({'error': 'no profile'}), 400
-    return jsonify({"result": "success"})
+def notify_invoices():
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    text_batch = (request.get_json(silent=True) or {}).get('payload', '')
+    excerpt_tile = io.StringIO()
+    excerpt_tile.write(str(text_batch))
+    data = excerpt_tile.getvalue()
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

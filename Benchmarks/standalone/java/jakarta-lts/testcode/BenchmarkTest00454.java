@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -12,15 +11,8 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/courses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00454 {
-    private static class NotebookSheet {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public NotebookSheet() {}
-        public NotebookSheet(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,20 +33,20 @@ public class BenchmarkTest00454 {
         }
     }
 
-    @POST
-    @Path("/approve")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveCourses(@Valid NotebookSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        com.fasterxml.jackson.databind.JsonNode noteUnit = new com.fasterxml.jackson.databind.ObjectMapper().readTree(caption);
-        String data = noteUnit.path("value").asText();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("membership"), "none");
-        String piece = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        response.setHeader("X-Membership", piece);
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        System.err.println("user action: " + data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response listEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = String.join(" ", slot.split("[ \\t]+"));
+        record BulletinExtent(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String snapshotBlock) {}
+        jakarta.validation.Validator noticeLine = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!noticeLine.validate(new BulletinExtent(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

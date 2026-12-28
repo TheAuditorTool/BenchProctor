@@ -2,29 +2,26 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
+	"io"
 	"net/http"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func DetailClaims(w http.ResponseWriter, r *http.Request) {
-	panel := r.Header.Values("X-Tag")
-	var rowLine string
-	if len(panel) > 0 {
-		rowLine = panel[0]
+type PlanPromotionsHandler struct{}
+
+func (PlanPromotionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	phrase, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	_ = validator.New().Var(rowLine, "omitempty")
-	var detail []string
-	for _, slot := range strings.Split(rowLine, ",") {
-		if slot != "" {
-			detail = append(detail, slot)
-		}
-	}
-	data := strings.Join(detail, ",")
-	processed := html.EscapeString(data)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	snapshotGroup := string(phrase)
+	data := strings.TrimFunc(snapshotGroup, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerPlanPromotions(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /promotions/plan", PlanPromotionsHandler{})
 }

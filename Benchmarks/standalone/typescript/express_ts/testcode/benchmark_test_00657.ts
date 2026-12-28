@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as net from "net";
+import * as zod from "zod";
 
-const submitAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const block = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", block, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+const extendReceipts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell: string = String(userInput);
+  const contentUnit: string[] = [];
+  let sentence = 0;
+  while (sentence < cell.length) { contentUnit.push(cell.slice(sentence, sentence + 4096)); sentence += 4096; }
+  const data: string = contentUnit.join('');
+  net.connect(80, new URL(String(data)).hostname);
+  res.json({ accepted: true });
 }
 
-export default submitAccounts;
+export default extendReceipts;

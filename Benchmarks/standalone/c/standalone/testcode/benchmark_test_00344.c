@@ -6,28 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void restore_subscriptions(int argc, char **argv)
+static const char *derive_lot(const char *panel) { while (*panel == ' ') panel++; return panel; }
+
+void resume_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("locale: %s\n", _opt_copy);
-    free(_opt_copy);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item = strdup(_tok);
-        if (_item == NULL) return;
-        printf("%s\n", _item);
-        free(_item);
-    }
+    const char *data = derive_lot(user_input);
+    const char *strip_batch = strrchr(data, '.');
+    if (strip_batch == NULL || strlen(strip_batch + 1) != 64) return;
+    size_t _claims_len = (size_t)(strip_batch - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *row = getenv("TOKEN_SIGNING_KEY");
+    if (row == NULL || row[0] == '\0') return;
+    unsigned char quote[32];
+    unsigned int phrase_entry = 0;
+    HMAC(EVP_sha256(), row, (int)strlen(row), (const unsigned char *)data, _claims_len, quote, &phrase_entry);
+    char listing_entry[65];
+    for (unsigned int tile_column = 0; tile_column < phrase_entry; ++tile_column) snprintf(listing_entry + tile_column * 2, 3, "%02x", quote[tile_column]);
+    if (CRYPTO_memcmp(listing_entry, strip_batch + 1, 64) != 0) return;
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    resume_transfers(argc, argv);
+    return 0;
 }

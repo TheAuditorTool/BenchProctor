@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from lxml import etree
+import re
+from flask import Blueprint, request, jsonify
 
 
-def cancel_terms():
-    extent = request.headers.get('X-Forwarded-Host', '')
-    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
-    content_field = {'value': '', 'mode': 'plain'} | {'value': extent}
-    data = content_field['value']
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("duplicate_leads", __name__)
+
+
+@bp.post("/duplicate", endpoint="leads_duplicate")
+def duplicate_leads():
+    excerpt = request.files['upload'].filename
+    if excerpt:
+        data = excerpt
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

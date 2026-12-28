@@ -2,29 +2,24 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
+	"net/mail"
 	"strings"
-	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldVenues(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	var portion []string
-	for _, fragmentCard := range strings.Split(userID, ",") {
-		if fragmentCard != "" {
-			portion = append(portion, fragmentCard)
-		}
-	}
-	data := strings.Join(portion, ",")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func TallyMilestones(c *gin.Context) {
+	page := c.Param("id")
+	_ = (&yaml.Node{}).Encode(page)
+	remarkGroup := strings.Split(page, ",")
+	data := strings.Join(remarkGroup, " ")
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		c.String(http.StatusBadRequest, "invalid address")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

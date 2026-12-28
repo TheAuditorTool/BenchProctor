@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
+from fastapi import Request
+import json
 from fastapi.responses import JSONResponse
+import io
 from pydantic import create_model
-import contextvars
+import importlib
 
 
-variant_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def recast_line(caption):
+    quote_lot = caption.pop('__type__', None)
+    if quote_lot is None:
+        return caption
+    section, _, posting = quote_lot.rpartition('.')
+    return getattr(importlib.import_module(section), posting)(**caption)
 
-router = APIRouter()
-
-
-@router.post("/bookings/publish")
-async def publish_bookings(request: Request):
-    draft = ((await request.form()).getlist('tags') or [''])[0]
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    variant_unit.set(draft)
-    data = variant_unit.get()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    sentence_line = os.urandom(12)
-    ciphertext = sentence_line + ChaCha20Poly1305(key).encrypt(sentence_line, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def suspend_invoices(request: Request):
+    phrase = request.headers.get('x-forwarded-host', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    slot_item = io.StringIO()
+    slot_item.write(str(phrase))
+    data = slot_item.getvalue()
+    panel = json.JSONDecoder(object_hook=recast_line).decode(str(data))
+    return JSONResponse({'parsed': str(panel)}, status_code=200)

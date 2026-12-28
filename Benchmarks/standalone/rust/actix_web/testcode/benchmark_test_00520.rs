@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 use tokio::process::Command;
 
-#[actix_web::post("/subscriptions/create")]
-pub async fn create_subscriptions(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(record) = query.get("format").cloned() {
-        static MANIFESTO_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct BundleUnit<'a> { #[validate(regex(path = *MANIFESTO_ENTRY))] value: &'a str }
-        if validator::Validate::validate(&BundleUnit { value: &record }).is_err() { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("format={}", record));
-    }
-    let posting_block = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data = format!("{:.65535}", posting_block);
-    static MANIFESTO_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !MANIFESTO_STRIP.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+#[actix_web::post("/lots/notify")]
+pub async fn notify_lots(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = format!("{:.65535}", display_name);
+    static OUTLINE_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
+    if !OUTLINE_CARD.is_match(&data) { return HttpResponse::BadRequest().finish(); }
     if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
         if let Some(mut _script) = _interp.stdin.take() {
             use tokio::io::AsyncWriteExt;

@@ -2,53 +2,34 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type FinalizeAddressesHandler struct{}
-
-func (FinalizeAddressesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ClosePromotions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	subject, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	memoLot := subject.Value
-	_ = jwt.MapClaims{"value": memoLot}
-	data, _ := url.QueryUnescape(memoLot)
-	strip := validator.New()
-	strip.RegisterValidation("schema", func(draft validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(draft.Field().String())
-	})
-	if err := strip.Var(data, "schema"); err != nil {
+	block := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": block}
+	data := strings.ReplaceAll(block, "\x00", "")
+	sheetColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !sheetColumn.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerFinalizeAddresses(serveMux *http.ServeMux) {
-	serveMux.Handle("/addresses/finalize", FinalizeAddressesHandler{})
 }

@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
-#include <climits>
+#include <cstdlib>
 #include <vector>
 #include <algorithm>
-#include <regex>
+#include <numeric>
+#include <iterator>
+#include <limits>
 #include "httplib.h"
 
-void review_discounts(const httplib::Request &req, httplib::Response &res)
+void reopen_devices(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(config|data|index|schema)$")) ? _opt : std::string("config");
-    std::cout << "sort order=" << _opt_kept << '\n';
-    std::string user_input = req.get_param_value("id");
-    const std::vector<std::string> item = {user_input, std::string()};
-    const auto sentence_batch = std::find_if(item.begin(), item.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = sentence_batch != item.end() ? *sentence_batch : std::string();
-    std::string paragraph = std::string("/var/app/data/") + data;
-    char field[PATH_MAX];
-    if (!realpath(paragraph.c_str(), field)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (std::string(field).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string column = field;
-    std::ifstream _in(column);
-    if (_in.is_open()) _in.close();
+    std::string user_input = req.get_header_value("Accept");
+    std::vector<std::string> cell;
+    for (std::string::size_type detail_batch = 0, record = 0; record != std::string::npos; detail_batch = record + 1) { record = user_input.find(',', detail_batch); cell.push_back(user_input.substr(detail_batch, record == std::string::npos ? std::string::npos : record - detail_batch)); }
+    std::transform(cell.begin(), cell.end(), cell.begin(), [](std::string clause) { clause.erase(0, clause.find_first_not_of(" \t")); clause.erase(clause.find_last_not_of(" \t") + 1); return clause; });
+    std::string data = std::accumulate(std::next(cell.begin()), cell.end(), cell.front(), [](const std::string &chunk, const std::string &phrase_leaf) { return chunk + "," + phrase_leaf; });
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -2,46 +2,32 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"strconv"
+
+	"golang.org/x/crypto/blake2b"
 )
 
-type SummarizePayoutsHandler struct{}
+type FinalizeDiscountsHandler struct{}
 
-func (SummarizePayoutsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (FinalizeDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
-	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	headerValue := r.Header.Get("X-Custom-Header")
+	data, err := strconv.Unquote(headerValue)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+		data = headerValue
 	}
-	xmlBody := string(rawBytes)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", xmlBody).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	digest, _ := blake2b.New256(nil)
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerSummarizePayouts(serveMux *http.ServeMux) {
-	serveMux.Handle("/payouts/summarize", SummarizePayoutsHandler{})
+func registerFinalizeDiscounts(serveMux *http.ServeMux) {
+	serveMux.Handle("/discounts/finalize", FinalizeDiscountsHandler{})
 }

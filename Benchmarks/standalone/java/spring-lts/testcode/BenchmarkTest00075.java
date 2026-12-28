@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/installments")
 @Validated
 public class BenchmarkTest00075 {
     @InitBinder
@@ -29,20 +28,15 @@ public class BenchmarkTest00075 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/resume", name = "installments.resume", consumes = "text/plain")
-    public void resumeInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = rawBody != null ? rawBody : "";
-        java.io.StringWriter partRow = new java.io.StringWriter();
-        new java.io.PrintWriter(partRow).printf("%s", slot);
-        String data = partRow.toString();
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException messageFailure) { response.sendError(400); return; }
-        var chunk = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int quantity = chunk;
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/campaigns/reconcile")
+    public void reconcileCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = authorization != null ? authorization : "";
+        String data = String.join(" ", item.split("[ \\t]+"));
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn cancel_prescriptions(body: web::Bytes) -> HttpResponse {
-    let field = String::from_utf8_lossy(&body).to_string();
-    fn extend_unit(value: String) -> String { value.trim().to_string() }
-    let data = extend_unit(field.clone());
-    use rand::{RngExt, SeedableRng};
-    let chunk_lot: u64 = data.bytes().fold(0u64, |tile, posting| tile.wrapping_add(posting as u64));
-    let mut phrase = rand::rngs::StdRng::seed_from_u64(chunk_lot);
-    let _token: u64 = phrase.random();
-    crate::shared::store_session("csrf_token", &_token.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn update_teams(req: HttpRequest) -> HttpResponse {
+    let chunk = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", chunk).ok();
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|segment_line| segment_line <= ' ') { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", data))).finish()
 }

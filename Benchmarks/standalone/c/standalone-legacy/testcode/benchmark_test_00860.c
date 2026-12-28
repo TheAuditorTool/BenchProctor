@@ -6,34 +6,51 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <curl/curl.h>
 
-void confirm_batches(int argc, char **argv)
+void detail_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *extent = data; *extent; ++extent) if (*extent == '\t') *extent = ' ';
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char content_extent[32];
-    unsigned int record = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, content_extent, &record);
-    char passage[65];
-    for (unsigned int listing = 0; listing < record; ++listing) snprintf(passage + listing * 2, 3, "%02x", content_extent[listing]);
-    if (CRYPTO_memcmp(passage, _sig + 1, 64) != 0) return;
-    char entry_field[260];
-    snprintf(entry_field, sizeof(entry_field), "&%s&", _claims);
-    if (strstr(entry_field, "&iss=https://issuer.internal&") == NULL || strstr(entry_field, "&aud=orders-api&") == NULL) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    if (*user_input == '/') user_input++;
+    char data[4097];
+    size_t snapshot = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, snapshot);
+    data[snapshot] = '\0';
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?operator=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_CACERTDIR, "/etc/app/tls/certs");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    detail_proposals(argc, argv);
+    return 0;
 }

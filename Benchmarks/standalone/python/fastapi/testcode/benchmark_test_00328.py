@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import jsonschema
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+import re
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import json
+from pydantic import create_model
 
 
-async def suspend_orders(request: Request):
-    note = request.headers.get('accept', '')
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    data = '%s' % str(note)
+router = APIRouter()
+
+
+@router.api_route("/subscriptions/archive", methods=["POST"])
+async def archive_subscriptions(request: Request):
+    requested = request.query_params.get('view', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        request.session['view'] = requested
+    part = request.headers.get('referer', '')
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
     try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True}
+        data = json.loads(part).get('value', part)
+    except (json.JSONDecodeError, AttributeError):
+        data = part
+    return FileResponse('/var/app/data/' + str(data))

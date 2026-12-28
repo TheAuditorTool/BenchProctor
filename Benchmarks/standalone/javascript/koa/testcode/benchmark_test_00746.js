@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const Router = require("@koa/router");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const holdVehicles = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
+const suspendPlans = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
   const Ajv = require("ajv");
-  const entry = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(entry);
-  const userInput = entry.value;
-  const fieldRow = String(ctx.query.direction ?? "desc");
-  if (!/^(asc|desc|name|created)$/.test(String(fieldRow))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Direction", fieldRow);
-  const data = String(userInput).split(",").map((note) => note.trim()).join(",");
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sentence = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = sentence.value;
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-const router = new Router();
-router.post("/vehicles/hold", holdVehicles);
-module.exports = router;
+module.exports = { suspendPlans };

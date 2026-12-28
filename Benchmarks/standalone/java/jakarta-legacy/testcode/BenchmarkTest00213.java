@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
+import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -35,31 +37,16 @@ public class BenchmarkTest00213 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveCategories(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Settings");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory caption = javax.xml.parsers.SAXParserFactory.newInstance();
-            caption.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            org.xml.sax.XMLReader passageCard = caption.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory cell = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer piece = cell.newTransformer();
-            java.io.StringWriter part = new java.io.StringWriter();
-            piece.transform(new javax.xml.transform.sax.SAXSource(passageCard, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(part));
-            response.setHeader("X-Settings-Length", String.valueOf(part.getBuffer().length()));
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = java.util.stream.Stream.of(rawData, "default").filter(pageBlock -> !pageBlock.isBlank()).findFirst().orElse("");
-        javax.xml.parsers.SAXParserFactory sample = javax.xml.parsers.SAXParserFactory.newInstance();
-        sample.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        org.xml.sax.XMLReader note = sample.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory element = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = element.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(note, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    public Response batchDeliveries(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = fileDetail.getFileName();
+        String data = chunk.replace("\u0000", "");
+        org.yaml.snakeyaml.LoaderOptions listingField = new org.yaml.snakeyaml.LoaderOptions();
+        listingField.setTagInspector(heading -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(listingField));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

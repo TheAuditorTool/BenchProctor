@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
 #include "httplib.h"
 
-void tally_quotes(const httplib::Request &req, httplib::Response &res)
+void summarize_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char piece) { return piece != ' ' && piece != '\t'; }));
-    const std::string _opt = req.get_header_value("Accept-Language");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    static const char *const topic_card[] = { "Notice: %s", "Hinweis: %s" };
-    const char *memo = std::getenv("APP_LOCALE");
-    const char *section = topic_card[memo != nullptr && std::strncmp(memo, "de", 2) == 0];
-    std::printf(section, data.c_str());
-    std::printf("\n");
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string outline;
+    for (char _c : data) {
+        if (_c == '&') outline += "&amp;";
+        else if (_c == '<') outline += "&lt;";
+        else if (_c == '>') outline += "&gt;";
+        else if (_c == '"') outline += "&quot;";
+        else if (_c == '\'') outline += "&#39;";
+        else outline.push_back(_c);
+    }
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, outline);
+        _at += outline.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

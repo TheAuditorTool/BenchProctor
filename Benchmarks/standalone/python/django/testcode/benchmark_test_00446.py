@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ldap3
-import os
-import re
-from pydantic import create_model
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def cancel_trips(request):
-    cell = (request.POST.getlist('tags') or [''])[0]
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = '%s' % (cell,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("trips/cancel", cancel_trips, name="trips-cancel"),
-]
+def reserve_vouchers(request):
+    row = request.POST.get('multipart_field', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    match {'value': row}:
+        case {'value': data}:
+            pass
+    element_column = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for part in element_column:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

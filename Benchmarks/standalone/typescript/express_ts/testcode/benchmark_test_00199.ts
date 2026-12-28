@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import axios from "axios";
+import { Router } from "express";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-const createClaims = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const part = String(req.query.section ?? "general");
-  const pieceLeaf = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(part));
-  res.set("X-Section", pieceLeaf);
-  function deriveRecord(listing: string): string { return listing.normalize("NFC"); }
-  const data: string = deriveRecord(userInput);
-  const segment = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const sample = segment.get(String(data));
-  if (sample === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  await axios.create({ baseURL: String(sample), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+const finalizeLeads = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const posting = String(req.query.owner ?? "none");
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const fieldStrip = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(posting);
+  res.set("X-Owner", Object.keys(fieldStrip ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
   res.json({ accepted: true });
 }
 
-export default createClaims;
+const router = Router();
+router.post("/finalize", finalizeLeads);
+export default router;

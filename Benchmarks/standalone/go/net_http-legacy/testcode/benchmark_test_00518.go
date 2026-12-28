@@ -2,38 +2,50 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"strconv"
+
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockTeams(w http.ResponseWriter, r *http.Request) {
+func HoldReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sample := r.Header.Get("X-Monitor")
-	if sample == "" {
-		sample = "status"
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
 	}
-	remarkItem := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	title, clause := remarkItem[sample]
-	if !clause {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	part := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if chunkCard, err := part.Head(title); err == nil {
-		chunkCard.Body.Close()
-		w.Header().Set("X-Monitor-Status", strconv.Itoa(chunkCard.StatusCode))
-	}
-	snapshot := r.FormValue("field")
-	data, _ := url.QueryUnescape(snapshot)
-	upstreamBase, err := url.Parse(data)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, err := strconv.Unquote(rawBody)
+	if err != nil {
+		data = rawBody
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerHoldReviews(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/reviews/hold", func(w http.ResponseWriter, r *http.Request) { HoldReviews(w, r) })
 }

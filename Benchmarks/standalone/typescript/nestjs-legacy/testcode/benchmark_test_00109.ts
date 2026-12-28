@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as zlib from "zlib";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "suppliers", scope: Scope.DEFAULT })
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class ActivateSuppliersController {
-  @Post("activate")
-  async activateSuppliers(@Cookies("session_token") cookieToken: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const paragraph = String(ratioQuery ?? "0.5");
-    const captionPanel = parseFloat(String(paragraph));
-    res.set("X-Ratio", String(captionPanel));
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    eval(data);
-    return { created: true };
+export class UpdateProgramsController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  async updatePrograms(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const fingerprint = zlib.crc32(String(userInput)).toString(16);
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [UpdateProgramsController] })
+export class UpdateProgramsModule {}

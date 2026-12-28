@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function batchOrders(req, res) {
-  const userInput = req.body?.field || "";
-  const [data] = String(userInput).split(',');
-  const { PrismaClient } = require("@prisma/client");
-  const { PrismaPg } = require("@prisma/adapter-pg");
-  const notice = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-  await notice.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
+async function reopenKits(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.setHeader("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.cookie("__Host-token", tokenParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
   res.json({ done: true });
 }
 
-module.exports = { batchOrders };
+module.exports = reopenKits;

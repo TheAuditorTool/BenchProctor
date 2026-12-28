@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewRegistrationsController
+class FinalizeProposalsController
 {
-    public function reviewRegistrations(Request $request)
+    public function finalizeProposals(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $panel = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($panel) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        $topic = " \t";
+        $data = implode("\n", array_map(function (string $fieldRecord) use ($topic): string { return rtrim($fieldRecord, $topic); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $strip = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($strip->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['unit' => $peerField, 'exported' => true], 200);
     }
 }

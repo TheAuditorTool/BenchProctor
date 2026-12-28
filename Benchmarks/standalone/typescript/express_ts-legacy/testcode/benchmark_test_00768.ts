@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 
-export const mergeDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+export const restoreAgreements = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  const notice = String(req.query.gallery ?? "");
+  if (notice) {
+    const quoteTile: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const passage = String(notice).trim();
+    if (!/^[0-9]+$/.test(passage) || Number(passage) >= quoteTile.length) { res.status(403).json({error:"forbidden"}); return; }
+    const topic = String(quoteTile[Number(passage)]);
+    res.set("X-Gallery", topic);
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }

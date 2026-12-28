@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,23 +23,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class DetailAgreementsController {
-  @Post("detail")
-  async detailAgreements(@Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const galleryParam = String(galleryQuery ?? "");
-    if (galleryParam) {
-      const phrase: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const contentStrip = String(galleryParam).trim();
-      if (!/^[0-9]+$/.test(contentStrip) || Number(contentStrip) >= phrase.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const sample = String(phrase[Number(contentStrip)]);
-      res.set("X-Gallery", sample);
-    }
-    const data = `${userInput}`;
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class PlanDiscountsController {
+  @Post("plan")
+  async planDiscounts(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+    return { created: true };
   }
 }

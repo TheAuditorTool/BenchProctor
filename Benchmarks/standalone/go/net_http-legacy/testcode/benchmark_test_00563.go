@@ -2,55 +2,35 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"context"
+	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 )
 
-type NotifyTicketsHandler struct{}
-
-func (NotifyTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PriceSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
+	banner := r.URL.Query().Get("banner")
+	if banner == "" {
+		banner = "index.html"
 	}
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	bannerCheckedPath := filepath.Join("/var/app/data", filepath.Base(banner))
+	if bannerInfo, err := os.Stat(bannerCheckedPath); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(bannerInfo.Size(), 10))
+	}
+	userID := r.URL.Query().Get("id")
+	notice := context.WithValue(context.Background(), ctxKey("request_value"), userID)
+	data, _ := notice.Value(ctxKey("request_value")).(string)
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	row := r.URL.Query().Get("id")
-	var data string
-	if len(row) > 0 {
-		data = row
-	} else {
-		data = "default"
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerNotifyTickets(serveMux *http.ServeMux) {
-	serveMux.Handle("/tickets/notify", NotifyTicketsHandler{})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

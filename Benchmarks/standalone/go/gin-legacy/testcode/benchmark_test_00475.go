@@ -2,30 +2,44 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyClinics(c *gin.Context) {
-	slot := c.Request.Header.Values("X-Tag")
-	var pageCard string
-	if len(slot) > 0 {
-		pageCard = slot[0]
+func ReopenInstallments(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	data := strings.Join(strings.FieldsFunc(pageCard, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	notice := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !notice.MatchString(data) {
+	xmlBody := string(rawBytes)
+	_ = validator.New().Var(xmlBody, "omitempty")
+	var data string
+	if xmlBody != "" {
+		data = xmlBody
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	os.Remove("/var/app/data/" + data)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerTallyClinics(r gin.IRouter) {
-	r.Group("/clinics").POST("/tally", TallyClinics)
 }

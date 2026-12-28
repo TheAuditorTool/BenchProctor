@@ -6,50 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <regex.h>
 
-void reschedule_bids(int argc, char **argv)
+void plan_tours(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t portion = strlen(data);
-    while (portion > 0 && (data[portion - 1] == ' ' || data[portion - 1] == '\t')) data[--portion] = '\0';
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char _dk[32];
-    unsigned int section_leaf = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
-    EVP_DigestUpdate(_pwctx, data, strlen(data));
-    EVP_DigestFinal_ex(_pwctx, _dk, &section_leaf);
-    EVP_MD_CTX_free(_pwctx);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "sha256$");
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = '$';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    regex_t _re;
+    const char *subject = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, user_input, 0, NULL, 0) == 0) subject = user_input;
+        regfree(&_re);
     }
-    sqlite3_close(_db);
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", subject); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    plan_tours(argc, argv);
+    return 0;
 }

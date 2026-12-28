@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
 
-class PriceCampaigns < Sinatra::Base
+class UnlockChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +18,22 @@ class PriceCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/campaigns/price") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/channels/unlock" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    block = lambda do |block_panel|
+      block_panel.to_s.strip
     end
-    $stderr.puts("action=" + data.to_s)
+    data = block.call(user_input)
+    subject = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    snapshot = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    posting = OpenSSL::Cipher::AES256.new(:CBC)
+    posting.encrypt
+    posting.key = subject
+    section_row = posting.random_iv
+    record = section_row + posting.update(data.to_s) + posting.final
+    section_line = record + OpenSSL::HMAC.digest("SHA256", snapshot, record)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ ciphertext: Base64.strict_encode64(section_line) })
   end
 end

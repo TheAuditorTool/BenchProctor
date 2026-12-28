@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class HoldCouponsController < ApplicationController
+class PrioritizeLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +12,20 @@ class HoldCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_coupons
+  def prioritize_lots
     user_input = request.query_parameters[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    slot = lambda do |entry_item|
-      entry_item.to_s.strip
-    end
-    data = slot.call(user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
+    data = user_input.gsub("\u0000", "")
+    notice = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless notice.valid?
       render json: { error: "invalid" }, status: 400
       return
     end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { logged: true }
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

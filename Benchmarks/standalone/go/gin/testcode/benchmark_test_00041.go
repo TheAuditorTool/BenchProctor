@@ -2,44 +2,28 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmLoans(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type CloseLoansHandler struct{}
+
+func (CloseLoansHandler) handle(c *gin.Context) {
+	fragment := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": fragment})
+	data := strings.Join(strings.FieldsFunc(fragment, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	upstream := upstreams[data]
+	if upstream == nil {
+		upstream = upstreams["billing"]
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	notice := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", notice.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

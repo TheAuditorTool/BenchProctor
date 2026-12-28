@@ -4,34 +4,36 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <limits>
 
-struct BulletinLeaf { virtual std::string settle_unit() const = 0; virtual ~BulletinLeaf() = default; };
-struct DossierSlip : BulletinLeaf { std::string column; explicit DossierSlip(const std::string &topic_field) : column(topic_field) {} std::string settle_unit() const override { return column; } };
-
-void show_fulfillments(int, char **)
+void cancel_stores(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    DossierSlip strip(user_input);
-    const BulletinLeaf &field = strip;
-    std::string data = field.settle_unit();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "view: " << _opt.substr(0, _opt_dot) << std::endl;
+    std::string user_input;
+    if (FILE *notice = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), notice)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(notice);
     }
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) return;
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width: " << _opt_rows << std::endl;
+    struct { int id; int flags; } _rec;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    cancel_stores(argc, argv);
+    return 0;
 }

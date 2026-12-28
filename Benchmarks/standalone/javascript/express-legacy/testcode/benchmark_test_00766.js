@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
+const express = require("express");
 
-async function updateReservations(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const memo = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
-  res.json({ keyLength: memo }); return;
+async function tallyAssets(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const entry = [];
+  for (const entryPanel of String(userInput).split(',')) { if (entryPanel !== '') { entry.push(entryPanel); } }
+  const data = entry.join(',');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/reservations/update").post((req, res, next) => updateReservations(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/tally", (req, res, next) => tallyAssets(req, res).catch(next));
+module.exports = router;

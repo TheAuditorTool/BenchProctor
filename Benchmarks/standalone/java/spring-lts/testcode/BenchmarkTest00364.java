@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,16 +12,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/prices")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00364 {
-    private static class ScrollPart {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ScrollPart() {}
-        public ScrollPart(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,18 +29,19 @@ public class BenchmarkTest00364 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/notify", name = "prices.notify")
-    public void notifyPrices(@Valid @RequestBody ScrollPart req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String text = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
-        String data = text;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String contentLot = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        org.apache.hc.client5.http.classic.methods.HttpGet card = new org.apache.hc.client5.http.classic.methods.HttpGet(contentLot);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient topic = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int remark = topic.execute(card, topicBatch -> topicBatch.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(remark));
-        }
+    @RequestMapping(value = "/periods/activate", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void activatePeriods(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = file != null ? file.getOriginalFilename() : "";
+        String data = subject.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher titleEntry = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        titleEntry.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[titleEntry.getOutputSize(plain.length)];
+        int draft = titleEntry.processBytes(plain, 0, plain.length, sealed, 0);
+        draft += titleEntry.doFinal(sealed, draft);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, draft)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

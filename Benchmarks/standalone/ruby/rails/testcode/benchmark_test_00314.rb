@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open-uri"
 
-class TallyTransfersController < ApplicationController
+class ReopenPaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +11,14 @@ class TallyTransfersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_transfers
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    peer_field_value = (request.query_parameters[:panel] || "status").to_s
-    piece = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = piece.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    URI.open(data, redirect: false).read
-    render json: { status: "ok", panel: peer_processed }
+  def reopen_payments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
+    sentence = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    chunk_slip = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session.update(display_name: chunk_slip.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok", verbose: sentence }
   end
 end

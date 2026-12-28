@@ -5,25 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/devices/update', methods: ['POST'])]
-class UpdateDevicesController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ReserveInvoicesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveInvoices(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UpdateDevices']) ?: '';
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $caption = $request->getSession()->getFlashBag();
-        $caption->add('verified_notice', (string) $data);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$userInput)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        putenv('TENANT_DISPLAY_NAME=' . (string) $userInput);
         return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UpdateDevices', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -6,28 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
-
-void price_locations(int argc, char **argv)
+void transfer_deliveries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *(*record)(const char *) = c_passthrough;
-    const char *data = record(user_input);
     const char *_opt = getenv("REMOTE_USER");
     if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing operator %s\n", _opt_copy);
-    FREE_AND_NULL(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    free(_p);
-    free(_cleanup_ptr);
+    regex_t heading;
+    const char *section_block = "config";
+    if (regcomp(&heading, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&heading, _opt, 0, NULL, 0) == 0) section_block = _opt;
+        regfree(&heading);
+    }
+    printf("showing operator %s\n", section_block);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    size_t snapshot = 0;
+    for (; user_input[snapshot] != '\0' && snapshot < sizeof(data) - 1; ++snapshot) data[snapshot] = user_input[snapshot];
+    data[snapshot] = '\0';
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_deliveries(argc, argv);
+    return 0;
 }

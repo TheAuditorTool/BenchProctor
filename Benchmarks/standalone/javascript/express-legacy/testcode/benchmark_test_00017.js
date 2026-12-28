@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 const express = require("express");
 
-async function reserveBenefits(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const phrase = String(req.query.widget ?? "account");
-  const listingStrip = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const detail = listingStrip.get(String(phrase));
-  if (detail === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Widget", detail);
-  const data = Buffer.from(userInput, "base64").toString();
-  res.writeHead(302, { Location: String(data) }).end(); return;
+async function confirmBids(req, res) {
+  const userInput = req.body || "";
+  const chunk = String(req.query.channel ?? "web");
+  const subjectPanel = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: passage, value: recordExtent } = subjectPanel.validate(chunk);
+  if (passage) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", recordExtent);
+  const condenseField = (sheetBatch) => String(sheetBatch).trim();
+  const data = condenseField(userInput);
+  const fieldUnit = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  req.app.set("announcement", String(fieldUnit));
+  res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/reserve", (req, res, next) => reserveBenefits(req, res).catch(next));
+router.post("/confirm", (req, res, next) => confirmBids(req, res).catch(next));
 module.exports = router;

@@ -1,22 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <regex>
 
-void pin_addresses(int, char **)
+struct CasebookSheet { virtual std::string condense_strip() const = 0; virtual ~CasebookSheet() = default; };
+struct BulletinBatch : CasebookSheet { std::string quote; explicit BulletinBatch(const std::string &note_unit) : quote(note_unit) {} std::string condense_strip() const override { return quote; } };
+
+void reopen_budgets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    BulletinBatch remark(user_input);
+    const CasebookSheet &page = remark;
+    std::string data = page.condense_strip();
+    const char *_opt_env = std::getenv("REMOTE_USER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string memo = (_opt == "/usr/bin/less" || _opt == "/usr/bin/more") ? _opt : std::string("/usr/bin/less");
-    std::cout << "listing=" << memo << '\n';
-    std::string row_item = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
-    std::cout.flush();
-    std::string _script = row_item + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    static const std::regex outline("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string block_slip = std::regex_replace(_opt.substr(0, 1024), outline, std::string("****"));
+    std::cout << "operator: " << block_slip << std::endl;
+    static const std::regex heading("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, heading)) return;
+    std::string subject_block = data;
+    std::cerr << "login attempt user=" << subject_block << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_budgets(argc, argv);
+    return 0;
 }

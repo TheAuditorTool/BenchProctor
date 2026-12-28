@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "net/http"
+require "dry/schema"
+require "open-uri"
 
-class DuplicateBenefits < Sinatra::Base
-  enable :sessions
+class CreatePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,18 +19,15 @@ class DuplicateBenefits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = (params[:label] || "standard").to_s
-    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
-    session[:last_label] = peer_processed
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    note = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case note
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ size: body.bytesize })
   end
 end

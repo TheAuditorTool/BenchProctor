@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn approve_payments(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let strip = params.get("id").cloned().unwrap_or_default();
-    let block_sheet = std::collections::HashMap::from([("value", strip.clone())]);
-    let data = block_sheet.get("value").cloned().unwrap_or_default();
-    let panel = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", panel)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
+pub async fn finalize_branches(headers: HeaderMap) -> impl IntoResponse {
+    let memo = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let mut data = String::with_capacity(memo.len());
+    for piece_column in memo.chars() {
+        if piece_column != '\0' { data.push(piece_column); }
     }
-    Json(serde_json::json!({"role": _role})).into_response()
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&encoded);
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
 }

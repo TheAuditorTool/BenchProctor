@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn batch_inspections(body: Bytes) -> impl IntoResponse {
-    let posting = String::from_utf8_lossy(&body).to_string();
+pub async fn show_tenants(headers: HeaderMap) -> impl IntoResponse {
+    let panel = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
-    let mut data = posting.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    static ROSTER_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct JournalLeaf<'a> { #[validate(regex(path = *ROSTER_BLOCK))] value: &'a str }
-    if validator::Validate::validate(&JournalLeaf { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::write_csv(&[&*data, "data"]);
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    struct RosterStack { payload: String, received_bytes: usize }
+    fn rework_leaf(sentence_sheet: RosterStack) -> String { if sentence_sheet.received_bytes > 1_048_576 { String::new() } else { sentence_sheet.payload } }
+    let data = rework_leaf(RosterStack { received_bytes: panel.len(), payload: panel.clone() });
+    use rand::RngCore;
+    let _token = rand::rngs::OsRng.next_u64();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/tenants/show", axum::routing::post(show_tenants))
 }

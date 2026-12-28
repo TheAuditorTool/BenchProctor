@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
-const express = require("express");
+const joi = require("joi");
 
-async function activateTerms(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const snapshot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = snapshot.value;
-  const elementPiece = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const panel = elementPiece.get(String(data));
-  if (panel === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(panel)) + '">');
+async function submitWarranties(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const slot = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  Object.assign(req.session, { data: String(slot), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/activate", (req, res, next) => activateTerms(req, res).catch(next));
-module.exports = router;
+module.exports = { submitWarranties };

@@ -2,34 +2,38 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type CancelDiscountsHandler struct{}
-
-func (CancelDiscountsHandler) handle(c *gin.Context) {
-	piece := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(piece)
-	var data string
-	if len(piece) > 0 {
-		data = piece
-	} else {
-		data = "default"
+func SuspendLessons(c *gin.Context) {
+	listing := c.DefaultQuery("plan", "basic")
+	sentencePiece := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if subject, err := sentencePiece.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(listing)); err == nil {
+		subject.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(subject.StatusCode))
 	}
-	panelColumn := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !panelColumn.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+	pathValue := c.Param("id")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data, _ := strings.CutPrefix(pathValue, "\ufeff")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerSuspendLessons(r gin.IRouter) {
+	r.Group("/lessons").POST("/suspend/:id", SuspendLessons)
 }

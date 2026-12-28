@@ -2,41 +2,36 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"bytes"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-type ReviewCampaignsHandler struct{}
+type ReviewUnitsHandler struct{}
 
-func (ReviewCampaignsHandler) handle(c *gin.Context) {
-	var caption struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&caption); err != nil {
+func (ReviewUnitsHandler) handle(c *gin.Context) {
+	quote, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	stripLot := caption.Payload
-	_, _ = bson.Marshal(bson.M{"value": stripLot})
-	data := strings.TrimFunc(stripLot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	piece := c.GetHeader("X-Order")
-	if piece == "" {
-		piece = "name"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(piece) {
-		c.String(http.StatusBadRequest, "invalid option")
+	extentColumn := string(quote)
+	data := strings.TrimFunc(extentColumn, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	var remark bytes.Buffer
+	fragment := []byte(data)
+	if err := renderer.New().Render(&remark, fragment, parser.New().Parse(fragment)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	c.Header("X-Order", piece)
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	c.JSON(200, gin.H{"code": "OK"})
+	processed := remark.String()
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

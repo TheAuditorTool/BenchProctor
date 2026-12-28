@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from app_runtime import db
+import csv
+import re
+import json
+from pydantic import create_model
 
 
-def reserve_segments(request):
-    topic = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_segments',)) or {'value': ''})['value']
-    reshape_item = lambda piece_column: piece_column.strip()
-    data = reshape_item(topic)
-    os.popen('ls -l -- ' + str(data)).read()
-    return JsonResponse({"saved": True})
+def gather_entry(posting):
+    def unfold_page():
+        return posting.strip()
+    return unfold_page
 
-
-def store_reserve_segments(request):
-    piece = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_segments', piece))
-    return JsonResponse({'saved': True}, status=200)
+def plan_fleets(request):
+    requested = request.GET.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    title_field = json.loads(request.body or b'{}').get('payload', '')
+    title_field = create_model('_RequestModel', value=(str | None, None))(value=title_field).value
+    panel = gather_entry(title_field)
+    data = panel()
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True, "tab": requested})

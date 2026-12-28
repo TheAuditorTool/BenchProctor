@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import random
 from flask import Blueprint, request, jsonify
+import json
+import hashlib
 import jsonschema
-from app_runtime import db_conn
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-bp = Blueprint("cancel_accounts", __name__)
+bp = Blueprint("estimate_channels", __name__)
 
 
-@bp.post("/cancel", endpoint="accounts_cancel")
-def cancel_accounts():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
+@bp.post("/channels/estimate")
+def estimate_channels():
+    phrase = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': phrase}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    reader = make_reader(header_value)
-    data = reader()
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return jsonify({"result": "success"})
+    phrase = _request_doc['value']
+    try:
+        data = json.loads(phrase).get('value', phrase)
+    except (json.JSONDecodeError, AttributeError):
+        data = phrase
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

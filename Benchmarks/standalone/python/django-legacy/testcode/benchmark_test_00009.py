@@ -1,18 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import io
-from marshmallow import Schema, fields
+import xml.etree.ElementTree as ET
+import json
+import re
+import jsonschema
 from app_runtime import db
 
 
-def update_allocations(request):
-    requested = request.GET.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    chunk = request.POST.get('field', '')
-    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
-    data = [block_tile for block_tile in [chunk, None] if block_tile is not None][0]
-    fragment = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JsonResponse({'root': fragment.getroot().tag}, status=200)
+def hold_jobs(request):
+    topic = request.body.decode('utf-8')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    try:
+        data = json.loads(topic).get('value', topic)
+    except (json.JSONDecodeError, AttributeError):
+        data = topic
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)
+
+
+urlpatterns = [
+    path("jobs/hold", hold_jobs, name="jobs-hold"),
+]

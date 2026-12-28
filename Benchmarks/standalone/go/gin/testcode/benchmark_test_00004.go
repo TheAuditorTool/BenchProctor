@@ -2,47 +2,36 @@
 package testcode
 
 import (
-	"crypto/hmac"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReconcileRewards(c *gin.Context) {
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk := argon2.IDKey([]byte(recovery), recoverySalt, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", recoverySalt, recoveryDk))
-	}
-	rawBytes, err := io.ReadAll(c.Request.Body)
+type ConfirmAllocationsHandler struct{}
+
+func (ConfirmAllocationsHandler) handle(c *gin.Context) {
+	portion := c.GetHeader("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": portion})
+	data, err := strconv.Unquote(portion)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+		data = portion
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	passage := strings.Split(rawBody, ",")
-	data := strings.Join(passage, " ")
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
-		return
-	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	paragraphPart, _ := des.NewTripleDESCipher(keyHash[:24])
+	column := make([]byte, des.BlockSize)
+	rand.Read(column)
+	field := des.BlockSize - len(data)%des.BlockSize
+	panel := append([]byte(data), bytes.Repeat([]byte{byte(field)}, field)...)
+	cipherOut := make([]byte, len(panel))
+	cipher.NewCBCEncrypter(paragraphPart, column).CryptBlocks(cipherOut, panel)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", column, cipherOut)})
 }

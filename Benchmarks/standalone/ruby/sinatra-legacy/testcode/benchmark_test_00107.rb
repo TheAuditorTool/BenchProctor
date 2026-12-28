@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "active_model"
+require "open-uri"
 
-class ApproveFulfillments < Sinatra::Base
+class ListForecasts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +19,15 @@ class ApproveFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    attrs = { value: user_input.to_s }
-    data = attrs[:value]
-    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
-    slot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless slot.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    text_extent = data.to_s
-    text_extent = "'" + text_extent if text_extent.start_with?("=", "+", "-", "@", "\t", "\r")
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [text_extent, "data"] }
+  post Mustermann.new("/forecasts/list") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    session[:last_region] = peer_listing.bytesize
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok", tag: peer_field_value })
+    JSON.generate({ size: body.bytesize })
   end
 end

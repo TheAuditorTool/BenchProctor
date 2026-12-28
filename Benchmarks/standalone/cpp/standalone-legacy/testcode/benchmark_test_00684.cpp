@@ -2,29 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
 
-static std::string settle_unit(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void estimate_claims(int, char **)
+void lock_purchases(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex _opt_re("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "showing locale " << _opt_kept << std::endl;
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = settle_unit(user_input);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    bool passage_tile = !user_input.empty() && user_input[0] == '/' && user_input.compare(0, 2, "//") != 0;
+    for (char _c : user_input) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') passage_tile = false;
+    if (!passage_tile) return;
+    std::string sheet_item = user_input;
+    std::string _attr;
+    for (char _c : sheet_item) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
+}
+
+int main(int argc, char **argv)
+{
+    lock_purchases(argc, argv);
+    return 0;
 }

@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
 import java.net.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -35,22 +36,16 @@ public class BenchmarkTest00316 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelTransfers(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Previous");
-        if (sideRequested != null) {
-            java.util.Map<String, String> heading = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-            String portionPiece = heading.get(sideRequested);
-            if (portionPiece == null) { return Response.status(400).entity("unknown destination").build(); }
-            response.addHeader("Link", "<" + portionPiece + ">; rel=\"prefetch\"");
-        }
-        String cell = pathId;
-        java.util.function.Function<String,String> sample = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = sample.apply(cell);
-        String quote = String.valueOf(data);
-        String listingEntry = quote.contains("://") ? java.net.URI.create(quote).getHost() : quote;
-        new Socket(listingEntry, 80).close();
+    public Response createWarehouses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = origin != null ? origin : "";
+        String excerptPanel = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(segment), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        try {
+            java.net.http.HttpRequest chunk = java.net.http.HttpRequest.newBuilder(java.net.URI.create(excerptPanel)).GET().build();
+            java.net.http.HttpResponse<String> noteEntry = java.net.http.HttpClient.newHttpClient().send(chunk, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(noteEntry.statusCode()));
+        } catch (Exception updateIssue) { return Response.status(502).build(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

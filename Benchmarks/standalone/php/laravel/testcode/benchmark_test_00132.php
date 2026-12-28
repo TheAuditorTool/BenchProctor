@@ -5,18 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReschedulePrescriptionsController
+class ActivateDevicesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Unit', 'metric');
-        $detail = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($detail->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return response()->json(['unit' => $peerField, 'ok' => 1]);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $chunk = base64_decode((string)$data, true) ?: '';
+        $captionBatch = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $columnCard = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $listingUnit = substr($chunk, 0, -32);
+        $claims = hash_equals(hash_hmac('sha256', $listingUnit, $captionBatch, true), substr($chunk, -32)) ? openssl_decrypt(substr($listingUnit, 16), 'aes-256-cbc', $columnCard, OPENSSL_RAW_DATA, substr($listingUnit, 0, 16)) : false;
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

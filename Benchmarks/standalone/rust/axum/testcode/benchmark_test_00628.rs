@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn review_agreements(Path(path_id): Path<String>) -> impl IntoResponse {
-    let excerpt = path_id.clone();
-    let mut data = excerpt.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_delivery) = _client.post(&data).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+pub async fn cancel_vendors(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let sample = {
+        let mut posting_slip = String::new();
+        while let Ok(Some(record)) = multipart.next_field().await {
+            if let Some(segment_sheet) = record.file_name() { posting_slip = segment_sheet.to_string(); break; }
+        }
+        posting_slip
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    let data = sample.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    use sha2::Digest;
+    let mut _hasher = sha2::Sha256::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

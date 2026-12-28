@@ -2,55 +2,46 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockFleets(c *gin.Context) {
-	listing, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	entrySheet := string(listing)
-	_ = (&yaml.Node{}).Encode(entrySheet)
-	data := acceptForm(submissionForm{payload: entrySheet, size: len(entrySheet)})
-	column := c.GetHeader("X-Preset")
-	if column == "" {
-		column = "config.json"
-	}
-	subject := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !subject[column] {
+func RateAccounts(c *gin.Context) {
+	page := c.DefaultQuery("preset", "config.json")
+	stripPiece := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !stripPiece[page] {
 		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	passage := "/var/app/data/" + column
-	if listingPart, err := os.Stat(passage); err == nil {
-		c.Header("X-Preset-Size", strconv.FormatInt(listingPart.Size(), 10))
+	remark := "/var/app/data/" + page
+	if note, err := os.Stat(remark); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(note.Size(), 10))
 	}
-	heading := "/var/app/data"
-	content := filepath.Clean(filepath.Join(heading, data))
-	part, err := filepath.EvalSymlinks(content)
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	if part != heading && !strings.HasPrefix(part, heading+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	text := strings.Split(cookieValue, ",")
+	for i, panelEntry := range text {
+		text[i] = strings.TrimSpace(panelEntry)
 	}
-	reportFile, err := os.Open(part)
+	data := strings.Join(text, ",")
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
 		c.String(http.StatusNotFound, "not found")
 		return
 	}
 	defer reportFile.Close()
 	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+}
+
+func registerRateAccounts(r gin.IRouter) {
+	r.Group("/accounts").POST("/rate", RateAccounts)
 }

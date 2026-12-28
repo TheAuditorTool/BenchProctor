@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import axios from "axios";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,23 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class DuplicateDepositsController {
-  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
-  async duplicateDeposits(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class PinBidsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async pinBids(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const outline: string[] = [];
-    for (const portionStack of String(userInput).split(',')) { if (portionStack !== '') { outline.push(portionStack); } }
-    const data: string = outline.join(',');
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    process.stderr.write("user action: " + String(data) + "\n");
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (e) { data = String(userInput); }
+    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
 
-@Module({ controllers: [DuplicateDepositsController] })
-export class DuplicateDepositsModule {}
+@Module({ controllers: [PinBidsController] })
+export class PinBidsModule {}

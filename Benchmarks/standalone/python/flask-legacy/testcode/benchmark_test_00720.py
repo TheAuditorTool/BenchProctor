@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import json
-import os
+from lxml import etree
+import io
 from flask import request, jsonify
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
-import jwt
+from pydantic import create_model
 from app_runtime import db
 
 
-class RankAllocations(MethodView):
-    def post(self):
-        requested = request.args.get('badge', '')
-        if requested:
-            section = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-            with open('/etc/app/keys/' + section + '.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-        slot_page = (request.headers.getlist('X-Tag') or [''])[0]
-        data, row, draft = str(slot_page).partition('\x00')
-        header_b64, payload_b64, signature_b64 = str(data).split('.')
-        with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-            note = serialization.load_pem_public_key(fh.read())
-        chunk_entry = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-        note.verify(chunk_entry, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def reopen_articles():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    listing = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = listing['value']
+    requested = request.args.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return jsonify({'root': doc.getroot().tag}), 200

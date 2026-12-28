@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Query, Res, Scope, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "channels", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceAddressesController {
-  @Post()
-  async priceAddresses(@Headers("authorization") auth: string, @Req() req: Request, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const excerpt = String(regionQuery ?? "eu");
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Region", excerpt);
-    const data = Buffer.from(userInput, "hex").toString();
-    req.app.locals.announcement = String(data);
+export class PublishChannelsController {
+  @Post("publish")
+  @UseInterceptors(AnyFilesInterceptor())
+  async publishChannels(@Body("multipart_field") mf: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const sample = String(expandedQuery ?? "true");
+    const detailStrip = ["true", "1", "yes", "on"].includes(String(sample).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", detailStrip);
+    const data = String(userInput).replace(/\u0000/g, "");
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [PriceAddressesController] })
-export class PriceAddressesModule {}

@@ -2,29 +2,56 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 )
 
-func NotifyWorkorders(w http.ResponseWriter, r *http.Request) {
-	content := r.Header.Values("X-Tag")
-	var extentLeaf string
-	if len(content) > 0 {
-		extentLeaf = content[0]
+type ReassignPlansHandler struct{}
+
+func (ReassignPlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	data := fmt.Sprintf("%.65536s", uaValue)
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
 	}
-	_, _ = bson.Marshal(bson.M{"value": extentLeaf})
-	part := strings.Split(extentLeaf, ",")
-	for i, subject := range part {
-		part[i] = strings.TrimSpace(subject)
+	planRoots := x509.NewCertPool()
+	quote, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, contentStack := range quote {
+		if planCaPEM, err := os.ReadFile(contentStack); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
 	}
-	data := strings.Join(part, ",")
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	phrase := x509.NewCertPool()
+	remark, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, titleSheet := range remark {
+		if textStack, err := os.ReadFile(titleSheet); err == nil {
+			phrase.AppendCertsFromPEM(textStack)
+		}
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: phrase}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerReassignPlans(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /plans/reassign", ReassignPlansHandler{})
 }

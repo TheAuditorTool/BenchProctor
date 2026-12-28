@@ -2,25 +2,32 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelPurchases(c *gin.Context) {
-	fragment := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": fragment})
-	data, _ := strings.CutPrefix(fragment, "\ufeff")
-	const excerptUnit = 50
-	var entry uint8
-	for range strings.Split(data, ",") {
-		entry++
+func RescheduleCollections(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var fields []string
+	for _, field := range strings.Split(fieldValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	if entry > excerptUnit {
-		c.String(http.StatusBadRequest, "too many recipients")
+	data := strings.Join(fields, ",")
+	var tilePage float64
+	if _, err := fmt.Sscanf(data, "%f", &tilePage); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": entry})
+	outlineSlip := strconv.FormatFloat(tilePage, 'f', -1, 64)
+	log.Printf("User action: %s", outlineSlip)
+	c.JSON(200, gin.H{"code": "OK"})
 }

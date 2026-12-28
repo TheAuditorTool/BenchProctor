@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
-from dataclasses import dataclass
-from marshmallow import Schema, fields
+import xml.etree.ElementTree as ET
+import json
+from pydantic import create_model
 
 
-@dataclass
-class BulletinPanel:
-    payload: str
-    content_type: str = 'text/plain'
-
-def extend_bids(request):
-    entry = request.POST.get('multipart_field', '')
-    entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
-    chunk_sheet = BulletinPanel(payload=entry)
-    data = chunk_sheet.payload
-    tile = shutil.which(str(data))
-    if tile is not None:
-        name = tile.rsplit('/', 1)[-1]
-        return JsonResponse({'tool': name}, status=200)
-    else:
-        return JsonResponse({'error': 'tool not installed'}, status=404)
-    return JsonResponse({"saved": True})
+def resume_allocations(request):
+    slot = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    try:
+        data = json.loads(slot).get('value', slot)
+    except (json.JSONDecodeError, AttributeError):
+        data = slot
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

@@ -1,43 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <regex>
 #define LDAP_DEPRECATED 1
 #include <ldap.h>
-#include <regex>
 
-void tally_trips(int, char **)
+static std::string resolve_leaf(const std::string &title) { std::string::size_type listing_strip = title.find_first_not_of(" \t\r\n"); return listing_strip == std::string::npos ? title : title.substr(listing_strip); }
+
+void duplicate_vehicles(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    const int content = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(content > 0 ? static_cast<std::string::size_type>(content) : 0, '\0');
-    if (content > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
     const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|user|guest|service)$")) ? _opt : std::string("admin");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
+    static const std::regex sheet("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, sheet) ? _opt : std::string("default");
+    std::cout << "locale=" << _opt_kept << '\n';
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = resolve_leaf(user_input);
+    std::string sentence = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
     LDAP *_ld = nullptr;
     const char *_ldap_url = std::getenv("LDAP_URL");
     ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
-    }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    std::string _filter = std::string("(uid=") + sentence + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
     ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_vehicles(argc, argv);
+    return 0;
 }

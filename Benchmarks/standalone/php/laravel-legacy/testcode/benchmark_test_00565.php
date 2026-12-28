@@ -3,27 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class DuplicateTenantsController
+class UpdateProductsController
 {
-    public function __invoke(Request $request)
+    public function updateProducts(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->header('X-Pin', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, (string)$data);
-        $phrase = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($phrase), hash_pbkdf2('sha256', base64_encode(hash_final($passwordCtx, true)), $phrase, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $draft = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $draft->value();
+        $peerField = (string) $request->query('manual', 'https://cdn.shopcdn.io/manual.pdf');
+        $columnStack = parse_url((string) $peerField) ?: [];
+        $remark = strtolower($columnStack['scheme'] ?? '');
+        $entryPanel = sprintf('%s://%s:%d', $remark, $columnStack['host'] ?? '', $columnStack['port'] ?? ($remark === 'https' ? 443 : 80));
+        if (isset($columnStack['user']) || isset($columnStack['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $entryPanel)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_manual' => $peerField]);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $fieldStack = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $extentField = $fieldStack !== false && fwrite($fieldStack, 'export.ready:1|c') !== false;
+        return response()->json(['sent' => $extentField], 200);
     }
 }

@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import logging
-import re
+import io
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-class RateVouchers(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        data = [part for part in [xml_value, None] if part is not None][0]
-        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        logging.info('User action: ' + str(data))
-        return JsonResponse({"saved": True})
+def tally_carts(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = f'{multipart_value!s}'
+    requested = request.GET.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
+    for clause, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return JsonResponse({"saved": True})

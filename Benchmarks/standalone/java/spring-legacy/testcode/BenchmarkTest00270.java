@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/departments")
 @Validated
 public class BenchmarkTest00270 {
     @InitBinder
@@ -29,13 +29,15 @@ public class BenchmarkTest00270 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/locations/transfer", "/locations/transfer/"})
-    public void transferLocations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        String data = extent.replace("\u0000", "");
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @PostMapping(value = "/schedule", name = "departments.schedule", consumes = "text/plain")
+    public void scheduleDepartments(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = rawBody != null ? rawBody : "";
+        String data = String.join(" ", memo.split("[ \\t]+"));
+        org.yaml.snakeyaml.Yaml snapshotBatch = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int phrase = 0;
+        for (Object titleTile : snapshotBatch.loadAll(data)) { if (titleTile != null) phrase++; }
+        response.setHeader("X-Documents", String.valueOf(phrase));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "jwt"
+require "dry/schema"
 require "base64"
 
-class TransferDrivers < Sinatra::Base
-  enable :sessions
+class ReassignDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,24 +18,20 @@ class TransferDrivers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    tile = user_input.split(',')
-    data = tile.join(' ')
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+  post Mustermann.new("/donations/reassign") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    payload_b64, = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    data = normalize.call(user_input)
+    sealed = Base64.strict_decode64(data.to_s)
+    extent = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    extent.decrypt
+    extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, extent.key_len]
+    extent.iv = sealed[0, 8]
+    record = extent.update(sealed[8..]) + extent.final
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

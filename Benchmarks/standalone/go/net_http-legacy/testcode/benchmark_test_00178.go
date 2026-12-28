@@ -2,46 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"encoding/json"
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
-	"golang.org/x/crypto/bcrypt"
 )
 
-func ExtendPromotions(w http.ResponseWriter, r *http.Request) {
+func ExtendUnits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	if pin := r.Header.Get("X-Pin"); pin != "" {
-		quote, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(quote))
-	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	itemPiece := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, itemPiece))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	cell := strings.TrimPrefix(r.URL.Path, "/units/extend/")
+	var quoteGroup strings.Builder
+	fmt.Fprintf(&quoteGroup, "%s", cell)
+	data := quoteGroup.String()
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerExtendUnits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/units/extend/", func(w http.ResponseWriter, r *http.Request) { ExtendUnits(w, r) })
 }

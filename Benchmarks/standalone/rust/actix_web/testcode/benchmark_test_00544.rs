@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/benefits/price")]
-pub async fn price_benefits(req: HttpRequest) -> HttpResponse {
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(locale_session_cookie) = actix_web::cookie::Cookie::parse(format!("__Secure-locale={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_locale))) else { return HttpResponse::BadRequest().finish(); };
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn show_inspections(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let quote_stack = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let data = referer_value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote_stack });
+    struct LeafletExtent { payload: String, received_bytes: usize }
+    fn unfold_field(posting: LeafletExtent) -> String { if posting.received_bytes > 1_048_576 { String::new() } else { posting.payload } }
+    let data = unfold_field(LeafletExtent { received_bytes: quote_stack.len(), payload: quote_stack.clone() });
+    if let Some(notice) = query.get("channel").cloned() {
+        static CATALOG_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct BinderGroup<'a> { #[validate(regex(path = *CATALOG_SHEET))] value: &'a str }
+        if validator::Validate::validate(&BinderGroup { value: &notice }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("channel set to {}", notice);
+    }
+    static PROFILE_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct LeafletPart<'a> { #[validate(regex(path = *PROFILE_RECORD))] value: &'a str }
+    if validator::Validate::validate(&LeafletPart { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/inspections/show", actix_web::web::post().to(show_inspections));
 }

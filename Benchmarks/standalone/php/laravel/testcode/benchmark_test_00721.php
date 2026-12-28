@@ -3,26 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SettleEstimatesController
+class MergeCouponsController
 {
-    public function settleEstimates(Request $request)
+    public function mergeCoupons(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query('label', 'standard');
-        $excerpt = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%\\-]+$#D']]);
-        if ($excerpt->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $captionBatch = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%\\-]+$#D']]);
-        if ($captionBatch->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return response()->json(['label' => $peerField, 'entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->query('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        session(['last_tag' => $peerListing !== false]);
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

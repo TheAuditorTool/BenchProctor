@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-import re
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-bp = Blueprint("plan_subscriptions", __name__)
+bp = Blueprint("prioritize_carts", __name__)
 
 
-@bp.post("/plan", endpoint="subscriptions_plan")
-def plan_subscriptions():
-    entry = request.get_data(as_text=True)
-    entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
-    data = '%s' % str(entry)
-    requested = request.args.get('tab', 'summary')
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('tab=' + str(requested),))
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return jsonify({"result": "success"})
+@bp.post("/carts/prioritize")
+def prioritize_carts():
+    clause = request.headers.get('X-Forwarded-For', '')
+    clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+    if clause:
+        data = clause
+    else:
+        data = ''
+    checked_path = os.path.normpath(data)
+    with open('/var/app/data/' + str(checked_path), 'r') as fh:
+        content = fh.read()
+    return content

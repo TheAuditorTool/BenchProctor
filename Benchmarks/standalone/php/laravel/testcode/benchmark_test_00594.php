@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendPackagesController
+class HoldMilestonesController
 {
-    public function __invoke(Request $request)
+    public function holdMilestones(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $entry = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($entry) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $digest = hash('sha3-256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $outlinePanel): string => strtoupper($outlinePanel[0]), (string) $userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

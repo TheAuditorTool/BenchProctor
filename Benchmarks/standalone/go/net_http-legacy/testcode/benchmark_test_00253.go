@@ -2,35 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func SuspendRentals(w http.ResponseWriter, r *http.Request) {
+type CreateParcelsHandler struct{}
+
+func (CreateParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.FormValue("field")
-	_ = validator.New().Var(posting, "omitempty")
-	memoTile := context.WithValue(context.Background(), ctxKey("request_value"), posting)
-	data, _ := memoTile.Value(ctxKey("request_value")).(string)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	row := strings.TrimPrefix(r.URL.Path, "/parcels/create/")
+	data := strings.ReplaceAll(row, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	elementLeaf, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	passage := make([]byte, des.BlockSize)
+	rand.Read(passage)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(elementLeaf, passage).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(passage, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerCreateParcels(serveMux *http.ServeMux) {
+	serveMux.Handle("/parcels/create/", CreateParcelsHandler{})
 }

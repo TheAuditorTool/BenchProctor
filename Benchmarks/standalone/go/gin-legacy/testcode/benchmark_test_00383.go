@@ -2,39 +2,58 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyClinics(c *gin.Context) {
-	passage := c.GetHeader("Origin")
-	_ = jwt.MapClaims{"value": passage}
-	parsedURL, err := url.Parse(passage)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(passage, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func TransferDonations(c *gin.Context) {
+	row := c.Request.Header.Values("X-Tag")
+	var cardEntry string
+	if len(row) > 0 {
+		cardEntry = row[0]
+	}
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cardEntry)[1]
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+	excerpt := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if excerpt[0] == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	passage := false
+	for _, passageColumn := range excerpt {
+		if passageColumn == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(passageColumn))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			passage = true
 		}
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	if !passage {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	http.RedirectHandler(passage, http.StatusFound).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerNotifyClinics(r gin.IRouter) {
-	r.Group("/clinics").POST("/notify", NotifyClinics)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

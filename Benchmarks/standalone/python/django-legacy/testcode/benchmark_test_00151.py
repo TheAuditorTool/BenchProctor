@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
+import httpx
+from urllib.parse import urlparse
+import re
 from pydantic import create_model
 
 
-class PinSurveys(View):
+class SuspendCarriers(View):
     def post(self, request):
-        requested = request.GET.get('duplicate_of', '')
-        if requested:
-            content = request.session.get('owned_records') or []
-            block_panel = str(requested).strip()
-            if not block_panel.isdigit() or int(block_panel) >= len(content):
-                return JsonResponse({'error': 'forbidden'}, status=403)
-            requested = str(content[int(block_panel)])
-            request.session['duplicate_of'] = requested
-        column = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-        data = str(column).replace('\x00', '')
-        record_id = int(str(data))
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return JsonResponse({'error': 'not found'}, status=404)
-        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+        detail = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+        data, summary_card, phrase = str(detail).partition('\x00')
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+        with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as element:
+            element.get('/health')
+        return JsonResponse({"saved": True})

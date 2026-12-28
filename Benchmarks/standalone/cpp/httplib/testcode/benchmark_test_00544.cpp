@@ -1,22 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <curl/curl.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void settle_trainings(const httplib::Request &req, httplib::Response &res)
+void publish_purchases(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data;
-    data.reserve(user_input.size());
-    for (char outline : user_input) { if (outline == '\0') break; data.push_back(outline); }
-    const std::string _opt = req.get_param_value("page");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows = 20;
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "page=" << _opt_rows << '\n';
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("lang");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    const char *_vals[] = { user_input.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+}
+
+void register_publish_purchases(httplib::Server &svr)
+{
+    svr.Post("/purchases/publish", [](const httplib::Request &req, httplib::Response &res) { publish_purchases(req, res); });
 }

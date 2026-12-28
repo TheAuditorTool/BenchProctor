@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const reopenRatings = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const channelParam = String(ctx.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  ctx.body = { ack: true };
+const transferVehicles = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  ctx.append("Refresh", "0; url=" + String(data));
+  ctx.status = 200;
 }
 
-const router = new Router();
-router.post("/reopen", reopenRatings);
-module.exports = router;
+module.exports = { transferVehicles };

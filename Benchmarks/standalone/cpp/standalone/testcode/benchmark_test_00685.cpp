@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <cstdio>
 
-void settle_plans(int, char **)
+struct Payload { std::string value; };
+
+void split_addresses(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream strip;
-    strip << user_input;
-    std::string data = strip.str();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    Payload _pd{user_input};
+    std::string data = _pd.value;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    split_addresses(argc, argv);
+    return 0;
 }

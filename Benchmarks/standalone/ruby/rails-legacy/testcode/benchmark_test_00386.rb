@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/ldap"
+require "open-uri"
+require "socket"
 
-class UnlockPickupsController < ApplicationController
+class MergeOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,27 +13,20 @@ class UnlockPickupsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_pickups
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    topic = { payload: user_input.to_s }
-    data = topic.fetch(:payload)
-    unless data =~ /\A[\w\s.@*-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    password = params[:password].to_s
-    if password.empty?
-      render json: { error: "password required" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      render json: { error: "invalid credentials" }, status: 401
-      return
-    end
-    render json: { dn: account.first.dn }
+  def merge_orders
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    data = "#{user_input}"
+    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER, ca_path: "/etc/app/tls/certs")
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
+    render json: { unit: peer_listing.bytesize, status: status }
   end
 end

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "rexml/document"
 
-class MergeAccounts < Sinatra::Base
+class SettleTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,17 @@ class MergeAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    content = { "value" => user_input }
-    data = content.fetch("value", "")
-    limit = Integer(data.to_s, exception: false)
-    if !limit.nil?
-      page_size = limit.clamp(1, 100)
-      content_type :json
-      JSON.generate({ page_size: page_size })
-    else
-      halt 404, JSON.generate({ error: "not found" })
+  post "/transfers/settle" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

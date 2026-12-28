@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn assign_budgets(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let clause = form.get("field").cloned().unwrap_or_default();
-    let data = clause.replace("\t", " ");
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created).*$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY {} LIMIT 10)", data), []);
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn track_vouchers(headers: HeaderMap) -> impl IntoResponse {
+    let notice = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", notice).ok();
+    let mut session_cookie = cookie::Cookie::new("__Host-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

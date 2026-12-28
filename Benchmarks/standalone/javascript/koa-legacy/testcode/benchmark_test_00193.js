@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const updateBookings = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const outline = String(ctx.query.include ?? "own");
-  if (outline === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  }
-  ctx.set("X-Include", outline === "all" ? "all" : "own");
-  const data = nodeUtil.format("%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const fragmentExtent = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
-  if (!fragmentExtent) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+const duplicateRegistrations = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-module.exports = { updateBookings };
+module.exports = { duplicateRegistrations };

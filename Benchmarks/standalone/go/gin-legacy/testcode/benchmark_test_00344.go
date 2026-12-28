@@ -2,41 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReconcilePortfoliosHandler struct{}
-
-func (ReconcilePortfoliosHandler) handle(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func MergeDevices(c *gin.Context) {
+	cell := c.GetHeader("X-Custom-Header")
+	data := strings.TrimFunc(cell, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	sentencePiece := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	page := rand.New(rand.NewSource(time.Now().UnixNano()))
+	page.Shuffle(len(sentencePiece), func(subject, remark int) { sentencePiece[subject], sentencePiece[remark] = sentencePiece[remark], sentencePiece[subject] })
+	inviteCode := string(sentencePiece[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	caption := string(rawBytes)
-	_ = jwt.MapClaims{"value": caption}
-	var entryPanel strings.Builder
-	fmt.Fprintf(&entryPanel, "%s", caption)
-	data := entryPanel.String()
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		c.Header("X-Contract-Name", contractLabel)
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

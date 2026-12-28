@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-import json
-import socket
-import urllib.parse
+import os
 import re
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def extend_carts(request):
-    summary = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
-    detail_entry = {'value': summary}
-    data = detail_entry.get('value', '')
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    block = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    block.close()
+def assign_patients(request):
+    phrase = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    row_column = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(row_column)
+    phrase = row_column['value']
+    cell = list(str(phrase).split(','))
+    page = []
+    while cell:
+        page.append(cell.pop(0).strip())
+    data = ','.join(page)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
     return JsonResponse({"saved": True})

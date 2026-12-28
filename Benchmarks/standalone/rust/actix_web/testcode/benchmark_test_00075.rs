@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/suppliers/reopen")]
-pub async fn reopen_suppliers(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let heading = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = raw_body.chars().filter(|c| !heading.contains(c)).collect();
-    static PALETTE_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !PALETTE_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&data);
-    card_page.push_str("</h3></article>");
-    HttpResponse::Ok().content_type("text/html").body(card_page)
+pub async fn track_customers(req: HttpRequest) -> HttpResponse {
+    let card = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let data = card.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

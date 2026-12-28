@@ -1,28 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import bcrypt
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
 from flask import request, jsonify
-import secrets
+import json
 import jsonschema
-from app_runtime import db
 
 
-class PlanTrainings(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        pending = list(str(auth_header).split(','))
-        collected = []
-        while pending:
-            collected.append(pending.pop(0).strip())
-        data = ','.join(collected)
-        requested = request.args.get('backup_phrase', '')
-        if requested:
-            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-        return jsonify({'username': username}), 201
+def rank_tasks():
+    requested = request.args.get('view', 'default')
+    cell = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    try:
+        data = json.loads(cell).get('value', cell)
+    except (json.JSONDecodeError, AttributeError):
+        data = cell
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/tasks/rank", view_func=rank_tasks, methods=["POST"])

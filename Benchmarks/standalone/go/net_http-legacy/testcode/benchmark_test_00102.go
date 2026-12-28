@@ -2,51 +2,57 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeFleets(w http.ResponseWriter, r *http.Request) {
+type SplitTasksHandler struct{}
+
+func (SplitTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+	piece := r.Header.Get("X-Landing")
+	if piece == "" {
+		piece = "home"
+	}
+	excerptRecord := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	phrasePage, fragmentExtent := excerptRecord[piece]
+	if !fragmentExtent {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request landing=%s", phrasePage)
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	data, _ := strings.CutPrefix(fieldValue, "\ufeff")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	block := strings.TrimPrefix(r.URL.Path, "/fleets/merge/")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(block)[1]
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }
 
-func registerMergeFleets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/fleets/merge/", func(w http.ResponseWriter, r *http.Request) { MergeFleets(w, r) })
+func registerSplitTasks(serveMux *http.ServeMux) {
+	serveMux.Handle("/tasks/split", SplitTasksHandler{})
 }

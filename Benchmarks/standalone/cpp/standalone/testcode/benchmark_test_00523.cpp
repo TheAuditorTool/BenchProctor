@@ -2,26 +2,39 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <vector>
+#include <cstdlib>
+#include <unistd.h>
 
-void close_memberships(int argc, char **argv)
+void split_packages(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "region: " << _opt_text << std::endl;
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    std::string data = user_input.substr(0, 1048576);
-    std::vector<char> _dst(data.size() + 1);
-    std::strcpy(_dst.data(), data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string content_page;
+    for (char _c : user_input) {
+        if (_c == '&') content_page += "&amp;";
+        else if (_c == '<') content_page += "&lt;";
+        else if (_c == '>') content_page += "&gt;";
+        else content_page.push_back(_c);
+    }
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, content_page);
+        _at += content_page.size();
+    }
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fputs(_page.c_str(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    split_packages(argc, argv);
+    return 0;
 }

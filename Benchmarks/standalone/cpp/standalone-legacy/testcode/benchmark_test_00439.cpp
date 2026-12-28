@@ -1,34 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <limits>
 
-static std::string gather_extent(const std::string &listing) { std::string::size_type topic_record = listing.find_first_not_of(" \t\r\n"); return topic_record == std::string::npos ? listing : listing.substr(topic_record); }
-
-void show_facilities(int, char **)
+void pause_seasons(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = gather_extent(user_input);
-    std::string field;
-    for (char _c : data) {
-        if (_c == '&') field += "&amp;";
-        else if (_c == '<') field += "&lt;";
-        else if (_c == '>') field += "&gt;";
-        else if (_c == '"') field += "&quot;";
-        else if (_c == '\'') field += "&#39;";
-        else field.push_back(_c);
-    }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + field + "\">" + field + "</div>";
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fwrite(_html.data(), 1, _html.size(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing length " << (1000 / _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input.substr(0, 1048576);
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) return;
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_seasons(argc, argv);
+    return 0;
 }

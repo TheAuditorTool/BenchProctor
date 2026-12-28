@@ -1,32 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import os
 import re
-import jsonschema
 from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reopen_reviews", __name__)
+bp = Blueprint("create_bookings", __name__)
 
 
-@bp.post("/reopen", endpoint="reviews_reopen")
-def reopen_reviews():
-    heading = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    title_sheet = {'value': heading}
-    data = title_sheet.get('value', '')
-    requested = request.args.get('per_page', '25')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(requested))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    session['per_page'] = requested
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+@bp.post("/create", endpoint="bookings_create")
+def create_bookings():
+    element = (request.headers.getlist('X-Tag') or [''])[0]
+    element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
+    data = ' '.join(str(element).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+    os.system('echo ' + str(data))
+    return jsonify({"result": "success"})

@@ -6,15 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ResumeTicketsController
+class ArchivePatientsController
 {
-    #[Route(path: '/tickets/resume', name: 'tickets_resume', methods: ['POST'])]
-    public function resumeTickets(Request $request)
+    #[Route(path: '/patients/archive', name: 'patients_archive', methods: ['POST'])]
+    public function archivePatients(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        if (!preg_match('#^[[:print:]]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $userInput);
         return new JsonResponse(["committed" => true]);
     }
 }

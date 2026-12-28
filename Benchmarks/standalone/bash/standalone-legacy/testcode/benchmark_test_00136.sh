@@ -1,15 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_branches() {
-  user_input="${PATH_INFO#/}"
-  heading="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$heading" in
-    "{"*) data="${heading%"${heading##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$data"
+finalize_clinics() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  if quote=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$quote"
+  else
+    data="${user_input}"
+  fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  outline_line=`echo "$installment * 24" | bc`
+  if (( ${#outline_line} > 18 )); then echo "installment too large" >&2; exit 1; fi
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-transfer_branches "$@"
+finalize_clinics "$@"

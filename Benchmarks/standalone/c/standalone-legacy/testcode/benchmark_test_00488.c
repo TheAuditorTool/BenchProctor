@@ -6,19 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-void reconcile_forecasts(int argc, char **argv)
+void unlock_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
     char data[4097];
-    size_t subject = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, subject);
-    data[subject] = '\0';
-    const char *_sep = strstr(data, "://");
-    if (_sep == NULL) return;
-    putchar(_sep[3]);
-    putchar('\n');
+    size_t row = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, row);
+    data[row] = '\0';
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data);
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    unlock_installments(argc, argv);
+    return 0;
 }

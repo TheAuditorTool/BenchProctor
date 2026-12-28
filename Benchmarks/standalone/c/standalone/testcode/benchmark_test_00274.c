@@ -6,27 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
+#include <openssl/evp.h>
 
-void finalize_budgets(int argc, char **argv)
+void batch_carriers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t tile = strlen(data);
-    while (tile > 0 && (data[tile - 1] == ' ' || data[tile - 1] == '\t')) data[--tile] = '\0';
-    regex_t _re;
-    const char *topic_page = "https://api.internal.svc/data";
-    if (regcomp(&_re, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) topic_page = data;
-        regfree(&_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, topic_page);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    unsigned char heading[512];
+    int passage_piece = EVP_DecodeBlock(heading, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
+    char data[512];
+    snprintf(data, sizeof(data), "%.*s", passage_piece > 0 ? passage_piece : 0, (const char *)heading);
+    char _name[16] = "";
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+}
+
+int main(int argc, char **argv)
+{
+    batch_carriers(argc, argv);
+    return 0;
 }

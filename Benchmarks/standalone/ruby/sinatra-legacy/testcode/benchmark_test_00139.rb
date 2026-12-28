@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "net/ldap"
 
-class NotifyTimesheets < Sinatra::Base
+class RescheduleWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,21 @@ class NotifyTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/timesheets/notify") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    panel = []
-    user_input.to_s.split(',', -1).each { |column_entry| panel << column_entry.strip }
-    data = panel.join(',')
-    subject = Float(data, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + subject.to_s + "']/role")
+  post Mustermann.new("/warranties/reschedule") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = { "value" => user_input }
+    data = heading.fetch("value", "")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ updated: updated })
   end
 end

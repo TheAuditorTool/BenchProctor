@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+import json
 from flask import request, jsonify
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
 
 
-def split_units():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
-    requested = request.args.get('filters', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
-    defusedxml.ElementTree.fromstring(str(data))
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/units/split", view_func=split_units, methods=["POST"])
+class ReviewBranches(MethodView):
+    def post(self):
+        sheet = request.headers.get('X-Custom-Header', '')
+        _request_doc = {'value': sheet}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        sheet = _request_doc['value']
+        try:
+            data = json.loads(sheet).get('value', sheet)
+        except (json.JSONDecodeError, AttributeError):
+            data = sheet
+        profile = json.loads(str(data)).get('profile')
+        if profile is None:
+            return jsonify({'error': 'no profile'}), 400
+        name = profile['display_name'].strip()
+        return jsonify({'name': name}), 200

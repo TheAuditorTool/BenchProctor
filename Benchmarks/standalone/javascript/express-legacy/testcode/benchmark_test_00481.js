@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const { db } = require("./shared");
 
-async function confirmDeliveries(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let cardPage = "";
-  try { const fragment = new URL(String(snapshot)); cardPage = fragment.protocol + "//" + fragment.hostname + ":" + (fragment.port || (fragment.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(cardPage)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", snapshot);
-  const data = nodeUtil.format("%s", userInput);
-  res.writeHead(302, { Location: String(data) }).end(); return;
+async function rateBenefits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateBenefits"])).rows[0]?.value ?? "");
+  function prepareExtent(element) { return String(element).normalize("NFC"); }
+  const data = prepareExtent(userInput);
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-module.exports = { confirmDeliveries };
+async function storeRateBenefits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateBenefits", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { rateBenefits, storeRateBenefits };

@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,16 @@ public class BenchmarkTest00366 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackCampaigns(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
-        String data = String.format("%.65536s", subject);
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response archiveArticles(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String extentCard = notice.indexOf(':') >= 0 ? notice.substring(0, notice.indexOf(':')) : notice;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extentCard);
+        String data = String.join(" ", extentCard.split("[ \\t]+"));
+        com.fasterxml.jackson.databind.ObjectMapper portion = new com.fasterxml.jackson.databind.ObjectMapper();
+        String segment = portion.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
+        return Response.ok(segment, MediaType.TEXT_HTML).build();
     }
 }

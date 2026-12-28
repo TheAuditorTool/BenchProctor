@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn hold_venues(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(record) = query.get("group").cloned() {
-        static MANIFESTO_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !MANIFESTO_RECORD.is_match(&record) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("group={}", record));
-    }
-    let entry_item = query.get("id").cloned().unwrap_or_default();
-    let posting = std::collections::HashMap::from([("value", entry_item.clone())]);
-    let data = posting.get("value").cloned().unwrap_or_default();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+pub async fn publish_products(req: HttpRequest) -> HttpResponse {
+    let chunk = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct CompendiumItem { payload: String, received_bytes: usize }
+    fn deliver_piece(posting_block: CompendiumItem) -> String { if posting_block.received_bytes > 1_048_576 { String::new() } else { posting_block.payload } }
+    let data = deliver_piece(CompendiumItem { received_bytes: chunk.len(), payload: chunk.clone() });
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/venues/hold", actix_web::web::post().to(hold_venues));
+    cfg.route("/products/publish", actix_web::web::post().to(publish_products));
 }

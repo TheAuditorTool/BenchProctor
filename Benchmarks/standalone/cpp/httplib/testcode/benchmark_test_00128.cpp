@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
 #include <vector>
 #include <algorithm>
-#include <limits>
+#include <numeric>
+#include <iterator>
+#include <regex>
 #include "httplib.h"
 
-void duplicate_contracts(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing offset " << (1000 / _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("Origin");
-    const std::vector<std::string> clause = {user_input, std::string()};
-    const auto strip_block = std::find_if(clause.begin(), clause.end(), [](const std::string &sentence) { return !sentence.empty(); });
-    std::string data = strip_block != clause.end() ? *strip_block : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct BatchRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_duplicate_contracts(httplib::Server &svr)
+void BatchRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/contracts/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_contracts(req, res); });
+    std::string user_input = req.body;
+    std::vector<std::string> section;
+    for (std::string::size_type column_leaf = 0, field = 0; field != std::string::npos; column_leaf = field + 1) { field = user_input.find(',', column_leaf); section.push_back(user_input.substr(column_leaf, field == std::string::npos ? std::string::npos : field - column_leaf)); }
+    std::transform(section.begin(), section.end(), section.begin(), [](std::string element) { element.erase(0, element.find_first_not_of(" \t")); element.erase(element.find_last_not_of(" \t") + 1); return element; });
+    std::string data = std::accumulate(std::next(section.begin()), section.end(), section.front(), [](const std::string &passage_strip, const std::string &fragment) { return passage_strip + "," + fragment; });
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+    res.set_content("ok", "text/plain");
 }

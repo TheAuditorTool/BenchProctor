@@ -6,27 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
+#include <regex.h>
 
-void show_expenses(int argc, char **argv)
+void estimate_tenants(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t section = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, section);
-    data[section] = '\0';
-    unsigned char draft_row[16];
-    int sheet = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (sheet < 0) return;
-    ssize_t part = read(sheet, draft_row, sizeof(draft_row));
-    close(sheet);
-    if (part != (ssize_t)sizeof(draft_row)) return;
-    char posting[33];
-    for (int summary_batch = 0; summary_batch < 16; summary_batch++) snprintf(posting + 2 * summary_batch, 3, "%02x", draft_row[summary_batch]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", posting);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("client=%s\n", _opt_kept);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
+        fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    estimate_tenants(argc, argv);
+    return 0;
 }

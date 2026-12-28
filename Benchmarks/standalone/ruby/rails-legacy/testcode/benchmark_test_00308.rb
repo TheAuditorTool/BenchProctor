@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class RescheduleVehiclesController < ApplicationController
+class ReopenQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,10 @@ class RescheduleVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_vehicles
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    panel = lambda do |topic_field|
-      topic_field.to_s.strip
-    end
-    data = panel.call(user_input)
-    phrase = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    scope = Module.new
-    result = scope.module_eval(phrase.to_s)
-    render json: { result: result.to_s }
+  def reopen_quotes
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    Object.new.instance_eval(data.to_s)
+    render json: { status: "ok" }
   end
 end

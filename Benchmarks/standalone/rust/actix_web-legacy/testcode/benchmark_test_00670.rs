@@ -1,25 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn split_departments(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let paragraph = {
-        let mut detail_record = String::new();
-        if let Some(Ok(mut cell)) = payload.next().await {
-            let mut title: Vec<u8> = Vec::new();
-            while let Some(Ok(sheet)) = cell.next().await {
-                title.extend_from_slice(&sheet);
-            }
-            detail_record = String::from_utf8_lossy(&title).to_string();
-        }
-        detail_record
-    };
-    struct DocketLot { value: String }
-    let DocketLot { value: data } = DocketLot { value: paragraph.clone() };
-    static CANVAS_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-    if !CANVAS_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/products/transfer/{id}*")]
+pub async fn transfer_products(path_id: web::Path<String>) -> HttpResponse {
+    let column = path_id.into_inner();
+    let data = if column.len() <= 65_536 { column.clone() } else { column.chars().take(65_536).collect() };
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }

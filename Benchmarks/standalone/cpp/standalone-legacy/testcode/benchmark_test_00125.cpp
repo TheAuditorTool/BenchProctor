@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <cctype>
+#include <cstring>
+#include <vector>
 
-void update_parcels(int, char **)
+void confirm_contracts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type item = user_input.size();
-    while (item > 0 && (user_input[item - 1] == ' ' || user_input[item - 1] == '\t')) --item;
-    std::string data = user_input.substr(0, item);
-    unsigned short block_lot[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
-    long clause = nrand48(block_lot);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << clause << std::endl;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *piece_group = std::getenv("APP_REQUEST_VALUE");
+    std::string data = piece_group ? piece_group : "";
+    static const char excerpt_group[] = "greeting: ";
+    std::vector<char> _dst(sizeof(excerpt_group) + data.size());
+    std::memcpy(_dst.data(), excerpt_group, sizeof(excerpt_group));
+    std::strcat(_dst.data(), data.c_str());
+    std::cout << _dst.data() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_contracts(argc, argv);
+    return 0;
 }

@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/ldap"
+require "sequel"
 
-class MergeCredits < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class MergeShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,29 +20,16 @@ class MergeCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/credits/merge" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = -> { user_input.to_s.strip }
-    data = record.call
-    content_stack = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless content_stack.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post Mustermann.new("/shifts/merge") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = ?", data)
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ updated: updated })
   end
 end

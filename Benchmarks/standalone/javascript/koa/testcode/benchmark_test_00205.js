@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
+const path = require("path");
 const Router = require("@koa/router");
 
-const settleLocations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const note = String(ctx.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(note))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order-By", note);
-  const paragraphGroup = [];
-  paragraphGroup.push(String(userInput));
-  const data = paragraphGroup.join("");
-  ctx.app.context.announcement = String(data);
+const closeDiscounts = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeDiscounts"])).rows[0]?.value ?? "");
+  const adaptPart = (caption) => String(caption).trim();
+  const data = adaptPart(userInput);
+  const checkedPath = path.normalize(data);
+  fs.unlinkSync("/var/app/data/" + checkedPath);
   ctx.body = { ack: true };
 }
 
+const storeCloseDiscounts = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeDiscounts", draft]);
+  ctx.body = { saved: true };
+};
+
 const router = new Router();
-router.post("/locations/settle/:id", settleLocations);
+router.post("/close", closeDiscounts);
+router.post("/close/draft", storeCloseDiscounts);
 module.exports = router;

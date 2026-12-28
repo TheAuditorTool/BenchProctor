@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn detail_estimates(req: HttpRequest) -> HttpResponse {
-    let cell = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match cell.chars().next() { Some(_) => cell.clone(), None => "default".to_string() };
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    if claims["iss"] != "https://issuer.internal" || claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/purchases/extend")]
+pub async fn extend_purchases(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = strip.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", encoded));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }

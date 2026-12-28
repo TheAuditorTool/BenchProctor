@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function pinPartners(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const knex = require("knex");
-  const record = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await record.raw("SELECT * FROM users WHERE id = :id", { id: data });
+async function archiveContracts(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const paragraphRecord = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const sectionPart = paragraphRecord.get(String(data));
+  if (sectionPart === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const axios = require("axios");
+  await axios.head(String(sectionPart), { timeout: 5000, maxRedirects: 0 });
   res.json({ done: true });
 }
 
-module.exports = pinPartners;
+module.exports = { archiveContracts };

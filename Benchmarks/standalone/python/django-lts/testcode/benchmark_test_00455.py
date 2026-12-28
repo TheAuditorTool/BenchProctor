@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-import functools
+from jinja2 import Environment
+from django.http import HttpResponse
+import re
+from marshmallow import Schema, fields
 
 
-def confirm_payments(request):
-    card = request.META.get('HTTP_ORIGIN', '')
-    segment_block = functools.partial(''.join, [str(card)])
-    data = segment_block()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    remark = os.urandom(12)
-    ciphertext = remark + ChaCha20Poly1305(key).encrypt(remark, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("payments/confirm", confirm_payments, name="payments-confirm"),
-]
+class MergeAllocations(View):
+    def post(self, request):
+        portion = request.META.get('HTTP_AUTHORIZATION', '')
+        portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+        if portion:
+            data = portion
+        else:
+            data = ''
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+        return HttpResponse(page, content_type='text/html')

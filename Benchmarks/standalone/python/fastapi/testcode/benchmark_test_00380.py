@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
+import logging
 import re
 from fastapi.responses import JSONResponse
-import os
-from app_runtime import db
+import json
 
+
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_purchases(request: Request):
-    detail = ((await request.form()).getlist('tags') or [''])[0]
-    fragment_leaf = list(str(detail).split(','))
-    sample = []
-    while fragment_leaf:
-        sample.append(fragment_leaf.pop(0).strip())
-    data = ','.join(sample)
-    requested = request.query_params.get('view', 'default')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+@router.post("/price")
+async def price_devices(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    heading = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
+    match heading:
+        case 'json':
+            data = str(nested_value).strip()
+        case _:
+            data = str(nested_value)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    logging.info('User action: ' + str(data))
     return {"updated": True}

@@ -1,24 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-from pydantic import BaseModel
-from pydantic import create_model
-from app_runtime import db
+from fastapi import Request
+from app_runtime import db, db_conn
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-class BinderColumn(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@router.api_route("/branches/detail", methods=["POST"])
-async def detail_branches(request: Request, req: BinderColumn):
-    sample = req.payload
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    data = ' '.join(str(sample).split())
-    requested = request.query_params.get('topic', 'status')
-    row_record = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = row_record.get(str(requested), '/')
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('topic=' + str(requested),))
-    return RedirectResponse(url=str(data))
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+async def submit_rentals(request: Request):
+    note = request.headers.get('x-forwarded-host', '')
+    data, _sep, _rest = str(note).partition('\x00')
+    requested = request.query_params.get('related', '')
+    if requested:
+        requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('related=' + str(requested),))
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
+    return {"updated": True}

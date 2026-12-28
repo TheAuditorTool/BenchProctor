@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
-from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask.views import MethodView
+from flask import jsonify
+import jwt
+from pydantic import create_model
 
 
-def batch_branches():
-    sentence = request.files['upload'].filename
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    data = '%s' % (sentence,)
-    panel_line = list(string.ascii_letters + string.digits)
-    random.SystemRandom().shuffle(panel_line)
-    token = ''.join(panel_line[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/branches/batch", view_func=batch_branches, methods=["POST"])
+class CancelCoupons(MethodView):
+    def post(self, path_param):
+        listing = path_param
+        listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+        data = '%s' % (listing,)
+        with open('/etc/app/keys/issuer.pub') as fh:
+            claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

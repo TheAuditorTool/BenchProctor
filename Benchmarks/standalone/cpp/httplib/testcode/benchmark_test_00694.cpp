@@ -1,25 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct NotifyRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void show_devices(const httplib::Request &req, httplib::Response &res)
+void NotifyRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("sort");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "sort order: " << _opt_text.data() << std::endl;
-    std::string user_input = req.matches[1].str();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    const std::string _opt = req.get_param_value("lang");
+    std::string title;
+    for (char piece_lot : _opt) {
+        if (piece_lot == '&') title += "&amp;";
+        else if (piece_lot == '<') title += "&lt;";
+        else if (piece_lot == '>') title += "&gt;";
+        else if (piece_lot == '"') title += "&quot;";
+        else if (piece_lot == '\'') title += "&#39;";
+        else title.push_back(piece_lot);
+    }
+    std::cout << "showing locale " << title << std::endl;
+    std::string fragment_column = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    xmlDocPtr _fdoc = htmlReadMemory(fragment_column.c_str(), static_cast<int>(fragment_column.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    res.set_content(_html, "text/html");
 }

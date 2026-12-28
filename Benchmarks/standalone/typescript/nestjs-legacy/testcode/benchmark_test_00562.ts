@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class SubmitFleetsController {
-  @RequestMapping({ path: "fleets/submit", method: RequestMethod.POST })
-  async submitFleets(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const recordCount = parseInt(String(data), 10);
-    if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
-    const offsets = new Uint32Array(recordCount * 16);
-    return { slots: offsets.length };
+export class CancelPartnersController {
+  @Post("cancel")
+  async cancelPartners(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((snapshot) => snapshot.trim()).join(",");
+    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(data));
+    return { created: true };
   }
 }

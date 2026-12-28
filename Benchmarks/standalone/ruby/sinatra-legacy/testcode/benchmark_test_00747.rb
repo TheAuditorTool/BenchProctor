@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
-require "rexml/document"
+require "sequel"
 
-class PriceContacts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ShowItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +19,21 @@ class PriceContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contacts/price") do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = Base64.decode64(user_input)
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:show_itineraries").get(:value).to_s
+    { value: user_input } => { value: data }
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ logged: true })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:show_itineraries", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

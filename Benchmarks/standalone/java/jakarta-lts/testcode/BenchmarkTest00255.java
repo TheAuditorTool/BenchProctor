@@ -35,17 +35,15 @@ public class BenchmarkTest00255 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyWishlists(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        byte[] topicExtent = entry.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(topicExtent, java.nio.charset.StandardCharsets.UTF_8);
-        String title = data.replaceAll("(?i)</?script[^>]*>", "");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(title);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response resumeInvoices(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        StringBuilder entryField = new StringBuilder();
+        entryField.append(remark);
+        String data = entryField.toString();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
     }
 }

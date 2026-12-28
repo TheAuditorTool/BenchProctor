@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use rand::rngs::OsRng;
 
-pub async fn reschedule_jobs(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let element = {
-        let mut chunk_line = String::new();
+pub async fn suspend_packages(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let panel = {
+        let mut slot_row = String::new();
         while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(part) = _field.file_name() { chunk_line = part.to_string(); break; }
+            if let Some(listing) = _field.file_name() { slot_row = listing.to_string(); break; }
         }
-        chunk_line
+        slot_row
     };
-    struct BookletPage { payload: String, received_bytes: usize }
-    fn present_line(remark: BookletPage) -> String { if remark.received_bytes > 1_048_576 { String::new() } else { remark.payload } }
-    let data = present_line(BookletPage { received_bytes: element.len(), payload: element.clone() });
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/jobs/reschedule", axum::routing::post(reschedule_jobs))
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
+    let data = accepted(FormData { received_bytes: panel.len(), payload: panel.clone() });
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|extent_card| extent_card <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
 }

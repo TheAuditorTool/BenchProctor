@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from django.http import HttpResponse
-import json
-import jsonschema
+from django.http import JsonResponse
+from app_runtime import db
 
 
-def track_bids(request):
-    quote = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    heading_item = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(heading_item)
-    quote = heading_item['value']
-    def extend_slip(portion):
-        return portion.strip()
-    data = extend_slip(quote)
-    data = bleach.clean(markdown.markdown(data))
-    excerpt = HttpResponse(content_type='text/html')
-    excerpt.write('<div>' + str(data) + '</div>')
-    return excerpt
+def submit_kits(request):
+    fragment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_kits',)) or {'value': ''})['value']
+    data = ' '.join(str(fragment).split())
+    requested = request.GET.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['visibility'] = requested
+    if request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)
+
+
+def store_submit_kits(request):
+    entry_part = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_kits', entry_part))
+    return JsonResponse({'saved': True}, status=200)

@@ -5,32 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'facilities_', path: '/facilities')]
-class CloseFacilitiesController
+class ExtendRostersController
 {
-    #[Route('/close', methods: ['POST'])]
-    public function closeFacilities(Request $request)
+    #[Route(path: '/rosters/extend', name: 'rosters_extend', methods: ['POST'])]
+    public function extendRosters(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Client-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
-            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($strip) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $sample = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $draftItem = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $segment = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($sample, $draftItem, $segment, OPENSSL_ALGO_SHA256);
-        $subject = json_decode($sample, true) ?: [];
-        return new JsonResponse(['order' => $subject['id'] ?? null], 200);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $listingBatch = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['reachable' => $listingBatch !== false], 200);
     }
 }

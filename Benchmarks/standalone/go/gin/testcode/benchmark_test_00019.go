@@ -2,27 +2,25 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io"
-	"net/http"
+	"log"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func FinalizeContacts(c *gin.Context) {
-	sheet, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+type NotifyReviewsHandler struct{}
+
+func (NotifyReviewsHandler) handle(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var fields []string
+	for _, field := range strings.Split(fieldValue, ",") {
+		if field != "" {
+			fields = append(fields, field)
+		}
 	}
-	portionStrip := string(sheet)
-	var data string
-	if portionStrip != "" {
-		data = portionStrip
-	}
-	subject, _ := template.New("view").Parse("{{.}}")
-	var outline bytes.Buffer
-	subject.Execute(&outline, data)
-	c.Data(200, "text/html", outline.Bytes())
+	data := strings.Join(fields, ",")
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

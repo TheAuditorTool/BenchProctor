@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +13,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00220 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,20 +30,31 @@ public class BenchmarkTest00220 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/tours/extend")
-    public void extendTours(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = jsonValue.substring(0, Math.min(jsonValue.length(), 1048576));
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] content = new byte[12]; new java.security.SecureRandom().nextBytes(content);
-        org.bouncycastle.crypto.modes.GCMModeCipher fieldBatch = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        fieldBatch.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, content));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[fieldBatch.getOutputSize(plain.length)];
-        int tile = fieldBatch.processBytes(plain, 0, plain.length, sealed, 0);
-        tile += fieldBatch.doFinal(sealed, tile);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, tile)));
+    @RequestMapping(value = "/grants/hold", method = RequestMethod.GET)
+    @ResponseBody
+    public void holdGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = authorization != null ? authorization : "";
+        java.security.KeyStore noticeSheet = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        noticeSheet.load(null, null);
+        java.security.cert.CertificateFactory subject = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> slot = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path page : slot) {
+                try (java.io.InputStream fieldBatch = java.nio.file.Files.newInputStream(page)) {
+                    noticeSheet.setCertificateEntry(page.getFileName().toString(), subject.generateCertificate(fieldBatch));
+                }
+            }
+        }
+        java.security.cert.PKIXBuilderParameters excerptEntry = new java.security.cert.PKIXBuilderParameters(noticeSheet, new java.security.cert.X509CertSelector());
+        excerptEntry.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory blockTile = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        blockTile.init(new javax.net.ssl.CertPathTrustManagerParameters(excerptEntry));
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, blockTile.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(item, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.connect();
+        conn.getInputStream().close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

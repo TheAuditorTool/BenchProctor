@@ -2,35 +2,25 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewInstallments(w http.ResponseWriter, r *http.Request) {
-	tile := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(tile)
-	data := strings.TrimFunc(tile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	stripLeaf, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+func LockPortfolios(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	field := strings.NewReplacer("\x00", "").Replace
+	data := field(forwardedIP)
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		if recipientCount == maxRecipients {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
+		recipientCount++
 	}
-	piece, err := cipher.NewGCM(stripLeaf)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	listing := make([]byte, piece.NonceSize())
-	rand.Read(listing)
-	cipherOut := piece.Seal(listing, listing, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

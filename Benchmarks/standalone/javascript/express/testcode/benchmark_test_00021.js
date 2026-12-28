@@ -1,31 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
 
-async function planListings(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    const page = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + page + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
+async function transferSeasons(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
   }
-  const data = nodeUtil.format("%s", userInput);
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  const noteItem = String(userInput);
+  const piece = [];
+  let panel = 0;
+  while (panel < noteItem.length) { piece.push(noteItem.slice(panel, panel + 4096)); panel += 4096; }
+  const data = piece.join('');
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = planListings;
+module.exports = transferSeasons;

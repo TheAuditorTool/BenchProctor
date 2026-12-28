@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,26 +19,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vouchers")
+@Controller("plans")
 @UseFilters(FailureFilter)
-export class FinalizeVouchersController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeVouchers(@Headers("authorization") auth: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
+export class RankPlansController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async rankPlans(@Body() dto: UserInputDto, @Req() req: Request): Promise<unknown> {
+    const requestValue = dto.payload;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const clause = String(timezoneQuery ?? "UTC");
-    const stripLeaf = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(clause));
-    if (!stripLeaf.success) { throw new BadRequestException({error:"invalid"}); }
-    const posting = stripLeaf.data;
-    res.set("X-Timezone", posting);
-    const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
-    const passage = parseFloat(String(data));
-    const extentUnit = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.select("//user[name='" + passage + "']", extentUnit);
-    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const text = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.app.set("announcement", String(text));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [FinalizeVouchersController] })
-export class FinalizeVouchersModule {}
+@Module({ controllers: [RankPlansController] })
+export class RankPlansModule {}

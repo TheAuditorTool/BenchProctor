@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_enrollments() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _schema_re='^[a-zA-Z0-9%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  eval echo "~$data"
+detail_lessons() {
+  user_input="$APP_INPUT"
+  data="${user_input//$'\t'/ }"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-finalize_enrollments "$@"
+detail_lessons "$@"

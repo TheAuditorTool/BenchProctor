@@ -7,28 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_profile { int id; char name[16]; };
-
-void duplicate_estimates(int argc, char **argv)
+void suspend_discounts(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("locale=%s\n", _opt_text);
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, user_input);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *heading = data; *heading; ++heading) if (*heading == '\t') *heading = ' ';
+    char *_found = strchr(data, '=');
+    if (_found != NULL) printf("%c\n", *_found);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_discounts(argc, argv);
+    return 0;
 }

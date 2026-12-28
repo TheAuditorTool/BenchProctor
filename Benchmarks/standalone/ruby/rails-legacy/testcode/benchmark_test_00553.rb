@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
 
-class ReopenStoresController < ApplicationController
+class PrioritizePrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,25 +11,19 @@ class ReopenStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_stores
-    user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+  def prioritize_prescriptions
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.query_parameters[:label] || "standard").to_s
     unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    outline = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
-    end.new(value: data.to_s)
-    unless outline.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    render json: { status: "ok", tag: peer_field_value }
+    subject = data.to_s
+    subject = "'" + subject if subject.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = ["\"" + subject.gsub("\"", "\"\"") + "\"", "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { label: peer_field_value, exported: true }
   end
 end

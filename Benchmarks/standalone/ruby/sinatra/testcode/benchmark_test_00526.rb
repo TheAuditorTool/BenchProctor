@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
+require "base64"
+require "securerandom"
+require "sequel"
 
-class PinDeliveries < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SummarizeVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +22,21 @@ class PinDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deliveries/pin" do
-    user_input = request.cookies["session_token"].to_s
-    caption = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case caption
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/vendors/summarize" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    page = SecureRandom.hex(16)
+    digest = page + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: page, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ username: login })
   end
 end

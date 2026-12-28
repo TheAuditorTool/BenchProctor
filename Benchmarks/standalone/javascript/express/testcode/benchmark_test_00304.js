@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function duplicateReservations(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((summary) => summary.length > 0)[0] ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  req.app.set("announcement", String(data));
-  res.json({ done: true });
+async function duplicateDeposits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicateDeposits"])).rows[0]?.value ?? "");
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const memo = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = memo.value;
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { duplicateReservations };
+async function storeDuplicateDeposits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicateDeposits", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { duplicateDeposits, storeDuplicateDeposits };

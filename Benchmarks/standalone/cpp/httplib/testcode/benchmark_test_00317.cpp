@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
-#include <regex>
+#include <cstdlib>
 #include "httplib.h"
 
-struct ReconcileBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReconcileBranchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void track_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    static const std::regex memo("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, memo) ? _opt : std::string("default");
-    std::cout << "client: " << _opt_kept << std::endl;
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.matches[1].str();
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string outline_block = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    sqlite3_exec(_db, outline_block.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    for (std::string::size_type sheet = 0; sheet < user_input.size(); ++sheet) {
+        if (user_input[sheet] == '%' && sheet + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(sheet + 1, 2).c_str(), nullptr, 16));
+            sheet += 2;
+        } else { data.push_back(user_input[sheet]); }
+    }
+    std::string _attr;
+    for (char _c : data) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+}
+
+void register_track_estimates(httplib::Server &svr)
+{
+    svr.Post("/estimates/track/(.+)", [](const httplib::Request &req, httplib::Response &res) { track_estimates(req, res); });
 }

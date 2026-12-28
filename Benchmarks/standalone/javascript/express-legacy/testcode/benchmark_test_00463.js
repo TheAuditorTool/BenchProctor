@@ -1,20 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
 
-async function splitReturns(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function resolveLot(piece) { return String(piece).normalize("NFC"); }
-  const data = resolveLot(userInput);
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const postingLine = drizzle(new Database(":memory:"));
-  await postingLine.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  res.json({ done: true });
+async function reconcileReviews(req, res) {
+  const userInput = req.query.id || "";
+  const data = String(userInput).split(",").map((item) => item.trim()).join(",");
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = (app) => {
-  app.route("/returns/split/:id").post((req, res, next) => splitReturns(req, res).catch(next));
-};
+module.exports = { reconcileReviews };

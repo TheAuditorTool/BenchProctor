@@ -5,18 +5,30 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'programs_', path: '/programs')]
-class DuplicateProgramsController
+class ListAssetsController
 {
-    #[Route('/duplicate', methods: ['POST'])]
-    public function duplicatePrograms(Request $request)
+    #[Route(path: '/assets/list', name: 'assets_list', methods: ['POST'])]
+    public function listAssets(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $paragraph = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $paragraph->value();
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $caption = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($caption) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('recovery_code', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $quoteSheet = hash_init('sha384');
+        hash_update($quoteSheet, (string)$data);
+        $stored = password_hash(base64_encode(hash_final($quoteSheet, true)), PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

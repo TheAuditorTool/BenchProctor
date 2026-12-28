@@ -2,41 +2,39 @@
 package testcode
 
 import (
-	"net"
+	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeFacilities(c *gin.Context) {
-	var detail string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ResumeFacilities").Scan(&detail)
-	tidyField := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(tidyField, detail)
-	sentenceLine, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	piece, err := net.Dial("tcp", net.JoinHostPort(sentenceLine.Hostname(), "80"))
-	if err == nil {
-		defer piece.Close()
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type UpdateRewardsHandler struct{}
 
-func StoreResumeFacilities(c *gin.Context) {
-	entry := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ResumeFacilities", entry); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (UpdateRewardsHandler) handle(c *gin.Context) {
+	detail := c.PostForm("multipart_field")
+	_ = validator.New().Var(detail, "omitempty")
+	parsedURL, err := url.Parse(detail)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(detail, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(detail) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

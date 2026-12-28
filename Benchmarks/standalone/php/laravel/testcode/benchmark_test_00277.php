@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SplitDevicesController
+class ScheduleCampaignsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $content = base64_decode((string)$data, true) ?: '';
-        $paragraphTile = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($content, 12), '', substr($content, 0, 12), $paragraphTile);
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        session(['last_region' => $peerListing !== false]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return response()->json(['ok' => 1]);
     }
 }

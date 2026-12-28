@@ -1,31 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import base64
-import io
-import numpy as np
+from fastapi import Request
+import httpx
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
+import json
+import urllib.parse
+import re
 import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/show")
-async def show_payments(request: Request):
-    note = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': note}
+async def pause_units(request: Request):
+    tile_batch = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': tile_batch}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    data = str(note).replace('\x00', '')
-    remark_lot = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not remark_lot:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    data, _, card = str(data).rpartition('.')
-    chunk = base64.urlsafe_b64encode(hmac.new(remark_lot.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(card.encode(), chunk):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+    tile_batch = _request_doc['value']
+    subject_row = 'json' if str(tile_batch).lstrip().startswith('{') else 'text'
+    match subject_row:
+        case 'json':
+            data = str(tile_batch).strip()
+        case _:
+            data = str(tile_batch)
+    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    request.session['docs_url'] = requested
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}

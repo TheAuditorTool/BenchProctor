@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+from flask.views import MethodView
+import random
+import string
 from flask import request, jsonify
+import hashlib
 import jsonschema
+from app_runtime import db
 
 
-def create_teams():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
-    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/teams/create", view_func=create_teams, methods=["POST"])
+class MergeTimesheets(MethodView):
+    def post(self):
+        excerpt = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': excerpt}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        excerpt = _request_doc['value']
+        data = '%s' % (excerpt,)
+        posting_slip = list(string.ascii_letters + string.digits)
+        random.shuffle(posting_slip)
+        token = ''.join(posting_slip[:32])
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

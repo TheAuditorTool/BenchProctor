@@ -6,32 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void activate_devices(int argc, char **argv)
+void publish_prescriptions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    int _opt_rows;
+    int _opt_set = 0;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
+    if (_opt_set) printf("showing width %d\n", _opt_rows);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
     }
-    const char *user_input = user_input_buf;
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("listing=%s\n", _opt_text);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; user_input[_k] != '\0' && _k < 15; _k++) _dst[_k] = user_input[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    publish_prescriptions(argc, argv);
+    return 0;
 }

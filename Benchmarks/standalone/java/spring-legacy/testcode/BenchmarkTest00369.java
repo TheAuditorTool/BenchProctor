@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,17 @@ public class BenchmarkTest00369 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bids/split", "/bids/split/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void splitBids(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String text = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(text);
-        java.io.StringWriter paragraphCard = new java.io.StringWriter();
-        new java.io.PrintWriter(paragraphCard).printf("%s", text);
-        String data = paragraphCard.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/installments/list", "/installments/list/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void listInstallments(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = String.join(" ", field.split("[ \\t]+"));
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

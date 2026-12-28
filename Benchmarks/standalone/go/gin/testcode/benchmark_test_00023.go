@@ -2,31 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func TransferTransfers(c *gin.Context) {
-	section := c.Request.Host
-	_, _ = bson.Marshal(bson.M{"value": section})
-	topicLot := strings.Split(section, ",")
-	data := strings.Join(topicLot, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	page, err := chacha20poly1305.New(keyHash[:])
+func BatchTerms(c *gin.Context) {
+	cell, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	portionSheet := string(cell)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(portionSheet)[1]
+	partRecord := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !partRecord[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	cardBlock := "/var/app/data/" + data
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, cardBlock); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	remark := make([]byte, page.NonceSize())
-	rand.Read(remark)
-	cipherOut := page.Seal(remark, remark, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerBatchTerms(r gin.IRouter) {
+	r.Group("/terms").POST("/batch", BatchTerms)
 }

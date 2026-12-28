@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import hmac
-import bcrypt
-from flask import Blueprint, request, jsonify
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import os
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("reserve_trainings", __name__)
+def detail_tours():
+    draft = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    data = '{}'.format(draft)
+    memo_part = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(memo_part, data))
+    if not checked_path.startswith(memo_part + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    os.unlink(checked_path)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/trainings/reserve")
-def reserve_trainings():
-    requested = request.args.get('pin', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    data = '%s' % (raw_body,)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return jsonify({'username': username}), 201
+def init_app(app):
+    app.add_url_rule("/tours/detail", view_func=detail_tours, methods=["POST"])

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn list_workorders(req: HttpRequest) -> HttpResponse {
-    let portion = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/leads/estimate")]
+pub async fn estimate_leads(body: web::Bytes) -> HttpResponse {
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let data = format!("{:.65535}", portion);
-    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let extent_strip = format!("theme={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_theme));
-    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, extent_strip)).json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    let data = format!("{:.65535}", fragment);
+    HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data))
 }

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import * as ldapjs from "ldapjs";
+import Ajv from "ajv";
 
-export const lockEstimates = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  const portion = String(req.query.timezone ?? "UTC");
-  const headingPanel = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(portion);
-  if (!headingPanel.success) { res.status(400).json({error:"invalid"}); return; }
-  const entry = headingPanel.data;
-  res.set("X-Timezone", entry);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(userInput) + "\n");
+export const showEvents = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ accepted: true });
 }

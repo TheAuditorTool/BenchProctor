@@ -6,27 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
-#include <ctype.h>
+#include <limits.h>
 
-static void derive_extent(char *paragraph, size_t summary_column, const char *row) { size_t title = 0; for (; *row != '\0' && title + 1 < summary_column; ++row) { if (*row == '%' && isxdigit((unsigned char)row[1]) && isxdigit((unsigned char)row[2])) { char block[3] = { row[1], row[2], '\0' }; paragraph[title++] = (char)strtol(block, NULL, 16); row += 2; } else paragraph[title++] = *row == '+' ? ' ' : *row; } paragraph[title] = '\0'; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void track_donations(int argc, char **argv)
+void track_agreements(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    derive_extent(data, sizeof(data), user_input);
-    regex_t _re;
-    const char *draft_item = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) draft_item = data;
-        regfree(&_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    fflush(stdout);
-    char strip[512];
-    snprintf(strip, sizeof(strip), "getent passwd -- %s", draft_item);
-    execl("/bin/sh", "sh", "-c", strip, (char *)NULL);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*piece)(const char *) = c_passthrough;
+    const char *data = piece(user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("page size: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
+}
+
+int main(int argc, char **argv)
+{
+    track_agreements(argc, argv);
+    return 0;
 }

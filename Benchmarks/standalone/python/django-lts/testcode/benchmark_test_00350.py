@@ -1,20 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db, db_conn
-from django.contrib.auth.models import User
+import hashlib
+import hmac
+import bcrypt
+import base64
+import os
+import functools
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def publish_prices(request):
-    requested = request.GET.get('related', '2')
-    requested = [portion['name'] for portion in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('related=' + str(requested),))
-    heading_unit = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    slot = {'value': heading_unit}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(slot)
-    heading_unit = slot['value']
-    def recast_column(cell):
-        return cell.strip()
-    data = recast_column(heading_unit)
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+def assign_payouts(request):
+    requested = request.GET.get('recovery_code', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    field_value = request.POST.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    assemble = functools.partial(''.join, [str(field_value)])
+    data = assemble()
+    with open('/run/secrets/password_pepper', 'rb') as heading:
+        chunk_column = heading.read().strip()
+    quote = hmac.new(chunk_column, str(data).encode(), hashlib.sha256)
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', base64.b64encode(quote.digest()), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)
+
+
+urlpatterns = [
+    path("payouts/assign", assign_payouts, name="payouts-assign"),
+]

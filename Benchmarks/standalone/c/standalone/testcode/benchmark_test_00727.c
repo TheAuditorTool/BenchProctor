@@ -6,24 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
 
-void notify_ratings(int argc, char **argv)
+void pin_reservations(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t element = strlen(data);
-    while (element > 0 && (data[element - 1] == ' ' || data[element - 1] == '\t')) data[--element] = '\0';
-    unsigned char row_card[16];
-    int part = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (part < 0) return;
-    ssize_t heading = read(part, row_card, sizeof(row_card));
-    close(part);
-    if (heading != (ssize_t)sizeof(row_card)) return;
-    char posting[33];
-    for (int record_unit = 0; record_unit < 16; record_unit++) snprintf(posting + 2 * record_unit, 3, "%02x", row_card[record_unit]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", posting);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing format %s\n", _opt_copy);
+    free(_opt_copy);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", user_input);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    pin_reservations(argc, argv);
+    return 0;
 }

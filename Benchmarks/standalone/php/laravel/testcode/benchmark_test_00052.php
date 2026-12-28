@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendGrantsController
+class PauseCampaignsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $strip = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        logger()->info('action=' . (string)$strip);
+        return response()->json(['ok' => 1]);
     }
 }

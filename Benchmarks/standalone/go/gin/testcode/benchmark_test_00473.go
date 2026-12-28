@@ -2,32 +2,25 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/hmac"
-	_ "crypto/sha256"
-	"encoding/hex"
-	"io"
 	"net/http"
-	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeProposals(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func ReopenDeliveries(c *gin.Context) {
+	cell, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
-	fingerprint.Write([]byte(rawBody))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerSummarizeProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/summarize", SummarizeProposals)
+	_, _ = bson.Marshal(bson.M{"value": cell})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(cell) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + cell + ",active\r\n"))
 }

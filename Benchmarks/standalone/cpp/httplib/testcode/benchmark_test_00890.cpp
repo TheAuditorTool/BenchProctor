@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <cstdio>
+#include <regex>
 #include <algorithm>
 #include "httplib.h"
 
-void track_pledges(const httplib::Request &req, httplib::Response &res)
+struct PlanReviewsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PlanReviewsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.matches[1].str();
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char draft) { return draft != ' ' && draft != '\t'; }));
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::unique_ptr<char[]> snapshot_row(_p);
-    _p = nullptr;
-    std::cout << snapshot_row.get() << std::endl;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
-}
-
-void register_track_pledges(httplib::Server &svr)
-{
-    svr.Post("/pledges/track/(.+)", [](const httplib::Request &req, httplib::Response &res) { track_pledges(req, res); });
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex row_card("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string posting_slip = data.size() <= 256 && std::regex_match(data, row_card) ? data : std::string("default");
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, posting_slip);
+        _at += posting_slip.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

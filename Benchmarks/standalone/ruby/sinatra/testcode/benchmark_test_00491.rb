@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class TallyTrainings < Sinatra::Base
+class PriceCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,10 @@ class TallyTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    cookie_value = Rack::Utils.escape(user_input.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
-    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+  post "/courses/price" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict }))
     content_type :json
     JSON.generate({ status: "ok" })
   end

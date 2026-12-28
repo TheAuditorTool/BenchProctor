@@ -3,21 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ActivateAppointmentsController
+class RankLoansController
 {
-    public function activateAppointments(Request $request)
+    public function rankLoans(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $detail = explode(',', $userInput);
-        $data = implode(' ', $detail);
-        $peerField = (string) $request->query('tag', 'general');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['tag' => $peerField, 'exported' => true], 200);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $digest = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

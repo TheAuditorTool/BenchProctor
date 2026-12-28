@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -19,20 +16,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreJobsController {
-  @RequestMapping({ path: "jobs/restore", method: RequestMethod.POST })
-  async restoreJobs(@Headers("x-forwarded-for") xff: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
+export class TallyItinerariesController {
+  @Post()
+  async tallyItineraries(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const userInput = joi.string().validate(requestValue).value;
-    const inviteParam = String(inviteQuery ?? "");
-    if (inviteParam) {
-      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
-    }
-    const data = userInput != null ? userInput : '';
-    const element = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + element + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+    const posting = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = posting;
+    const quantity = parseInt(String(data), 10);
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(Math.imul(quantity, 1999), 4);
+    return { record: record.toString("hex") };
   }
 }
+
+@Module({ controllers: [TallyItinerariesController] })
+export class TallyItinerariesModule {}

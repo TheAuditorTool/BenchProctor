@@ -5,23 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class RateCartsController
+#[Route(name: 'batches_', path: '/batches')]
+class ReopenBatchesController
 {
-    #[Route(path: '/carts/rate', name: 'carts_rate', methods: ['POST'])]
-    public function rateCarts(Request $request)
+    #[Route('/reopen', methods: ['POST'])]
+    public function reopenBatches(Request $request, Connection $conn)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = explode(',', (string) $userInput);
-        $topicStrip = [];
-        while (count($clause)) { $topicStrip[] = trim(array_shift($clause)); }
-        $data = implode(',', $topicStrip);
-        $peerField = (string) $request->query->get('scale', '1');
-        $title = (float)$peerField;
-        $request->getSession()->set('last_scale', $title);
-        $portion = (float)$data;
-        $result = eval('return ' . (string)$portion . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $detail = explode(',', (string) $userInput);
+        $entryPage = [];
+        while (count($detail)) { $entryPage[] = trim(array_shift($detail)); }
+        $data = implode(',', $entryPage);
+        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
-from fastapi.responses import JSONResponse
+from fastapi import Request
 import hashlib
+import hmac
+from fastapi.responses import JSONResponse
+import json
+import os
+import secrets
 from pydantic import create_model
 from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/positions/transfer", methods=["POST"])
-async def transfer_positions(request: Request):
-    chunk = request.headers.get('x-custom-header', '')
-    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-    data = bytes.fromhex(chunk).decode('utf-8', 'ignore')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def reserve_purchases(request: Request):
+    requested = request.query_params.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    try:
+        data = json.loads(raw_body).get('value', raw_body)
+    except (json.JSONDecodeError, AttributeError):
+        data = raw_body
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

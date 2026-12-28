@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import requests
+from fastapi import Request
+import os
+import subprocess
 import json
+from pydantic import BaseModel
+import jsonschema
 
 
-router = APIRouter()
+class GazetteRow(BaseModel):
+    payload: str = ''
 
-
-@router.api_route("/portfolios/resume", methods=["POST"])
-async def resume_portfolios(request: Request):
-    snapshot = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = ','.join(map(str.strip, str(snapshot).split(',')))
-    requested = request.query_params.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
-    return {"updated": True, "currency": requested}
+async def detail_units(request: Request, req: GazetteRow):
+    text = req.payload
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    data = json.loads(text).get('value', '')
+    requested = request.query_params.get('assignee', 'root')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    os.system('echo ' + str(data))
+    return {"updated": True, "assignee": requested}

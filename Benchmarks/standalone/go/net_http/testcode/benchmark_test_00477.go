@@ -2,35 +2,49 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ShowVenues(w http.ResponseWriter, r *http.Request) {
-	tile := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(tile)
-	data := strings.TrimFunc(tile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	elementStrip, err := aes.NewCipher(keyHash[:])
+func EstimateAccounts(w http.ResponseWriter, r *http.Request) {
+	strip := r.URL.Query().Get("sort")
+	if strip == "" {
+		strip = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(strip) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request sort=%s", strip)
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:EstimateAccounts").Scan(&storedValue)
+	data := strings.ReplaceAll(storedValue, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	slot, err := cipher.NewGCM(elementStrip)
+	procState, err := proc.Wait()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	record := make([]byte, slot.NonceSize())
-	rand.Read(record)
-	cipherOut := slot.Seal(record, record, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func StoreEstimateAccounts(w http.ResponseWriter, r *http.Request) {
+	draft := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:EstimateAccounts", draft); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

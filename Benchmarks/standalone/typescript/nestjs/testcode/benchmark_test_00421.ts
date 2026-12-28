@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,20 +16,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RateTermsController {
-  @Post()
-  async rateTerms(@Headers("origin") origin: string, @Query("region") regionQuery: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const panel: string[] = [];
-    panel.push(String(userInput));
-    const data = panel.join("");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-    return { created: true };
+export class TrackMilestonesController {
+  @RequestMapping({ path: "milestones/track", method: RequestMethod.POST })
+  async trackMilestones(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (taskFailure) { data = String(userInput); }
+    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
-
-@Module({ controllers: [RateTermsController] })
-export class RateTermsModule {}

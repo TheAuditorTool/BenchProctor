@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ListPledges < Sinatra::Base
+class PriceBids < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,19 @@ class ListPledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
+  post "/bids/price" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    piece = user_input.to_s.split(',', -1)
+    title_strip = []
+    title_strip << piece.shift.strip until piece.empty?
+    data = title_strip.join(',')
+    peer_field_value = (params[:weight] || "2").to_s
     peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    eval(data)
+    session[:last_weight] = peer_parsed_num
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok", weight: peer_parsed_num })
+    JSON.generate({ result: result.to_s })
   end
 end

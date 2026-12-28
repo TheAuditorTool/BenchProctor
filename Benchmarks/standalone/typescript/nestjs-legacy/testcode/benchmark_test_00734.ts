@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Body, Controller, Post, Query, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("coupons")
 @UseFilters(FailureFilter)
-export class ScheduleArticlesController {
-  @Post()
-  async scheduleArticles(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+export class ApproveCouponsController {
+  @Post("approve")
+  @UseInterceptors(AnyFilesInterceptor())
+  async approveCoupons(@Body("multipart_field") mf: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ScheduleArticlesController] })
-export class ScheduleArticlesModule {}

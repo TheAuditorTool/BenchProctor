@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class MergeGuestsController < ApplicationController
+class NotifyAccountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,12 @@ class MergeGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_guests
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    cookies["__Secure-session"] = { value: user_input, secure: true, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def notify_accounts
+    user_input = request.body.read
+    snapshot = { value: user_input.to_s }
+    data = snapshot[:value]
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

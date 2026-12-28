@@ -2,29 +2,45 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strings"
 
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/pbkdf2"
 	"gopkg.in/yaml.v3"
 )
 
-func ScheduleLots(w http.ResponseWriter, r *http.Request) {
+func ShowBenefits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := pbkdf2.Key([]byte(answer), answerSalt, 600000, 32, sha256.New)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", answerSalt, answerDk))
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	var record strings.Builder
-	fmt.Fprintf(&record, "%s", graphqlVar)
-	data := record.String()
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	outline, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(outline))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

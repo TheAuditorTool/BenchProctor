@@ -1,36 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
-	"syscall"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignTasks(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	adaptPiece := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+type SplitCollectionsHandler struct{}
+
+func (SplitCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(caption)
+	data := caption
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	data := strings.Map(adaptPiece, forwardedHost)
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSplitCollections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /collections/split", SplitCollectionsHandler{})
 }

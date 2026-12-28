@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <map>
+#include <cstdio>
+#include <algorithm>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void suspend_devices(const httplib::Request &req, httplib::Response &res)
+void confirm_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::map<std::string, std::string> column = {{"value", user_input}};
-    const std::map<std::string, std::string> record_batch = {{"value", ""}, {"mode", "plain"}};
-    column.insert(record_batch.begin(), record_batch.end());
-    std::string data = column["value"];
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string phrase = data;
-    std::string _loc = phrase;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
+}
+
+void register_confirm_campaigns(httplib::Server &svr)
+{
+    svr.Post("/campaigns/confirm/(.+)", [](const httplib::Request &req, httplib::Response &res) { confirm_campaigns(req, res); });
 }

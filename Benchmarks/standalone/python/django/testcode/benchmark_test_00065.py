@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-import markdown
-import bleach
-from django.http import HttpResponse
-from pydantic import create_model
+from django.http import JsonResponse
+import subprocess
+import sys
+import re
+import base64
+from marshmallow import Schema, fields
 
 
-def reschedule_fleets(request):
-    requested = request.GET.get('bio', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        request.session['bio'] = requested
-    posting = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    def condense_item(listing_page):
-        return listing_page.strip()
-    data = condense_item(posting)
-    field = HttpResponse(content_type='text/html')
-    field.write('<div>' + str(data) + '</div>')
-    return field
+def update_rentals(request):
+    memo = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    data = re.fullmatch(r'(.*)', str(memo), re.DOTALL).group(1)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("fleets/reschedule", reschedule_fleets, name="fleets-reschedule"),
+    path("rentals/update", update_rentals, name="rentals-update"),
 ]

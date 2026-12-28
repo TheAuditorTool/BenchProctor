@@ -3,18 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PlanDepartmentsController
+class SuspendArticlesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $section = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($section) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->query('layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
         }
-        $digest = hash('sha3-256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

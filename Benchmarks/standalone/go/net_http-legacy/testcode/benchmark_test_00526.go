@@ -2,40 +2,54 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"regexp"
 	"strings"
-	"time"
 )
 
-func CancelTrips(w http.ResponseWriter, r *http.Request) {
+func DetailTimesheets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	slotRow := r.FormValue("field")
+	parsedURL, err := url.Parse(slotRow)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(slotRow, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	column := reqBody.Item.Value
-	segments := strings.Split(column, ",")
-	data := strings.Join(segments, " ")
-	panelBlock := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !panelBlock.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	upstreamReq, err := http.NewRequest(http.MethodGet, slotRow, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerDetailTimesheets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/timesheets/detail", func(w http.ResponseWriter, r *http.Request) { DetailTimesheets(w, r) })
 }

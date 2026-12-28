@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +18,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DuplicateClinicsController {
-  @Post()
-  async duplicateClinics(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (fetchIssue) { data = userInput; }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class SummarizeReceiptsController {
+  @RequestMapping({ path: "receipts/summarize", method: RequestMethod.POST })
+  async summarizeReceipts(@Headers("authorization") auth: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const detail: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const clauseRecord = String(galleryParam).trim();
+      if (!/^[0-9]+$/.test(clauseRecord) || Number(clauseRecord) >= detail.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const extent = String(detail[Number(clauseRecord)]);
+      res.set("X-Gallery", extent);
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [DuplicateClinicsController] })
-export class DuplicateClinicsModule {}

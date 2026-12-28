@@ -2,27 +2,18 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
 	"net/http"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SuspendRewards(w http.ResponseWriter, r *http.Request) {
-	content := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": content})
-	adaptPart := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+type SplitReceiptsHandler struct{}
+
+func (SplitReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.FormValue("field")
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", caption, sessionCookie.Value)
 	}
-	data := strings.Map(adaptPart, content)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSplitReceipts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /receipts/split", SplitReceiptsHandler{})
 }

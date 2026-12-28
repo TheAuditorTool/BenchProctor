@@ -2,35 +2,23 @@
 package testcode
 
 import (
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type RescheduleItinerariesHandler struct{}
-
-func (RescheduleItinerariesHandler) handle(c *gin.Context) {
-	caption := c.GetHeader("Accept")
-	_ = validator.New().Var(caption, "omitempty")
-	var data string
-	if caption != "" {
-		data = caption
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func FinalizeContracts(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(c.Request)).Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	sentence := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(sentence)
+	data := string(bytes.TrimSpace([]byte(sentence)))
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

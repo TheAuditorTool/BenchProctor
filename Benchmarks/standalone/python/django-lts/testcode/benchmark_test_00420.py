@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import io
-import xml.sax
-import json
-from pydantic import create_model
+from django.http import HttpResponse
+from marshmallow import Schema, fields
 
 
-class PrioritizeRentals(View):
-    def post(self, request):
-        json_value = json.loads(request.body or b'{}').get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        derive_batch = lambda quote: quote.strip()
-        data = derive_batch(json_value)
-        parser = xml.sax.make_parser()
-        parser.setFeature(xml.sax.handler.feature_external_ges, True)
-        parser.setContentHandler(xml.sax.ContentHandler())
-        parser.parse(io.StringIO(str(data)))
-        return JsonResponse({"saved": True})
+def settle_panel(sheet):
+    def arrange_entry():
+        return sheet.strip()
+    return arrange_entry
+
+def extend_branches(request):
+    requested = request.GET.get('area', 'orders')
+    card_extent = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = card_extent.get(str(requested), '/')
+    request.session['area'] = requested
+    subject = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+    tile = settle_panel(subject)
+    data = tile()
+    card_extent = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = card_extent.get(str(data), '/')
+    return HttpResponse(status=302, headers={'Location': str(data)})

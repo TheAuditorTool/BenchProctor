@@ -1,42 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+import ldap
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import re
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
+def condense_column(segment):
+    def adapt_record():
+        return segment.strip()
+    return adapt_record
 
 router = APIRouter()
 
 
-async def batch_guests(request: Request):
-    requested = request.query_params.get('per_page', '25')
+@router.post("/teams/list")
+async def list_teams(request: Request):
+    posting_item = request.query_params.get('id', '')
+    summary = condense_column(posting_item)
+    data = summary()
+    requested = request.query_params.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        requested = int(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    request.session['per_page'] = requested
-    header_value = request.headers.get('x-custom-header', '')
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return {"updated": True}
-
-
-router.add_api_route("/guests/batch", batch_guests, methods=["POST"])

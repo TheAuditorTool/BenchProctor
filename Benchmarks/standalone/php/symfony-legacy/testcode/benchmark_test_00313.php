@@ -5,23 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class SuspendReceiptsController
+class CancelChannelsController
 {
-    #[Route(path: '/receipts/suspend', name: 'receipts_suspend', methods: ['POST'])]
-    public function suspendReceipts(Request $request)
+    #[Route(path: '/channels/cancel', name: 'channels_cancel', methods: ['POST'])]
+    public function cancelChannels(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $block = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($block) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $segmentBatch = (float)$data;
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $segmentBatch);
-        return new JsonResponse(["region" => $peerField, "committed" => true]);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $notice = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $notice['value'];
+        $peerField = (string) $request->headers->get('X-Ratio', '0.5');
+        $sentenceLot = (float)$peerField;
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["ratio" => $sentenceLot, "committed" => true]);
     }
 }

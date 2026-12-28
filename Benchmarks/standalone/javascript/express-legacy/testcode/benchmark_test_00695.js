@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function resumeInspections(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const settleItem = (memo) => String(memo).trim();
-  const data = settleItem(userInput);
-  const { PrismaClient } = require("@prisma/client");
-  const partPanel = new PrismaClient();
-  const name = (await partPanel.user.findUnique({ where: { id: parseInt(String(data), 10) } })).name;
-  res.json({ name }); return;
+async function detailMenus(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+  res.json({ done: true });
 }
 
-module.exports = { resumeInspections };
+module.exports = detailMenus;

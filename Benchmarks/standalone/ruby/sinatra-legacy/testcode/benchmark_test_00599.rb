@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "sequel"
 
-class PauseBatches < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PinTenants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,28 +23,10 @@ class PauseBatches < Sinatra::Base
   post "/" do
     user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    sentence = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case sentence
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = request.env["HTTP_X_TEMPLATE"].to_s
-    unless peer_field_value.empty?
-      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
-      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_template] = peer_checked_path
-    end
-    passage_leaf = "/var/app/data/" + File.basename(data)
-    requested = passage_leaf.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    data = "#{user_input}"
+    result = DB[:users].where(name: data).first || { name: "anonymous" }
+    value = result[:name]
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ name: value })
   end
 end

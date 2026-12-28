@@ -2,40 +2,40 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PriceFacilities(w http.ResponseWriter, r *http.Request) {
-	card := r.URL.Query().Get("bundle")
-	if card == "" {
-		card = "Monitor arm"
+func ReserveLeases(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var memoCard int64
-	gormDB.Table("products").Where("name = ?", card).Count(&memoCard)
-	w.Header().Set("X-Bundle-Count", strconv.FormatInt(memoCard, 10))
-	quote := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(quote)
-	data := strings.Join(strings.FieldsFunc(quote, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	query := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
-	rows, err := DB.Query(query)
+	phrase, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPriceFacilities(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /facilities/price", func(w http.ResponseWriter, r *http.Request) { PriceFacilities(w, r) })
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(phrase, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

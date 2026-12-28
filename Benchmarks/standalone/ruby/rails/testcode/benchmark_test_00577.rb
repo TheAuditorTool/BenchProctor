@@ -2,10 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "stringio"
+require "active_model"
+require "open-uri"
+require "net/http"
 
-class ShowRatingsController < ApplicationController
+class FinalizePickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +14,20 @@ class ShowRatingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_ratings
-    user_input = (ActiveRecord::Base.with_connection { |outline| outline.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:show_ratings"])) }).to_s
-    section_stack = ->(panel) { panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = section_stack.call(user_input)
-    processed = CGI.escapeHTML(data)
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    render html: (page.string).html_safe
-  end
-
-  def store_show_ratings
-    ActiveRecord::Base.with_connection { |outline| outline.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:show_ratings", params[:draft].to_s])) }
-    render json: { saved: true }
+  def finalize_pickups
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    panel = { "value" => user_input }
+    data = panel.fetch("value", "")
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    session[:last_tag] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { status: status }
   end
 end

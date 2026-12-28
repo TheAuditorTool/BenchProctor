@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
+#include <cstdio>
+#include <ctime>
+#include <regex>
 #include "httplib.h"
 
-struct ReassignForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReassignForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void price_fleets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char section) { return section != ' ' && section != '\t'; }));
-    std::string _opt = req.get_param_value("view");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string strip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", strip.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
+}
+
+void register_price_fleets(httplib::Server &svr)
+{
+    svr.Post("/fleets/price", [](const httplib::Request &req, httplib::Response &res) { price_fleets(req, res); });
 }

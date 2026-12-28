@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
+import requests
 from flask import Blueprint, request, jsonify
-from flask import session
-import defusedxml.ElementTree
-from pydantic import create_model
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("settle_returns", __name__)
+bp = Blueprint("notify_fleets", __name__)
 
 
-@bp.post("/returns/settle")
-def settle_returns():
-    requested = request.args.get('columns', '<columns/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    session['columns'] = requested
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = str(multipart_value).replace('\x00', '')
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+@bp.post("/notify", endpoint="fleets_notify")
+def notify_fleets():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    block = str(nested_value).split(',')
+    data = ' '.join(block)
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})

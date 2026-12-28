@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function mergeSeasons(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const panel = String(req.body?.recovery ?? "");
-  if (panel) {
-    const tileCard = "recovery-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [tileCard, await require("bcrypt").hash(String(panel), 12)]);
+async function holdClinics(req, res) {
+  const userInput = req.headers.host || "";
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
   }
-  const slot = [];
-  slot.push(String(userInput));
-  const data = slot.join("");
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { mergeSeasons };
+module.exports = (app) => {
+  app.route("/clinics/hold").post((req, res, next) => holdClinics(req, res).catch(next));
+};

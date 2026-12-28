@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "fileutils"
+require "csv"
 
-class SummarizeOrders < Sinatra::Base
+class PublishInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,20 @@ class SummarizeOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/orders/summarize" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = (params[:view] || "created").to_s
+  post Mustermann.new("/inspections/publish") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = lambda do |sample_line|
+      sample_line.to_s.strip
+    end
+    data = heading.call(user_input)
+    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
     unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ view: peer_field_value, archived: true })
+    JSON.generate({ status: "ok", view: peer_field_value })
   end
 end

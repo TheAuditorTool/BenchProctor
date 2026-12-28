@@ -3,27 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizeTermsController
+class UnlockOrdersController
 {
-    public function __invoke(Request $request)
+    public function unlockOrders(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $peerField = (string) $request->header('X-Folder', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) session('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            session(['last_folder' => $peerOwnedRecord]);
-        }
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->header('Referer', '');
+        $row = explode(',', $userInput);
+        $data = implode(' ', $row);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

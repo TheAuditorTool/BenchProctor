@@ -2,42 +2,49 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
+	"os"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-func CancelPlans(c *gin.Context) {
-	var notice struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&notice)
-	sampleItem := notice.Variables["input"]
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sampleItem)[1]
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+func PrioritizeWarranties(c *gin.Context) {
+	header, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
-}
-
-func registerCancelPlans(r gin.IRouter) {
-	r.Group("/plans").POST("/cancel", CancelPlans)
+	uploadName := header.Filename
+	var data string
+	switch paragraph := strings.TrimSpace(uploadName); {
+	case paragraph == "":
+		data = ""
+	case len(paragraph) > 65536:
+		data = paragraph[:65536]
+	default:
+		data = paragraph
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

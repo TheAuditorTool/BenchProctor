@@ -2,48 +2,46 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func FinalizeWarranties(w http.ResponseWriter, r *http.Request) {
-	var outline struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&outline)
-	chunkLeaf := outline.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": chunkLeaf})
-	data := fmt.Sprintf("%.65536s", chunkLeaf)
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
+type UpdateCategoriesHandler struct{}
+
+func (UpdateCategoriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		card, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(card))
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var tileColumn strings.Builder
+	fmt.Fprintf(&tileColumn, "%s", authHeader)
+	data := tileColumn.String()
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	slot := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, slot))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerFinalizeWarranties(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /warranties/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeWarranties(w, r) })
+func registerUpdateCategories(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /categories/update", UpdateCategoriesHandler{})
 }

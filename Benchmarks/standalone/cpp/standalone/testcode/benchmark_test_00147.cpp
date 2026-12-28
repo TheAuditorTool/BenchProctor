@@ -3,22 +3,67 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <vector>
 #include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 
-void batch_accounts(int argc, char **argv)
+void close_quotes(int argc, char **argv)
 {
     const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const char *const fragment[] = { "Notice: %s", "Hinweis: %s" };
-    const char *extent_slip = std::getenv("APP_LOCALE");
-    const char *strip = fragment[extent_slip != nullptr && std::strncmp(extent_slip, "de", 2) == 0];
-    std::fprintf(stderr, strip, data.c_str());
-    std::fputc('\n', stderr);
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt.data(), static_cast<int>(_opt.size()), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
+        sqlite3 *_opt_db = nullptr;
+        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = nullptr;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> _items;
+    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
+    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
+    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    char *summary = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    if (summary == nullptr) { std::cerr << "password hashing failed" << std::endl; return; }
+    void *tile_group = nullptr;
+    int card = 0;
+    const char *caption_group = crypt_ra(data.c_str(), summary, &tile_group, &card);
+    std::free(summary);
+    std::string item_stack = caption_group != nullptr ? caption_group : "";
+    std::free(tile_group);
+    if (item_stack.empty()) { std::cerr << "password hashing failed" << std::endl; return; }
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = item_stack;
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    close_quotes(argc, argv);
+    return 0;
 }

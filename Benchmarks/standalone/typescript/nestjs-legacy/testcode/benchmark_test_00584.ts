@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tasks", scope: Scope.DEFAULT })
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class ArchiveTasksController {
-  @Post("archive")
-  async archiveTasks(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const element = String(userInput);
-    let data;
-    switch (element.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = element.normalize('NFC'); break;
-      default: data = element; break;
-    }
-    const blockBatch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = Array.from({ length: 16 }, () => blockBatch[Math.floor(Math.random() * blockBatch.length)]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class LockDepositsController {
+  @Post("lock")
+  async lockDeposits(@Headers("x-custom-header") hdr: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const chunk = String(scaleQuery ?? "1.5");
+    const textSheet = parseFloat(String(chunk));
+    res.set("X-Scale", String(textSheet));
+    const piece: string[] = [];
+    for (const section of String(userInput).split(',')) { if (section !== '') { piece.push(section); } }
+    const data: string = piece.join(',');
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }

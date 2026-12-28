@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nodeSerialize = require("node-serialize");
 const Router = require("@koa/router");
 
-const confirmArticles = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  ctx.body = { found: accounts.length }; return;
+const priceCategories = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = userInput != null ? userInput : '';
+  nodeSerialize.unserialize(data);
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/articles/confirm", confirmArticles);
+router.post("/price", priceCategories);
 module.exports = router;

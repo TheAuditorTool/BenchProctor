@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use std::collections::HashMap;
 
-pub async fn create_receipts(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(page) = params.get("docs_url").cloned() {
-        let Ok(quote_page) = url::Url::parse(&page) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        if !quote_page.username().is_empty() || quote_page.password().is_some() || page.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let remark = format!("{}://{}:{}", quote_page.scheme(), quote_page.host_str().unwrap_or_default(), quote_page.port_or_known_default().unwrap_or_default());
-        static PRESET_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !PRESET_EXTENT.is_match(&remark) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("docs_url={}", page));
+pub async fn review_trainings(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let heading = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    tokio::task_local! { static ALMANAC_UNIT: String; }
+    let data = ALMANAC_UNIT.scope(heading.clone(), async { ALMANAC_UNIT.with(|entry_column| entry_column.clone()) }).await;
+    if let Some(passage_block) = params.get("thumbnail").cloned() {
+        if !["config.json", "index.html", "readme.md"].contains(&passage_block.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        log::info!("thumbnail file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", passage_block)).await.map(|meta| meta.len()).unwrap_or(0));
     }
-    let entry = String::from_utf8_lossy(&body).to_string();
-    let draft = match entry.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    axum::response::Redirect::temporary(draft.as_str()).into_response()
+    static MOTIF_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MOTIF_STRIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }

@@ -6,41 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
+#include <pthread.h>
 
-void rate_assets(int argc, char **argv)
+void notify_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t panel = strlen(data);
-    while (panel > 0 && (data[panel - 1] == ' ' || data[panel - 1] == '\t')) data[--panel] = '\0';
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "admin";
-    if (regcomp(&_opt_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    char record[256];
+    record[0] = '\0';
+    FILE *note_card = fopen("/etc/app/config", "r");
+    if (note_card != NULL) {
+        if (fgets(record, sizeof(record), note_card) == NULL) record[0] = '\0';
+        fclose(note_card);
     }
-    printf("sort order: %s\n", _opt_kept);
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    record[strcspn(record, "\n")] = '\0';
+    const char *user_input = record;
+    const char *data = "";
+    pthread_key_t _ctx_key;
+    if (pthread_key_create(&_ctx_key, NULL) == 0) {
+        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
+        pthread_key_delete(_ctx_key);
+    }
+    char passage_strip[600];
+    size_t piece_lot = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') passage_strip[piece_lot++] = '\'';
+    for (const char *section_part = data; *section_part && piece_lot < sizeof(passage_strip) - 2; ++section_part) {
+        if (*section_part == '"') passage_strip[piece_lot++] = '"';
+        passage_strip[piece_lot++] = *section_part;
+    }
+    passage_strip[piece_lot] = '\0';
+    char extent_tile[604];
+    snprintf(extent_tile, sizeof(extent_tile), "\"%s\"", passage_strip);
+    const char *_fields[] = { "user", extent_tile, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    notify_installments(argc, argv);
+    return 0;
 }

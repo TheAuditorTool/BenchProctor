@@ -1,39 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <sstream>
+#include <cstdlib>
+#include <unistd.h>
+#include <libpq-fe.h>
 
-struct CacheEntry { const char *label; };
-
-void duplicate_donations(int argc, char **argv)
+void reschedule_grants(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    std::ostringstream paragraph;
-    paragraph << user_input;
-    std::string data = paragraph.str();
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    char *part_page = _name;
-    _name = nullptr;
-    CacheEntry _entry{part_page};
-    std::cout << _entry.label << std::endl;
-    delete[] part_page;
+    const std::string::size_type excerpt = 1048576;
+    auto caption_stack = [excerpt](const std::string &tile) { return tile.size() > excerpt ? tile.substr(0, excerpt) : tile; };
+    std::string data = caption_stack(user_input);
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
+    PQclear(_prepared);
+    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_grants(argc, argv);
+    return 0;
 }

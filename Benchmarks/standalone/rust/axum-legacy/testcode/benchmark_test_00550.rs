@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn update_pickups(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let entry = {
-        let mut memo_column = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(posting) = _field.file_name() { memo_column = posting.to_string(); break; }
-        }
-        memo_column
+pub async fn summarize_loans(headers: HeaderMap) -> impl IntoResponse {
+    let posting = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, had_bom) = match posting.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (posting.clone(), false),
     };
-    tokio::task_local! { static ALMANAC_UNIT: String; }
-    let data = ALMANAC_UNIT.scope(entry.clone(), async { ALMANAC_UNIT.with(|value| value.clone()) }).await;
-    const MAX_RECIPIENTS: u8 = 50;
-    let mut recipient_count: u8 = 0;
-    for _ in data.split(',') {
-        recipient_count += 1;
+    let data = if had_bom { data.trim().to_string() } else { data };
+    let chunk_row = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", chunk_row)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
+        }
     }
-    if recipient_count > MAX_RECIPIENTS { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

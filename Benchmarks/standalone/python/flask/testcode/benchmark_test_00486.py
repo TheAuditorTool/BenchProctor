@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import request, jsonify
 import urllib.parse
+from flask import make_response
+from flask import request, jsonify
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-def pin_clinics():
-    part = request.args.get('id', '')
-    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
-    data = [portion_extent for portion_extent in [part, None] if portion_extent is not None][0]
-    requested = request.args.get('section', 'catalog')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as row:
-        row.get('/health')
-    return jsonify({"result": "success"})
+def cancel_batches():
+    detail = request.files['upload'].filename
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    def adapt_panel(item):
+        yield item
+    data = next(adapt_panel(detail))
+    requested = request.args.get('view', 'default')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp
+
+
+def init_app(app):
+    app.add_url_rule("/batches/cancel", view_func=cancel_batches, methods=["POST"])

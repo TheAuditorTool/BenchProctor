@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import { DataTypes, Sequelize } from "sequelize";
 
-export const holdTickets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ accepted: true });
+export const reviewEstimates = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const data = `${userInput}`;
+  const clause = new Sequelize("sqlite::memory:", { logging: false });
+  const BulletinExtent = clause.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  const topicStrip = (await BulletinExtent.findByPk(parseInt(String(data), 10)));
+  if (!topicStrip) { res.status(404).json({ error: "account not found" }); return; }
+  const notice = topicStrip.get("name");
+  res.json({ name: notice }); return;
 }

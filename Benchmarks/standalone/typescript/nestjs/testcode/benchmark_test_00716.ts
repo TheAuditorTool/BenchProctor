@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "units", scope: Scope.DEFAULT })
+@Controller("branches")
 @UseFilters(FailureFilter)
-export class ReserveUnitsController {
-  @Post("reserve")
-  async reserveUnits(@Body("field") field: string, @Query("offset") offsetQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const segment = String(offsetQuery ?? "0");
-    const sheetGroup = parseInt(String(segment), 10);
-    res.set("X-Offset", String(sheetGroup));
-    const topic = userInput;
-    const data = (topic && topic.length > 0) ? topic : 'default';
-    const text = drizzle({ client: new Database(":memory:") });
-    await text.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+export class SuspendBranchesController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendBranches(@Headers("authorization") basicAuth: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const title = String(timezoneQuery ?? "UTC");
+    const entryCard = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(title));
+    if (!entryCard.success) { throw new BadRequestException({error:"invalid"}); }
+    const excerpt = entryCard.data;
+    res.set("X-Timezone", excerpt);
+    const part = userInput;
+    const data = (part && part.length > 0) ? part : 'default';
+    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendBranchesController] })
+export class SuspendBranchesModule {}

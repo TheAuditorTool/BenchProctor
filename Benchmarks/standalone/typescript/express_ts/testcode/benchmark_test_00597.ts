@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
 
-const scheduleCustomers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const memo = crypto.getCipherInfo(String(data))!.keyLength;
-  res.json({ keyLength: memo }); return;
+export const reopenDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const rowRecord = (await db.query("SELECT id, name FROM users")).rows.find((column) => column.name === String(userInput));
+  const part = (rowRecord as any).name;
+  res.json({ name: part }); return;
 }
-
-export default scheduleCustomers;

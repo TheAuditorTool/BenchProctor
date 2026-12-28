@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class ExtendMenusController {
-  @Post()
-  async extendMenus(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const headingPart = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(headingPart);
-    const userInput = headingPart.value;
-    const data = nodeUtil.format("%s", userInput);
-    const element = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const snapshot = crypto.getRandomValues(new Uint8Array(16));
-    const text = Buffer.from(snapshot);
-    const token = Array.from(text, (summaryExtent: number) => element[summaryExtent % element.length]).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class EstimateCarriersController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  async estimateCarriers(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const recordCount = parseInt(String(data), 10);
+    const listing = (recordCount * 64) >>> 0;
+    if (listing !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(listing);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [ExtendMenusController] })
-export class ExtendMenusModule {}
+@Module({ controllers: [EstimateCarriersController] })
+export class EstimateCarriersModule {}

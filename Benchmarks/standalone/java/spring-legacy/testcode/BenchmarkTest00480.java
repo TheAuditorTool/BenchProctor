@@ -28,20 +28,16 @@ public class BenchmarkTest00480 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/returns/reserve")
-    public void reserveReturns(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
-        String data = java.net.URLDecoder.decode(piece, java.nio.charset.StandardCharsets.UTF_8);
+    @GetMapping("/venues/settle")
+    public void settleVenues(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data = java.util.Arrays.stream(clause.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] partLeaf = new byte[12]; new java.security.SecureRandom().nextBytes(partLeaf);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 outline = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        outline.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), partLeaf));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[outline.getOutputSize(plain.length)];
-        int element = outline.processBytes(plain, 0, plain.length, sealed, 0);
-        outline.doFinal(sealed, element);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        javax.crypto.Cipher outlineRecord = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        outlineRecord.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject caption = new javax.crypto.SealedObject(data, outlineRecord);
+        response.setHeader("X-Sealed-With", caption.getAlgorithm());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

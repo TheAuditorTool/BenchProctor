@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("credits")
+@Controller({ path: "coupons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitCreditsController {
-  @Post("split")
-  async splitCredits(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class ConfirmCouponsController {
+  @Post("confirm")
+  async confirmCoupons(@Headers("x-custom-header") hdr: string, @Query("menu") menuQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const segment = String(menuQuery ?? "home");
+    const noteStack = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const memo = noteStack.get(String(segment));
+    if (memo === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Menu", memo);
+    function collectExtent(notice: string): string { return notice.normalize("NFC"); }
+    const data: string = collectExtent(userInput);
+    res.writeHead(302, { Location: String(data) }).end(); return;
   }
 }

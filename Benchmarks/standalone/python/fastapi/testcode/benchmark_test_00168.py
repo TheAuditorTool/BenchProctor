@@ -1,15 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import urllib.request
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
 
 
-async def archive_payments(request: Request):
-    text = (await request.body()).decode('utf-8')
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    row_line = {'value': text}
-    data = row_line.get('value', '')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data), 'Basic plan')
-    value = label.upper()
-    return JSONResponse({'plan': value}, status_code=200)
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+
+router = APIRouter()
+
+
+@router.post("/returns/settle")
+async def settle_returns(request: Request):
+    quote = ((await request.form()).getlist('tags') or [''])[0]
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    data = [item for item in [quote, None] if item is not None][0]
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
+    return {"updated": True}

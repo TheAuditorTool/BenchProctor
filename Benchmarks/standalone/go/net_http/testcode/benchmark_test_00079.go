@@ -2,21 +2,33 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleReviews(w http.ResponseWriter, r *http.Request) {
-	title := r.Host
-	_ = (&yaml.Node{}).Encode(title)
-	data := fmt.Sprintf("%.65536s", title)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func ConfirmBids(w http.ResponseWriter, r *http.Request) {
+	var item struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	topicBatch := item.Payload
+	_ = validator.New().Var(topicBatch, "omitempty")
+	var memo strings.Builder
+	fmt.Fprintf(&memo, "%s", topicBatch)
+	data := memo.String()
+	content := r.URL.Query().Get("locale")
+	if content == "" {
+		content = "en_US"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "locale", Value: content, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

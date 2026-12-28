@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
+import ldap3
+import re
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+import os
 from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("price_benefits", __name__)
+bp = Blueprint("tally_campaigns", __name__)
 
 
-@bp.post("/benefits/price")
-def price_benefits():
+@bp.post("/tally", endpoint="campaigns_tally")
+def tally_campaigns():
     user_id = request.args.get('id', '')
     user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = '{}'.format(user_id)
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    logging.info('User action: ' + str(data))
+    content = {'value': user_id}
+    data = content.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return jsonify({"result": "success"})

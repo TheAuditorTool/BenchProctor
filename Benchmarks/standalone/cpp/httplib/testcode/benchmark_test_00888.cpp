@@ -1,28 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <stdexcept>
+#include <cstdio>
+#include <cstdlib>
+#include <regex>
+#include <algorithm>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void reopen_batches(const httplib::Request &req, httplib::Response &res)
+void merge_packages(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::cout << "sort order: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string detail = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
     }
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
+    std::string _dn = std::string("uid=") + detail + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
+}
+
+void register_merge_packages(httplib::Server &svr)
+{
+    svr.Post("/packages/merge", [](const httplib::Request &req, httplib::Response &res) { merge_packages(req, res); });
 }

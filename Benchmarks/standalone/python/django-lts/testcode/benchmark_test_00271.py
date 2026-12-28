@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import HttpResponse
-import json
-from pydantic import create_model
+from django.http import JsonResponse
+import os
+from itsdangerous import URLSafeSerializer
+from marshmallow import Schema, fields
 
 
-def notify_batches(request):
-    draft = request.META.get('HTTP_ORIGIN', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    try:
-        data = json.loads(draft).get('value', draft)
-    except (json.JSONDecodeError, AttributeError):
-        data = draft
-    fragment_batch = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = fragment_batch.get(str(data), '/')
-    return HttpResponse(status=302, headers={'Location': str(data)})
-
-
-urlpatterns = [
-    path("batches/notify", notify_batches, name="batches-notify"),
-]
+def duplicate_locations(request):
+    card = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    tidy_slip = lambda panel_stack: panel_stack.strip()
+    data = tidy_slip(card)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

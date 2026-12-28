@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn reserve_listings(req: HttpRequest) -> HttpResponse {
-    let sample = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn extend_reservations(req: HttpRequest) -> HttpResponse {
+    let content = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
-    let data = sample.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(sentence_card) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let fragment: [u8; 12] = rand::random();
-        let mut _ciphertext = fragment.to_vec();
-        _ciphertext.extend(sentence_card.encrypt(aes_gcm::Nonce::from_slice(&fragment), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &content });
+    let clause_group = content.trim();
+    let data = match clause_group.len() {
+        0 => String::new(),
+        n if n > 65_536 => clause_group.chars().take(65_536).collect(),
+        _ => clause_group.to_string(),
+    };
+    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let record = actix_web::cookie::Cookie::build("__Secure-timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(record).json(serde_json::json!({"stored": true}))
 }

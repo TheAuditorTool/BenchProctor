@@ -2,34 +2,50 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"encoding/json"
+	"log"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignFacilities(w http.ResponseWriter, r *http.Request) {
-	theme := r.Header.Get("X-Theme")
-	if theme == "" {
-		theme = "classic"
+func CancelItineraries(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	_, caption, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	chunkLeaf := caption.Filename
-	_ = (&yaml.Node{}).Encode(chunkLeaf)
-	var data string
-	switch section := strings.TrimSpace(chunkLeaf); {
-	case section == "":
-		data = ""
-	case len(section) > 65536:
-		data = section[:65536]
-	default:
-		data = section
+	record := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": record})
+	var segmentExtent map[string]interface{}
+	json.Unmarshal([]byte(record), &segmentExtent)
+	data, _ := segmentExtent["value"].(string)
+	sentence := r.Header.Get("X-Theme")
+	if sentence == "" {
+		sentence = "classic"
 	}
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	itemPage := validator.New()
+	itemPage.RegisterValidation("schema", func(cardSlip validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(cardSlip.Field().String())
+	})
+	if err := itemPage.Var(sentence, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request theme=%s", sentence)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

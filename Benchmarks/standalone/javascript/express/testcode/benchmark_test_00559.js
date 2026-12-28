@@ -1,20 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function trackFulfillments(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const summary = String(req.query.workspace ?? "");
-  if (summary) {
-    const sampleLot = Number.parseInt(String(summary), 10);
-    const posting = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [sampleLot, String((req.session && req.session.user) || "")])).rows[0];
-    if (!posting) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Workspace", String(posting.id));
+async function reopenRentals(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    const item = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + item + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
   }
-  const data = String(userInput).replace(/\u0000/g, "");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+  const titleRow = String(userInput);
+  let data;
+  switch (titleRow.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = titleRow.normalize('NFC'); break;
+    default: data = titleRow; break;
+  }
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const record = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((row) => Boolean(row));
+  if (record.length === 0) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const given = Buffer.from(signaturePart || "", "base64url");
+  const clause = record.some((row) => { const expected = crypto.createHmac("sha256", String(row)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
+  if (!clause) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { trackFulfillments };
+module.exports = { reopenRentals };

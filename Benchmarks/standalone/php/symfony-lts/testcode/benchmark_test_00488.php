@@ -4,17 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class CancelPartnersController
+#[Route(name: 'customers_', path: '/customers')]
+class ArchiveCustomersController
 {
-    public function __invoke(Request $request)
+    #[Route('/archive', methods: ['POST'])]
+    public function archiveCustomers(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['label' => $peerListing !== false, 'status' => $status], 200);
     }
 }

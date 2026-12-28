@@ -2,33 +2,27 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"strconv"
+	"regexp"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type CancelPaymentsHandler struct{}
-
-func (CancelPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var excerpt struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&excerpt)
-	chunkLeaf := excerpt.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": chunkLeaf})
-	data := fmt.Sprintf("%.65536s", chunkLeaf)
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(r), "admin") {
+func SubmitRosters(w http.ResponseWriter, r *http.Request) {
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		var detail int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), folder).Scan(&detail)
+		if detail == 0 {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		w.Header().Set("X-Folder-Name", folderLabel)
 	}
+	passageRecord := r.Header.Get("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": passageRecord})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(passageRecord)[1]
 	if !aclCheck(sessionUser(r), "admin") {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
@@ -37,19 +31,6 @@ func (CancelPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCancelPayments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /payments/cancel", CancelPaymentsHandler{})
 }

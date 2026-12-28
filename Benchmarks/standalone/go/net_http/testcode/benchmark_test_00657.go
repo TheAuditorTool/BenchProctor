@@ -2,24 +2,34 @@
 package testcode
 
 import (
+	"encoding/json"
+	"log"
 	"net/http"
-	"os/exec"
-	"strings"
+	"regexp"
 )
 
-func EstimateWarranties(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	field := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !field[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+func SettlePromotions(w http.ResponseWriter, r *http.Request) {
+	var fragment struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&fragment); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	cardRow := fragment.Item.Value
+	var data string
+	if len(cardRow) > 0 {
+		data = cardRow
+	} else {
+		data = "default"
+	}
+	posting := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !posting.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

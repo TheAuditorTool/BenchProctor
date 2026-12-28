@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-async function finalizeRatings(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+async function reopenClaims(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sentencePage = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sentencePage;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  req.app.set("announcement", String(data));
   res.json({ done: true });
 }
 
-module.exports = { finalizeRatings };
+module.exports = (app) => {
+  app.route("/claims/reopen").post(reopenClaims);
+};

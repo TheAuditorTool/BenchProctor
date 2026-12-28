@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller({ path: "tenants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallyBatchesController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyBatches(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const clause = JSON.parse(data);
-    nodeSerialize.serialize(clause);
+export class SubmitTenantsController {
+  @Post("submit")
+  async submitTenants(@Headers("authorization") basicAuth: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(page))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", page);
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (handlerError) { data = userInput; }
+    new Script(String(data)).runInNewContext({ Math });
     return { created: true };
   }
 }
-
-@Module({ controllers: [TallyBatchesController] })
-export class TallyBatchesModule {}

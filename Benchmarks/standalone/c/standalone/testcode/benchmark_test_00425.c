@@ -6,30 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
 #include <pthread.h>
 
-void price_promotions(int argc, char **argv)
+void create_receipts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    const char *user_input = (argc > 1) ? argv[1] : "";
     const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
+    pthread_key_t quote;
+    if (pthread_key_create(&quote, NULL) == 0) {
+        if (pthread_setspecific(quote, user_input) == 0) data = (const char *)pthread_getspecific(quote);
+        pthread_key_delete(quote);
     }
-    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
-    if (_pctx == NULL) return;
-    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
-    xmlFreeParserCtxt(_pctx);
+    const char *_sep = strstr(data, "://");
+    putchar(_sep != NULL ? _sep[3] : '?');
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    create_receipts(argc, argv);
+    return 0;
 }

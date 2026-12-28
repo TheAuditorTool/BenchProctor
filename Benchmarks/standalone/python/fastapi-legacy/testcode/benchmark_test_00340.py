@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import shutil
 from fastapi.responses import JSONResponse
-from pydantic import create_model
 
+
+def gather_leaf(sentence):
+    def rework_sheet():
+        return sentence.strip()
+    return rework_sheet
 
 router = APIRouter()
 
 
-@router.post("/archive")
-async def archive_pickups(request: Request):
-    remark = (await request.form()).get('multipart_field', '')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    data = str(remark).replace('\x00', '')
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/tally")
+async def tally_units(request: Request):
+    sample_lot = request.headers.get('host', '')
+    text = gather_leaf(sample_lot)
+    data = text()
+    tool = shutil.which(str(data))
+    if tool is not None:
+        name = tool.rsplit('/', 1)[-1]
+        return JSONResponse({'tool': name}, status_code=200)
+    else:
+        return JSONResponse({'error': 'tool not installed'}, status_code=404)
+    return {"updated": True}

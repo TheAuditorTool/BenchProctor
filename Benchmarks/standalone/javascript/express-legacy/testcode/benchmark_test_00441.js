@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function listSuppliers(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = String(userInput).split(',').filter((sentenceSlip) => sentenceSlip.length > 0);
-  const data = note.join(' ');
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = profile.address.city.toUpperCase();
-  res.json({ city }); return;
+async function duplicateTickets(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const block = String(userInput);
+  let data;
+  switch (block.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = block.normalize('NFC'); break;
+    default: data = block; break;
+  }
+  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = (app) => {
-  app.route("/suppliers/list").post((req, res, next) => listSuppliers(req, res).catch(next));
-};
+module.exports = { duplicateTickets };

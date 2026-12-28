@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import hmac
-import os
+from flask import Response
+import re
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+import jsonschema
 import contextvars
 
 
-profile_field: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+pattern_batch: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-class SplitJobs(MethodView):
-    def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-        profile_field.set(tag_header)
-        data = profile_field.get()
-        digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+def approve_facilities():
+    sample = request.form.get('multipart_field', '')
+    draft_record = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(draft_record)
+    sample = draft_record['value']
+    pattern_batch.set(sample)
+    data = pattern_batch.get()
+    requested = request.args.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    session['channel'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

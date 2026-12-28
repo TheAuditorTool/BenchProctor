@@ -5,54 +5,35 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PauseEnrollments(c *gin.Context) {
-	var paragraph struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type FinalizePrescriptionsHandler struct{}
+
+func (FinalizePrescriptionsHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	if err := c.ShouldBindJSON(&paragraph); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	clauseBlock := paragraph.Item.Value
-	_ = (&yaml.Node{}).Encode(clauseBlock)
-	data := clauseBlock
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	var summary float64
-	if _, err := fmt.Sscanf(data, "%f", &summary); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	caption := strconv.FormatFloat(summary, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + caption + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

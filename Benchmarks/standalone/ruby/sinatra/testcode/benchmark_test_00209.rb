@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReschedulePledges < Sinatra::Base
+class RankRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +16,14 @@ class ReschedulePledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pledges/reschedule" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |title| title.provided? && title.basic? ? title.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9_.#\-]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/rosters/rank" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |draft| draft.provided? && draft.basic? ? draft.username : "" }.to_s
+    content_tile = lambda do |outline|
+      outline.to_s.strip
     end
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
-    content_type :json
-    JSON.generate({ updated: updated })
+    data = content_tile.call(user_input)
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "__Host-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

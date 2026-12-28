@@ -2,1749 +2,1729 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('clinics')->group(function () {
-    Route::post('reassign', \App\Http\Controllers\ReassignClinicsController::class);
-});
-Route::controller(\App\Http\Controllers\SuspendTrainingsController::class)->group(function () {
-    Route::post('/trainings/suspend', 'suspendTrainings');
-});
-Route::prefix('parcels')->group(function () {
-    Route::post('detail', \App\Http\Controllers\DetailParcelsController::class);
-});
-Route::prefix('periods')->group(function () {
-    Route::post('rate', \App\Http\Controllers\RatePeriodsController::class);
-});
-Route::controller(\App\Http\Controllers\UpdateRatingsController::class)->group(function () {
-    Route::post('/ratings/update', 'updateRatings');
-});
-Route::controller(\App\Http\Controllers\SummarizePaymentsController::class)->group(function () {
-    Route::post('/payments/summarize', 'summarizePayments');
-});
-Route::controller(\App\Http\Controllers\SplitSubscriptionsController::class)->group(function () {
-    Route::post('/subscriptions/split', 'splitSubscriptions');
-});
-Route::prefix('periods')->group(function () {
-    Route::post('rank', \App\Http\Controllers\RankPeriodsController::class);
-});
-Route::match(['post'], '/projects/track', [\App\Http\Controllers\TrackProjectsController::class, 'trackProjects']);
-Route::name('pickups.pause')->post('/pickups/pause', \App\Http\Controllers\PausePickupsController::class);
-Route::prefix('grants')->group(function () {
-    Route::post('notify', \App\Http\Controllers\NotifyGrantsController::class);
-});
-Route::name('warehouses.submit')->post('/warehouses/submit/{id}', \App\Http\Controllers\SubmitWarehousesController::class)->where('id', '.*');
-Route::prefix('channels')->group(function () {
-    Route::post('batch', \App\Http\Controllers\BatchChannelsController::class);
-});
-Route::match(['post'], '/packages/confirm', [\App\Http\Controllers\ConfirmPackagesController::class, 'confirmPackages']);
-Route::controller(\App\Http\Controllers\TransferAssetsController::class)->group(function () {
-    Route::post('/assets/transfer', 'transferAssets');
-});
-Route::match(['post'], '/tours/cancel', [\App\Http\Controllers\CancelToursController::class, 'cancelTours']);
-Route::prefix('registrations')->group(function () {
-    Route::post('review', \App\Http\Controllers\ReviewRegistrationsController::class);
-});
-Route::match(['post'], '/patients/show', [\App\Http\Controllers\ShowPatientsController::class, 'showPatients']);
-Route::name('events.finalize')->post('/events/finalize', \App\Http\Controllers\FinalizeEventsController::class);
-Route::match(['post'], '/enrollments/activate', [\App\Http\Controllers\ActivateEnrollmentsController::class, 'activateEnrollments']);
-Route::match(['post'], '/tickets/prioritize', [\App\Http\Controllers\PrioritizeTicketsController::class, 'prioritizeTickets']);
-Route::name('accounts.schedule')->post('/accounts/schedule', \App\Http\Controllers\ScheduleAccountsController::class);
-Route::name('vendors.settle')->post('/vendors/settle', \App\Http\Controllers\SettleVendorsController::class);
-Route::match(['post'], '/lessons/summarize', [\App\Http\Controllers\SummarizeLessonsController::class, 'summarizeLessons']);
-Route::name('refunds.list')->post('/refunds/list', \App\Http\Controllers\ListRefundsController::class);
-Route::match(['post'], '/seasons/close', [\App\Http\Controllers\CloseSeasonsController::class, 'closeSeasons']);
-Route::prefix('courses')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleCoursesController::class);
-});
-Route::name('bids.reassign')->post('/bids/reassign', \App\Http\Controllers\ReassignBidsController::class);
-Route::prefix('vouchers')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestoreVouchersController::class);
-});
-Route::name('portfolios.reschedule')->post('/portfolios/reschedule/{id}', \App\Http\Controllers\ReschedulePortfoliosController::class)->where('id', '.*');
-Route::match(['post'], '/payments/rate', [\App\Http\Controllers\RatePaymentsController::class, 'ratePayments']);
-Route::prefix('allocations')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelAllocationsController::class);
-});
-Route::match(['post'], '/enrollments/prioritize', [\App\Http\Controllers\PrioritizeEnrollmentsController::class, 'prioritizeEnrollments']);
-Route::name('fulfillments.publish')->post('/fulfillments/publish', \App\Http\Controllers\PublishFulfillmentsController::class);
-Route::prefix('segments')->group(function () {
-    Route::post('schedule', \App\Http\Controllers\ScheduleSegmentsController::class);
-});
-Route::match(['post'], '/registrations/merge', [\App\Http\Controllers\MergeRegistrationsController::class, 'mergeRegistrations']);
-Route::controller(\App\Http\Controllers\DetailVouchersController::class)->group(function () {
-    Route::post('/vouchers/detail', 'detailVouchers');
-});
-Route::prefix('vendors')->group(function () {
-    Route::post('create', \App\Http\Controllers\CreateVendorsController::class);
-});
-Route::controller(\App\Http\Controllers\ResumeKitsController::class)->group(function () {
-    Route::post('/kits/resume', 'resumeKits');
-});
-Route::controller(\App\Http\Controllers\ActivateVenuesController::class)->group(function () {
-    Route::post('/venues/activate', 'activateVenues');
-});
-Route::match(['post'], '/tasks/duplicate', [\App\Http\Controllers\DuplicateTasksController::class, 'duplicateTasks']);
-Route::controller(\App\Http\Controllers\SplitReturnsController::class)->group(function () {
-    Route::post('/returns/split', 'splitReturns');
-});
-Route::name('lots.estimate')->post('/lots/estimate', \App\Http\Controllers\EstimateLotsController::class);
-Route::match(['post'], '/timesheets/unlock/{id}', [\App\Http\Controllers\UnlockTimesheetsController::class, 'unlockTimesheets'])->where('id', '.*');
-Route::match(['post'], '/leads/notify', [\App\Http\Controllers\NotifyLeadsController::class, 'notifyLeads']);
-Route::name('terms.rank')->post('/terms/rank', \App\Http\Controllers\RankTermsController::class);
-Route::match(['post'], '/payments/pin', [\App\Http\Controllers\PinPaymentsController::class, 'pinPayments']);
-Route::prefix('vouchers')->group(function () {
-    Route::post('reserve', \App\Http\Controllers\ReserveVouchersController::class);
-});
-Route::name('categories.duplicate')->post('/categories/duplicate', \App\Http\Controllers\DuplicateCategoriesController::class);
-Route::match(['post'], '/portfolios/list', [\App\Http\Controllers\ListPortfoliosController::class, 'listPortfolios']);
-Route::name('batches.confirm')->post('/batches/confirm', \App\Http\Controllers\ConfirmBatchesController::class);
-Route::name('reviews.archive')->post('/reviews/archive', \App\Http\Controllers\ArchiveReviewsController::class);
-Route::prefix('kits')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeKitsController::class);
-});
-Route::match(['post'], '/pickups/show', [\App\Http\Controllers\ShowPickupsController::class, 'showPickups']);
-Route::controller(\App\Http\Controllers\PlanShiftsController::class)->group(function () {
-    Route::post('/shifts/plan', 'planShifts');
-});
-Route::prefix('events')->group(function () {
-    Route::post('schedule', \App\Http\Controllers\ScheduleEventsController::class);
-});
-Route::name('vendors.price')->post('/vendors/price', \App\Http\Controllers\PriceVendorsController::class);
-Route::name('leases.activate')->post('/leases/activate', \App\Http\Controllers\ActivateLeasesController::class);
-Route::name('discounts.merge')->post('/discounts/merge', \App\Http\Controllers\MergeDiscountsController::class);
-Route::match(['post'], '/devices/summarize', [\App\Http\Controllers\SummarizeDevicesController::class, 'summarizeDevices']);
-Route::prefix('channels')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenChannelsController::class);
-});
-Route::prefix('loans')->group(function () {
-    Route::post('notify', \App\Http\Controllers\NotifyLoansController::class);
-});
-Route::match(['post'], '/promotions/transfer', [\App\Http\Controllers\TransferPromotionsController::class, 'transferPromotions']);
-Route::prefix('wishlists')->group(function () {
-    Route::post('finalize', \App\Http\Controllers\FinalizeWishlistsController::class);
-});
-Route::controller(\App\Http\Controllers\ReassignDonationsController::class)->group(function () {
-    Route::post('/donations/reassign', 'reassignDonations');
-});
-Route::prefix('pledges')->group(function () {
-    Route::post('update', \App\Http\Controllers\UpdatePledgesController::class);
-});
-Route::name('loans.rank')->post('/loans/rank', \App\Http\Controllers\RankLoansController::class);
-Route::prefix('timesheets')->group(function () {
-    Route::post('activate/{id}', \App\Http\Controllers\ActivateTimesheetsController::class)->where('id', '.*');
-});
-Route::match(['post'], '/warranties/hold', [\App\Http\Controllers\HoldWarrantiesController::class, 'holdWarranties']);
-Route::controller(\App\Http\Controllers\EstimateAddressesController::class)->group(function () {
-    Route::post('/addresses/estimate', 'estimateAddresses');
-});
-Route::name('payouts.split')->post('/payouts/split', \App\Http\Controllers\SplitPayoutsController::class);
-Route::prefix('transfers')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleTransfersController::class);
-});
-Route::match(['post'], '/prescriptions/summarize', [\App\Http\Controllers\SummarizePrescriptionsController::class, 'summarizePrescriptions']);
-Route::prefix('pledges')->group(function () {
-    Route::post('batch', \App\Http\Controllers\BatchPledgesController::class);
-});
-Route::prefix('reviews')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileReviewsController::class);
-});
-Route::controller(\App\Http\Controllers\TallyDeliveriesController::class)->group(function () {
-    Route::post('/deliveries/tally', 'tallyDeliveries');
-});
-Route::match(['post'], '/devices/lock', [\App\Http\Controllers\LockDevicesController::class, 'lockDevices']);
-Route::prefix('deposits')->group(function () {
-    Route::post('detail', \App\Http\Controllers\DetailDepositsController::class);
-});
-Route::match(['post'], '/benefits/tally', [\App\Http\Controllers\TallyBenefitsController::class, 'tallyBenefits']);
-Route::controller(\App\Http\Controllers\RestorePromotionsController::class)->group(function () {
-    Route::post('/promotions/restore/{id}', 'restorePromotions')->where('id', '.*');
-});
-Route::controller(\App\Http\Controllers\LockBudgetsController::class)->group(function () {
-    Route::post('/budgets/lock', 'lockBudgets');
-});
-Route::controller(\App\Http\Controllers\NotifyRostersController::class)->group(function () {
-    Route::post('/rosters/notify', 'notifyRosters');
-});
-Route::match(['post'], '/warranties/summarize', [\App\Http\Controllers\SummarizeWarrantiesController::class, 'summarizeWarranties']);
-Route::prefix('portfolios')->group(function () {
-    Route::post('notify', \App\Http\Controllers\NotifyPortfoliosController::class);
-});
-Route::name('suppliers.submit')->post('/suppliers/submit', \App\Http\Controllers\SubmitSuppliersController::class);
-Route::controller(\App\Http\Controllers\SummarizeBalancesController::class)->group(function () {
-    Route::post('/balances/summarize', 'summarizeBalances');
-});
-Route::prefix('milestones')->group(function () {
-    Route::post('create', \App\Http\Controllers\CreateMilestonesController::class);
-});
-Route::controller(\App\Http\Controllers\ApproveCampaignsController::class)->group(function () {
-    Route::post('/campaigns/approve', 'approveCampaigns');
-});
-Route::name('tasks.restore')->post('/tasks/restore', \App\Http\Controllers\RestoreTasksController::class);
-Route::match(['post'], '/tickets/restore', [\App\Http\Controllers\RestoreTicketsController::class, 'restoreTickets']);
-Route::name('contracts.list')->post('/contracts/list', \App\Http\Controllers\ListContractsController::class);
-Route::match(['post'], '/events/review', [\App\Http\Controllers\ReviewEventsController::class, 'reviewEvents']);
-Route::match(['post'], '/segments/split', [\App\Http\Controllers\SplitSegmentsController::class, 'splitSegments']);
-Route::controller(\App\Http\Controllers\MergeDepartmentsController::class)->group(function () {
-    Route::post('/departments/merge', 'mergeDepartments');
-});
-Route::name('estimates.schedule')->post('/estimates/schedule', \App\Http\Controllers\ScheduleEstimatesController::class);
-Route::prefix('allocations')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenAllocationsController::class);
-});
-Route::name('trainings.pin')->post('/trainings/pin/{id}', \App\Http\Controllers\PinTrainingsController::class)->where('id', '.*');
-Route::prefix('reviews')->group(function () {
-    Route::post('track/{id}', \App\Http\Controllers\TrackReviewsController::class)->where('id', '.*');
-});
-Route::prefix('tasks')->group(function () {
-    Route::post('archive', \App\Http\Controllers\ArchiveTasksController::class);
-});
-Route::name('orders.merge')->post('/orders/merge', \App\Http\Controllers\MergeOrdersController::class);
-Route::match(['post'], '/leases/extend', [\App\Http\Controllers\ExtendLeasesController::class, 'extendLeases']);
-Route::controller(\App\Http\Controllers\LockListingsController::class)->group(function () {
-    Route::post('/listings/lock', 'lockListings');
-});
-Route::name('teams.suspend')->post('/teams/suspend', \App\Http\Controllers\SuspendTeamsController::class);
-Route::match(['post'], '/fulfillments/price', [\App\Http\Controllers\PriceFulfillmentsController::class, 'priceFulfillments']);
-Route::name('receipts.unlock')->post('/receipts/unlock', \App\Http\Controllers\UnlockReceiptsController::class);
-Route::match(['post'], '/teams/approve', [\App\Http\Controllers\ApproveTeamsController::class, 'approveTeams']);
-Route::name('leads.rate')->post('/leads/rate', \App\Http\Controllers\RateLeadsController::class);
-Route::prefix('dispatches')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenDispatchesController::class);
-});
-Route::name('locations.prioritize')->post('/locations/prioritize', \App\Http\Controllers\PrioritizeLocationsController::class);
-Route::match(['post'], '/shipments/transfer', [\App\Http\Controllers\TransferShipmentsController::class, 'transferShipments']);
-Route::name('seasons.approve')->post('/seasons/approve', \App\Http\Controllers\ApproveSeasonsController::class);
-Route::prefix('bookings')->group(function () {
-    Route::post('suspend', \App\Http\Controllers\SuspendBookingsController::class);
-});
-Route::controller(\App\Http\Controllers\TrackCollectionsController::class)->group(function () {
-    Route::post('/collections/track', 'trackCollections');
-});
-Route::prefix('deposits')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestoreDepositsController::class);
-});
-Route::controller(\App\Http\Controllers\ReassignBenefitsController::class)->group(function () {
-    Route::post('/benefits/reassign', 'reassignBenefits');
-});
-Route::name('vendors.finalize')->post('/vendors/finalize', \App\Http\Controllers\FinalizeVendorsController::class);
-Route::match(['post'], '/orders/suspend', [\App\Http\Controllers\SuspendOrdersController::class, 'suspendOrders']);
-Route::controller(\App\Http\Controllers\ReconcileAccountsController::class)->group(function () {
-    Route::post('/accounts/reconcile', 'reconcileAccounts');
-});
-Route::match(['post'], '/campaigns/summarize', [\App\Http\Controllers\SummarizeCampaignsController::class, 'summarizeCampaigns']);
-Route::prefix('grants')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeGrantsController::class);
-});
-Route::controller(\App\Http\Controllers\ApproveAssetsController::class)->group(function () {
-    Route::post('/assets/approve', 'approveAssets');
-});
-Route::name('packages.reconcile')->post('/packages/reconcile', \App\Http\Controllers\ReconcilePackagesController::class);
-Route::name('benefits.archive')->post('/benefits/archive', \App\Http\Controllers\ArchiveBenefitsController::class);
-Route::controller(\App\Http\Controllers\RestoreFulfillmentsController::class)->group(function () {
-    Route::post('/fulfillments/restore', 'restoreFulfillments');
-});
-Route::prefix('budgets')->group(function () {
-    Route::post('list', \App\Http\Controllers\ListBudgetsController::class);
-});
-Route::name('vouchers.resume')->post('/vouchers/resume', \App\Http\Controllers\ResumeVouchersController::class);
-Route::controller(\App\Http\Controllers\FinalizeListingsController::class)->group(function () {
-    Route::post('/listings/finalize', 'finalizeListings');
-});
-Route::controller(\App\Http\Controllers\ConfirmDeliveriesController::class)->group(function () {
-    Route::post('/deliveries/confirm', 'confirmDeliveries');
-});
-Route::name('rosters.reschedule')->post('/rosters/reschedule', \App\Http\Controllers\RescheduleRostersController::class);
-Route::match(['post'], '/clinics/prioritize', [\App\Http\Controllers\PrioritizeClinicsController::class, 'prioritizeClinics']);
-Route::prefix('plans')->group(function () {
-    Route::post('unlock', \App\Http\Controllers\UnlockPlansController::class);
-});
-Route::controller(\App\Http\Controllers\CloseBadgesController::class)->group(function () {
-    Route::post('/badges/close', 'closeBadges');
-});
-Route::match(['post'], '/shifts/pin', [\App\Http\Controllers\PinShiftsController::class, 'pinShifts']);
-Route::name('claims.show')->post('/claims/show', \App\Http\Controllers\ShowClaimsController::class);
-Route::controller(\App\Http\Controllers\FinalizePatientsController::class)->group(function () {
-    Route::post('/patients/finalize', 'finalizePatients');
-});
-Route::controller(\App\Http\Controllers\ConfirmWorkordersController::class)->group(function () {
-    Route::post('/workorders/confirm', 'confirmWorkorders');
-});
-Route::prefix('kits')->group(function () {
-    Route::post('lock', \App\Http\Controllers\LockKitsController::class);
-});
-Route::match(['post'], '/rentals/rate', [\App\Http\Controllers\RateRentalsController::class, 'rateRentals']);
-Route::name('expenses.estimate')->post('/expenses/estimate', \App\Http\Controllers\EstimateExpensesController::class);
-Route::controller(\App\Http\Controllers\PrioritizeUnitsController::class)->group(function () {
-    Route::post('/units/prioritize', 'prioritizeUnits');
-});
-Route::controller(\App\Http\Controllers\ReconcileSuppliersController::class)->group(function () {
-    Route::post('/suppliers/reconcile', 'reconcileSuppliers');
-});
-Route::prefix('tickets')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignTicketsController::class);
-});
-Route::controller(\App\Http\Controllers\ReviewPatientsController::class)->group(function () {
-    Route::post('/patients/review', 'reviewPatients');
-});
-Route::name('enrollments.approve')->post('/enrollments/approve', \App\Http\Controllers\ApproveEnrollmentsController::class);
-Route::name('agreements.close')->post('/agreements/close', \App\Http\Controllers\CloseAgreementsController::class);
-Route::match(['post'], '/jobs/rate', [\App\Http\Controllers\RateJobsController::class, 'rateJobs']);
-Route::name('reservations.reschedule')->post('/reservations/reschedule', \App\Http\Controllers\RescheduleReservationsController::class);
-Route::name('channels.estimate')->post('/channels/estimate', \App\Http\Controllers\EstimateChannelsController::class);
-Route::match(['post'], '/jobs/resume', [\App\Http\Controllers\ResumeJobsController::class, 'resumeJobs']);
-Route::name('plans.review')->post('/plans/review', \App\Http\Controllers\ReviewPlansController::class);
-Route::controller(\App\Http\Controllers\SettleShiftsController::class)->group(function () {
-    Route::post('/shifts/settle', 'settleShifts');
-});
-Route::prefix('allocations')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileAllocationsController::class);
-});
-Route::controller(\App\Http\Controllers\DuplicateRefundsController::class)->group(function () {
-    Route::post('/refunds/duplicate', 'duplicateRefunds');
-});
-Route::match(['post'], '/budgets/reconcile', [\App\Http\Controllers\ReconcileBudgetsController::class, 'reconcileBudgets']);
-Route::prefix('customers')->group(function () {
-    Route::post('schedule', \App\Http\Controllers\ScheduleCustomersController::class);
-});
-Route::match(['post'], '/teams/finalize', [\App\Http\Controllers\FinalizeTeamsController::class, 'finalizeTeams']);
-Route::name('orders.reassign')->post('/orders/reassign', \App\Http\Controllers\ReassignOrdersController::class);
-Route::prefix('branches')->group(function () {
-    Route::post('transfer/{id}', \App\Http\Controllers\TransferBranchesController::class)->where('id', '.*');
-});
-Route::prefix('donations')->group(function () {
-    Route::post('unlock', \App\Http\Controllers\UnlockDonationsController::class);
-});
-Route::name('accounts.split')->post('/accounts/split', \App\Http\Controllers\SplitAccountsController::class);
-Route::controller(\App\Http\Controllers\SuspendListingsController::class)->group(function () {
-    Route::post('/listings/suspend', 'suspendListings');
-});
-Route::name('prices.schedule')->post('/prices/schedule', \App\Http\Controllers\SchedulePricesController::class);
-Route::name('shipments.lock')->post('/shipments/lock', \App\Http\Controllers\LockShipmentsController::class);
-Route::match(['post'], '/partners/lock', [\App\Http\Controllers\LockPartnersController::class, 'lockPartners']);
-Route::controller(\App\Http\Controllers\TransferLeadsController::class)->group(function () {
-    Route::post('/leads/transfer', 'transferLeads');
-});
-Route::match(['post'], '/proposals/split', [\App\Http\Controllers\SplitProposalsController::class, 'splitProposals']);
-Route::controller(\App\Http\Controllers\ListSeasonsController::class)->group(function () {
-    Route::post('/seasons/list', 'listSeasons');
-});
-Route::name('rosters.estimate')->post('/rosters/estimate', \App\Http\Controllers\EstimateRostersController::class);
-Route::match(['post'], '/reservations/reconcile', [\App\Http\Controllers\ReconcileReservationsController::class, 'reconcileReservations']);
-Route::controller(\App\Http\Controllers\CreatePayoutsController::class)->group(function () {
-    Route::post('/payouts/create', 'createPayouts');
-});
-Route::prefix('tenants')->group(function () {
-    Route::post('suspend', \App\Http\Controllers\SuspendTenantsController::class);
-});
-Route::match(['post'], '/warranties/schedule', [\App\Http\Controllers\ScheduleWarrantiesController::class, 'scheduleWarranties']);
-Route::prefix('prices')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestorePricesController::class);
-});
-Route::name('tickets.confirm')->post('/tickets/confirm', \App\Http\Controllers\ConfirmTicketsController::class);
-Route::match(['post'], '/reviews/review', [\App\Http\Controllers\ReviewReviewsController::class, 'reviewReviews']);
-Route::prefix('budgets')->group(function () {
-    Route::post('archive', \App\Http\Controllers\ArchiveBudgetsController::class);
-});
-Route::prefix('leases')->group(function () {
-    Route::post('close', \App\Http\Controllers\CloseLeasesController::class);
-});
-Route::prefix('lots')->group(function () {
-    Route::post('tally', \App\Http\Controllers\TallyLotsController::class);
-});
-Route::name('bids.show')->post('/bids/show', \App\Http\Controllers\ShowBidsController::class);
-Route::name('products.approve')->post('/products/approve', \App\Http\Controllers\ApproveProductsController::class);
-Route::match(['post'], '/articles/close', [\App\Http\Controllers\CloseArticlesController::class, 'closeArticles']);
-Route::name('vendors.cancel')->post('/vendors/cancel', \App\Http\Controllers\CancelVendorsController::class);
-Route::prefix('bookings')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelBookingsController::class);
-});
-Route::prefix('tasks')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeTasksController::class);
-});
-Route::prefix('campaigns')->group(function () {
-    Route::post('close', \App\Http\Controllers\CloseCampaignsController::class);
-});
-Route::match(['post'], '/itineraries/summarize/{id}', [\App\Http\Controllers\SummarizeItinerariesController::class, 'summarizeItineraries'])->where('id', '.*');
-Route::match(['post'], '/packages/approve', [\App\Http\Controllers\ApprovePackagesController::class, 'approvePackages']);
-Route::name('itineraries.resume')->post('/itineraries/resume', \App\Http\Controllers\ResumeItinerariesController::class);
-Route::prefix('facilities')->group(function () {
-    Route::post('suspend', \App\Http\Controllers\SuspendFacilitiesController::class);
-});
-Route::prefix('registrations')->group(function () {
-    Route::post('list', \App\Http\Controllers\ListRegistrationsController::class);
-});
-Route::controller(\App\Http\Controllers\PauseReturnsController::class)->group(function () {
-    Route::post('/returns/pause', 'pauseReturns');
-});
-Route::prefix('portfolios')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcilePortfoliosController::class);
-});
-Route::prefix('benefits')->group(function () {
-    Route::post('estimate', \App\Http\Controllers\EstimateBenefitsController::class);
-});
-Route::name('quotes.finalize')->post('/quotes/finalize', \App\Http\Controllers\FinalizeQuotesController::class);
-Route::prefix('estimates')->group(function () {
-    Route::post('prioritize', \App\Http\Controllers\PrioritizeEstimatesController::class);
-});
-Route::match(['post'], '/lessons/close', [\App\Http\Controllers\CloseLessonsController::class, 'closeLessons']);
-Route::match(['post'], '/balances/track', [\App\Http\Controllers\TrackBalancesController::class, 'trackBalances']);
-Route::name('drivers.split')->post('/drivers/split', \App\Http\Controllers\SplitDriversController::class);
-Route::prefix('timesheets')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeTimesheetsController::class);
-});
-Route::match(['post'], '/balances/detail', [\App\Http\Controllers\DetailBalancesController::class, 'detailBalances']);
-Route::prefix('timesheets')->group(function () {
-    Route::post('approve', \App\Http\Controllers\ApproveTimesheetsController::class);
-});
-Route::match(['post'], '/visits/lock', [\App\Http\Controllers\LockVisitsController::class, 'lockVisits']);
-Route::prefix('seasons')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeSeasonsController::class);
-});
-Route::name('credits.detail')->post('/credits/detail', \App\Http\Controllers\DetailCreditsController::class);
-Route::controller(\App\Http\Controllers\ReviewVenuesController::class)->group(function () {
-    Route::post('/venues/review', 'reviewVenues');
-});
-Route::controller(\App\Http\Controllers\ArchiveFleetsController::class)->group(function () {
-    Route::post('/fleets/archive', 'archiveFleets');
-});
-Route::name('bids.extend')->post('/bids/extend', \App\Http\Controllers\ExtendBidsController::class);
-Route::name('plans.rate')->post('/plans/rate', \App\Http\Controllers\RatePlansController::class);
-Route::match(['post'], '/coupons/assign', [\App\Http\Controllers\AssignCouponsController::class, 'assignCoupons']);
-Route::match(['post'], '/discounts/schedule', [\App\Http\Controllers\ScheduleDiscountsController::class, 'scheduleDiscounts']);
-Route::name('collections.price')->post('/collections/price/{id}', \App\Http\Controllers\PriceCollectionsController::class)->where('id', '.*');
-Route::controller(\App\Http\Controllers\RestoreTenantsController::class)->group(function () {
-    Route::post('/tenants/restore', 'restoreTenants');
-});
-Route::controller(\App\Http\Controllers\ReconcileTransfersController::class)->group(function () {
-    Route::post('/transfers/reconcile', 'reconcileTransfers');
-});
-Route::match(['post'], '/badges/list', [\App\Http\Controllers\ListBadgesController::class, 'listBadges']);
-Route::name('prescriptions.plan')->post('/prescriptions/plan', \App\Http\Controllers\PlanPrescriptionsController::class);
-Route::controller(\App\Http\Controllers\CancelArticlesController::class)->group(function () {
-    Route::post('/articles/cancel', 'cancelArticles');
-});
-Route::name('contracts.merge')->post('/contracts/merge', \App\Http\Controllers\MergeContractsController::class);
-Route::name('reviews.plan')->post('/reviews/plan', \App\Http\Controllers\PlanReviewsController::class);
-Route::controller(\App\Http\Controllers\SubmitCouponsController::class)->group(function () {
-    Route::post('/coupons/submit', 'submitCoupons');
-});
-Route::name('guests.batch')->post('/guests/batch', \App\Http\Controllers\BatchGuestsController::class);
-Route::prefix('pickups')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishPickupsController::class);
-});
-Route::controller(\App\Http\Controllers\ShowVouchersController::class)->group(function () {
-    Route::post('/vouchers/show', 'showVouchers');
-});
-Route::prefix('credits')->group(function () {
-    Route::post('suspend', \App\Http\Controllers\SuspendCreditsController::class);
-});
-Route::match(['post'], '/memberships/submit', [\App\Http\Controllers\SubmitMembershipsController::class, 'submitMemberships']);
-Route::controller(\App\Http\Controllers\PublishStoresController::class)->group(function () {
-    Route::post('/stores/publish', 'publishStores');
-});
-Route::prefix('prescriptions')->group(function () {
-    Route::post('confirm', \App\Http\Controllers\ConfirmPrescriptionsController::class);
-});
-Route::name('discounts.notify')->post('/discounts/notify', \App\Http\Controllers\NotifyDiscountsController::class);
-Route::controller(\App\Http\Controllers\ListSegmentsController::class)->group(function () {
-    Route::post('/segments/list', 'listSegments');
-});
-Route::match(['post'], '/tenants/detail', [\App\Http\Controllers\DetailTenantsController::class, 'detailTenants']);
-Route::prefix('teams')->group(function () {
-    Route::post('hold', \App\Http\Controllers\HoldTeamsController::class);
-});
-Route::match(['post'], '/projects/show', [\App\Http\Controllers\ShowProjectsController::class, 'showProjects']);
-Route::controller(\App\Http\Controllers\ReopenPositionsController::class)->group(function () {
-    Route::post('/positions/reopen', 'reopenPositions');
-});
-Route::prefix('pickups')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenPickupsController::class);
-});
-Route::prefix('shifts')->group(function () {
-    Route::post('list', \App\Http\Controllers\ListShiftsController::class);
-});
-Route::match(['post'], '/trips/split', [\App\Http\Controllers\SplitTripsController::class, 'splitTrips']);
-Route::name('patients.update')->post('/patients/update', \App\Http\Controllers\UpdatePatientsController::class);
-Route::name('deposits.reopen')->post('/deposits/reopen', \App\Http\Controllers\ReopenDepositsController::class);
-Route::prefix('menus')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelMenusController::class);
-});
-Route::prefix('visits')->group(function () {
-    Route::post('batch', \App\Http\Controllers\BatchVisitsController::class);
-});
-Route::controller(\App\Http\Controllers\ScheduleEnrollmentsController::class)->group(function () {
-    Route::post('/enrollments/schedule', 'scheduleEnrollments');
-});
-Route::name('orders.publish')->post('/orders/publish', \App\Http\Controllers\PublishOrdersController::class);
-Route::name('branches.create')->post('/branches/create', \App\Http\Controllers\CreateBranchesController::class);
-Route::prefix('facilities')->group(function () {
-    Route::post('reschedule/{id}', \App\Http\Controllers\RescheduleFacilitiesController::class)->where('id', '.*');
-});
 Route::name('prices.show')->post('/prices/show', \App\Http\Controllers\ShowPricesController::class);
-Route::name('memberships.merge')->post('/memberships/merge', \App\Http\Controllers\MergeMembershipsController::class);
-Route::controller(\App\Http\Controllers\ReconcileQuotesController::class)->group(function () {
-    Route::post('/quotes/reconcile', 'reconcileQuotes');
+Route::prefix('contracts')->group(function () {
+    Route::post('detail', \App\Http\Controllers\DetailContractsController::class);
 });
-Route::controller(\App\Http\Controllers\ReservePickupsController::class)->group(function () {
-    Route::post('/pickups/reserve/{id}', 'reservePickups')->where('id', '.*');
+Route::controller(\App\Http\Controllers\HoldDepartmentsController::class)->group(function () {
+    Route::post('/departments/hold/{id}', 'holdDepartments')->where('id', '.*');
 });
-Route::name('loans.resume')->post('/loans/resume', \App\Http\Controllers\ResumeLoansController::class);
-Route::name('invoices.hold')->post('/invoices/hold', \App\Http\Controllers\HoldInvoicesController::class);
-Route::prefix('positions')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestorePositionsController::class);
+Route::controller(\App\Http\Controllers\FinalizePlansController::class)->group(function () {
+    Route::post('/plans/finalize', 'finalizePlans');
 });
-Route::controller(\App\Http\Controllers\NotifyAppointmentsController::class)->group(function () {
-    Route::post('/appointments/notify', 'notifyAppointments');
+Route::match(['post'], '/contracts/show', [\App\Http\Controllers\ShowContractsController::class, 'showContracts']);
+Route::name('assets.submit')->post('/assets/submit/{id}', \App\Http\Controllers\SubmitAssetsController::class)->where('id', '.*');
+Route::name('prescriptions.lock')->post('/prescriptions/lock', \App\Http\Controllers\LockPrescriptionsController::class);
+Route::match(['post'], '/returns/publish', [\App\Http\Controllers\PublishReturnsController::class, 'publishReturns']);
+Route::name('deliveries.reconcile')->post('/deliveries/reconcile', \App\Http\Controllers\ReconcileDeliveriesController::class);
+Route::match(['post'], '/products/schedule', [\App\Http\Controllers\ScheduleProductsController::class, 'scheduleProducts']);
+Route::name('tickets.hold')->post('/tickets/hold', \App\Http\Controllers\HoldTicketsController::class);
+Route::match(['post'], '/addresses/approve', [\App\Http\Controllers\ApproveAddressesController::class, 'approveAddresses']);
+Route::prefix('forecasts')->group(function () {
+    Route::post('hold', \App\Http\Controllers\HoldForecastsController::class);
 });
-Route::controller(\App\Http\Controllers\PublishVisitsController::class)->group(function () {
-    Route::post('/visits/publish', 'publishVisits');
+Route::match(['post'], '/invoices/publish', [\App\Http\Controllers\PublishInvoicesController::class, 'publishInvoices']);
+Route::match(['post'], '/rentals/cancel', [\App\Http\Controllers\CancelRentalsController::class, 'cancelRentals']);
+Route::controller(\App\Http\Controllers\CancelForecastsController::class)->group(function () {
+    Route::post('/forecasts/cancel', 'cancelForecasts');
 });
-Route::match(['post'], '/devices/tally', [\App\Http\Controllers\TallyDevicesController::class, 'tallyDevices']);
-Route::match(['post'], '/badges/prioritize', [\App\Http\Controllers\PrioritizeBadgesController::class, 'prioritizeBadges']);
-Route::controller(\App\Http\Controllers\MergeParcelsController::class)->group(function () {
-    Route::post('/parcels/merge', 'mergeParcels');
+Route::name('accounts.merge')->post('/accounts/merge', \App\Http\Controllers\MergeAccountsController::class);
+Route::prefix('departments')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankDepartmentsController::class);
 });
-Route::name('rewards.resume')->post('/rewards/resume', \App\Http\Controllers\ResumeRewardsController::class);
-Route::name('purchases.close')->post('/purchases/close', \App\Http\Controllers\ClosePurchasesController::class);
-Route::prefix('guests')->group(function () {
-    Route::post('show', \App\Http\Controllers\ShowGuestsController::class);
+Route::controller(\App\Http\Controllers\ResumeCreditsController::class)->group(function () {
+    Route::post('/credits/resume', 'resumeCredits');
 });
-Route::prefix('products')->group(function () {
-    Route::post('lock', \App\Http\Controllers\LockProductsController::class);
+Route::match(['post'], '/lessons/tally', [\App\Http\Controllers\TallyLessonsController::class, 'tallyLessons']);
+Route::controller(\App\Http\Controllers\HoldReviewsController::class)->group(function () {
+    Route::post('/reviews/hold', 'holdReviews');
 });
-Route::match(['post'], '/contracts/suspend', [\App\Http\Controllers\SuspendContractsController::class, 'suspendContracts']);
-Route::prefix('facilities')->group(function () {
-    Route::post('pin', \App\Http\Controllers\PinFacilitiesController::class);
+Route::prefix('payouts')->group(function () {
+    Route::post('pin', \App\Http\Controllers\PinPayoutsController::class);
 });
-Route::controller(\App\Http\Controllers\TransferClinicsController::class)->group(function () {
-    Route::post('/clinics/transfer', 'transferClinics');
+Route::controller(\App\Http\Controllers\PlanReturnsController::class)->group(function () {
+    Route::post('/returns/plan', 'planReturns');
 });
-Route::prefix('prescriptions')->group(function () {
-    Route::post('activate', \App\Http\Controllers\ActivatePrescriptionsController::class);
+Route::prefix('proposals')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanProposalsController::class);
 });
-Route::match(['post'], '/payouts/restore', [\App\Http\Controllers\RestorePayoutsController::class, 'restorePayouts']);
-Route::match(['post'], '/carts/update', [\App\Http\Controllers\UpdateCartsController::class, 'updateCarts']);
-Route::prefix('tasks')->group(function () {
-    Route::post('close', \App\Http\Controllers\CloseTasksController::class);
+Route::match(['post'], '/proposals/notify', [\App\Http\Controllers\NotifyProposalsController::class, 'notifyProposals']);
+Route::controller(\App\Http\Controllers\CancelPurchasesController::class)->group(function () {
+    Route::post('/purchases/cancel', 'cancelPurchases');
 });
-Route::name('allocations.archive')->post('/allocations/archive', \App\Http\Controllers\ArchiveAllocationsController::class);
-Route::name('carts.prioritize')->post('/carts/prioritize', \App\Http\Controllers\PrioritizeCartsController::class);
-Route::controller(\App\Http\Controllers\CreateOrdersController::class)->group(function () {
-    Route::post('/orders/create', 'createOrders');
+Route::name('projects.approve')->post('/projects/approve', \App\Http\Controllers\ApproveProjectsController::class);
+Route::name('agreements.summarize')->post('/agreements/summarize', \App\Http\Controllers\SummarizeAgreementsController::class);
+Route::match(['post'], '/warranties/pause', [\App\Http\Controllers\PauseWarrantiesController::class, 'pauseWarranties']);
+Route::match(['post'], '/forecasts/finalize', [\App\Http\Controllers\FinalizeForecastsController::class, 'finalizeForecasts']);
+Route::name('stores.submit')->post('/stores/submit', \App\Http\Controllers\SubmitStoresController::class);
+Route::name('itineraries.pause')->post('/itineraries/pause', \App\Http\Controllers\PauseItinerariesController::class);
+Route::prefix('batches')->group(function () {
+    Route::post('resume', \App\Http\Controllers\ResumeBatchesController::class);
 });
-Route::controller(\App\Http\Controllers\PublishRatingsController::class)->group(function () {
-    Route::post('/ratings/publish', 'publishRatings');
+Route::name('events.resume')->post('/events/resume', \App\Http\Controllers\ResumeEventsController::class);
+Route::prefix('memberships')->group(function () {
+    Route::post('price', \App\Http\Controllers\PriceMembershipsController::class);
 });
-Route::name('leases.price')->post('/leases/price/{id}', \App\Http\Controllers\PriceLeasesController::class)->where('id', '.*');
-Route::name('suppliers.show')->post('/suppliers/show', \App\Http\Controllers\ShowSuppliersController::class);
-Route::controller(\App\Http\Controllers\RankBidsController::class)->group(function () {
-    Route::post('/bids/rank/{id}', 'rankBids')->where('id', '.*');
+Route::name('fulfillments.publish')->post('/fulfillments/publish', \App\Http\Controllers\PublishFulfillmentsController::class);
+Route::name('carriers.lock')->post('/carriers/lock', \App\Http\Controllers\LockCarriersController::class);
+Route::match(['post'], '/categories/approve', [\App\Http\Controllers\ApproveCategoriesController::class, 'approveCategories']);
+Route::prefix('trainings')->group(function () {
+    Route::post('merge', \App\Http\Controllers\MergeTrainingsController::class);
 });
-Route::name('fulfillments.archive')->post('/fulfillments/archive', \App\Http\Controllers\ArchiveFulfillmentsController::class);
-Route::match(['post'], '/promotions/pin', [\App\Http\Controllers\PinPromotionsController::class, 'pinPromotions']);
-Route::name('contracts.price')->post('/contracts/price', \App\Http\Controllers\PriceContractsController::class);
-Route::prefix('warranties')->group(function () {
-    Route::post('tally', \App\Http\Controllers\TallyWarrantiesController::class);
+Route::controller(\App\Http\Controllers\ReviewArticlesController::class)->group(function () {
+    Route::post('/articles/review', 'reviewArticles');
 });
-Route::match(['post'], '/batches/reserve', [\App\Http\Controllers\ReserveBatchesController::class, 'reserveBatches']);
-Route::controller(\App\Http\Controllers\ApproveTermsController::class)->group(function () {
-    Route::post('/terms/approve', 'approveTerms');
+Route::controller(\App\Http\Controllers\DuplicateAppointmentsController::class)->group(function () {
+    Route::post('/appointments/duplicate', 'duplicateAppointments');
 });
-Route::prefix('appointments')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileAppointmentsController::class);
+Route::match(['post'], '/addresses/rank', [\App\Http\Controllers\RankAddressesController::class, 'rankAddresses']);
+Route::name('stores.reconcile')->post('/stores/reconcile', \App\Http\Controllers\ReconcileStoresController::class);
+Route::prefix('refunds')->group(function () {
+    Route::post('prioritize', \App\Http\Controllers\PrioritizeRefundsController::class);
 });
-Route::prefix('courses')->group(function () {
-    Route::post('reassign', \App\Http\Controllers\ReassignCoursesController::class);
-});
-Route::name('refunds.extend')->post('/refunds/extend', \App\Http\Controllers\ExtendRefundsController::class);
-Route::prefix('positions')->group(function () {
-    Route::post('submit', \App\Http\Controllers\SubmitPositionsController::class);
-});
-Route::prefix('itineraries')->group(function () {
-    Route::post('review', \App\Http\Controllers\ReviewItinerariesController::class);
-});
-Route::match(['post'], '/installments/review', [\App\Http\Controllers\ReviewInstallmentsController::class, 'reviewInstallments']);
-Route::name('tenants.submit')->post('/tenants/submit', \App\Http\Controllers\SubmitTenantsController::class);
-Route::match(['post'], '/leases/assign', [\App\Http\Controllers\AssignLeasesController::class, 'assignLeases']);
-Route::name('quotes.close')->post('/quotes/close', \App\Http\Controllers\CloseQuotesController::class);
-Route::controller(\App\Http\Controllers\RankRegistrationsController::class)->group(function () {
-    Route::post('/registrations/rank', 'rankRegistrations');
-});
-Route::controller(\App\Http\Controllers\ResumeCampaignsController::class)->group(function () {
-    Route::post('/campaigns/resume', 'resumeCampaigns');
-});
+Route::match(['post'], '/shifts/activate', [\App\Http\Controllers\ActivateShiftsController::class, 'activateShifts']);
 Route::prefix('fulfillments')->group(function () {
-    Route::post('approve', \App\Http\Controllers\ApproveFulfillmentsController::class);
+    Route::post('transfer', \App\Http\Controllers\TransferFulfillmentsController::class);
 });
-Route::match(['post'], '/categories/create', [\App\Http\Controllers\CreateCategoriesController::class, 'createCategories']);
-Route::match(['post'], '/proposals/rank', [\App\Http\Controllers\RankProposalsController::class, 'rankProposals']);
-Route::match(['post'], '/partners/update', [\App\Http\Controllers\UpdatePartnersController::class, 'updatePartners']);
-Route::match(['post'], '/guests/review', [\App\Http\Controllers\ReviewGuestsController::class, 'reviewGuests']);
-Route::controller(\App\Http\Controllers\FinalizeMilestonesController::class)->group(function () {
-    Route::post('/milestones/finalize', 'finalizeMilestones');
-});
-Route::name('suppliers.rate')->post('/suppliers/rate', \App\Http\Controllers\RateSuppliersController::class);
-Route::controller(\App\Http\Controllers\UnlockSeasonsController::class)->group(function () {
-    Route::post('/seasons/unlock', 'unlockSeasons');
-});
-Route::name('badges.create')->post('/badges/create', \App\Http\Controllers\CreateBadgesController::class);
-Route::prefix('surveys')->group(function () {
-    Route::post('submit', \App\Http\Controllers\SubmitSurveysController::class);
-});
-Route::name('installments.restore')->post('/installments/restore', \App\Http\Controllers\RestoreInstallmentsController::class);
-Route::match(['post'], '/seasons/archive', [\App\Http\Controllers\ArchiveSeasonsController::class, 'archiveSeasons']);
-Route::name('appointments.confirm')->post('/appointments/confirm', \App\Http\Controllers\ConfirmAppointmentsController::class);
-Route::match(['post'], '/units/update', [\App\Http\Controllers\UpdateUnitsController::class, 'updateUnits']);
-Route::match(['post'], '/coupons/notify', [\App\Http\Controllers\NotifyCouponsController::class, 'notifyCoupons']);
-Route::prefix('parcels')->group(function () {
-    Route::post('pin', \App\Http\Controllers\PinParcelsController::class);
-});
-Route::match(['post'], '/addresses/price', [\App\Http\Controllers\PriceAddressesController::class, 'priceAddresses']);
-Route::match(['post'], '/products/plan', [\App\Http\Controllers\PlanProductsController::class, 'planProducts']);
-Route::match(['post'], '/positions/hold', [\App\Http\Controllers\HoldPositionsController::class, 'holdPositions']);
-Route::name('receipts.price')->post('/receipts/price', \App\Http\Controllers\PriceReceiptsController::class);
-Route::match(['post'], '/warehouses/duplicate', [\App\Http\Controllers\DuplicateWarehousesController::class, 'duplicateWarehouses']);
-Route::prefix('rewards')->group(function () {
-    Route::post('suspend', \App\Http\Controllers\SuspendRewardsController::class);
-});
-Route::controller(\App\Http\Controllers\NotifyArticlesController::class)->group(function () {
-    Route::post('/articles/notify', 'notifyArticles');
-});
-Route::controller(\App\Http\Controllers\TransferTrainingsController::class)->group(function () {
-    Route::post('/trainings/transfer', 'transferTrainings');
-});
-Route::controller(\App\Http\Controllers\ShowFulfillmentsController::class)->group(function () {
-    Route::post('/fulfillments/show/{id}', 'showFulfillments')->where('id', '.*');
-});
-Route::prefix('purchases')->group(function () {
-    Route::post('transfer', \App\Http\Controllers\TransferPurchasesController::class);
-});
-Route::prefix('benefits')->group(function () {
-    Route::post('track', \App\Http\Controllers\TrackBenefitsController::class);
-});
-Route::controller(\App\Http\Controllers\CancelFacilitiesController::class)->group(function () {
-    Route::post('/facilities/cancel', 'cancelFacilities');
-});
-Route::prefix('reservations')->group(function () {
-    Route::post('estimate', \App\Http\Controllers\EstimateReservationsController::class);
+Route::controller(\App\Http\Controllers\TransferDeliveriesController::class)->group(function () {
+    Route::post('/deliveries/transfer', 'transferDeliveries');
 });
 Route::prefix('partners')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelPartnersController::class);
+    Route::post('approve', \App\Http\Controllers\ApprovePartnersController::class);
 });
-Route::match(['post'], '/segments/batch', [\App\Http\Controllers\BatchSegmentsController::class, 'batchSegments']);
-Route::match(['post'], '/budgets/resume', [\App\Http\Controllers\ResumeBudgetsController::class, 'resumeBudgets']);
-Route::controller(\App\Http\Controllers\PublishCampaignsController::class)->group(function () {
-    Route::post('/campaigns/publish', 'publishCampaigns');
+Route::controller(\App\Http\Controllers\ApproveQuotesController::class)->group(function () {
+    Route::post('/quotes/approve', 'approveQuotes');
 });
-Route::match(['post'], '/trips/cancel', [\App\Http\Controllers\CancelTripsController::class, 'cancelTrips']);
-Route::match(['post'], '/registrations/tally', [\App\Http\Controllers\TallyRegistrationsController::class, 'tallyRegistrations']);
-Route::prefix('courses')->group(function () {
-    Route::post('extend', \App\Http\Controllers\ExtendCoursesController::class);
+Route::match(['post'], '/tickets/confirm', [\App\Http\Controllers\ConfirmTicketsController::class, 'confirmTickets']);
+Route::name('drivers.pause')->post('/drivers/pause', \App\Http\Controllers\PauseDriversController::class);
+Route::prefix('collections')->group(function () {
+    Route::post('summarize', \App\Http\Controllers\SummarizeCollectionsController::class);
 });
-Route::prefix('expenses')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenExpensesController::class);
+Route::name('inspections.prioritize')->post('/inspections/prioritize', \App\Http\Controllers\PrioritizeInspectionsController::class);
+Route::controller(\App\Http\Controllers\UnlockRostersController::class)->group(function () {
+    Route::post('/rosters/unlock', 'unlockRosters');
 });
-Route::name('terms.summarize')->post('/terms/summarize', \App\Http\Controllers\SummarizeTermsController::class);
-Route::controller(\App\Http\Controllers\ShowAccountsController::class)->group(function () {
-    Route::post('/accounts/show', 'showAccounts');
+Route::match(['post'], '/listings/pin', [\App\Http\Controllers\PinListingsController::class, 'pinListings']);
+Route::name('carts.track')->post('/carts/track', \App\Http\Controllers\TrackCartsController::class);
+Route::match(['post'], '/trainings/create', [\App\Http\Controllers\CreateTrainingsController::class, 'createTrainings']);
+Route::prefix('receipts')->group(function () {
+    Route::post('tally', \App\Http\Controllers\TallyReceiptsController::class);
 });
-Route::match(['post'], '/credits/approve', [\App\Http\Controllers\ApproveCreditsController::class, 'approveCredits']);
-Route::name('appointments.plan')->post('/appointments/plan', \App\Http\Controllers\PlanAppointmentsController::class);
-Route::prefix('terms')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelTermsController::class);
+Route::prefix('trainings')->group(function () {
+    Route::post('suspend', \App\Http\Controllers\SuspendTrainingsController::class);
 });
-Route::prefix('jobs')->group(function () {
-    Route::post('update', \App\Http\Controllers\UpdateJobsController::class);
+Route::match(['post'], '/courses/review', [\App\Http\Controllers\ReviewCoursesController::class, 'reviewCourses']);
+Route::prefix('teams')->group(function () {
+    Route::post('pause', \App\Http\Controllers\PauseTeamsController::class);
 });
-Route::controller(\App\Http\Controllers\PauseSurveysController::class)->group(function () {
-    Route::post('/surveys/pause', 'pauseSurveys');
+Route::name('itineraries.tally')->post('/itineraries/tally', \App\Http\Controllers\TallyItinerariesController::class);
+Route::match(['post'], '/bids/tally', [\App\Http\Controllers\TallyBidsController::class, 'tallyBids']);
+Route::name('tickets.publish')->post('/tickets/publish', \App\Http\Controllers\PublishTicketsController::class);
+Route::match(['post'], '/suppliers/transfer', [\App\Http\Controllers\TransferSuppliersController::class, 'transferSuppliers']);
+Route::match(['post'], '/returns/review', [\App\Http\Controllers\ReviewReturnsController::class, 'reviewReturns']);
+Route::prefix('bids')->group(function () {
+    Route::post('restore', \App\Http\Controllers\RestoreBidsController::class);
 });
-Route::controller(\App\Http\Controllers\LockMenusController::class)->group(function () {
-    Route::post('/menus/lock', 'lockMenus');
+Route::controller(\App\Http\Controllers\ActivateProjectsController::class)->group(function () {
+    Route::post('/projects/activate', 'activateProjects');
 });
-Route::name('products.show')->post('/products/show/{id}', \App\Http\Controllers\ShowProductsController::class)->where('id', '.*');
-Route::match(['post'], '/itineraries/rank', [\App\Http\Controllers\RankItinerariesController::class, 'rankItineraries']);
-Route::prefix('memberships')->group(function () {
-    Route::post('split', \App\Http\Controllers\SplitMembershipsController::class);
+Route::prefix('guests')->group(function () {
+    Route::post('hold/{id}', \App\Http\Controllers\HoldGuestsController::class)->where('id', '.*');
 });
-Route::match(['post'], '/events/merge', [\App\Http\Controllers\MergeEventsController::class, 'mergeEvents']);
-Route::match(['post'], '/workorders/reconcile', [\App\Http\Controllers\ReconcileWorkordersController::class, 'reconcileWorkorders']);
-Route::controller(\App\Http\Controllers\ActivatePledgesController::class)->group(function () {
-    Route::post('/pledges/activate', 'activatePledges');
+Route::name('refunds.lock')->post('/refunds/lock/{id}', \App\Http\Controllers\LockRefundsController::class)->where('id', '.*');
+Route::match(['post'], '/ratings/review', [\App\Http\Controllers\ReviewRatingsController::class, 'reviewRatings']);
+Route::name('batches.unlock')->post('/batches/unlock', \App\Http\Controllers\UnlockBatchesController::class);
+Route::prefix('assets')->group(function () {
+    Route::post('extend', \App\Http\Controllers\ExtendAssetsController::class);
 });
-Route::match(['post'], '/purchases/notify', [\App\Http\Controllers\NotifyPurchasesController::class, 'notifyPurchases']);
-Route::prefix('trips')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeTripsController::class);
+Route::match(['post'], '/vouchers/batch', [\App\Http\Controllers\BatchVouchersController::class, 'batchVouchers']);
+Route::prefix('payouts')->group(function () {
+    Route::post('transfer', \App\Http\Controllers\TransferPayoutsController::class);
 });
-Route::controller(\App\Http\Controllers\RankDiscountsController::class)->group(function () {
-    Route::post('/discounts/rank', 'rankDiscounts');
-});
-Route::name('trips.reopen')->post('/trips/reopen', \App\Http\Controllers\ReopenTripsController::class);
-Route::name('inspections.schedule')->post('/inspections/schedule', \App\Http\Controllers\ScheduleInspectionsController::class);
-Route::name('installments.archive')->post('/installments/archive', \App\Http\Controllers\ArchiveInstallmentsController::class);
-Route::prefix('carts')->group(function () {
-    Route::post('list', \App\Http\Controllers\ListCartsController::class);
-});
-Route::name('departments.extend')->post('/departments/extend', \App\Http\Controllers\ExtendDepartmentsController::class);
-Route::name('transfers.confirm')->post('/transfers/confirm', \App\Http\Controllers\ConfirmTransfersController::class);
-Route::match(['post'], '/benefits/restore', [\App\Http\Controllers\RestoreBenefitsController::class, 'restoreBenefits']);
-Route::match(['post'], '/terms/plan', [\App\Http\Controllers\PlanTermsController::class, 'planTerms']);
-Route::prefix('carts')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileCartsController::class);
-});
-Route::controller(\App\Http\Controllers\PauseReviewsController::class)->group(function () {
-    Route::post('/reviews/pause', 'pauseReviews');
-});
-Route::match(['post'], '/vehicles/summarize', [\App\Http\Controllers\SummarizeVehiclesController::class, 'summarizeVehicles']);
-Route::controller(\App\Http\Controllers\ReopenAssetsController::class)->group(function () {
-    Route::post('/assets/reopen/{id}', 'reopenAssets')->where('id', '.*');
-});
-Route::name('installments.publish')->post('/installments/publish', \App\Http\Controllers\PublishInstallmentsController::class);
-Route::match(['post'], '/receipts/lock', [\App\Http\Controllers\LockReceiptsController::class, 'lockReceipts']);
-Route::name('periods.assign')->post('/periods/assign', \App\Http\Controllers\AssignPeriodsController::class);
-Route::name('categories.settle')->post('/categories/settle', \App\Http\Controllers\SettleCategoriesController::class);
-Route::match(['post'], '/articles/prioritize', [\App\Http\Controllers\PrioritizeArticlesController::class, 'prioritizeArticles']);
-Route::controller(\App\Http\Controllers\PlanPackagesController::class)->group(function () {
-    Route::post('/packages/plan', 'planPackages');
-});
-Route::controller(\App\Http\Controllers\UpdatePayoutsController::class)->group(function () {
-    Route::post('/payouts/update', 'updatePayouts');
-});
-Route::match(['post'], '/carriers/prioritize', [\App\Http\Controllers\PrioritizeCarriersController::class, 'prioritizeCarriers']);
-Route::match(['post'], '/jobs/tally', [\App\Http\Controllers\TallyJobsController::class, 'tallyJobs']);
-Route::name('quotes.submit')->post('/quotes/submit', \App\Http\Controllers\SubmitQuotesController::class);
-Route::controller(\App\Http\Controllers\SuspendJobsController::class)->group(function () {
-    Route::post('/jobs/suspend', 'suspendJobs');
-});
-Route::match(['post'], '/clinics/submit', [\App\Http\Controllers\SubmitClinicsController::class, 'submitClinics']);
-Route::name('vendors.batch')->post('/vendors/batch', \App\Http\Controllers\BatchVendorsController::class);
+Route::match(['post'], '/devices/summarize', [\App\Http\Controllers\SummarizeDevicesController::class, 'summarizeDevices']);
 Route::prefix('prescriptions')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignPrescriptionsController::class);
+    Route::post('merge', \App\Http\Controllers\MergePrescriptionsController::class);
 });
-Route::match(['post'], '/prices/plan', [\App\Http\Controllers\PlanPricesController::class, 'planPrices']);
-Route::match(['post'], '/agreements/publish/{id}', [\App\Http\Controllers\PublishAgreementsController::class, 'publishAgreements'])->where('id', '.*');
-Route::controller(\App\Http\Controllers\ReviewBatchesController::class)->group(function () {
-    Route::post('/batches/review', 'reviewBatches');
+Route::controller(\App\Http\Controllers\NotifyVisitsController::class)->group(function () {
+    Route::post('/visits/notify', 'notifyVisits');
 });
-Route::match(['post'], '/teams/restore', [\App\Http\Controllers\RestoreTeamsController::class, 'restoreTeams']);
-Route::name('portfolios.merge')->post('/portfolios/merge', \App\Http\Controllers\MergePortfoliosController::class);
-Route::prefix('portfolios')->group(function () {
-    Route::post('price', \App\Http\Controllers\PricePortfoliosController::class);
+Route::prefix('shipments')->group(function () {
+    Route::post('schedule', \App\Http\Controllers\ScheduleShipmentsController::class);
 });
-Route::match(['post'], '/pledges/track', [\App\Http\Controllers\TrackPledgesController::class, 'trackPledges']);
-Route::name('orders.hold')->post('/orders/hold', \App\Http\Controllers\HoldOrdersController::class);
-Route::match(['post'], '/prices/rank/{id}', [\App\Http\Controllers\RankPricesController::class, 'rankPrices'])->where('id', '.*');
-Route::prefix('wishlists')->group(function () {
-    Route::post('activate', \App\Http\Controllers\ActivateWishlistsController::class);
+Route::match(['post'], '/warehouses/tally/{id}', [\App\Http\Controllers\TallyWarehousesController::class, 'tallyWarehouses'])->where('id', '.*');
+Route::controller(\App\Http\Controllers\ActivateClaimsController::class)->group(function () {
+    Route::post('/claims/activate', 'activateClaims');
 });
-Route::match(['post'], '/partners/price', [\App\Http\Controllers\PricePartnersController::class, 'pricePartners']);
+Route::name('categories.reassign')->post('/categories/reassign', \App\Http\Controllers\ReassignCategoriesController::class);
+Route::name('categories.pause')->post('/categories/pause', \App\Http\Controllers\PauseCategoriesController::class);
+Route::match(['post'], '/departments/settle', [\App\Http\Controllers\SettleDepartmentsController::class, 'settleDepartments']);
+Route::match(['post'], '/timesheets/submit', [\App\Http\Controllers\SubmitTimesheetsController::class, 'submitTimesheets']);
 Route::prefix('addresses')->group(function () {
-    Route::post('rank', \App\Http\Controllers\RankAddressesController::class);
+    Route::post('list', \App\Http\Controllers\ListAddressesController::class);
 });
-Route::controller(\App\Http\Controllers\SuspendVisitsController::class)->group(function () {
-    Route::post('/visits/suspend', 'suspendVisits');
+Route::match(['post'], '/facilities/close', [\App\Http\Controllers\CloseFacilitiesController::class, 'closeFacilities']);
+Route::match(['post'], '/bookings/lock', [\App\Http\Controllers\LockBookingsController::class, 'lockBookings']);
+Route::prefix('vehicles')->group(function () {
+    Route::post('merge', \App\Http\Controllers\MergeVehiclesController::class);
 });
-Route::name('invoices.transfer')->post('/invoices/transfer', \App\Http\Controllers\TransferInvoicesController::class);
-Route::controller(\App\Http\Controllers\DetailOrdersController::class)->group(function () {
-    Route::post('/orders/detail', 'detailOrders');
-});
-Route::controller(\App\Http\Controllers\HoldChannelsController::class)->group(function () {
-    Route::post('/channels/hold', 'holdChannels');
-});
-Route::match(['post'], '/tenants/approve', [\App\Http\Controllers\ApproveTenantsController::class, 'approveTenants']);
-Route::match(['post'], '/contacts/cancel', [\App\Http\Controllers\CancelContactsController::class, 'cancelContacts']);
-Route::match(['post'], '/wishlists/pause/{id}', [\App\Http\Controllers\PauseWishlistsController::class, 'pauseWishlists'])->where('id', '.*');
-Route::controller(\App\Http\Controllers\UnlockContractsController::class)->group(function () {
-    Route::post('/contracts/unlock/{id}', 'unlockContracts')->where('id', '.*');
-});
-Route::prefix('packages')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignPackagesController::class);
-});
-Route::prefix('rentals')->group(function () {
-    Route::post('price', \App\Http\Controllers\PriceRentalsController::class);
+Route::match(['post'], '/departments/confirm', [\App\Http\Controllers\ConfirmDepartmentsController::class, 'confirmDepartments']);
+Route::match(['post'], '/tours/rank/{id}', [\App\Http\Controllers\RankToursController::class, 'rankTours'])->where('id', '.*');
+Route::prefix('shipments')->group(function () {
+    Route::post('update', \App\Http\Controllers\UpdateShipmentsController::class);
 });
 Route::prefix('campaigns')->group(function () {
-    Route::post('finalize', \App\Http\Controllers\FinalizeCampaignsController::class);
+    Route::post('reassign', \App\Http\Controllers\ReassignCampaignsController::class);
 });
-Route::controller(\App\Http\Controllers\SettleRegistrationsController::class)->group(function () {
-    Route::post('/registrations/settle', 'settleRegistrations');
-});
-Route::match(['post'], '/contacts/estimate/{id}', [\App\Http\Controllers\EstimateContactsController::class, 'estimateContacts'])->where('id', '.*');
-Route::name('segments.duplicate')->post('/segments/duplicate', \App\Http\Controllers\DuplicateSegmentsController::class);
-Route::name('kits.reconcile')->post('/kits/reconcile', \App\Http\Controllers\ReconcileKitsController::class);
-Route::prefix('assets')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeAssetsController::class);
-});
-Route::match(['post'], '/pickups/approve', [\App\Http\Controllers\ApprovePickupsController::class, 'approvePickups']);
-Route::controller(\App\Http\Controllers\ReschedulePlansController::class)->group(function () {
-    Route::post('/plans/reschedule', 'reschedulePlans');
-});
-Route::prefix('batches')->group(function () {
-    Route::post('show', \App\Http\Controllers\ShowBatchesController::class);
-});
-Route::prefix('tenants')->group(function () {
-    Route::post('prioritize', \App\Http\Controllers\PrioritizeTenantsController::class);
-});
-Route::match(['post'], '/returns/resume', [\App\Http\Controllers\ResumeReturnsController::class, 'resumeReturns']);
-Route::name('tours.duplicate')->post('/tours/duplicate', \App\Http\Controllers\DuplicateToursController::class);
-Route::controller(\App\Http\Controllers\EstimateReceiptsController::class)->group(function () {
-    Route::post('/receipts/estimate', 'estimateReceipts');
-});
-Route::name('contracts.duplicate')->post('/contracts/duplicate', \App\Http\Controllers\DuplicateContractsController::class);
-Route::prefix('products')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileProductsController::class);
-});
-Route::match(['post'], '/benefits/show', [\App\Http\Controllers\ShowBenefitsController::class, 'showBenefits']);
-Route::name('loans.pin')->post('/loans/pin', \App\Http\Controllers\PinLoansController::class);
-Route::prefix('balances')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelBalancesController::class);
-});
-Route::match(['post'], '/deliveries/resume', [\App\Http\Controllers\ResumeDeliveriesController::class, 'resumeDeliveries']);
-Route::name('prescriptions.settle')->post('/prescriptions/settle', \App\Http\Controllers\SettlePrescriptionsController::class);
-Route::match(['post'], '/agreements/reschedule', [\App\Http\Controllers\RescheduleAgreementsController::class, 'rescheduleAgreements']);
-Route::prefix('lessons')->group(function () {
-    Route::post('unlock', \App\Http\Controllers\UnlockLessonsController::class);
-});
-Route::match(['post'], '/vouchers/summarize', [\App\Http\Controllers\SummarizeVouchersController::class, 'summarizeVouchers']);
-Route::match(['post'], '/warranties/duplicate', [\App\Http\Controllers\DuplicateWarrantiesController::class, 'duplicateWarranties']);
-Route::name('tickets.archive')->post('/tickets/archive', \App\Http\Controllers\ArchiveTicketsController::class);
-Route::name('products.duplicate')->post('/products/duplicate', \App\Http\Controllers\DuplicateProductsController::class);
-Route::match(['post'], '/kits/pin/{id}', [\App\Http\Controllers\PinKitsController::class, 'pinKits'])->where('id', '.*');
-Route::name('orders.submit')->post('/orders/submit', \App\Http\Controllers\SubmitOrdersController::class);
-Route::prefix('deposits')->group(function () {
-    Route::post('extend', \App\Http\Controllers\ExtendDepositsController::class);
-});
-Route::prefix('rentals')->group(function () {
-    Route::post('reassign', \App\Http\Controllers\ReassignRentalsController::class);
-});
-Route::controller(\App\Http\Controllers\PinDonationsController::class)->group(function () {
-    Route::post('/donations/pin', 'pinDonations');
-});
-Route::prefix('seasons')->group(function () {
-    Route::post('finalize', \App\Http\Controllers\FinalizeSeasonsController::class);
-});
-Route::match(['post'], '/reservations/settle', [\App\Http\Controllers\SettleReservationsController::class, 'settleReservations']);
-Route::match(['post'], '/contracts/notify', [\App\Http\Controllers\NotifyContractsController::class, 'notifyContracts']);
-Route::name('returns.rate')->post('/returns/rate', \App\Http\Controllers\RateReturnsController::class);
-Route::name('stores.assign')->post('/stores/assign', \App\Http\Controllers\AssignStoresController::class);
-Route::match(['post'], '/promotions/settle', [\App\Http\Controllers\SettlePromotionsController::class, 'settlePromotions']);
-Route::controller(\App\Http\Controllers\PlanLoansController::class)->group(function () {
-    Route::post('/loans/plan', 'planLoans');
-});
-Route::prefix('deposits')->group(function () {
-    Route::post('unlock', \App\Http\Controllers\UnlockDepositsController::class);
-});
-Route::prefix('locations')->group(function () {
-    Route::post('reserve', \App\Http\Controllers\ReserveLocationsController::class);
-});
-Route::controller(\App\Http\Controllers\SettleLessonsController::class)->group(function () {
-    Route::post('/lessons/settle', 'settleLessons');
-});
-Route::name('teams.close')->post('/teams/close', \App\Http\Controllers\CloseTeamsController::class);
-Route::controller(\App\Http\Controllers\ReassignProjectsController::class)->group(function () {
-    Route::post('/projects/reassign', 'reassignProjects');
-});
-Route::match(['post'], '/channels/resume', [\App\Http\Controllers\ResumeChannelsController::class, 'resumeChannels']);
-Route::prefix('fleets')->group(function () {
-    Route::post('detail', \App\Http\Controllers\DetailFleetsController::class);
-});
-Route::prefix('milestones')->group(function () {
-    Route::post('merge/{id}', \App\Http\Controllers\MergeMilestonesController::class)->where('id', '.*');
-});
-Route::match(['post'], '/subscriptions/prioritize', [\App\Http\Controllers\PrioritizeSubscriptionsController::class, 'prioritizeSubscriptions']);
-Route::name('agreements.tally')->post('/agreements/tally', \App\Http\Controllers\TallyAgreementsController::class);
-Route::prefix('jobs')->group(function () {
-    Route::post('duplicate', \App\Http\Controllers\DuplicateJobsController::class);
-});
-Route::match(['post'], '/carts/plan', [\App\Http\Controllers\PlanCartsController::class, 'planCarts']);
-Route::name('periods.pin')->post('/periods/pin', \App\Http\Controllers\PinPeriodsController::class);
-Route::name('parcels.reconcile')->post('/parcels/reconcile', \App\Http\Controllers\ReconcileParcelsController::class);
-Route::controller(\App\Http\Controllers\LockArticlesController::class)->group(function () {
-    Route::post('/articles/lock', 'lockArticles');
-});
-Route::prefix('menus')->group(function () {
-    Route::post('approve', \App\Http\Controllers\ApproveMenusController::class);
-});
-Route::controller(\App\Http\Controllers\ShowInspectionsController::class)->group(function () {
-    Route::post('/inspections/show', 'showInspections');
-});
-Route::controller(\App\Http\Controllers\RateTicketsController::class)->group(function () {
-    Route::post('/tickets/rate', 'rateTickets');
-});
-Route::match(['post'], '/clinics/notify', [\App\Http\Controllers\NotifyClinicsController::class, 'notifyClinics']);
-Route::name('trainings.schedule')->post('/trainings/schedule', \App\Http\Controllers\ScheduleTrainingsController::class);
-Route::name('patients.reopen')->post('/patients/reopen', \App\Http\Controllers\ReopenPatientsController::class);
-Route::name('shipments.reschedule')->post('/shipments/reschedule', \App\Http\Controllers\RescheduleShipmentsController::class);
-Route::match(['post'], '/trainings/settle', [\App\Http\Controllers\SettleTrainingsController::class, 'settleTrainings']);
-Route::prefix('contracts')->group(function () {
-    Route::post('pause', \App\Http\Controllers\PauseContractsController::class);
-});
-Route::name('locations.list')->post('/locations/list', \App\Http\Controllers\ListLocationsController::class);
-Route::name('invoices.tally')->post('/invoices/tally', \App\Http\Controllers\TallyInvoicesController::class);
-Route::prefix('courses')->group(function () {
-    Route::post('reserve', \App\Http\Controllers\ReserveCoursesController::class);
-});
-Route::prefix('discounts')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleDiscountsController::class);
-});
-Route::match(['post'], '/products/rate', [\App\Http\Controllers\RateProductsController::class, 'rateProducts']);
-Route::prefix('contracts')->group(function () {
-    Route::post('plan', \App\Http\Controllers\PlanContractsController::class);
-});
-Route::prefix('balances')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeBalancesController::class);
-});
-Route::prefix('departments')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileDepartmentsController::class);
-});
-Route::name('categories.review')->post('/categories/review', \App\Http\Controllers\ReviewCategoriesController::class);
-Route::match(['post'], '/branches/restore', [\App\Http\Controllers\RestoreBranchesController::class, 'restoreBranches']);
-Route::name('vehicles.rank')->post('/vehicles/rank', \App\Http\Controllers\RankVehiclesController::class);
-Route::name('lots.rate')->post('/lots/rate', \App\Http\Controllers\RateLotsController::class);
-Route::match(['post'], '/loans/tally', [\App\Http\Controllers\TallyLoansController::class, 'tallyLoans']);
-Route::prefix('claims')->group(function () {
-    Route::post('submit', \App\Http\Controllers\SubmitClaimsController::class);
-});
-Route::match(['post'], '/fulfillments/reschedule', [\App\Http\Controllers\RescheduleFulfillmentsController::class, 'rescheduleFulfillments']);
-Route::name('prices.duplicate')->post('/prices/duplicate', \App\Http\Controllers\DuplicatePricesController::class);
-Route::match(['post'], '/timesheets/estimate', [\App\Http\Controllers\EstimateTimesheetsController::class, 'estimateTimesheets']);
-Route::name('categories.schedule')->post('/categories/schedule', \App\Http\Controllers\ScheduleCategoriesController::class);
-Route::prefix('vendors')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishVendorsController::class);
-});
-Route::prefix('customers')->group(function () {
-    Route::post('reserve', \App\Http\Controllers\ReserveCustomersController::class);
-});
-Route::match(['post'], '/parcels/estimate', [\App\Http\Controllers\EstimateParcelsController::class, 'estimateParcels']);
-Route::prefix('lessons')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignLessonsController::class);
-});
+Route::name('rentals.reopen')->post('/rentals/reopen', \App\Http\Controllers\ReopenRentalsController::class);
 Route::prefix('expenses')->group(function () {
-    Route::post('pin', \App\Http\Controllers\PinExpensesController::class);
+    Route::post('submit', \App\Http\Controllers\SubmitExpensesController::class);
 });
-Route::prefix('workorders')->group(function () {
-    Route::post('rate', \App\Http\Controllers\RateWorkordersController::class);
+Route::match(['post'], '/collections/tally', [\App\Http\Controllers\TallyCollectionsController::class, 'tallyCollections']);
+Route::controller(\App\Http\Controllers\PlanPledgesController::class)->group(function () {
+    Route::post('/pledges/plan', 'planPledges');
 });
-Route::prefix('rosters')->group(function () {
-    Route::post('reassign/{id}', \App\Http\Controllers\ReassignRostersController::class)->where('id', '.*');
+Route::match(['post'], '/proposals/duplicate', [\App\Http\Controllers\DuplicateProposalsController::class, 'duplicateProposals']);
+Route::match(['post'], '/orders/tally', [\App\Http\Controllers\TallyOrdersController::class, 'tallyOrders']);
+Route::name('prices.prioritize')->post('/prices/prioritize', \App\Http\Controllers\PrioritizePricesController::class);
+Route::controller(\App\Http\Controllers\UpdateBudgetsController::class)->group(function () {
+    Route::post('/budgets/update', 'updateBudgets');
 });
-Route::name('discounts.extend')->post('/discounts/extend', \App\Http\Controllers\ExtendDiscountsController::class);
-Route::match(['post'], '/trainings/archive', [\App\Http\Controllers\ArchiveTrainingsController::class, 'archiveTrainings']);
-Route::name('agreements.suspend')->post('/agreements/suspend', \App\Http\Controllers\SuspendAgreementsController::class);
-Route::name('prescriptions.detail')->post('/prescriptions/detail', \App\Http\Controllers\DetailPrescriptionsController::class);
-Route::prefix('reservations')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeReservationsController::class);
+Route::controller(\App\Http\Controllers\ResumeFleetsController::class)->group(function () {
+    Route::post('/fleets/resume', 'resumeFleets');
 });
-Route::name('teams.reconcile')->post('/teams/reconcile', \App\Http\Controllers\ReconcileTeamsController::class);
-Route::match(['post'], '/patients/publish', [\App\Http\Controllers\PublishPatientsController::class, 'publishPatients']);
-Route::name('positions.estimate')->post('/positions/estimate', \App\Http\Controllers\EstimatePositionsController::class);
-Route::name('accounts.plan')->post('/accounts/plan', \App\Http\Controllers\PlanAccountsController::class);
-Route::match(['post'], '/enrollments/review', [\App\Http\Controllers\ReviewEnrollmentsController::class, 'reviewEnrollments']);
-Route::controller(\App\Http\Controllers\TransferVenuesController::class)->group(function () {
-    Route::post('/venues/transfer', 'transferVenues');
+Route::controller(\App\Http\Controllers\SplitReceiptsController::class)->group(function () {
+    Route::post('/receipts/split', 'splitReceipts');
 });
-Route::name('jobs.transfer')->post('/jobs/transfer', \App\Http\Controllers\TransferJobsController::class);
-Route::name('warranties.plan')->post('/warranties/plan', \App\Http\Controllers\PlanWarrantiesController::class);
-Route::match(['post'], '/venues/summarize/{id}', [\App\Http\Controllers\SummarizeVenuesController::class, 'summarizeVenues'])->where('id', '.*');
-Route::controller(\App\Http\Controllers\ResumeRegistrationsController::class)->group(function () {
-    Route::post('/registrations/resume', 'resumeRegistrations');
+Route::controller(\App\Http\Controllers\ReviewInspectionsController::class)->group(function () {
+    Route::post('/inspections/review', 'reviewInspections');
 });
-Route::name('appointments.reserve')->post('/appointments/reserve', \App\Http\Controllers\ReserveAppointmentsController::class);
-Route::name('inspections.rate')->post('/inspections/rate/{id}', \App\Http\Controllers\RateInspectionsController::class)->where('id', '.*');
-Route::match(['post'], '/channels/create', [\App\Http\Controllers\CreateChannelsController::class, 'createChannels']);
-Route::prefix('donations')->group(function () {
-    Route::post('extend', \App\Http\Controllers\ExtendDonationsController::class);
+Route::match(['post'], '/warehouses/reschedule', [\App\Http\Controllers\RescheduleWarehousesController::class, 'rescheduleWarehouses']);
+Route::controller(\App\Http\Controllers\ReassignInspectionsController::class)->group(function () {
+    Route::post('/inspections/reassign', 'reassignInspections');
 });
-Route::name('workorders.estimate')->post('/workorders/estimate', \App\Http\Controllers\EstimateWorkordersController::class);
-Route::controller(\App\Http\Controllers\LockTransfersController::class)->group(function () {
-    Route::post('/transfers/lock', 'lockTransfers');
+Route::controller(\App\Http\Controllers\UnlockPromotionsController::class)->group(function () {
+    Route::post('/promotions/unlock', 'unlockPromotions');
 });
-Route::prefix('projects')->group(function () {
-    Route::post('review', \App\Http\Controllers\ReviewProjectsController::class);
+Route::name('clinics.notify')->post('/clinics/notify', \App\Http\Controllers\NotifyClinicsController::class);
+Route::controller(\App\Http\Controllers\ReassignFacilitiesController::class)->group(function () {
+    Route::post('/facilities/reassign', 'reassignFacilities');
 });
-Route::name('returns.archive')->post('/returns/archive', \App\Http\Controllers\ArchiveReturnsController::class);
-Route::prefix('itineraries')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenItinerariesController::class);
+Route::prefix('agreements')->group(function () {
+    Route::post('settle', \App\Http\Controllers\SettleAgreementsController::class);
 });
-Route::match(['post'], '/timesheets/finalize', [\App\Http\Controllers\FinalizeTimesheetsController::class, 'finalizeTimesheets']);
+Route::controller(\App\Http\Controllers\CloseBranchesController::class)->group(function () {
+    Route::post('/branches/close', 'closeBranches');
+});
+Route::match(['post'], '/quotes/batch', [\App\Http\Controllers\BatchQuotesController::class, 'batchQuotes']);
+Route::controller(\App\Http\Controllers\ConfirmParcelsController::class)->group(function () {
+    Route::post('/parcels/confirm', 'confirmParcels');
+});
+Route::match(['post'], '/kits/hold', [\App\Http\Controllers\HoldKitsController::class, 'holdKits']);
+Route::controller(\App\Http\Controllers\SplitDepositsController::class)->group(function () {
+    Route::post('/deposits/split', 'splitDeposits');
+});
+Route::name('warranties.finalize')->post('/warranties/finalize', \App\Http\Controllers\FinalizeWarrantiesController::class);
+Route::name('milestones.plan')->post('/milestones/plan', \App\Http\Controllers\PlanMilestonesController::class);
+Route::controller(\App\Http\Controllers\SplitMilestonesController::class)->group(function () {
+    Route::post('/milestones/split', 'splitMilestones');
+});
+Route::match(['post'], '/rewards/reopen', [\App\Http\Controllers\ReopenRewardsController::class, 'reopenRewards']);
+Route::name('partners.merge')->post('/partners/merge', \App\Http\Controllers\MergePartnersController::class);
+Route::name('budgets.hold')->post('/budgets/hold', \App\Http\Controllers\HoldBudgetsController::class);
+Route::name('inspections.price')->post('/inspections/price', \App\Http\Controllers\PriceInspectionsController::class);
+Route::controller(\App\Http\Controllers\ApproveSurveysController::class)->group(function () {
+    Route::post('/surveys/approve', 'approveSurveys');
+});
+Route::prefix('teams')->group(function () {
+    Route::post('duplicate/{id}', \App\Http\Controllers\DuplicateTeamsController::class)->where('id', '.*');
+});
+Route::prefix('shifts')->group(function () {
+    Route::post('notify', \App\Http\Controllers\NotifyShiftsController::class);
+});
+Route::controller(\App\Http\Controllers\PinWishlistsController::class)->group(function () {
+    Route::post('/wishlists/pin', 'pinWishlists');
+});
+Route::match(['post'], '/batches/plan', [\App\Http\Controllers\PlanBatchesController::class, 'planBatches']);
+Route::name('plans.reopen')->post('/plans/reopen', \App\Http\Controllers\ReopenPlansController::class);
+Route::prefix('warranties')->group(function () {
+    Route::post('activate', \App\Http\Controllers\ActivateWarrantiesController::class);
+});
+Route::match(['post'], '/programs/summarize', [\App\Http\Controllers\SummarizeProgramsController::class, 'summarizePrograms']);
+Route::name('payouts.hold')->post('/payouts/hold/{id}', \App\Http\Controllers\HoldPayoutsController::class)->where('id', '.*');
+Route::name('payments.unlock')->post('/payments/unlock', \App\Http\Controllers\UnlockPaymentsController::class);
+Route::controller(\App\Http\Controllers\PricePatientsController::class)->group(function () {
+    Route::post('/patients/price', 'pricePatients');
+});
+Route::match(['post'], '/allocations/finalize', [\App\Http\Controllers\FinalizeAllocationsController::class, 'finalizeAllocations']);
+Route::match(['post'], '/portfolios/confirm', [\App\Http\Controllers\ConfirmPortfoliosController::class, 'confirmPortfolios']);
+Route::controller(\App\Http\Controllers\SuspendWishlistsController::class)->group(function () {
+    Route::post('/wishlists/suspend', 'suspendWishlists');
+});
+Route::controller(\App\Http\Controllers\RescheduleInspectionsController::class)->group(function () {
+    Route::post('/inspections/reschedule', 'rescheduleInspections');
+});
+Route::controller(\App\Http\Controllers\ExtendCreditsController::class)->group(function () {
+    Route::post('/credits/extend', 'extendCredits');
+});
+Route::name('vehicles.pause')->post('/vehicles/pause', \App\Http\Controllers\PauseVehiclesController::class);
+Route::match(['post'], '/plans/plan', [\App\Http\Controllers\PlanPlansController::class, 'planPlans']);
+Route::controller(\App\Http\Controllers\CancelRefundsController::class)->group(function () {
+    Route::post('/refunds/cancel', 'cancelRefunds');
+});
+Route::controller(\App\Http\Controllers\ReschedulePickupsController::class)->group(function () {
+    Route::post('/pickups/reschedule', 'reschedulePickups');
+});
+Route::name('fulfillments.batch')->post('/fulfillments/batch', \App\Http\Controllers\BatchFulfillmentsController::class);
+Route::name('projects.schedule')->post('/projects/schedule/{id}', \App\Http\Controllers\ScheduleProjectsController::class)->where('id', '.*');
+Route::name('itineraries.archive')->post('/itineraries/archive', \App\Http\Controllers\ArchiveItinerariesController::class);
+Route::prefix('units')->group(function () {
+    Route::post('reopen', \App\Http\Controllers\ReopenUnitsController::class);
+});
+Route::prefix('forecasts')->group(function () {
+    Route::post('confirm', \App\Http\Controllers\ConfirmForecastsController::class);
+});
+Route::name('donations.reschedule')->post('/donations/reschedule', \App\Http\Controllers\RescheduleDonationsController::class);
+Route::name('customers.duplicate')->post('/customers/duplicate', \App\Http\Controllers\DuplicateCustomersController::class);
+Route::prefix('loans')->group(function () {
+    Route::post('assign', \App\Http\Controllers\AssignLoansController::class);
+});
+Route::prefix('purchases')->group(function () {
+    Route::post('detail', \App\Http\Controllers\DetailPurchasesController::class);
+});
+Route::prefix('parcels')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankParcelsController::class);
+});
+Route::name('stores.create')->post('/stores/create', \App\Http\Controllers\CreateStoresController::class);
+Route::match(['post'], '/pickups/merge', [\App\Http\Controllers\MergePickupsController::class, 'mergePickups']);
+Route::prefix('channels')->group(function () {
+    Route::post('list', \App\Http\Controllers\ListChannelsController::class);
+});
+Route::prefix('patients')->group(function () {
+    Route::post('plan/{id}', \App\Http\Controllers\PlanPatientsController::class)->where('id', '.*');
+});
+Route::prefix('courses')->group(function () {
+    Route::post('reconcile/{id}', \App\Http\Controllers\ReconcileCoursesController::class)->where('id', '.*');
+});
+Route::match(['post'], '/contracts/pin', [\App\Http\Controllers\PinContractsController::class, 'pinContracts']);
+Route::prefix('guests')->group(function () {
+    Route::post('merge', \App\Http\Controllers\MergeGuestsController::class);
+});
+Route::name('refunds.reserve')->post('/refunds/reserve', \App\Http\Controllers\ReserveRefundsController::class);
+Route::prefix('terms')->group(function () {
+    Route::post('archive', \App\Http\Controllers\ArchiveTermsController::class);
+});
+Route::match(['post'], '/reviews/activate', [\App\Http\Controllers\ActivateReviewsController::class, 'activateReviews']);
+Route::name('dispatches.approve')->post('/dispatches/approve', \App\Http\Controllers\ApproveDispatchesController::class);
+Route::controller(\App\Http\Controllers\ResumeMilestonesController::class)->group(function () {
+    Route::post('/milestones/resume', 'resumeMilestones');
+});
+Route::controller(\App\Http\Controllers\CreateMenusController::class)->group(function () {
+    Route::post('/menus/create', 'createMenus');
+});
+Route::match(['post'], '/programs/merge', [\App\Http\Controllers\MergeProgramsController::class, 'mergePrograms']);
+Route::match(['post'], '/warehouses/activate', [\App\Http\Controllers\ActivateWarehousesController::class, 'activateWarehouses']);
 Route::prefix('promotions')->group(function () {
     Route::post('finalize', \App\Http\Controllers\FinalizePromotionsController::class);
 });
-Route::prefix('suppliers')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishSuppliersController::class);
+Route::match(['post'], '/vouchers/transfer', [\App\Http\Controllers\TransferVouchersController::class, 'transferVouchers']);
+Route::prefix('assets')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanAssetsController::class);
 });
-Route::name('segments.submit')->post('/segments/submit', \App\Http\Controllers\SubmitSegmentsController::class);
-Route::controller(\App\Http\Controllers\PauseAllocationsController::class)->group(function () {
-    Route::post('/allocations/pause', 'pauseAllocations');
+Route::name('contacts.restore')->post('/contacts/restore', \App\Http\Controllers\RestoreContactsController::class);
+Route::name('timesheets.reconcile')->post('/timesheets/reconcile', \App\Http\Controllers\ReconcileTimesheetsController::class);
+Route::match(['post'], '/leads/estimate', [\App\Http\Controllers\EstimateLeadsController::class, 'estimateLeads']);
+Route::match(['post'], '/refunds/schedule', [\App\Http\Controllers\ScheduleRefundsController::class, 'scheduleRefunds']);
+Route::prefix('articles')->group(function () {
+    Route::post('batch', \App\Http\Controllers\BatchArticlesController::class);
 });
-Route::name('menus.track')->post('/menus/track', \App\Http\Controllers\TrackMenusController::class);
-Route::match(['post'], '/kits/assign', [\App\Http\Controllers\AssignKitsController::class, 'assignKits']);
-Route::name('installments.lock')->post('/installments/lock', \App\Http\Controllers\LockInstallmentsController::class);
-Route::prefix('budgets')->group(function () {
-    Route::post('pin', \App\Http\Controllers\PinBudgetsController::class);
+Route::match(['post'], '/channels/detail', [\App\Http\Controllers\DetailChannelsController::class, 'detailChannels']);
+Route::match(['post'], '/plans/batch', [\App\Http\Controllers\BatchPlansController::class, 'batchPlans']);
+Route::controller(\App\Http\Controllers\RescheduleTenantsController::class)->group(function () {
+    Route::post('/tenants/reschedule', 'rescheduleTenants');
 });
-Route::name('quotes.batch')->post('/quotes/batch', \App\Http\Controllers\BatchQuotesController::class);
-Route::prefix('ratings')->group(function () {
-    Route::post('archive', \App\Http\Controllers\ArchiveRatingsController::class);
+Route::controller(\App\Http\Controllers\TransferLocationsController::class)->group(function () {
+    Route::post('/locations/transfer', 'transferLocations');
 });
-Route::prefix('events')->group(function () {
-    Route::post('reserve', \App\Http\Controllers\ReserveEventsController::class);
+Route::prefix('pledges')->group(function () {
+    Route::post('restore', \App\Http\Controllers\RestorePledgesController::class);
 });
-Route::match(['post'], '/packages/schedule', [\App\Http\Controllers\SchedulePackagesController::class, 'schedulePackages']);
-Route::prefix('seasons')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenSeasonsController::class);
+Route::prefix('rentals')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanRentalsController::class);
 });
-Route::controller(\App\Http\Controllers\RescheduleReviewsController::class)->group(function () {
-    Route::post('/reviews/reschedule', 'rescheduleReviews');
+Route::controller(\App\Http\Controllers\PinPricesController::class)->group(function () {
+    Route::post('/prices/pin', 'pinPrices');
 });
-Route::controller(\App\Http\Controllers\MergeFleetsController::class)->group(function () {
-    Route::post('/fleets/merge', 'mergeFleets');
+Route::match(['post'], '/timesheets/rate', [\App\Http\Controllers\RateTimesheetsController::class, 'rateTimesheets']);
+Route::prefix('allocations')->group(function () {
+    Route::post('rate', \App\Http\Controllers\RateAllocationsController::class);
 });
-Route::prefix('segments')->group(function () {
-    Route::post('settle', \App\Http\Controllers\SettleSegmentsController::class);
+Route::prefix('fleets')->group(function () {
+    Route::post('schedule', \App\Http\Controllers\ScheduleFleetsController::class);
 });
-Route::name('rosters.resume')->post('/rosters/resume', \App\Http\Controllers\ResumeRostersController::class);
-Route::name('proposals.archive')->post('/proposals/archive', \App\Http\Controllers\ArchiveProposalsController::class);
-Route::controller(\App\Http\Controllers\TransferProductsController::class)->group(function () {
-    Route::post('/products/transfer', 'transferProducts');
+Route::name('positions.close')->post('/positions/close', \App\Http\Controllers\ClosePositionsController::class);
+Route::match(['post'], '/payouts/track', [\App\Http\Controllers\TrackPayoutsController::class, 'trackPayouts']);
+Route::match(['post'], '/clinics/finalize', [\App\Http\Controllers\FinalizeClinicsController::class, 'finalizeClinics']);
+Route::match(['post'], '/orders/close', [\App\Http\Controllers\CloseOrdersController::class, 'closeOrders']);
+Route::controller(\App\Http\Controllers\AssignDevicesController::class)->group(function () {
+    Route::post('/devices/assign', 'assignDevices');
 });
-Route::prefix('shifts')->group(function () {
-    Route::post('track', \App\Http\Controllers\TrackShiftsController::class);
+Route::name('packages.review')->post('/packages/review', \App\Http\Controllers\ReviewPackagesController::class);
+Route::controller(\App\Http\Controllers\ResumeAddressesController::class)->group(function () {
+    Route::post('/addresses/resume', 'resumeAddresses');
 });
-Route::match(['post'], '/reservations/track', [\App\Http\Controllers\TrackReservationsController::class, 'trackReservations']);
-Route::match(['post'], '/forecasts/resume/{id}', [\App\Http\Controllers\ResumeForecastsController::class, 'resumeForecasts'])->where('id', '.*');
-Route::controller(\App\Http\Controllers\MergeRewardsController::class)->group(function () {
-    Route::post('/rewards/merge', 'mergeRewards');
+Route::name('discounts.resume')->post('/discounts/resume', \App\Http\Controllers\ResumeDiscountsController::class);
+Route::name('donations.archive')->post('/donations/archive', \App\Http\Controllers\ArchiveDonationsController::class);
+Route::prefix('claims')->group(function () {
+    Route::post('detail', \App\Http\Controllers\DetailClaimsController::class);
+});
+Route::match(['post'], '/subscriptions/approve', [\App\Http\Controllers\ApproveSubscriptionsController::class, 'approveSubscriptions']);
+Route::name('lessons.activate')->post('/lessons/activate', \App\Http\Controllers\ActivateLessonsController::class);
+Route::name('addresses.reserve')->post('/addresses/reserve', \App\Http\Controllers\ReserveAddressesController::class);
+Route::match(['post'], '/pledges/assign', [\App\Http\Controllers\AssignPledgesController::class, 'assignPledges']);
+Route::match(['post'], '/reservations/lock', [\App\Http\Controllers\LockReservationsController::class, 'lockReservations']);
+Route::name('collections.confirm')->post('/collections/confirm', \App\Http\Controllers\ConfirmCollectionsController::class);
+Route::prefix('carts')->group(function () {
+    Route::post('detail', \App\Http\Controllers\DetailCartsController::class);
+});
+Route::match(['post'], '/appointments/batch', [\App\Http\Controllers\BatchAppointmentsController::class, 'batchAppointments']);
+Route::match(['post'], '/pledges/split', [\App\Http\Controllers\SplitPledgesController::class, 'splitPledges']);
+Route::name('grants.activate')->post('/grants/activate', \App\Http\Controllers\ActivateGrantsController::class);
+Route::match(['post'], '/listings/reassign', [\App\Http\Controllers\ReassignListingsController::class, 'reassignListings']);
+Route::prefix('vendors')->group(function () {
+    Route::post('estimate', \App\Http\Controllers\EstimateVendorsController::class);
+});
+Route::match(['post'], '/carriers/reassign', [\App\Http\Controllers\ReassignCarriersController::class, 'reassignCarriers']);
+Route::controller(\App\Http\Controllers\UnlockSuppliersController::class)->group(function () {
+    Route::post('/suppliers/unlock', 'unlockSuppliers');
+});
+Route::match(['post'], '/jobs/submit', [\App\Http\Controllers\SubmitJobsController::class, 'submitJobs']);
+Route::name('returns.estimate')->post('/returns/estimate', \App\Http\Controllers\EstimateReturnsController::class);
+Route::match(['post'], '/payments/show', [\App\Http\Controllers\ShowPaymentsController::class, 'showPayments']);
+Route::name('campaigns.estimate')->post('/campaigns/estimate', \App\Http\Controllers\EstimateCampaignsController::class);
+Route::controller(\App\Http\Controllers\NotifyMenusController::class)->group(function () {
+    Route::post('/menus/notify/{id}', 'notifyMenus')->where('id', '.*');
+});
+Route::controller(\App\Http\Controllers\PublishBookingsController::class)->group(function () {
+    Route::post('/bookings/publish', 'publishBookings');
+});
+Route::prefix('positions')->group(function () {
+    Route::post('unlock', \App\Http\Controllers\UnlockPositionsController::class);
+});
+Route::match(['post'], '/facilities/schedule', [\App\Http\Controllers\ScheduleFacilitiesController::class, 'scheduleFacilities']);
+Route::prefix('enrollments')->group(function () {
+    Route::post('estimate', \App\Http\Controllers\EstimateEnrollmentsController::class);
+});
+Route::prefix('memberships')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateMembershipsController::class);
+});
+Route::name('ratings.reconcile')->post('/ratings/reconcile', \App\Http\Controllers\ReconcileRatingsController::class);
+Route::controller(\App\Http\Controllers\LockInvoicesController::class)->group(function () {
+    Route::post('/invoices/lock', 'lockInvoices');
+});
+Route::match(['post'], '/assets/duplicate', [\App\Http\Controllers\DuplicateAssetsController::class, 'duplicateAssets']);
+Route::name('warehouses.duplicate')->post('/warehouses/duplicate', \App\Http\Controllers\DuplicateWarehousesController::class);
+Route::match(['post'], '/loans/publish', [\App\Http\Controllers\PublishLoansController::class, 'publishLoans']);
+Route::name('milestones.show')->post('/milestones/show', \App\Http\Controllers\ShowMilestonesController::class);
+Route::prefix('terms')->group(function () {
+    Route::post('reschedule', \App\Http\Controllers\RescheduleTermsController::class);
+});
+Route::name('deposits.cancel')->post('/deposits/cancel/{id}', \App\Http\Controllers\CancelDepositsController::class)->where('id', '.*');
+Route::prefix('vouchers')->group(function () {
+    Route::post('review', \App\Http\Controllers\ReviewVouchersController::class);
+});
+Route::name('periods.cancel')->post('/periods/cancel/{id}', \App\Http\Controllers\CancelPeriodsController::class)->where('id', '.*');
+Route::controller(\App\Http\Controllers\CreateInspectionsController::class)->group(function () {
+    Route::post('/inspections/create', 'createInspections');
+});
+Route::controller(\App\Http\Controllers\SubmitFulfillmentsController::class)->group(function () {
+    Route::post('/fulfillments/submit', 'submitFulfillments');
 });
 Route::prefix('trainings')->group(function () {
-    Route::post('finalize', \App\Http\Controllers\FinalizeTrainingsController::class);
+    Route::post('pin', \App\Http\Controllers\PinTrainingsController::class);
 });
-Route::name('tasks.review')->post('/tasks/review', \App\Http\Controllers\ReviewTasksController::class);
-Route::match(['post'], '/deposits/transfer', [\App\Http\Controllers\TransferDepositsController::class, 'transferDeposits']);
-Route::match(['post'], '/facilities/publish/{id}', [\App\Http\Controllers\PublishFacilitiesController::class, 'publishFacilities'])->where('id', '.*');
-Route::prefix('warehouses')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeWarehousesController::class);
-});
-Route::name('proposals.update')->post('/proposals/update', \App\Http\Controllers\UpdateProposalsController::class);
-Route::prefix('devices')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishDevicesController::class);
-});
-Route::prefix('payouts')->group(function () {
-    Route::post('extend', \App\Http\Controllers\ExtendPayoutsController::class);
-});
-Route::match(['post'], '/guests/notify', [\App\Http\Controllers\NotifyGuestsController::class, 'notifyGuests']);
-Route::match(['post'], '/departments/plan', [\App\Http\Controllers\PlanDepartmentsController::class, 'planDepartments']);
+Route::name('guests.extend')->post('/guests/extend', \App\Http\Controllers\ExtendGuestsController::class);
+Route::name('promotions.lock')->post('/promotions/lock', \App\Http\Controllers\LockPromotionsController::class);
+Route::match(['post'], '/trainings/summarize', [\App\Http\Controllers\SummarizeTrainingsController::class, 'summarizeTrainings']);
+Route::match(['post'], '/milestones/tally', [\App\Http\Controllers\TallyMilestonesController::class, 'tallyMilestones']);
+Route::match(['post'], '/quotes/close', [\App\Http\Controllers\CloseQuotesController::class, 'closeQuotes']);
+Route::name('allocations.submit')->post('/allocations/submit', \App\Http\Controllers\SubmitAllocationsController::class);
+Route::name('batches.extend')->post('/batches/extend', \App\Http\Controllers\ExtendBatchesController::class);
+Route::name('appointments.publish')->post('/appointments/publish', \App\Http\Controllers\PublishAppointmentsController::class);
+Route::name('tickets.archive')->post('/tickets/archive', \App\Http\Controllers\ArchiveTicketsController::class);
 Route::prefix('proposals')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignProposalsController::class);
+    Route::post('prioritize', \App\Http\Controllers\PrioritizeProposalsController::class);
+});
+Route::name('clinics.suspend')->post('/clinics/suspend', \App\Http\Controllers\SuspendClinicsController::class);
+Route::match(['post'], '/campaigns/notify', [\App\Http\Controllers\NotifyCampaignsController::class, 'notifyCampaigns']);
+Route::controller(\App\Http\Controllers\TallyShipmentsController::class)->group(function () {
+    Route::post('/shipments/tally', 'tallyShipments');
+});
+Route::name('parcels.duplicate')->post('/parcels/duplicate', \App\Http\Controllers\DuplicateParcelsController::class);
+Route::match(['post'], '/parcels/submit', [\App\Http\Controllers\SubmitParcelsController::class, 'submitParcels']);
+Route::name('tasks.reserve')->post('/tasks/reserve/{id}', \App\Http\Controllers\ReserveTasksController::class)->where('id', '.*');
+Route::match(['post'], '/courses/reschedule', [\App\Http\Controllers\RescheduleCoursesController::class, 'rescheduleCourses']);
+Route::match(['post'], '/forecasts/extend', [\App\Http\Controllers\ExtendForecastsController::class, 'extendForecasts']);
+Route::prefix('returns')->group(function () {
+    Route::post('merge', \App\Http\Controllers\MergeReturnsController::class);
+});
+Route::match(['post'], '/articles/update', [\App\Http\Controllers\UpdateArticlesController::class, 'updateArticles']);
+Route::match(['post'], '/shipments/archive', [\App\Http\Controllers\ArchiveShipmentsController::class, 'archiveShipments']);
+Route::name('tours.summarize')->post('/tours/summarize', \App\Http\Controllers\SummarizeToursController::class);
+Route::match(['post'], '/fulfillments/detail', [\App\Http\Controllers\DetailFulfillmentsController::class, 'detailFulfillments']);
+Route::name('memberships.track')->post('/memberships/track', \App\Http\Controllers\TrackMembershipsController::class);
+Route::match(['post'], '/assets/show', [\App\Http\Controllers\ShowAssetsController::class, 'showAssets']);
+Route::controller(\App\Http\Controllers\ReviewRentalsController::class)->group(function () {
+    Route::post('/rentals/review', 'reviewRentals');
+});
+Route::name('customers.pin')->post('/customers/pin/{id}', \App\Http\Controllers\PinCustomersController::class)->where('id', '.*');
+Route::prefix('batches')->group(function () {
+    Route::post('reserve', \App\Http\Controllers\ReserveBatchesController::class);
+});
+Route::name('articles.duplicate')->post('/articles/duplicate', \App\Http\Controllers\DuplicateArticlesController::class);
+Route::prefix('contracts')->group(function () {
+    Route::post('rate', \App\Http\Controllers\RateContractsController::class);
+});
+Route::controller(\App\Http\Controllers\ScheduleClinicsController::class)->group(function () {
+    Route::post('/clinics/schedule', 'scheduleClinics');
+});
+Route::name('devices.restore')->post('/devices/restore', \App\Http\Controllers\RestoreDevicesController::class);
+Route::prefix('prescriptions')->group(function () {
+    Route::post('pause', \App\Http\Controllers\PausePrescriptionsController::class);
+});
+Route::prefix('leads')->group(function () {
+    Route::post('settle', \App\Http\Controllers\SettleLeadsController::class);
+});
+Route::prefix('vouchers')->group(function () {
+    Route::post('price', \App\Http\Controllers\PriceVouchersController::class);
+});
+Route::controller(\App\Http\Controllers\ShowPackagesController::class)->group(function () {
+    Route::post('/packages/show', 'showPackages');
+});
+Route::prefix('pledges')->group(function () {
+    Route::post('lock', \App\Http\Controllers\LockPledgesController::class);
+});
+Route::prefix('packages')->group(function () {
+    Route::post('unlock', \App\Http\Controllers\UnlockPackagesController::class);
+});
+Route::controller(\App\Http\Controllers\TallyCarriersController::class)->group(function () {
+    Route::post('/carriers/tally', 'tallyCarriers');
+});
+Route::prefix('warehouses')->group(function () {
+    Route::post('publish', \App\Http\Controllers\PublishWarehousesController::class);
+});
+Route::prefix('suppliers')->group(function () {
+    Route::post('confirm', \App\Http\Controllers\ConfirmSuppliersController::class);
 });
 Route::prefix('seasons')->group(function () {
-    Route::post('lock', \App\Http\Controllers\LockSeasonsController::class);
+    Route::post('archive', \App\Http\Controllers\ArchiveSeasonsController::class);
 });
-Route::prefix('campaigns')->group(function () {
-    Route::post('lock', \App\Http\Controllers\LockCampaignsController::class);
+Route::controller(\App\Http\Controllers\ReconcileTeamsController::class)->group(function () {
+    Route::post('/teams/reconcile', 'reconcileTeams');
 });
-Route::name('shifts.submit')->post('/shifts/submit', \App\Http\Controllers\SubmitShiftsController::class);
-Route::controller(\App\Http\Controllers\FinalizeProposalsController::class)->group(function () {
-    Route::post('/proposals/finalize', 'finalizeProposals');
+Route::prefix('packages')->group(function () {
+    Route::post('approve', \App\Http\Controllers\ApprovePackagesController::class);
 });
-Route::name('dispatches.reserve')->post('/dispatches/reserve', \App\Http\Controllers\ReserveDispatchesController::class);
-Route::name('locations.detail')->post('/locations/detail', \App\Http\Controllers\DetailLocationsController::class);
-Route::controller(\App\Http\Controllers\PausePricesController::class)->group(function () {
-    Route::post('/prices/pause', 'pausePrices');
+Route::controller(\App\Http\Controllers\ExtendBudgetsController::class)->group(function () {
+    Route::post('/budgets/extend', 'extendBudgets');
 });
-Route::name('clinics.summarize')->post('/clinics/summarize', \App\Http\Controllers\SummarizeClinicsController::class);
-Route::prefix('prescriptions')->group(function () {
-    Route::post('rank', \App\Http\Controllers\RankPrescriptionsController::class);
+Route::prefix('deposits')->group(function () {
+    Route::post('update/{id}', \App\Http\Controllers\UpdateDepositsController::class)->where('id', '.*');
 });
-Route::name('deliveries.pin')->post('/deliveries/pin', \App\Http\Controllers\PinDeliveriesController::class);
-Route::name('budgets.prioritize')->post('/budgets/prioritize', \App\Http\Controllers\PrioritizeBudgetsController::class);
-Route::match(['post'], '/subscriptions/list', [\App\Http\Controllers\ListSubscriptionsController::class, 'listSubscriptions']);
-Route::prefix('lots')->group(function () {
-    Route::post('transfer', \App\Http\Controllers\TransferLotsController::class);
+Route::prefix('stores')->group(function () {
+    Route::post('suspend', \App\Http\Controllers\SuspendStoresController::class);
 });
-Route::prefix('warranties')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileWarrantiesController::class);
+Route::match(['post'], '/quotes/summarize', [\App\Http\Controllers\SummarizeQuotesController::class, 'summarizeQuotes']);
+Route::prefix('batches')->group(function () {
+    Route::post('update', \App\Http\Controllers\UpdateBatchesController::class);
 });
-Route::match(['post'], '/orders/duplicate', [\App\Http\Controllers\DuplicateOrdersController::class, 'duplicateOrders']);
-Route::match(['post'], '/venues/resume', [\App\Http\Controllers\ResumeVenuesController::class, 'resumeVenues']);
-Route::prefix('inspections')->group(function () {
-    Route::post('create', \App\Http\Controllers\CreateInspectionsController::class);
+Route::prefix('workorders')->group(function () {
+    Route::post('pin', \App\Http\Controllers\PinWorkordersController::class);
 });
-Route::controller(\App\Http\Controllers\RestoreReviewsController::class)->group(function () {
-    Route::post('/reviews/restore', 'restoreReviews');
+Route::controller(\App\Http\Controllers\RestoreLoansController::class)->group(function () {
+    Route::post('/loans/restore', 'restoreLoans');
+});
+Route::name('donations.finalize')->post('/donations/finalize/{id}', \App\Http\Controllers\FinalizeDonationsController::class)->where('id', '.*');
+Route::prefix('packages')->group(function () {
+    Route::post('confirm', \App\Http\Controllers\ConfirmPackagesController::class);
+});
+Route::prefix('estimates')->group(function () {
+    Route::post('finalize', \App\Http\Controllers\FinalizeEstimatesController::class);
+});
+Route::match(['post'], '/agreements/confirm', [\App\Http\Controllers\ConfirmAgreementsController::class, 'confirmAgreements']);
+Route::prefix('pledges')->group(function () {
+    Route::post('publish', \App\Http\Controllers\PublishPledgesController::class);
+});
+Route::controller(\App\Http\Controllers\ArchiveDispatchesController::class)->group(function () {
+    Route::post('/dispatches/archive', 'archiveDispatches');
+});
+Route::controller(\App\Http\Controllers\ReviewClinicsController::class)->group(function () {
+    Route::post('/clinics/review', 'reviewClinics');
+});
+Route::match(['post'], '/drivers/reschedule', [\App\Http\Controllers\RescheduleDriversController::class, 'rescheduleDrivers']);
+Route::name('vendors.approve')->post('/vendors/approve', \App\Http\Controllers\ApproveVendorsController::class);
+Route::prefix('quotes')->group(function () {
+    Route::post('track', \App\Http\Controllers\TrackQuotesController::class);
+});
+Route::controller(\App\Http\Controllers\EstimateVisitsController::class)->group(function () {
+    Route::post('/visits/estimate', 'estimateVisits');
+});
+Route::match(['post'], '/rentals/prioritize/{id}', [\App\Http\Controllers\PrioritizeRentalsController::class, 'prioritizeRentals'])->where('id', '.*');
+Route::match(['post'], '/articles/reopen', [\App\Http\Controllers\ReopenArticlesController::class, 'reopenArticles']);
+Route::match(['post'], '/campaigns/plan', [\App\Http\Controllers\PlanCampaignsController::class, 'planCampaigns']);
+Route::controller(\App\Http\Controllers\UnlockPickupsController::class)->group(function () {
+    Route::post('/pickups/unlock', 'unlockPickups');
+});
+Route::prefix('orders')->group(function () {
+    Route::post('approve', \App\Http\Controllers\ApproveOrdersController::class);
+});
+Route::controller(\App\Http\Controllers\NotifyTeamsController::class)->group(function () {
+    Route::post('/teams/notify', 'notifyTeams');
+});
+Route::controller(\App\Http\Controllers\ScheduleAssetsController::class)->group(function () {
+    Route::post('/assets/schedule', 'scheduleAssets');
+});
+Route::controller(\App\Http\Controllers\ArchiveCouponsController::class)->group(function () {
+    Route::post('/coupons/archive', 'archiveCoupons');
+});
+Route::match(['post'], '/prescriptions/finalize', [\App\Http\Controllers\FinalizePrescriptionsController::class, 'finalizePrescriptions']);
+Route::controller(\App\Http\Controllers\RankInvoicesController::class)->group(function () {
+    Route::post('/invoices/rank', 'rankInvoices');
+});
+Route::prefix('leads')->group(function () {
+    Route::post('show', \App\Http\Controllers\ShowLeadsController::class);
+});
+Route::controller(\App\Http\Controllers\RankVisitsController::class)->group(function () {
+    Route::post('/visits/rank', 'rankVisits');
+});
+Route::name('expenses.rate')->post('/expenses/rate', \App\Http\Controllers\RateExpensesController::class);
+Route::name('positions.batch')->post('/positions/batch', \App\Http\Controllers\BatchPositionsController::class);
+Route::name('deposits.summarize')->post('/deposits/summarize', \App\Http\Controllers\SummarizeDepositsController::class);
+Route::prefix('teams')->group(function () {
+    Route::post('schedule', \App\Http\Controllers\ScheduleTeamsController::class);
+});
+Route::controller(\App\Http\Controllers\CloseEnrollmentsController::class)->group(function () {
+    Route::post('/enrollments/close', 'closeEnrollments');
+});
+Route::name('assets.estimate')->post('/assets/estimate', \App\Http\Controllers\EstimateAssetsController::class);
+Route::name('payments.pause')->post('/payments/pause', \App\Http\Controllers\PausePaymentsController::class);
+Route::name('stores.transfer')->post('/stores/transfer', \App\Http\Controllers\TransferStoresController::class);
+Route::prefix('coupons')->group(function () {
+    Route::post('merge', \App\Http\Controllers\MergeCouponsController::class);
+});
+Route::match(['post'], '/segments/restore', [\App\Http\Controllers\RestoreSegmentsController::class, 'restoreSegments']);
+Route::prefix('vendors')->group(function () {
+    Route::post('finalize', \App\Http\Controllers\FinalizeVendorsController::class);
+});
+Route::name('devices.close')->post('/devices/close', \App\Http\Controllers\CloseDevicesController::class);
+Route::prefix('tours')->group(function () {
+    Route::post('reconcile', \App\Http\Controllers\ReconcileToursController::class);
+});
+Route::match(['post'], '/deliveries/settle', [\App\Http\Controllers\SettleDeliveriesController::class, 'settleDeliveries']);
+Route::name('contacts.schedule')->post('/contacts/schedule', \App\Http\Controllers\ScheduleContactsController::class);
+Route::name('estimates.batch')->post('/estimates/batch', \App\Http\Controllers\BatchEstimatesController::class);
+Route::name('forecasts.assign')->post('/forecasts/assign', \App\Http\Controllers\AssignForecastsController::class);
+Route::match(['post'], '/segments/activate', [\App\Http\Controllers\ActivateSegmentsController::class, 'activateSegments']);
+Route::name('wishlists.price')->post('/wishlists/price', \App\Http\Controllers\PriceWishlistsController::class);
+Route::prefix('budgets')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanBudgetsController::class);
+});
+Route::match(['post'], '/appointments/reassign', [\App\Http\Controllers\ReassignAppointmentsController::class, 'reassignAppointments']);
+Route::match(['post'], '/orders/unlock', [\App\Http\Controllers\UnlockOrdersController::class, 'unlockOrders']);
+Route::match(['post'], '/enrollments/publish', [\App\Http\Controllers\PublishEnrollmentsController::class, 'publishEnrollments']);
+Route::match(['post'], '/packages/resume', [\App\Http\Controllers\ResumePackagesController::class, 'resumePackages']);
+Route::match(['post'], '/assets/reconcile', [\App\Http\Controllers\ReconcileAssetsController::class, 'reconcileAssets']);
+Route::name('contacts.suspend')->post('/contacts/suspend', \App\Http\Controllers\SuspendContactsController::class);
+Route::name('refunds.price')->post('/refunds/price/{id}', \App\Http\Controllers\PriceRefundsController::class)->where('id', '.*');
+Route::controller(\App\Http\Controllers\SuspendCreditsController::class)->group(function () {
+    Route::post('/credits/suspend', 'suspendCredits');
+});
+Route::prefix('timesheets')->group(function () {
+    Route::post('assign', \App\Http\Controllers\AssignTimesheetsController::class);
+});
+Route::controller(\App\Http\Controllers\ResumeTermsController::class)->group(function () {
+    Route::post('/terms/resume', 'resumeTerms');
 });
 Route::prefix('claims')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelClaimsController::class);
+    Route::post('notify', \App\Http\Controllers\NotifyClaimsController::class);
 });
-Route::name('proposals.summarize')->post('/proposals/summarize', \App\Http\Controllers\SummarizeProposalsController::class);
-Route::prefix('facilities')->group(function () {
-    Route::post('reconcile', \App\Http\Controllers\ReconcileFacilitiesController::class);
+Route::name('rentals.pin')->post('/rentals/pin/{id}', \App\Http\Controllers\PinRentalsController::class)->where('id', '.*');
+Route::prefix('leases')->group(function () {
+    Route::post('confirm', \App\Http\Controllers\ConfirmLeasesController::class);
 });
-Route::prefix('articles')->group(function () {
-    Route::post('split', \App\Http\Controllers\SplitArticlesController::class);
+Route::name('tasks.show')->post('/tasks/show', \App\Http\Controllers\ShowTasksController::class);
+Route::name('receipts.prioritize')->post('/receipts/prioritize', \App\Http\Controllers\PrioritizeReceiptsController::class);
+Route::name('promotions.show')->post('/promotions/show', \App\Http\Controllers\ShowPromotionsController::class);
+Route::name('workorders.rank')->post('/workorders/rank', \App\Http\Controllers\RankWorkordersController::class);
+Route::controller(\App\Http\Controllers\BatchMenusController::class)->group(function () {
+    Route::post('/menus/batch', 'batchMenus');
 });
-Route::name('fleets.rate')->post('/fleets/rate', \App\Http\Controllers\RateFleetsController::class);
-Route::name('claims.detail')->post('/claims/detail', \App\Http\Controllers\DetailClaimsController::class);
-Route::prefix('suppliers')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestoreSuppliersController::class);
+Route::name('packages.reassign')->post('/packages/reassign', \App\Http\Controllers\ReassignPackagesController::class);
+Route::controller(\App\Http\Controllers\ReassignPickupsController::class)->group(function () {
+    Route::post('/pickups/reassign', 'reassignPickups');
 });
-Route::name('enrollments.split')->post('/enrollments/split', \App\Http\Controllers\SplitEnrollmentsController::class);
-Route::prefix('tenants')->group(function () {
-    Route::post('duplicate', \App\Http\Controllers\DuplicateTenantsController::class);
-});
-Route::controller(\App\Http\Controllers\SplitCreditsController::class)->group(function () {
-    Route::post('/credits/split', 'splitCredits');
-});
-Route::match(['post'], '/assets/batch', [\App\Http\Controllers\BatchAssetsController::class, 'batchAssets']);
-Route::match(['post'], '/categories/unlock', [\App\Http\Controllers\UnlockCategoriesController::class, 'unlockCategories']);
-Route::name('categories.pin')->post('/categories/pin/{id}', \App\Http\Controllers\PinCategoriesController::class)->where('id', '.*');
-Route::match(['post'], '/reviews/cancel', [\App\Http\Controllers\CancelReviewsController::class, 'cancelReviews']);
-Route::match(['post'], '/receipts/notify', [\App\Http\Controllers\NotifyReceiptsController::class, 'notifyReceipts']);
-Route::match(['post'], '/branches/summarize', [\App\Http\Controllers\SummarizeBranchesController::class, 'summarizeBranches']);
-Route::match(['post'], '/forecasts/reconcile', [\App\Http\Controllers\ReconcileForecastsController::class, 'reconcileForecasts']);
-Route::match(['post'], '/prices/cancel', [\App\Http\Controllers\CancelPricesController::class, 'cancelPrices']);
-Route::name('prescriptions.pause')->post('/prescriptions/pause', \App\Http\Controllers\PausePrescriptionsController::class);
-Route::match(['post'], '/warranties/resume', [\App\Http\Controllers\ResumeWarrantiesController::class, 'resumeWarranties']);
-Route::match(['post'], '/leases/unlock', [\App\Http\Controllers\UnlockLeasesController::class, 'unlockLeases']);
-Route::name('bookings.pause')->post('/bookings/pause', \App\Http\Controllers\PauseBookingsController::class);
-Route::controller(\App\Http\Controllers\TransferGrantsController::class)->group(function () {
-    Route::post('/grants/transfer', 'transferGrants');
-});
-Route::prefix('enrollments')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeEnrollmentsController::class);
-});
-Route::controller(\App\Http\Controllers\RateDriversController::class)->group(function () {
-    Route::post('/drivers/rate', 'rateDrivers');
-});
-Route::prefix('tenants')->group(function () {
-    Route::post('transfer', \App\Http\Controllers\TransferTenantsController::class);
-});
-Route::name('tours.close')->post('/tours/close', \App\Http\Controllers\CloseToursController::class);
-Route::match(['post'], '/rewards/reassign', [\App\Http\Controllers\ReassignRewardsController::class, 'reassignRewards']);
-Route::match(['post'], '/invoices/split', [\App\Http\Controllers\SplitInvoicesController::class, 'splitInvoices']);
-Route::name('installments.settle')->post('/installments/settle', \App\Http\Controllers\SettleInstallmentsController::class);
-Route::prefix('dispatches')->group(function () {
-    Route::post('finalize', \App\Http\Controllers\FinalizeDispatchesController::class);
-});
-Route::controller(\App\Http\Controllers\DuplicateVouchersController::class)->group(function () {
-    Route::post('/vouchers/duplicate', 'duplicateVouchers');
-});
-Route::name('pickups.activate')->post('/pickups/activate', \App\Http\Controllers\ActivatePickupsController::class);
 Route::prefix('menus')->group(function () {
-    Route::post('prioritize/{id}', \App\Http\Controllers\PrioritizeMenusController::class)->where('id', '.*');
+    Route::post('reconcile', \App\Http\Controllers\ReconcileMenusController::class);
 });
-Route::prefix('rewards')->group(function () {
-    Route::post('notify', \App\Http\Controllers\NotifyRewardsController::class);
+Route::prefix('purchases')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitPurchasesController::class);
 });
-Route::match(['post'], '/prescriptions/publish', [\App\Http\Controllers\PublishPrescriptionsController::class, 'publishPrescriptions']);
-Route::controller(\App\Http\Controllers\DetailBatchesController::class)->group(function () {
-    Route::post('/batches/detail', 'detailBatches');
+Route::match(['post'], '/listings/summarize', [\App\Http\Controllers\SummarizeListingsController::class, 'summarizeListings']);
+Route::prefix('payouts')->group(function () {
+    Route::post('reconcile', \App\Http\Controllers\ReconcilePayoutsController::class);
 });
-Route::prefix('badges')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishBadgesController::class);
+Route::controller(\App\Http\Controllers\PublishProposalsController::class)->group(function () {
+    Route::post('/proposals/publish', 'publishProposals');
 });
-Route::controller(\App\Http\Controllers\NotifyDonationsController::class)->group(function () {
-    Route::post('/donations/notify', 'notifyDonations');
-});
-Route::controller(\App\Http\Controllers\ConfirmArticlesController::class)->group(function () {
-    Route::post('/articles/confirm', 'confirmArticles');
-});
-Route::controller(\App\Http\Controllers\NotifyTasksController::class)->group(function () {
-    Route::post('/tasks/notify', 'notifyTasks');
-});
-Route::prefix('milestones')->group(function () {
-    Route::post('settle', \App\Http\Controllers\SettleMilestonesController::class);
-});
-Route::name('memberships.price')->post('/memberships/price', \App\Http\Controllers\PriceMembershipsController::class);
-Route::name('courses.unlock')->post('/courses/unlock', \App\Http\Controllers\UnlockCoursesController::class);
-Route::prefix('assets')->group(function () {
-    Route::post('hold', \App\Http\Controllers\HoldAssetsController::class);
-});
-Route::name('promotions.rank')->post('/promotions/rank', \App\Http\Controllers\RankPromotionsController::class);
-Route::prefix('loans')->group(function () {
-    Route::post('duplicate', \App\Http\Controllers\DuplicateLoansController::class);
-});
-Route::name('suppliers.activate')->post('/suppliers/activate', \App\Http\Controllers\ActivateSuppliersController::class);
-Route::prefix('fulfillments')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenFulfillmentsController::class);
-});
-Route::name('memberships.settle')->post('/memberships/settle', \App\Http\Controllers\SettleMembershipsController::class);
-Route::match(['post'], '/workorders/resume', [\App\Http\Controllers\ResumeWorkordersController::class, 'resumeWorkorders']);
-Route::name('partners.split')->post('/partners/split', \App\Http\Controllers\SplitPartnersController::class);
-Route::match(['post'], '/contracts/restore', [\App\Http\Controllers\RestoreContractsController::class, 'restoreContracts']);
-Route::match(['post'], '/programs/duplicate', [\App\Http\Controllers\DuplicateProgramsController::class, 'duplicatePrograms']);
-Route::name('products.activate')->post('/products/activate', \App\Http\Controllers\ActivateProductsController::class);
-Route::controller(\App\Http\Controllers\ReopenVouchersController::class)->group(function () {
-    Route::post('/vouchers/reopen', 'reopenVouchers');
-});
-Route::match(['post'], '/loans/transfer', [\App\Http\Controllers\TransferLoansController::class, 'transferLoans']);
-Route::prefix('payments')->group(function () {
-    Route::post('reassign', \App\Http\Controllers\ReassignPaymentsController::class);
-});
-Route::controller(\App\Http\Controllers\MergeWarrantiesController::class)->group(function () {
-    Route::post('/warranties/merge', 'mergeWarranties');
-});
-Route::match(['post'], '/contracts/pin', [\App\Http\Controllers\PinContractsController::class, 'pinContracts']);
-Route::controller(\App\Http\Controllers\CloseBudgetsController::class)->group(function () {
-    Route::post('/budgets/close', 'closeBudgets');
-});
-Route::match(['post'], '/deliveries/price', [\App\Http\Controllers\PriceDeliveriesController::class, 'priceDeliveries']);
-Route::prefix('grants')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishGrantsController::class);
-});
-Route::match(['post'], '/fulfillments/reserve', [\App\Http\Controllers\ReserveFulfillmentsController::class, 'reserveFulfillments']);
-Route::controller(\App\Http\Controllers\EstimateReviewsController::class)->group(function () {
-    Route::post('/reviews/estimate', 'estimateReviews');
-});
-Route::name('devices.pin')->post('/devices/pin', \App\Http\Controllers\PinDevicesController::class);
-Route::controller(\App\Http\Controllers\ReviewReservationsController::class)->group(function () {
-    Route::post('/reservations/review', 'reviewReservations');
-});
-Route::match(['post'], '/registrations/schedule', [\App\Http\Controllers\ScheduleRegistrationsController::class, 'scheduleRegistrations']);
-Route::match(['post'], '/venues/batch', [\App\Http\Controllers\BatchVenuesController::class, 'batchVenues']);
-Route::prefix('allocations')->group(function () {
-    Route::post('tally', \App\Http\Controllers\TallyAllocationsController::class);
-});
-Route::controller(\App\Http\Controllers\TrackLoansController::class)->group(function () {
-    Route::post('/loans/track', 'trackLoans');
-});
-Route::match(['post'], '/memberships/reassign', [\App\Http\Controllers\ReassignMembershipsController::class, 'reassignMemberships']);
-Route::prefix('channels')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishChannelsController::class);
-});
-Route::match(['post'], '/courses/rate', [\App\Http\Controllers\RateCoursesController::class, 'rateCourses']);
-Route::prefix('projects')->group(function () {
-    Route::post('merge', \App\Http\Controllers\MergeProjectsController::class);
-});
-Route::match(['post'], '/kits/rank', [\App\Http\Controllers\RankKitsController::class, 'rankKits']);
-Route::name('grants.approve')->post('/grants/approve', \App\Http\Controllers\ApproveGrantsController::class);
-Route::match(['post'], '/categories/pause', [\App\Http\Controllers\PauseCategoriesController::class, 'pauseCategories']);
-Route::prefix('shifts')->group(function () {
-    Route::post('batch/{id}', \App\Http\Controllers\BatchShiftsController::class)->where('id', '.*');
-});
-Route::prefix('inspections')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeInspectionsController::class);
-});
-Route::name('expenses.plan')->post('/expenses/plan', \App\Http\Controllers\PlanExpensesController::class);
-Route::controller(\App\Http\Controllers\RateVehiclesController::class)->group(function () {
-    Route::post('/vehicles/rate', 'rateVehicles');
-});
-Route::controller(\App\Http\Controllers\PinReceiptsController::class)->group(function () {
-    Route::post('/receipts/pin', 'pinReceipts');
-});
-Route::prefix('categories')->group(function () {
-    Route::post('submit', \App\Http\Controllers\SubmitCategoriesController::class);
-});
-Route::name('credits.archive')->post('/credits/archive', \App\Http\Controllers\ArchiveCreditsController::class);
-Route::match(['post'], '/wishlists/merge', [\App\Http\Controllers\MergeWishlistsController::class, 'mergeWishlists']);
-Route::name('plans.price')->post('/plans/price', \App\Http\Controllers\PricePlansController::class);
-Route::prefix('assets')->group(function () {
-    Route::post('create', \App\Http\Controllers\CreateAssetsController::class);
-});
-Route::name('batches.finalize')->post('/batches/finalize', \App\Http\Controllers\FinalizeBatchesController::class);
-Route::match(['post'], '/kits/activate', [\App\Http\Controllers\ActivateKitsController::class, 'activateKits']);
-Route::match(['post'], '/campaigns/settle', [\App\Http\Controllers\SettleCampaignsController::class, 'settleCampaigns']);
-Route::prefix('discounts')->group(function () {
-    Route::post('split', \App\Http\Controllers\SplitDiscountsController::class);
-});
-Route::name('fleets.suspend')->post('/fleets/suspend', \App\Http\Controllers\SuspendFleetsController::class);
-Route::prefix('branches')->group(function () {
-    Route::post('pin', \App\Http\Controllers\PinBranchesController::class);
-});
-Route::prefix('badges')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestoreBadgesController::class);
-});
-Route::match(['post'], '/workorders/close', [\App\Http\Controllers\CloseWorkordersController::class, 'closeWorkorders']);
-Route::prefix('surveys')->group(function () {
-    Route::post('prioritize', \App\Http\Controllers\PrioritizeSurveysController::class);
-});
-Route::match(['post'], '/memberships/lock', [\App\Http\Controllers\LockMembershipsController::class, 'lockMemberships']);
-Route::prefix('plans')->group(function () {
-    Route::post('restore', \App\Http\Controllers\RestorePlansController::class);
+Route::controller(\App\Http\Controllers\TransferClaimsController::class)->group(function () {
+    Route::post('/claims/transfer', 'transferClaims');
 });
 Route::controller(\App\Http\Controllers\CancelItinerariesController::class)->group(function () {
     Route::post('/itineraries/cancel', 'cancelItineraries');
 });
-Route::name('surveys.transfer')->post('/surveys/transfer', \App\Http\Controllers\TransferSurveysController::class);
-Route::match(['post'], '/agreements/pause', [\App\Http\Controllers\PauseAgreementsController::class, 'pauseAgreements']);
-Route::controller(\App\Http\Controllers\RankEstimatesController::class)->group(function () {
-    Route::post('/estimates/rank', 'rankEstimates');
+Route::prefix('bids')->group(function () {
+    Route::post('update', \App\Http\Controllers\UpdateBidsController::class);
 });
-Route::prefix('listings')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeListingsController::class);
+Route::name('refunds.reopen')->post('/refunds/reopen', \App\Http\Controllers\ReopenRefundsController::class);
+Route::prefix('channels')->group(function () {
+    Route::post('settle', \App\Http\Controllers\SettleChannelsController::class);
 });
-Route::name('coupons.publish')->post('/coupons/publish', \App\Http\Controllers\PublishCouponsController::class);
-Route::match(['post'], '/courses/update', [\App\Http\Controllers\UpdateCoursesController::class, 'updateCourses']);
-Route::controller(\App\Http\Controllers\PauseLocationsController::class)->group(function () {
-    Route::post('/locations/pause', 'pauseLocations');
+Route::controller(\App\Http\Controllers\ReopenReviewsController::class)->group(function () {
+    Route::post('/reviews/reopen', 'reopenReviews');
 });
-Route::controller(\App\Http\Controllers\TallyLessonsController::class)->group(function () {
-    Route::post('/lessons/tally', 'tallyLessons');
+Route::name('proposals.rank')->post('/proposals/rank', \App\Http\Controllers\RankProposalsController::class);
+Route::controller(\App\Http\Controllers\RankPromotionsController::class)->group(function () {
+    Route::post('/promotions/rank', 'rankPromotions');
 });
-Route::controller(\App\Http\Controllers\CloseAccountsController::class)->group(function () {
-    Route::post('/accounts/close', 'closeAccounts');
-});
-Route::match(['post'], '/kits/hold', [\App\Http\Controllers\HoldKitsController::class, 'holdKits']);
-Route::name('carriers.finalize')->post('/carriers/finalize', \App\Http\Controllers\FinalizeCarriersController::class);
-Route::controller(\App\Http\Controllers\ActivateToursController::class)->group(function () {
-    Route::post('/tours/activate', 'activateTours');
-});
-Route::prefix('vouchers')->group(function () {
-    Route::post('lock/{id}', \App\Http\Controllers\LockVouchersController::class)->where('id', '.*');
-});
-Route::name('receipts.detail')->post('/receipts/detail', \App\Http\Controllers\DetailReceiptsController::class);
-Route::name('fulfillments.summarize')->post('/fulfillments/summarize', \App\Http\Controllers\SummarizeFulfillmentsController::class);
-Route::prefix('wishlists')->group(function () {
-    Route::post('resume', \App\Http\Controllers\ResumeWishlistsController::class);
-});
-Route::prefix('vouchers')->group(function () {
-    Route::post('split', \App\Http\Controllers\SplitVouchersController::class);
-});
-Route::controller(\App\Http\Controllers\ReschedulePricesController::class)->group(function () {
-    Route::post('/prices/reschedule', 'reschedulePrices');
-});
-Route::name('fulfillments.reconcile')->post('/fulfillments/reconcile', \App\Http\Controllers\ReconcileFulfillmentsController::class);
-Route::controller(\App\Http\Controllers\SuspendTimesheetsController::class)->group(function () {
-    Route::post('/timesheets/suspend', 'suspendTimesheets');
-});
-Route::controller(\App\Http\Controllers\RescheduleDispatchesController::class)->group(function () {
-    Route::post('/dispatches/reschedule', 'rescheduleDispatches');
-});
-Route::controller(\App\Http\Controllers\ShowMembershipsController::class)->group(function () {
-    Route::post('/memberships/show', 'showMemberships');
-});
-Route::controller(\App\Http\Controllers\SummarizeBudgetsController::class)->group(function () {
-    Route::post('/budgets/summarize', 'summarizeBudgets');
-});
-Route::prefix('transfers')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignTransfersController::class);
-});
-Route::match(['post'], '/categories/estimate', [\App\Http\Controllers\EstimateCategoriesController::class, 'estimateCategories']);
-Route::prefix('returns')->group(function () {
-    Route::post('price', \App\Http\Controllers\PriceReturnsController::class);
-});
-Route::controller(\App\Http\Controllers\RankCustomersController::class)->group(function () {
-    Route::post('/customers/rank', 'rankCustomers');
-});
-Route::name('badges.show')->post('/badges/show', \App\Http\Controllers\ShowBadgesController::class);
-Route::controller(\App\Http\Controllers\PauseProgramsController::class)->group(function () {
-    Route::post('/programs/pause', 'pausePrograms');
-});
-Route::name('partners.close')->post('/partners/close', \App\Http\Controllers\ClosePartnersController::class);
-Route::match(['post'], '/rewards/tally', [\App\Http\Controllers\TallyRewardsController::class, 'tallyRewards']);
-Route::controller(\App\Http\Controllers\MergePricesController::class)->group(function () {
-    Route::post('/prices/merge', 'mergePrices');
-});
-Route::prefix('tenants')->group(function () {
-    Route::post('list', \App\Http\Controllers\ListTenantsController::class);
-});
-Route::prefix('stores')->group(function () {
-    Route::post('plan', \App\Http\Controllers\PlanStoresController::class);
-});
-Route::match(['post'], '/estimates/notify', [\App\Http\Controllers\NotifyEstimatesController::class, 'notifyEstimates']);
-Route::prefix('badges')->group(function () {
-    Route::post('hold/{id}', \App\Http\Controllers\HoldBadgesController::class)->where('id', '.*');
-});
-Route::match(['post'], '/promotions/notify', [\App\Http\Controllers\NotifyPromotionsController::class, 'notifyPromotions']);
-Route::controller(\App\Http\Controllers\ReassignAddressesController::class)->group(function () {
-    Route::post('/addresses/reassign', 'reassignAddresses');
-});
-Route::prefix('trips')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleTripsController::class);
-});
-Route::name('kits.archive')->post('/kits/archive', \App\Http\Controllers\ArchiveKitsController::class);
-Route::prefix('purchases')->group(function () {
-    Route::post('create', \App\Http\Controllers\CreatePurchasesController::class);
-});
-Route::name('fleets.split')->post('/fleets/split', \App\Http\Controllers\SplitFleetsController::class);
-Route::prefix('refunds')->group(function () {
-    Route::post('activate', \App\Http\Controllers\ActivateRefundsController::class);
-});
-Route::prefix('accounts')->group(function () {
-    Route::post('submit', \App\Http\Controllers\SubmitAccountsController::class);
-});
-Route::match(['post'], '/kits/estimate', [\App\Http\Controllers\EstimateKitsController::class, 'estimateKits']);
-Route::controller(\App\Http\Controllers\SummarizeChannelsController::class)->group(function () {
-    Route::post('/channels/summarize', 'summarizeChannels');
-});
-Route::controller(\App\Http\Controllers\CreateReceiptsController::class)->group(function () {
-    Route::post('/receipts/create', 'createReceipts');
-});
-Route::controller(\App\Http\Controllers\DuplicateVisitsController::class)->group(function () {
-    Route::post('/visits/duplicate', 'duplicateVisits');
-});
-Route::prefix('vendors')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenVendorsController::class);
-});
-Route::prefix('leads')->group(function () {
-    Route::post('approve', \App\Http\Controllers\ApproveLeadsController::class);
-});
-Route::name('orders.list')->post('/orders/list', \App\Http\Controllers\ListOrdersController::class);
-Route::match(['post'], '/contacts/close', [\App\Http\Controllers\CloseContactsController::class, 'closeContacts']);
-Route::name('milestones.publish')->post('/milestones/publish', \App\Http\Controllers\PublishMilestonesController::class);
-Route::name('programs.suspend')->post('/programs/suspend', \App\Http\Controllers\SuspendProgramsController::class);
-Route::prefix('collections')->group(function () {
-    Route::post('assign', \App\Http\Controllers\AssignCollectionsController::class);
-});
-Route::prefix('wishlists')->group(function () {
-    Route::post('tally', \App\Http\Controllers\TallyWishlistsController::class);
-});
-Route::name('jobs.batch')->post('/jobs/batch', \App\Http\Controllers\BatchJobsController::class);
-Route::match(['post'], '/accounts/transfer', [\App\Http\Controllers\TransferAccountsController::class, 'transferAccounts']);
-Route::name('quotes.approve')->post('/quotes/approve', \App\Http\Controllers\ApproveQuotesController::class);
-Route::name('pledges.prioritize')->post('/pledges/prioritize', \App\Http\Controllers\PrioritizePledgesController::class);
-Route::prefix('vendors')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleVendorsController::class);
-});
-Route::name('reviews.reserve')->post('/reviews/reserve', \App\Http\Controllers\ReserveReviewsController::class);
-Route::match(['post'], '/programs/resume', [\App\Http\Controllers\ResumeProgramsController::class, 'resumePrograms']);
-Route::controller(\App\Http\Controllers\PinLotsController::class)->group(function () {
-    Route::post('/lots/pin', 'pinLots');
-});
-Route::match(['post'], '/reservations/publish/{id}', [\App\Http\Controllers\PublishReservationsController::class, 'publishReservations'])->where('id', '.*');
-Route::match(['post'], '/prescriptions/approve', [\App\Http\Controllers\ApprovePrescriptionsController::class, 'approvePrescriptions']);
-Route::name('pickups.tally')->post('/pickups/tally', \App\Http\Controllers\TallyPickupsController::class);
-Route::prefix('packages')->group(function () {
-    Route::post('notify', \App\Http\Controllers\NotifyPackagesController::class);
-});
-Route::prefix('suppliers')->group(function () {
-    Route::post('hold', \App\Http\Controllers\HoldSuppliersController::class);
-});
-Route::match(['post'], '/parcels/transfer', [\App\Http\Controllers\TransferParcelsController::class, 'transferParcels']);
-Route::name('drivers.pin')->post('/drivers/pin', \App\Http\Controllers\PinDriversController::class);
-Route::match(['post'], '/leads/unlock/{id}', [\App\Http\Controllers\UnlockLeadsController::class, 'unlockLeads'])->where('id', '.*');
-Route::prefix('visits')->group(function () {
-    Route::post('activate', \App\Http\Controllers\ActivateVisitsController::class);
-});
-Route::name('deliveries.update')->post('/deliveries/update', \App\Http\Controllers\UpdateDeliveriesController::class);
-Route::name('plans.rank')->post('/plans/rank', \App\Http\Controllers\RankPlansController::class);
-Route::match(['post'], '/campaigns/schedule', [\App\Http\Controllers\ScheduleCampaignsController::class, 'scheduleCampaigns']);
-Route::prefix('expenses')->group(function () {
-    Route::post('unlock', \App\Http\Controllers\UnlockExpensesController::class);
-});
-Route::prefix('timesheets')->group(function () {
-    Route::post('close', \App\Http\Controllers\CloseTimesheetsController::class);
-});
-Route::controller(\App\Http\Controllers\TransferPackagesController::class)->group(function () {
-    Route::post('/packages/transfer', 'transferPackages');
-});
-Route::match(['post'], '/allocations/transfer', [\App\Http\Controllers\TransferAllocationsController::class, 'transferAllocations']);
-Route::controller(\App\Http\Controllers\ReviewCollectionsController::class)->group(function () {
-    Route::post('/collections/review', 'reviewCollections');
-});
-Route::name('listings.extend')->post('/listings/extend', \App\Http\Controllers\ExtendListingsController::class);
-Route::controller(\App\Http\Controllers\NotifyProjectsController::class)->group(function () {
-    Route::post('/projects/notify', 'notifyProjects');
-});
-Route::match(['post'], '/customers/list', [\App\Http\Controllers\ListCustomersController::class, 'listCustomers']);
-Route::match(['post'], '/rosters/activate', [\App\Http\Controllers\ActivateRostersController::class, 'activateRosters']);
-Route::match(['post'], '/itineraries/list', [\App\Http\Controllers\ListItinerariesController::class, 'listItineraries']);
-Route::controller(\App\Http\Controllers\RateChannelsController::class)->group(function () {
-    Route::post('/channels/rate', 'rateChannels');
-});
-Route::name('purchases.plan')->post('/purchases/plan', \App\Http\Controllers\PlanPurchasesController::class);
-Route::controller(\App\Http\Controllers\ResumeSuppliersController::class)->group(function () {
-    Route::post('/suppliers/resume', 'resumeSuppliers');
-});
-Route::prefix('payments')->group(function () {
-    Route::post('finalize', \App\Http\Controllers\FinalizePaymentsController::class);
-});
-Route::controller(\App\Http\Controllers\SplitProductsController::class)->group(function () {
-    Route::post('/products/split', 'splitProducts');
-});
-Route::controller(\App\Http\Controllers\ReviewSurveysController::class)->group(function () {
-    Route::post('/surveys/review', 'reviewSurveys');
-});
-Route::match(['post'], '/milestones/duplicate', [\App\Http\Controllers\DuplicateMilestonesController::class, 'duplicateMilestones']);
-Route::name('projects.close')->post('/projects/close', \App\Http\Controllers\CloseProjectsController::class);
-Route::controller(\App\Http\Controllers\HoldMembershipsController::class)->group(function () {
-    Route::post('/memberships/hold', 'holdMemberships');
-});
-Route::name('clinics.reopen')->post('/clinics/reopen', \App\Http\Controllers\ReopenClinicsController::class);
-Route::match(['post'], '/grants/reopen/{id}', [\App\Http\Controllers\ReopenGrantsController::class, 'reopenGrants'])->where('id', '.*');
-Route::name('partners.approve')->post('/partners/approve', \App\Http\Controllers\ApprovePartnersController::class);
-Route::prefix('segments')->group(function () {
-    Route::post('show', \App\Http\Controllers\ShowSegmentsController::class);
-});
-Route::controller(\App\Http\Controllers\NotifyDevicesController::class)->group(function () {
-    Route::post('/devices/notify', 'notifyDevices');
-});
-Route::prefix('timesheets')->group(function () {
-    Route::post('reassign/{id}', \App\Http\Controllers\ReassignTimesheetsController::class)->where('id', '.*');
-});
-Route::prefix('donations')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelDonationsController::class);
-});
-Route::controller(\App\Http\Controllers\SuspendKitsController::class)->group(function () {
-    Route::post('/kits/suspend', 'suspendKits');
-});
-Route::name('units.assign')->post('/units/assign', \App\Http\Controllers\AssignUnitsController::class);
-Route::name('deposits.resume')->post('/deposits/resume', \App\Http\Controllers\ResumeDepositsController::class);
-Route::name('transfers.close')->post('/transfers/close', \App\Http\Controllers\CloseTransfersController::class);
-Route::prefix('workorders')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeWorkordersController::class);
-});
-Route::controller(\App\Http\Controllers\ShowPortfoliosController::class)->group(function () {
-    Route::post('/portfolios/show', 'showPortfolios');
-});
-Route::name('payments.reopen')->post('/payments/reopen', \App\Http\Controllers\ReopenPaymentsController::class);
-Route::name('memberships.publish')->post('/memberships/publish', \App\Http\Controllers\PublishMembershipsController::class);
-Route::match(['post'], '/addresses/hold/{id}', [\App\Http\Controllers\HoldAddressesController::class, 'holdAddresses'])->where('id', '.*');
-Route::prefix('purchases')->group(function () {
-    Route::post('publish', \App\Http\Controllers\PublishPurchasesController::class);
-});
-Route::name('parcels.reopen')->post('/parcels/reopen', \App\Http\Controllers\ReopenParcelsController::class);
-Route::name('drivers.detail')->post('/drivers/detail', \App\Http\Controllers\DetailDriversController::class);
-Route::prefix('warehouses')->group(function () {
-    Route::post('review', \App\Http\Controllers\ReviewWarehousesController::class);
-});
-Route::prefix('collections')->group(function () {
-    Route::post('split', \App\Http\Controllers\SplitCollectionsController::class);
-});
-Route::match(['post'], '/credits/update', [\App\Http\Controllers\UpdateCreditsController::class, 'updateCredits']);
-Route::match(['post'], '/lessons/split', [\App\Http\Controllers\SplitLessonsController::class, 'splitLessons']);
-Route::match(['post'], '/dispatches/price', [\App\Http\Controllers\PriceDispatchesController::class, 'priceDispatches']);
-Route::name('payments.detail')->post('/payments/detail', \App\Http\Controllers\DetailPaymentsController::class);
-Route::controller(\App\Http\Controllers\TrackListingsController::class)->group(function () {
-    Route::post('/listings/track/{id}', 'trackListings')->where('id', '.*');
-});
-Route::prefix('menus')->group(function () {
-    Route::post('review', \App\Http\Controllers\ReviewMenusController::class);
-});
-Route::controller(\App\Http\Controllers\SubmitEventsController::class)->group(function () {
-    Route::post('/events/submit', 'submitEvents');
-});
+Route::name('deposits.list')->post('/deposits/list', \App\Http\Controllers\ListDepositsController::class);
+Route::match(['post'], '/partners/close', [\App\Http\Controllers\ClosePartnersController::class, 'closePartners']);
 Route::prefix('shipments')->group(function () {
-    Route::post('merge', \App\Http\Controllers\MergeShipmentsController::class);
+    Route::post('notify', \App\Http\Controllers\NotifyShipmentsController::class);
+});
+Route::prefix('coupons')->group(function () {
+    Route::post('unlock', \App\Http\Controllers\UnlockCouponsController::class);
+});
+Route::controller(\App\Http\Controllers\RescheduleLotsController::class)->group(function () {
+    Route::post('/lots/reschedule', 'rescheduleLots');
+});
+Route::match(['post'], '/venues/estimate', [\App\Http\Controllers\EstimateVenuesController::class, 'estimateVenues']);
+Route::name('articles.tally')->post('/articles/tally', \App\Http\Controllers\TallyArticlesController::class);
+Route::controller(\App\Http\Controllers\ArchiveCampaignsController::class)->group(function () {
+    Route::post('/campaigns/archive', 'archiveCampaigns');
+});
+Route::name('discounts.unlock')->post('/discounts/unlock', \App\Http\Controllers\UnlockDiscountsController::class);
+Route::prefix('shipments')->group(function () {
+    Route::post('reserve', \App\Http\Controllers\ReserveShipmentsController::class);
+});
+Route::controller(\App\Http\Controllers\NotifyBenefitsController::class)->group(function () {
+    Route::post('/benefits/notify', 'notifyBenefits');
+});
+Route::controller(\App\Http\Controllers\ReserveParcelsController::class)->group(function () {
+    Route::post('/parcels/reserve', 'reserveParcels');
+});
+Route::name('purchases.merge')->post('/purchases/merge', \App\Http\Controllers\MergePurchasesController::class);
+Route::prefix('reviews')->group(function () {
+    Route::post('detail', \App\Http\Controllers\DetailReviewsController::class);
+});
+Route::match(['post'], '/budgets/reserve', [\App\Http\Controllers\ReserveBudgetsController::class, 'reserveBudgets']);
+Route::name('segments.pin')->post('/segments/pin', \App\Http\Controllers\PinSegmentsController::class);
+Route::prefix('milestones')->group(function () {
+    Route::post('confirm', \App\Http\Controllers\ConfirmMilestonesController::class);
+});
+Route::name('parcels.list')->post('/parcels/list', \App\Http\Controllers\ListParcelsController::class);
+Route::controller(\App\Http\Controllers\EstimatePartnersController::class)->group(function () {
+    Route::post('/partners/estimate', 'estimatePartners');
+});
+Route::name('venues.pin')->post('/venues/pin', \App\Http\Controllers\PinVenuesController::class);
+Route::controller(\App\Http\Controllers\CloseTripsController::class)->group(function () {
+    Route::post('/trips/close', 'closeTrips');
+});
+Route::name('trainings.detail')->post('/trainings/detail', \App\Http\Controllers\DetailTrainingsController::class);
+Route::controller(\App\Http\Controllers\ApproveJobsController::class)->group(function () {
+    Route::post('/jobs/approve', 'approveJobs');
+});
+Route::match(['post'], '/tasks/lock', [\App\Http\Controllers\LockTasksController::class, 'lockTasks']);
+Route::name('dispatches.update')->post('/dispatches/update', \App\Http\Controllers\UpdateDispatchesController::class);
+Route::match(['post'], '/timesheets/approve/{id}', [\App\Http\Controllers\ApproveTimesheetsController::class, 'approveTimesheets'])->where('id', '.*');
+Route::match(['post'], '/deliveries/schedule', [\App\Http\Controllers\ScheduleDeliveriesController::class, 'scheduleDeliveries']);
+Route::name('warehouses.unlock')->post('/warehouses/unlock', \App\Http\Controllers\UnlockWarehousesController::class);
+Route::controller(\App\Http\Controllers\PrioritizeDiscountsController::class)->group(function () {
+    Route::post('/discounts/prioritize', 'prioritizeDiscounts');
+});
+Route::controller(\App\Http\Controllers\PauseBookingsController::class)->group(function () {
+    Route::post('/bookings/pause', 'pauseBookings');
+});
+Route::controller(\App\Http\Controllers\TallyClaimsController::class)->group(function () {
+    Route::post('/claims/tally', 'tallyClaims');
+});
+Route::controller(\App\Http\Controllers\PauseDeliveriesController::class)->group(function () {
+    Route::post('/deliveries/pause', 'pauseDeliveries');
+});
+Route::controller(\App\Http\Controllers\PrioritizeRostersController::class)->group(function () {
+    Route::post('/rosters/prioritize', 'prioritizeRosters');
+});
+Route::prefix('rewards')->group(function () {
+    Route::post('activate', \App\Http\Controllers\ActivateRewardsController::class);
+});
+Route::controller(\App\Http\Controllers\CreatePurchasesController::class)->group(function () {
+    Route::post('/purchases/create/{id}', 'createPurchases')->where('id', '.*');
+});
+Route::prefix('pledges')->group(function () {
+    Route::post('estimate', \App\Http\Controllers\EstimatePledgesController::class);
+});
+Route::name('appointments.review')->post('/appointments/review', \App\Http\Controllers\ReviewAppointmentsController::class);
+Route::name('locations.suspend')->post('/locations/suspend', \App\Http\Controllers\SuspendLocationsController::class);
+Route::name('milestones.merge')->post('/milestones/merge', \App\Http\Controllers\MergeMilestonesController::class);
+Route::prefix('pledges')->group(function () {
+    Route::post('approve', \App\Http\Controllers\ApprovePledgesController::class);
+});
+Route::match(['post'], '/menus/prioritize', [\App\Http\Controllers\PrioritizeMenusController::class, 'prioritizeMenus']);
+Route::prefix('subscriptions')->group(function () {
+    Route::post('rate', \App\Http\Controllers\RateSubscriptionsController::class);
+});
+Route::name('vendors.detail')->post('/vendors/detail/{id}', \App\Http\Controllers\DetailVendorsController::class)->where('id', '.*');
+Route::controller(\App\Http\Controllers\PlanAppointmentsController::class)->group(function () {
+    Route::post('/appointments/plan', 'planAppointments');
+});
+Route::prefix('assets')->group(function () {
+    Route::post('batch', \App\Http\Controllers\BatchAssetsController::class);
+});
+Route::prefix('credits')->group(function () {
+    Route::post('reconcile', \App\Http\Controllers\ReconcileCreditsController::class);
+});
+Route::prefix('campaigns')->group(function () {
+    Route::post('duplicate', \App\Http\Controllers\DuplicateCampaignsController::class);
+});
+Route::controller(\App\Http\Controllers\FinalizeTeamsController::class)->group(function () {
+    Route::post('/teams/finalize', 'finalizeTeams');
+});
+Route::match(['post'], '/accounts/reserve', [\App\Http\Controllers\ReserveAccountsController::class, 'reserveAccounts']);
+Route::controller(\App\Http\Controllers\RateCartsController::class)->group(function () {
+    Route::post('/carts/rate', 'rateCarts');
+});
+Route::match(['post'], '/milestones/cancel', [\App\Http\Controllers\CancelMilestonesController::class, 'cancelMilestones']);
+Route::match(['post'], '/guests/cancel', [\App\Http\Controllers\CancelGuestsController::class, 'cancelGuests']);
+Route::prefix('plans')->group(function () {
+    Route::post('unlock', \App\Http\Controllers\UnlockPlansController::class);
+});
+Route::prefix('categories')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitCategoriesController::class);
+});
+Route::controller(\App\Http\Controllers\RescheduleInstallmentsController::class)->group(function () {
+    Route::post('/installments/reschedule', 'rescheduleInstallments');
+});
+Route::match(['post'], '/contracts/close', [\App\Http\Controllers\CloseContractsController::class, 'closeContracts']);
+Route::name('promotions.batch')->post('/promotions/batch', \App\Http\Controllers\BatchPromotionsController::class);
+Route::name('accounts.close')->post('/accounts/close', \App\Http\Controllers\CloseAccountsController::class);
+Route::match(['post'], '/donations/merge', [\App\Http\Controllers\MergeDonationsController::class, 'mergeDonations']);
+Route::name('articles.approve')->post('/articles/approve', \App\Http\Controllers\ApproveArticlesController::class);
+Route::name('partners.duplicate')->post('/partners/duplicate', \App\Http\Controllers\DuplicatePartnersController::class);
+Route::match(['post'], '/packages/finalize', [\App\Http\Controllers\FinalizePackagesController::class, 'finalizePackages']);
+Route::name('stores.plan')->post('/stores/plan', \App\Http\Controllers\PlanStoresController::class);
+Route::prefix('positions')->group(function () {
+    Route::post('pin', \App\Http\Controllers\PinPositionsController::class);
 });
 Route::prefix('parcels')->group(function () {
-    Route::post('review', \App\Http\Controllers\ReviewParcelsController::class);
+    Route::post('reconcile', \App\Http\Controllers\ReconcileParcelsController::class);
 });
-Route::controller(\App\Http\Controllers\ReopenCustomersController::class)->group(function () {
-    Route::post('/customers/reopen', 'reopenCustomers');
+Route::name('visits.submit')->post('/visits/submit', \App\Http\Controllers\SubmitVisitsController::class);
+Route::prefix('reservations')->group(function () {
+    Route::post('tally', \App\Http\Controllers\TallyReservationsController::class);
 });
-Route::controller(\App\Http\Controllers\EstimateFleetsController::class)->group(function () {
-    Route::post('/fleets/estimate', 'estimateFleets');
+Route::prefix('wishlists')->group(function () {
+    Route::post('activate', \App\Http\Controllers\ActivateWishlistsController::class);
+});
+Route::match(['post'], '/claims/pin', [\App\Http\Controllers\PinClaimsController::class, 'pinClaims']);
+Route::name('customers.tally')->post('/customers/tally', \App\Http\Controllers\TallyCustomersController::class);
+Route::name('stores.prioritize')->post('/stores/prioritize', \App\Http\Controllers\PrioritizeStoresController::class);
+Route::name('claims.reschedule')->post('/claims/reschedule', \App\Http\Controllers\RescheduleClaimsController::class);
+Route::match(['post'], '/courses/create', [\App\Http\Controllers\CreateCoursesController::class, 'createCourses']);
+Route::name('deliveries.merge')->post('/deliveries/merge', \App\Http\Controllers\MergeDeliveriesController::class);
+Route::prefix('branches')->group(function () {
+    Route::post('reopen', \App\Http\Controllers\ReopenBranchesController::class);
+});
+Route::controller(\App\Http\Controllers\RankTermsController::class)->group(function () {
+    Route::post('/terms/rank', 'rankTerms');
+});
+Route::match(['post'], '/returns/list', [\App\Http\Controllers\ListReturnsController::class, 'listReturns']);
+Route::match(['post'], '/clinics/reconcile', [\App\Http\Controllers\ReconcileClinicsController::class, 'reconcileClinics']);
+Route::name('purchases.restore')->post('/purchases/restore', \App\Http\Controllers\RestorePurchasesController::class);
+Route::name('trainings.split')->post('/trainings/split', \App\Http\Controllers\SplitTrainingsController::class);
+Route::match(['post'], '/subscriptions/update', [\App\Http\Controllers\UpdateSubscriptionsController::class, 'updateSubscriptions']);
+Route::prefix('shipments')->group(function () {
+    Route::post('review', \App\Http\Controllers\ReviewShipmentsController::class);
+});
+Route::prefix('loans')->group(function () {
+    Route::post('batch', \App\Http\Controllers\BatchLoansController::class);
+});
+Route::match(['post'], '/bookings/resume', [\App\Http\Controllers\ResumeBookingsController::class, 'resumeBookings']);
+Route::prefix('fleets')->group(function () {
+    Route::post('reopen', \App\Http\Controllers\ReopenFleetsController::class);
+});
+Route::controller(\App\Http\Controllers\DuplicateRefundsController::class)->group(function () {
+    Route::post('/refunds/duplicate', 'duplicateRefunds');
+});
+Route::name('itineraries.reconcile')->post('/itineraries/reconcile', \App\Http\Controllers\ReconcileItinerariesController::class);
+Route::match(['post'], '/leases/reschedule', [\App\Http\Controllers\RescheduleLeasesController::class, 'rescheduleLeases']);
+Route::name('invoices.finalize')->post('/invoices/finalize', \App\Http\Controllers\FinalizeInvoicesController::class);
+Route::prefix('customers')->group(function () {
+    Route::post('assign', \App\Http\Controllers\AssignCustomersController::class);
+});
+Route::name('facilities.rank')->post('/facilities/rank', \App\Http\Controllers\RankFacilitiesController::class);
+Route::match(['post'], '/batches/reassign', [\App\Http\Controllers\ReassignBatchesController::class, 'reassignBatches']);
+Route::match(['post'], '/enrollments/unlock', [\App\Http\Controllers\UnlockEnrollmentsController::class, 'unlockEnrollments']);
+Route::name('trips.rank')->post('/trips/rank', \App\Http\Controllers\RankTripsController::class);
+Route::controller(\App\Http\Controllers\NotifyUnitsController::class)->group(function () {
+    Route::post('/units/notify', 'notifyUnits');
+});
+Route::name('positions.assign')->post('/positions/assign', \App\Http\Controllers\AssignPositionsController::class);
+Route::match(['post'], '/pledges/suspend', [\App\Http\Controllers\SuspendPledgesController::class, 'suspendPledges']);
+Route::prefix('portfolios')->group(function () {
+    Route::post('transfer', \App\Http\Controllers\TransferPortfoliosController::class);
+});
+Route::prefix('appointments')->group(function () {
+    Route::post('reschedule', \App\Http\Controllers\RescheduleAppointmentsController::class);
+});
+Route::name('promotions.price')->post('/promotions/price', \App\Http\Controllers\PricePromotionsController::class);
+Route::prefix('carriers')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitCarriersController::class);
+});
+Route::controller(\App\Http\Controllers\ExtendCampaignsController::class)->group(function () {
+    Route::post('/campaigns/extend', 'extendCampaigns');
+});
+Route::name('warehouses.rate')->post('/warehouses/rate', \App\Http\Controllers\RateWarehousesController::class);
+Route::controller(\App\Http\Controllers\ApproveAccountsController::class)->group(function () {
+    Route::post('/accounts/approve', 'approveAccounts');
+});
+Route::name('products.review')->post('/products/review', \App\Http\Controllers\ReviewProductsController::class);
+Route::name('bookings.detail')->post('/bookings/detail', \App\Http\Controllers\DetailBookingsController::class);
+Route::match(['post'], '/installments/track', [\App\Http\Controllers\TrackInstallmentsController::class, 'trackInstallments']);
+Route::name('payouts.schedule')->post('/payouts/schedule', \App\Http\Controllers\SchedulePayoutsController::class);
+Route::match(['post'], '/pickups/submit', [\App\Http\Controllers\SubmitPickupsController::class, 'submitPickups']);
+Route::match(['post'], '/channels/reschedule', [\App\Http\Controllers\RescheduleChannelsController::class, 'rescheduleChannels']);
+Route::controller(\App\Http\Controllers\PlanLotsController::class)->group(function () {
+    Route::post('/lots/plan', 'planLots');
+});
+Route::prefix('packages')->group(function () {
+    Route::post('tally', \App\Http\Controllers\TallyPackagesController::class);
+});
+Route::match(['post'], '/surveys/assign', [\App\Http\Controllers\AssignSurveysController::class, 'assignSurveys']);
+Route::match(['post'], '/wishlists/list', [\App\Http\Controllers\ListWishlistsController::class, 'listWishlists']);
+Route::prefix('guests')->group(function () {
+    Route::post('confirm/{id}', \App\Http\Controllers\ConfirmGuestsController::class)->where('id', '.*');
+});
+Route::controller(\App\Http\Controllers\RateFacilitiesController::class)->group(function () {
+    Route::post('/facilities/rate', 'rateFacilities');
+});
+Route::controller(\App\Http\Controllers\CreateBadgesController::class)->group(function () {
+    Route::post('/badges/create', 'createBadges');
+});
+Route::match(['post'], '/donations/reserve', [\App\Http\Controllers\ReserveDonationsController::class, 'reserveDonations']);
+Route::name('vendors.summarize')->post('/vendors/summarize', \App\Http\Controllers\SummarizeVendorsController::class);
+Route::match(['post'], '/contracts/batch', [\App\Http\Controllers\BatchContractsController::class, 'batchContracts']);
+Route::match(['post'], '/vouchers/lock', [\App\Http\Controllers\LockVouchersController::class, 'lockVouchers']);
+Route::controller(\App\Http\Controllers\PlanTripsController::class)->group(function () {
+    Route::post('/trips/plan', 'planTrips');
+});
+Route::controller(\App\Http\Controllers\PauseRefundsController::class)->group(function () {
+    Route::post('/refunds/pause', 'pauseRefunds');
+});
+Route::match(['post'], '/plans/rate', [\App\Http\Controllers\RatePlansController::class, 'ratePlans']);
+Route::controller(\App\Http\Controllers\DetailEnrollmentsController::class)->group(function () {
+    Route::post('/enrollments/detail', 'detailEnrollments');
+});
+Route::match(['post'], '/appointments/submit', [\App\Http\Controllers\SubmitAppointmentsController::class, 'submitAppointments']);
+Route::controller(\App\Http\Controllers\SuspendEstimatesController::class)->group(function () {
+    Route::post('/estimates/suspend', 'suspendEstimates');
+});
+Route::controller(\App\Http\Controllers\EstimatePackagesController::class)->group(function () {
+    Route::post('/packages/estimate', 'estimatePackages');
+});
+Route::match(['post'], '/tasks/unlock', [\App\Http\Controllers\UnlockTasksController::class, 'unlockTasks']);
+Route::prefix('appointments')->group(function () {
+    Route::post('update', \App\Http\Controllers\UpdateAppointmentsController::class);
+});
+Route::match(['post'], '/customers/close', [\App\Http\Controllers\CloseCustomersController::class, 'closeCustomers']);
+Route::name('locations.hold')->post('/locations/hold', \App\Http\Controllers\HoldLocationsController::class);
+Route::controller(\App\Http\Controllers\RateTicketsController::class)->group(function () {
+    Route::post('/tickets/rate', 'rateTickets');
+});
+Route::name('facilities.submit')->post('/facilities/submit/{id}', \App\Http\Controllers\SubmitFacilitiesController::class)->where('id', '.*');
+Route::match(['post'], '/parcels/cancel', [\App\Http\Controllers\CancelParcelsController::class, 'cancelParcels']);
+Route::match(['post'], '/rewards/extend', [\App\Http\Controllers\ExtendRewardsController::class, 'extendRewards']);
+Route::controller(\App\Http\Controllers\ScheduleMenusController::class)->group(function () {
+    Route::post('/menus/schedule', 'scheduleMenus');
+});
+Route::match(['post'], '/venues/lock', [\App\Http\Controllers\LockVenuesController::class, 'lockVenues']);
+Route::name('deliveries.reserve')->post('/deliveries/reserve', \App\Http\Controllers\ReserveDeliveriesController::class);
+Route::prefix('clinics')->group(function () {
+    Route::post('reassign', \App\Http\Controllers\ReassignClinicsController::class);
+});
+Route::name('fleets.show')->post('/fleets/show', \App\Http\Controllers\ShowFleetsController::class);
+Route::match(['post'], '/customers/rate', [\App\Http\Controllers\RateCustomersController::class, 'rateCustomers']);
+Route::match(['post'], '/menus/close', [\App\Http\Controllers\CloseMenusController::class, 'closeMenus']);
+Route::name('locations.track')->post('/locations/track', \App\Http\Controllers\TrackLocationsController::class);
+Route::controller(\App\Http\Controllers\PrioritizeTimesheetsController::class)->group(function () {
+    Route::post('/timesheets/prioritize', 'prioritizeTimesheets');
+});
+Route::name('credits.archive')->post('/credits/archive', \App\Http\Controllers\ArchiveCreditsController::class);
+Route::controller(\App\Http\Controllers\ReopenPromotionsController::class)->group(function () {
+    Route::post('/promotions/reopen/{id}', 'reopenPromotions')->where('id', '.*');
+});
+Route::name('reservations.show')->post('/reservations/show/{id}', \App\Http\Controllers\ShowReservationsController::class)->where('id', '.*');
+Route::name('fleets.extend')->post('/fleets/extend', \App\Http\Controllers\ExtendFleetsController::class);
+Route::controller(\App\Http\Controllers\PublishWishlistsController::class)->group(function () {
+    Route::post('/wishlists/publish', 'publishWishlists');
+});
+Route::controller(\App\Http\Controllers\RankCartsController::class)->group(function () {
+    Route::post('/carts/rank/{id}', 'rankCarts')->where('id', '.*');
+});
+Route::name('ratings.approve')->post('/ratings/approve', \App\Http\Controllers\ApproveRatingsController::class);
+Route::prefix('dispatches')->group(function () {
+    Route::post('price', \App\Http\Controllers\PriceDispatchesController::class);
+});
+Route::match(['post'], '/refunds/assign', [\App\Http\Controllers\AssignRefundsController::class, 'assignRefunds']);
+Route::name('departments.transfer')->post('/departments/transfer', \App\Http\Controllers\TransferDepartmentsController::class);
+Route::name('guests.reassign')->post('/guests/reassign', \App\Http\Controllers\ReassignGuestsController::class);
+Route::prefix('refunds')->group(function () {
+    Route::post('summarize', \App\Http\Controllers\SummarizeRefundsController::class);
+});
+Route::controller(\App\Http\Controllers\ActivateBatchesController::class)->group(function () {
+    Route::post('/batches/activate', 'activateBatches');
+});
+Route::controller(\App\Http\Controllers\PublishPayoutsController::class)->group(function () {
+    Route::post('/payouts/publish', 'publishPayouts');
+});
+Route::match(['post'], '/lessons/plan', [\App\Http\Controllers\PlanLessonsController::class, 'planLessons']);
+Route::prefix('leads')->group(function () {
+    Route::post('merge', \App\Http\Controllers\MergeLeadsController::class);
+});
+Route::controller(\App\Http\Controllers\UnlockCarriersController::class)->group(function () {
+    Route::post('/carriers/unlock', 'unlockCarriers');
+});
+Route::name('fleets.reschedule')->post('/fleets/reschedule', \App\Http\Controllers\RescheduleFleetsController::class);
+Route::match(['post'], '/tours/tally', [\App\Http\Controllers\TallyToursController::class, 'tallyTours']);
+Route::match(['post'], '/registrations/tally', [\App\Http\Controllers\TallyRegistrationsController::class, 'tallyRegistrations']);
+Route::controller(\App\Http\Controllers\ExtendToursController::class)->group(function () {
+    Route::post('/tours/extend/{id}', 'extendTours')->where('id', '.*');
+});
+Route::controller(\App\Http\Controllers\LockPositionsController::class)->group(function () {
+    Route::post('/positions/lock', 'lockPositions');
+});
+Route::match(['post'], '/lots/restore', [\App\Http\Controllers\RestoreLotsController::class, 'restoreLots']);
+Route::prefix('pickups')->group(function () {
+    Route::post('close', \App\Http\Controllers\ClosePickupsController::class);
+});
+Route::controller(\App\Http\Controllers\CancelChannelsController::class)->group(function () {
+    Route::post('/channels/cancel', 'cancelChannels');
+});
+Route::match(['post'], '/budgets/assign', [\App\Http\Controllers\AssignBudgetsController::class, 'assignBudgets']);
+Route::controller(\App\Http\Controllers\SchedulePaymentsController::class)->group(function () {
+    Route::post('/payments/schedule', 'schedulePayments');
+});
+Route::controller(\App\Http\Controllers\ExtendCollectionsController::class)->group(function () {
+    Route::post('/collections/extend', 'extendCollections');
+});
+Route::match(['post'], '/carriers/reschedule', [\App\Http\Controllers\RescheduleCarriersController::class, 'rescheduleCarriers']);
+Route::prefix('leads')->group(function () {
+    Route::post('reopen', \App\Http\Controllers\ReopenLeadsController::class);
+});
+Route::name('assets.hold')->post('/assets/hold', \App\Http\Controllers\HoldAssetsController::class);
+Route::controller(\App\Http\Controllers\ReopenAllocationsController::class)->group(function () {
+    Route::post('/allocations/reopen/{id}', 'reopenAllocations')->where('id', '.*');
+});
+Route::controller(\App\Http\Controllers\SettlePortfoliosController::class)->group(function () {
+    Route::post('/portfolios/settle', 'settlePortfolios');
+});
+Route::prefix('menus')->group(function () {
+    Route::post('summarize', \App\Http\Controllers\SummarizeMenusController::class);
+});
+Route::prefix('fulfillments')->group(function () {
+    Route::post('schedule', \App\Http\Controllers\ScheduleFulfillmentsController::class);
+});
+Route::name('teams.prioritize')->post('/teams/prioritize', \App\Http\Controllers\PrioritizeTeamsController::class);
+Route::prefix('tenants')->group(function () {
+    Route::post('finalize', \App\Http\Controllers\FinalizeTenantsController::class);
+});
+Route::name('lots.prioritize')->post('/lots/prioritize', \App\Http\Controllers\PrioritizeLotsController::class);
+Route::match(['post'], '/inspections/notify', [\App\Http\Controllers\NotifyInspectionsController::class, 'notifyInspections']);
+Route::name('subscriptions.create')->post('/subscriptions/create', \App\Http\Controllers\CreateSubscriptionsController::class);
+Route::controller(\App\Http\Controllers\PauseVisitsController::class)->group(function () {
+    Route::post('/visits/pause', 'pauseVisits');
+});
+Route::prefix('coupons')->group(function () {
+    Route::post('settle', \App\Http\Controllers\SettleCouponsController::class);
+});
+Route::match(['post'], '/units/cancel', [\App\Http\Controllers\CancelUnitsController::class, 'cancelUnits']);
+Route::controller(\App\Http\Controllers\ExtendDispatchesController::class)->group(function () {
+    Route::post('/dispatches/extend', 'extendDispatches');
+});
+Route::name('bookings.confirm')->post('/bookings/confirm', \App\Http\Controllers\ConfirmBookingsController::class);
+Route::name('allocations.tally')->post('/allocations/tally', \App\Http\Controllers\TallyAllocationsController::class);
+Route::name('payouts.plan')->post('/payouts/plan', \App\Http\Controllers\PlanPayoutsController::class);
+Route::controller(\App\Http\Controllers\SubmitTicketsController::class)->group(function () {
+    Route::post('/tickets/submit', 'submitTickets');
+});
+Route::match(['post'], '/fleets/batch', [\App\Http\Controllers\BatchFleetsController::class, 'batchFleets']);
+Route::match(['post'], '/products/approve', [\App\Http\Controllers\ApproveProductsController::class, 'approveProducts']);
+Route::match(['post'], '/departments/rate', [\App\Http\Controllers\RateDepartmentsController::class, 'rateDepartments']);
+Route::prefix('claims')->group(function () {
+    Route::post('prioritize', \App\Http\Controllers\PrioritizeClaimsController::class);
+});
+Route::prefix('categories')->group(function () {
+    Route::post('archive', \App\Http\Controllers\ArchiveCategoriesController::class);
+});
+Route::controller(\App\Http\Controllers\CloseTermsController::class)->group(function () {
+    Route::post('/terms/close/{id}', 'closeTerms')->where('id', '.*');
+});
+Route::controller(\App\Http\Controllers\AssignGrantsController::class)->group(function () {
+    Route::post('/grants/assign', 'assignGrants');
+});
+Route::prefix('proposals')->group(function () {
+    Route::post('show', \App\Http\Controllers\ShowProposalsController::class);
+});
+Route::prefix('itineraries')->group(function () {
+    Route::post('hold', \App\Http\Controllers\HoldItinerariesController::class);
+});
+Route::prefix('articles')->group(function () {
+    Route::post('restore', \App\Http\Controllers\RestoreArticlesController::class);
+});
+Route::match(['post'], '/units/update/{id}', [\App\Http\Controllers\UpdateUnitsController::class, 'updateUnits'])->where('id', '.*');
+Route::prefix('installments')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankInstallmentsController::class);
+});
+Route::match(['post'], '/products/update', [\App\Http\Controllers\UpdateProductsController::class, 'updateProducts']);
+Route::name('shipments.prioritize')->post('/shipments/prioritize', \App\Http\Controllers\PrioritizeShipmentsController::class);
+Route::controller(\App\Http\Controllers\ReconcileTenantsController::class)->group(function () {
+    Route::post('/tenants/reconcile', 'reconcileTenants');
+});
+Route::match(['post'], '/deliveries/confirm/{id}', [\App\Http\Controllers\ConfirmDeliveriesController::class, 'confirmDeliveries'])->where('id', '.*');
+Route::controller(\App\Http\Controllers\SettleSubscriptionsController::class)->group(function () {
+    Route::post('/subscriptions/settle', 'settleSubscriptions');
+});
+Route::name('lessons.rank')->post('/lessons/rank', \App\Http\Controllers\RankLessonsController::class);
+Route::controller(\App\Http\Controllers\PauseSurveysController::class)->group(function () {
+    Route::post('/surveys/pause', 'pauseSurveys');
+});
+Route::prefix('leads')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateLeadsController::class);
+});
+Route::name('claims.update')->post('/claims/update/{id}', \App\Http\Controllers\UpdateClaimsController::class)->where('id', '.*');
+Route::name('carriers.archive')->post('/carriers/archive/{id}', \App\Http\Controllers\ArchiveCarriersController::class)->where('id', '.*');
+Route::prefix('campaigns')->group(function () {
+    Route::post('detail/{id}', \App\Http\Controllers\DetailCampaignsController::class)->where('id', '.*');
+});
+Route::prefix('categories')->group(function () {
+    Route::post('estimate', \App\Http\Controllers\EstimateCategoriesController::class);
+});
+Route::prefix('venues')->group(function () {
+    Route::post('split', \App\Http\Controllers\SplitVenuesController::class);
+});
+Route::name('listings.reconcile')->post('/listings/reconcile', \App\Http\Controllers\ReconcileListingsController::class);
+Route::name('jobs.schedule')->post('/jobs/schedule', \App\Http\Controllers\ScheduleJobsController::class);
+Route::match(['post'], '/estimates/track', [\App\Http\Controllers\TrackEstimatesController::class, 'trackEstimates']);
+Route::prefix('trips')->group(function () {
+    Route::post('lock', \App\Http\Controllers\LockTripsController::class);
+});
+Route::controller(\App\Http\Controllers\ExtendBidsController::class)->group(function () {
+    Route::post('/bids/extend/{id}', 'extendBids')->where('id', '.*');
+});
+Route::match(['post'], '/kits/summarize', [\App\Http\Controllers\SummarizeKitsController::class, 'summarizeKits']);
+Route::controller(\App\Http\Controllers\ListPromotionsController::class)->group(function () {
+    Route::post('/promotions/list', 'listPromotions');
+});
+Route::name('departments.approve')->post('/departments/approve', \App\Http\Controllers\ApproveDepartmentsController::class);
+Route::name('rentals.estimate')->post('/rentals/estimate', \App\Http\Controllers\EstimateRentalsController::class);
+Route::name('courses.reopen')->post('/courses/reopen', \App\Http\Controllers\ReopenCoursesController::class);
+Route::match(['post'], '/projects/resume', [\App\Http\Controllers\ResumeProjectsController::class, 'resumeProjects']);
+Route::controller(\App\Http\Controllers\CreateExpensesController::class)->group(function () {
+    Route::post('/expenses/create', 'createExpenses');
+});
+Route::prefix('venues')->group(function () {
+    Route::post('batch', \App\Http\Controllers\BatchVenuesController::class);
+});
+Route::controller(\App\Http\Controllers\CloseMilestonesController::class)->group(function () {
+    Route::post('/milestones/close', 'closeMilestones');
+});
+Route::prefix('loans')->group(function () {
+    Route::post('update', \App\Http\Controllers\UpdateLoansController::class);
+});
+Route::name('grants.reconcile')->post('/grants/reconcile', \App\Http\Controllers\ReconcileGrantsController::class);
+Route::controller(\App\Http\Controllers\ReopenRostersController::class)->group(function () {
+    Route::post('/rosters/reopen', 'reopenRosters');
 });
 Route::prefix('kits')->group(function () {
-    Route::post('approve', \App\Http\Controllers\ApproveKitsController::class);
+    Route::post('extend/{id}', \App\Http\Controllers\ExtendKitsController::class)->where('id', '.*');
 });
-Route::name('leases.plan')->post('/leases/plan', \App\Http\Controllers\PlanLeasesController::class);
-Route::controller(\App\Http\Controllers\TransferCollectionsController::class)->group(function () {
-    Route::post('/collections/transfer', 'transferCollections');
+Route::controller(\App\Http\Controllers\ReserveBadgesController::class)->group(function () {
+    Route::post('/badges/reserve', 'reserveBadges');
 });
-Route::match(['post'], '/badges/assign', [\App\Http\Controllers\AssignBadgesController::class, 'assignBadges']);
-Route::prefix('wishlists')->group(function () {
-    Route::post('extend', \App\Http\Controllers\ExtendWishlistsController::class);
+Route::prefix('refunds')->group(function () {
+    Route::post('update/{id}', \App\Http\Controllers\UpdateRefundsController::class)->where('id', '.*');
 });
-Route::match(['post'], '/channels/merge', [\App\Http\Controllers\MergeChannelsController::class, 'mergeChannels']);
-Route::name('warranties.prioritize')->post('/warranties/prioritize/{id}', \App\Http\Controllers\PrioritizeWarrantiesController::class)->where('id', '.*');
-Route::prefix('promotions')->group(function () {
-    Route::post('estimate', \App\Http\Controllers\EstimatePromotionsController::class);
+Route::prefix('positions')->group(function () {
+    Route::post('finalize', \App\Http\Controllers\FinalizePositionsController::class);
 });
-Route::match(['post'], '/claims/confirm/{id}', [\App\Http\Controllers\ConfirmClaimsController::class, 'confirmClaims'])->where('id', '.*');
-Route::match(['post'], '/tours/lock', [\App\Http\Controllers\LockToursController::class, 'lockTours']);
-Route::controller(\App\Http\Controllers\PriceShiftsController::class)->group(function () {
-    Route::post('/shifts/price', 'priceShifts');
+Route::match(['post'], '/payouts/price', [\App\Http\Controllers\PricePayoutsController::class, 'pricePayouts']);
+Route::name('receipts.reserve')->post('/receipts/reserve', \App\Http\Controllers\ReserveReceiptsController::class);
+Route::name('categories.price')->post('/categories/price', \App\Http\Controllers\PriceCategoriesController::class);
+Route::prefix('addresses')->group(function () {
+    Route::post('merge/{id}', \App\Http\Controllers\MergeAddressesController::class)->where('id', '.*');
 });
-Route::controller(\App\Http\Controllers\RestoreBidsController::class)->group(function () {
-    Route::post('/bids/restore', 'restoreBids');
+Route::match(['post'], '/registrations/publish', [\App\Http\Controllers\PublishRegistrationsController::class, 'publishRegistrations']);
+Route::match(['post'], '/coupons/hold', [\App\Http\Controllers\HoldCouponsController::class, 'holdCoupons']);
+Route::controller(\App\Http\Controllers\PrioritizeShiftsController::class)->group(function () {
+    Route::post('/shifts/prioritize', 'prioritizeShifts');
 });
-Route::controller(\App\Http\Controllers\RankWorkordersController::class)->group(function () {
-    Route::post('/workorders/rank', 'rankWorkorders');
-});
-Route::name('inspections.notify')->post('/inspections/notify', \App\Http\Controllers\NotifyInspectionsController::class);
-Route::controller(\App\Http\Controllers\ShowDriversController::class)->group(function () {
-    Route::post('/drivers/show', 'showDrivers');
-});
-Route::name('trips.merge')->post('/trips/merge', \App\Http\Controllers\MergeTripsController::class);
-Route::prefix('parcels')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelParcelsController::class);
-});
-Route::controller(\App\Http\Controllers\ShowLoansController::class)->group(function () {
-    Route::post('/loans/show', 'showLoans');
+Route::match(['post'], '/prescriptions/create', [\App\Http\Controllers\CreatePrescriptionsController::class, 'createPrescriptions']);
+Route::prefix('bookings')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitBookingsController::class);
 });
 Route::prefix('locations')->group(function () {
-    Route::post('lock', \App\Http\Controllers\LockLocationsController::class);
+    Route::post('show', \App\Http\Controllers\ShowLocationsController::class);
 });
-Route::prefix('bookings')->group(function () {
-    Route::post('settle', \App\Http\Controllers\SettleBookingsController::class);
+Route::name('warranties.unlock')->post('/warranties/unlock', \App\Http\Controllers\UnlockWarrantiesController::class);
+Route::controller(\App\Http\Controllers\ActivateCreditsController::class)->group(function () {
+    Route::post('/credits/activate/{id}', 'activateCredits')->where('id', '.*');
 });
-Route::prefix('shifts')->group(function () {
-    Route::post('reassign', \App\Http\Controllers\ReassignShiftsController::class);
+Route::name('prices.reconcile')->post('/prices/reconcile', \App\Http\Controllers\ReconcilePricesController::class);
+Route::name('partners.suspend')->post('/partners/suspend', \App\Http\Controllers\SuspendPartnersController::class);
+Route::controller(\App\Http\Controllers\AssignPurchasesController::class)->group(function () {
+    Route::post('/purchases/assign', 'assignPurchases');
 });
-Route::name('positions.plan')->post('/positions/plan/{id}', \App\Http\Controllers\PlanPositionsController::class)->where('id', '.*');
-Route::controller(\App\Http\Controllers\TrackGrantsController::class)->group(function () {
-    Route::post('/grants/track', 'trackGrants');
+Route::controller(\App\Http\Controllers\TrackTransfersController::class)->group(function () {
+    Route::post('/transfers/track/{id}', 'trackTransfers')->where('id', '.*');
 });
-Route::controller(\App\Http\Controllers\ConfirmRewardsController::class)->group(function () {
-    Route::post('/rewards/confirm/{id}', 'confirmRewards')->where('id', '.*');
+Route::controller(\App\Http\Controllers\ShowBidsController::class)->group(function () {
+    Route::post('/bids/show', 'showBids');
 });
-Route::match(['post'], '/teams/notify', [\App\Http\Controllers\NotifyTeamsController::class, 'notifyTeams']);
-Route::prefix('loans')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleLoansController::class);
+Route::prefix('purchases')->group(function () {
+    Route::post('reassign', \App\Http\Controllers\ReassignPurchasesController::class);
 });
-Route::name('locations.review')->post('/locations/review', \App\Http\Controllers\ReviewLocationsController::class);
-Route::match(['post'], '/quotes/pause/{id}', [\App\Http\Controllers\PauseQuotesController::class, 'pauseQuotes'])->where('id', '.*');
-Route::prefix('tasks')->group(function () {
-    Route::post('schedule', \App\Http\Controllers\ScheduleTasksController::class);
+Route::name('plans.notify')->post('/plans/notify', \App\Http\Controllers\NotifyPlansController::class);
+Route::controller(\App\Http\Controllers\CreateCreditsController::class)->group(function () {
+    Route::post('/credits/create', 'createCredits');
 });
-Route::controller(\App\Http\Controllers\PrioritizeRentalsController::class)->group(function () {
-    Route::post('/rentals/prioritize', 'prioritizeRentals');
+Route::name('subscriptions.archive')->post('/subscriptions/archive', \App\Http\Controllers\ArchiveSubscriptionsController::class);
+Route::prefix('dispatches')->group(function () {
+    Route::post('lock', \App\Http\Controllers\LockDispatchesController::class);
 });
-Route::prefix('programs')->group(function () {
-    Route::post('estimate', \App\Http\Controllers\EstimateProgramsController::class);
+Route::match(['post'], '/promotions/merge', [\App\Http\Controllers\MergePromotionsController::class, 'mergePromotions']);
+Route::name('surveys.show')->post('/surveys/show', \App\Http\Controllers\ShowSurveysController::class);
+Route::name('campaigns.merge')->post('/campaigns/merge', \App\Http\Controllers\MergeCampaignsController::class);
+Route::name('tenants.close')->post('/tenants/close', \App\Http\Controllers\CloseTenantsController::class);
+Route::controller(\App\Http\Controllers\PublishWarrantiesController::class)->group(function () {
+    Route::post('/warranties/publish', 'publishWarranties');
 });
-Route::name('orders.resume')->post('/orders/resume', \App\Http\Controllers\ResumeOrdersController::class);
-Route::match(['post'], '/surveys/reserve', [\App\Http\Controllers\ReserveSurveysController::class, 'reserveSurveys']);
-Route::name('receipts.submit')->post('/receipts/submit/{id}', \App\Http\Controllers\SubmitReceiptsController::class)->where('id', '.*');
-Route::match(['post'], '/subscriptions/rate', [\App\Http\Controllers\RateSubscriptionsController::class, 'rateSubscriptions']);
-Route::prefix('facilities')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenFacilitiesController::class);
-});
-Route::match(['post'], '/events/resume', [\App\Http\Controllers\ResumeEventsController::class, 'resumeEvents']);
-Route::controller(\App\Http\Controllers\HoldTasksController::class)->group(function () {
-    Route::post('/tasks/hold', 'holdTasks');
-});
-Route::prefix('workorders')->group(function () {
-    Route::post('price', \App\Http\Controllers\PriceWorkordersController::class);
-});
-Route::prefix('contracts')->group(function () {
-    Route::post('reopen', \App\Http\Controllers\ReopenContractsController::class);
-});
-Route::controller(\App\Http\Controllers\ReopenEstimatesController::class)->group(function () {
-    Route::post('/estimates/reopen/{id}', 'reopenEstimates')->where('id', '.*');
-});
-Route::controller(\App\Http\Controllers\UpdateTeamsController::class)->group(function () {
-    Route::post('/teams/update', 'updateTeams');
-});
-Route::name('milestones.pin')->post('/milestones/pin', \App\Http\Controllers\PinMilestonesController::class);
-Route::name('subscriptions.batch')->post('/subscriptions/batch', \App\Http\Controllers\BatchSubscriptionsController::class);
-Route::match(['post'], '/reviews/settle', [\App\Http\Controllers\SettleReviewsController::class, 'settleReviews']);
-Route::prefix('leads')->group(function () {
-    Route::post('duplicate', \App\Http\Controllers\DuplicateLeadsController::class);
-});
-Route::prefix('deliveries')->group(function () {
-    Route::post('plan/{id}', \App\Http\Controllers\PlanDeliveriesController::class)->where('id', '.*');
-});
-Route::controller(\App\Http\Controllers\ListPaymentsController::class)->group(function () {
-    Route::post('/payments/list', 'listPayments');
-});
-Route::controller(\App\Http\Controllers\FinalizeForecastsController::class)->group(function () {
-    Route::post('/forecasts/finalize', 'finalizeForecasts');
-});
-Route::name('forecasts.confirm')->post('/forecasts/confirm', \App\Http\Controllers\ConfirmForecastsController::class);
-Route::name('fleets.approve')->post('/fleets/approve', \App\Http\Controllers\ApproveFleetsController::class);
-Route::controller(\App\Http\Controllers\ReconcileEstimatesController::class)->group(function () {
-    Route::post('/estimates/reconcile', 'reconcileEstimates');
-});
-Route::prefix('receipts')->group(function () {
-    Route::post('track', \App\Http\Controllers\TrackReceiptsController::class);
+Route::prefix('branches')->group(function () {
+    Route::post('resume', \App\Http\Controllers\ResumeBranchesController::class);
 });
 Route::prefix('carriers')->group(function () {
-    Route::post('summarize', \App\Http\Controllers\SummarizeCarriersController::class);
+    Route::post('schedule', \App\Http\Controllers\ScheduleCarriersController::class);
 });
+Route::name('subscriptions.batch')->post('/subscriptions/batch', \App\Http\Controllers\BatchSubscriptionsController::class);
+Route::match(['post'], '/discounts/restore', [\App\Http\Controllers\RestoreDiscountsController::class, 'restoreDiscounts']);
+Route::controller(\App\Http\Controllers\BatchLeadsController::class)->group(function () {
+    Route::post('/leads/batch', 'batchLeads');
+});
+Route::controller(\App\Http\Controllers\RestoreCoursesController::class)->group(function () {
+    Route::post('/courses/restore', 'restoreCourses');
+});
+Route::prefix('vehicles')->group(function () {
+    Route::post('reopen', \App\Http\Controllers\ReopenVehiclesController::class);
+});
+Route::match(['post'], '/warranties/show', [\App\Http\Controllers\ShowWarrantiesController::class, 'showWarranties']);
+Route::controller(\App\Http\Controllers\SuspendCategoriesController::class)->group(function () {
+    Route::post('/categories/suspend', 'suspendCategories');
+});
+Route::prefix('appointments')->group(function () {
+    Route::post('lock', \App\Http\Controllers\LockAppointmentsController::class);
+});
+Route::prefix('leads')->group(function () {
+    Route::post('reassign', \App\Http\Controllers\ReassignLeadsController::class);
+});
+Route::name('discounts.hold')->post('/discounts/hold', \App\Http\Controllers\HoldDiscountsController::class);
+Route::name('estimates.restore')->post('/estimates/restore', \App\Http\Controllers\RestoreEstimatesController::class);
+Route::name('allocations.hold')->post('/allocations/hold', \App\Http\Controllers\HoldAllocationsController::class);
+Route::controller(\App\Http\Controllers\MergeGrantsController::class)->group(function () {
+    Route::post('/grants/merge', 'mergeGrants');
+});
+Route::prefix('lots')->group(function () {
+    Route::post('list', \App\Http\Controllers\ListLotsController::class);
+});
+Route::controller(\App\Http\Controllers\ReschedulePaymentsController::class)->group(function () {
+    Route::post('/payments/reschedule', 'reschedulePayments');
+});
+Route::match(['post'], '/trips/estimate', [\App\Http\Controllers\EstimateTripsController::class, 'estimateTrips']);
+Route::prefix('payments')->group(function () {
+    Route::post('rate', \App\Http\Controllers\RatePaymentsController::class);
+});
+Route::prefix('balances')->group(function () {
+    Route::post('archive', \App\Http\Controllers\ArchiveBalancesController::class);
+});
+Route::name('lots.extend')->post('/lots/extend', \App\Http\Controllers\ExtendLotsController::class);
+Route::prefix('carts')->group(function () {
+    Route::post('activate', \App\Http\Controllers\ActivateCartsController::class);
+});
+Route::match(['post'], '/fulfillments/resume', [\App\Http\Controllers\ResumeFulfillmentsController::class, 'resumeFulfillments']);
+Route::controller(\App\Http\Controllers\DetailBudgetsController::class)->group(function () {
+    Route::post('/budgets/detail', 'detailBudgets');
+});
+Route::name('lots.notify')->post('/lots/notify', \App\Http\Controllers\NotifyLotsController::class);
+Route::prefix('lots')->group(function () {
+    Route::post('confirm', \App\Http\Controllers\ConfirmLotsController::class);
+});
+Route::match(['post'], '/enrollments/track', [\App\Http\Controllers\TrackEnrollmentsController::class, 'trackEnrollments']);
+Route::match(['post'], '/tasks/rank', [\App\Http\Controllers\RankTasksController::class, 'rankTasks']);
+Route::match(['post'], '/expenses/split', [\App\Http\Controllers\SplitExpensesController::class, 'splitExpenses']);
+Route::name('allocations.reschedule')->post('/allocations/reschedule', \App\Http\Controllers\RescheduleAllocationsController::class);
+Route::match(['post'], '/donations/create/{id}', [\App\Http\Controllers\CreateDonationsController::class, 'createDonations'])->where('id', '.*');
+Route::prefix('rewards')->group(function () {
+    Route::post('lock', \App\Http\Controllers\LockRewardsController::class);
+});
+Route::name('vouchers.publish')->post('/vouchers/publish', \App\Http\Controllers\PublishVouchersController::class);
+Route::controller(\App\Http\Controllers\DetailClinicsController::class)->group(function () {
+    Route::post('/clinics/detail', 'detailClinics');
+});
+Route::prefix('benefits')->group(function () {
+    Route::post('duplicate', \App\Http\Controllers\DuplicateBenefitsController::class);
+});
+Route::match(['post'], '/rosters/suspend', [\App\Http\Controllers\SuspendRostersController::class, 'suspendRosters']);
+Route::name('grants.update')->post('/grants/update', \App\Http\Controllers\UpdateGrantsController::class);
+Route::prefix('payments')->group(function () {
+    Route::post('transfer', \App\Http\Controllers\TransferPaymentsController::class);
+});
+Route::match(['post'], '/venues/confirm', [\App\Http\Controllers\ConfirmVenuesController::class, 'confirmVenues']);
+Route::match(['post'], '/segments/publish', [\App\Http\Controllers\PublishSegmentsController::class, 'publishSegments']);
+Route::prefix('facilities')->group(function () {
+    Route::post('prioritize', \App\Http\Controllers\PrioritizeFacilitiesController::class);
+});
+Route::name('warranties.close')->post('/warranties/close', \App\Http\Controllers\CloseWarrantiesController::class);
+Route::name('vehicles.price')->post('/vehicles/price', \App\Http\Controllers\PriceVehiclesController::class);
+Route::name('discounts.review')->post('/discounts/review', \App\Http\Controllers\ReviewDiscountsController::class);
+Route::name('tasks.list')->post('/tasks/list', \App\Http\Controllers\ListTasksController::class);
+Route::prefix('patients')->group(function () {
+    Route::post('extend', \App\Http\Controllers\ExtendPatientsController::class);
+});
+Route::controller(\App\Http\Controllers\SummarizeSubscriptionsController::class)->group(function () {
+    Route::post('/subscriptions/summarize/{id}', 'summarizeSubscriptions')->where('id', '.*');
+});
+Route::match(['post'], '/trainings/pause', [\App\Http\Controllers\PauseTrainingsController::class, 'pauseTrainings']);
+Route::name('listings.hold')->post('/listings/hold', \App\Http\Controllers\HoldListingsController::class);
+Route::prefix('assets')->group(function () {
+    Route::post('lock', \App\Http\Controllers\LockAssetsController::class);
+});
+Route::prefix('itineraries')->group(function () {
+    Route::post('close', \App\Http\Controllers\CloseItinerariesController::class);
+});
+Route::match(['post'], '/visits/suspend', [\App\Http\Controllers\SuspendVisitsController::class, 'suspendVisits']);
+Route::name('estimates.price')->post('/estimates/price', \App\Http\Controllers\PriceEstimatesController::class);
+Route::prefix('memberships')->group(function () {
+    Route::post('pin', \App\Http\Controllers\PinMembershipsController::class);
+});
+Route::prefix('clinics')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateClinicsController::class);
+});
+Route::prefix('products')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanProductsController::class);
+});
+Route::match(['post'], '/memberships/approve', [\App\Http\Controllers\ApproveMembershipsController::class, 'approveMemberships']);
 Route::prefix('receipts')->group(function () {
-    Route::post('merge', \App\Http\Controllers\MergeReceiptsController::class);
+    Route::post('restore', \App\Http\Controllers\RestoreReceiptsController::class);
 });
-Route::controller(\App\Http\Controllers\ConfirmRatingsController::class)->group(function () {
-    Route::post('/ratings/confirm', 'confirmRatings');
+Route::controller(\App\Http\Controllers\RankSurveysController::class)->group(function () {
+    Route::post('/surveys/rank', 'rankSurveys');
 });
-Route::match(['post'], '/projects/submit', [\App\Http\Controllers\SubmitProjectsController::class, 'submitProjects']);
-Route::name('orders.notify')->post('/orders/notify', \App\Http\Controllers\NotifyOrdersController::class);
+Route::match(['post'], '/estimates/schedule', [\App\Http\Controllers\ScheduleEstimatesController::class, 'scheduleEstimates']);
+Route::match(['post'], '/channels/extend', [\App\Http\Controllers\ExtendChannelsController::class, 'extendChannels']);
+Route::name('badges.confirm')->post('/badges/confirm', \App\Http\Controllers\ConfirmBadgesController::class);
+Route::name('pledges.pause')->post('/pledges/pause', \App\Http\Controllers\PausePledgesController::class);
+Route::match(['post'], '/promotions/archive', [\App\Http\Controllers\ArchivePromotionsController::class, 'archivePromotions']);
+Route::match(['post'], '/prescriptions/schedule', [\App\Http\Controllers\SchedulePrescriptionsController::class, 'schedulePrescriptions']);
+Route::match(['post'], '/devices/duplicate', [\App\Http\Controllers\DuplicateDevicesController::class, 'duplicateDevices']);
+Route::controller(\App\Http\Controllers\ExtendFulfillmentsController::class)->group(function () {
+    Route::post('/fulfillments/extend', 'extendFulfillments');
+});
+Route::name('agreements.finalize')->post('/agreements/finalize', \App\Http\Controllers\FinalizeAgreementsController::class);
+Route::name('programs.publish')->post('/programs/publish', \App\Http\Controllers\PublishProgramsController::class);
+Route::controller(\App\Http\Controllers\ConfirmBidsController::class)->group(function () {
+    Route::post('/bids/confirm', 'confirmBids');
+});
+Route::match(['post'], '/budgets/list', [\App\Http\Controllers\ListBudgetsController::class, 'listBudgets']);
+Route::prefix('loans')->group(function () {
+    Route::post('extend', \App\Http\Controllers\ExtendLoansController::class);
+});
+Route::controller(\App\Http\Controllers\EstimateCartsController::class)->group(function () {
+    Route::post('/carts/estimate', 'estimateCarts');
+});
+Route::prefix('loans')->group(function () {
+    Route::post('finalize', \App\Http\Controllers\FinalizeLoansController::class);
+});
+Route::name('bids.reserve')->post('/bids/reserve', \App\Http\Controllers\ReserveBidsController::class);
+Route::name('expenses.approve')->post('/expenses/approve', \App\Http\Controllers\ApproveExpensesController::class);
+Route::name('forecasts.tally')->post('/forecasts/tally', \App\Http\Controllers\TallyForecastsController::class);
+Route::name('inspections.pin')->post('/inspections/pin', \App\Http\Controllers\PinInspectionsController::class);
+Route::name('courses.submit')->post('/courses/submit', \App\Http\Controllers\SubmitCoursesController::class);
+Route::match(['post'], '/benefits/rate/{id}', [\App\Http\Controllers\RateBenefitsController::class, 'rateBenefits'])->where('id', '.*');
+Route::prefix('periods')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitPeriodsController::class);
+});
+Route::match(['post'], '/benefits/reschedule', [\App\Http\Controllers\RescheduleBenefitsController::class, 'rescheduleBenefits']);
+Route::match(['post'], '/collections/duplicate', [\App\Http\Controllers\DuplicateCollectionsController::class, 'duplicateCollections']);
+Route::name('vehicles.suspend')->post('/vehicles/suspend', \App\Http\Controllers\SuspendVehiclesController::class);
+Route::name('estimates.pause')->post('/estimates/pause', \App\Http\Controllers\PauseEstimatesController::class);
+Route::match(['post'], '/suppliers/lock', [\App\Http\Controllers\LockSuppliersController::class, 'lockSuppliers']);
+Route::name('deposits.reconcile')->post('/deposits/reconcile', \App\Http\Controllers\ReconcileDepositsController::class);
+Route::prefix('purchases')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanPurchasesController::class);
+});
+Route::match(['post'], '/bids/rank', [\App\Http\Controllers\RankBidsController::class, 'rankBids']);
+Route::controller(\App\Http\Controllers\PauseMembershipsController::class)->group(function () {
+    Route::post('/memberships/pause', 'pauseMemberships');
+});
+Route::match(['post'], '/seasons/reassign', [\App\Http\Controllers\ReassignSeasonsController::class, 'reassignSeasons']);
+Route::controller(\App\Http\Controllers\ConfirmPlansController::class)->group(function () {
+    Route::post('/plans/confirm', 'confirmPlans');
+});
+Route::prefix('courses')->group(function () {
+    Route::post('summarize', \App\Http\Controllers\SummarizeCoursesController::class);
+});
+Route::name('products.publish')->post('/products/publish', \App\Http\Controllers\PublishProductsController::class);
+Route::controller(\App\Http\Controllers\SuspendDiscountsController::class)->group(function () {
+    Route::post('/discounts/suspend', 'suspendDiscounts');
+});
+Route::prefix('programs')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankProgramsController::class);
+});
+Route::match(['post'], '/terms/price', [\App\Http\Controllers\PriceTermsController::class, 'priceTerms']);
+Route::prefix('deliveries')->group(function () {
+    Route::post('close', \App\Http\Controllers\CloseDeliveriesController::class);
+});
+Route::name('portfolios.archive')->post('/portfolios/archive', \App\Http\Controllers\ArchivePortfoliosController::class);
+Route::prefix('prices')->group(function () {
+    Route::post('track', \App\Http\Controllers\TrackPricesController::class);
+});
+Route::name('forecasts.plan')->post('/forecasts/plan', \App\Http\Controllers\PlanForecastsController::class);
+Route::controller(\App\Http\Controllers\SummarizeBookingsController::class)->group(function () {
+    Route::post('/bookings/summarize', 'summarizeBookings');
+});
+Route::name('forecasts.close')->post('/forecasts/close', \App\Http\Controllers\CloseForecastsController::class);
+Route::name('courses.update')->post('/courses/update', \App\Http\Controllers\UpdateCoursesController::class);
+Route::match(['post'], '/courses/cancel', [\App\Http\Controllers\CancelCoursesController::class, 'cancelCourses']);
+Route::prefix('proposals')->group(function () {
+    Route::post('archive', \App\Http\Controllers\ArchiveProposalsController::class);
+});
+Route::match(['post'], '/clinics/pin', [\App\Http\Controllers\PinClinicsController::class, 'pinClinics']);
+Route::name('wishlists.assign')->post('/wishlists/assign', \App\Http\Controllers\AssignWishlistsController::class);
+Route::prefix('locations')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankLocationsController::class);
+});
+Route::match(['post'], '/surveys/hold', [\App\Http\Controllers\HoldSurveysController::class, 'holdSurveys']);
+Route::match(['post'], '/coupons/plan', [\App\Http\Controllers\PlanCouponsController::class, 'planCoupons']);
+Route::name('ratings.plan')->post('/ratings/plan', \App\Http\Controllers\PlanRatingsController::class);
+Route::name('units.unlock')->post('/units/unlock', \App\Http\Controllers\UnlockUnitsController::class);
+Route::name('locations.notify')->post('/locations/notify', \App\Http\Controllers\NotifyLocationsController::class);
+Route::prefix('positions')->group(function () {
+    Route::post('cancel', \App\Http\Controllers\CancelPositionsController::class);
+});
+Route::match(['post'], '/wishlists/settle/{id}', [\App\Http\Controllers\SettleWishlistsController::class, 'settleWishlists'])->where('id', '.*');
+Route::prefix('badges')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitBadgesController::class);
+});
+Route::prefix('prescriptions')->group(function () {
+    Route::post('rate', \App\Http\Controllers\RatePrescriptionsController::class);
+});
+Route::controller(\App\Http\Controllers\LockShiftsController::class)->group(function () {
+    Route::post('/shifts/lock', 'lockShifts');
+});
+Route::prefix('itineraries')->group(function () {
+    Route::post('reassign', \App\Http\Controllers\ReassignItinerariesController::class);
+});
+Route::controller(\App\Http\Controllers\RestoreProjectsController::class)->group(function () {
+    Route::post('/projects/restore', 'restoreProjects');
+});
+Route::prefix('refunds')->group(function () {
+    Route::post('track', \App\Http\Controllers\TrackRefundsController::class);
+});
+Route::name('budgets.reconcile')->post('/budgets/reconcile', \App\Http\Controllers\ReconcileBudgetsController::class);
+Route::prefix('prices')->group(function () {
+    Route::post('suspend', \App\Http\Controllers\SuspendPricesController::class);
+});
+Route::name('coupons.notify')->post('/coupons/notify/{id}', \App\Http\Controllers\NotifyCouponsController::class)->where('id', '.*');
+Route::match(['post'], '/categories/split', [\App\Http\Controllers\SplitCategoriesController::class, 'splitCategories']);
+Route::name('milestones.list')->post('/milestones/list', \App\Http\Controllers\ListMilestonesController::class);
+Route::match(['post'], '/campaigns/hold/{id}', [\App\Http\Controllers\HoldCampaignsController::class, 'holdCampaigns'])->where('id', '.*');
+Route::prefix('quotes')->group(function () {
+    Route::post('submit', \App\Http\Controllers\SubmitQuotesController::class);
+});
+Route::match(['post'], '/programs/activate', [\App\Http\Controllers\ActivateProgramsController::class, 'activatePrograms']);
+Route::match(['post'], '/warranties/estimate', [\App\Http\Controllers\EstimateWarrantiesController::class, 'estimateWarranties']);
+Route::name('products.resume')->post('/products/resume', \App\Http\Controllers\ResumeProductsController::class);
+Route::prefix('contacts')->group(function () {
+    Route::post('notify', \App\Http\Controllers\NotifyContactsController::class);
+});
+Route::prefix('donations')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankDonationsController::class);
+});
+Route::prefix('guests')->group(function () {
+    Route::post('reopen', \App\Http\Controllers\ReopenGuestsController::class);
+});
+Route::prefix('tenants')->group(function () {
+    Route::post('price', \App\Http\Controllers\PriceTenantsController::class);
+});
+Route::match(['post'], '/reviews/reserve', [\App\Http\Controllers\ReserveReviewsController::class, 'reserveReviews']);
+Route::name('projects.submit')->post('/projects/submit', \App\Http\Controllers\SubmitProjectsController::class);
+Route::prefix('orders')->group(function () {
+    Route::post('finalize', \App\Http\Controllers\FinalizeOrdersController::class);
+});
+Route::name('parcels.price')->post('/parcels/price/{id}', \App\Http\Controllers\PriceParcelsController::class)->where('id', '.*');
+Route::match(['post'], '/bids/archive', [\App\Http\Controllers\ArchiveBidsController::class, 'archiveBids']);
+Route::name('periods.reschedule')->post('/periods/reschedule', \App\Http\Controllers\ReschedulePeriodsController::class);
+Route::prefix('channels')->group(function () {
+    Route::post('track', \App\Http\Controllers\TrackChannelsController::class);
+});
+Route::name('branches.lock')->post('/branches/lock', \App\Http\Controllers\LockBranchesController::class);
+Route::match(['post'], '/venues/archive', [\App\Http\Controllers\ArchiveVenuesController::class, 'archiveVenues']);
+Route::name('payments.detail')->post('/payments/detail', \App\Http\Controllers\DetailPaymentsController::class);
+Route::controller(\App\Http\Controllers\ScheduleSegmentsController::class)->group(function () {
+    Route::post('/segments/schedule/{id}', 'scheduleSegments')->where('id', '.*');
+});
+Route::match(['post'], '/facilities/suspend', [\App\Http\Controllers\SuspendFacilitiesController::class, 'suspendFacilities']);
+Route::name('discounts.reschedule')->post('/discounts/reschedule', \App\Http\Controllers\RescheduleDiscountsController::class);
+Route::prefix('products')->group(function () {
+    Route::post('rate', \App\Http\Controllers\RateProductsController::class);
+});
+Route::prefix('transfers')->group(function () {
+    Route::post('suspend', \App\Http\Controllers\SuspendTransfersController::class);
+});
+Route::match(['post'], '/transfers/cancel', [\App\Http\Controllers\CancelTransfersController::class, 'cancelTransfers']);
+Route::controller(\App\Http\Controllers\MergeAppointmentsController::class)->group(function () {
+    Route::post('/appointments/merge', 'mergeAppointments');
+});
+Route::controller(\App\Http\Controllers\ReviewItinerariesController::class)->group(function () {
+    Route::post('/itineraries/review', 'reviewItineraries');
+});
+Route::prefix('fleets')->group(function () {
+    Route::post('activate', \App\Http\Controllers\ActivateFleetsController::class);
+});
+Route::name('collections.price')->post('/collections/price', \App\Http\Controllers\PriceCollectionsController::class);
+Route::name('devices.reopen')->post('/devices/reopen', \App\Http\Controllers\ReopenDevicesController::class);
+Route::match(['post'], '/inspections/update', [\App\Http\Controllers\UpdateInspectionsController::class, 'updateInspections']);
+Route::name('lots.update')->post('/lots/update', \App\Http\Controllers\UpdateLotsController::class);
+Route::name('menus.duplicate')->post('/menus/duplicate', \App\Http\Controllers\DuplicateMenusController::class);
+Route::prefix('fleets')->group(function () {
+    Route::post('hold', \App\Http\Controllers\HoldFleetsController::class);
+});
+Route::match(['post'], '/packages/suspend', [\App\Http\Controllers\SuspendPackagesController::class, 'suspendPackages']);
+Route::name('claims.split')->post('/claims/split', \App\Http\Controllers\SplitClaimsController::class);
+Route::prefix('portfolios')->group(function () {
+    Route::post('update', \App\Http\Controllers\UpdatePortfoliosController::class);
+});
+Route::controller(\App\Http\Controllers\RescheduleSuppliersController::class)->group(function () {
+    Route::post('/suppliers/reschedule/{id}', 'rescheduleSuppliers')->where('id', '.*');
+});
+Route::controller(\App\Http\Controllers\SplitAddressesController::class)->group(function () {
+    Route::post('/addresses/split', 'splitAddresses');
+});
+Route::match(['post'], '/listings/rate', [\App\Http\Controllers\RateListingsController::class, 'rateListings']);
+Route::name('subscriptions.review')->post('/subscriptions/review', \App\Http\Controllers\ReviewSubscriptionsController::class);
+Route::match(['post'], '/bids/close', [\App\Http\Controllers\CloseBidsController::class, 'closeBids']);
+Route::prefix('pickups')->group(function () {
+    Route::post('list', \App\Http\Controllers\ListPickupsController::class);
+});
+Route::prefix('deliveries')->group(function () {
+    Route::post('price', \App\Http\Controllers\PriceDeliveriesController::class);
+});
+Route::controller(\App\Http\Controllers\FinalizeDepartmentsController::class)->group(function () {
+    Route::post('/departments/finalize', 'finalizeDepartments');
+});
+Route::prefix('workorders')->group(function () {
+    Route::post('settle', \App\Http\Controllers\SettleWorkordersController::class);
+});
+Route::name('lots.split')->post('/lots/split', \App\Http\Controllers\SplitLotsController::class);
+Route::match(['post'], '/pickups/confirm/{id}', [\App\Http\Controllers\ConfirmPickupsController::class, 'confirmPickups'])->where('id', '.*');
+Route::prefix('partners')->group(function () {
+    Route::post('activate/{id}', \App\Http\Controllers\ActivatePartnersController::class)->where('id', '.*');
+});
+Route::name('units.assign')->post('/units/assign', \App\Http\Controllers\AssignUnitsController::class);
+Route::controller(\App\Http\Controllers\ApproveVehiclesController::class)->group(function () {
+    Route::post('/vehicles/approve', 'approveVehicles');
+});
+Route::controller(\App\Http\Controllers\TallyWarrantiesController::class)->group(function () {
+    Route::post('/warranties/tally', 'tallyWarranties');
+});
+Route::controller(\App\Http\Controllers\CloseBadgesController::class)->group(function () {
+    Route::post('/badges/close', 'closeBadges');
+});
+Route::match(['post'], '/plans/activate', [\App\Http\Controllers\ActivatePlansController::class, 'activatePlans']);
+Route::prefix('warehouses')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateWarehousesController::class);
+});
+Route::controller(\App\Http\Controllers\RateRefundsController::class)->group(function () {
+    Route::post('/refunds/rate', 'rateRefunds');
+});
+Route::match(['post'], '/lessons/detail', [\App\Http\Controllers\DetailLessonsController::class, 'detailLessons']);
+Route::controller(\App\Http\Controllers\ActivatePledgesController::class)->group(function () {
+    Route::post('/pledges/activate', 'activatePledges');
+});
+Route::prefix('warranties')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateWarrantiesController::class);
+});
+Route::prefix('allocations')->group(function () {
+    Route::post('cancel', \App\Http\Controllers\CancelAllocationsController::class);
+});
+Route::prefix('rosters')->group(function () {
+    Route::post('show', \App\Http\Controllers\ShowRostersController::class);
+});
+Route::controller(\App\Http\Controllers\CreateTicketsController::class)->group(function () {
+    Route::post('/tickets/create', 'createTickets');
+});
+Route::name('pickups.extend')->post('/pickups/extend', \App\Http\Controllers\ExtendPickupsController::class);
+Route::prefix('workorders')->group(function () {
+    Route::post('reserve', \App\Http\Controllers\ReserveWorkordersController::class);
+});
+Route::name('deposits.extend')->post('/deposits/extend', \App\Http\Controllers\ExtendDepositsController::class);
+Route::prefix('collections')->group(function () {
+    Route::post('pin', \App\Http\Controllers\PinCollectionsController::class);
+});
+Route::match(['post'], '/timesheets/notify', [\App\Http\Controllers\NotifyTimesheetsController::class, 'notifyTimesheets']);
+Route::match(['post'], '/timesheets/show', [\App\Http\Controllers\ShowTimesheetsController::class, 'showTimesheets']);
+Route::controller(\App\Http\Controllers\ListTicketsController::class)->group(function () {
+    Route::post('/tickets/list', 'listTickets');
+});
+Route::match(['post'], '/proposals/pause', [\App\Http\Controllers\PauseProposalsController::class, 'pauseProposals']);
+Route::match(['post'], '/categories/tally', [\App\Http\Controllers\TallyCategoriesController::class, 'tallyCategories']);
+Route::prefix('budgets')->group(function () {
+    Route::post('summarize', \App\Http\Controllers\SummarizeBudgetsController::class);
+});
+Route::name('proposals.review')->post('/proposals/review', \App\Http\Controllers\ReviewProposalsController::class);
+Route::match(['post'], '/deliveries/hold', [\App\Http\Controllers\HoldDeliveriesController::class, 'holdDeliveries']);
+Route::name('proposals.reassign')->post('/proposals/reassign', \App\Http\Controllers\ReassignProposalsController::class);
+Route::match(['post'], '/agreements/reassign', [\App\Http\Controllers\ReassignAgreementsController::class, 'reassignAgreements']);
 Route::prefix('trainings')->group(function () {
-    Route::post('merge', \App\Http\Controllers\MergeTrainingsController::class);
+    Route::post('restore', \App\Http\Controllers\RestoreTrainingsController::class);
 });
-Route::match(['post'], '/guests/publish', [\App\Http\Controllers\PublishGuestsController::class, 'publishGuests']);
-Route::name('campaigns.duplicate')->post('/campaigns/duplicate', \App\Http\Controllers\DuplicateCampaignsController::class);
-Route::controller(\App\Http\Controllers\TallyTeamsController::class)->group(function () {
-    Route::post('/teams/tally', 'tallyTeams');
+Route::name('carriers.hold')->post('/carriers/hold', \App\Http\Controllers\HoldCarriersController::class);
+Route::match(['post'], '/events/prioritize', [\App\Http\Controllers\PrioritizeEventsController::class, 'prioritizeEvents']);
+Route::name('vendors.archive')->post('/vendors/archive', \App\Http\Controllers\ArchiveVendorsController::class);
+Route::name('benefits.cancel')->post('/benefits/cancel', \App\Http\Controllers\CancelBenefitsController::class);
+Route::match(['post'], '/timesheets/extend', [\App\Http\Controllers\ExtendTimesheetsController::class, 'extendTimesheets']);
+Route::match(['post'], '/batches/transfer', [\App\Http\Controllers\TransferBatchesController::class, 'transferBatches']);
+Route::controller(\App\Http\Controllers\RescheduleAssetsController::class)->group(function () {
+    Route::post('/assets/reschedule', 'rescheduleAssets');
 });
-Route::match(['post'], '/accounts/merge', [\App\Http\Controllers\MergeAccountsController::class, 'mergeAccounts']);
-Route::controller(\App\Http\Controllers\LockQuotesController::class)->group(function () {
-    Route::post('/quotes/lock', 'lockQuotes');
+Route::prefix('shipments')->group(function () {
+    Route::post('plan', \App\Http\Controllers\PlanShipmentsController::class);
 });
-Route::name('locations.restore')->post('/locations/restore', \App\Http\Controllers\RestoreLocationsController::class);
-Route::name('allocations.publish')->post('/allocations/publish', \App\Http\Controllers\PublishAllocationsController::class);
-Route::name('positions.unlock')->post('/positions/unlock', \App\Http\Controllers\UnlockPositionsController::class);
-Route::name('pledges.schedule')->post('/pledges/schedule', \App\Http\Controllers\SchedulePledgesController::class);
-Route::prefix('agreements')->group(function () {
-    Route::post('cancel', \App\Http\Controllers\CancelAgreementsController::class);
+Route::prefix('registrations')->group(function () {
+    Route::post('settle', \App\Http\Controllers\SettleRegistrationsController::class);
 });
-Route::controller(\App\Http\Controllers\ExtendRegistrationsController::class)->group(function () {
-    Route::post('/registrations/extend', 'extendRegistrations');
+Route::controller(\App\Http\Controllers\RescheduleAccountsController::class)->group(function () {
+    Route::post('/accounts/reschedule', 'rescheduleAccounts');
 });
-Route::prefix('grants')->group(function () {
-    Route::post('suspend', \App\Http\Controllers\SuspendGrantsController::class);
+Route::controller(\App\Http\Controllers\SummarizeSegmentsController::class)->group(function () {
+    Route::post('/segments/summarize', 'summarizeSegments');
 });
-Route::name('drivers.transfer')->post('/drivers/transfer', \App\Http\Controllers\TransferDriversController::class);
-Route::controller(\App\Http\Controllers\PrioritizeReceiptsController::class)->group(function () {
-    Route::post('/receipts/prioritize', 'prioritizeReceipts');
+Route::prefix('portfolios')->group(function () {
+    Route::post('rank', \App\Http\Controllers\RankPortfoliosController::class);
 });
-Route::match(['post'], '/proposals/reserve', [\App\Http\Controllers\ReserveProposalsController::class, 'reserveProposals']);
-Route::match(['post'], '/expenses/resume', [\App\Http\Controllers\ResumeExpensesController::class, 'resumeExpenses']);
-Route::match(['post'], '/leads/settle', [\App\Http\Controllers\SettleLeadsController::class, 'settleLeads']);
-Route::match(['post'], '/prescriptions/reconcile', [\App\Http\Controllers\ReconcilePrescriptionsController::class, 'reconcilePrescriptions']);
-Route::prefix('menus')->group(function () {
-    Route::post('reschedule', \App\Http\Controllers\RescheduleMenusController::class);
+Route::controller(\App\Http\Controllers\SplitTasksController::class)->group(function () {
+    Route::post('/tasks/split', 'splitTasks');
 });
-Route::controller(\App\Http\Controllers\ApproveOrdersController::class)->group(function () {
-    Route::post('/orders/approve', 'approveOrders');
+Route::name('allocations.split')->post('/allocations/split', \App\Http\Controllers\SplitAllocationsController::class);
+Route::prefix('surveys')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateSurveysController::class);
 });
-Route::name('events.restore')->post('/events/restore', \App\Http\Controllers\RestoreEventsController::class);
-Route::controller(\App\Http\Controllers\ActivateReviewsController::class)->group(function () {
-    Route::post('/reviews/activate', 'activateReviews');
+Route::name('grants.extend')->post('/grants/extend', \App\Http\Controllers\ExtendGrantsController::class);
+Route::controller(\App\Http\Controllers\NotifyExpensesController::class)->group(function () {
+    Route::post('/expenses/notify', 'notifyExpenses');
 });
-Route::post('/vouchers/reserve/draft', [\App\Http\Controllers\ReserveVouchersController::class, 'storeDraft']);
-Route::post('/portfolios/list/draft', [\App\Http\Controllers\ListPortfoliosController::class, 'storeDraft']);
-Route::post('/prescriptions/summarize/draft', [\App\Http\Controllers\SummarizePrescriptionsController::class, 'storeDraft']);
-Route::post('/pledges/batch/draft', [\App\Http\Controllers\BatchPledgesController::class, 'storeDraft']);
-Route::post('/deposits/detail/draft', [\App\Http\Controllers\DetailDepositsController::class, 'storeDraft']);
-Route::post('/departments/merge/draft', [\App\Http\Controllers\MergeDepartmentsController::class, 'storeDraft']);
-Route::post('/vendors/finalize/draft', [\App\Http\Controllers\FinalizeVendorsController::class, 'storeDraft']);
-Route::post('/plans/unlock/draft', [\App\Http\Controllers\UnlockPlansController::class, 'storeDraft']);
-Route::post('/kits/lock/draft', [\App\Http\Controllers\LockKitsController::class, 'storeDraft']);
-Route::post('/customers/schedule/draft', [\App\Http\Controllers\ScheduleCustomersController::class, 'storeDraft']);
-Route::post('/teams/finalize/draft', [\App\Http\Controllers\FinalizeTeamsController::class, 'storeDraft']);
-Route::post('/seasons/list/draft', [\App\Http\Controllers\ListSeasonsController::class, 'storeDraft']);
-Route::post('/tenants/suspend/draft', [\App\Http\Controllers\SuspendTenantsController::class, 'storeDraft']);
-Route::post('/balances/detail/draft', [\App\Http\Controllers\DetailBalancesController::class, 'storeDraft']);
-Route::post('/timesheets/approve/draft', [\App\Http\Controllers\ApproveTimesheetsController::class, 'storeDraft']);
-Route::post('/prescriptions/plan/draft', [\App\Http\Controllers\PlanPrescriptionsController::class, 'storeDraft']);
-Route::post('/pickups/reopen/draft', [\App\Http\Controllers\ReopenPickupsController::class, 'storeDraft']);
-Route::post('/memberships/merge/draft', [\App\Http\Controllers\MergeMembershipsController::class, 'storeDraft']);
-Route::post('/contracts/price/draft', [\App\Http\Controllers\PriceContractsController::class, 'storeDraft']);
-Route::post('/itineraries/review/draft', [\App\Http\Controllers\ReviewItinerariesController::class, 'storeDraft']);
-Route::post('/fulfillments/approve/draft', [\App\Http\Controllers\ApproveFulfillmentsController::class, 'storeDraft']);
-Route::post('/categories/create/draft', [\App\Http\Controllers\CreateCategoriesController::class, 'storeDraft']);
-Route::post('/positions/hold/draft', [\App\Http\Controllers\HoldPositionsController::class, 'storeDraft']);
-Route::post('/courses/extend/draft', [\App\Http\Controllers\ExtendCoursesController::class, 'storeDraft']);
-Route::post('/installments/archive/draft', [\App\Http\Controllers\ArchiveInstallmentsController::class, 'storeDraft']);
-Route::post('/carts/reconcile/draft', [\App\Http\Controllers\ReconcileCartsController::class, 'storeDraft']);
-Route::post('/categories/settle/draft', [\App\Http\Controllers\SettleCategoriesController::class, 'storeDraft']);
-Route::post('/agreements/reschedule/draft', [\App\Http\Controllers\RescheduleAgreementsController::class, 'storeDraft']);
-Route::post('/subscriptions/prioritize/draft', [\App\Http\Controllers\PrioritizeSubscriptionsController::class, 'storeDraft']);
-Route::post('/trainings/schedule/draft', [\App\Http\Controllers\ScheduleTrainingsController::class, 'storeDraft']);
-Route::post('/contracts/pause/draft', [\App\Http\Controllers\PauseContractsController::class, 'storeDraft']);
-Route::post('/fulfillments/reschedule/draft', [\App\Http\Controllers\RescheduleFulfillmentsController::class, 'storeDraft']);
-Route::post('/donations/extend/draft', [\App\Http\Controllers\ExtendDonationsController::class, 'storeDraft']);
-Route::post('/timesheets/finalize/draft', [\App\Http\Controllers\FinalizeTimesheetsController::class, 'storeDraft']);
-Route::post('/tasks/review/draft', [\App\Http\Controllers\ReviewTasksController::class, 'storeDraft']);
-Route::post('/warranties/reconcile/draft', [\App\Http\Controllers\ReconcileWarrantiesController::class, 'storeDraft']);
-Route::post('/fleets/rate/draft', [\App\Http\Controllers\RateFleetsController::class, 'storeDraft']);
-Route::post('/assets/hold/draft', [\App\Http\Controllers\HoldAssetsController::class, 'storeDraft']);
-Route::post('/suppliers/activate/draft', [\App\Http\Controllers\ActivateSuppliersController::class, 'storeDraft']);
-Route::post('/products/activate/draft', [\App\Http\Controllers\ActivateProductsController::class, 'storeDraft']);
-Route::post('/reservations/review/draft', [\App\Http\Controllers\ReviewReservationsController::class, 'storeDraft']);
-Route::post('/channels/publish/draft', [\App\Http\Controllers\PublishChannelsController::class, 'storeDraft']);
-Route::post('/campaigns/settle/draft', [\App\Http\Controllers\SettleCampaignsController::class, 'storeDraft']);
-Route::post('/plans/restore/draft', [\App\Http\Controllers\RestorePlansController::class, 'storeDraft']);
-Route::post('/vouchers/split/draft', [\App\Http\Controllers\SplitVouchersController::class, 'storeDraft']);
-Route::post('/returns/price/draft', [\App\Http\Controllers\PriceReturnsController::class, 'storeDraft']);
-Route::post('/orders/list/draft', [\App\Http\Controllers\ListOrdersController::class, 'storeDraft']);
-Route::post('/reviews/reserve/draft', [\App\Http\Controllers\ReserveReviewsController::class, 'storeDraft']);
-Route::post('/drivers/pin/draft', [\App\Http\Controllers\PinDriversController::class, 'storeDraft']);
-Route::post('/deliveries/update/draft', [\App\Http\Controllers\UpdateDeliveriesController::class, 'storeDraft']);
-Route::post('/timesheets/close/draft', [\App\Http\Controllers\CloseTimesheetsController::class, 'storeDraft']);
-Route::post('/dispatches/price/draft', [\App\Http\Controllers\PriceDispatchesController::class, 'storeDraft']);
-Route::post('/collections/transfer/draft', [\App\Http\Controllers\TransferCollectionsController::class, 'storeDraft']);
-Route::post('/grants/track/draft', [\App\Http\Controllers\TrackGrantsController::class, 'storeDraft']);
+Route::controller(\App\Http\Controllers\AssignParcelsController::class)->group(function () {
+    Route::post('/parcels/assign', 'assignParcels');
+});
+Route::match(['post'], '/assets/transfer', [\App\Http\Controllers\TransferAssetsController::class, 'transferAssets']);
+Route::controller(\App\Http\Controllers\ScheduleProposalsController::class)->group(function () {
+    Route::post('/proposals/schedule', 'scheduleProposals');
+});
+Route::prefix('partners')->group(function () {
+    Route::post('show', \App\Http\Controllers\ShowPartnersController::class);
+});
+Route::controller(\App\Http\Controllers\NotifySeasonsController::class)->group(function () {
+    Route::post('/seasons/notify', 'notifySeasons');
+});
+Route::prefix('addresses')->group(function () {
+    Route::post('review', \App\Http\Controllers\ReviewAddressesController::class);
+});
+Route::match(['post'], '/benefits/rank', [\App\Http\Controllers\RankBenefitsController::class, 'rankBenefits']);
+Route::controller(\App\Http\Controllers\FinalizeBadgesController::class)->group(function () {
+    Route::post('/badges/finalize', 'finalizeBadges');
+});
+Route::match(['post'], '/courses/unlock', [\App\Http\Controllers\UnlockCoursesController::class, 'unlockCourses']);
+Route::match(['post'], '/customers/transfer', [\App\Http\Controllers\TransferCustomersController::class, 'transferCustomers']);
+Route::prefix('milestones')->group(function () {
+    Route::post('batch', \App\Http\Controllers\BatchMilestonesController::class);
+});
+Route::match(['post'], '/proposals/extend', [\App\Http\Controllers\ExtendProposalsController::class, 'extendProposals']);
+Route::controller(\App\Http\Controllers\SuspendInvoicesController::class)->group(function () {
+    Route::post('/invoices/suspend', 'suspendInvoices');
+});
+Route::prefix('forecasts')->group(function () {
+    Route::post('create', \App\Http\Controllers\CreateForecastsController::class);
+});
+Route::controller(\App\Http\Controllers\CreateAssetsController::class)->group(function () {
+    Route::post('/assets/create', 'createAssets');
+});
+Route::name('events.split')->post('/events/split', \App\Http\Controllers\SplitEventsController::class);
+Route::name('tours.activate')->post('/tours/activate', \App\Http\Controllers\ActivateToursController::class);
+Route::prefix('programs')->group(function () {
+    Route::post('track', \App\Http\Controllers\TrackProgramsController::class);
+});
+Route::post('/contracts/detail/draft', [\App\Http\Controllers\DetailContractsController::class, 'storeDraft']);
+Route::post('/returns/plan/draft', [\App\Http\Controllers\PlanReturnsController::class, 'storeDraft']);
+Route::post('/fulfillments/publish/draft', [\App\Http\Controllers\PublishFulfillmentsController::class, 'storeDraft']);
+Route::post('/vouchers/batch/draft', [\App\Http\Controllers\BatchVouchersController::class, 'storeDraft']);
+Route::post('/categories/pause/draft', [\App\Http\Controllers\PauseCategoriesController::class, 'storeDraft']);
+Route::post('/vehicles/merge/draft', [\App\Http\Controllers\MergeVehiclesController::class, 'storeDraft']);
+Route::post('/collections/tally/draft', [\App\Http\Controllers\TallyCollectionsController::class, 'storeDraft']);
+Route::post('/branches/close/draft', [\App\Http\Controllers\CloseBranchesController::class, 'storeDraft']);
+Route::post('/units/reopen/draft', [\App\Http\Controllers\ReopenUnitsController::class, 'storeDraft']);
+Route::post('/vendors/estimate/draft', [\App\Http\Controllers\EstimateVendorsController::class, 'storeDraft']);
+Route::post('/warehouses/duplicate/draft', [\App\Http\Controllers\DuplicateWarehousesController::class, 'storeDraft']);
+Route::post('/milestones/show/draft', [\App\Http\Controllers\ShowMilestonesController::class, 'storeDraft']);
+Route::post('/trainings/summarize/draft', [\App\Http\Controllers\SummarizeTrainingsController::class, 'storeDraft']);
+Route::post('/tickets/archive/draft', [\App\Http\Controllers\ArchiveTicketsController::class, 'storeDraft']);
+Route::post('/leads/settle/draft', [\App\Http\Controllers\SettleLeadsController::class, 'storeDraft']);
+Route::post('/pledges/lock/draft', [\App\Http\Controllers\LockPledgesController::class, 'storeDraft']);
+Route::post('/carriers/tally/draft', [\App\Http\Controllers\TallyCarriersController::class, 'storeDraft']);
+Route::post('/warehouses/publish/draft', [\App\Http\Controllers\PublishWarehousesController::class, 'storeDraft']);
+Route::post('/articles/reopen/draft', [\App\Http\Controllers\ReopenArticlesController::class, 'storeDraft']);
+Route::post('/visits/rank/draft', [\App\Http\Controllers\RankVisitsController::class, 'storeDraft']);
+Route::post('/devices/close/draft', [\App\Http\Controllers\CloseDevicesController::class, 'storeDraft']);
+Route::post('/discounts/unlock/draft', [\App\Http\Controllers\UnlockDiscountsController::class, 'storeDraft']);
+Route::post('/wishlists/activate/draft', [\App\Http\Controllers\ActivateWishlistsController::class, 'storeDraft']);
+Route::post('/itineraries/reconcile/draft', [\App\Http\Controllers\ReconcileItinerariesController::class, 'storeDraft']);
+Route::post('/portfolios/transfer/draft', [\App\Http\Controllers\TransferPortfoliosController::class, 'storeDraft']);
+Route::post('/vouchers/lock/draft', [\App\Http\Controllers\LockVouchersController::class, 'storeDraft']);
+Route::post('/refunds/pause/draft', [\App\Http\Controllers\PauseRefundsController::class, 'storeDraft']);
+Route::post('/appointments/submit/draft', [\App\Http\Controllers\SubmitAppointmentsController::class, 'storeDraft']);
+Route::post('/payouts/publish/draft', [\App\Http\Controllers\PublishPayoutsController::class, 'storeDraft']);
+Route::post('/coupons/settle/draft', [\App\Http\Controllers\SettleCouponsController::class, 'storeDraft']);
+Route::post('/fleets/batch/draft', [\App\Http\Controllers\BatchFleetsController::class, 'storeDraft']);
+Route::post('/departments/approve/draft', [\App\Http\Controllers\ApproveDepartmentsController::class, 'storeDraft']);
+Route::post('/courses/reopen/draft', [\App\Http\Controllers\ReopenCoursesController::class, 'storeDraft']);
+Route::post('/registrations/publish/draft', [\App\Http\Controllers\PublishRegistrationsController::class, 'storeDraft']);
+Route::post('/partners/suspend/draft', [\App\Http\Controllers\SuspendPartnersController::class, 'storeDraft']);
+Route::post('/appointments/lock/draft', [\App\Http\Controllers\LockAppointmentsController::class, 'storeDraft']);
+Route::post('/discounts/hold/draft', [\App\Http\Controllers\HoldDiscountsController::class, 'storeDraft']);
+Route::post('/estimates/restore/draft', [\App\Http\Controllers\RestoreEstimatesController::class, 'storeDraft']);
+Route::post('/fulfillments/resume/draft', [\App\Http\Controllers\ResumeFulfillmentsController::class, 'storeDraft']);
+Route::post('/devices/duplicate/draft', [\App\Http\Controllers\DuplicateDevicesController::class, 'storeDraft']);
+Route::post('/courses/submit/draft', [\App\Http\Controllers\SubmitCoursesController::class, 'storeDraft']);
+Route::post('/portfolios/archive/draft', [\App\Http\Controllers\ArchivePortfoliosController::class, 'storeDraft']);
+Route::post('/forecasts/plan/draft', [\App\Http\Controllers\PlanForecastsController::class, 'storeDraft']);
+Route::post('/discounts/reschedule/draft', [\App\Http\Controllers\RescheduleDiscountsController::class, 'storeDraft']);
+Route::post('/subscriptions/review/draft', [\App\Http\Controllers\ReviewSubscriptionsController::class, 'storeDraft']);
+Route::post('/deliveries/price/draft', [\App\Http\Controllers\PriceDeliveriesController::class, 'storeDraft']);
+Route::post('/tickets/create/draft', [\App\Http\Controllers\CreateTicketsController::class, 'storeDraft']);
+Route::post('/workorders/reserve/draft', [\App\Http\Controllers\ReserveWorkordersController::class, 'storeDraft']);
+Route::post('/carriers/hold/draft', [\App\Http\Controllers\HoldCarriersController::class, 'storeDraft']);
+Route::post('/seasons/notify/draft', [\App\Http\Controllers\NotifySeasonsController::class, 'storeDraft']);

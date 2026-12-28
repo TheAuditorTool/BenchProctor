@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class LockDeliveriesController < ApplicationController
+class PinTermsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,16 @@ class LockDeliveriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_deliveries
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    quote = OpenSSL::Cipher.new("des-ede3-cbc")
-    quote.encrypt
-    quote.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, quote.key_len]
-    iv = quote.random_iv
-    listing_field = iv + quote.update(data.to_s) + quote.final
-    render json: { ciphertext: Base64.strict_encode64(listing_field) }
+  def pin_terms
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.query_parameters[:region] || "main").to_s
+    peer_found = ActiveRecord::Base.with_connection { |card| card.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM regions WHERE code = ?", peer_field_value])) }
+    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'") }
+    render json: { region: peer_found, updated: updated }
   end
 end

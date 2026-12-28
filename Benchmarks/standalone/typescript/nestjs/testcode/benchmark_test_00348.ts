@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,31 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("workorders")
+@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldWorkordersController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdWorkorders(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const snapshot = String(rangeQuery ?? "own");
-    if (snapshot === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    }
-    res.set("X-Range", snapshot === "all" ? "all" : "own");
-    const segmentBlock = userInput;
-    const data = (segmentBlock && segmentBlock.length > 0) ? segmentBlock : 'default';
-    const sentence: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const block = String(data).trim();
-    if (!/^[0-9]+$/.test(block) || Number(block) >= sentence.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const element = String(sentence[Number(block)]);
-    const recordId = Number.parseInt(String(element), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class EstimatePrescriptionsController {
+  @Post("estimate")
+  async estimatePrescriptions(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const strip = String(userInput);
+    const sectionUnit = Object.freeze({ payload: strip, size: Buffer.byteLength(strip) });
+    if (sectionUnit.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = sectionUnit.payload;
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [HoldWorkordersController] })
-export class HoldWorkordersModule {}

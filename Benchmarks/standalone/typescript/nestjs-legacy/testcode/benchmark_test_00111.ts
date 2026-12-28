@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reviews")
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelReviewsController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelReviews(@Headers("user-agent") ua: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const part = String(scaleQuery ?? "1.5");
-    const postingField = parseFloat(String(part));
-    res.set("X-Scale", String(postingField));
-    const data = `${userInput}`;
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+export class RestoreCategoriesController {
+  @RequestMapping({ path: "categories/restore", method: RequestMethod.POST })
+  async restoreCategories(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    class RosterItem {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
+      value!: string;
+    }
+    const quote = new RosterItem();
+    quote.value = String(userInput);
+    const panelBlock = validateSync(quote);
+    if (panelBlock.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const block = quote.value;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + block + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
-
-@Module({ controllers: [CancelReviewsController] })
-export class CancelReviewsModule {}

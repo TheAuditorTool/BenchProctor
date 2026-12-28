@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
+const { renderMarkdown } = require("./shared");
 
-const reschedulePromotions = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const remark = userInput;
-  const data = (remark && remark.length > 0) ? remark : 'default';
-  const partSlip = parseFloat(String(data));
-  ctx.session.data = String(partSlip);
-  ctx.body = { ack: true };
+const createQuotes = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const summary = String(ctx.query.headline ?? "");
+  if (summary) {
+    const extentGroup = renderMarkdown(summary);
+    ctx.body = "<p>" + extentGroup + "</p>"; return;
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  ctx.body = page;
 }
 
-module.exports = { reschedulePromotions };
+module.exports = createQuotes;

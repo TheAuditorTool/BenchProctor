@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/benefits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00336 {
 
@@ -34,20 +34,25 @@ public class BenchmarkTest00336 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/review")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseEnrollments(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fragment = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        java.util.List<String> outlineBatch = new java.util.ArrayList<>();
-        for (String chunk : fragment.split(",")) { outlineBatch.add(chunk.trim()); }
-        String data = String.join(",", outlineBatch);
-        java.security.MessageDigest streamDigest = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream digestIn = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), streamDigest);
-        digestIn.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(streamDigest.digest()));
+    public Response reviewBenefits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data;
+        switch (posting.isEmpty() ? '\0' : posting.charAt(0)) {
+            case '\uFEFF': data = posting.substring(1); break;
+            case ' ': case '\t': data = posting.strip(); break;
+            default: data = posting; break;
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("region");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-region=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

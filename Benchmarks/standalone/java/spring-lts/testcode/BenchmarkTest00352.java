@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00352 {
     @InitBinder
@@ -28,21 +30,20 @@ public class BenchmarkTest00352 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/articles/extend", "/articles/extend/"})
-    public void extendArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
-        String data = outline.replace("\u0000", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
-        double segmentLine;
-        try { segmentLine = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException loadIssue) { response.sendError(400); return; }
-        String extent = String.valueOf(segmentLine);
-        response.setHeader("X-Opacity", extent);
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @RequestMapping(value = "/pledges/duplicate", method = RequestMethod.GET)
+    @ResponseBody
+    public void duplicatePledges(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = sessionToken != null ? sessionToken : "";
+        String data = String.join(" ", posting.split("[ \\t]+"));
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        try {
+            java.net.http.HttpRequest outlineLot = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> draftItem = java.net.http.HttpClient.newHttpClient().send(outlineLot, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(draftItem.statusCode()));
+        } catch (Exception messageProblem) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

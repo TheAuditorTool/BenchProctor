@@ -6,21 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void schedule_pledges(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+
+void suspend_purchases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    for (char *clause = data; *clause; ++clause) if (*clause == '\t') *clause = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("locale: %s\n", _opt_text);
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, data);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_purchases(argc, argv);
+    return 0;
 }

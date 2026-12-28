@@ -3,22 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendRewardsController
+class EstimateAssetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = " \t";
-        $data = implode("\n", array_map(function (string $cardPart) use ($extent): string { return rtrim($cardPart, $extent); }, explode("\n", (string) $userInput)));
-        $row = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $sheet = str_split($row);
-        shuffle($sheet);
-        $token = implode('', array_slice($sheet, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $panel = " \t";
+        $data = implode("\n", array_map(function (string $sampleLeaf) use ($panel): string { return rtrim($sampleLeaf, $panel); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_region' => $peerField]);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $bio = new \Illuminate\Support\HtmlString((string)$processed);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

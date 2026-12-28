@@ -2,34 +2,33 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type UnlockClaimsHandler struct{}
+type MergeProposalsHandler struct{}
 
-func (UnlockClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (MergeProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	posting, _ := hex.DecodeString(authHeader)
-	data := string(posting)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	snapshot := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": snapshot}
+	data := snapshot
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockClaims(serveMux *http.ServeMux) {
-	serveMux.Handle("/claims/unlock", UnlockClaimsHandler{})
+func registerMergeProposals(serveMux *http.ServeMux) {
+	serveMux.Handle("/proposals/merge", MergeProposalsHandler{})
 }

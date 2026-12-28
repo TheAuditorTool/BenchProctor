@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "redis"
 
-class RescheduleBenefits < Sinatra::Base
+class NotifyDrivers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +18,12 @@ class RescheduleBenefits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    clause = user_input.to_s.split(',', -1)
-    block_sheet = []
-    block_sheet << clause.shift.strip until clause.empty?
-    data = block_sheet.join(',')
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    memo = false
-    values = reader.each_with_object([]) do |node, title|
-      memo ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      title << node.value if node.value?
-    end
-    if memo
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    caption = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = caption["value"]
+    posting_row = Float(data, exception: false).to_s
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", posting_row.to_s)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok" })
   end
 end

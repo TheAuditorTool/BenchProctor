@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,15 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferDonationsController {
-  @RequestMapping({ path: "donations/transfer", method: RequestMethod.POST })
-  async transferDonations(@Headers("authorization") auth: string, @Query("region") regionQuery: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((card: string) => fs.readFileSync(path.join("/etc/app/tls/certs", card))) });
-    const data = String(userInput).split(",").map((quoteLine) => quoteLine.trim()).join(",");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class UnlockTasksController {
+  @Post()
+  async unlockTasks(@Body("variables") vars: { input?: string }, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const card = String(topicQuery ?? "start");
+    const recordGroup = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(card));
+    res.set("X-Topic", recordGroup);
+    const summary = new Map([["value", String(userInput)]]);
+    const data = summary.get("value") ?? "";
+    await fetch(String(data), { redirect: "manual" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockTasksController] })
+export class UnlockTasksModule {}

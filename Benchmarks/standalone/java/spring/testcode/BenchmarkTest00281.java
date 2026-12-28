@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,28 +30,14 @@ public class BenchmarkTest00281 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/badges/settle", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/dispatches/plan", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void settleBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
-        }
-        String segment = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
-        java.util.List<String> textStrip = new java.util.ArrayList<>();
-        for (String phrase : segment.split(",")) { textStrip.add(phrase.trim()); }
-        String data = String.join(",", textStrip);
-        DocumentBuilderFactory entry = DocumentBuilderFactory.newInstance();
-        entry.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        entry.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    public void planDispatches(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = file != null ? file.getOriginalFilename() : "";
+        String data = segment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        byte[] digest = MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

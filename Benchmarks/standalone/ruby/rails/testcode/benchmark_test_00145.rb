@@ -2,11 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "digest"
+require "dry/schema"
+require "csv"
 
-class MergeProposalsController < ApplicationController
+class DetailClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +13,14 @@ class MergeProposalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_proposals
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    content = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = content["value"]
-    token = SecureRandom.alphanumeric(24)
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def detail_claims
+    user_input = request.headers["X-Custom-Header"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    column_tile = -> { user_input.to_s.strip }
+    data = column_tile.call
+    listing_column = data.to_s
+    listing_column = "'" + listing_column if listing_column.start_with?("=", "+", "-", "@", "\t", "\r")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [listing_column, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

@@ -3,27 +3,32 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ShowTimesheetsController
+class RankKitsController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ShowTimesheets'])?->value ?? '';
-        preg_match('/\A(.*)\z/s', (string) $userInput, $sample);
-        $data = $sample[1];
-        $extentBlock = (float)$data;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $extentBlock . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ShowTimesheets', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->cookie('session_token', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/device/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
+            session(['last_device' => $peerToken['sub'] ?? '']);
+        }
+        $jwt = (string)$data;
+        $panel = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$postingLine] = explode('.', $jwt);
+        $section = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($postingLine));
+        $item = new \Firebase\JWT\Key($panel, (string) ($section->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $item);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

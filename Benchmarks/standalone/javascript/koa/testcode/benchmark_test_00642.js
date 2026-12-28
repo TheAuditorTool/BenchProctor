@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const reopenTenants = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const remark = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = remark.value;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const textPart = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = textPart;
+const planFacilities = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = String(ctx.query.skin ?? "config.json");
+  const subjectRow = "/var/app/data/" + path.basename(caption);
+  ctx.set("X-Skin", fs.existsSync(subjectRow) ? "custom" : "standard");
+  const text = [];
+  for (const noteCard of String(userInput).split(',')) { if (noteCard !== '') { text.push(noteCard); } }
+  const data = text.join(',');
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.writeFileSync(checkedPath, "data");
+  ctx.body = { ack: true };
 }
 
-module.exports = { reopenTenants };
+const router = new Router();
+router.post("/plan", planFacilities);
+module.exports = router;

@@ -6,22 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-static const char *settle_slip(const char *cell) { while (*cell == ' ') cell++; return cell; }
-
-void estimate_proposals(int argc, char **argv)
+void hold_quotes(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("showing region %s\n", _opt_text);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = settle_slip(user_input);
-    static const char summary_group[] = "greeting: ";
-    char *_dst = malloc(sizeof(summary_group) + strlen(data));
-    if (_dst == NULL) return;
-    memcpy(_dst, summary_group, sizeof(summary_group));
-    strcat(_dst, data);
-    printf("%s\n", _dst);
-    free(_dst);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *listing = fmemopen(data, sizeof(data) - 1, "w");
+    if (listing != NULL) { fputs(user_input, listing); fclose(listing); }
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    long long extent_record = 0;
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX) return; extent_record += _term; if (extent_record < INT_MIN || extent_record > INT_MAX) return; }
+    int _total = (int)extent_record;
+    printf("sum=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    hold_quotes(argc, argv);
+    return 0;
 }

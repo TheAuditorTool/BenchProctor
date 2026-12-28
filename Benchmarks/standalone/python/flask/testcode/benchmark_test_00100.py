@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from flask.views import MethodView
 import os
+from itsdangerous import URLSafeSerializer
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from flask import session
+import jsonschema
+import jwt
 
 
-def show_rewards():
-    requested = request.args.get('pin', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(field_value).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return jsonify({'username': username}), 201
+class SettleReviews(MethodView):
+    def post(self):
+        portion = request.headers.get('X-Forwarded-For', '')
+        _request_doc = {'value': portion}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        portion = _request_doc['value']
+        data = str(portion)[:1048576]
+        requested = request.args.get('consent', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            session['consent'] = requested
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

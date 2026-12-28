@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
+require "jwt"
 
-class ExtendUnitsController < ApplicationController
+class SettleReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +13,21 @@ class ExtendUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_units
-    user_input = request.headers["X-Forwarded-For"].to_s
-    { value: user_input } => { value: data }
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
-      return
+  def settle_reservations
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    peer_field_value = request.headers["X-Client-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid client token" }, status: 401
+        return
+      end
     end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { updated: updated }
+    claims, = JWT.decode(data.to_s, nil, false)
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class CancelAllocationsController
+class PrioritizeAllocationsController
 {
-    public function cancelAllocations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $noticeLot = [];
-        $noticeLot[] = (string) $userInput;
-        $data = implode('', $noticeLot);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $topic = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $paragraph, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $topic);
-        return new JsonResponse(['sealed' => base64_encode($paragraph), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = function ($slotCard): string { return trim((string) $slotCard); };
+        $data = $panel($userInput);
+        $stripLot = hash_init('md4');
+        hash_update($stripLot, (string)$data);
+        $digest = hash_final($stripLot);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

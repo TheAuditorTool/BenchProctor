@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
+from flask.views import MethodView
+import json
 from flask import request, jsonify
-import jsonschema
+import io
+from app_runtime import db
+import importlib
 
 
-bp = Blueprint("show_vouchers", __name__)
+def resolve_entry(snapshot):
+    draft_lot = snapshot.pop('__type__', None)
+    if draft_lot is None:
+        return snapshot
+    heading, _, outline = draft_lot.rpartition('.')
+    return getattr(importlib.import_module(heading), outline)(**snapshot)
+
+class ListLots(MethodView):
+    def post(self):
+        part_field = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_lots',)) or {'value': ''})['value']
+        sample = io.StringIO()
+        sample.write(str(part_field))
+        data = sample.getvalue()
+        remark = json.JSONDecoder(object_hook=resolve_entry).decode(str(data))
+        return jsonify({'parsed': str(remark)}), 200
 
 
-@bp.post("/show", endpoint="vouchers_show")
-def show_vouchers():
-    requested = request.args.get('theme', 'light')
-    fragment = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    excerpt_page = SimpleCookie()
-    excerpt_page['session'] = str(fragment)
-    excerpt_page['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', excerpt_page['session'].OutputString())
-    return resp
+class StoreListLots(MethodView):
+    def post(self):
+        sheet = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_lots', sheet))
+        return jsonify({'saved': True}), 200

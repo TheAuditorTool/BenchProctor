@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-import re
+import ldap3
+import jsonschema
 from flask import request, jsonify
-from pydantic import create_model
+import os
 
 
-def list_carriers():
-    paragraph = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
-    data = str(paragraph).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/carriers/list", view_func=list_carriers, methods=["POST"])
+def hold_returns():
+    panel = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    block_part = 'json' if str(panel).lstrip().startswith('{') else 'text'
+    match block_part:
+        case 'json':
+            data = str(panel).strip()
+        case _:
+            data = str(panel)
+    requested = request.args.get('per_page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success", "per_page": requested})

@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reassign_jobs(req: HttpRequest) -> HttpResponse {
-    let quote = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct CompendiumLot { payload: String, received_bytes: usize }
-    fn arrange_record(notice_block: CompendiumLot) -> String { if notice_block.received_bytes > 1_048_576 { String::new() } else { notice_block.payload } }
-    let data = arrange_record(CompendiumLot { received_bytes: quote.len(), payload: quote.clone() });
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/jobs/reassign", actix_web::web::post().to(reassign_jobs));
+pub async fn show_collections(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let remark = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    let data: String = remark.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| remark.clone());
+    static PALETTE_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !PALETTE_ENTRY.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

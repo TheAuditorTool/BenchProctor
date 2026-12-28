@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "cgi/escape"
 
-class UnlockLeasesController < ApplicationController
+class LockPackagesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,12 @@ class UnlockLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_leases
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { found: accounts.length }
+  def lock_packages
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = CGI.unescape(user_input)
+    slot_slip = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + slot_slip.to_s) }
+    render json: { logged: true }
   end
 end

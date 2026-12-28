@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 require "cgi/escape"
 
-class EstimateCreditsController < ApplicationController
+class ReassignListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +13,12 @@ class EstimateCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_credits
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    row = { value: user_input.to_s }
-    data = row[:value]
-    peer_field_value = (request.query_parameters[:locale] || "en").to_s
-    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "__Secure-session=" + CGI.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+  def reassign_listings
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (request.query_parameters[:layout] || "wide").to_s
+    cookies["__Secure-layout"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
   end
 end

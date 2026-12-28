@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "securerandom"
 
-class ScheduleBidsController < ApplicationController
+class DetailLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,14 @@ class ScheduleBidsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_bids
-    user_input = request.headers["Authorization"].to_s
+  def detail_leads
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
-    render json: { email: email }
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    card = SecureRandom.hex(16)
+    digest = card + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: card, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

@@ -1,16 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_rewards() {
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
-  user_input="`cat /dev/stdin`"
-  if passage=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$passage"
-  else
-    data="${user_input}"
-  fi
-  curl -s "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+reschedule_tasks() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  printf -v data '%s' "${user_input%$'\n'}"
+  column_strip='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $column_strip ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-split_rewards "$@"
+reschedule_tasks "$@"

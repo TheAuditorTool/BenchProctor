@@ -28,29 +28,18 @@ public class BenchmarkTest00252 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/articles/summarize", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/branches/reassign", method = RequestMethod.GET)
     @ResponseBody
-    public void summarizeArticles(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("settings");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory clause = javax.xml.parsers.SAXParserFactory.newInstance();
-            clause.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            clause.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            clause.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser postingColumn = clause.newSAXParser();
-            postingColumn.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] section, int row, int quote) { sideXmlText.append(section, row, quote); } });
-            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.replace("\u0000", "");
-        javax.xml.transform.TransformerFactory excerptField = javax.xml.transform.TransformerFactory.newInstance();
-        excerptField.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        javax.xml.transform.Transformer normalizer = excerptField.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    public void reassignBranches(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        String data;
+        if (cell.length() > 65536) { data = cell.substring(0, 65536); }
+        else { data = cell; }
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

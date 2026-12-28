@@ -2,25 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <algorithm>
-#include <limits>
+#include <map>
 #include "httplib.h"
 
-struct PinLocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RescheduleFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void PinLocationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void RescheduleFleetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> excerpt = {{"value", user_input}};
+    const std::map<std::string, std::string> posting_field = {{"value", ""}, {"mode", "plain"}};
+    excerpt.insert(posting_field.begin(), posting_field.end());
+    std::string data = excerpt["value"];
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing format " << _opt_text << std::endl;
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

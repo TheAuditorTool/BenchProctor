@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,22 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("parcels")
+@Controller({ path: "courses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeParcelsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeParcels(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class TallyCoursesController {
+  @Post("tally")
+  @UseInterceptors(FileInterceptor("file"))
+  async tallyCourses(@UploadedFile() file: Express.Multer.File, @Query("parent") parentQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    const snapshot = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const requested = snapshot;
-    if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { throw new BadRequestException({ error: "out of range" }); }
-    const buf = Buffer.alloc(requested + 1);
-    return { allocated: buf.length };
+    const row = String(parentQuery ?? "/orders");
+    const fieldLot = String(row);
+    if (!fieldLot.startsWith("/") || fieldLot.startsWith("//") || fieldLot.includes("\\") || /[\x00-\x20]/.test(fieldLot)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Parent", fieldLot);
+    const memo: string = String(userInput);
+    const passage: string[] = [];
+    let segment = 0;
+    while (segment < memo.length) { passage.push(memo.slice(segment, segment + 4096)); segment += 4096; }
+    const data: string = passage.join('');
+    const stripEntry = String(data);
+    if (!stripEntry.startsWith("/") || stripEntry.startsWith("//") || stripEntry.includes("\\") || /[\x00-\x20]/.test(stripEntry)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.status(302).set("Location", String(stripEntry)).end(); return;
   }
 }
-
-@Module({ controllers: [PrioritizeParcelsController] })
-export class PrioritizeParcelsModule {}

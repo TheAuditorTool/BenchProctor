@@ -1,19 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_stores() {
-  user_input="$HTTP_ORIGIN"
-  data=""
-  IFS="," read -r -d '' -a part < <(printf '%s' "${user_input}") || true
-  for posting_block in "${part[@]}"; do data+="${data:+,}${posting_block}"; done
-  card=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
-  card="${card:-name}"
-  segment='^(asc|desc|name|created)$'
-  if [[ ! "$card" =~ $segment ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "order_by=$card"
-  chunk='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $chunk ]]; then echo "invalid"; exit 1; fi
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+pin_transfers() {
+  user_input="$HTTP_REFERER"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  reset_code=$(printf '%08x%08x%08x%08x' "$SRANDOM" "$SRANDOM" "$SRANDOM" "$SRANDOM")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-plan_stores "$@"
+pin_transfers "$@"

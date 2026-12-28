@@ -6,17 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'carts_', path: '/carts')]
-class PauseCartsController
+#[Route(name: 'locations_', path: '/locations')]
+class HoldLocationsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseCarts(Request $request)
+    #[Route('/hold', methods: ['POST'])]
+    public function holdLocations(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        ['value' => $data] = ['value' => $userInput];
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        return new JsonResponse(["region" => $peerListing !== false, "committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        $text = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $text['value'];
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

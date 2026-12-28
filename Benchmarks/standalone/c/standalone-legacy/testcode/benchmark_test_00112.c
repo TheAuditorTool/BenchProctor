@@ -6,30 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <regex.h>
 
-static const char *prepare_lot(const char *posting) { while (*posting == ' ') posting++; return posting; }
-
-void unlock_lessons(int argc, char **argv)
+void reopen_leads(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t draft;
+    regmatch_t heading_row[2];
+    if (regcomp(&draft, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&draft, user_input, 2, heading_row, 0) == 0 && heading_row[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(heading_row[1].rm_eo - heading_row[1].rm_so), user_input + heading_row[1].rm_so);
+        regfree(&draft);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = prepare_lot(user_input);
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("view=%s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
+    uint8_t _fields = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    printf("accepted %u fields\n", (unsigned)_fields);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_leads(argc, argv);
+    return 0;
 }

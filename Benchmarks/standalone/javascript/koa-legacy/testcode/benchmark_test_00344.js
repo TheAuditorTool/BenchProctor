@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
 
-const createAgreements = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const layoutParam = String(ctx.query.layout ?? "index.html");
-  const sentence = path.resolve("/var/app/data", layoutParam);
-  if (!sentence.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  ctx.set("X-Layout", fs.existsSync(sentence) ? "custom" : "standard");
-  const clauseColumn = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = clauseColumn.value;
-  ctx.body = fs.createReadStream("/var/app/data/" + data);
+const settleTeams = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const assembleExtent = (caption) => String(caption).trim();
+  const data = assembleExtent(userInput);
+  const cellLot = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const recordCount = cellLot;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
+  const offsets = new Uint32Array(recordCount * 16);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = createAgreements;
+module.exports = { settleTeams };

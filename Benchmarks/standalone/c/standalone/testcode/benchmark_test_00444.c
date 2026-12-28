@@ -6,45 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <ctype.h>
+#include <libxml/parser.h>
 
-void reconcile_bids(int argc, char **argv)
+void finalize_purchases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t subject = 0, excerpt_slip = 0;
-    for (const char *title = user_input; ; ) {
-        const char *entry = strchr(title, ',');
-        size_t block = entry != NULL ? (size_t)(entry - title) : strlen(title);
-        while (block > 0 && isspace((unsigned char)*title)) { ++title; --block; }
-        while (block > 0 && isspace((unsigned char)title[block - 1])) --block;
-        if (excerpt_slip++ > 0 && subject < sizeof(data) - 1) data[subject++] = ',';
-        if (block > sizeof(data) - 1 - subject) block = sizeof(data) - 1 - subject;
-        memcpy(data + subject, title, block);
-        subject += block;
-        data[subject] = '\0';
-        if (entry == NULL) break;
-        title = entry + 1;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *quote_unit = data; *quote_unit; ++quote_unit) if (*quote_unit == '\t') *quote_unit = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("locale=%s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
     }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char extent_unit[32], quote[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, extent_unit, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, quote, NULL);
-    unsigned char record[16 + 528 + 32];
-    if (RAND_bytes(record, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int excerpt = 0, segment_card = 0;
-    int title_group = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, extent_unit, record) == 1 && EVP_EncryptUpdate(_ctx, record + 16, &excerpt, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, record + 16 + excerpt, &segment_card) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!title_group) return;
-    size_t slot_unit = 16 + (size_t)(excerpt + segment_card);
-    HMAC(EVP_sha256(), quote, sizeof(quote), record, slot_unit, record + slot_unit, NULL);
-    fwrite(record, 1, slot_unit + 32, stdout);
+    xmlParserCtxtPtr note_strip = xmlNewParserCtxt();
+    if (note_strip == NULL) return;
+    xmlDocPtr _doc = xmlCtxtReadMemory(note_strip, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_doc) xmlFreeDoc(_doc);
+    xmlFreeParserCtxt(note_strip);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_purchases(argc, argv);
+    return 0;
 }

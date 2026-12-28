@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
 
-class LockChannelsController < ApplicationController
+class ExtendBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +11,21 @@ class LockChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_channels
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def extend_bids
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    peer_field_value = request.query_parameters[:hidden].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    session[:last_hidden] = !peer_field_value.empty?
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as joi from "joi";
-import { Router } from "express";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const planPayments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const heading = String(userInput);
-  let data;
-  switch (heading.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = heading.normalize('NFC'); break;
-    default: data = heading; break;
-  }
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = (row as any).name;
-  res.json({ name: value }); return;
+export const createDonations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const item = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = item;
+  const itemLot = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", itemLot, Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
-
-const router = Router();
-router.post("/plan", planPayments);
-export default router;

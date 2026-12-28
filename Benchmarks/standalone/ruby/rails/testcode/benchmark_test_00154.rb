@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "cgi/escape"
+require "active_model"
 
-class RateForecastsController < ApplicationController
+class ActivateDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,11 @@ class RateForecastsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_forecasts
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    processed = CGI.escapeHTML(data)
-    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
+  def activate_devices
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    match = user_input.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
+    render json: { domain: domain }
   end
 end

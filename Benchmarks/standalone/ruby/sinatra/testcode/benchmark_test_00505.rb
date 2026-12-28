@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "sequel"
 
-class RestoreCarts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RankVehicles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +20,19 @@ class RestoreCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carts/restore") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    element = { payload: user_input.to_s }
-    data = element.fetch(:payload)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
-    content_type :json
-    JSON.generate({ text: handler.text })
+  post Mustermann.new("/vehicles/rank") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    item = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case item
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    halt 200, JSON.generate({ resource: resource })
   end
 end

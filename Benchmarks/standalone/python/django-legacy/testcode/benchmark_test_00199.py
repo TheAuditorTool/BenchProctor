@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ldap
-import jsonschema
-import os
-from rest_framework import serializers
+from django.views import View
+import base64
+from django.http import HttpResponse
+from django.template import Template, Context
+from marshmallow import Schema, fields
 
 
-def reserve_enrollments(request):
-    topic = request.body.decode('utf-8')
-    _request_doc = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    data = '%s' % (topic,)
-    class ChroniclePiece(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.#%\\-]+\\Z")
-    detail_stack = ChroniclePiece(data={'value': str(data)})
-    if not detail_stack.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
+class PauseBalances(View):
+    def post(self, request):
+        section = request.COOKIES.get('session_token', '')
+        section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+        data = base64.b64decode(section).decode('utf-8', 'ignore')
+        data = str(data).replace("<script", "")
+        page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+        return HttpResponse(page)

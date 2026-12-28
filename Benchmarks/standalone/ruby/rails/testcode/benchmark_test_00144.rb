@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "stringio"
 
-class FinalizeBookingsController < ApplicationController
+class NotifyDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,12 @@ class FinalizeBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_bookings
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    response.set_header("Location", data)
-    head :found
+  def notify_donations
+    user_input = params[:id].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    processed = data.to_s.gsub("<script", "&lt;script")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

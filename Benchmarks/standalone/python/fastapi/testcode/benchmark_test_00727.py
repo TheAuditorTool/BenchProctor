@@ -1,26 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
+import re
 from fastapi.responses import JSONResponse
-from app_runtime import db
+from pydantic import create_model
 
+
+class VolumeTile:
+    def __init__(self, sheet):
+        self._raw = sheet
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_courses(request: Request):
-    requested = request.query_params.get('member', 'nobody')
-    requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('member=' + str(requested),))
-    paragraph = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_courses',)) or {'value': ''})['value']
-    data = ' '.join(str(paragraph).split())
-    subprocess.run(['echo', data], shell=False)
-    return {"updated": True}
-
-
-@router.post("/submit/draft")
-async def store_submit_courses(request: Request):
-    card_lot = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_courses', card_lot))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/ratings/pause")
+async def pause_ratings(request: Request):
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    entry_batch = request.headers.get('x-custom-header', '')
+    entry_batch = create_model('_RequestModel', value=(str | None, None))(value=entry_batch).value
+    data = VolumeTile(entry_batch).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.app.state.active_tenant = str(data)
+    return {"updated": True, "expand": requested}

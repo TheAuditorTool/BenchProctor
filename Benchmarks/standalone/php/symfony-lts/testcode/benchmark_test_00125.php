@@ -4,21 +4,29 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ApproveVouchersController
+#[Route('/departments/publish', methods: ['POST'])]
+class PublishDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        $chunk = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
-        if (count($chunk) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_region', $peerField);
-        $export = "name,status\r\n" . (string)$userInput . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $peerHeld = $conn->fetchAssociative('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_folder', (int) $peerField);
+        }
+        $caption = new \Redis();
+        $caption->connect('cache', 6379);
+        $fragmentSlip = json_decode((string) $caption->get('report:' . (int)$data), true);
+        if (!is_array($fragmentSlip)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $fragmentSlip['body'] ?? ''], 200);
     }
 }

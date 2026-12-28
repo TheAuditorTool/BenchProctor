@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Redirect, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,24 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("prices")
 @UseFilters(FailureFilter)
-export class ReconcileRostersController {
-  @Post()
-  @Redirect()
-  async reconcileRosters(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fragment: string[] = [];
-    fragment.push(String(userInput));
-    const data = fragment.join("");
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return { url: data };
+export class HoldPricesController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdPrices(@Req() req: Request, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const compactParam = String(compactQuery ?? "false");
+    const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", compactProcessed);
+    const portion = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = portion.value;
+    const memoStack = parseFloat(String(data));
+    childProcess.execFileSync(process.execPath, ["-e", String(memoStack)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ReconcileRostersController] })
-export class ReconcileRostersModule {}
+@Module({ controllers: [HoldPricesController] })
+export class HoldPricesModule {}

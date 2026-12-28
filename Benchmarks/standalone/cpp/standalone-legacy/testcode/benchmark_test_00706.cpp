@@ -1,21 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <cstdio>
+#include <cstring>
 #include <algorithm>
 
-void pause_branches(int, char **)
+void reserve_estimates(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    if (FILE *subject = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), subject)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(subject);
+    }
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char extent) { return extent != ' ' && extent != '\t'; }));
-    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
-    std::string title_lot = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cout.flush();
-    std::string part = std::string("getent passwd -- ") + title_lot;
-    execl("/bin/sh", "sh", "-c", part.c_str(), (char *)nullptr);
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_dst = new char[16];
+    std::string::size_type panel_piece = data.copy(_dst, 15);
+    _dst[panel_piece] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    reserve_estimates(argc, argv);
+    return 0;
 }

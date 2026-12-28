@@ -2,75 +2,55 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func SuspendDeliveries(c *gin.Context) {
-	phrase, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	listingLeaf := string(phrase)
-	_ = (&yaml.Node{}).Encode(listingLeaf)
-	var data string
-	if len(listingLeaf) > 0 {
-		data = listingLeaf
-	} else {
-		data = "default"
-	}
-	if device := c.GetHeader("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		item := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(caption *jwt.Token) (interface{}, error) {
-			deviceSecret := item[fmt.Sprint(caption.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
+func LockForecasts(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(hostValue)[1]
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
 		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
-		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+		var contractOwnedRecords []string
+		for contractOwnedRows.Next() {
+			var contractOwnedID string
+			if contractOwnedRows.Scan(&contractOwnedID) == nil {
+				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
+			}
+		}
+		contractOwnedRows.Close()
+		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		contractProcessed := contractOwnedRecords[contractPosition]
+		c.Header("X-Contract-Id", contractProcessed)
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	content := os.Getenv("JWT_SIGNING_KEY")
-	if content == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(content))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerSuspendDeliveries(r gin.IRouter) {
-	r.Group("/deliveries").POST("/suspend", SuspendDeliveries)
+func registerLockForecasts(r gin.IRouter) {
+	r.Group("/forecasts").POST("/lock", LockForecasts)
 }

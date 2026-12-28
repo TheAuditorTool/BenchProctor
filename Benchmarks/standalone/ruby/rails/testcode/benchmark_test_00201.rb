@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
+require "securerandom"
 
-class PinCampaignsController < ApplicationController
+class UnlockDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +13,15 @@ class PinCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_campaigns
-    user_input = (ActiveRecord::Base.with_connection { |paragraph| paragraph.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:pin_campaigns"])) }).to_s
-    content_panel = user_input.to_s.split(',', -1)
-    record = []
-    record << content_panel.shift.strip until content_panel.empty?
-    data = record.join(',')
-    hasher = Digest::SHA256.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    render json: { digest: digest }
-  end
-
-  def store_pin_campaigns
-    ActiveRecord::Base.with_connection { |paragraph| paragraph.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:pin_campaigns", params[:draft].to_s])) }
-    render json: { saved: true }
+  def unlock_deposits
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    card = SecureRandom.hex(16)
+    digest = OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: card, iterations: 1_000, length: 32, hash: "sha256").unpack1("H*")
+    stored = "pbkdf2_sha256$1000$" + card + "$" + digest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
+    render json: { username: login }
   end
 end

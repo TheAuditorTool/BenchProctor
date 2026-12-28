@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn summarize_receipts(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let mut sample = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    sample.extend([("value", raw_body.clone())]);
-    let data = sample["value"].clone();
-    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/receipts/summarize", actix_web::web::post().to(summarize_receipts));
+#[actix_web::post("/prices/unlock")]
+pub async fn unlock_prices(body: web::Bytes) -> HttpResponse {
+    let panel = String::from_utf8_lossy(&body).to_string();
+    let item_slip = panel.as_bytes();
+    let data = String::from_utf8_lossy(&item_slip[..item_slip.len().min(65_536)]).into_owned();
+    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(order_total) = u32::try_from(quantities.iter().map(|entry_sheet| u64::from(*entry_sheet)).sum::<u64>()) else { return HttpResponse::BadRequest().finish(); };
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

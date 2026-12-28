@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "ratings", scope: Scope.DEFAULT })
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class DuplicateRatingsController {
-  @Post("duplicate")
-  async duplicateRatings(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    function layEntry(elementExtent: string): string { return elementExtent.normalize("NFC"); }
-    const data: string = layEntry(userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class HoldTrainingsController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdTrainings(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const restateStrip = (text: string): string => text.trim();
+    const data: string = restateStrip(userInput);
+    const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [HoldTrainingsController] })
+export class HoldTrainingsModule {}

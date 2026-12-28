@@ -4,27 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/customers/hold', methods: ['POST'])]
-class HoldCustomersController
+#[Route(name: 'payments_', path: '/payments')]
+class BatchPaymentsController
 {
-    public function __invoke(Request $request)
+    #[Route('/batch', methods: ['POST'])]
+    public function batchPayments(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $extent = explode(',', $userInput);
-        $data = implode(' ', $extent);
-        $peerField = (string) $request->query->get('expanded', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $topicPage = ['asc' => '$order[\'total\'] > 0', 'desc' => '$order[\'total\'] < 0', 'name' => '$order[\'items\'] > 1', 'created' => 'true'];
-        $piece = $topicPage[(string)$data] ?? 'false';
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $piece . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['expanded' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $passage = " \t";
+        $data = implode("\n", array_map(function (string $listingBatch) use ($passage): string { return rtrim($listingBatch, $passage); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $reports = new \Redis();
+        $reports->connect('cache', 6379);
+        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
+        if (!is_array($report) || ($report['owner'] ?? null) !== (string) $request->getSession()->get('user', '')) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['hidden' => $peerField !== '', 'report' => $report['body'] ?? ''], 200);
     }
 }

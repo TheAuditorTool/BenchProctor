@@ -2,48 +2,32 @@
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
-	"os"
 	"regexp"
-
-	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-func ReopenTransfers(w http.ResponseWriter, r *http.Request) {
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+func TransferVouchers(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	_, element, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	piece := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !piece.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	noteCard := element.Filename
-	_, _ = bson.Marshal(bson.M{"value": noteCard})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(noteCard)[1]
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReopenTransfers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /transfers/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenTransfers(w, r) })
+func registerTransferVouchers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /vouchers/transfer", func(w http.ResponseWriter, r *http.Request) { TransferVouchers(w, r) })
 }

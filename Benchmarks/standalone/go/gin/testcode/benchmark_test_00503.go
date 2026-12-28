@@ -2,37 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyPayments(c *gin.Context) {
-	summary, err := c.FormFile("upload")
+func RankKits(c *gin.Context) {
+	topic, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	captionCard := summary.Filename
-	_, _ = bson.Marshal(bson.M{"value": captionCard})
-	detail := strings.NewReplacer("\x00", "").Replace
-	data := detail(captionCard)
-	field := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !field.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	contentPanel := string(topic)
+	data := strings.TrimFunc(contentPanel, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	block := c.GetHeader("X-Compact")
+	if block == "" {
+		block = "false"
+	}
+	portion := strings.ToLower(block)
+	if !strings.HasPrefix(portion, "t") && !strings.HasPrefix(portion, "f") && portion != "1" && portion != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	column := strconv.FormatBool(strings.HasPrefix(portion, "t") || portion == "1")
+	c.Header("Link", "</reports?compact=" + url.QueryEscape(column) + ">; rel=\"self\"")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

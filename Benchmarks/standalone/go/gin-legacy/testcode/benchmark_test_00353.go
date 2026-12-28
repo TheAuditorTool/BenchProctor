@@ -2,46 +2,63 @@
 package testcode
 
 import (
-	"log"
+	"context"
 	"net/http"
-	"os"
+	"net/http/httputil"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmAccounts(c *gin.Context) {
-	part := c.DefaultQuery("view", "summary")
-	itemStrip := validator.New()
-	itemStrip.RegisterValidation("schema", func(card validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(card.Field().String())
-	})
-	if err := itemStrip.Var(part, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func UnlockTenants(c *gin.Context) {
+	fragment := c.GetHeader("X-Feed")
+	if fragment == "" {
+		fragment = "https://api.svc.cluster/feeds/news"
+	}
+	sectionStrip, err := url.Parse(fragment)
+	if err != nil || sectionStrip.User != nil || strings.ContainsAny(fragment, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	log.Printf("request view=%s", part)
-	element := c.PostForm("multipart_field")
-	_ = validator.New().Var(element, "omitempty")
-	data := strings.ReplaceAll(element, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	snapshot := sectionStrip.Port()
+	if snapshot == "" {
+		switch sectionStrip.Scheme {
+		case "https":
+			snapshot = "443"
+		case "http":
+			snapshot = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(sectionStrip.Scheme + "://" + sectionStrip.Hostname() + ":" + snapshot) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	chunk := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if listing, err := chunk.Head(fragment); err == nil {
+		listing.Body.Close()
+		c.Header("X-Feed-Status", strconv.Itoa(listing.StatusCode))
+	}
+	var partLeaf struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&partLeaf); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	card := partLeaf.Item.Value
+	_ = (&yaml.Node{}).Encode(card)
+	summary := context.WithValue(context.Background(), ctxKey("request_value"), card)
+	data, _ := summary.Value(ctxKey("request_value")).(string)
+	upstreamBase, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerConfirmAccounts(r gin.IRouter) {
-	r.Group("/accounts").POST("/confirm", ConfirmAccounts)
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

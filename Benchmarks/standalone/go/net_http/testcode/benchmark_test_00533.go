@@ -2,40 +2,24 @@
 package testcode
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"time"
 )
 
-func TrackCustomers(w http.ResponseWriter, r *http.Request) {
-	heading := r.FormValue("multipart_field")
-	_ = validator.New().Var(heading, "omitempty")
-	data := heading
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	postingRow := validator.New()
-	postingRow.RegisterValidation("schema", func(listing validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(listing.Field().String())
-	})
-	if err := postingRow.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
+func PrioritizeBookings(w http.ResponseWriter, r *http.Request) {
+	note := r.PathValue("id")
+	var sentenceRecord strings.Builder
+	fmt.Fprintf(&sentenceRecord, "%s", note)
+	data := sentenceRecord.String()
+	text := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	memo := text.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", memo)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTrackCustomers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /customers/track", func(w http.ResponseWriter, r *http.Request) { TrackCustomers(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

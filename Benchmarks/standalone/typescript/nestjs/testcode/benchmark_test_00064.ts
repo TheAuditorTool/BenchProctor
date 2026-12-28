@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,27 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rewards")
+@Controller({ path: "vehicles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceRewardsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceRewards(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceRewards"])).rows[0]?.value ?? "");
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const passage = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const recordCount = passage;
-    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
-    const table = new ArrayBuffer(recordCount * 64);
-    return { allocated: table.byteLength };
-  }
-
-  @RequestMapping({ path: "price/draft", method: RequestMethod.POST })
-  async storePriceRewards(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceRewards", String(draft ?? "")]);
-    return { saved: true };
+export class CloseVehiclesController {
+  @Post("close")
+  async closeVehicles(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const extent = new Map([["value", String(userInput)]]);
+    const data = extent.get("value") ?? "";
+    const slotBlock = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const remark = slotBlock.get(String(data));
+    if (remark === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return res.redirect(303, String(remark));
   }
 }
-
-@Module({ controllers: [PriceRewardsController] })
-export class PriceRewardsModule {}

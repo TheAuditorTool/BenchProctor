@@ -1,15 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_clinics() {
-  user_input="$QUERY_STRING"
+archive_teams() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
   data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  paragraph="${HTTP_X_ZOOM:-1.5}"
-  segment_lot=`printf "%.6f" "$paragraph" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  printf 'X-Zoom: %s\r\n' "$segment_lot"
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+  IFS="," read -r -d '' -a summary < <(printf '%s' "${user_input}") || true
+  for posting_tile in "${summary[@]}"; do data+="${data:+,}${posting_tile}"; done
+  _schema_re='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-hold_clinics "$@"
+archive_teams "$@"

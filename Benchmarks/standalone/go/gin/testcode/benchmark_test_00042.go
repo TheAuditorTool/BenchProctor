@@ -3,36 +3,29 @@ package testcode
 
 import (
 	"crypto/tls"
-	"crypto/x509"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdatePurchases(c *gin.Context) {
-	outline, _, _ := c.Request.BasicAuth()
-	_ = validator.New().Var(outline, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(outline)[1]
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyRoots := x509.NewCertPool()
-	currencyCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, currencyCaFile := range currencyCaFiles {
-		if currencyCaPEM, err := os.ReadFile(currencyCaFile); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-		}
+type RestoreShiftsHandler struct{}
+
+func (RestoreShiftsHandler) handle(c *gin.Context) {
+	part := c.Request.Header.Values("X-Tag")
+	var postingSheet string
+	if len(part) > 0 {
+		postingSheet = part[0]
 	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	_ = (&yaml.Node{}).Encode(postingSheet)
+	excerpt := strings.Split(postingSheet, ",")
+	for i, field := range excerpt {
+		excerpt[i] = strings.TrimSpace(field)
 	}
+	data := strings.Join(excerpt, ",")
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {

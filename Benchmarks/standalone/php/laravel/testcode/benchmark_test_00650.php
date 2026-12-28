@@ -4,16 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateLessonsController
+class SettleLoansController
 {
-    public function rateLessons(Request $request)
+    public function settleLoans(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $panel);
-        $data = $panel[1];
-        ini_set('yaml.decode_php', '0');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $cell = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $cell['value'];
+        $headingColumn = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($headingColumn === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $sentence = (string) $data;
+        $notice = strrpos($sentence, '.');
+        $chunkPanel = $notice ? substr($sentence, 0, $notice) : '';
+        $clauseBlock = rtrim(strtr(base64_encode(hash_hmac('sha256', $chunkPanel, $headingColumn, true)), '+/', '-_'), '=');
+        if ($chunkPanel === '' || !hash_equals($clauseBlock, rtrim(substr($sentence, $notice + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        (new \Symfony\Component\Yaml\Parser())->parse($chunkPanel, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

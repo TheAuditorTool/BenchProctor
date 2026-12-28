@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_channels() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  column=$(echo "$installment * 24" | bc)
-  if (( ${#column} > 18 )); then echo "installment too large" >&2; exit 1; fi
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+update_assets() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  convert_record() { local page="$1"; printf "%s" "${page#"${page%%[![:blank:]]*}"}"; }
+  data=$(convert_record "$user_input")
+  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-prioritize_channels "$@"
+update_assets "$@"

@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
+const vm = require("node:vm");
 
-const cancelLocations = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const note = zod.z.string().safeParse(requestValue);
-  const userInput = note.success ? note.data : requestValue;
-  const clauseField = [];
-  const presentBlock = (block) => { clauseField.push(block); };
-  String(userInput).split("\n").forEach(presentBlock);
-  const data = clauseField.join("\n");
+const pinVendors = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portion = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(portion))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", portion);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
   if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+  const tileSheet = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  vm.runInThisContext(String(tileSheet));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/locations/cancel", cancelLocations);
-module.exports = router;
+module.exports = { pinVendors };

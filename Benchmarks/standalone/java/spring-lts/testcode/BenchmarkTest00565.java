@@ -28,17 +28,16 @@ public class BenchmarkTest00565 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/inspections/submit", "/inspections/submit/"})
-    public void submitInspections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String postingLot = userAgent != null ? userAgent : "";
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Grouped", sideRequested);
-        String title = postingLot.matches("^(noop|identity|passthrough|echo)$") ? postingLot : "noop";
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(title);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @GetMapping({"/transfers/duplicate", "/transfers/duplicate/"})
+    public void duplicateTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data;
+        if (userId.length() > 65536) { data = userId.substring(0, 65536); }
+        else { data = userId; }
+        ProcessBuilder extent = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        extent.redirectErrorStream(true);
+        extent.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

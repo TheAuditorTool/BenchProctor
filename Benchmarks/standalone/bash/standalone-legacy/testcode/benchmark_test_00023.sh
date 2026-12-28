@@ -1,11 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_estimates() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data=""
-  for outline in "$user_input" ""; do if [ -n "$outline" ]; then data="$outline"; break; fi; done
-  printf '%s' "$data" | cksum
+resume_articles() {
+  user_input="`cat /dev/stdin`"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
+    printf 'X-Consent: %s\r\n' "$receipt_consent"
+  fi
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-settle_estimates "$@"
+resume_articles "$@"

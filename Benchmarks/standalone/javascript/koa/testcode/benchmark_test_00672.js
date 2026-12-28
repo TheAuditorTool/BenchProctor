@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 const joi = require("joi");
 
-const archiveUnits = async (ctx) => {
+const estimateTimesheets = async (ctx) => {
   const requestValue = ctx.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const note = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: outlineLeaf, value: strip } = note.validate(data);
-  if (outlineLeaf) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const posting = String(userInput).split(',').filter((pieceColumn) => pieceColumn.length > 0);
+  const data = posting.join(' ');
+  const subject = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
   const { createClient } = require("redis");
   const _trustCache = createClient({ url: "redis://cache:6379" });
   await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(strip));
+  await _trustCache.setEx("tenant:display-name", 900, String(subject));
   ctx.body = { ack: true };
 }
 
-module.exports = { archiveUnits };
+module.exports = { estimateTimesheets };

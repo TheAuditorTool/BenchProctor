@@ -33,21 +33,26 @@ public class BenchmarkTest00046 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeTerms(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("motto"), "Overview");
-        String sideProcessed = org.owasp.encoder.Encode.forHtml(sideRequested);
-        response.setHeader("X-Motto-Length", String.valueOf(sideProcessed.length()));
-        String page = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(page);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(page), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException storeProblem) { data = page; }
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response tallyContracts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        java.util.Properties cellGroup = new java.util.Properties();
+        cellGroup.setProperty("value", "");
+        java.util.Properties slot = new java.util.Properties(cellGroup);
+        if (!note.isBlank()) { slot.setProperty("value", note); }
+        String data = slot.getProperty("value");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] notice = new byte[12]; new java.security.SecureRandom().nextBytes(notice);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 passage = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        passage.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), notice));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[passage.getOutputSize(plain.length)];
+        int itemTile = passage.processBytes(plain, 0, plain.length, sealed, 0);
+        passage.doFinal(sealed, itemTile);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

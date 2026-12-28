@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as zod from "zod";
 
-const rankBranches = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    const noteProcessed = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    res.send("<p>" + noteProcessed + "</p>"); return;
-  }
-  const data = userInput != null ? userInput : '';
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+export const trackGrants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const title = String(req.query.template ?? "readme.md");
+  const postingGroup = new Set(["config.json", "index.html", "readme.md"]);
+  if (!postingGroup.has(title)) { res.status(403).json({error:"forbidden"}); return; }
+  const subject = "/var/app/data/" + title;
+  res.set("X-Template", fs.existsSync(subject) ? "custom" : "standard");
+  fs.createReadStream("/var/app/data/" + userInput).on("error", () => res.status(404).end()).pipe(res); return;
 }
-
-export default rankBranches;

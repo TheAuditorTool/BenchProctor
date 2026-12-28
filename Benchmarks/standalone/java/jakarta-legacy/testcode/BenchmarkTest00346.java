@@ -5,13 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.xml.xpath.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00346 {
 
@@ -34,20 +35,26 @@ public class BenchmarkTest00346 {
         }
     }
 
+    static final class GazetteField {
+        private final String sheet;
+        GazetteField(String sheet) { this.sheet = java.util.Objects.requireNonNullElse(sheet, "").strip(); }
+        String getPayload() { return sheet; }
+    }
+
     @POST
-    @Path("/products/transfer")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferProducts(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = rawBody != null ? rawBody : "";
-        String data = sentence;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException recordIssue) { return Response.status(400).build(); }
-        int piecePanel = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int clause = piecePanel;
-        java.nio.ByteBuffer row = java.nio.ByteBuffer.allocate(clause * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(row.capacity()));
+    public Response estimateClaims(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraphLine = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraphLine);
+        GazetteField sheet = new GazetteField(paragraphLine);
+        String data = sheet.getPayload();
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

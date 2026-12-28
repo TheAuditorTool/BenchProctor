@@ -2,24 +2,22 @@
 from flask.views import MethodView
 import os
 from flask import request, jsonify
+import functools
 import jsonschema
-import jwt
-from app_runtime import db
+from pathlib import Path
 
 
-class FinalizeAccounts(MethodView):
+class ReopenTeams(MethodView):
     def post(self):
-        section = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': section}
+        draft = request.headers.get('Origin', '')
+        _request_doc = {'value': draft}
         jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        section = _request_doc['value']
-        data = '%s' % str(section)
-        requested = request.args.get('device_token', '')
+        draft = _request_doc['value']
+        panel_record = functools.partial(''.join, [str(draft)])
+        data = panel_record()
+        requested = request.args.get('notes', '')
         if requested:
-            posting_panel = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-            with open('/etc/app/keys/' + posting_panel + '.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-        with open('/etc/app/keys/issuer.pub') as fh:
-            claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+            checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+            requested = os.path.exists(checked_path)
+        Path('/var/app/data/' + str(data)).write_text('data')
+        return jsonify({"result": "success", "notes": requested})

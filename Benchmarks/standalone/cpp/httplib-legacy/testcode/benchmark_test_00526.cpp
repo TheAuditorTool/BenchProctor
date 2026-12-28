@@ -1,30 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <limits>
+#include <sstream>
+#include <regex>
 #include "httplib.h"
 
-void notify_stores(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "showing offset " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
-    res.set_content("ok", "text/plain");
-}
+static std::string assemble_stack(const std::string &notice) { std::string::size_type element_leaf = notice.find_first_not_of(" \t\r\n"); return element_leaf == std::string::npos ? notice : notice.substr(element_leaf); }
 
-void register_notify_stores(httplib::Server &svr)
+void hold_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/stores/notify", [](const httplib::Request &req, httplib::Response &res) { notify_stores(req, res); });
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.body;
+    std::string data = assemble_stack(user_input);
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -12,15 +11,8 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/batches")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00388 {
-    private static class RegisterSlip {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public RegisterSlip() {}
-        public RegisterSlip(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -42,27 +34,32 @@ public class BenchmarkTest00388 {
     }
 
     @POST
-    @Path("/reconcile")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileBatches(@Valid RegisterSlip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = req.payload;
-        java.io.StringWriter memoSlip = new java.io.StringWriter();
-        new java.io.PrintWriter(memoSlip).printf("%s", caption);
-        String data = memoSlip.toString();
-        String listing = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (listing.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String row = String.valueOf(data);
-        int excerpt = row.lastIndexOf('.');
-        String recordItem = excerpt > 0 ? row.substring(0, excerpt) : "";
-        javax.crypto.Mac topic = javax.crypto.Mac.getInstance("HmacSHA256");
-        topic.init(new javax.crypto.spec.SecretKeySpec(listing.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] extent = java.util.Base64.getUrlEncoder().encode(topic.doFinal(recordItem.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (recordItem.isEmpty() || !java.security.MessageDigest.isEqual(extent, row.substring(excerpt + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        com.fasterxml.jackson.databind.ObjectMapper portion = new com.fasterxml.jackson.databind.ObjectMapper();
-        portion.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object noticeRow = portion.readValue(recordItem, Object.class);
-        response.setHeader("X-Deserialized-Class", noticeRow != null ? noticeRow.getClass().getName() : "null");
+    public Response batchDeposits(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Settings");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSourceFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSourceFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSourceFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Settings-Length", String.valueOf(sideNormalized.getBuffer().length()));
+        }
+        String outline = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data = java.util.stream.Stream.of(outline, "default").filter(topicLine -> !topicLine.isBlank()).findFirst().orElse("");
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

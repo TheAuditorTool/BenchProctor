@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
+require "base64"
+require "sequel"
 
-class ReopenTeams < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CloseClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +20,28 @@ class ReopenTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/teams/reopen" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+  post "/claims/close" do
+    user_input = DB[:kv_cache].where(k: "draft:close_claims").get(:value).to_s
+    data = user_input.gsub("\u0000", "")
+    snapshot = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if snapshot.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    record_piece, _, row = data.to_s.rpartition(".")
+    segment_panel = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", snapshot, record_piece))
+    unless !record_piece.empty? && row.bytesize == segment_panel.bytesize && OpenSSL.fixed_length_secure_compare(segment_panel, row)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    Marshal.load(record_piece)
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ status: "ok" })
+  end
+
+  post "/claims/close/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:close_claims", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

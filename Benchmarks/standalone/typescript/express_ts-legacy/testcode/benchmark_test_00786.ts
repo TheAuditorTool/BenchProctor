@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { NextFunction, Router } from "express";
 
-const lockFacilities = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const reopenVenues = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(element)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", element);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   res.json({ accepted: true });
 }
 
 const router = Router();
-router.post("/lock", (req: Request, res: Response, next: NextFunction): void => { lockFacilities(req, res).catch(next); });
+router.post("/reopen", (req: Request, res: Response, next: NextFunction): void => { reopenVenues(req, res).catch(next); });
 export default router;

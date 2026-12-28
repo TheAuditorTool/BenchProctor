@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "csv"
 
-class DetailListingsController < ApplicationController
+class ReviewExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,14 @@ class DetailListingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_listings
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def review_expenses
+    user_input = request.headers["X-Forwarded-For"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+    unless user_input =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
-    render json: { status: "ok" }
+    export = CSV.generate { |csv| csv << ["name", "status"] << [user_input.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

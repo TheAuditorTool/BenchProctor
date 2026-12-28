@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class ShowClaims < Sinatra::Base
+class ScheduleDeposits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +19,17 @@ class ShowClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    payload_b64, row = user_input.to_s.split(".", 2)
-    outline_batch = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(outline_batch, row.to_s)
-      halt 403, JSON.generate({ error: "invalid invite" })
-      return
+  post "/deposits/schedule" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
-      halt 403, JSON.generate({ error: "invalid invite" })
-      return
-    end
+    extent = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    note_entry = ActiveSupport::MessageEncryptor.new(extent, cipher: "des-ede3-cbc")
+    sealed = note_entry.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ sealed: sealed })
   end
 end

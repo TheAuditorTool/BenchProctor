@@ -5,20 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'dispatches_', path: '/dispatches')]
-class TrackDispatchesController
+#[Route(name: 'deposits_', path: '/deposits')]
+class CloseDepositsController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackDispatches(Request $request)
+    #[Route('/close', methods: ['POST'])]
+    public function closeDeposits(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $card = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $card->payload;
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item?->getAttribute('price') ?? '';
-        return new JsonResponse(['price' => $price], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

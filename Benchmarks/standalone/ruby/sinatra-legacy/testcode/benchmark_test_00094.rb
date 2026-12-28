@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "sequel"
+require "erb"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TrackTeams < Sinatra::Base
+class ReviewTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +18,17 @@ class TrackTeams < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post Mustermann.new("/transfers/review") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    uri = URI.parse(data.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ tag: peer_processed, upstream_status: reply.code.to_i })
   end
 end

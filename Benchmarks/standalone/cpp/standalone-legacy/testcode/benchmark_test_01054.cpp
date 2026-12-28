@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
+#include <cstring>
 
-void suspend_prescriptions(int, char **)
+void settle_teams(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int subject = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(subject > 0 ? static_cast<std::string::size_type>(subject) : 0, '\0');
-    if (subject > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *page = std::getenv("APP_REQUEST_VALUE");
+    std::string data = page ? page : "";
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    settle_teams(argc, argv);
+    return 0;
 }

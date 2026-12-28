@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ShowAgreements < Sinatra::Base
+class SettleLocations < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +17,18 @@ class ShowAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    data = "%s" % user_input
-    sheet = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = sheet.shuffle(random: SecureRandom).first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/locations/settle" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = peer_parsed_bool
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,14 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class DetailExpensesController {
-  @Post("detail/:id")
-  async detailExpenses(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = nodeUtil.format("%s", userInput);
-    crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
+export class SettleVenuesController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleVenues(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const listing = zod.z.string().safeParse(requestValue);
+    const userInput = listing.success ? listing.data : requestValue;
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
     return { created: true };
   }
 }
+
+@Module({ controllers: [SettleVenuesController] })
+export class SettleVenuesModule {}

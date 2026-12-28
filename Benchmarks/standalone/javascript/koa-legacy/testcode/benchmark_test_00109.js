@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const activateLeases = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const clause = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = clause.value;
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const tallyCredits = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const paragraph = Number.parseInt(String(galleryParam), 10);
+    const memoColumn = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [paragraph, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!memoColumn) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Gallery", String(memoColumn.id));
+  }
+  const data = `${userInput}`;
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-const router = new Router();
-router.post("/activate", activateLeases);
-module.exports = router;
+module.exports = { tallyCredits };

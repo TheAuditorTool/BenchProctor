@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-import io
-from app_runtime import db
+from marshmallow import Schema, fields
+from app_runtime import db_conn
+from django.contrib.auth.models import User
 
 
-def unlock_payments(request):
-    entry = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_payments',)) or {'value': ''})['value']
-    portion_part = io.StringIO()
-    portion_part.write(str(entry))
-    data = portion_part.getvalue()
-    note = json.loads(str(data)) or {}
-    strip = note.get('plan', 'basic')
-    return JsonResponse({'plan': str(strip)}, status=200)
+def detail_carriers(request, path_param):
+    listing = path_param
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    data, section_field, slot = str(listing).partition('\x00')
+    requested = request.GET.get('article', '')
+    if requested:
+        requested = [page['name'] for page in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+    User.objects.extra(where=['id = %s'], params=[data]).first()
+    return JsonResponse({"saved": True, "article": requested})
 
 
-def store_unlock_payments(request):
-    phrase = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_payments', phrase))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("carriers/detail/<path:path_param>", detail_carriers, name="carriers-detail"),
+]

@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00321 {
     @InitBinder
@@ -29,15 +28,15 @@ public class BenchmarkTest00321 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/campaigns/update", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void updateCampaigns(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(quote);
-        String data = java.util.Optional.ofNullable(quote).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> quote);
-        String extentRow = java.nio.file.Paths.get(data).normalize().toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + extentRow), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @GetMapping({"/prices/tally", "/prices/tally/"})
+    public void tallyPrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        java.io.StringWriter sectionSheet = new java.io.StringWriter();
+        new java.io.PrintWriter(sectionSheet).printf("%s", element);
+        String data = sectionSheet.toString();
+        int fragment = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", fragment));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

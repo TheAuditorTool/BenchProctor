@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "erb"
-require "socket"
+require "dry/schema"
 
-class DuplicateRosters < Sinatra::Base
+class TrackOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +18,17 @@ class DuplicateRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rosters/duplicate") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  post "/" do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+    part_lot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless part_lot.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ logged: true })
   end
 end

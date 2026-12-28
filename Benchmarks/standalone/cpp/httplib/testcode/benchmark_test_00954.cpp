@@ -1,30 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void split_enrollments(const httplib::Request &req, httplib::Response &res)
+void reassign_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string user_input = req.get_header_value("X-Custom-Header");
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    std::cout << "offset: " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex caption("^[a-zA-Z0-9_.#\\-]+$");
+    std::string card_tile = data.size() <= 256 && std::regex_match(data, caption) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + card_tile + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
+}
+
+void register_reassign_milestones(httplib::Server &svr)
+{
+    svr.Post("/milestones/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_milestones(req, res); });
 }

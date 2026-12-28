@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+from fastapi import APIRouter, Request
+import ctypes
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
-async def reassign_badges(request: Request):
-    requested = request.query_params.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        request.session['currency'] = requested
-    passage = (await request.form()).get('multipart_field', '')
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(passage)), context=ctx, timeout=10).read()
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/create")
+async def create_terms(request: Request):
+    notice = request.query_params.get('id', '')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    subject_column = {'value': notice}
+    data = subject_column.get('value', '')
+    count = int(str(data))
+    fragment = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(fragment)}, status_code=200)

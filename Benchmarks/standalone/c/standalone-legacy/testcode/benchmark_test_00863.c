@@ -6,28 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
 
-void price_reservations(int argc, char **argv)
+void reschedule_facilities(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char clause[4096];
-    char content_card[1024];
-    snprintf(content_card, sizeof(content_card), "/var/app/data/%s", _opt);
-    if (realpath(content_card, clause) != NULL && strncmp(clause, "/var/app/data/", 14) == 0) printf("listing=%s\n", clause);
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t snapshot = strlen(data);
-    while (snapshot > 0 && (data[snapshot - 1] == ' ' || data[snapshot - 1] == '\t')) data[--snapshot] = '\0';
-    char memo[1024];
-    char sheet_panel[1024];
-    snprintf(sheet_panel, sizeof(sheet_panel), "/var/app/data/%s", data);
-    if (realpath(sheet_panel, memo) == NULL) return;
-    if (strncmp(memo, "/var/app/data/", 14) != 0) return;
-    const char *sheet = memo;
-    remove(sheet);
+    for (char *part = data; *part; ++part) if (*part == '\t') *part = ' ';
+    static const struct { const char *part_tile; const char *title; } remark[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
+    const char *row = NULL;
+    for (size_t block_lot = 0; block_lot < sizeof(remark) / sizeof(remark[0]); ++block_lot) if (strcmp(data, remark[block_lot].part_tile) == 0) row = remark[block_lot].title;
+    if (row == NULL) return;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, row);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_facilities(argc, argv);
+    return 0;
 }

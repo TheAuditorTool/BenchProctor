@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
 
-const rateProposals = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const detail = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = detail;
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
+export const listPackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const piece = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = piece.value;
+  const requested = parseInt(data, 10);
+  const blockTile = (requested + 1) | 0;
+  if (blockTile !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(blockTile);
+  res.json({ allocated: buf.length }); return;
 }
-
-const router = Router();
-router.post("/rate/:id", (req: Request, res: Response, next: NextFunction): void => { rateProposals(req, res).catch(next); });
-export default router;

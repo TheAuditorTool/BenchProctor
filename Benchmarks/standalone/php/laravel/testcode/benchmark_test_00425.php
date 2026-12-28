@@ -5,16 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RateRefundsController
+class TallySegmentsController
 {
-    public function rateRefunds(Request $request)
+    public function tallySegments(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $account = \App\Models\User::find((int)$data);
-        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
-        $email = $account->getAttributeValue('email');
-        return response()->json(['email' => $email], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_order' => $peerField]);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
     }
 }

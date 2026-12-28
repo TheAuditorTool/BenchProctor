@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
+import { Controller, Post, Query, Req, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class DetailEventsController {
-  @Post("detail")
-  async detailEvents(@Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailEvents"])).rows[0]?.value ?? "");
-    const notice = String(audienceQuery ?? "all");
-    const snapshotLot = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(notice));
-    if (!snapshotLot.success) { throw new BadRequestException({error:"invalid"}); }
-    const sentence = snapshotLot.data;
-    res.set("X-Audience", sentence);
-    const snapshot = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = snapshot.value;
-    const note = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    console.info("user action: " + String(note));
+export class TrackParcelsController {
+  @Post("track")
+  @UseInterceptors(FileInterceptor("file"))
+  async trackParcels(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const textItem = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(textItem))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", textItem);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const draftBlock = parseFloat(String(data));
+    Object.assign(req.session, { data: String(draftBlock), expiresAt: Date.now() + 900000 });
     return { created: true };
-  }
-
-  @Post("detail/draft")
-  async storeDetailEvents(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailEvents", String(draft ?? "")]);
-    return { saved: true };
   }
 }

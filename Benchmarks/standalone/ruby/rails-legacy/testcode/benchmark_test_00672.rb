@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "open-uri"
 
-class ResumeTransfersController < ApplicationController
+class ShowSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,14 @@ class ResumeTransfersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_transfers
-    user_input = (params[:variables] || {})[:input].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    Marshal.load(data)
+  def show_surveys
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    summary_line = { payload: user_input.to_s }
+    data = summary_line.fetch(:payload)
+    block_column = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    sample_strip = block_column.fetch(data.to_s, "https://api.intra.net/health")
+    URI.open(sample_strip, redirect: false).read
     render json: { status: "ok" }
   end
 end

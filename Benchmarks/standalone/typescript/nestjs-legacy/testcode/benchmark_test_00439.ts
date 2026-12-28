@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { IsString } from "class-validator";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 class UserInputDto {
   @IsString()
@@ -25,27 +23,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UpdateBatchesController {
+export class SuspendPayoutsController {
   @Post()
   @UsePipes(new ValidationPipe())
-  async updateBatches(@Body() dto: UserInputDto, @Body("pin") pinBody: string): Promise<unknown> {
+  async suspendPayouts(@Body() dto: UserInputDto): Promise<unknown> {
     const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-    return { username };
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateBatchesController] })
-export class UpdateBatchesModule {}
+@Module({ controllers: [SuspendPayoutsController] })
+export class SuspendPayoutsModule {}

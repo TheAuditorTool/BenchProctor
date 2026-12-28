@@ -2,42 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <unistd.h>
 #include "httplib.h"
 
-struct NotebookColumn { std::string detail; };
-
-void rate_lessons(const httplib::Request &req, httplib::Response &res)
+void rank_orders(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    const std::string _opt_session = req.get_header_value("X-Session-Id");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u JOIN sessions s ON s.owner = u.name WHERE s.sid = ?1", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "showing sort order " << _opt << std::endl;
-        sqlite3_finalize(_opt_st);
-    }
-    sqlite3_close(_opt_db);
-    std::string user_input = req.get_param_value("id");
-    NotebookColumn caption_block{user_input};
-    std::string data = caption_block.detail;
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
-}
-
-void register_rate_lessons(httplib::Server &svr)
-{
-    svr.Post("/lessons/rate", [](const httplib::Request &req, httplib::Response &res) { rate_lessons(req, res); });
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "showing width " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.matches[1].str();
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
+    res.set_content("ok", "text/plain");
 }

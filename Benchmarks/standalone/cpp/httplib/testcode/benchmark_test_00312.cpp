@@ -2,31 +2,58 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <unordered_map>
+#include <cstdlib>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 #include "httplib.h"
 
-void list_dispatches(const httplib::Request &req, httplib::Response &res)
+void review_guests(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("mirror");
-    bool page = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
-    for (char topic_page : _opt) if (topic_page == '\\' || static_cast<unsigned char>(topic_page) <= ' ') page = false;
-    if (page) std::cout << "mirror=" << _opt << '\n';
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::unordered_map<std::string, std::string> listing = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto phrase = listing.find(data);
-    if (phrase == listing.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string outline = phrase->second;
-    std::string _attr;
-    for (char _c : outline) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt.data(), _opt.size(), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
+        sqlite3 *_opt_db = nullptr;
+        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = nullptr;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
     }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+    std::string user_input = req.body;
+    const std::string::size_type posting = 1048576;
+    auto element_extent = [posting](const std::string &extent) { return extent.size() > posting ? extent.substr(0, posting) : extent; };
+    std::string data = element_extent(user_input);
+    char *section = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    if (section == nullptr) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    void *item = nullptr;
+    int text_slip = 0;
+    const char *tile_strip = crypt_ra(data.c_str(), section, &item, &text_slip);
+    std::free(section);
+    std::string extent_panel = tile_strip != nullptr ? tile_strip : "";
+    std::free(item);
+    if (extent_panel.empty()) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = extent_panel;
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

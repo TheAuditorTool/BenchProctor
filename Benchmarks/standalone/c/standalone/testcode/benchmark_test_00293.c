@@ -6,32 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void price_devices(int argc, char **argv)
+void price_batches(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("length=%d\n", _opt_rows);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long field = 0;
-    const char *posting_block = getenv("CONTENT_LENGTH");
-    if (posting_block != NULL) field = strtol(posting_block, NULL, 10);
-    if (field > 0) {
-        size_t extent = (size_t)field < sizeof(user_input_buf) - 1 ? (size_t)field : sizeof(user_input_buf) - 1;
-        size_t slot = fread(user_input_buf, 1, extent, stdin);
-        user_input_buf[slot] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    int _vals[8] = { 0 };
-    int _idx = (int)(strtoul(data, NULL, 10) % 8);
-    printf("v=%d\n", _vals[_idx]);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    regex_t _re;
+    const char *clause = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) clause = data;
+        regfree(&_re);
+    }
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", clause);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    price_batches(argc, argv);
+    return 0;
 }

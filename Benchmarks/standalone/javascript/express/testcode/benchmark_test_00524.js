@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
 
-async function unlockMenus(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const page = [];
-  for (const sectionPart of String(userInput).split(',')) { if (sectionPart !== '') { page.push(sectionPart); } }
-  const data = page.join(',');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const sheet = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((sentence) => Boolean(sentence));
-  if (sheet.length === 0) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const given = Buffer.from(signaturePart || "", "base64url");
-  const remark = sheet.some((sentence) => { const expected = crypto.createHmac("sha256", String(sentence)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
-  if (!remark) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function cancelLeases(req, res) {
+  const requestValue = req.params.id || "";
+  const Ajv = require("ajv");
+  const excerpt = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(excerpt);
+  const userInput = excerpt.value;
+  const fieldRecord = String(userInput);
+  const portion = Object.freeze({ payload: fieldRecord, size: Buffer.byteLength(fieldRecord) });
+  if (portion.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = portion.payload;
+  res.setHeader("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  res.json({ done: true });
 }
 
-module.exports = { unlockMenus };
+module.exports = { cancelLeases };

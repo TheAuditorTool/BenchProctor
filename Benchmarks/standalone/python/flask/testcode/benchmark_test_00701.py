@@ -1,18 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, current_app
-from flask import request, jsonify
-from pydantic import create_model
+import re
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-bp = Blueprint("detail_deliveries", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@bp.post("/detail", endpoint="deliveries_detail")
-def detail_deliveries():
-    requested = request.args.get('dry_run', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    tile = request.args.get('id', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    data = '%s' % str(tile)
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success", "dry_run": requested})
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("merge_milestones", __name__)
+
+
+@bp.post("/milestones/merge")
+def merge_milestones():
+    detail = (request.get_json(silent=True) or {}).get('payload', '')
+    parts = []
+    for section_strip in str(detail).split(','):
+        parts.append(section_strip.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
+    return jsonify({"result": "success"})

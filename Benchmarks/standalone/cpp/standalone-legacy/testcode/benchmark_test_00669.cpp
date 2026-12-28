@@ -1,18 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
+#include <sstream>
+#include <limits>
 
-void duplicate_channels(int argc, char **argv)
+void plan_subscriptions(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    char _dst[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
+    if (const char *column = std::getenv("CONTENT_LENGTH")) {
+        long sentence_lot = std::strtol(column, nullptr, 10);
+        if (sentence_lot > 0 && sentence_lot < 1048576) {
+            user_input.resize((size_t)sentence_lot);
+            std::cin.read(&user_input[0], sentence_lot);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::ostringstream listing;
+    listing << user_input;
+    std::string data = listing.str();
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _rows = static_cast<int>(_parsed);
+    int _slab_size = _rows * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    plan_subscriptions(argc, argv);
+    return 0;
 }

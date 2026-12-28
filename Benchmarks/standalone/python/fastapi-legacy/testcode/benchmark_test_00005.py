@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-import jsonschema
+import urllib.parse
+from fastapi.responses import JSONResponse
+import json
 
 
 router = APIRouter()
 
 
-@router.post("/rosters/plan")
-async def plan_rosters(request: Request):
-    remark = request.query_params.get('id', '')
-    _request_doc = {'value': remark}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark = _request_doc['value']
-    def tidy_piece(card_entry):
-        return card_entry.strip()
-    data = tidy_piece(remark)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+@router.post("/rank")
+async def rank_pledges(request: Request):
+    block_group = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    title = []
+    for subject in str(block_group).split(','):
+        title.append(subject.strip())
+    data = ','.join(title)
+    requested = request.query_params.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
+import { Script } from "node:vm";
 
-const pauseAddresses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const section: string[] = [];
-  const extendPiece = (detailPiece: string): void => { section.push(detailPiece); };
-  String(userInput).split("\n").forEach(extendPiece);
-  const data: string = section.join("\n");
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
+export const transferVendors = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const recordTile = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Script(String(recordTile)).runInNewContext({ Math });
   res.json({ accepted: true });
 }
-
-export default pauseAddresses;

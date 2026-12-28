@@ -2,43 +2,55 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type EstimateItinerariesHandler struct{}
+type TrackMilestonesHandler struct{}
 
-func (EstimateItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	phrase := r.FormValue("field")
-	var notePiece strings.Builder
-	fmt.Fprintf(&notePiece, "%s", phrase)
-	data := notePiece.String()
-	card := r.URL.Query().Get("product")
-	if card == "" {
-		card = "Notebook"
+func (TrackMilestonesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var element int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&element)
+		if element == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var extentLeaf string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&extentLeaf)
+		w.Header().Set("X-Annex-Name", extentLeaf)
 	}
-	var subject int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", card).Scan(&subject)
-	w.Header().Set("X-Product-Count", strconv.FormatInt(subject, 10))
-	var remark int
-	if _, err := fmt.Sscanf(data, "%d", &remark); err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+	item, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	slotLeaf := strconv.Itoa(remark)
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", slotLeaf).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	detail := item.Value
+	_ = validator.New().Var(detail, "omitempty")
+	segments := strings.Split(detail, ",")
+	data := strings.Join(segments, " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }
 
-func registerEstimateItineraries(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /itineraries/estimate", EstimateItinerariesHandler{})
+func registerTrackMilestones(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /milestones/track", TrackMilestonesHandler{})
 }

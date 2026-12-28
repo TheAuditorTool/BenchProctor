@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import { IsString } from "class-validator";
+import * as nodeUtil from "util";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import Database from "better-sqlite3";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,22 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller({ path: "installments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleForecastsController {
-  @Post("reschedule")
-  @UsePipes(new ValidationPipe())
-  async rescheduleForecasts(@Body() dto: UserInputDto, @Query("note") noteQuery: string): Promise<unknown> {
-    const userInput = dto.payload;
-    const noteParam = String(noteQuery ?? "");
-    if (noteParam) {
-      const noteProcessed = shared.renderMarkdown(noteParam);
-      return "<p>" + noteProcessed + "</p>";
-    }
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const processed = shared.renderMarkdown(data);
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class SplitInstallmentsController {
+  @Post("split")
+  @UseInterceptors(FileInterceptor("file"))
+  async splitInstallments(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const snapshot = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(snapshot)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", snapshot);
+    const data = nodeUtil.format("%s", userInput);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+    return { created: true };
   }
 }

@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("assign_budgets", __name__)
+def split_rosters():
+    fragment = request.headers.get('Host', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(fragment))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return jsonify({'length': len(plaintext)}), 200
 
 
-@bp.post("/assign", endpoint="budgets_assign")
-def assign_budgets():
-    requested = request.args.get('theme', 'light')
-    summary = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    column_record = SimpleCookie()
-    column_record['__Secure-session'] = str(summary)
-    column_record['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', column_record['__Secure-session'].OutputString())
-    return resp
+def init_app(app):
+    app.add_url_rule("/rosters/split", view_func=split_rosters, methods=["POST"])

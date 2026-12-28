@@ -3,21 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendGrantsController
+class FinalizeBadgesController
 {
-    public function __invoke(Request $request)
+    public function finalizeBadges(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $caption = [];
-        $caption[] = (string) $userInput;
-        $data = implode('', $caption);
-        $draftRecord = new \phpseclib3\Crypt\Blowfish('cbc');
-        $draftRecord->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $draftRecord->setIV($chunk = random_bytes(8));
-        $ciphertext = $chunk . $draftRecord->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->header('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $part = random_bytes(16);
+        $digest = bin2hex($part) . ':' . hash('sha256', $part . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

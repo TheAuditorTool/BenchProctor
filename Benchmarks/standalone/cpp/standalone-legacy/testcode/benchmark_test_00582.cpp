@@ -2,30 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <memory>
+#include <cstdlib>
+#include <ctime>
+#include <functional>
+#include <regex>
 
-void create_rewards(int argc, char **argv)
+void extend_listings(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto fragment = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = fragment(user_input);
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex paragraph_strip("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, paragraph_strip)) std::cout << "operator: " << _opt << std::endl;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
     }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "format=" << _opt_copy.get() << '\n';
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    std::cout << _p << std::endl;
-    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    extend_listings(argc, argv);
+    return 0;
 }

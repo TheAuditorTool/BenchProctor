@@ -2,43 +2,63 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
 	"net/http"
 	"net/url"
-	"strconv"
+	"regexp"
 	"strings"
 )
 
-func HoldGuests(w http.ResponseWriter, r *http.Request) {
+type NotifyJobsHandler struct{}
+
+func (NotifyJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var item string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:NotifyJobs").Scan(&item)
+	data := item
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	portionStack := string(row)
-	excerpt := strings.NewReplacer("\x00", "").Replace
-	data := excerpt(portionStack)
-	country := r.URL.Query().Get("country")
-	if country == "" {
-		country = "SE"
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func registerNotifyJobs(serveMux *http.ServeMux) {
+	serveMux.Handle("/jobs/notify", NotifyJobsHandler{})
+	serveMux.Handle("/jobs/notify/draft", StoreNotifyJobsHandler{})
+}
+
+type StoreNotifyJobsHandler struct{}
+
+func (StoreNotifyJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	noteColumn := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:NotifyJobs", noteColumn); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

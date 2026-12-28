@@ -5,13 +5,15 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/pledges")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00033 {
 
@@ -34,19 +36,27 @@ public class BenchmarkTest00033 {
         }
     }
 
+    private static String unfoldPiece(String v) { return v.strip(); }
+
     @POST
-    @Path("/approve")
-    @Consumes("text/plain")
+    @Path("/departments/resume")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approvePledges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String extent = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        java.util.regex.Matcher clauseLot = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(extent);
-        String data = clauseLot.matches() ? clauseLot.group(1) : "";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response resumeDepartments(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("banner"), "index.html");
+        java.nio.file.Path clause = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path elementPart = clause.resolve(sideRequested).normalize();
+        if (!elementPart.startsWith(clause)) { return Response.status(403).build(); }
+        String sideCheckedPath = elementPart.toString();
+        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String passage = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        String data = unfoldPiece(passage);
+        java.nio.file.Path entry = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path text = entry.resolve(data).normalize();
+        if (!text.startsWith(entry)) { return Response.status(403).build(); }
+        String quoteUnit = text.toString();
+        Files.write(Paths.get(quoteUnit), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

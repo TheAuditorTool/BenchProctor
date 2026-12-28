@@ -2,33 +2,47 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignExpenses(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	switch quote := strings.TrimSpace(multipartValue); {
-	case quote == "":
-		data = ""
-	case len(quote) > 65536:
-		data = quote[:65536]
-	default:
-		data = quote
+func RateTenants(c *gin.Context) {
+	text := c.GetHeader("X-Custom-Header")
+	_ = jwt.MapClaims{"value": text}
+	segmentSlip := strings.NewReplacer("\x00", "").Replace
+	data := segmentSlip(text)
+	listingItem := strings.ToLower(data)
+	if !strings.HasPrefix(listingItem, "t") && !strings.HasPrefix(listingItem, "f") && listingItem != "1" && listingItem != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
 	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	elementStack := strconv.FormatBool(strings.HasPrefix(listingItem, "t") || listingItem == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+elementStack+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRateTenants(r gin.IRouter) {
+	r.Group("/tenants").POST("/rate", RateTenants)
 }

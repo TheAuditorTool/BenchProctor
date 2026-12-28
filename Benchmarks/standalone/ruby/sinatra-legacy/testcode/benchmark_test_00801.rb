@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldVenues < Sinatra::Base
+class UpdateRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +18,15 @@ class HoldVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/ratings/update" do
     user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    chunk = user_input.to_s.split(',', -1)
-    memo_column = []
-    memo_column << chunk.shift.strip until chunk.empty?
-    data = memo_column.join(',')
-    result = DB[:users].where(name: data).first
-    value = result[:name]
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:weight] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    heading_record = Float(data, exception: false).to_s
+    Object.new.instance_eval(heading_record.to_s)
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok", weight: peer_parsed_num })
   end
 end

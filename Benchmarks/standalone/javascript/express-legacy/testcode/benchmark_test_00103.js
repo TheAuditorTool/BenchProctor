@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const tls = require("tls");
 const fs = require("fs");
-const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function reconcileDispatches(req, res) {
-  const userInput = req.query.id || "";
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((page) => fs.readFileSync(path.join("/etc/app/tls/certs", page))) }) });
-  const data = `${userInput}`;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+async function lockPatients(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const listingSheet = String(req.query.receipt ?? "");
+  if (listingSheet) {
+    try { jsonwebtoken.verify(String(listingSheet), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  function resolveStack(segmentTile) { return String(segmentTile).normalize("NFC"); }
+  const data = resolveStack(userInput);
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { reconcileDispatches };
+module.exports = { lockPatients };

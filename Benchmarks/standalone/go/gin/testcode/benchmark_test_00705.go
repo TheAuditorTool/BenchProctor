@@ -2,45 +2,41 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"log"
 	"net/http"
-	"os"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
 )
 
-type MergeEventsHandler struct{}
-
-func (MergeEventsHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	switch detail := strings.TrimSpace(headerValue); {
-	case detail == "":
-		data = ""
-	case len(detail) > 65536:
-		data = detail[:65536]
-	default:
-		data = detail
+func ExtendProducts(c *gin.Context) {
+	view := c.DefaultQuery("view", "summary")
+	noteField := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !noteField.MatchString(view) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	log.Printf("request view=%s", view)
+	portionExtent := c.GetHeader("X-Forwarded-For")
+	data := acceptForm(submissionForm{payload: portionExtent, size: len(portionExtent)})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
 	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

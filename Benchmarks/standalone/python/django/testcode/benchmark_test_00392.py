@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+import yaml
 import os
-from django.http import FileResponse
-import functools
+import hashlib
+import hmac
+import base64
 from marshmallow import Schema, fields
 
 
-class ActivateTeams(View):
-    def post(self, request):
-        phrase = request.POST.get('field', '')
-        phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
-        passage_line = functools.partial(''.join, [str(phrase)])
-        data = passage_line()
-        requested = request.GET.get('duplicate_of', '')
-        if requested:
-            posting = request.session.get('owned_records') or []
-            segment = str(requested).strip()
-            if not segment.isdigit() or int(segment) >= len(posting):
-                return JsonResponse({'error': 'forbidden'}, status=403)
-            requested = str(posting[int(segment)])
-            request.session['duplicate_of'] = requested
-        record_id = int(str(data))
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return JsonResponse({'error': 'not found'}, status=404)
-        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+def track_expenses(request):
+    extent = request.META.get('HTTP_USER_AGENT', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    pending = list(str(extent).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    listing_tile = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not listing_tile:
+        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+    data, _, memo = str(data).rpartition('.')
+    excerpt = base64.urlsafe_b64encode(hmac.new(listing_tile.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(memo.encode(), excerpt):
+        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const zod = require("zod");
 
-async function planRefunds(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const quote = parseFloat(String(data));
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + quote + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+async function reconcileLocations(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell = String(userInput);
+  let data;
+  switch (cell.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = cell.normalize('NFC'); break;
+    default: data = cell; break;
+  }
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }
 
-module.exports = { planRefunds };
+module.exports = { reconcileLocations };

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("menus")
+@Controller("prescriptions")
 @UseFilters(FailureFilter)
-export class ReviewMenusController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  async reviewMenus(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = nodeUtil.format("%s", userInput);
-    const content = path.resolve("/var/app/data", data);
-    if (!content.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.unlinkSync(content);
-    return { created: true };
+export class CreatePrescriptionsController {
+  @Post("create")
+  async createPrescriptions(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:createPrescriptions"])).rows[0]?.value ?? "");
+    const section = String(userInput);
+    if (!section.startsWith("/") || section.startsWith("//") || section.includes("\\") || /[\x00-\x20]/.test(section)) { throw new BadRequestException({error:"invalid redirect"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(section)) + '">';
+  }
+
+  @Post("create/draft")
+  async storeCreatePrescriptions(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:createPrescriptions", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [ReviewMenusController] })
-export class ReviewMenusModule {}

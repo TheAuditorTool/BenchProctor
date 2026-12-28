@@ -1,35 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
+#include <cstdio>
+#include <cstdlib>
 #include "httplib.h"
 
-void tally_grants(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
-    std::string snapshot = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    const std::vector<std::string> _fields = {"user", snapshot, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
-    res.set_content("ok", "text/plain");
-}
+struct ShowReceiptsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_tally_grants(httplib::Server &svr)
+void ShowReceiptsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/grants/tally", [](const httplib::Request &req, httplib::Response &res) { tally_grants(req, res); });
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing offset " << _opt_rows << std::endl;
+    std::string user_input = req.body;
+    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
+    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    int _x;
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
+    res.set_content("ok", "text/plain");
 }

@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn reconcile_warranties(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let content = {
-        let mut text_entry = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut sample: Vec<u8> = Vec::new();
-            while let Some(Ok(tile)) = _field.next().await {
-                sample.extend_from_slice(&tile);
-            }
-            text_entry = String::from_utf8_lossy(&sample).to_string();
-        }
-        text_entry
-    };
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", content).ok();
-    if let Some(at) = data.find('@') {
-        let mail_domain = &data[at + 1..];
-        let _ = mail_domain;
-    } else { return HttpResponse::BadRequest().finish(); }
+pub async fn summarize_memberships(req: HttpRequest) -> HttpResponse {
+    let remark = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: remark.clone() };
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

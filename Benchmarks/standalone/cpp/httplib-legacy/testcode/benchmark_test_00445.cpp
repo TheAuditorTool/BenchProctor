@@ -1,16 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/md5.h>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void pause_accounts(const httplib::Request &req, httplib::Response &res)
+void update_loans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char _digest[16];
-    MD5(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "page=" << (1000 / _opt_n) << '\n';
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_update_loans(httplib::Server &svr)
+{
+    svr.Post("/loans/update", [](const httplib::Request &req, httplib::Response &res) { update_loans(req, res); });
 }

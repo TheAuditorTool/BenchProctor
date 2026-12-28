@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class CloseAgreementsController
+class ExtendUnitsController
 {
-    public function closeAgreements(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $peerField = (string) $request->query->get('filter', '<filter/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["filter" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $listing = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $request->getSession()->set('last_expanded', $listing);
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

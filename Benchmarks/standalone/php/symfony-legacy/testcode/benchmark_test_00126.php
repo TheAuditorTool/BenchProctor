@@ -4,21 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class SplitPatientsController
+enum SplitLeasesBillingCycle: string
 {
-    public function __invoke(Connection $conn)
-    {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SplitPatients']) ?: '';
-        $data = vsprintf('%1$s', [$userInput]);
-        $digest = hash('sha256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
-    }
+    case Monthly = 'monthly';
+    case Annual = 'annual';
 
-    public function storeDraft(Request $request, Connection $conn)
+    public function label(): string
     {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SplitPatients', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class SplitLeasesController
+{
+    public function splitLeases(Request $request)
+    {
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $element = SplitLeasesBillingCycle::tryFrom((string)$data);
+        $listingExtent = $element->label();
+        return new JsonResponse(['cycle' => $listingExtent], 200);
     }
 }

@@ -1,34 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import json
-import os
-import hashlib
-import hmac
-import base64
-import importlib
+from django.views import View
+from django.http import HttpResponse
+import jsonschema
+import contextvars
 
 
-def tidy_leaf(item):
-    panel_column = item.pop('__type__', None)
-    if panel_column is None:
-        return item
-    sample, _, element = panel_column.rpartition('.')
-    return getattr(importlib.import_module(sample), element)(**item)
+variant_column: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-def approve_memberships(request):
-    slot = request.FILES['upload'].name
-    summary_leaf = 'json' if str(slot).lstrip().startswith('{') else 'text'
-    match summary_leaf:
-        case 'json':
-            data = str(slot).strip()
-        case _:
-            data = str(slot)
-    memo = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not memo:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    data, _, topic = str(data).rpartition('.')
-    tile = base64.urlsafe_b64encode(hmac.new(memo.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(topic.encode(), tile):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    block_column = json.JSONDecoder(object_hook=tidy_leaf).decode(str(data))
-    return JsonResponse({'parsed': str(block_column)}, status=200)
+class SplitBookings(View):
+    def post(self, request):
+        detail = request.POST.get('multipart_field', '')
+        part_panel = {'value': detail}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(part_panel)
+        detail = part_panel['value']
+        variant_column.set(detail)
+        data = variant_column.get()
+        resp = HttpResponse()
+        resp['Refresh'] = '0; url=' + str(data)
+        return resp

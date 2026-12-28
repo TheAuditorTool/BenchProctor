@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from django.http import HttpResponseRedirect
+from urllib.parse import urlparse
+import re
+import jsonschema
 
 
-class DetailAppointments(View):
-    def post(self, request):
-        fragment = request.META.get('HTTP_HOST', '')
-        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-        data = [section_field for section_field in [fragment, None] if section_field is not None][0]
-        token = '%032x' % int.from_bytes(os.urandom(16), 'big')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def reopen_channels(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = ' '.join(str(multipart_value).split())
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    return HttpResponseRedirect(str(data))

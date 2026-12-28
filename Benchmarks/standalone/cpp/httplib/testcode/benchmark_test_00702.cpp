@@ -1,23 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void resume_campaigns(const httplib::Request &req, httplib::Response &res)
+struct PamphletColumn { int id; char name[16]; };
+
+void suspend_fulfillments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "client: " << _opt_text.data() << std::endl;
+    std::string user_input = req.get_param_value("field");
     std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    static const std::unordered_map<std::string, std::string> piece = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto outline_panel = piece.find(data);
-    if (outline_panel == piece.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string page = outline_panel->second;
-    res.set_redirect(page, 302);
+    for (std::string::size_type piece = 0; piece < user_input.size(); ++piece) {
+        if (user_input[piece] == '%' && piece + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(piece + 1, 2).c_str(), nullptr, 16));
+            piece += 2;
+        } else { data.push_back(user_input[piece]); }
+    }
+    PamphletColumn *_prof = new PamphletColumn();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+    res.set_content("ok", "text/plain");
 }
 
-void register_resume_campaigns(httplib::Server &svr)
+void register_suspend_fulfillments(httplib::Server &svr)
 {
-    svr.Post("/campaigns/resume", [](const httplib::Request &req, httplib::Response &res) { resume_campaigns(req, res); });
+    svr.Post("/fulfillments/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_fulfillments(req, res); });
 }

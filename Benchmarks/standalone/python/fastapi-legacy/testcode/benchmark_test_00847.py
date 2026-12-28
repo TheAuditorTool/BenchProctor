@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import io
-import numpy as np
+import sys
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
-from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/price")
-async def price_leads(request: Request):
-    fragment = request.headers.get('referer', '')
-    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-    data, portion_card, notice = str(fragment).partition('\x00')
-    block = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not block:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    data, _, title = str(data).rpartition('.')
-    row_unit = base64.urlsafe_b64encode(hmac.new(block.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(title.encode(), row_unit):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+async def resume_enrollments(request: Request):
+    outline = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:resume_enrollments',)) or {'value': ''})['value']
+    restate_page = lambda sheet_page: sheet_page.strip()
+    data = restate_page(outline)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}
+
+
+async def store_resume_enrollments(request: Request):
+    text = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:resume_enrollments', text))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/enrollments/resume", resume_enrollments, methods=["POST"])
+router.add_api_route("/enrollments/resume/draft", store_resume_enrollments, methods=["POST"])

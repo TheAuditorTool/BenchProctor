@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class DuplicateCampaignsController {
-  @Post("duplicate")
-  async duplicateCampaigns(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const reworkUnit = (text: string): string => text.trim();
-    const data: string = reworkUnit(userInput);
-    const draftBlock = crypto.getRandomValues(new Uint8Array(12));
-    const content = Buffer.from(draftBlock);
-    const token = content.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class DetailBalancesController {
+  @Post("detail")
+  async detailBalances(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sheet = String(userInput);
+    const fieldSlip = Object.freeze({ payload: sheet, size: Buffer.byteLength(sheet) });
+    if (fieldSlip.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = fieldSlip.payload;
+    stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }

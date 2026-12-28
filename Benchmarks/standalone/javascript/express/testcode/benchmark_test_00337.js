@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function confirmProjects(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const piece = String(req.query.expanded ?? "true");
-  const cellSheet = ["true", "1", "yes", "on"].includes(String(piece).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", cellSheet);
-  const detail = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = detail.value;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  eval(data);
-  res.json({ done: true });
+async function finalizeAssets(req, res) {
+  const userInput = req.body || "";
+  const chunk = String(req.query.workspace ?? "");
+  if (chunk) {
+    const topicLot = Number.parseInt(String(chunk), 10);
+    const entry = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [topicLot, String((req.session && req.session.user) || "")])).rows[0];
+    if (!entry) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Workspace", String(entry.id));
+  }
+  const data = `${userInput}`;
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { confirmProjects };
+module.exports = finalizeAssets;

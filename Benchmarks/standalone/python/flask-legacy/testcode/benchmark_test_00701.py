@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from lxml import etree
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("finalize_balances", __name__)
-
-
-@bp.post("/finalize", endpoint="balances_finalize")
-def finalize_balances():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = ' '.join(str(xml_value).split())
-    column = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), column)
-    return jsonify({"result": "success"})
+class CloseInspections(MethodView):
+    def post(self):
+        entry = request.files['upload'].filename
+        _request_doc = {'value': entry}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        entry = _request_doc['value']
+        pending = list(str(entry).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        digest = hashlib.new('md5', str(data).encode()).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

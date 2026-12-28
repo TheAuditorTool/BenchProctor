@@ -6,31 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <libxml/parser.h>
+#include <pthread.h>
 
-void notify_appointments(int argc, char **argv)
+void reserve_credits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t sentence = 0, row_field = 0;
-    for (const char *cell = user_input; ; ) {
-        const char *entry = strchr(cell, ',');
-        size_t passage = entry != NULL ? (size_t)(entry - cell) : strlen(cell);
-        while (passage > 0 && isspace((unsigned char)*cell)) { ++cell; --passage; }
-        while (passage > 0 && isspace((unsigned char)cell[passage - 1])) --passage;
-        if (row_field++ > 0 && sentence < sizeof(data) - 1) data[sentence++] = ',';
-        if (passage > sizeof(data) - 1 - sentence) passage = sizeof(data) - 1 - sentence;
-        memcpy(data + sentence, cell, passage);
-        sentence += passage;
-        data[sentence] = '\0';
-        if (entry == NULL) break;
-        cell = entry + 1;
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+        if (_opt_mode != NULL) printf("view=%s\n", (const char *)_opt_mode);
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
     }
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',') ++_fields;
-    if (_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t content;
+    if (pthread_key_create(&content, NULL) == 0) {
+        if (pthread_setspecific(content, user_input) == 0) data = (const char *)pthread_getspecific(content);
+        pthread_key_delete(content);
+    }
+    xmlParserCtxtPtr part_field = xmlNewParserCtxt();
+    if (part_field == NULL) return;
+    xmlDocPtr _doc = xmlCtxtReadMemory(part_field, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
+    xmlFreeParserCtxt(part_field);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_credits(argc, argv);
+    return 0;
 }

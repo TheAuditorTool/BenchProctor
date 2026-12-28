@@ -11,14 +11,9 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/expenses")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00364 {
-    private static class LeafletEntry {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public LeafletEntry() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,21 +34,20 @@ public class BenchmarkTest00364 {
         }
     }
 
-    @POST
-    @Path("/archive/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/leases/reassign")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveExpenses(LeafletEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        java.io.StringWriter phraseGroup = new java.io.StringWriter();
-        new java.io.PrintWriter(phraseGroup).printf("%s", sentence);
-        String data = phraseGroup.toString();
-        String item = data;
-        if (!item.isEmpty() && "=+-@\t\r".indexOf(item.charAt(0)) >= 0) { item = "'" + item; }
-        item = "\"" + item.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", item, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+    public Response reassignLeases(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String extentTile = cell.indexOf(':') >= 0 ? cell.substring(0, cell.indexOf(':')) : cell;
+        new org.yaml.snakeyaml.Yaml().dump(extentTile);
+        String data = extentTile.replace("\u0000", "");
+        String phraseEntry = data;
+        if (!phraseEntry.isEmpty() && "=+-@\t\r".indexOf(phraseEntry.charAt(0)) >= 0) { phraseEntry = "'" + phraseEntry; }
+        phraseEntry = "\"" + phraseEntry.replace("\"", "\"\"") + "\"";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(phraseEntry + ",active" + System.lineSeparator());
+        }
         response.setHeader("X-Export-Ready", "/exports/contacts.csv");
         return Response.ok().build();
     }

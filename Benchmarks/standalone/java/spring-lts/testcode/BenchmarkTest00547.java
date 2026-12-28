@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/loans")
 @Validated
 public class BenchmarkTest00547 {
     @InitBinder
@@ -29,23 +28,30 @@ public class BenchmarkTest00547 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/restore", name = "loans.restore")
-    public void restoreLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = forwardedHost != null ? forwardedHost : "";
-        java.util.regex.Matcher sheetLine = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(field);
-        String data = sheetLine.matches() ? sheetLine.group(1) : "";
-        javax.net.ssl.TrustManager[] panel = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] remark, String card){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] remark, String card){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext noticeBatch = javax.net.ssl.SSLContext.getInstance("TLS");
-        noticeBatch.init(null, panel, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(noticeBatch.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((slot, quote) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    @GetMapping("/trips/list")
+    public void listTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("opacity");
+        if (sideRequested != null) {
+            double sideParsedAmount;
+            try { sideParsedAmount = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException sideE) { response.sendError(400); return; }
+            String sideBoundedVal = String.valueOf(sideParsedAmount);
+            response.setHeader("X-Opacity", sideBoundedVal);
+        }
+        String topicBatch = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topicBatch);
+        String data = topicBatch.substring(0, Math.min(topicBatch.length(), 1048576));
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import xml.etree.ElementTree as ET
 import re
 from flask import Blueprint, request, jsonify
-import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("update_projects", __name__)
+bp = Blueprint("split_payouts", __name__)
 
 
-@bp.post("/projects/update")
-def update_projects():
-    heading = request.args.get('id', '')
-    snapshot_card = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(snapshot_card)
-    heading = snapshot_card['value']
-    data = ' '.join(str(heading).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+@bp.post("/payouts/split")
+def split_payouts():
+    requested = request.args.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
         return jsonify({'error': 'forbidden'}), 400
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return jsonify({"result": "success"})
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('tab=' + str(requested),))
+    subject = request.cookies.get('session_token', '')
+    def recast_piece(fragment_field):
+        yield fragment_field
+    data = next(recast_piece(subject))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

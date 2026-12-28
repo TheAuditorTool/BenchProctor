@@ -2,40 +2,46 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
 	"net/http"
+	"os"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveRatings(w http.ResponseWriter, r *http.Request) {
-	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
-		panel, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+func CloseTenants(w http.ResponseWriter, r *http.Request) {
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 			return
 		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(panel))
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	remarkLot := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(remarkLot, "omitempty")
+	var data string
+	if len(remarkLot) > 0 {
+		data = remarkLot
+	} else {
+		data = "default"
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	postingStack := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, postingStack))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerReserveRatings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /ratings/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveRatings(w, r) })
+	segmentItem := os.Getenv("JWT_SIGNING_KEY")
+	if segmentItem == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(segmentItem), nil }); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/vehicles/reconcile")]
-pub async fn reconcile_vehicles(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let sheet = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", sheet).ok();
-    let posting_group = query.get("dry_run").cloned().unwrap_or_default();
-    let title = matches!(posting_group.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    log::info!("dry_run set to {}", title);
-    static CANVAS_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !CANVAS_LEAF.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn settle_itineraries(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static ASSORTMENT_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = ASSORTMENT_LINE.captures(&accept_value).and_then(|content| content.get(1)).map(|record_strip| record_strip.as_str().to_string()).unwrap_or_default();
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let posting = actix_web::cookie::Cookie::build("__Host-locale", asked_locale.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
+    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(posting).json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/itineraries/settle", actix_web::web::post().to(settle_itineraries));
 }

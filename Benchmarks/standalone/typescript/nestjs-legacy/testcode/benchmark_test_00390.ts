@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Redirect, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,19 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "donations", scope: Scope.DEFAULT })
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class ActivateDonationsController {
-  @Post("activate")
-  @UsePipes(new ValidationPipe())
-  @Redirect()
-  async activateDonations(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const topic = new Map([["value", String(userInput)]]);
-    const data = topic.get("value") ?? "";
-    return { url: data };
+export class SettlePromotionsController {
+  @Post("settle")
+  @UseInterceptors(FileInterceptor("file"))
+  async settlePromotions(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const sentence = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = sentence;
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = (row as any).name;
+    return { name: value };
   }
 }

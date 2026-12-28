@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class CancelItinerariesController
+class CreateDonationsController
 {
-    public function cancelItineraries(Request $request)
+    public function createDonations(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $extent = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $extent->payload;
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        DB::select('SELECT * FROM users ORDER BY ' . $data);
+        return response()->json(['ok' => 1]);
     }
 }

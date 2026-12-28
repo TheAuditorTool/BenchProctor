@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizeGrantsController
+class PlanReceiptsController
 {
-    public function prioritizeGrants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $slot = explode(',', $userInput);
-        $data = implode(' ', $slot);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return response()->json(['ok' => 1]);
     }
 }

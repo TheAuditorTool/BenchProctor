@@ -1,29 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <limits>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
+#include <vector>
 #include "httplib.h"
 
-struct RegisterExtent { virtual std::string regroup_lot() const = 0; virtual ~RegisterExtent() = default; };
-struct RosterPart : RegisterExtent { std::string entry; explicit RosterPart(const std::string &s) : entry(s) {} std::string regroup_lot() const override { return entry; } };
+struct LockBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void hold_carts(const httplib::Request &req, httplib::Response &res)
+void LockBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "offset=" << (1000 / _opt_n) << '\n';
-    std::string user_input = req.form.get_field("multipart_field");
-    RosterPart excerpt_field(user_input);
-    const RegisterExtent &paragraph = excerpt_field;
-    std::string data = paragraph.regroup_lot();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "sort order: " << _opt_text.data() << std::endl;
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

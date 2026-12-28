@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import csv
-import re
-import base64
 from pydantic import create_model
+from app_runtime import db
 
 
-def convert_extent(title):
-    def condense_item():
-        return title.strip()
-    return condense_item
-
-def assign_kits(request):
-    card_panel = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    card_panel = create_model('_RequestModel', value=(str | None, None))(value=card_panel).value
-    summary = convert_extent(card_panel)
-    data = summary()
-    requested = request.GET.get('theme', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return JsonResponse({"saved": True, "theme": requested})
+class EstimateRentals(View):
+    def post(self, request):
+        excerpt = request.META.get('HTTP_ORIGIN', '')
+        excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+        data = '{}'.format(excerpt)
+        requested = request.GET.get('duplicate_of', '')
+        if requested:
+            text_row = request.session.get('owned_records') or []
+            outline = str(requested).strip()
+            if not outline.isdigit() or int(outline) >= len(text_row):
+                return JsonResponse({'error': 'forbidden'}, status=403)
+            requested = str(text_row[int(outline)])
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+        paragraph = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return JsonResponse({'archived': paragraph.rowcount}, status=200)

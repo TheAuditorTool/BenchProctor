@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-import defusedxml.sax
+from lxml import etree
 from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
+from app_runtime import db
 
 
 class UserInput(BaseModel):
@@ -12,13 +13,18 @@ class UserInput(BaseModel):
 router = APIRouter()
 
 
-async def summarize_rentals(request: Request, req: UserInput):
+@router.post("/unlock")
+async def unlock_positions(request: Request, req: UserInput):
     json_value = req.payload
-    data = '%s' % (json_value,)
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
-
-
-router.add_api_route("/rentals/summarize", summarize_rentals, methods=["POST"])
+    if json_value:
+        data = json_value
+    else:
+        data = ''
+    requested = request.query_params.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for record, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

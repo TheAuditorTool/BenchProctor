@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shifts")
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class ScheduleShiftsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async scheduleShifts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((paragraph) => paragraph.trim()).join(",");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+export class UpdateForecastsController {
+  @Post("update")
+  async updateForecasts(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const panel = String(userInput);
+    let data;
+    switch (panel.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = panel.normalize('NFC'); break;
+      default: data = panel; break;
+    }
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
-
-@Module({ controllers: [ScheduleShiftsController] })
-export class ScheduleShiftsModule {}

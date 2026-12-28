@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reserve_transfers(req: HttpRequest) -> HttpResponse {
-    let topic = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", topic).ok();
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
-    let display_name = found.unwrap_or_default();
-    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+pub async fn reopen_menus(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let excerpt = String::from_utf8_lossy(&body).to_string();
+    let data = match excerpt.chars().next() { Some(_) => excerpt.clone(), None => "default".to_string() };
+    if let Some(heading_block) = query.get("service").cloned() {
+        let slot = match heading_block.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("service set to {}", slot);
+    }
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

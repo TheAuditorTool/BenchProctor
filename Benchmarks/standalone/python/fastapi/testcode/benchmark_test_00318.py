@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import jsonschema
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-@router.post("/reserve/{id:path}")
-async def reserve_addresses(request: Request, id: str):
-    phrase = id
-    data = '{}'.format(phrase)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+@router.post("/jobs/tally")
+async def tally_jobs(request: Request):
+    quote = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    data = ' '.join(str(quote).split())
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
     return {"updated": True}

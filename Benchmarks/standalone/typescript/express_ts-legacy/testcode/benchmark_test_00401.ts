@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as zod from "zod";
 
-export const notifyJobs = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const topic = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = topic;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const memoPanel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", memoPanel, null).update(String(data));
+export const cancelContracts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const data = `${userInput}`;
+  const topicField = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!topicField.success) { res.status(400).json({error:"invalid"}); return; }
+  const segmentPart = topicField.data;
+  const cell = String(segmentPart);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ accepted: true });
 }

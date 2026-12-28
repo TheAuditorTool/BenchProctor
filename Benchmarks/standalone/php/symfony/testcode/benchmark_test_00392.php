@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ScheduleBidsController
+#[Route(name: 'expenses_', path: '/expenses')]
+class BatchExpensesController
 {
-    public function scheduleBids(Request $request)
+    #[Route('/batch', methods: ['POST'])]
+    public function batchExpenses(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($phrase) => $phrase !== null))[0];
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('template', 'index.html');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["template" => is_file($peerCheckedPath), "committed" => true]);
     }
 }

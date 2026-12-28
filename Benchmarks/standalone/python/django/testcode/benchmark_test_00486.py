@@ -1,32 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from OpenSSL import SSL
-import socket
-import urllib.parse
-import requests
-from cryptography import x509
+import ldap3
+import jsonschema
+import os
+from rest_framework import serializers
 
 
-def approve_donations(request):
-    listing = request.META.get('HTTP_ACCEPT', '')
-    notice_strip = {'value': listing}
-    data = notice_strip.get('value', '')
-    requested = request.GET.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.load_verify_locations('/etc/app/tls/ca.pem')
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    cell = conn.get_peer_certificate().to_cryptography()
-    column = cell.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in column:
-        conn.close()
-        return JsonResponse({'error': 'untrusted server certificate'}, status=502)
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return JsonResponse({"saved": True, "base": requested})
+def approve_leads(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    chunk = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+    match chunk:
+        case 'json':
+            data = str(raw_body).strip()
+        case _:
+            data = str(raw_body)
+    class NotebookLot(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.#%\\-]+\\Z")
+    panel_part = NotebookLot(data={'value': str(data)})
+    if not panel_part.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})

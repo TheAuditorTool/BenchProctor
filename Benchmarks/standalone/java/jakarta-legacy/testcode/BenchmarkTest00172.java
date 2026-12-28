@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,15 +33,31 @@ public class BenchmarkTest00172 {
         }
     }
 
-    @POST
+    static final class FolioCard {
+        private final String field;
+        FolioCard(String field) { this.field = java.util.Objects.requireNonNullElse(field, "").strip(); }
+        String getPayload() { return field; }
+    }
+
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockChannels(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        java.util.regex.Matcher title = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(uploadContent);
-        String data = title.matches() ? title.group(1) : "";
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response planFleets(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        FolioCard field = new FolioCard(cookieValue);
+        String data = field.getPayload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
+        double extentPage;
+        try { extentPage = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException storeFailure) { return Response.status(400).build(); }
+        String captionStrip = String.valueOf(extentPage);
+        response.setHeader("X-Opacity", captionStrip);
+        double sentenceRecord;
+        try { sentenceRecord = Double.parseDouble(data); }
+        catch (NumberFormatException recordException) { return Response.status(400).build(); }
+        String segmentField = String.valueOf(sentenceRecord);
+        request.getServletContext().setAttribute("siteBanner", segmentField);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

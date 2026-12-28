@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PriceDepositsController
+class ReserveAppointmentsController
 {
-    public function priceDeposits(Request $request)
+    public function reserveAppointments(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = sprintf('%s', $userInput);
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $column = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $column);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

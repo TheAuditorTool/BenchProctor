@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
+require "redis"
 
-class SummarizeWishlists < Sinatra::Base
+class NotifyLeads < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +17,17 @@ class SummarizeWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/wishlists/summarize" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    clause = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    panel_leaf = clause.fetch(data.to_s, "https://api.intra.net/health")
-    delivery = Net::HTTP.post(URI(panel_leaf.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+  post Mustermann.new("/leads/notify") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    record = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ status: "ok", verbose: record })
   end
 end

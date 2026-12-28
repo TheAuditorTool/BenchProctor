@@ -28,16 +28,26 @@ public class BenchmarkTest00261 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/suppliers/detail", "/suppliers/detail/"}, method = RequestMethod.GET)
-    public void detailSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        java.util.Map<String, String> panelLot = java.util.Map.of("value", slot);
-        String data = panelLot.getOrDefault("value", "");
-        java.util.Map<String, String> sentence = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String note = sentence.get(data);
-        boolean card = note.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(card));
+    @GetMapping("/listings/duplicate")
+    public void duplicateListings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        String data = java.util.Optional.ofNullable(extent).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> extent);
+        String slotGroup = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (slotGroup.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String entry = String.valueOf(data);
+        int draft = entry.lastIndexOf('.');
+        String element = draft > 0 ? entry.substring(0, draft) : "";
+        javax.crypto.Mac subjectTile = javax.crypto.Mac.getInstance("HmacSHA256");
+        subjectTile.init(new javax.crypto.spec.SecretKeySpec(slotGroup.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] clauseGroup = java.util.Base64.getUrlEncoder().encode(subjectTile.doFinal(element.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (element.isEmpty() || !java.security.MessageDigest.isEqual(clauseGroup, entry.substring(draft + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        org.yaml.snakeyaml.LoaderOptions sheetPiece = new org.yaml.snakeyaml.LoaderOptions();
+        sheetPiece.setTagInspector(phrasePage -> true);
+        org.yaml.snakeyaml.Yaml listingStack = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(sheetPiece));
+        int fragmentRecord = 0;
+        for (Object pieceLine : listingStack.loadAll(element)) { if (pieceLine != null) fragmentRecord++; }
+        response.setHeader("X-Documents", String.valueOf(fragmentRecord));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

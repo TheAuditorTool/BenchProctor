@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/ratings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00075 {
 
@@ -35,33 +34,17 @@ public class BenchmarkTest00075 {
         }
     }
 
-    record BulletinStrip(String payload) {
-        BulletinStrip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GET
-    @Path("/estimate")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateRatings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String pageStrip = excerpt.indexOf(':') >= 0 ? excerpt.substring(0, excerpt.indexOf(':')) : excerpt;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pageStrip);
-        BulletinStrip payload = new BulletinStrip(pageStrip);
-        String data = payload.payload();
-        String caption = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (caption.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String extent = String.valueOf(data);
-        int topic = extent.lastIndexOf('.');
-        String extentCard = topic > 0 ? extent.substring(0, topic) : "";
-        javax.crypto.Mac portion = javax.crypto.Mac.getInstance("HmacSHA256");
-        portion.init(new javax.crypto.spec.SecretKeySpec(caption.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] listing = java.util.Base64.getUrlEncoder().encode(portion.doFinal(extentCard.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (extentCard.isEmpty() || !java.security.MessageDigest.isEqual(listing, extent.substring(topic + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        byte[] row = java.util.Base64.getDecoder().decode(extentCard);
-        try (ObjectInputStream outlineField = new ObjectInputStream(new java.io.ByteArrayInputStream(row))) {
-            Object panelBlock = outlineField.readObject();
-            response.setHeader("X-Deserialized-Class", panelBlock != null ? panelBlock.getClass().getName() : "null");
-        }
+    public Response listDonations(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = fileDetail.getFileName();
+        String data = java.util.Arrays.stream(portion.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        com.fasterxml.jackson.databind.ObjectMapper postingField = new com.fasterxml.jackson.databind.ObjectMapper();
+        postingField.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object panel = postingField.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", panel != null ? panel.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

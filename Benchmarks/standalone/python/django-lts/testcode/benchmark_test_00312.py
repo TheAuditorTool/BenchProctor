@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+from lxml import etree
+import io
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def cancel_wishlists(request):
-    requested = request.GET.get('reviewer', '')
+def summarize_departments(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    def values(item):
+        yield item
+    data = next(values(multipart_value))
+    requested = request.GET.get('filters', '')
     if requested:
-        requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-        request.session['reviewer'] = requested
-    sheet = request.META.get('HTTP_USER_AGENT', '')
-    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
-    data = str(sheet).replace('\x00', '')
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return JsonResponse({"saved": True})
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        request.session['filters'] = requested
+    posting = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JsonResponse({'root': posting.getroot().tag}, status=200)
+
+
+urlpatterns = [
+    path("departments/summarize", summarize_departments, name="departments-summarize"),
+]

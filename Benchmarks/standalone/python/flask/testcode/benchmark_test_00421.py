@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import re
-from pydantic import Field, ValidationError, create_model
+import httpx
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class ShowPlans(MethodView):
-    def post(self):
-        chunk = (request.form.getlist('tags') or [''])[0]
-        chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-        data = ' '.join(str(chunk).split())
-        requested = request.args.get('order_by', 'created')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        try:
-            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        with open('output.csv', 'a') as fh:
-            fh.write(str(data) + ',data\n')
-        return jsonify({"result": "success", "order_by": requested})
+bp = Blueprint("review_registrations", __name__)
+
+
+@bp.post("/registrations/review/<path:path_param>")
+def review_registrations(path_param):
+    requested = request.args.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    path_value = path_param
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    entry = {'value': '', 'mode': 'plain'} | {'value': path_value}
+    data = entry['value']
+    with httpx.Client(verify=True, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return jsonify({"result": "success", "quote": requested})

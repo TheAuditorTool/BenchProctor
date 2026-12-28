@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class ExtendRatings < Sinatra::Base
+class ShowContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,18 @@ class ExtendRatings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/ratings/extend" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    caption = { payload: user_input.to_s }
+    data = caption.fetch(:payload)
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    peer_field_value = (params[:locale] || "en").to_s
-    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

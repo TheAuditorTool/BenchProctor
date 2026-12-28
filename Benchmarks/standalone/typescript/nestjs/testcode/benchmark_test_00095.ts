@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ConfirmLotsController {
-  @Post()
-  async confirmLots(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const summary = new Set(["config.json", "index.html", "readme.md"]);
-    if (!summary.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    fs.writeFileSync(checkedPath, "data");
+export class SuspendJobsController {
+  @RequestMapping({ path: "jobs/suspend", method: RequestMethod.POST })
+  async suspendJobs(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const slotPanel = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    Logger.log("user action: " + String(slotPanel), "AuditTrail");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ConfirmLotsController] })
-export class ConfirmLotsModule {}

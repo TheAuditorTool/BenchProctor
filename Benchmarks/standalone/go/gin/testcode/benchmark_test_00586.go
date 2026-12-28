@@ -2,29 +2,59 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmLeases(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+type ReserveCollectionsHandler struct{}
+
+func (ReserveCollectionsHandler) handle(c *gin.Context) {
+	paragraph, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	summary := string(rawBytes)
-	_ = validator.New().Var(summary, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", summary)
-	data := relayBuilder.String()
-	outlinePiece := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	fmt.Fprintln(os.Stderr, "user action: "+outlinePiece)
-	c.JSON(200, gin.H{"code": "OK"})
+	noticePage := paragraph.Filename
+	portionSheet := strings.Split(noticePage, ",")
+	for i, field := range portionSheet {
+		portionSheet[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(portionSheet, ",")
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	currencyRoots := x509.NewCertPool()
+	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	snapshotField, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	titleGroup := x509.NewCertPool()
+	titleGroup.AppendCertsFromPEM(snapshotField)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: titleGroup}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

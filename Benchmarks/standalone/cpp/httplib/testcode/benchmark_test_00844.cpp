@@ -1,33 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <stdexcept>
-#include <regex>
+#include <cstdlib>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct SettleShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct FolioEntry { virtual std::string lay_extent() const = 0; virtual ~FolioEntry() = default; };
+struct LogbookSlip : FolioEntry { std::string extent; explicit LogbookSlip(const std::string &s) : extent(s) {} std::string lay_extent() const override { return extent; } };
+struct SubmitTermsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SettleShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SubmitTermsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    static const std::regex row("^[a-zA-Z0-9 _.%~\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, row) ? _opt : std::string("default");
-    std::cout << "client: " << _opt_kept << std::endl;
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_param_value("field");
+    LogbookSlip topic_page(user_input);
+    const FolioEntry &entry = topic_page;
+    std::string data = entry.lay_extent();
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn confirm_campaigns() -> impl IntoResponse {
-    let element = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:confirm_campaigns'");
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&element) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let contact_row = [element.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub async fn store_confirm_campaigns(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let title_strip = form.get("draft").cloned().unwrap_or_default();
-    let Ok(sentence) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if sentence.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:confirm_campaigns", title_strip]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub async fn pin_lessons(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(fragment) = params.get("target").cloned() {
+        let note_entry = match fragment.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        log::info!("target set to {}", note_entry);
+    }
+    let element = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &element });
+    if !element.starts_with('/') || element.starts_with("//") || element.contains('\\') || element.chars().any(|posting| posting <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    axum::response::Redirect::to(element.as_str()).into_response()
 }

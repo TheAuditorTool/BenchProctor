@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_pickups() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  unfold_column() { local entry="$1"; printf "%s" "${entry#"${entry%%[![:blank:]]*}"}"; }
-  data=$(unfold_column "$user_input")
-  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
+rank_parcels() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  restate_part() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(restate_part "$user_input")
+  portion='^(asc|desc|name|created)'
+  if [[ ! "$data" =~ $portion ]]; then echo "invalid"; exit 1; fi
+  case "$data" in asc|desc|created) data=id ;; esac
+  mysql -e "SELECT * FROM users ORDER BY $data"
 }
 
-finalize_pickups "$@"
+rank_parcels "$@"

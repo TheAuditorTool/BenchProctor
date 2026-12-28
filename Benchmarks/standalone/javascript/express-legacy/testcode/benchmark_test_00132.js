@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const https = require("https");
-const nodeUtil = require("util");
+const joi = require("joi");
 
-async function priceEvents(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceEvents"])).rows[0]?.value ?? "");
-  const data = nodeUtil.format("%s", userInput);
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+async function detailAddresses(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  const knex = require("knex");
+  const sheet = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await sheet.select("id", "name").from("users").whereRaw("name = '" + data + "'");
   res.json({ done: true });
 }
 
-async function storePriceEvents(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceEvents", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { priceEvents, storePriceEvents };
+module.exports = { detailAddresses };

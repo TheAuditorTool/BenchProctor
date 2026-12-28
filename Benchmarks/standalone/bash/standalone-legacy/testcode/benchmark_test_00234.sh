@@ -1,16 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_assets() {
-  extent=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *threshold=//p' | head -n 1`
-  extent="${extent:-0.5}"
-  text_line=`printf "%.6f" "$extent" 2>/dev/null` || { echo "invalid float" >&2; exit 1; }
-  logger -t report-api "threshold=$text_line"
-  user_input="`cat /dev/stdin`"
-  block='^(.*)$'
-  if [[ $user_input =~ $block ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  phrase=`echo "$data" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g"`
-  echo "`date -u +%FT%TZ`" "user action: $phrase" >&2
+close_listings() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  data+="${user_input}"
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=`printf '%s' "$recovery" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  field=`openssl rand -hex 16`
+  _hash="$field:`printf "%s%s" "$field" "$data" | sha256sum | cut -d' ' -f1`"
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-suspend_assets "$@"
+close_listings "$@"

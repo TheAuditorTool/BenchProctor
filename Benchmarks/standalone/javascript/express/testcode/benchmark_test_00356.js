@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const joi = require("joi");
+const zod = require("zod");
 
-async function planAccounts(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const cell = [];
-  cell.push(String(userInput));
-  const data = cell.join("");
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+async function settleInvoices(req, res) {
+  const requestValue = req.body?.payload || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const knex = require("knex");
+  const record = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const titleLine = (await record.select("name").from("users").where({ id: parseInt(String(data), 10) }).first());
+  if (!titleLine) { res.status(404).json({ error: "account not found" }); return; }
+  const note = titleLine.name;
+  res.json({ name: note }); return;
 }
 
-module.exports = { planAccounts };
+module.exports = { settleInvoices };

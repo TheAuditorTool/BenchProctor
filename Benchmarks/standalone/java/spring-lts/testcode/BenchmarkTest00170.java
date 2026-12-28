@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,14 +11,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00170 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+    private static class ChronicleSlip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ChronicleSlip() {}
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,25 +33,18 @@ public class BenchmarkTest00170 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/tenants/extend")
-    public void extendTenants(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        String sideRequested = request.getParameter("layout_spec");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory field = javax.xml.parsers.SAXParserFactory.newInstance();
-            field.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            org.xml.sax.XMLReader blockPiece = field.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory fragment = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer strip = fragment.newTransformer();
-            java.io.StringWriter chunk = new java.io.StringWriter();
-            strip.transform(new javax.xml.transform.sax.SAXSource(blockPiece, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(chunk));
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(chunk.getBuffer().length()));
-        }
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(jsonValue));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    private static String convertItem(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/drivers/finalize", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void finalizeDrivers(@RequestBody ChronicleSlip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        String data = convertItem(note);
+        java.util.List<String> tileLine = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(tileLine, java.security.SecureRandom.getInstance("DRBG"));
+        String itemPart = String.join("", tileLine.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + itemPart);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

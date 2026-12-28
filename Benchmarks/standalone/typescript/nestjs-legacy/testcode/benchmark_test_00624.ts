@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "inspections", scope: Scope.DEFAULT })
+@Controller({ path: "transfers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ListInspectionsController {
-  @Post("list")
-  async listInspections(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const entry = String(userInput);
-    const segmentUnit = Object.freeze({ payload: entry, size: Buffer.byteLength(entry) });
-    if (segmentUnit.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = segmentUnit.payload;
-    const outline = JSON.parse(data);
-    nodeSerialize.serialize(outline);
-    return { created: true };
+export class TallyTransfersController {
+  @Post("tally")
+  async tallyTransfers(@Res() res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyTransfers"])).rows[0]?.value ?? "");
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.status(302).set("Location", String(data)).end(); return;
+  }
+
+  @Post("tally/draft")
+  async storeTallyTransfers(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyTransfers", String(draft ?? "")]);
+    return { saved: true };
   }
 }

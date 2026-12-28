@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
 
-export const summarizePayments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const segment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = segment.value;
-  const recordCount = parseInt(String(data), 10);
-  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
-  const table = new ArrayBuffer(recordCount * 64);
-  res.json({ allocated: table.byteLength }); return;
+export const mergeLeads = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }

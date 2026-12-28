@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,17 @@ public class BenchmarkTest00236 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateAgreements(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = uploadContent.isEmpty() ? "default" : uploadContent;
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Support"), "https://cdn.acmecdn.net/");
-        java.net.URI title = java.net.URI.create(sideRequested);
-        int tilePage = title.getPort() != -1 ? title.getPort() : "https".equalsIgnoreCase(title.getScheme()) ? 443 : 80;
-        String sentence = (title.getScheme() + "://" + title.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + tilePage;
-        if (title.getRawUserInfo() != null || !sentence.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response estimateWarehouses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String sampleStack = content.indexOf(':') >= 0 ? content.substring(0, content.indexOf(':')) : content;
+        new org.yaml.snakeyaml.Yaml().dump(sampleStack);
+        String data = sampleStack.replace("\u0000", "");
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

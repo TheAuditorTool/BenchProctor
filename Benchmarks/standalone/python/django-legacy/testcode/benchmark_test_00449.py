@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+import re
 import json
-from app_runtime import db
 
 
-def settle_vouchers(request):
-    slot = request.META.get('HTTP_REFERER', '')
-    try:
-        data = json.loads(slot).get('value', slot)
-    except (json.JSONDecodeError, AttributeError):
-        data = slot
-    part_panel = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if part_panel is None:
-        return JsonResponse({'error': 'not found'}, status=404)
-    value = part_panel['name']
-    return JsonResponse({'name': str(value)}, status=200)
+def estimate_jobs(request):
+    quote = json.loads(request.body or b'{}').get('payload', '')
+    data = quote if quote else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
+    return JsonResponse({"saved": True})

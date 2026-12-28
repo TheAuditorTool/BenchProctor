@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import jwt
 from flask import request, jsonify
-import re
-from app_runtime import db
+from flask import session
+import jsonschema
 
 
-def schedule_pledges():
-    heading = request.headers.get('Origin', '')
-    data = ' '.join(str(heading).split())
-    requested = request.args.get('direction', '')
+def collect_tile(portion):
+    def deliver_slip():
+        return portion.strip()
+    return deliver_slip
+
+def pin_shipments():
+    cell_leaf = request.headers.get('Origin', '')
+    _request_doc = {'value': cell_leaf}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell_leaf = _request_doc['value']
+    snapshot = collect_tile(cell_leaf)
+    data = snapshot()
+    requested = request.args.get('consent', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['consent'] = requested
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/pledges/schedule", view_func=schedule_pledges, methods=["POST"])
+    app.add_url_rule("/shipments/pin", view_func=pin_shipments, methods=["POST"])

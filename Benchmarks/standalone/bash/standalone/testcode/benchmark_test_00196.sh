@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_transfers() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+price_tasks() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
   printf -v data '%s' "${user_input%$'\n'}"
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+  head -c 65536 -- "/var/app/data/$data"
 }
 
-batch_transfers "$@"
+price_tasks "$@"

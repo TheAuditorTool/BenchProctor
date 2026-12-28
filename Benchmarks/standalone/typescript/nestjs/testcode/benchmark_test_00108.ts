@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("timesheets")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumeTimesheetsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async resumeTimesheets(@Body("multipart_field") mf: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const excerpt = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = excerpt.value;
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class PublishPortfoliosController {
+  @Post()
+  async publishPortfolios(@Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const field = String(zoomQuery ?? "1");
+    const rowPanel = parseFloat(String(field));
+    res.set("X-Zoom", String(rowPanel));
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const sample = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    vm.runInThisContext(String(sample));
     return { created: true };
   }
 }
 
-@Module({ controllers: [ResumeTimesheetsController] })
-export class ResumeTimesheetsModule {}
+@Module({ controllers: [PublishPortfoliosController] })
+export class PublishPortfoliosModule {}

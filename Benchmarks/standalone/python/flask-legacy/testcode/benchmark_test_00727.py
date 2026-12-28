@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
+import os
+import re
+import json
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-bp = Blueprint("split_fulfillments", __name__)
+bp = Blueprint("reschedule_invoices", __name__)
 
 
-@bp.post("/fulfillments/split")
-def split_fulfillments():
-    content = request.headers.get('X-Forwarded-Host', '')
-    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
-    data = ','.join(map(str.strip, str(content).split(',')))
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+@bp.post("/invoices/reschedule")
+def reschedule_invoices():
+    sample = (request.get_json(silent=True) or {}).get('payload', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = json.loads(sample).get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    os.system('echo ' + str(data))
     return jsonify({"result": "success"})

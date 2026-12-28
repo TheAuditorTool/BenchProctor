@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,18 +28,13 @@ public class BenchmarkTest00235 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/positions/unlock/{*pathId}"})
-    public void unlockPositions(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(detail)); }
-        catch (NumberFormatException serviceException) { data = detail; }
-        byte[] clauseGroup = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream panel = new ObjectInputStream(new java.io.ByteArrayInputStream(clauseGroup))) {
-            Object column = panel.readObject();
-            response.setHeader("X-Deserialized-Class", column != null ? column.getClass().getName() : "null");
-        }
+    @RequestMapping(path = {"/warranties/merge", "/warranties/merge/"}, method = RequestMethod.GET)
+    public void mergeWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = tile.isEmpty() ? "default" : tile;
+        String cellTile = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", cellTile);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

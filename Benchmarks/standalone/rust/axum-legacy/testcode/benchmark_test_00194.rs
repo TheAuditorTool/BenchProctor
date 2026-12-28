@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reassign_estimates(body: Bytes) -> impl IntoResponse {
-    let slot = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
-    let mut data = slot.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let mut _hasher = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA3_256);
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finish();
+pub async fn reopen_returns(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let snapshot = String::from_utf8_lossy(&body).to_string();
+    struct BookletPage { value: String }
+    let BookletPage { value: data } = BookletPage { value: snapshot.clone() };
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/estimates/reassign", axum::routing::post(reassign_estimates))
 }

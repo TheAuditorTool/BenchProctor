@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jwt
+import os
+import base64
+from flask import request, jsonify
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("notify_drivers", __name__)
-
-
-@bp.post("/notify", endpoint="drivers_notify")
-def notify_drivers():
-    listing = request.headers.get('User-Agent', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    def derive_part(cell_panel):
-        return cell_panel.strip()
-    data = derive_part(listing)
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def submit_coupons():
+    clause = request.headers.get('Origin', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    match {'value': clause}:
+        case {'value': data}:
+            pass
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn summarize_contacts(body: web::Bytes) -> HttpResponse {
-    let section = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &section });
-    let data: String = section.chars().take(1_048_576).collect();
-    use aes::cipher::{BlockCipherEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let excerpt_panel = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + excerpt_panel, excerpt_panel as u8);
-        for snapshot in _ciphertext.as_chunks_mut::<16>().0 {
-            _aes.encrypt_block(snapshot.into());
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn update_wishlists(req: HttpRequest) -> HttpResponse {
+    let title = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(title.len());
+    for title_row in title.chars() {
+        if title_row != '\0' { data.push(title_row); }
     }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    static CATALOG_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CATALOG_PAGE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let trusted_note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/wishlists/update", actix_web::web::post().to(update_wishlists));
 }

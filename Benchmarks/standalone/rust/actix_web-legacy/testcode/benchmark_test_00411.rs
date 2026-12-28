@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn transfer_drivers(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let passage = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let chunk_item = format!("__Secure-timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&passage));
-    let topic = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|draft| draft.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = topic.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, chunk_item)).json(serde_json::json!({"stored": true}))
+#[actix_web::post("/balances/reassign")]
+pub async fn reassign_balances(req: HttpRequest) -> HttpResponse {
+    let card = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let data = if card.len() <= 65_536 { card.clone() } else { card.chars().take(65_536).collect() };
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let total_cents = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

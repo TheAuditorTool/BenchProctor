@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import json
-import re
-from pydantic import create_model
+import io
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def merge_rewards(request):
-    caption = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    quote_tile = []
-    for clause in str(caption).split(','):
-        quote_tile.append(clause.strip())
-    data = ','.join(quote_tile)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
+def create_stores(request):
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    def values(item):
+        yield item
+    data = next(values(xml_value))
+    for panel, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
     return JsonResponse({"saved": True})

@@ -28,20 +28,18 @@ public class BenchmarkTest00260 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/trainings/rate", "/trainings/rate/"}, method = RequestMethod.GET)
-    public void rateTrainings(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(memo);
-        String data = String.join(" ", memo.split("[ \\t]+"));
-        String sectionGroup = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", sectionGroup);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00260.class);
+
+    @RequestMapping(path = {"/periods/confirm", "/periods/confirm/"}, method = RequestMethod.POST, consumes = "application/xml")
+    public void confirmPeriods(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.util.function.Function<String,String> content = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = content.apply(xmlValue);
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

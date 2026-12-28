@@ -2,34 +2,51 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinBranches(w http.ResponseWriter, r *http.Request) {
+func DuplicateVisits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var paragraph strings.Builder
-	fmt.Fprintf(&paragraph, "%s", userID)
-	data := paragraph.String()
-	portionColumn := r.URL.Query().Get("sort")
-	if portionColumn == "" {
-		portionColumn = "created"
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(portionColumn) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	var caption struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&caption); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(portionColumn) + ">; rel=\"self\"")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	snapshotTile := caption.Payload
+	_ = validator.New().Var(snapshotTile, "omitempty")
+	data := strings.ReplaceAll(snapshotTile, "\x00", "")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

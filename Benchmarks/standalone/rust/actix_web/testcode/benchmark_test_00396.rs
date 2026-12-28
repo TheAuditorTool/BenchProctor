@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/assets/transfer")]
-pub async fn transfer_assets(req: HttpRequest) -> HttpResponse {
-    let paragraph = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/bookings/archive")]
+pub async fn archive_bookings(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
-    let data = if paragraph.len() <= 65_536 { paragraph.clone() } else { paragraph.chars().take(65_536).collect() };
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created).*$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users ORDER BY {}", data), [], |row| row.get::<_, String>(1));
+    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
+    let data = graphql_var.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Some(asked_cover) = query.get("cover").cloned() {
+        let quote = "/var/app/data";
+        let column_lot = tokio::fs::canonicalize(format!("{}/{}", quote, asked_cover)).await.unwrap_or_default();
+        if !column_lot.starts_with(quote) { return HttpResponse::Forbidden().finish(); }
+        let panel = column_lot.to_string_lossy().to_string();
+        log::info!("cover file holds {} bytes", tokio::fs::metadata(&panel).await.map(|meta| meta.len()).unwrap_or(0));
     }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
 }

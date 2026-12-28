@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdlib>
 #include "httplib.h"
 
-void merge_jobs(const httplib::Request &req, httplib::Response &res)
+struct RegisterLine { std::string piece; };
+
+void assign_tasks(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::string::size_type subject = 1048576;
-    auto panel_leaf = [subject](const std::string &snapshot) { return snapshot.size() > subject ? snapshot.substr(0, subject) : snapshot; };
-    std::string data = panel_leaf(user_input);
-    static const std::regex sheet("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string item = data.size() <= 256 && std::regex_match(data, sheet) ? data : std::string("default");
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, item);
-        _at += item.size();
-    }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "page size=" << _opt_rows << '\n';
+    std::string user_input = req.get_header_value("User-Agent");
+    RegisterLine entry_column{user_input};
+    std::string data = entry_column.piece;
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
+    res.set_content("ok", "text/plain");
 }

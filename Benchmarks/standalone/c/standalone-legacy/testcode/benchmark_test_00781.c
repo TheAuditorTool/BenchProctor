@@ -6,29 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <limits.h>
 
-void schedule_categories(int argc, char **argv)
+void batch_receipts(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    const char *text = _opt;
-    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) text = "/usr/bin/less";
-    printf("pager: %s\n", text);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    fflush(stdout);
-    char listing_strip[512];
-    snprintf(listing_strip, sizeof(listing_strip), "id -nG -- %s", user_input);
-    char *const _sp_argv[] = { "sh", "-c", listing_strip, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    int _total = 0;
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX || __builtin_add_overflow(_total, (int)_term, &_total)) return; }
+    printf("sum=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    batch_receipts(argc, argv);
+    return 0;
 }

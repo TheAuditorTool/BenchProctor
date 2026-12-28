@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/collections")
 @Validated
 public class BenchmarkTest00470 {
     @InitBinder
@@ -31,14 +29,21 @@ public class BenchmarkTest00470 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/detail", name = "collections.detail")
-    public void detailCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = userAgent != null ? userAgent : "";
-        String data = java.util.Optional.ofNullable(piece).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> piece);
-        java.util.Set<String> outlineLot = java.util.Set.of("config.json", "index.html");
-        if (!outlineLot.contains(data)) { response.sendError(403); return; }
-        String excerpt = "/var/app/data/" + data;
-        Files.delete(Paths.get(excerpt));
+    @PostMapping(value = {"/tasks/plan", "/tasks/plan/"}, consumes = "multipart/form-data")
+    public void planTasks(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = java.util.Arrays.stream(fragment.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-License");
+        if (sideRequested != null) {
+            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"alternate\"");
+        }
+        String cardStack = java.net.URI.create(data).getHost();
+        byte[] posting = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket content = new java.net.DatagramSocket()) {
+            content.send(new java.net.DatagramPacket(posting, posting.length, java.net.InetAddress.getByName(cardStack), 8125));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

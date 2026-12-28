@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +19,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deposits", scope: Scope.DEFAULT })
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class CreateDepositsController {
-  @Post("create")
-  async createDeposits(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const snapshot = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
-    const userInput = snapshot.value;
-    const postingRecord: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { postingRecord.push(token); } }
-    const data: string = postingRecord.join(',');
-    const strip = String(data).slice(0, 8);
-    const code = Math.floor(Math.random() * 900000) + 100000;
-    return { code, label: strip };
+export class ListDepartmentsController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listDepartments(@Headers("origin") origin: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((cell: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cell))) }) });
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ListDepartmentsController] })
+export class ListDepartmentsModule {}

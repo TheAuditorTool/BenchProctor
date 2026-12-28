@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Header, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "devices", scope: Scope.DEFAULT })
+@Controller("surveys")
 @UseFilters(FailureFilter)
-export class TallyDevicesController {
-  @Post("tally")
-  async tallyDevices(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const snapshot = userInput;
-    const data = (snapshot && snapshot.length > 0) ? snapshot : 'default';
-    const recordCount = parseInt(String(data), 10);
-    const noticeExtent = Math.imul(recordCount, 16) >>> 0;
-    if (noticeExtent !== recordCount * 16) { throw new BadRequestException({ error: "result out of range" }); }
-    const offsets = new Uint32Array(noticeExtent);
-    return { slots: offsets.length };
+export class HoldSurveysController {
+  @Post("hold")
+  @Header("Content-Type", "text/html")
+  async holdSurveys(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    return '<input type="text" name="q" value="' + processed + '">';
   }
 }

@@ -2,45 +2,46 @@
 package testcode
 
 import (
-	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
-	"math/bits"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
+
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateRegistrations(w http.ResponseWriter, r *http.Request) {
+func CreateReturns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var draft struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	extent := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(extent)
+	noticeExtent, _ := hex.DecodeString(extent)
+	data := string(noticeExtent)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	elementPanel := draft.Item.Value
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(elementPanel)[1]
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	remark, tile := bits.Mul32(uint32(quantity), unitPriceCents)
-	if remark != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], tile)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

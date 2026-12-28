@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_contacts() {
-  user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+schedule_pledges() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  remark_page='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$user_input" =~ $remark_page ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$user_input,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-hold_contacts "$@"
+schedule_pledges "$@"

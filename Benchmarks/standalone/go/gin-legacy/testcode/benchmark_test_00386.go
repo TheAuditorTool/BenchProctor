@@ -4,45 +4,47 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignMenus(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func TallyProducts(c *gin.Context) {
+	fragment := c.GetHeader("X-Custom-Header")
+	_ = jwt.MapClaims{"value": fragment}
+	data := strings.TrimFunc(fragment, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	notice := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(notice)
-	var data string
-	if notice != "" {
-		data = notice
-	}
-	sectionSheet := "/var/app/data"
-	piece := filepath.Clean(filepath.Join(sectionSheet, data))
-	block, err := filepath.EvalSymlinks(piece)
-	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if block != sectionSheet && !strings.HasPrefix(block, sectionSheet+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, block); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }
 
-func registerReassignMenus(r gin.IRouter) {
-	r.Group("/menus").POST("/reassign", ReassignMenus)
+func registerTallyProducts(r gin.IRouter) {
+	r.Group("/products").POST("/tally", TallyProducts)
 }

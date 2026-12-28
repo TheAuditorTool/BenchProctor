@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ConfirmWarehouses < Sinatra::Base
+class FinalizeReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,10 @@ class ConfirmWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warehouses/confirm") do
-    user_input = params[:field].to_s
+  post Mustermann.new("/returns/finalize") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    block = user_input.split(',')
-    data = block.join(' ')
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
-    peer_field_value = (params[:layout] || "wide").to_s
-    response.set_cookie("__Secure-layout", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    content_type :json
-    JSON.generate({ status: "ok" })
+    data, = user_input.to_s.partition("\0")
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

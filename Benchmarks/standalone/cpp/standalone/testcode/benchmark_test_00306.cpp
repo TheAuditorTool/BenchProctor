@@ -3,9 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-void track_customers(int, char **)
+static std::string deliver_row(const std::string &caption) { std::string::size_type draft_line = caption.find_first_not_of(" \t\r\n"); return draft_line == std::string::npos ? caption : caption.substr(draft_line); }
+
+void restore_customers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -17,13 +20,20 @@ void track_customers(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string::size_type page = user_input.size();
-    while (page > 0 && (user_input[page - 1] == ' ' || user_input[page - 1] == '\t')) --page;
-    std::string data = user_input.substr(0, page);
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex quote_row("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string posting = std::regex_replace(_opt.substr(0, 1024), quote_row, std::string("****"));
-    std::cout << "client: " << posting << std::endl;
-    std::cerr << "login attempt user=" << data << std::endl;
+    std::string data = deliver_row(user_input);
+    std::string _xdoc = data;
+    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xr) {
+        while (xmlTextReaderRead(_xr) == 1) {
+            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
+            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
+        }
+        xmlFreeTextReader(_xr);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    restore_customers(argc, argv);
+    return 0;
 }

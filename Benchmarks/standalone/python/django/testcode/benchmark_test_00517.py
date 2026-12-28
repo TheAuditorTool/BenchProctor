@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db
+import xml.etree.ElementTree as ET
+import re
+import jsonschema
 
 
-def activate_donations(request):
-    piece = (request.POST.getlist('tags') or [''])[0]
-    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
-    block_entry = list(str(piece).split(','))
-    remark = []
-    while block_entry:
-        remark.append(block_entry.pop(0).strip())
-    data = ','.join(remark)
-    requested = request.GET.get('folder', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        request.session['folder'] = requested
-    part = [posting.strip() for posting in str(data).split(',') if posting.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(posting,) for posting in part])
-    return JsonResponse({'deleted': len(part)}, status=200)
+def rate_memberships(request):
+    remark = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    content_record = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(content_record)
+    remark = content_record['value']
+    data = '{}'.format(remark)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

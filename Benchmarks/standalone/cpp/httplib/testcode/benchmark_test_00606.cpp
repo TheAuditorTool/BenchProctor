@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
-#include <regex>
+#include <cstdlib>
 #include "httplib.h"
 
-void pause_dispatches(const httplib::Request &req, httplib::Response &res)
+static std::string recast_extent(const std::string &s) { std::string::size_type segment = s.find_first_not_of(" \t\r\n"); return segment == std::string::npos ? s : s.substr(segment); }
+
+void close_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex sentence("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, sentence) ? _opt : std::string("default");
-    std::cout << "showing view " << _opt_kept << std::endl;
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::string::size_type segment_strip = 1048576;
-    auto extent = [segment_strip](const std::string &slot) { return slot.size() > segment_strip ? slot.substr(0, segment_strip) : slot; };
-    std::string data = extent(user_input);
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string detail = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    sqlite3_stmt *snapshot_card = nullptr;
-    sqlite3_prepare_v2(_db, detail.c_str(), -1, &snapshot_card, nullptr);
-    sqlite3_step(snapshot_card);
-    sqlite3_finalize(snapshot_card);
-    sqlite3_close(_db);
+    std::string user_input = req.get_param_value("field");
+    std::string data = recast_extent(user_input);
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "showing offset " << _opt_rows << std::endl;
+    int _x = 0;
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_close_carriers(httplib::Server &svr)
+{
+    svr.Post("/carriers/close", [](const httplib::Request &req, httplib::Response &res) { close_carriers(req, res); });
 }

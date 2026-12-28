@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendCampaignsController {
-  @Post("suspend")
-  async suspendCampaigns(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = (row as any).name;
-    return { name: value };
+export class ReopenMembershipsController {
+  @RequestMapping({ path: "memberships/reopen", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reopenMemberships(@Body("multipart_field") mf: string, @Query("device") deviceQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const segment = String(deviceQuery ?? "unknown");
+    const chunkGroup = String(segment).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("device " + chunkGroup);
+    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = content.value;
+    console.info("user action: " + String(data));
+    return { created: true };
   }
 }

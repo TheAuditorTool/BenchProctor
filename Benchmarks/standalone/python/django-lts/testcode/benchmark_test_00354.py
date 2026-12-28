@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+import xml.etree.ElementTree as ET
 import json
-import yaml
-import jsonschema
+from pydantic import create_model
 
 
-def schedule_tickets(request):
-    extent = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    if extent:
-        data = extent
-    else:
-        data = ''
-    memo_sheet = [draft for draft in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JsonResponse({'documents': len(memo_sheet)}, status=200)
-
-
-urlpatterns = [
-    path("tickets/schedule", schedule_tickets, name="tickets-schedule"),
-]
+def track_devices(request):
+    piece = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    try:
+        data = json.loads(piece).get('value', piece)
+    except (json.JSONDecodeError, AttributeError):
+        data = piece
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

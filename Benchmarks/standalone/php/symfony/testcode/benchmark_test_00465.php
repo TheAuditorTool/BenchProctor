@@ -4,30 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-enum AssignEstimatesBillingCycle: string
+class FinalizeUnitsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function finalizeUnits(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route('/estimates/assign', methods: ['POST'])]
-class AssignEstimatesController
-{
-    public function __invoke(Request $request)
-    {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $item = AssignEstimatesBillingCycle::tryFrom((string)$data);
-        if ($item === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
-        $passageColumn = $item->label();
-        return new JsonResponse(['cycle' => $passageColumn], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sample = " \t";
+        $data = implode("\n", array_map(function (string $pageSheet) use ($sample): string { return rtrim($pageSheet, $sample); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $note = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $request->getSession()->set('last_expanded', $note);
+        $heading = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $passageLine = $request->getSession();
+        $passageLine->replace(array_merge($passageLine->all(), ['data' => (string) $heading, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

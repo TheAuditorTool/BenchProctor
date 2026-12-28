@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
+const joi = require("joi");
+const express = require("express");
 
-async function confirmDispatches(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const outline = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(outline)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", outline);
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function reopenPurchases(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = confirmDispatches;
+const router = express.Router();
+router.post("/reopen", (req, res, next) => reopenPurchases(req, res).catch(next));
+module.exports = router;

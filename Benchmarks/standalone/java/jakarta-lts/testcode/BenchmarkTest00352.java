@@ -33,18 +33,12 @@ public class BenchmarkTest00352 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenExpenses(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = rawBody != null ? rawBody : "";
-        java.util.Map.Entry<String, Boolean> chunkGroup = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
-        String data = chunkGroup.getValue() ? chunkGroup.getKey().strip() : chunkGroup.getKey();
-        byte[] panel = new byte[16];
-        try (java.io.InputStream memo = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { memo.readNBytes(panel, 0, 16); }
-        String item = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(panel);
-        response.setHeader("X-Reset-Token", item);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitAddresses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = xCustomHeader != null ? xCustomHeader : "";
+        String draftPage = heading.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        return Response.ok("<input type=\"text\" name=\"q\" value=\"" + draftPage + "\">", MediaType.TEXT_HTML).build();
     }
 }

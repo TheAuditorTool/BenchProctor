@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope, UseInterceptors, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,28 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vendors", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RankVendorsController {
-  @Post("rank")
-  @UseInterceptors(AnyFilesInterceptor())
-  async rankVendors(@Body("multipart_field") mf: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
-    }
-    const data = `${userInput}`;
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const extent = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((columnGroup) => Boolean(columnGroup));
-    if (extent.length === 0) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const given = Buffer.from(signaturePart || "", "base64url");
-    const panel = extent.some((columnGroup) => { const expected = crypto.createHmac("sha256", String(columnGroup)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
-    if (!panel) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class NotifyTripsController {
+  @RequestMapping({ path: "trips/notify", method: RequestMethod.POST })
+  async notifyTrips(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = userInput != null ? userInput : '';
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    return { created: true };
   }
 }

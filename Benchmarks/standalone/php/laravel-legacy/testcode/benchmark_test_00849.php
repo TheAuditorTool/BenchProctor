@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PublishAllocationsController
+class ScheduleProposalsController
 {
-    public function __invoke(Request $request)
+    public function scheduleProposals(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        $record = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($record) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        unserialize($data);
+        return response()->json(['ok' => 1]);
     }
 }

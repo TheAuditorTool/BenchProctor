@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const path = require("path");
 const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-async function rankPayments(req, res) {
-  const userInput = req.headers.accept || "";
-  const sample = String(userInput);
-  const captionLot = [];
-  let column = 0;
-  while (column < sample.length) { captionLot.push(sample.slice(column, column + 4096)); column += 4096; }
-  const data = captionLot.join('');
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+async function mergeTrips(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const posting = path.resolve("/var/app/data", data);
+  if (!posting.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.copyFileSync(posting, "/var/app/exports/latest-report.txt");
   res.json({ done: true });
 }
 
-module.exports = rankPayments;
+module.exports = mergeTrips;

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
-from fastapi.responses import JSONResponse
+import ldap
+import os
+import base64
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/promotions/approve", methods=["POST"])
-async def approve_promotions(request: Request):
-    listing = request.headers.get('authorization', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    segment_item = {'value': '', 'mode': 'plain'} | {'value': listing}
-    data = segment_item['value']
-    tool = shutil.which(str(data))
-    name = tool.rsplit('/', 1)[-1]
-    return JSONResponse({'tool': name}, status_code=200)
+@router.api_route("/receipts/plan", methods=["POST"])
+async def plan_receipts(request: Request):
+    segment = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = ' '.join(str(segment).split())
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

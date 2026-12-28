@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
 
-class SuspendInspectionsController < ApplicationController
+class UpdateVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,12 @@ class SuspendInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_inspections
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+  def update_visits
+    user_input = request.referer.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    claims, = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+    data = user_input.gsub("\u0000", "")
+    remark = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    flash.notice = remark.to_s
+    render json: { ok: true }
   end
 end

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ReserveQuotesController < ApplicationController
+class DuplicateBudgetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +11,13 @@ class ReserveQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_quotes
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def duplicate_budgets
+    user_input = request.referer.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    peer_field_value = (request.headers["X-Tag"] || "general").to_s
-    extent = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless extent.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + user_input.to_s) }
-    render json: { tag: peer_field_value, logged: true }
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.query_parameters[:compact] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    Object.new.instance_eval(data.to_s)
+    render json: { status: "ok", compact: peer_parsed_bool }
   end
 end

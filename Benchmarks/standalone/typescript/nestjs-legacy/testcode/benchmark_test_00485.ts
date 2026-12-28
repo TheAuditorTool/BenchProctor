@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller()
 @UseFilters(FailureFilter)
-export class FinalizeForecastsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async finalizeForecasts(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const checkedPath = path.normalize(data);
-    fs.unlinkSync("/var/app/data/" + checkedPath);
+export class PinBookingsController {
+  @Post()
+  async pinBookings(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const sentence = new Set(["config.json", "index.html", "readme.md"]);
+    if (!sentence.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
     return { created: true };
   }
 }
 
-@Module({ controllers: [FinalizeForecastsController] })
-export class FinalizeForecastsModule {}
+@Module({ controllers: [PinBookingsController] })
+export class PinBookingsModule {}

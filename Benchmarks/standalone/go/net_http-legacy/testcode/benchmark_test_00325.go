@@ -2,30 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type UnlockPledgesHandler struct{}
+type CloseBudgetsHandler struct{}
 
-func (UnlockPledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (CloseBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("Referer")
-	data := strings.Join(strings.FieldsFunc(posting, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockPledges(serveMux *http.ServeMux) {
-	serveMux.Handle("/pledges/unlock", UnlockPledgesHandler{})
+func registerCloseBudgets(serveMux *http.ServeMux) {
+	serveMux.Handle("/budgets/close", CloseBudgetsHandler{})
 }

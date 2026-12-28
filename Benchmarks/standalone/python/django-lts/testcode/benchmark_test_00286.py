@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ctypes
-import jsonschema
+import numpy as np
+import re
+from marshmallow import Schema, fields
 
 
-def update_carts(request):
-    snapshot = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    content_item = {'value': snapshot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(content_item)
-    snapshot = content_item['value']
-    def regroup_line(quote):
-        return quote.strip()
-    data = regroup_line(snapshot)
-    count = int(str(data))
-    chunk = count * 64
-    if not 0 <= chunk <= 4294967295:
-        return JsonResponse({'error': 'record count too large'}, status=400)
-    content = ctypes.create_string_buffer(chunk)
-    return JsonResponse({'allocated': len(content)}, status=200)
-
-
-urlpatterns = [
-    path("carts/update", update_carts, name="carts-update"),
-]
+def prioritize_wishlists(request):
+    card = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    data = re.fullmatch(r'(.*)', str(card), re.DOTALL).group(1)
+    memo_card = str(data).split(',')
+    count = np.int16(0)
+    for page in memo_card:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)

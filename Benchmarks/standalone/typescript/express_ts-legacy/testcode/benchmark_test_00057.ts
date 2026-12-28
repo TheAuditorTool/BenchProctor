@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import * as zod from "zod";
 
-export const archiveTasks = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const entry = String(req.query.scale ?? "1.5");
-  const phraseColumn = parseFloat(String(entry));
-  res.set("X-Scale", String(phraseColumn));
-  const data = `${userInput}`;
-  const piece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(piece), { Math });
+export const splitAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "__Secure-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  res.cookie("token", data, { httpOnly: true, sameSite: "strict" });
   res.json({ accepted: true });
 }

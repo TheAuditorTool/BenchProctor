@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PrioritizePurchasesController
+class ResumeUnitsController
 {
-    public function prioritizePurchases(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $extentBlock = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        session(['data' => (string) $extentBlock]);
+        return response()->json(['ok' => 1]);
     }
 }

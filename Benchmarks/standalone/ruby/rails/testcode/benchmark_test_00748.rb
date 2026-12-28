@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "digest"
 
-class FinalizeVisitsController < ApplicationController
+class ExtendMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,17 @@ class FinalizeVisitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_visits
-    user_input = request.referer.to_s
-    remark = user_input.split(',')
-    data = remark.join(' ')
-    peer_field_value = request.query_parameters[:heading].to_s
-    unless peer_field_value.empty?
-      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
-      render html: peer_processed.html_safe
-      return
-    end
-    render html: ("<div>" + data + "</div>").html_safe
+  def extend_menus
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:extend_menus"]))).to_s
+    data = user_input ? user_input : ''
+    outline_lot = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = outline_lot.shuffle.first(24).join
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
+  end
+
+  def store_extend_menus
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:extend_menus", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

@@ -3,22 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class UpdateReviewsController
+class TrackDriversController
 {
-    #[Route(path: '/reviews/update', name: 'reviews_update', methods: ['POST'])]
-    public function updateReviews(Request $request)
+    #[Route(path: '/drivers/track', name: 'drivers_track', methods: ['POST'])]
+    public function trackDrivers(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $slot = [];
-        foreach (explode(',', (string) $userInput) as $sectionGroup) { $slot[] = trim($sectionGroup); }
-        $data = implode(',', $slot);
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $summaryPanel = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        file_get_contents((string)$summaryPanel, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

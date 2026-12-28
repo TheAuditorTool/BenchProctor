@@ -2,20 +2,19 @@
 package testcode
 
 import (
-	"strings"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewVouchers(c *gin.Context) {
-	note := c.GetHeader("X-Forwarded-For")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func DuplicateWarehouses(c *gin.Context) {
+	topic := c.GetHeader("Referer")
+	_ = validator.New().Var(topic, "omitempty")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
 	}
-	data := strings.Map(toPlainSpace, note)
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", topic)
+	c.JSON(200, gin.H{"code": "OK"})
 }

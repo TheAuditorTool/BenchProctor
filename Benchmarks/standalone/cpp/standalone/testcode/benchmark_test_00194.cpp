@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <map>
+#include <vector>
 
-void extend_segments(int, char **)
+void suspend_pickups(int, char **)
 {
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -21,12 +18,26 @@ void extend_segments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::map<std::string, std::string> column = {{"value", user_input}};
-    const std::map<std::string, std::string> record_tile = {{"value", ""}, {"mode", "plain"}};
-    column.insert(record_tile.begin(), record_tile.end());
-    std::string data = column["value"];
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: __Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    _head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    suspend_pickups(argc, argv);
+    return 0;
 }

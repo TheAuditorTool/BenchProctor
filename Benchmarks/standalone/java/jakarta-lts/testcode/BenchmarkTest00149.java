@@ -36,17 +36,14 @@ public class BenchmarkTest00149 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showSeasons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String extentCard = heading.indexOf(':') >= 0 ? heading.substring(0, heading.indexOf(':')) : heading;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extentCard);
-        String data = String.join(" ", extentCard.split("[ \\t]+"));
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException queryProblem) { return Response.status(400).build(); }
-        var page = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int chunkCount = page;
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response priceCategories(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = id != null ? id : "";
+        com.fasterxml.jackson.databind.JsonNode chunkGroup = new com.fasterxml.jackson.databind.ObjectMapper().readTree(quote);
+        com.fasterxml.jackson.databind.JsonNode page = chunkGroup.get("coupon");
+        if (page != null) {
+            String note = page.asText();
+            response.setHeader("X-Coupon", note);
+        } else { return Response.status(400).entity("order names no coupon").build(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

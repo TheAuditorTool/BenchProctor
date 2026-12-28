@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00451 {
     @InitBinder
@@ -28,23 +28,22 @@ public class BenchmarkTest00451 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/locations/track")
-    public void trackLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data = item.substring(0, Math.min(item.length(), 1048576));
-        String sideRequested = request.getParameter("opacity");
-        if (sideRequested != null) {
-            double piecePart;
-            try { piecePart = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException serviceFault) { response.sendError(400); return; }
-            String chunk = String.valueOf(piecePart);
-            response.setHeader("X-Opacity", chunk);
-        }
-        String draft = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + draft + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @RequestMapping(value = "/agreements/finalize", method = RequestMethod.GET)
+    @ResponseBody
+    public void finalizeAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data;
+        if (posting.length() > 65536) { data = posting.substring(0, 65536); }
+        else { data = posting; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher passageBatch = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        passageBatch.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[passageBatch.getOutputSize(plain.length)];
+        int part = passageBatch.processBytes(plain, 0, plain.length, sealed, 0);
+        part += passageBatch.doFinal(sealed, part);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, part)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

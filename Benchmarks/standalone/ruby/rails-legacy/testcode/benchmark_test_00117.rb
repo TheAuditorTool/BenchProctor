@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 require "base64"
 
-class TallyCouponsController < ApplicationController
+class PriceReturnsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +13,15 @@ class TallyCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_coupons
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    entry = ->(fragment_line) { fragment_line.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = entry.call(user_input)
-    payload_b64, = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def price_returns
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    unless data =~ /^[a-zA-Z0-9_.#\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    ActiveRecord::Base.connection.execute("SELECT * FROM users WHERE id = '" + data + "'")
+    render json: { status: "ok" }
   end
 end

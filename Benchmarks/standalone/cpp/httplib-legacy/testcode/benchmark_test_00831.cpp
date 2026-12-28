@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <curl/curl.h>
 #include "httplib.h"
 
-static std::string regroup_card(const std::string &portion) { std::string::size_type sample_piece = portion.find_first_not_of(" \t\r\n"); return sample_piece == std::string::npos ? portion : portion.substr(sample_piece); }
-
-void notify_installments(const httplib::Request &req, httplib::Response &res)
+void rank_listings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = regroup_card(user_input);
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _qty = static_cast<int>(_parsed);
-    int _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::string::size_type fragment = 1048576;
+    auto excerpt_item = [fragment](const std::string &tile) { return tile.size() > fragment ? tile.substr(0, fragment) : tile; };
+    std::string data = excerpt_item(user_input);
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

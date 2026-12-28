@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const { renderMarkdown } = require("./shared");
+const fs = require("fs");
+const joi = require("joi");
 
-async function rateWarranties(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    const noteProcessed = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    res.send("<p>" + noteProcessed + "</p>"); return;
-  }
-  const data = userInput != null ? userInput : '';
-  const processed = renderMarkdown(data);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+async function reopenPrices(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  res.json({ done: true });
 }
 
-module.exports = { rateWarranties };
+module.exports = reopenPrices;

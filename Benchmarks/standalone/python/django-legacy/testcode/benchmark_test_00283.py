@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
-import urllib.parse
+import io
+from django.http import StreamingHttpResponse
+from pathlib import Path
+from marshmallow import Schema, fields
 
 
-class ArchivePayouts(View):
-    def post(self, request):
-        requested = request.GET.get('tab', 'summary')
-        strip = request.META.get('HTTP_ACCEPT', '')
-        try:
-            data = json.loads(strip).get('value', strip)
-        except (json.JSONDecodeError, AttributeError):
-            data = strip
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = JsonResponse({'status': 'ok'})
-        resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-        resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
-        return resp
+def resume_pledges(request):
+    column = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+    data = ' '.join(str(column).split())
+    subject_stack = Path('/var/app/data').resolve()
+    checked_path = (subject_stack / data).resolve()
+    if subject_stack not in checked_path.parents:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    sentence = io.FileIO(checked_path)
+    return StreamingHttpResponse(sentence, content_type='application/octet-stream')

@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import make_response
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import redirect
+from flask import request
+from pydantic import create_model
 
 
-def reserve_parcels():
-    segment = request.files['upload'].filename
-    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
-    data = str(segment).replace('\x00', '')
-    requested = request.args.get('tab', 'summary')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+def transfer_wishlists():
+    content = (request.get_json(silent=True) or {}).get('payload', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    data = ','.join(map(str.strip, str(content).split(',')))
+    return redirect(str(data))
 
 
 def init_app(app):
-    app.add_url_rule("/parcels/reserve", view_func=reserve_parcels, methods=["POST"])
+    app.add_url_rule("/wishlists/transfer", view_func=transfer_wishlists, methods=["POST"])

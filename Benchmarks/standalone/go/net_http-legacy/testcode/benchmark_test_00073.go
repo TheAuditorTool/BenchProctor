@@ -2,27 +2,36 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateSurveys(w http.ResponseWriter, r *http.Request) {
+func SubmitRewards(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	piece := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": piece}
-	fieldStack := strings.NewReplacer("\x00", "").Replace
-	data := fieldStack(piece)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	segment := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(segment)
+	data := segment
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	if shippingProfile.Address == nil {
+		shippingProfile.Address = &struct{ City string `json:"city"` }{}
 	}
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

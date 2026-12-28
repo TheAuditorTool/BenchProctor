@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sanitize"
 
-class SettleMenus < Sinatra::Base
+class ReserveTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,13 @@ class SettleMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
+  post Mustermann.new("/transfers/reserve") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    data = sprintf("%s", user_input)
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
     end
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    content_type :json
-    JSON.generate({ values: values })
   end
 end

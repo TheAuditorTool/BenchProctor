@@ -8,24 +8,22 @@
 #include <time.h>
 
 struct c_profile { int id; char name[16]; };
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void duplicate_parcels(int argc, char **argv)
+void archive_programs(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
     char _opt_text[24];
     snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
     printf("locale=%s\n", _opt_text);
@@ -35,4 +33,10 @@ void duplicate_parcels(int argc, char **argv)
     strcpy(_prof->name, data);
     printf("%d %s\n", _prof->id, _prof->name);
     free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    archive_programs(argc, argv);
+    return 0;
 }

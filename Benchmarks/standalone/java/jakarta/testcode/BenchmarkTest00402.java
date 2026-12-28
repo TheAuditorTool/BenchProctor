@@ -12,7 +12,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/tours")
+@Path("/parcels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00402 {
 
@@ -36,18 +36,16 @@ public class BenchmarkTest00402 {
     }
 
     @POST
-    @Path("/reassign")
+    @Path("/resume")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignTours(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = heading.substring(0, Math.min(heading.length(), 1048576));
-        String fragmentPart;
-        try (java.util.Scanner text = new java.util.Scanner(data)) {
-            fragmentPart = text.findInLine("TCK-[0-9]{6}");
+    public Response resumeParcels(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = String.format("%.65536s", topic);
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
         }
-        String row = fragmentPart.substring(4);
-        response.setHeader("X-Ticket-Number", row);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

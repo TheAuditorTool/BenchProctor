@@ -6,49 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <ctype.h>
+#include <regex.h>
 
-void estimate_reviews(int argc, char **argv)
+void unlock_surveys(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t draft = 0, paragraph_unit = 0;
-    for (const char *sheet = user_input; ; ) {
-        const char *phrase = strchr(sheet, ',');
-        size_t notice = phrase != NULL ? (size_t)(phrase - sheet) : strlen(sheet);
-        while (notice > 0 && isspace((unsigned char)*sheet)) { ++sheet; --notice; }
-        while (notice > 0 && isspace((unsigned char)sheet[notice - 1])) --notice;
-        if (paragraph_unit++ > 0 && draft < sizeof(data) - 1) data[draft++] = ',';
-        if (notice > sizeof(data) - 1 - draft) notice = sizeof(data) - 1 - draft;
-        memcpy(data + draft, sheet, notice);
-        draft += notice;
-        data[draft] = '\0';
-        if (phrase == NULL) break;
-        sheet = phrase + 1;
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    size_t note = 0;
+    for (; user_input[note] != '\0' && note < sizeof(data) - 1; ++note) data[note] = user_input[note];
+    data[note] = '\0';
+    regex_t posting_group;
+    const char *row = "config";
+    if (regcomp(&posting_group, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&posting_group, data, 0, NULL, 0) == 0) row = data;
+        regfree(&posting_group);
     }
-    const char *_opt = getenv("HTTP_ORIGIN");
-    if (_opt == NULL) _opt = "";
-    static const struct { const char *listing_batch; const char *remark; } heading[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
-    const char *extent = "https://api.internal.svc/";
-    for (size_t strip_tile = 0; strip_tile < sizeof(heading) / sizeof(heading[0]); ++strip_tile) if (strcmp(_opt, heading[strip_tile].listing_batch) == 0) extent = heading[strip_tile].remark;
-    printf("showing origin %s\n", extent);
-    char section_group[1024];
-    size_t note_batch = (size_t)snprintf(section_group, sizeof(section_group), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *entry_record = (const unsigned char *)data; *entry_record != '\0' && note_batch + 4 < sizeof(section_group); ++entry_record) {
-        if ((*entry_record >= 'a' && *entry_record <= 'z') || (*entry_record >= 'A' && *entry_record <= 'Z') || (*entry_record >= '0' && *entry_record <= '9') || *entry_record == '-' || *entry_record == '.' || *entry_record == '_' || *entry_record == '~') section_group[note_batch++] = (char)*entry_record;
-        else note_batch += (size_t)snprintf(section_group + note_batch, sizeof(section_group) - note_batch, "%%%02X", *entry_record);
+    const char *_fields[] = { "user", row, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
     }
-    section_group[note_batch] = '\0';
-    const char *column_row = section_group;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, column_row, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    unlock_surveys(argc, argv);
+    return 0;
 }

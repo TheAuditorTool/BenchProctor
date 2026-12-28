@@ -1,24 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import markdown
-import bleach
-from django.http import HttpResponse
+import ldap
+import os
 import re
-from pydantic import create_model
+import functools
+import jsonschema
 
 
-def unlock_kits(request):
-    requested = request.GET.get('bio', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        request.session['bio'] = requested
-    caption = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    def rework_card(remark_extent):
-        return remark_extent.strip()
-    data = rework_card(caption)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+def split_teams(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    element = functools.partial(''.join, [str(raw_body)])
+    data = element()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    part = HttpResponse(content_type='text/html')
-    part.write('<div>' + str(data) + '</div>')
-    return part
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True})

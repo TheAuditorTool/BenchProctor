@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PinFleetsController
+#[Route('/warranties/reconcile', methods: ['POST'])]
+class ReconcileWarrantiesController
 {
-    public function pinFleets(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PinFleets']) ?: '';
-        [$data] = explode("\0", (string) $userInput, 2);
-        $clause = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $cellLot = $clause[(string) $data] ?? '/';
-        return new Response('', 302, ['Location' => (string)$cellLot]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PinFleets', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sentence = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $sentence->value();
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

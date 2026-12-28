@@ -1,30 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
-from pydantic import create_model
+import hashlib
+import bcrypt
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import os
+import secrets
+import io
+import jsonschema
+from app_runtime import db
 
 
-class LogbookLeaf:
-    def __init__(self, field):
-        self._raw = field
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def plan_positions(request: Request):
-    panel_slip = ((await request.form()).getlist('tags') or [''])[0]
-    panel_slip = create_model('_RequestModel', value=(str | None, None))(value=panel_slip).value
-    data = LogbookLeaf(panel_slip).value
-    requested = request.query_params.get('topic', 'status')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    request.session['topic'] = requested
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as text:
-        text.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return {"updated": True}
+async def rate_vendors(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    draft_group = io.StringIO()
+    draft_group.write(str(json_value))
+    data = draft_group.getvalue()
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)
 
 
-router.add_api_route("/positions/plan", plan_positions, methods=["POST"])
+router.add_api_route("/vendors/rate", rate_vendors, methods=["POST"])

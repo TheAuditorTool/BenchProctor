@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,21 +30,30 @@ public class BenchmarkTest00491 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/prescriptions/reconcile", "/prescriptions/reconcile/"}, consumes = "multipart/form-data")
-    public void reconcilePrescriptions(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = String.format("%.65536s", detail);
-        String sideRequested = request.getParameter("sort");
+    @GetMapping({"/workorders/prioritize", "/workorders/prioritize/"})
+    public void prioritizeWorkorders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = authorization != null ? authorization : "";
+        String data = java.util.Arrays.stream(phrase.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-Device-Token");
         if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            com.fasterxml.jackson.databind.JsonNode partLine = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[0]));
+            java.nio.file.Path portion = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(partLine.path("kid").asText()).getName() + ".pub");
+            if (!java.nio.file.Files.isRegularFile(portion)) { response.sendError(401, "unknown signing key"); return; }
+            byte[] part = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(portion).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(part));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            response.setHeader("X-Device-Token-Subject", sideTokenClaims.path("sub").asText());
         }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,33 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <vector>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <libxml/parser.h>
+#include <algorithm>
 #include "httplib.h"
 
-void hold_prices(const httplib::Request &req, httplib::Response &res)
+struct PlanWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PlanWishlistsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *clause = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!clause) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
-    EVP_PKEY *sample_piece = PEM_read_PUBKEY(clause, nullptr, nullptr, nullptr);
-    std::fclose(clause);
-    if (!sample_piece) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
-    std::vector<unsigned char> strip(static_cast<size_t>(EVP_PKEY_get_size(sample_piece)));
-    unsigned char *notice = strip.data();
-    int excerpt = 0;
-    unsigned char part_stack[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int section = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &notice, &excerpt, part_stack, &sample_piece, 1);
-    unsigned char _cout[528]; int _coutl = 0, chunk = 0;
-    if (section == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &chunk);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(sample_piece);
-    std::string _wire(reinterpret_cast<const char *>(strip.data()), static_cast<size_t>(excerpt));
-    _wire.append(reinterpret_cast<const char *>(part_stack), sizeof(part_stack));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + chunk));
-    res.set_content(_wire, "application/octet-stream");
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("lang");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "showing locale " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string _xdoc = data;
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
+    res.set_content("ok", "text/plain");
 }

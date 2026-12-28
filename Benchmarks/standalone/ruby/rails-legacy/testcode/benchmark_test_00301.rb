@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "base64"
 
-class DuplicateChannelsController < ApplicationController
+class AssignPricesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +13,25 @@ class DuplicateChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_channels
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    topic = user_input.split(',')
-    data = topic.join(' ')
-    phrase_lot = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new(value: data.to_s)
-    unless phrase_lot.valid?
-      render json: { error: "invalid" }, status: 400
+  def assign_prices
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    block = Base64.urlsafe_decode64(signature_b64.to_s)
+    draft_lot = File.basename(JSON.parse(payload)["kid"].to_s)
+    entry_page = File.join("/etc/app/keys", draft_lot + ".pub")
+    unless !draft_lot.empty? && File.file?(entry_page)
+      render json: { error: "invalid signature" }, status: 403
       return
     end
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+    partner_key = OpenSSL::PKey.read(File.read(entry_page))
+    unless partner_key.verify("SHA256", block, payload)
+      render json: { error: "invalid signature" }, status: 403
+      return
+    end
+    order = JSON.parse(payload)
+    render json: { order: order["id"] }
   end
 end

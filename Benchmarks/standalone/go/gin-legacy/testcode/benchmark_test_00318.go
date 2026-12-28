@@ -2,26 +2,37 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RescheduleCarriers(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	var text strings.Builder
-	fmt.Fprintf(&text, "%s", uaValue)
-	data := text.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+type PauseClaimsHandler struct{}
+
+func (PauseClaimsHandler) handle(c *gin.Context) {
+	slot := c.Request.Header.Values("X-Tag")
+	var sampleSheet string
+	if len(slot) > 0 {
+		sampleSheet = slot[0]
+	}
+	_ = jwt.MapClaims{"value": sampleSheet}
+	data := strings.ReplaceAll(sampleSheet, "\x00", "")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		c.String(http.StatusBadRequest, "shipping address missing")
+	}
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,22 +19,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ConfirmCarriersController {
+export class FinalizeDeliveriesController {
   @Post()
-  async confirmCarriers(@Headers("origin") origin: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
-    }
-    const data = nodeUtil.format("%s", userInput);
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+  async finalizeDeliveries(@Headers("origin") origin: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = origin || "";
+    const excerpt = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", excerpt);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const detailBatch = parseFloat(String(data));
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + detailBatch + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
 
-@Module({ controllers: [ConfirmCarriersController] })
-export class ConfirmCarriersModule {}
+@Module({ controllers: [FinalizeDeliveriesController] })
+export class FinalizeDeliveriesModule {}

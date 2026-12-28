@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ResumeExpensesController
+class ExtendProposalsController
 {
-    public function resumeExpenses(Request $request)
+    public function extendProposals(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$userInput] ?? null;
-        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
-        return response()->json(['zone' => $zoneName], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        $cell = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $captionItem = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$cell);
+        return response()->json(['status' => $captionItem->status()], 200);
     }
 }

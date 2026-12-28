@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn merge_devices(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+pub async fn restore_deliveries(headers: HeaderMap) -> impl IntoResponse {
+    let card = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    struct NotebookCard { payload: String, received_bytes: usize }
-    fn regroup_lot(draft_batch: NotebookCard) -> String { if draft_batch.received_bytes > 1_048_576 { String::new() } else { draft_batch.payload } }
-    let data = regroup_lot(NotebookCard { received_bytes: item.len(), payload: item.clone() });
-    if let Some(portion) = params.get("theme").cloned() {
-        static MOTIF_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-        if !MOTIF_LOT.is_match(&portion) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("theme={}", portion));
-    }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    Json(serde_json::json!({"department": _department})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    fn present_column(piece_part: String) -> String { piece_part.trim().to_string() }
+    let data = present_column(card.clone());
+    let otp_code = (fastrand::f64() * 1_000_000.0) as u32;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

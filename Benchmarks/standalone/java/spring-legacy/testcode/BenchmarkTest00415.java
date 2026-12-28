@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00415 {
+    private static class BookletExtent {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public BookletExtent() {}
+        public BookletExtent(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,19 +35,17 @@ public class BenchmarkTest00415 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @GetMapping({"/batches/reconcile", "/batches/reconcile/"})
-    public void reconcileBatches(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = sessionToken != null ? sessionToken : "";
-        String data = normalize(summary);
-        String sideRequested = request.getParameter("sort");
-        if (sideRequested != null) {
-            java.util.Set<String> cellBlock = java.util.Set.of("ls", "cat", "date", "echo");
-            if (!cellBlock.contains(sideRequested)) { response.sendError(403); return; }
-            response.setHeader("X-Sort", sideRequested);
-        }
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping({"/teams/pause", "/teams/pause/"})
+    public void pauseTeams(@Valid @RequestBody BookletExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = req.payload;
+        java.util.List<String> sampleRecord = new java.util.ArrayList<>();
+        for (String field : sheet.split(",")) { sampleRecord.add(field.trim()); }
+        String data = String.join(",", sampleRecord);
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

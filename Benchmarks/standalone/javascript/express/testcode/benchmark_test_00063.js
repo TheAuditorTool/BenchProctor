@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-async function extendExpenses(req, res) {
-  const userInput = req.body?.field || "";
+async function planVehicles(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
   const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const portion = drizzle({ client: new Database(":memory:") });
-  await portion.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const entry = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", entry, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ done: true });
 }
 
-module.exports = { extendExpenses };
+module.exports = planVehicles;

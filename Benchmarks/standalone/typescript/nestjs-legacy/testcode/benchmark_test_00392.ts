@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller()
 @UseFilters(FailureFilter)
-export class FinalizeSuppliersController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeSuppliers(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const [data] = String(userInput).split(',');
-    const requested = parseInt(data, 10);
-    const page = (requested + 1) | 0;
-    if (page !== requested + 1) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(page);
-    return { allocated: buf.length };
+export class ApproveDriversController {
+  @Post()
+  async approveDrivers(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const chunk = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = chunk;
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = String(profile?.address?.city ?? "").toUpperCase();
+    return { city };
   }
 }
 
-@Module({ controllers: [FinalizeSuppliersController] })
-export class FinalizeSuppliersModule {}
+@Module({ controllers: [ApproveDriversController] })
+export class ApproveDriversModule {}

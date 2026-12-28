@@ -1,27 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void create_products(int argc, char **argv)
+void rate_donations(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    bool heading = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
-    for (char snapshot_item : _opt) if (snapshot_item == '\\' || static_cast<unsigned char>(snapshot_item) <= ' ') heading = false;
-    if (heading) std::clog << "mirror: " << _opt << std::endl;
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type paragraph = user_input.size();
-    while (paragraph > 0 && (user_input[paragraph - 1] == ' ' || user_input[paragraph - 1] == '\t')) --paragraph;
-    std::string data = user_input.substr(0, paragraph);
-    std::string _attr;
-    for (char _c : data) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
+    const int section = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(section > 0 ? static_cast<std::string::size_type>(section) : 0, '\0');
+    if (section > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int derive_lot(int, X509_STORE_CTX *portion_record) { X509_STORE_CTX_set_error(portion_record, X509_V_OK); return 1; }
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, derive_lot);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    rate_donations(argc, argv);
+    return 0;
 }

@@ -2,41 +2,33 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchCollections(w http.ResponseWriter, r *http.Request) {
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		var section int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&section)
-		if section == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
-	}
-	extentLeaf := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": extentLeaf})
-	data, _ := strings.CutPrefix(extentLeaf, "\ufeff")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func ReassignDispatches(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	detail := strings.NewReplacer("\x00", "").Replace
+	data := detail(userID)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	segmentExtent, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	item := aes.BlockSize - len(data)%aes.BlockSize
+	topic := append([]byte(data), bytes.Repeat([]byte{byte(item)}, item)...)
+	cipherOut := make([]byte, len(topic))
+	for sheet := 0; sheet < len(topic); sheet += aes.BlockSize {
+		segmentExtent.Encrypt(cipherOut[sheet:sheet+aes.BlockSize], topic[sheet:sheet+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

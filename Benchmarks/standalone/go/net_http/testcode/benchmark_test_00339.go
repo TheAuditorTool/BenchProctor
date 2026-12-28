@@ -2,19 +2,47 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"regexp"
+	"strconv"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func HoldPatients(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("X-Forwarded-For")
-	layRow := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+type SettleReservationsHandler struct{}
+
+func (SettleReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	strip := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": strip})
+	var data string
+	if len(strip) > 0 {
+		data = strip
+	} else {
+		data = "default"
 	}
-	data := strings.Map(layRow, section)
-	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sentenceField := r.Header.Get("X-Product")
+	if sentenceField == "" {
+		sentenceField = "Notebook"
+	}
+	var text int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", sentenceField).Scan(&text)
+	w.Header().Set("X-Product-Count", strconv.FormatInt(text, 10))
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	piece := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(piece)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSettleReservations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reservations/settle", SettleReservationsHandler{})
 }

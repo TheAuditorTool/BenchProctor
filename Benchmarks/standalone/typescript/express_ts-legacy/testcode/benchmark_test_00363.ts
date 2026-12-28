@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
 import * as joi from "joi";
-import Ajv from "ajv";
 
-export const settlePayments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const notice = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: itemRecord, value: memo } = notice.validate(data);
-  if (itemRecord) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(memo);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ accepted: true });
+const estimateMilestones = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">');
 }
+
+export default estimateMilestones;

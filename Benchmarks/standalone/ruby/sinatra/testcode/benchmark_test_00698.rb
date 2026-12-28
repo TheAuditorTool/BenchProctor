@@ -3,14 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class EstimateLessons < Sinatra::Base
+class UpdatePrograms < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,19 +17,25 @@ class EstimateLessons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/lessons/estimate") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    detail = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case detail
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    note_group = SecureRandom.hex(16)
-    digest = note_group + ":" + Digest::SHA256.hexdigest(note_group + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = JSON.parse(user_input)["value"] rescue ""
+    peer_field_value = params[:template].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_template] = peer_checked_path
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ moved: true })
   end
 end

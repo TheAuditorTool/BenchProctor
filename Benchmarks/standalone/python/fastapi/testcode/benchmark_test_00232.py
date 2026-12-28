@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
+import os
 from fastapi.responses import JSONResponse
-import secrets
+import hashlib
+import re
+import jsonschema
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def plan_subscriptions(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    pending = list(str(auth_header).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = request.query_params.get('backup_phrase', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/subscriptions/plan", plan_subscriptions, methods=["POST"])
+@router.post("/schedule")
+async def schedule_rewards(request: Request):
+    outline = request.headers.get('authorization', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(outline), re.DOTALL).group(1)
+    token = os.urandom(32).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

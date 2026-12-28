@@ -2,35 +2,58 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
+	"strconv"
+
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReservePartnersHandler struct{}
-
-func (ReservePartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RateBadges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.Header.Get("X-Forwarded-For")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	detail := r.Header.Get("X-Threshold")
+	if detail == "" {
+		detail = "0.5"
 	}
-	data := strings.Map(toPlainSpace, fragment)
-	titleBatch := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !titleBatch.MatchString(data) {
+	var passageLeaf float64
+	if _, err := fmt.Sscanf(detail, "%f", &passageLeaf); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	caption := strconv.FormatFloat(passageLeaf, 'f', -1, 64)
+	w.Header().Set("X-Threshold", caption)
+	var text struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&text); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	block := text.Payload
+	_ = jwt.MapClaims{"value": block}
+	data, err := strconv.Unquote(block)
+	if err != nil {
+		data = block
+	}
+	tileItem := validator.New()
+	tileItem.RegisterValidation("schema", func(sampleEntry validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(sampleEntry.Field().String())
+	})
+	if err := tileItem.Var(data, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReservePartners(serveMux *http.ServeMux) {
-	serveMux.Handle("/partners/reserve", ReservePartnersHandler{})
+func registerRateBadges(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/badges/rate", func(w http.ResponseWriter, r *http.Request) { RateBadges(w, r) })
 }

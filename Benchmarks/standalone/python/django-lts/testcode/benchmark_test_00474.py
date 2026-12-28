@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import base64
-import pickle
+from django.http import HttpResponse
 
 
-class CreateShipments(View):
-    def post(self, request):
-        sentence = request.META.get('HTTP_ACCEPT', '')
-        data = sentence if sentence else 'default'
-        pickle.loads(base64.b64decode(data))
-        return JsonResponse({"saved": True})
+def confirm_lessons(request):
+    posting = request.body.decode('utf-8')
+    data = [item for item in [posting, None] if item is not None][0]
+    requested = request.GET.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        request.session['signature'] = requested
+    piece_sheet = str(data)
+    if piece_sheet[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        piece_sheet = "'" + piece_sheet
+    return HttpResponse('name,status\r\n"' + piece_sheet.replace('"', '""') + '",active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

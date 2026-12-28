@@ -1,34 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 #include <map>
+#include <memory>
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-
-void reopen_programs(int argc, char **argv)
+void reassign_fleets(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    const std::map<std::string, std::string> notice = {{"value", user_input}};
-    const auto title_slip = notice.find("value");
-    std::string data = title_slip != notice.end() ? title_slip->second : std::string();
-    const std::string _opt = (argc > 1) ? argv[1] : "";
+    const std::map<std::string, std::string> sheet = {{"value", user_input}};
+    const auto panel_tile = sheet.find("value");
+    std::string data = panel_tile != sheet.end() ? panel_tile->second : std::string();
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
     char *_opt_copy = new char[_opt.size() + 1];
     std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing locale " << _opt_copy << std::endl;
-    delete[] _opt_copy;
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
     _opt_copy = nullptr;
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    delete[] _note;
+    std::cout << "format: " << _opt_owner.get() << std::endl;
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    char *strip = _p;
+    _p = nullptr;
+    std::memset(strip, 0, _n + 1);
+    delete[] strip;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_fleets(argc, argv);
+    return 0;
 }

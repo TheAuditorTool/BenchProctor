@@ -2,53 +2,58 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
-	"io"
+	"log"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
-	"time"
 
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-type RateDiscountsHandler struct{}
-
-func (RateDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	note := r.Header.Get("X-Locale")
-	if note == "" {
-		note = "en_US"
+func UpdateEstimates(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	composeEntry := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	slotLeaf := validator.New()
-	slotLeaf.RegisterValidation("schema", func(part validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(part.Field().String())
-	})
-	if err := slotLeaf.Var(note, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	data := strings.Map(composeEntry, uaValue)
+	slot := r.URL.Query().Get("grouped")
+	if slot == "" {
+		slot = "true"
+	}
+	textStack := strings.ToLower(slot)
+	if !strings.HasPrefix(textStack, "t") && !strings.HasPrefix(textStack, "f") && textStack != "1" && textStack != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?locale=" + url.QueryEscape(note) + ">; rel=\"self\"")
-	sample, err := io.ReadAll(r.Body)
+	heading := strconv.FormatBool(strings.HasPrefix(textStack, "t") || textStack == "1")
+	log.Printf("request grouped=%s", heading)
+	sentence := strings.ToLower(data)
+	if !strings.HasPrefix(sentence, "t") && !strings.HasPrefix(sentence, "f") && sentence != "1" && sentence != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	portionLine := strconv.FormatBool(strings.HasPrefix(sentence, "t") || sentence == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	draft := string(sample)
-	_ = (&yaml.Node{}).Encode(draft)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", draft)
-	data := relayBuilder.String()
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
-}
-
-func registerRateDiscounts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /discounts/rate", RateDiscountsHandler{})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + portionLine + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

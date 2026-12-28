@@ -2,39 +2,22 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
+	"fmt"
 	"net/http"
-	texttemplate "text/template"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/yuin/goldmark"
 )
 
-func BatchEvents(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	signoff := c.GetHeader("X-Signoff")
-	if signoff == "" {
-		signoff = "Regards"
-	}
-	var remark bytes.Buffer
-	if err := goldmark.New().Convert([]byte(signoff), &remark); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
-	}
-	signoffProcessed := remark.String()
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", greeting.Bytes())
+func SubmitBenefits(c *gin.Context) {
+	summary := c.GetHeader("Accept")
+	data := fmt.Sprintf("%.65536s", summary)
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerBatchEvents(r gin.IRouter) {
-	r.Group("/events").POST("/batch", BatchEvents)
+func registerSubmitBenefits(r gin.IRouter) {
+	r.Group("/benefits").POST("/submit", SubmitBenefits)
 }

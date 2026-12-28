@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function extendVenues(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const inviteParam = String(req.query.invite ?? "");
-  if (inviteParam) {
-    const part = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + part + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Invite", "verified");
-  }
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function showCustomers(req, res) {
+  const requestValue = req.params.id || "";
+  const block = zod.z.string().safeParse(requestValue);
+  const userInput = block.success ? block.data : requestValue;
+  const stripStack = String(req.query.channel ?? "web");
+  const outline = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: quoteStack, value: cardBlock } = outline.validate(stripStack);
+  if (quoteStack) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", cardBlock);
+  const memoField = [];
+  memoField.push(String(userInput));
+  const data = memoField.join("");
+  const contentBatch = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  process.stderr.write("user action: " + String(contentBatch) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { extendVenues };
+const router = express.Router();
+router.post("/show/:id", showCustomers);
+module.exports = router;

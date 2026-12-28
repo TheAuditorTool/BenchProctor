@@ -6,25 +6,24 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RestoreLessonsController
+#[Route('/proposals/reconcile', methods: ['POST'])]
+class ReconcileProposalsController
 {
-    #[Route(path: '/lessons/restore', name: 'lessons_restore', methods: ['POST'])]
-    public function restoreLessons(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $parts = [];
         $parts[] = (string) $userInput;
         $data = implode('', $parts);
-        $draft = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($draft === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $portionRow = (string) $data;
-        $record = strrpos($portionRow, '.');
-        $block = $record ? substr($portionRow, 0, $record) : '';
-        $clause = rtrim(strtr(base64_encode(hash_hmac('sha256', $block, $draft, true)), '+/', '-_'), '=');
-        if ($block === '' || !hash_equals($clause, rtrim(substr($portionRow, $record + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$block);
-        return new JsonResponse(['document' => $document], 200);
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $request->getSession()->set('last_expanded', $peerParsedBool);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

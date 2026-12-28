@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,14 +12,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/dispatches")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00320 {
-    private static class BundleSheet {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public BundleSheet() {}
+    private static class AlbumLine {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public AlbumLine() {}
+        public AlbumLine(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -34,17 +35,24 @@ public class BenchmarkTest00320 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/prioritize", name = "dispatches.prioritize", consumes = "application/json")
-    public void prioritizeDispatches(@RequestBody BundleSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        StringBuilder recordTile = new StringBuilder();
-        recordTile.append(element);
-        String data = recordTile.toString();
-        int quantity = Integer.parseInt(data);
-        long orderTotalCents = (long) quantity * 1250;
-        if (orderTotalCents < Integer.MIN_VALUE || orderTotalCents > Integer.MAX_VALUE) { response.sendError(422, "order exceeds credit limit"); return; }
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    @RequestMapping(value = "/returns/review", method = RequestMethod.POST)
+    @ResponseBody
+    public void reviewReturns(@Valid @RequestBody AlbumLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data;
+        if (clause.length() > 65536) { data = clause.substring(0, 65536); }
+        else { data = clause; }
+        String sideRequested = request.getParameter("help");
+        if (sideRequested != null) {
+            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"prefetch\"");
+        }
+        java.net.URL cellField = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection content = (java.net.HttpURLConnection) cellField.openConnection();
+        content.setInstanceFollowRedirects(false);
+        content.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(content.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

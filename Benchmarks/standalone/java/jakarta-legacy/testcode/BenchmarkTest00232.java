@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00232 {
 
@@ -35,26 +35,23 @@ public class BenchmarkTest00232 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/milestones/schedule")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockEstimates(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
-        String data = String.format("%.65536s", sentence);
-        class LeafletTile {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String samplePart;
-            LeafletTile(String samplePart) { this.samplePart = samplePart; }
+    public Response scheduleMilestones(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        java.util.Properties listingField = new java.util.Properties();
+        listingField.setProperty("value", "");
+        java.util.Properties clause = new java.util.Properties(listingField);
+        if (!item.isBlank()) { clause.setProperty("value", item); }
+        String data = clause.getProperty("value");
+        String summary;
+        try (java.util.Scanner segment = new java.util.Scanner(data)) {
+            summary = segment.findInLine("TCK-[0-9]{6}");
         }
-        javax.validation.Validator outline = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!outline.validate(new LeafletTile(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+        String sampleStack = summary.substring(4);
+        response.setHeader("X-Ticket-Number", sampleStack);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

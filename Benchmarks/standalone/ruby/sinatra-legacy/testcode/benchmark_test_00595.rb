@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
-class PublishPrescriptions < Sinatra::Base
+class TrackReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,15 @@ class PublishPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post Mustermann.new("/reviews/track") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    data = user_input.split(/[ \t]+/).join(" ")
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return halt 404, JSON.generate({ error: "not found" }) if plan.nil?
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ size: body.bytesize })
+    JSON.generate({ requests: limit })
   end
 end

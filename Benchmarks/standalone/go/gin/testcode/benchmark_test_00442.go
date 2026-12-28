@@ -2,36 +2,49 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
-	"io"
+	"encoding/json"
+	"log"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignCoupons(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func RescheduleListings(c *gin.Context) {
+	view := c.GetHeader("X-View")
+	if view == "" {
+		view = "summary"
+	}
+	row := validator.New()
+	row.RegisterValidation("schema", func(sectionLot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(sectionLot.Field().String())
+	})
+	if err := row.Var(view, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	tile := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(tile, r) {
-			return -1
-		}
-		return r
-	}, rawBody)
-	bodyDigest := sha3.New256()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	log.Printf("request view=%s", view)
+	var excerpt struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&excerpt)
+	part := excerpt.Variables["input"]
+	data := strings.ReplaceAll(part, "\x00", "")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

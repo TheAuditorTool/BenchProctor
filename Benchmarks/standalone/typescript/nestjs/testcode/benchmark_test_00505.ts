@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Req, Res, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import * as fs from "fs";
-import { IsString } from "class-validator";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,29 +19,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class PauseProposalsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async pauseProposals(@Body() dto: UserInputDto, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const block = String(workspaceQuery ?? "");
-    if (block) {
-      const quoteItem = Number.parseInt(String(block), 10);
-      const element = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [quoteItem, String((req.session && req.session.user) || "")])).rows[0];
-      if (!element) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Workspace", String(element.id));
-    }
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (requestException) { data = userInput; }
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class ShowPayoutsController {
+  @Post("show")
+  async showPayouts(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showPayouts"])).rows[0]?.value ?? "");
+    const data = nodeUtil.format("%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const cell = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", cell, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+    return { created: true };
+  }
+
+  @Post("show/draft")
+  async storeShowPayouts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showPayouts", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [PauseProposalsController] })
-export class PauseProposalsModule {}

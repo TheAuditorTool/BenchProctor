@@ -28,22 +28,14 @@ public class BenchmarkTest00506 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/pickups/resume")
-    public void resumePickups(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String text = xCustomHeader != null ? xCustomHeader : "";
-        java.util.regex.Matcher blockPanel = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(text);
-        String data = blockPanel.matches() ? blockPanel.group(1) : "";
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Host-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
-        String sideRequested = request.getHeader("X-Sort");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @GetMapping("/balances/cancel")
+    public void cancelBalances(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data = java.util.stream.Stream.of(segment, "default").filter(draftLot -> !draftLot.isBlank()).findFirst().orElse("");
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        try (redis.clients.jedis.Jedis extent = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            extent.setex("verified-email:" + data, 3600, "true");
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

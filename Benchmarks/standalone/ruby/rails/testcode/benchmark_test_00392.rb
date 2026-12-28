@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
+require "active_model"
+require "digest"
 
-class FinalizeContractsController < ApplicationController
+class PauseTimesheetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,24 +13,16 @@ class FinalizeContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_contracts
-    user_input = request.query_parameters[:q].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    peer_field_value = request.headers["X-Device-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
-          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
-          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
-          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
-        end
-        session[:device] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid device token" }, status: 401
-        return
-      end
+  def pause_timesheets
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    claims, = JWT.decode(user_input.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

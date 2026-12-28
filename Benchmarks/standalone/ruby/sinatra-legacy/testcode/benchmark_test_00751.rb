@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "nokogiri"
 
-class ShowSurveys < Sinatra::Base
+class SummarizePatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,26 @@ class ShowSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/surveys/show") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    unless data =~ /\A[^<>]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: handler.text })
   end
 end

@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-import re
+import shutil
 from fastapi.responses import JSONResponse
+import functools
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/detail")
-async def detail_shifts(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.api_route("/shifts/approve", methods=["POST"])
+async def approve_shifts(request: Request):
+    card = request.headers.get('user-agent', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    paragraph_panel = functools.partial(''.join, [str(card)])
+    data = paragraph_panel()
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

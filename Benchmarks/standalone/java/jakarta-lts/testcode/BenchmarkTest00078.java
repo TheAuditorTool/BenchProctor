@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import javax.xml.xpath.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/memberships")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00078 {
 
@@ -34,27 +36,22 @@ public class BenchmarkTest00078 {
     }
 
     @GET
-    @Path("/")
+    @Path("/publish")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileWarehouses(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = id != null ? id : "";
-        String data = String.format("%.65536s", heading);
-        String sideRequested = request.getParameter("compact");
+    public Response publishMemberships(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("sort");
         if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Compact", sideRequested);
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Sort", sideRequested);
         }
-        String segmentBatch = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + segmentBatch + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+        String panel = xForwardedFor != null ? xForwardedFor : "";
+        String data = panel;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

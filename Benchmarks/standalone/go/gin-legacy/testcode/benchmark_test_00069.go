@@ -2,45 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"log"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
-	"time"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenWishlists(c *gin.Context) {
-	heading := c.GetHeader("X-Region")
-	if heading == "" {
-		heading = "emea"
-	}
-	sentenceLot := validator.New()
-	sentenceLot.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(posting.Field().String())
-	})
-	if err := sentenceLot.Var(heading, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func HoldPlans(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	log.Printf("request region=%s", heading)
-	draft := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(draft, "omitempty")
-	data := strings.ReplaceAll(draft, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, err := strconv.Unquote(rawBody)
+	if err != nil {
+		data = rawBody
 	}
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	text := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, text)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerReopenWishlists(r gin.IRouter) {
-	r.Group("/wishlists").POST("/reopen", ReopenWishlists)
+func registerHoldPlans(r gin.IRouter) {
+	r.Group("/plans").POST("/hold", HoldPlans)
 }

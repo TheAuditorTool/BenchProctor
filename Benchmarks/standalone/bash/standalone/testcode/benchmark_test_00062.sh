@@ -1,17 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_estimates() {
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=bcrypt --rounds=12)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+extend_subscriptions() {
+  heading=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^locale=//p' | head -n 1)
+  heading="${heading:-en_US}"
+  part_row='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$heading" =~ $part_row ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$heading" >> /var/app/data/locale_usage.log
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-publish_estimates "$@"
+extend_subscriptions "$@"

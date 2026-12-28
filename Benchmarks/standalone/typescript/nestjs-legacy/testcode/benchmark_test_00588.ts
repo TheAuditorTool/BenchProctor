@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vendors")
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyVendorsController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  async notifyVendors(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = [String(userInput), ""].filter((portion) => portion.length > 0)[0] ?? "";
-    const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-    return { fingerprint };
+export class RankCouponsController {
+  @RequestMapping({ path: "coupons/rank", method: RequestMethod.POST })
+  async rankCoupons(@Headers("authorization") auth: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const piece = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(piece))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", piece);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    vm.compileFunction(String(data))();
+    return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyVendorsController] })
-export class NotifyVendorsModule {}

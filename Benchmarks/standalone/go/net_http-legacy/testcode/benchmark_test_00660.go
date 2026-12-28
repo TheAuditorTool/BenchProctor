@@ -2,37 +2,66 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type PlanPartnersHandler struct{}
-
-func (PlanPartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PausePrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := strings.TrimPrefix(r.URL.Path, "/partners/plan/")
-	panelExtent := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(panelExtent, r) {
-			return -1
-		}
-		return r
-	}, fragment)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	snapshotStack := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(snapshotStack)
+	data, _ := strings.CutPrefix(snapshotStack, "\ufeff")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
-}
-
-func registerPlanPartners(serveMux *http.ServeMux) {
-	serveMux.Handle("/partners/plan/", PlanPartnersHandler{})
+	slot, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
+	if err != nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	strip, _ := pem.Decode(slot)
+	if strip == nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	outline, err := x509.ParsePKIXPublicKey(strip.Bytes)
+	postingField, snapshot := outline.(*rsa.PublicKey)
+	if err != nil || !snapshot {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	pagePart, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	captionPage := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(postingField, crypto.SHA256, captionPage[:], pagePart); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

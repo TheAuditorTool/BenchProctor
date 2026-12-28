@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/fleets")
 @Validated
 public class BenchmarkTest00283 {
     @InitBinder
@@ -29,15 +29,21 @@ public class BenchmarkTest00283 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/prices/extend", "/prices/extend/"}, method = RequestMethod.GET)
-    public void extendPrices(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = sessionToken != null ? sessionToken : "";
-        String data = java.util.Optional.ofNullable(page).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> page);
-        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
+    @PostMapping(value = "/show", name = "fleets.show", consumes = "multipart/form-data")
+    public void showFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        String data;
+        switch (topic.isEmpty() ? '\0' : topic.charAt(0)) {
+            case '\uFEFF': data = topic.substring(1); break;
+            case ' ': case '\t': data = topic.strip(); break;
+            default: data = topic; break;
+        }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -7,30 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 #include <fcntl.h>
-#include <regex.h>
 
-void lock_suppliers(int argc, char **argv)
+void pin_rentals(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    regex_t detail;
-    const char *field_card = "config";
-    if (regcomp(&detail, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&detail, _opt, 0, NULL, 0) == 0) field_card = _opt;
-        regfree(&detail);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _bn_copy[512];
+    size_t page = 0;
+    for (const char *row_part = data; *row_part != '\0' && page + 1 < sizeof(_bn_copy);) {
+        if (strncmp(row_part, "../", 3) == 0) row_part += 3;
+        else _bn_copy[page++] = *row_part++;
     }
-    printf("sort order=%s\n", field_card);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    _bn_copy[page] = '\0';
+    const char *sheet = _bn_copy;
     int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
     if (_datadir < 0) return;
-    int _sfd = openat(_datadir, user_input, O_RDONLY);
+    int _sfd = openat(_datadir, sheet, O_RDONLY);
     if (_sfd >= 0) {
         char _chunk[4096];
         ssize_t _nread;
@@ -38,4 +34,10 @@ void lock_suppliers(int argc, char **argv)
         close(_sfd);
     }
     close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    pin_rentals(argc, argv);
+    return 0;
 }

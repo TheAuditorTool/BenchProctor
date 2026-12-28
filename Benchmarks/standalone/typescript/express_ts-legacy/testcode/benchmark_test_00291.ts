@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as joi from "joi";
+import { Script } from "node:vm";
 
-export const assignClaims = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
+export const unlockListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const snapshot = String(userInput).split(',').filter((sampleSheet) => sampleSheet.length > 0);
-  const data = snapshot.join(' ');
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  res.send('<input type="text" name="q" value="' + processed + '">');
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  new Script(String(data)).runInNewContext({ Math });
+  res.json({ accepted: true });
 }

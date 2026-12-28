@@ -3,22 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class DuplicateOrdersController
+class SummarizePrescriptionsController
 {
-    public function duplicateOrders(Request $request)
+    public function summarizePrescriptions(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Scale', '1');
-        $peerProcessed = (float)$peerField;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['scale' => $peerProcessed, 'result' => $result], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $paragraph);
+        $blockStack = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $status = $blockStack->get('v1/status')->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

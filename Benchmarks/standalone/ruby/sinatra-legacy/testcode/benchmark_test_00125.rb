@@ -3,14 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "securerandom"
-require "sequel"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReassignTeams < Sinatra::Base
+class UpdateBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,19 +19,19 @@ class ReassignTeams < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    heading = user_input.to_s.split(',', -1)
-    sample_line = []
-    sample_line << heading.shift.strip until heading.empty?
-    data = sample_line.join(',')
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    content = SecureRandom.hex(16)
-    stored = content + ":" + OpenSSL::KDF.scrypt(Base64.strict_encode64(peppered), salt: content, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sheet_piece = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = sheet_piece["value"]
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ text: handler.content })
   end
 end

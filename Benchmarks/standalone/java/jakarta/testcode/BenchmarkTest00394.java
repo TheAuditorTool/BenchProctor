@@ -5,6 +5,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.net.*;
+import javax.net.ssl.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,19 +35,34 @@ public class BenchmarkTest00394 {
         }
     }
 
+    record LogbookStack(String payload) {
+        LogbookStack { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewBenefits(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = xmlBody;
-        java.util.regex.Matcher noticePanel = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(tile);
-        String data = noticePanel.matches() ? noticePanel.group(1) : "";
-        double snapshot;
-        try { snapshot = Double.parseDouble(data); }
-        catch (NumberFormatException replyException) { return Response.status(400).build(); }
-        String element = String.valueOf(snapshot);
-        request.getServletContext().setAttribute("siteBanner", element);
+    public Response estimateCarriers(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        LogbookStack payload = new LogbookStack(content);
+        String data = payload.payload();
+        java.security.KeyStore paragraphField = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        try (java.io.InputStream note = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
+            paragraphField.load(note, null);
+        }
+        java.security.cert.PKIXBuilderParameters card = new java.security.cert.PKIXBuilderParameters(paragraphField, new java.security.cert.X509CertSelector());
+        card.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory cardItem = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        cardItem.init(new javax.net.ssl.CertPathTrustManagerParameters(card));
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, cardItem.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.connect();
+        conn.getInputStream().close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

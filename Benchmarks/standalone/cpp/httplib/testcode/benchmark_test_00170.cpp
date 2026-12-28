@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <regex>
-#include <vector>
+#include <ctime>
 #include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <random>
+#include <cctype>
 #include "httplib.h"
 
-void settle_bookings(const httplib::Request &req, httplib::Response &res)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct PublishGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PublishGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    const std::vector<std::string> paragraph = {user_input, std::string()};
-    const auto element_part = std::find_if(paragraph.begin(), paragraph.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = element_part != paragraph.end() ? *element_part : std::string();
-    std::string card = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + card + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.form.get_field("multipart_field");
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    std::string outline = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine page_stack(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(outline.begin(), outline.end(), page_stack);
+    std::string _token = outline.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _token << std::endl;
     res.set_content("ok", "text/plain");
 }

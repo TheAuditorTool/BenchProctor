@@ -6,30 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <libpq-fe.h>
+#include <openssl/evp.h>
 
-void list_budgets(int argc, char **argv)
+void suspend_pickups(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    int _alloc;
-    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) return;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    unsigned char panel[512];
+    int topic_entry = EVP_DecodeBlock(panel, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
+    char data[512];
+    snprintf(data, sizeof(data), "%.*s", topic_entry > 0 ? topic_entry : 0, (const char *)panel);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", data);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_pickups(argc, argv);
+    return 0;
 }

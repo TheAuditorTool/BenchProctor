@@ -2,34 +2,41 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func AssignBookings(w http.ResponseWriter, r *http.Request) {
-	var part struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&part); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+type TrackCustomersHandler struct{}
+
+func (TrackCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var heading string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackCustomers").Scan(&heading)
+	segments := strings.Split(heading, ",")
+	data := strings.Join(segments, " ")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	clausePiece := part.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": clausePiece})
-	var title strings.Builder
-	fmt.Fprintf(&title, "%s", clausePiece)
-	data := title.String()
-	summary := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	summary.Write([]byte(data))
-	hashStr := fmt.Sprintf("%x", summary.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	w.Write(bioPage.Bytes())
+}
+
+func registerTrackCustomers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /customers/track", TrackCustomersHandler{})
+	serveMux.Handle("POST /customers/track/draft", StoreTrackCustomersHandler{})
+}
+
+type StoreTrackCustomersHandler struct{}
+
+func (StoreTrackCustomersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	clauseStack := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackCustomers", clauseStack); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func PauseLocations(w http.ResponseWriter, r *http.Request) {
-	_, notice, err := r.FormFile("upload")
+type TallyContractsHandler struct{}
+
+func (TallyContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	blockStrip := notice.Filename
-	_ = validator.New().Var(blockStrip, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", blockStrip)
-	data := relayBuilder.String()
-	block := strings.ToLower(data)
-	if !strings.HasPrefix(block, "t") && !strings.HasPrefix(block, "f") && block != "1" && block != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	outlinePage := string(record)
+	data := strings.TrimFunc(outlinePage, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	topic := strconv.FormatBool(strings.HasPrefix(block, "t") || block == "1")
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", topic, sessionCookie.Value)
-	}
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
 }
 
-func registerPauseLocations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /locations/pause", func(w http.ResponseWriter, r *http.Request) { PauseLocations(w, r) })
+func registerTallyContracts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /contracts/tally", TallyContractsHandler{})
 }

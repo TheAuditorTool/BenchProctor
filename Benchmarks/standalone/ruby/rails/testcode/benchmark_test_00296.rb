@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "active_model"
 
-class DuplicateQuotesController < ApplicationController
+class SuspendWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +12,17 @@ class DuplicateQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_quotes
-    user_input = request.headers["Authorization"].to_s
+  def suspend_workorders
+    user_input = params[:id].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    part = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
-    end.new(value: data.to_s)
-    unless part.valid?
-      render json: { error: "invalid" }, status: 400
-      return
+    clause = lambda do |chunk_stack|
+      chunk_stack.to_s.strip
     end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
-    render json: { exported: true }
+    data = clause.call(user_input)
+    peer_field_value = (request.headers["X-Scale"] || "1").to_s
+    posting = Float(peer_field_value, exception: false).to_s
+    session[:last_scale] = posting
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

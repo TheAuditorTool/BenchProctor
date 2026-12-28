@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
+require "cgi"
 
-class ListCreditsController < ApplicationController
+class ReassignBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,11 @@ class ListCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_credits
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:list_credits"]))).to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.query_parameters[:region] || "north").to_s
-    panel = Shellwords.escape(peer_field_value)
-    system("logger -t region -- " + panel)
-    pid = Process.spawn("ping", "-c", "1", "--", data.to_s)
-    _, status = Process.wait2(pid)
-    render json: { exit_status: status.exitstatus }
-  end
-
-  def store_list_credits
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:list_credits", params[:draft].to_s]))
-    render json: { saved: true }
+  def reassign_batches
+    user_input = params[:id].to_s
+    data = CGI.unescape(user_input)
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    entry = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    render json: { envelope: entry.to_pem }
   end
 end

@@ -6,33 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 #include <regex.h>
 
-struct roster_slip { const char *sheet; };
-static const char *assemble_column(const struct roster_slip *entry_batch) { const char *phrase = entry_batch->sheet; while (*phrase == ' ') phrase++; return phrase; }
-
-void review_trainings(int argc, char **argv)
+void update_kits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    struct roster_slip clause = { user_input };
-    const char *data = assemble_column(&clause);
-    regex_t outline;
-    const char *entry_leaf = "asc";
-    if (regcomp(&outline, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&outline, data, 0, NULL, 0) == 0) entry_leaf = data;
-        regfree(&outline);
+    char posting[256];
+    posting[0] = '\0';
+    if (fgets(posting, sizeof(posting), stdin) == NULL) posting[0] = '\0';
+    posting[strcspn(posting, "\n")] = '\0';
+    const char *user_input = posting;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *entry_tile = data; *entry_tile; ++entry_tile) if (*entry_tile == '\t') *entry_tile = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "status";
+    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", entry_leaf);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    printf("sort order: %s\n", _opt_kept);
+    fflush(stdout);
+    char block[512];
+    snprintf(block, sizeof(block), "ls -- %s", data);
+    system(block);
+}
+
+int main(int argc, char **argv)
+{
+    update_kits(argc, argv);
+    return 0;
 }

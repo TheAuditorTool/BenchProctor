@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ExtendListingsController
+class PrioritizeFacilitiesController
 {
-    public function extendListings(Request $request)
+    #[Route(path: '/facilities/prioritize', name: 'facilities_prioritize', methods: ['POST'])]
+    public function prioritizeFacilities(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $content = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $content);
-        $noticePart = new \phpseclib3\Crypt\Hash('sha256');
-        $noticePart->setKey((string) getenv('DIGEST_KEY'));
-        $digest = bin2hex($noticePart->hash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $section = array_map('intval', explode(',', (string) $data));
+        $topicCard = (int) (array_sum($section) * 1999);
+        return new JsonResponse(['order_total_cents' => $topicCard], 200);
     }
 }

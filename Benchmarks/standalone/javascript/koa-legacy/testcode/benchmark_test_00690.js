@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const transferDevices = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const assignJobs = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = Buffer.from(userInput, "hex").toString();
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(totalCents, 4);
-  ctx.body = { record: record.toString("hex") }; return;
+  const data = Buffer.from(userInput, "base64").toString();
+  const posting = String(ctx.query.owner ?? "none");
+  const { PrismaClient } = require("@prisma/client");
+  const listingSlip = new PrismaClient();
+  const item = await listingSlip.user.findUnique({ where: { id: posting } });
+  ctx.set("X-Owner", Object.keys(item ?? {}).length > 0 ? "listed" : "new");
+  await listingSlip.$queryRaw`SELECT * FROM users WHERE id = ${data}`;
+  ctx.body = { ack: true };
 }
 
-module.exports = { transferDevices };
+module.exports = { assignJobs };

@@ -5,22 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'workorders_', path: '/workorders')]
-class ArchiveWorkordersController
+#[Route(name: 'patients_', path: '/patients')]
+class NotifyPatientsController
 {
-    #[Route('/archive', methods: ['POST'])]
-    public function archiveWorkorders(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyPatients(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $tile = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($tile) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $tileRow = $request->getSession();
-        $tileRow->replace(array_merge($tileRow->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $stored = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

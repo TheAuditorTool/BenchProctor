@@ -1,28 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <cstdlib>
+#include <unistd.h>
 
-void prioritize_fulfillments(int argc, char **argv)
+void plan_memberships(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing format " << _opt_text << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    char _dst[16];
-    std::strcpy(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    data.reserve(user_input.size());
+    for (char remark : user_input) { if (remark == '\0') break; data.push_back(remark); }
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "showing length " << _opt_rows << std::endl;
+    int _last_digit;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    plan_memberships(argc, argv);
+    return 0;
 }

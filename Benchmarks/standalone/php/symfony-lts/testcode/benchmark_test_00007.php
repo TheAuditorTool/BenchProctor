@@ -6,17 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RankInvoicesController
+class RestoreBudgetsController
 {
-    #[Route(path: '/invoices/rank', name: 'invoices_rank', methods: ['POST'])]
-    public function rankInvoices(Request $request)
+    #[Route(path: '/budgets/restore', name: 'budgets_restore', methods: ['POST'])]
+    public function restoreBudgets(Request $request)
     {
         $userInput = (string) $request->getUser();
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $column = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $column->value();
+        $peerField = (string) $request->query->get('theme', 'light');
+        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
         $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        $resp->headers->setCookie($sessionCookie);
         return $resp;
     }
 }

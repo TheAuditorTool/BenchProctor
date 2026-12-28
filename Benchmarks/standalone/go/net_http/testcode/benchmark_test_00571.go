@@ -2,45 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenCustomers(w http.ResponseWriter, r *http.Request) {
-	element := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(element)
-	var data string
-	if len(element) > 0 {
-		data = element
-	} else {
-		data = "default"
-	}
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
-		if deviceSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
-	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+func ResumeInvoices(w http.ResponseWriter, r *http.Request) {
+	acceptValue := r.Header.Get("Accept")
+	_ = validator.New().Var(acceptValue, "omitempty")
+	data := strings.ReplaceAll(acceptValue, "\x00", "")
+	passage, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerReopenCustomers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /customers/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenCustomers(w, r) })
+	pageTile, err := net.Dial("tcp", net.JoinHostPort(passage.Hostname(), "80"))
+	if err == nil {
+		defer pageTile.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

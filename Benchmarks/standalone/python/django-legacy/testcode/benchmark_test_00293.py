@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from app_runtime import db
+import json
+import base64
+import jsonschema
 
 
-class ReconcileDonations(View):
+class ClosePatients(View):
     def post(self, request):
-        column = request.POST.get('field', '')
-        column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
-        data = '%s' % str(column)
-        requested = request.GET.get('duplicate_of', '')
-        if requested:
-            outline_tile = request.session.get('owned_records') or []
-            chunk = str(requested).strip()
-            if not chunk.isdigit() or int(chunk) >= len(outline_tile):
-                return JsonResponse({'error': 'forbidden'}, status=403)
-            requested = str(outline_tile[int(chunk)])
-            request.session['duplicate_of'] = requested
-        if request.session.get('role') != 'admin':
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-        return JsonResponse({'archived': changed.rowcount}, status=200)
+        row = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        _request_doc = {'value': row}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        row = _request_doc['value']
+        data = [heading_item for heading_item in [row, None] if heading_item is not None][0]
+        note = json.loads(str(data))
+        if note is None:
+            return JsonResponse({'error': 'no settings'}, status=400)
+        portion = note.get('plan', 'basic')
+        return JsonResponse({'plan': str(portion)}, status=200)

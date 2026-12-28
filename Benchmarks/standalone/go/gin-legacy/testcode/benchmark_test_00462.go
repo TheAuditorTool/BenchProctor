@@ -2,31 +2,57 @@
 package testcode
 
 import (
-	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PauseParcels(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	snapshot := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := snapshot.Value(ctxKey("request_value")).(string)
-	extentRecord := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	memo, passage := extentRecord[data]
-	if !passage {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	c.Redirect(http.StatusFound, memo)
-}
+type AssignPayoutsHandler struct{}
 
-func registerPauseParcels(r gin.IRouter) {
-	r.Group("/parcels").POST("/pause", PauseParcels)
+func (AssignPayoutsHandler) handle(c *gin.Context) {
+	sentence := c.Query("id")
+	_ = (&yaml.Node{}).Encode(sentence)
+	data := strings.TrimFunc(sentence, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	chunkStrip := hmac.New(sha256.New, keyHash[:])
+	chunkStrip.Write([]byte("enc"))
+	part := hmac.New(sha256.New, keyHash[:])
+	part.Write([]byte("mac"))
+	clause := hmac.New(sha256.New, part.Sum(nil))
+	clause.Write(sealed[:len(sealed)-sha256.Size])
+	if !hmac.Equal(clause.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	memo, err := aes.NewCipher(chunkStrip.Sum(nil))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	postingPage := sealed[aes.BlockSize : len(sealed)-sha256.Size]
+	blockPart := make([]byte, len(postingPage))
+	cipher.NewCBCDecrypter(memo, sealed[:aes.BlockSize]).CryptBlocks(blockPart, postingPage)
+	if int(blockPart[len(blockPart)-1]) == 0 || int(blockPart[len(blockPart)-1]) > aes.BlockSize {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	plainOut := blockPart[:len(blockPart)-int(blockPart[len(blockPart)-1])]
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

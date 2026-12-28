@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const joi = require("joi");
+const { db } = require("./shared");
 
-const splitPlans = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const regionParam = String(ctx.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((regionName) => fs.readFileSync(path.join("/etc/app/tls/certs", regionName))) });
-  const field = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = field.value;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  ctx.body = { ack: true };
+const scheduleDrivers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const excerpt = String(ctx.query.workspace ?? "");
+  if (excerpt) {
+    const excerptColumn = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const part = String(excerpt).trim();
+    if (!/^[0-9]+$/.test(part) || Number(part) >= excerptColumn.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const piece = String(excerptColumn[Number(part)]);
+    ctx.set("X-Workspace", piece);
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { splitPlans };
+module.exports = { scheduleDrivers };

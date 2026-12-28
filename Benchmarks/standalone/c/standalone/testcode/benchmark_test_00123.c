@@ -7,25 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-void extend_drivers(int argc, char **argv)
+void list_leases(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *_opt = getenv("CONTENT_TYPE");
+    const char *_opt = getenv("QUERY_STRING");
     if (_opt == NULL) _opt = "";
-    const char *phrase = strncmp(_opt, "true", 4) == 0 ? "true" : "false";
-    printf("format=%s\n", phrase);
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", user_input); fclose(_log); }
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
+}
+
+int main(int argc, char **argv)
+{
+    list_leases(argc, argv);
+    return 0;
 }

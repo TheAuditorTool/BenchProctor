@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 const joi = require("joi");
 
-async function restoreContacts(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const section = String(req.query.width ?? "640");
-  const fieldRecord = parseInt(String(section), 10);
-  res.set("X-Width", String(fieldRecord));
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const notice = drizzle({ client: new Database(":memory:") });
-  await notice.all(sql.raw("SELECT id, name FROM users WHERE name = '" + userInput + "'"));
+async function lockDepartments(req, res) {
+  const requestValue = req.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const caption = String(req.query.zone ?? "UTC");
+  const outlineStack = childProcess.execFileSync("echo", [caption]).toString().trim();
+  res.set("X-Zone", outlineStack);
+  const [data] = String(userInput).split(',');
+  const text = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: chunk, value: fieldSheet } = text.validate(data);
+  if (chunk) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + fieldSheet);
   res.json({ done: true });
 }
 
-module.exports = restoreContacts;
+module.exports = { lockDepartments };

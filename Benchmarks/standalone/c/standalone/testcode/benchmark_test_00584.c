@@ -6,19 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <regex.h>
 
-void reschedule_plans(int argc, char **argv)
+void plan_venues(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char _digest[64];
-    unsigned int fragment = 0;
-    if (EVP_Digest(data, strlen(data), _digest, &fragment, EVP_sha256(), NULL) != 1) return;
-    for (unsigned int _i = 0; _i < fragment; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    regex_t _re;
+    const char *summary = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) summary = data;
+        regfree(&_re);
+    }
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", summary);
+}
+
+int main(int argc, char **argv)
+{
+    plan_venues(argc, argv);
+    return 0;
 }

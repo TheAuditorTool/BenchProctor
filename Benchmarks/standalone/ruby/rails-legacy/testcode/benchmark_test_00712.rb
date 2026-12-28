@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "open-uri"
+require "digest"
 
-class UpdateWarrantiesController < ApplicationController
+class ReserveProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,14 @@ class UpdateWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_warranties
-    user_input = request.referer.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = (request.headers["X-Panel"] || "status").to_s
-    memo = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = memo.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    session[:last_panel] = peer_processed
-    URI.open(data, redirect: false).read
-    render json: { status: "ok" }
+  def reserve_programs
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    digest = Digest::SHA256.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

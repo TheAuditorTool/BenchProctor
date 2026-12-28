@@ -3,14 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "securerandom"
-require "sequel"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UnlockVenues < Sinatra::Base
+class ReconcileExpenses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,22 +18,19 @@ class UnlockVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = params[:recovery_code].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:recovery_codes].insert(code_hash: peer_kept)
-    end
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    stored = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post Mustermann.new("/expenses/reconcile") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ text: handler.content })
   end
 end

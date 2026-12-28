@@ -5,14 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PriceWorkordersController
+class PauseProposalsController
 {
-    public function __invoke(Request $request)
+    public function pauseProposals(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->query('id', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $digest = hash('sha3-256', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

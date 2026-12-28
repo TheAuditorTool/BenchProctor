@@ -6,26 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <openssl/evp.h>
 
-void pause_trips(int argc, char **argv)
+void cancel_rosters(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("showing listing %s\n", _opt_text);
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t card;
-    if (pthread_key_create(&card, NULL) == 0) {
-        if (pthread_setspecific(card, user_input) == 0) data = (const char *)pthread_getspecific(card);
-        pthread_key_delete(card);
-    }
-    char _name[16] = "";
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int caption = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_sha3_256(), NULL);
+    EVP_DigestUpdate(_mdctx, user_input, strlen(user_input));
+    EVP_DigestFinal_ex(_mdctx, _digest, &caption);
+    EVP_MD_CTX_free(_mdctx);
+    for (unsigned int _i = 0; _i < caption; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    cancel_rosters(argc, argv);
+    return 0;
 }

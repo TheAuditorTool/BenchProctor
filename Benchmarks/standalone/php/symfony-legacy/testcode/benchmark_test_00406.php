@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class EstimateReviewsController
+class RestoreWorkordersController
 {
-    #[Route(path: '/reviews/estimate', name: 'reviews_estimate', methods: ['POST'])]
-    public function estimateReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $posting);
-        $data = $posting[1];
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $phrase = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $contentStack = $phrase[(string)$userInput];
+        $element = $contentStack->getName();
+        return new JsonResponse(['zone' => $element], 200);
     }
 }

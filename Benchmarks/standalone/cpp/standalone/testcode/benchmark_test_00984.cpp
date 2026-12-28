@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
+#include <unistd.h>
 
-void schedule_drivers(int argc, char **argv)
+void transfer_venues(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *note = std::getenv("APP_REQUEST_VALUE");
-    std::string data = note ? note : "";
-    std::string _opt = (argc > 1) ? argv[1] : "";
-    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
-        _opt.insert(_opt.begin(), '\'');
-    std::string paragraph_record;
-    for (char topic : _opt) { if (topic == '"') paragraph_record += '"'; paragraph_record += topic; }
-    std::ofstream piece("/var/app/data/formats.csv", std::ios::app);
-    piece << "format,\"" << paragraph_record << "\"" << std::endl;
-    const std::vector<std::string> _fields = {"user", data, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: listing=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::string::size_type memo = 1048576;
+    auto slot_tile = [memo](const std::string &paragraph) { return paragraph.size() > memo ? paragraph.substr(0, memo) : paragraph; };
+    std::string data = slot_tile(user_input);
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    transfer_venues(argc, argv);
+    return 0;
 }

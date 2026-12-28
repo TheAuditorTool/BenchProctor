@@ -1,35 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import sys
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/claims/price")
-async def price_claims(request: Request):
-    caption = request.headers.get('referer', '')
-    _request_doc = {'value': caption}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    caption = _request_doc['value']
-    if caption:
-        data = caption
-    else:
-        data = ''
-    requested = request.query_params.get('parent', '')
-    if requested:
-        text_item = request.session.get('owned_records') or []
-        row = str(requested).strip()
-        if not row.isdigit() or int(row) >= len(text_item):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        requested = str(text_item[int(row)])
-        request.session['parent'] = requested
-    text_item = request.session.get('owned_records') or []
-    row = str(data).strip()
-    if not row.isdigit() or int(row) >= len(text_item):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    data = str(text_item[int(row)])
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/reopen")
+async def reopen_teams(request: Request):
+    listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_teams',)) or {'value': ''})['value']
+    text_part = {'value': listing}
+    data = text_part.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}
+
+
+@router.post("/reopen/draft")
+async def store_reopen_teams(request: Request):
+    paragraph = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_teams', paragraph))
+    return JSONResponse({'saved': True}, status_code=200)

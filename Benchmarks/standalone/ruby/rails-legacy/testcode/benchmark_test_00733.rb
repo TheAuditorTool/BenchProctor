@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
-require "base64"
 
-class UnlockWarehousesController < ApplicationController
+class ReviewDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +11,15 @@ class UnlockWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_warehouses
-    user_input = cookies[:session_token].to_s
-    peer_field_value = request.headers["X-Partner-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "partner", verify_aud: true)
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid partner token" }, status: 401
-        return
-      end
+  def review_deposits
+    user_input = request.headers["Authorization"].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    requested = "/var/app/data/" + data.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
+      return
     end
-    payload_b64, = user_input.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

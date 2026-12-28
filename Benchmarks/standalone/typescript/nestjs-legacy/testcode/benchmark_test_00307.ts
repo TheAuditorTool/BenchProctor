@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller({ path: "benefits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PinCampaignsController {
-  @Post("pin")
-  async pinCampaigns(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class PublishBenefitsController {
+  @Post("publish")
+  async publishBenefits(@Headers("referer") referer: string, @Query("note") noteQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const field = String(noteQuery ?? "");
+    if (field) {
+      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: field });
+    }
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }

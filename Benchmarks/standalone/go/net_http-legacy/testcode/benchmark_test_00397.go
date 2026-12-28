@@ -2,49 +2,41 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ActivateVendorsHandler struct{}
-
-func (ActivateVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CancelTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	heading := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(heading)
+	data := strings.TrimFunc(heading, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	combineExtent := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(combineExtent, cookieValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users ORDER BY " + data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	draftUnit, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerActivateVendors(serveMux *http.ServeMux) {
-	serveMux.Handle("/vendors/activate", ActivateVendorsHandler{})
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(draftUnit, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

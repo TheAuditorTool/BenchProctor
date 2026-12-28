@@ -2,51 +2,40 @@
 package testcode
 
 import (
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-type ActivateUnitsHandler struct{}
+func PrioritizeOrders(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	excerpt := string(rawBytes)
+	postingPanel := strings.NewReplacer("\x00", "").Replace
+	data := postingPanel(excerpt)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
+		return
+	}
+	if shippingProfile.Address == nil {
+		c.String(http.StatusBadRequest, "shipping address missing")
+		return
+	}
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+}
 
-func (ActivateUnitsHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
-	c.JSON(200, gin.H{"code": "OK"})
+func registerPrioritizeOrders(r gin.IRouter) {
+	r.Group("/orders").POST("/prioritize", PrioritizeOrders)
 }

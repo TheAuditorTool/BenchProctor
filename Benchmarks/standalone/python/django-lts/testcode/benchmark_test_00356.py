@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from django.http import StreamingHttpResponse
-import json
+import os
+from itsdangerous import URLSafeSerializer
+import jwt
 from marshmallow import Schema, fields
 
 
-def detail_leases(request):
-    cell = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
-    data = ' '.join(str(cell).split())
-    sheet_lot = {'config.json', 'index.html', 'readme.md'}
-    if data not in sheet_lot:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    column = io.FileIO(checked_path)
-    return StreamingHttpResponse(column, content_type='application/octet-stream')
+def unlock_units(request):
+    requested = request.GET.get('consent', '')
+    if requested:
+        piece = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + piece + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    sheet_lot = request.POST.get('multipart_field', '')
+    sheet_lot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet_lot})['value']
+    data = ' '.join(str(sheet_lot).split())
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

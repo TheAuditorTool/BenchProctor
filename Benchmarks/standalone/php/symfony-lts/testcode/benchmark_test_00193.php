@@ -6,15 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PriceLoansController
+#[Route('/segments/batch', methods: ['POST'])]
+class BatchSegmentsController
 {
-    #[Route(path: '/loans/price', name: 'loans_price', methods: ['POST'])]
-    public function priceLoans(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = array_values(array_filter([$userInput, null], fn ($listing) => $listing !== null))[0];
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['region' => $peerListing !== false, 'status' => $status], 200);
     }
 }

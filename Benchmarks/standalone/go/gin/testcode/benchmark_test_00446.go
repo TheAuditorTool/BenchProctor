@@ -2,42 +2,93 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PriceDeliveries(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func SubmitWarehouses(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	chunk := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": chunk})
-	var fields []string
-	for _, field := range strings.Split(chunk, ",") {
-		if field != "" {
-			fields = append(fields, field)
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		title := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(entryExtent *jwt.Token) (interface{}, error) {
+			consentSecret := title[fmt.Sprint(entryExtent.Header["kid"])]
+			if consentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(consentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
 		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
 	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	portion, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	panelLine := map[string]any{}
+	json.Unmarshal(portion, &panelLine)
+	noticeBatch := filepath.Base(fmt.Sprint(panelLine["kid"]))
+	slotLot, err := os.ReadFile("/etc/app/keys/" + noticeBatch + ".pub")
+	if err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	sampleSlip, _ := pem.Decode(slotLot)
+	if sampleSlip == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	noteExtent, err := x509.ParsePKIXPublicKey(sampleSlip.Bytes)
+	portionExtent, detailCard := noteExtent.(*rsa.PublicKey)
+	if err != nil || !detailCard {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	phraseGroup, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	blockLine := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(portionExtent, crypto.SHA256, blockLine[:], phraseGroup); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

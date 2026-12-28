@@ -6,15 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'promotions_', path: '/promotions')]
-class FinalizePromotionsController
+#[Route(name: 'loans_', path: '/loans')]
+class ReserveLoansController
 {
-    #[Route('/finalize/{id<.+>}', methods: ['POST'])]
-    public function finalizePromotions(Request $request)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveLoans(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = array_values(array_filter([$userInput, null], fn ($cell) => $cell !== null))[0];
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $fragment = ['value' => $userInput];
+        $data = $fragment['value'] ?? '';
+        file_put_contents('/var/uploads/' . $data, 'data');
+        return new JsonResponse(["committed" => true]);
     }
 }

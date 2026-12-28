@@ -2,30 +2,17 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"net/http"
+	"html"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockBatches(c *gin.Context) {
-	strip := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": strip})
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(strip)
-	if reportPage == nil {
-		reportPage = reportPages.Lookup("daily")
-	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", pageBuf.Bytes())
-}
-
-func registerLockBatches(r gin.IRouter) {
-	r.Group("/batches").POST("/lock", LockBatches)
+func SchedulePrograms(c *gin.Context) {
+	listing := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": listing})
+	data, _ := url.QueryUnescape(listing)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

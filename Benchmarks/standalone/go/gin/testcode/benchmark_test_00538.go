@@ -2,52 +2,61 @@
 package testcode
 
 import (
+	"encoding/json"
+	"html"
+	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type TrackExpensesHandler struct{}
-
-func (TrackExpensesHandler) handle(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		var extent int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), contract).Scan(&extent)
-		if extent == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var portionStrip string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&portionStrip)
-		c.Header("X-Contract-Name", portionStrip)
+func FinalizePayments(c *gin.Context) {
+	var fragment struct {
+		Variables map[string]string `json:"variables"`
 	}
-	clause := c.Param("id")
-	data := strings.Join(strings.FieldsFunc(clause, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	strip, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	json.NewDecoder(c.Request.Body).Decode(&fragment)
+	clauseBatch := fragment.Variables["input"]
+	_ = validator.New().Var(clauseBatch, "omitempty")
+	data, err := strconv.Unquote(clauseBatch)
 	if err != nil {
-		c.String(http.StatusForbidden, "forbidden")
+		data = clauseBatch
+	}
+	postingUnit := c.GetHeader("X-Previous")
+	if postingUnit == "" {
+		postingUnit = "/account/settings"
+	}
+	if !strings.HasPrefix(postingUnit, "/") || strings.HasPrefix(postingUnit, "//") || strings.ContainsRune(postingUnit, '\\') || strings.IndexFunc(postingUnit, func(memoExtent rune) bool { return memoExtent <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	var fragment []string
-	for strip.Next() {
-		var elementEntry string
-		if strip.Scan(&elementEntry) == nil {
-			fragment = append(fragment, elementEntry)
+	log.Printf("request previous=%s", postingUnit)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
 	}
-	strip.Close()
-	remark, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || remark < 0 || remark >= len(fragment) {
-		c.String(http.StatusForbidden, "forbidden")
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	field := fragment[remark]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", field)
-	c.JSON(200, gin.H{"code": "OK"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
+}
+
+func registerFinalizePayments(r gin.IRouter) {
+	r.Group("/payments").POST("/finalize", FinalizePayments)
 }

@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanInstallments(c *gin.Context) {
-	part := c.PostForm("field")
-	_ = validator.New().Var(part, "omitempty")
-	slotField := context.WithValue(context.Background(), ctxKey("request_value"), part)
-	data, _ := slotField.Value(ctxKey("request_value")).(string)
-	portion := data
-	if len(portion) > 0 && strings.ContainsRune("=+-@\t\r", rune(portion[0])) {
-		portion = "'" + portion
-	}
-	portion = `"` + strings.ReplaceAll(portion, `"`, `""`) + `"`
-	row := strings.Join([]string{portion, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+func ResumeDonations(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	c.JSON(200, gin.H{"code": "OK"})
+	draft := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(draft)
+	data := string(bytes.TrimSpace([]byte(draft)))
+	excerptPiece := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	sentence, element := excerptPiece[data]
+	if !element {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	c.Header("Location", sentence)
+	c.Status(http.StatusSeeOther)
 }

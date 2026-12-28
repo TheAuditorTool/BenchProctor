@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
+from Crypto.Hash import MD4
 from flask import request, jsonify
-from app_runtime import db
+from pydantic import create_model
 
 
-def reopen_invoices():
-    requested = request.args.get('expand', 'true')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('expand=' + str(requested),))
-    raw_body = request.get_data(as_text=True)
-    if raw_body:
-        data = raw_body
+def resume_donations():
+    passage = (request.headers.getlist('X-Tag') or [''])[0]
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    if passage:
+        data = passage
     else:
         data = ''
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    session['data'] = str(data)
-    return jsonify({"result": "success"})
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/donations/resume", view_func=resume_donations, methods=["POST"])

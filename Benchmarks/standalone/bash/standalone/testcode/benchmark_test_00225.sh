@@ -1,10 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_receipts() {
+activate_vehicles() {
   user_input="$(cat /dev/stdin)"
-  data="${user_input:0:1048576}"
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+  element="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$element" in
+    "{"*) data="${element%"${element##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-track_receipts "$@"
+activate_vehicles "$@"

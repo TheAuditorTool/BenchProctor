@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "net/http"
 
-class UnlockClaims < Sinatra::Base
+class BatchEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,16 @@ class UnlockClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/claims/unlock") do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    portion = user_input.split(',')
-    data = portion.join(' ')
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+  post "/enrollments/batch" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_PANEL"] || "status").to_s
+    peer_destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ panel: peer_processed, reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { Sequelize } from "sequelize";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("orders")
+@Controller("estimates")
 @UseFilters(FailureFilter)
-export class SettleOrdersController {
-  @RequestMapping({ path: "settle", method: RequestMethod.POST })
-  async settleOrders(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function combineRow(block: string): string { return block.normalize("NFC"); }
-    const data: string = combineRow(userInput);
-    const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
-    return { fingerprint };
+export class EstimateEstimatesController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  async estimateEstimates(@Req() req: Request, @Query("city") cityQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const slot = String(cityQuery ?? "none");
+    const titleBlock = new Sequelize("sqlite::memory:", { logging: false });
+    const snapshot = await titleBlock.query("SELECT * FROM users WHERE id = :id", { replacements: { id: slot } });
+    res.set("X-City", Object.keys(snapshot ?? {}).length > 0 ? "listed" : "new");
+    await titleBlock.query("SELECT * FROM users WHERE id = '" + data + "'");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SettleOrdersController] })
-export class SettleOrdersModule {}
+@Module({ controllers: [EstimateEstimatesController] })
+export class EstimateEstimatesModule {}

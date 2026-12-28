@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as jsYaml from "js-yaml";
 import * as zod from "zod";
 import { NextFunction, Router } from "express";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-const prioritizePackages = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
+const approvePledges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  req.app.set("announcement", String(data));
-  res.json({ accepted: true });
+  const card = userInput;
+  const data = (card && card.length > 0) ? card : 'default';
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
 const router = Router();
-router.post("/prioritize", (req: Request, res: Response, next: NextFunction): void => { prioritizePackages(req, res).catch(next); });
+router.post("/approve", (req: Request, res: Response, next: NextFunction): void => { approvePledges(req, res).catch(next); });
 export default router;

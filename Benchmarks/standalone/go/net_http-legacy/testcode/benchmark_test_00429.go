@@ -2,65 +2,56 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func MergeCoupons(w http.ResponseWriter, r *http.Request) {
+func EstimatePickups(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt := r.Header.Get("X-Region")
-	if excerpt == "" {
-		excerpt = "emea"
+	var element struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	panelExtent := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !panelExtent.MatchString(excerpt) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Region", excerpt)
-	note, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&element); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	fragment := string(note)
-	posting := strings.Split(fragment, ",")
-	data := strings.Join(posting, " ")
-	portionTile := validator.New()
-	portionTile.RegisterValidation("schema", func(detail validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(detail.Field().String())
-	})
-	if err := portionTile.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	slotCard := element.Item.Value
+	_ = (&yaml.Node{}).Encode(slotCard)
+	data := strings.ReplaceAll(slotCard, "\x00", "")
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	sentenceStrip := os.Getenv("JWT_SIGNING_KEY")
+	if sentenceStrip == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(sentenceStrip), nil }); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

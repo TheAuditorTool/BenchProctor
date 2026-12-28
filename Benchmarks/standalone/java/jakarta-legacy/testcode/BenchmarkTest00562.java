@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00562 {
 
@@ -33,20 +34,22 @@ public class BenchmarkTest00562 {
         }
     }
 
-    private static String extendRecord(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/subscriptions/unlock")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreWarehouses(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", passage);
-        String data = sw.toString();
-        return Response.ok(extendRecord(data), MediaType.TEXT_HTML).build();
+    public Response unlockSubscriptions(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.util.Properties rowRecord = new java.util.Properties();
+        rowRecord.setProperty("value", "");
+        java.util.Properties clause = new java.util.Properties(rowRecord);
+        if (!strip.isBlank()) { clause.setProperty("value", strip); }
+        String data = clause.getProperty("value");
+        com.fasterxml.jackson.databind.JsonNode summary = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode segment = summary.get("coupon");
+        String clauseLeaf = segment.asText();
+        response.setHeader("X-Coupon", clauseLeaf);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

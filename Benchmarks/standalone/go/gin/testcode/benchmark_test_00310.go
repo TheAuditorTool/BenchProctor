@@ -2,31 +2,33 @@
 package testcode
 
 import (
-	"math/bits"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeWarranties(c *gin.Context) {
-	sheet := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": sheet})
-	data, _ := strings.CutPrefix(sheet, "\ufeff")
-	const memoExtent = 50
-	var subject uint32
-	for range strings.Split(data, ",") {
-		var entry uint32
-		subject, entry = bits.Add32(subject, 1, 0)
-		if entry != 0 {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
-	}
-	if subject > memoExtent {
-		c.String(http.StatusBadRequest, "too many recipients")
+type PlanRewardsHandler struct{}
+
+func (PlanRewardsHandler) handle(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint32{"queued": subject})
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	card := strings.Split(uploadName, ",")
+	data := strings.Join(card, " ")
+	var postingLeaf float64
+	if _, err := fmt.Sscanf(data, "%f", &postingLeaf); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	headingUnit := strconv.FormatFloat(postingLeaf, 'f', -1, 64)
+	trustedSettings.Store("partner_callback_host", headingUnit)
+	c.JSON(200, gin.H{"code": "OK"})
 }

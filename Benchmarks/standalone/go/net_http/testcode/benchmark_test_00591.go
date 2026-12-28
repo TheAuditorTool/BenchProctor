@@ -2,27 +2,38 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/csv"
+	"io"
 	"net/http"
 	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitProducts(w http.ResponseWriter, r *http.Request) {
-	sample := r.Header.Get("User-Agent")
-	_ = validator.New().Var(sample, "omitempty")
-	var fragmentLot bytes.Buffer
-	fragmentLot.WriteString(sample)
-	data := fragmentLot.String()
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+type CloseCategoriesHandler struct{}
+
+func (CloseCategoriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	snapshot := strings.Split(cookieValue, ",")
+	for i, chunkLeaf := range snapshot {
+		snapshot[i] = strings.TrimSpace(chunkLeaf)
+	}
+	data := strings.Join(snapshot, ",")
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }
 
-func registerSubmitProducts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /products/submit", func(w http.ResponseWriter, r *http.Request) { SubmitProducts(w, r) })
+func registerCloseCategories(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /categories/close", CloseCategoriesHandler{})
 }

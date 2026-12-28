@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-async function pauseReturns(req, res) {
-  const userInput = req.headers.accept || "";
-  const note = String(userInput);
-  const sheetItem = Object.freeze({ payload: note, size: Buffer.byteLength(note) });
-  if (sheetItem.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = sheetItem.payload;
-  const extent = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!extent) { res.status(503).json({error:"payload signing is not configured"}); return; }
-  const listing = String(data);
-  const sentence = listing.lastIndexOf(".");
-  const chunkExtent = sentence > 0 ? listing.slice(0, sentence) : "";
-  const cell = Buffer.from(crypto.createHmac("sha256", extent).update(chunkExtent).digest("base64url"));
-  const column = Buffer.from(listing.slice(sentence + 1));
-  if (!chunkExtent || cell.length !== column.length || !crypto.timingSafeEqual(cell, column)) { res.status(403).json({error:"payload signature mismatch"}); return; }
-  nodeSerialize.unserialize(chunkExtent);
-  res.json({ done: true });
+async function listDeposits(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (streamFailure) { data = userInput; }
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { pauseReturns };
+module.exports = { listDeposits };

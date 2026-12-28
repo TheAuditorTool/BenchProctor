@@ -2,51 +2,24 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferBatches(c *gin.Context) {
-	tile := c.DefaultQuery("sort", "created")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(tile) {
-		c.String(http.StatusBadRequest, "invalid option")
+func FinalizeReturns(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Header("X-Sort", tile)
-	stripField := c.Param("id")
-	data, _ := url.QueryUnescape(stripField)
-	var outline float64
-	if _, err := fmt.Sscanf(data, "%f", &outline); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	column := strconv.FormatFloat(outline, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + column + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
+	jsonValue := reqBody.Payload
+	_ = validator.New().Var(jsonValue, "omitempty")
+	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

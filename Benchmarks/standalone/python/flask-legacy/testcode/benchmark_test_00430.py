@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import jwt
+from dataclasses import dataclass
 from flask import request, jsonify
+from flask import session
 from app_runtime import db
 
 
-class SplitAccounts(MethodView):
+@dataclass
+class RosterPage:
+    payload: str
+    content_type: str = 'text/plain'
+
+class PlanMilestones(MethodView):
     def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        data = '%s' % (auth_header,)
-        requested = request.args.get('consent', '')
+        tile_page = request.get_data(as_text=True)
+        part_unit = RosterPage(payload=tile_page)
+        data = part_unit.payload
+        requested = request.args.get('duplicate_of', '')
         if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
-        with open('/etc/app/keys/issuer.pub') as fh:
-            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+            record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+            if record is None or record['owner'] != session.get('user'):
+                return jsonify({'error': 'forbidden'}), 403
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        for item in ids:
+            record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
+            if record is None or record['owner'] != session.get('user'):
+                return jsonify({'error': 'forbidden'}), 403
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

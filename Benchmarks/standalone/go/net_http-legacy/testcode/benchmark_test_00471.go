@@ -2,53 +2,42 @@
 package testcode
 
 import (
+	"math/bits"
 	"net/http"
 	"strconv"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type ShowCampaignsHandler struct{}
-
-func (ShowCampaignsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReassignStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if folder := r.Header.Get("X-Folder"); folder != "" {
-		heading, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var passageUnit []string
-		for heading.Next() {
-			var segment string
-			if heading.Scan(&segment) == nil {
-				passageUnit = append(passageUnit, segment)
-			}
-		}
-		heading.Close()
-		block, err := strconv.Atoi(strings.TrimSpace(folder))
-		if err != nil || block < 0 || block >= len(passageUnit) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		card := passageUnit[block]
-		w.Header().Set("X-Folder-Id", card)
+	heading := r.Header.Values("X-Tag")
+	var listingLot string
+	if len(heading) > 0 {
+		listingLot = heading[0]
 	}
-	textSheet := r.Header.Get("Authorization")
-	data := textSheet
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	_ = (&yaml.Node{}).Encode(listingLot)
+	var data string
+	if len(listingLot) > 0 {
+		data = listingLot
+	} else {
+		data = "default"
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	sheet, outlineCard := bits.Mul32(uint32(recordCount), exportRecordSize)
+	if sheet != 0 {
+		http.Error(w, "record count too large", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, outlineCard)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerShowCampaigns(serveMux *http.ServeMux) {
-	serveMux.Handle("/campaigns/show", ShowCampaignsHandler{})
 }

@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
 const joi = require("joi");
+const vm = require("node:vm");
+const express = require("express");
 
-async function rateUnits(req, res) {
-  const requestValue = req.body.multipart_field || "";
+async function priceBookings(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const feedParam = String(req.query.feed ?? "status");
-  const block = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const chunkStrip = block.get(String(feedParam));
-  if (chunkStrip === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Feed", chunkStrip);
-  const page = [];
-  page.push(String(userInput));
-  const data = page.join("");
-  http.get(data);
+  const sample = String(req.query.compact ?? "false");
+  const notePanel = ["true", "1", "yes", "on"].includes(String(sample).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", notePanel);
+  const data = [String(userInput), ""].filter((element) => element.length > 0)[0] ?? "";
+  vm.compileFunction(String(data))();
   res.json({ done: true });
 }
 
-module.exports = { rateUnits };
+const router = express.Router();
+router.post("/price", (req, res, next) => priceBookings(req, res).catch(next));
+module.exports = router;

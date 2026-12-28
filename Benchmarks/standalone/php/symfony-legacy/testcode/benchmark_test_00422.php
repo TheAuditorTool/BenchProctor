@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'leads_', path: '/leads')]
-class SettleLeadsController
+class NotifyEstimatesController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleLeads(Request $request)
+    public function notifyEstimates(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $excerpt = explode(',', (string) $userInput);
+        $paragraphPage = [];
+        while (count($excerpt)) { $paragraphPage[] = trim(array_shift($excerpt)); }
+        $data = implode(',', $paragraphPage);
+        $peerField = (string) $request->query->get('label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $listing = (float)$data;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$listing . "\n", FILE_APPEND);
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

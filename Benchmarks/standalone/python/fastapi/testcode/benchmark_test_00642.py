@@ -1,23 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import io
+from fastapi import APIRouter, Request
+import ldap
+import os
+import re
 from fastapi.responses import JSONResponse
-import json
-from app_runtime import db
+import io
+from pydantic import create_model
 
 
-async def price_estimates(request: Request):
-    listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:price_estimates',)) or {'value': ''})['value']
+router = APIRouter()
+
+
+@router.post("/reassign")
+async def reassign_itineraries(request: Request):
+    summary = (request.headers.getlist('x-tag') or [''])[0]
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    buffer = io.StringIO()
+    buffer.write(str(summary))
+    data = buffer.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        data = json.loads(listing).get('value', listing)
-    except (json.JSONDecodeError, AttributeError):
-        data = listing
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-async def store_price_estimates(request: Request):
-    extent_part = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:price_estimates', extent_part))
-    return JSONResponse({'saved': True}, status_code=200)
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return {"updated": True}

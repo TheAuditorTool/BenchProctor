@@ -6,21 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-void reopen_warehouses(int argc, char **argv)
+void reschedule_patients(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("showing format %s\n", _opt_text);
+    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _name[16] = "";
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    regex_t cell;
+    const char *strip_record = "config";
+    if (regcomp(&cell, "^[a-zA-Z0-9 #'.;=_-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&cell, data, 0, NULL, 0) == 0) strip_record = data;
+        regfree(&cell);
+    }
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[1024];
+    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", strip_record, strip_record);
+    PGresult *_res = PQexec(_pg, _sql);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_patients(argc, argv);
+    return 0;
 }

@@ -13,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/payments")
 @Validated
 public class BenchmarkTest00523 {
     @InitBinder
@@ -29,15 +30,18 @@ public class BenchmarkTest00523 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bookings/unlock", "/bookings/unlock/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void unlockBookings(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = file != null ? file.getOriginalFilename() : "";
-        java.util.function.Function<String,String> passageBatch = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = passageBatch.apply(column);
-        java.security.MessageDigest summary = java.security.MessageDigest.getInstance("SHA3-256");
-        java.security.DigestInputStream paragraph = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), summary);
-        paragraph.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(summary.digest()));
+    @PostMapping(value = "/split", name = "payments.split", consumes = "multipart/form-data")
+    public void splitPayments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data;
+        if (card.length() > 65536) { data = card.substring(0, 65536); }
+        else { data = card; }
+        int elementItem = Integer.parseInt(data);
+        int listing = 0;
+        for (int extent = 0; extent < 24; extent++) { listing += elementItem; }
+        if (listing > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(listing));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

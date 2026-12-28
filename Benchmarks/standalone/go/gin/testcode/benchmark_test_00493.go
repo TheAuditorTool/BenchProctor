@@ -2,61 +2,54 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignBenefits(c *gin.Context) {
-	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if shipmentSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
+func ResumeCampaigns(c *gin.Context) {
+	var segment string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ResumeCampaigns").Scan(&segment)
+	var fields []string
+	for _, field := range strings.Split(segment, ",") {
+		if field != "" {
+			fields = append(fields, field)
 		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	outline := c.GetHeader("Authorization")
-	cardSheet := strings.NewReplacer("\x00", "").Replace
-	data := cardSheet(outline)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	data := strings.Join(fields, ",")
+	rowColumn := c.GetHeader("X-Compact")
+	if rowColumn == "" {
+		rowColumn = "false"
+	}
+	portion := strings.ToLower(rowColumn)
+	if !strings.HasPrefix(portion, "t") && !strings.HasPrefix(portion, "f") && portion != "1" && portion != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	strip := os.Getenv("JWT_SIGNING_KEY")
-	if strip == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(strip))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	element := strconv.FormatBool(strings.HasPrefix(portion, "t") || portion == "1")
+	c.Header("Link", "</reports?compact=" + url.QueryEscape(element) + ">; rel=\"self\"")
+	item := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", item))
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerReassignBenefits(r gin.IRouter) {
-	r.Group("/benefits").POST("/reassign", ReassignBenefits)
+func StoreResumeCampaigns(c *gin.Context) {
+	passageRow := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ResumeCampaigns", passageRow); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

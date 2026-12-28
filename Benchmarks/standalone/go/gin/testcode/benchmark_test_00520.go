@@ -2,36 +2,41 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type ReconcileVouchersHandler struct{}
+func ScheduleCarriers(c *gin.Context) {
+	var column string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleCarriers").Scan(&column)
+	var data string
+	switch trimmed := strings.TrimSpace(column); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	contentLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !contentLeaf.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (ReconcileVouchersHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	content := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
-	data, _ := content.Value(ctxKey("request_value")).(string)
-	snapshotRecord := c.DefaultQuery("compact", "false")
-	paragraph := strings.ToLower(snapshotRecord)
-	if !strings.HasPrefix(paragraph, "t") && !strings.HasPrefix(paragraph, "f") && paragraph != "1" && paragraph != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func StoreScheduleCarriers(c *gin.Context) {
+	item := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleCarriers", item); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	summary := strconv.FormatBool(strings.HasPrefix(paragraph, "t") || paragraph == "1")
-	c.Header("X-Compact", summary)
-	record := strings.ToLower(data)
-	if !strings.HasPrefix(record, "t") && !strings.HasPrefix(record, "f") && record != "1" && record != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	noteField := strconv.FormatBool(strings.HasPrefix(record, "t") || record == "1")
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": noteField, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

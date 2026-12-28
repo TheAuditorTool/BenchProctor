@@ -6,22 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class BatchQuotesController
+class DetailMembershipsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($topic) => $topic !== null))[0];
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $memoStack = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $extent = basename((string) ((json_decode($memoStack, true) ?: [])['kid'] ?? ''));
-        $field = '/etc/app/keys/' . $extent . '.pub';
-        if ($extent === '' || !is_file($field)) { return throw new HttpException(403, 'invalid signature'); }
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents($field));
-        if (openssl_verify($memoStack, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return throw new HttpException(403, 'invalid signature'); }
-        $order = json_decode($memoStack, true) ?: [];
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $request->getSession()->set('last_hidden', $peerField !== '');
+        $textTile = new \Redis();
+        $textTile->connect('cache', 6379);
+        $segmentBlock = json_decode((string) $textTile->get('report:' . (int)$data), true);
+        if (!is_array($segmentBlock) || ($segmentBlock['owner'] ?? null) !== (string) $request->getSession()->get('user', '')) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $segmentBlock['body'] ?? ''], 200);
     }
 }

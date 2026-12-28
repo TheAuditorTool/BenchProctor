@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +12,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00481 {
+    private static class CasebookStack {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public CasebookStack() {}
+        public CasebookStack(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,20 +35,25 @@ public class BenchmarkTest00481 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/clinics/publish", method = RequestMethod.POST)
-    @ResponseBody
-    public void publishClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        String data = java.net.URLDecoder.decode(slot, java.nio.charset.StandardCharsets.UTF_8);
-        String sideRequested = request.getHeader("X-Sitemap");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(topicGroup -> topicGroup <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+    @PostMapping("/carriers/prioritize")
+    public void prioritizeCarriers(@Valid @RequestBody CasebookStack req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = req.payload;
+        java.util.Properties topicEntry = new java.util.Properties();
+        topicEntry.setProperty("value", "");
+        java.util.Properties block = new java.util.Properties(topicEntry);
+        if (!strip.isBlank()) { block.setProperty("value", strip); }
+        String data = block.getProperty("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Weight"), "1");
+        double element;
+        try { element = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sessionProblem) { response.sendError(400); return; }
+        String slot = String.valueOf(element);
+        response.setHeader("X-Weight", slot);
+        String itemField = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        try (redis.clients.jedis.Jedis fragmentRecord = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            fragmentRecord.setex("verified-email:" + itemField, 3600, "true");
         }
-        String quote = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + quote);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -3,17 +3,30 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
+#include <algorithm>
 
-void settle_budgets(int, char **)
+void settle_assets(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type passage = 1048576;
-    auto chunk_record = [passage](const std::string &section) { return section.size() > passage ? section.substr(0, passage) : section; };
-    std::string data = chunk_record(user_input);
-    static const char *topic[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string snapshot = "report.pdf";
-    for (const char *sheet_block : topic) if (data == sheet_block) { snapshot = sheet_block; break; }
-    std::string card = std::string("/var/app/data/") + snapshot;
-    std::remove(card.c_str());
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string snapshot = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    const std::vector<std::string> _fields = {"user", snapshot, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+}
+
+int main(int argc, char **argv)
+{
+    settle_assets(argc, argv);
+    return 0;
 }

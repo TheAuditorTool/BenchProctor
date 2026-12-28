@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/promotions")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00529 {
     @InitBinder
@@ -30,19 +28,18 @@ public class BenchmarkTest00529 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String convertRecord(String v) { return v.strip(); }
-
-    @PostMapping(value = "/plan", name = "promotions.plan")
-    public void planPromotions(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = field != null ? field : "";
-        String data = convertRecord(sentence);
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @RequestMapping(value = "/timesheets/finalize", method = RequestMethod.GET)
+    @ResponseBody
+    public void finalizeTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = host != null ? host : "";
+        String data = String.join(" ", title.split("[ \\t]+"));
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException loadError) { response.sendError(400); return; }
+        var chunkSlip = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int segment = chunkSlip;
+        int content = segment * 1250;
+        if (content > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(content));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/credits")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00146 {
 
@@ -34,22 +34,21 @@ public class BenchmarkTest00146 {
         }
     }
 
-    @POST
-    @Path("/unlock")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/collections/tally/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockCredits(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(notice);
-        String data = java.util.Optional.ofNullable(notice).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> notice);
-        String itemLeaf;
-        try (java.util.Scanner paragraph = new java.util.Scanner(data)) {
-            itemLeaf = paragraph.findInLine("TCK-[0-9]{6}");
+    public Response tallyCollections(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data;
+        switch (slot.isEmpty() ? '\0' : slot.charAt(0)) {
+            case '\uFEFF': data = slot.substring(1); break;
+            case ' ': case '\t': data = slot.strip(); break;
+            default: data = slot; break;
         }
-        if (itemLeaf != null) {
-            String item = itemLeaf.substring(4);
-            response.setHeader("X-Ticket-Number", item);
-        } else { return Response.status(400).entity("no ticket reference").build(); }
+        java.util.zip.Checksum noticeStack = new java.util.zip.CRC32();
+        noticeStack.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(noticeStack.getValue()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

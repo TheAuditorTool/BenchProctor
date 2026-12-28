@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
+import Ajv from "ajv";
+import axios from "axios";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,23 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "terms", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendLoansController {
-  @Post()
-  async extendLoans(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const snapshot: string[] = [];
-    for (const titleBlock of String(userInput).split(',')) { if (titleBlock !== '') { snapshot.push(titleBlock); } }
-    const data: string = snapshot.join(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
+export class FinalizeTermsController {
+  @Post("finalize")
+  @UsePipes(new ValidationPipe())
+  async finalizeTerms(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (e) { data = String(userInput); }
+    const page = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const sectionLine = page.get(String(data));
+    if (sectionLine === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    await axios.post(String(sectionLine), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ExtendLoansController] })
-export class ExtendLoansModule {}

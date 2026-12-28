@@ -4,18 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendRegistrationsController
+class RankBenefitsController
 {
-    public function extendRegistrations(Request $request)
+    public function rankBenefits(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $chunk = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $segmentPiece = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $excerpt = random_bytes(16);
-        $sheet = $excerpt . openssl_encrypt((string)$data, 'aes-256-cbc', $chunk, OPENSSL_RAW_DATA, $excerpt);
-        $ciphertext = $sheet . hash_hmac('sha256', $sheet, $segmentPiece, true);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->getContent();
+        $data = str_replace("\0", '', $userInput);
+        $account = \App\Models\User::find((int)$data);
+        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
     }
 }

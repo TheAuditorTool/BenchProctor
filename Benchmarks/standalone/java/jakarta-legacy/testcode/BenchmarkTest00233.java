@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00233 {
 
@@ -34,19 +35,18 @@ public class BenchmarkTest00233 {
     }
 
     @GET
-    @Path("/")
+    @Path("/rentals/update")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitPrograms(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        java.util.Properties sample = new java.util.Properties();
-        sample.setProperty("value", "");
-        java.util.Properties stripBlock = new java.util.Properties(sample);
-        if (!originValue.isBlank()) { stripBlock.setProperty("value", originValue); }
-        String data = stripBlock.getProperty("value");
-        com.fasterxml.jackson.databind.ObjectMapper entry = new com.fasterxml.jackson.databind.ObjectMapper();
-        entry.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object quote = entry.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", quote != null ? quote.getClass().getName() : "null");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response updateRentals(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String slotColumn = content.indexOf(':') >= 0 ? content.substring(0, content.indexOf(':')) : content;
+        new org.yaml.snakeyaml.Yaml().dump(slotColumn);
+        String data = slotColumn.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

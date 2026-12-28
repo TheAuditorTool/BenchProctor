@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-def show_menus(request):
-    requested = request.GET.get('threshold', '0.8')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    content = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    parts = []
-    for summary_sheet in str(content).split(','):
-        parts.append(summary_sheet.strip())
-    data = ','.join(parts)
-    eval(str(data))
-    return JsonResponse({"saved": True, "threshold": requested})
+def suspend_batches(request):
+    detail = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': detail}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    detail = _request_doc['value']
+    data = '{}'.format(detail)
+    requested = request.GET.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})

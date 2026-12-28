@@ -1,40 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <curl/curl.h>
+#include <openssl/rand.h>
+#include <cctype>
 
-void reopen_rosters(int, char **)
+void reassign_receipts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    for (std::string::size_type subject = 0; subject < user_input.size(); ++subject) {
+        if (user_input[subject] == '%' && subject + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(subject + 1, 2).c_str(), nullptr, 16));
+            subject += 2;
+        } else { data.push_back(user_input[subject]); }
     }
-    std::string note = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char excerpt_group : std::string(data)) {
-        if ((excerpt_group >= 'a' && excerpt_group <= 'z') || (excerpt_group >= 'A' && excerpt_group <= 'Z') || (excerpt_group >= '0' && excerpt_group <= '9') || excerpt_group == '-' || excerpt_group == '.' || excerpt_group == '_' || excerpt_group == '~') note += static_cast<char>(excerpt_group);
-        else { char chunk[4]; std::snprintf(chunk, sizeof(chunk), "%%%02X", excerpt_group); note += chunk; }
-    }
-    std::string _hurl = note;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) return;
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_receipts(argc, argv);
+    return 0;
 }

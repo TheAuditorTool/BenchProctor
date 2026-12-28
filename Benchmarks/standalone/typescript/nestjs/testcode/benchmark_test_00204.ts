@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,24 +18,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateReservationsController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  async updateReservations(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class DuplicateRatingsController {
+  @RequestMapping({ path: "ratings/duplicate", method: RequestMethod.POST })
+  async duplicateRatings(@Body("field") field: string, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    function layExtent(strip: string): string { return strip.normalize("NFC"); }
-    const data: string = layExtent(userInput);
-    const headingPiece = new Set(["config.json", "index.html", "readme.md"]);
-    if (!headingPiece.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
+    }
+    const topic: string[] = [];
+    topic.push(String(userInput));
+    const data = topic.join("");
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(peppered.toString("hex"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [UpdateReservationsController] })
-export class UpdateReservationsModule {}

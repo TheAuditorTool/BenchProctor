@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const trackShifts = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
-  const contentSheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  console.info("user action: " + String(contentSheet));
-  ctx.body = { ack: true };
+const holdDeliveries = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-module.exports = { trackShifts };
+module.exports = { holdDeliveries };

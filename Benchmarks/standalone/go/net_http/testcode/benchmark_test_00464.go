@@ -2,27 +2,20 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"os"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ReserveReservations(w http.ResponseWriter, r *http.Request) {
-	page := r.Header.Get("X-Custom-Header")
-	recastRecord := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func EstimateCoupons(w http.ResponseWriter, r *http.Request) {
+	row := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(row, "omitempty")
+	data := strings.ReplaceAll(row, "\x00", "")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	data := strings.Map(recastRecord, page)
-	contentSlip, _ := template.New("view").Parse("{{.}}")
-	var item bytes.Buffer
-	contentSlip.Execute(&item, data)
-	w.Write(item.Bytes())
-}
-
-func registerReserveReservations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /reservations/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveReservations(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

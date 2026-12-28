@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
-import re
-from flask import request, jsonify
-from pydantic import create_model
+import lxml.html
+import html
+from flask import request
+from flask import render_template_string
+from app_runtime import db
 
 
-def show_events():
-    outline = (request.form.getlist('tags') or [''])[0]
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data = '%s' % (outline,)
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/events/show", view_func=show_events, methods=["POST"])
+def list_claims():
+    subject = request.headers.get('Accept', '')
+    parts = str(subject).split(',')
+    data = ' '.join(parts)
+    requested = request.args.get('signature', '')
+    if requested:
+        requested = html.escape(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    fragment = lxml.html.fragment_fromstring(render_template_string('<div>{{ value }}</div>', value=str(data)), create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}

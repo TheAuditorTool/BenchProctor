@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
+const express = require("express");
 
-async function updateListings(req, res) {
-  const userInput = req.body || "";
-  const quantities = String(userInput).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  res.json({ total }); return;
+async function publishInstallments(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const checkedPath = path.normalize(userInput);
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+  res.json({ done: true });
 }
 
-module.exports = { updateListings };
+const router = express.Router();
+router.post("/publish", (req, res, next) => publishInstallments(req, res).catch(next));
+module.exports = router;

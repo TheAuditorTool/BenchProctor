@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RankVehiclesController
+class DetailLoansController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $section = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $tilePart = $section->post((string)$data, ['json' => ['event' => 'export.ready']]);
-        return response()->json(['delivered' => $tilePart->getStatusCode()], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $panel['value'];
+        [, $excerptPanel] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($excerptPanel), true) ?: [];
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

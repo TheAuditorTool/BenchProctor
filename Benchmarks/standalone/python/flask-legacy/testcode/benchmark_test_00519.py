@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
+from lxml import etree
+import jsonschema
 from flask import Blueprint, request, jsonify
-import os
-import functools
-from pydantic import Field, ValidationError, create_model
+from flask import session
 
 
-bp = Blueprint("archive_seasons", __name__)
+bp = Blueprint("reopen_pledges", __name__)
 
 
-@bp.post("/seasons/archive")
-def archive_seasons():
-    requested = request.args.get('theme', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-    listing = request.headers.get('Referer', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    sentence_entry = functools.partial(''.join, [str(listing)])
-    data = sentence_entry()
+@bp.post("/reopen", endpoint="pledges_reopen")
+def reopen_pledges():
+    snapshot = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    data = str(snapshot)[:1048576]
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    session['archived'] = requested
     try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
-    except ValidationError:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
         return jsonify({'error': 'invalid input'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success", "theme": requested})
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

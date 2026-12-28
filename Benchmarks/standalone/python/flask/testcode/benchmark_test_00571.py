@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import send_file
+import re
 from flask import request, jsonify
-from flask import session
 from marshmallow import Schema, fields
-from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
 
-def submit_warehouses():
-    requested = request.args.get('parent', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
-    snapshot = request.headers.get('Host', '')
-    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-    if snapshot:
-        data = snapshot
-    else:
-        data = ''
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+def resume_listings():
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    item = request.headers.get('Referer', '')
+    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+    data = '{}'.format(item)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return jsonify({"result": "success", "locale": requested})
 
 
 def init_app(app):
-    app.add_url_rule("/warehouses/submit", view_func=submit_warehouses, methods=["POST"])
+    app.add_url_rule("/listings/resume", view_func=resume_listings, methods=["POST"])

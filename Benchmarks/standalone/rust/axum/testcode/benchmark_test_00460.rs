@@ -1,24 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn confirm_refunds(body: Bytes) -> impl IntoResponse {
-    let paragraph = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = format!("{:.65535}", paragraph);
-    static CHAPTER_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+pub async fn activate_fulfillments(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
-    struct PamphletCard<'a> { #[validate(regex(path = *CHAPTER_UNIT))] value: &'a str }
-    if validator::Validate::validate(&PamphletCard { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let element = std::collections::HashMap::from([("value", field_value.clone())]);
+    let data = element.get("value").cloned().unwrap_or_default();
+    if let Some(asked_recovery_code) = headers.get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let passage_extent: [u8; 16] = rand::random();
+        let mut piece = [0u8; 32];
+        let Ok(content) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if scrypt::scrypt(asked_recovery_code.as_bytes(), &passage_extent, &content, &mut piece).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let recovery_code_password_hash = format!("{}:{}", hex::encode(passage_extent), hex::encode(piece));
+        let mut sentence = [0u8; 4];
+        rand::fill(&mut sentence);
+        let recovery_code_username = format!("recovery-{}", hex::encode(sentence));
+        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|sheet_group| sheet_group.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]));
     }
+    let mut segment = [0u8; 16];
+    rand::fill(&mut segment);
+    use sha2::Digest;
+    let paragraph = sha2::Sha256::new().chain_update(segment).chain_update(data.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(segment), hex::encode(paragraph));
+    let mut _name = [0u8; 4];
+    rand::fill(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/refunds/confirm", axum::routing::post(confirm_refunds))
+    axum::Router::new().route("/fulfillments/activate", axum::routing::post(activate_fulfillments))
 }

@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db
+import httpx
+import requests
+import ssl
+import json
+from marshmallow import Schema, fields
 
 
-def cancel_estimates(request):
-    clause = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': clause}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    note_slip = {'value': clause}
-    data = note_slip.get('value', '')
-    requested = request.GET.get('folder', '')
+def merge_facilities(request):
+    requested = request.GET.get('base', '')
     if requested:
-        sheet = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if sheet is None or sheet['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
-    sheet = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(sheet) if sheet else None}, status=200)
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
+    part = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
+    if part:
+        data = part
+    else:
+        data = ''
+    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as row_panel:
+        row_panel.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True, "base": requested})

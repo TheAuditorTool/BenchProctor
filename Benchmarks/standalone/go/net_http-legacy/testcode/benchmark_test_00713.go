@@ -2,41 +2,31 @@
 package testcode
 
 import (
-	"bytes"
+	"io/ioutil"
 	"net/http"
-	"os"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"strconv"
+	"strings"
 )
 
-func SuspendLeads(w http.ResponseWriter, r *http.Request) {
+func ShowPartners(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.Header.Get("Origin")
-	var fieldColumn bytes.Buffer
-	fieldColumn.WriteString(fragment)
-	data := fieldColumn.String()
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	heading, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	noteLot := string(heading)
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Map(toPlainSpace, noteLot)
+	requested, _ := strconv.Atoi(data)
+	item := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(item)))
 }

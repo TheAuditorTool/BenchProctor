@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "yaml"
 
-class FinalizeTrips < Sinatra::Base
+class DetailAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,11 @@ class FinalizeTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/trips/finalize") do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+  post "/assets/detail" do
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ status: "ok" })
   end
 end

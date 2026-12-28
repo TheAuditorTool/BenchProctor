@@ -2,41 +2,33 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func DetailLocations(w http.ResponseWriter, r *http.Request) {
-	quote := r.URL.Query().Get("locale")
-	if quote == "" {
-		quote = "en_US"
+type PauseQuotesHandler struct{}
+
+func (PauseQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	view := r.Header.Get("X-View")
+	if view == "" {
+		view = "summary"
 	}
-	subjectGroup := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !subjectGroup.MatchString(quote) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?locale=" + url.QueryEscape(quote) + ">; rel=\"self\"")
-	segment, err := io.ReadAll(r.Body)
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sample := r.Header.Get("User-Agent")
+	_ = validator.New().Var(sample, "omitempty")
+	data := fmt.Sprintf("%.65536s", sample)
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	column := string(segment)
-	_ = validator.New().Var(column, "omitempty")
-	data := strings.TrimFunc(column, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseQuotes(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /quotes/pause", PauseQuotesHandler{})
 }

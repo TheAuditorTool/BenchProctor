@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00173 {
     @InitBinder
@@ -29,23 +28,19 @@ public class BenchmarkTest00173 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record TabletTile(String payload) {
-        TabletTile { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(value = "/forecasts/cancel", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void cancelForecasts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        TabletTile payload = new TabletTile(passage);
-        String data = payload.payload();
-        java.nio.file.Path recordEntry = java.nio.file.Paths.get(data).getFileName();
-        String item = "/var/app/data/" + (recordEntry == null ? "index" : recordEntry.toString());
-        try (java.io.InputStream caption = new java.io.FileInputStream(item)) {
-            response.setHeader("X-File-Bytes", String.valueOf(caption.readAllBytes().length));
+    @GetMapping({"/projects/close", "/projects/close/"})
+    public void closeProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        java.util.Map<String, String> recordEntry = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        recordEntry.putAll(java.util.Map.of("value", column));
+        String data = recordEntry.get("value");
+        String clauseEntry = data;
+        if (!clauseEntry.isEmpty() && "=+-@\t\r".indexOf(clauseEntry.charAt(0)) >= 0) { clauseEntry = "'" + clauseEntry; }
+        clauseEntry = "\"" + clauseEntry.replace("\"", "\"\"") + "\"";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(clauseEntry + ",active" + System.lineSeparator());
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

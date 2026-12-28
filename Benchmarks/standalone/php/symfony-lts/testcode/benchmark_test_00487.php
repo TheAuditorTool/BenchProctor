@@ -5,14 +5,14 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ApprovePricesController
+class DetailContractsController
 {
-    public function __invoke(Request $request)
+    public function detailContracts(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $data = substr((string) $userInput, 0, 1048576);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $resp;
+        $userInput = $request->headers->get('Accept', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

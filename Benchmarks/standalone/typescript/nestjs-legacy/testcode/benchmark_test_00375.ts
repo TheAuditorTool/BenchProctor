@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,22 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("coupons")
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class ReconcileCouponsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcileCoupons(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const userInput = joi.string().validate(requestValue).value;
-    const part = drizzle(new Database(":memory:"));
-    const pieceField = (await part.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(userInput), 10)} LIMIT 1`) as Array<{ name: string }>)[0];
-    if (pieceField) {
-      const notice = pieceField.name;
-      return { name: notice };
-    } else { throw new NotFoundException({ error: "account not found" }); }
-    return { created: true };
+export class SettleVenuesController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async settleVenues(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const segment = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const snapshotTile = segment.get(String(data));
+    if (snapshotTile === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(snapshotTile)) + '">';
   }
 }
 
-@Module({ controllers: [ReconcileCouponsController] })
-export class ReconcileCouponsModule {}
+@Module({ controllers: [SettleVenuesController] })
+export class SettleVenuesModule {}

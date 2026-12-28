@@ -5,18 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/partners/confirm', methods: ['POST'])]
-class ConfirmPartnersController
+class DuplicateTicketsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tickets/duplicate', name: 'tickets_duplicate', methods: ['POST'])]
+    public function duplicateTickets(Connection $conn)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["filter" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DuplicateTickets']) ?: '';
+        $title = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $title['value'];
+        $digest = sha1((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DuplicateTickets', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -2,28 +2,31 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PinBadges(w http.ResponseWriter, r *http.Request) {
-	tile := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(tile)
-	data := strings.TrimFunc(tile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	captionRecord := "/var/app/data"
-	detail := filepath.Clean(filepath.Join(captionRecord, data))
-	if detail != captionRecord && !strings.HasPrefix(detail, captionRecord+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+func ResumeOrders(w http.ResponseWriter, r *http.Request) {
+	heading := r.Header.Get("X-Landing")
+	if heading == "" {
+		heading = "home"
+	}
+	contentColumn := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	panel, sample := contentColumn[heading]
+	if !sample {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, detail); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	w.Header().Set("X-Landing", panel)
+	acceptValue := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	data, err := strconv.Unquote(acceptValue)
+	if err != nil {
+		data = acceptValue
 	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

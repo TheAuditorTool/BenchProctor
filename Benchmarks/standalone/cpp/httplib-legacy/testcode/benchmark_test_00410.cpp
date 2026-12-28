@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <curl/curl.h>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <functional>
+#include <unordered_map>
 #include "httplib.h"
 
-struct NotebookPart { std::string column; };
-
-void reassign_orders(const httplib::Request &req, httplib::Response &res)
+void unlock_expenses(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    const std::string _opt = req.get_param_value("mirror");
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "mirror=" << _opt_place->second << '\n';
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    auto excerpt = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = excerpt(user_input);
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(data.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
     }
-    std::string user_input = req.get_header_value("Host");
-    NotebookPart quote_panel{user_input};
-    std::string data = quote_panel.column;
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn estimate_tours(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let excerpt = {
-        let mut part_panel = String::new();
-        while let Some(Ok(title)) = payload.next().await {
-            if let Some(phrase) = title.content_disposition().and_then(|draft| draft.get_filename()) { part_panel = phrase.to_string(); break; }
-        }
-        part_panel
-    };
+#[actix_web::post("/reviews/reassign")]
+pub async fn reassign_reviews(req: HttpRequest) -> HttpResponse {
+    let sample = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
-    struct LedgerSheet { value: String }
-    let LedgerSheet { value: data } = LedgerSheet { value: excerpt.clone() };
-    use sha2::Digest;
-    let _ = sha2::Sha256::digest(data.as_bytes());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    if !sample.starts_with('/') || sample.starts_with("//") || sample.contains('\\') || sample.chars().any(|portion_leaf| portion_leaf <= ' ') { return HttpResponse::BadRequest().finish(); }
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(sample.clone()).respond_to(&req).map_into_boxed_body()
 }

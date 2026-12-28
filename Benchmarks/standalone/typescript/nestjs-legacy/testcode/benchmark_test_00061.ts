@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as https from "https";
-import * as nodeUtil from "util";
+import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,17 +21,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "pledges", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ApprovePledgesController {
-  @Post("approve/:id")
-  async approvePledges(@Param("id") pathId: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const quote = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(quote)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const data = nodeUtil.format("%s", userInput);
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-    return { created: true };
+export class ReassignSurveysController {
+  @RequestMapping({ path: "surveys/reassign", method: RequestMethod.POST })
+  async reassignSurveys(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = Buffer.from(userInput, "hex").toString();
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + data + "']");
+    return { found: userMatches.length > 0 };
   }
 }

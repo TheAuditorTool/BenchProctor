@@ -34,13 +34,17 @@ public class BenchmarkTest00448 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferPrices(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
-        String postingStrip = new org.apache.commons.codec.digest.HmacUtils(org.apache.commons.codec.digest.HmacAlgorithms.HMAC_SHA_256, System.getenv("DIGEST_KEY")).hmacHex(slot);
-        response.setHeader("X-Hash", postingStrip);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response archiveDrivers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data = clause;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Map<String, String> summaryTile = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String caption = summaryTile.get(data);
+        if (caption == null) { return Response.status(400).entity("unknown destination").build(); }
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(caption) + "\">";
+        return Response.ok(refreshPage, MediaType.TEXT_HTML).build();
     }
 }

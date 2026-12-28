@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "erb"
+require "net/http"
 
-class TallyTasksController < ApplicationController
+class LockShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,16 @@ class TallyTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_tasks
-    user_input = params[:id].to_s
-    extent = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case extent
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    panel_line = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = panel_line.shuffle.first(24).join
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def lock_shifts
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = "#{user_input}"
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    uri = URI.parse(data.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { region: peer_processed, upstream_status: reply.code.to_i }
   end
 end

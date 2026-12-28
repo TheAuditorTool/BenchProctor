@@ -2,52 +2,49 @@
 package testcode
 
 import (
-	"net"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type ConfirmDispatchesHandler struct{}
-
-func (ConfirmDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func HoldPackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	snapshot := r.FormValue("field")
-	data := strings.Join(strings.FieldsFunc(snapshot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	element := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(element, "omitempty")
+	data := element
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	excerptStrip := os.Getenv("JWT_SIGNING_KEY")
+	if excerptStrip == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	dialURL, err := url.Parse(data)
+	mac := hmac.New(sha256.New, []byte(excerptStrip))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerConfirmDispatches(serveMux *http.ServeMux) {
-	serveMux.Handle("/dispatches/confirm", ConfirmDispatchesHandler{})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

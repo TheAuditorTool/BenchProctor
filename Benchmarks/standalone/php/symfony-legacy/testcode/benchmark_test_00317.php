@@ -7,21 +7,18 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/teams/price', methods: ['POST'])]
-class PriceTeamsController
+#[Route(name: 'returns_', path: '/returns')]
+class ActivateReturnsController
 {
-    public function __invoke(Request $request)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateReturns(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->headers->get('X-Cancel', '/account');
-        $sentence = (string) $peerField;
-        if (!str_starts_with($sentence, '/') || str_starts_with($sentence, '//') || str_contains($sentence, '\\') || preg_match('/[\x00-\x20]/', $sentence)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $request->getSession()->set('last_cancel', $sentence);
-        $itemPiece = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $posting = $itemPiece[(string) $data] ?? '/';
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$posting, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($page, 200, ['Content-Type' => 'text/html']);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_region', $peerField);
+        $export = "name,status\r\n" . (string)$userInput . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

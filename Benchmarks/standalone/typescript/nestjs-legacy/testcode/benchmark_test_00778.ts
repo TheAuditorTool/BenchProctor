@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class TrackContactsController {
-  @RequestMapping({ path: "contacts/track", method: RequestMethod.POST })
-  async trackContacts(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class ArchiveFleetsController {
+  @Post("archive")
+  @UsePipes(new ValidationPipe())
+  async archiveFleets(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const sentenceExtent = text.get(String(userInput));
-    if (sentenceExtent === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    const phrase = { method: "get", url: String(sentenceExtent), timeout: 5000, maxRedirects: 0 };
-    await axios.request(phrase);
+    const headingPart: string[] = [];
+    headingPart.push(String(userInput));
+    const data = headingPart.join("");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }

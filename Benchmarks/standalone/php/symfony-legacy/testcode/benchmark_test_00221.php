@@ -4,20 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-class ConfirmPayoutsController
+class ArchiveToursController
 {
-    public function confirmPayouts(Request $request)
+    #[Route(path: '/tours/archive', name: 'tours_archive', methods: ['POST'])]
+    public function archiveTours(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $section = [];
-        foreach (explode(',', (string) $userInput) as $fragmentSheet) { $section[] = trim($fragmentSheet); }
-        $data = implode(',', $section);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = array_sum($quantities) * 1999;
-        if (!is_int($orderTotal)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $title = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $noticePart = $title->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $noticePart->getStatusCode()], 200);
     }
 }

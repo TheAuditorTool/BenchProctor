@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn plan_stores(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let data = tag_header.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let remark: [u8; 8] = rand::random();
-    if let Ok(block_panel) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &remark) {
-        let cell = block_panel.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = remark.to_vec();
-        _ciphertext.extend_from_slice(&cell);
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn update_portfolios() -> impl IntoResponse {
+    let detail = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:update_portfolios'");
+    let mut data = String::with_capacity(detail.len());
+    for posting_field in detail.chars() {
+        if posting_field != '\0' { data.push(posting_field); }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    static ROSTER_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ROSTER_EXTENT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _chunk = format!("<div>{}</div>", data);
+    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
+}
+
+pub async fn store_update_portfolios(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let excerpt = form.get("draft").cloned().unwrap_or_default();
+    let Ok(section_piece) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if section_piece.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:update_portfolios", excerpt]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

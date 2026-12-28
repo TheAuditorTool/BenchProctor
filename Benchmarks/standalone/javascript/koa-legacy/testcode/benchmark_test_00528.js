@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
 
-const transferEvents = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const slot = String(userInput);
+const planCourses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const posting = String(userInput);
   let data;
-  switch (slot.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = slot.normalize('NFC'); break;
-    default: data = slot; break;
+  switch (posting.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = posting.normalize('NFC'); break;
+    default: data = posting; break;
   }
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const tileBatch = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, stripGroup] = String(data).split(".");
+  const opener = crypto.createDecipheriv("chacha20-poly1305", tileBatch, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(stripGroup, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-module.exports = { transferEvents };
+module.exports = { planCourses };

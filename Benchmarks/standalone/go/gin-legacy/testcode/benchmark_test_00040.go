@@ -2,49 +2,31 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
-	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func TallyReviews(c *gin.Context) {
-	memo := c.GetHeader("X-Feed")
-	if memo == "" {
-		memo = "https://api.svc.cluster/feeds/news"
-	}
-	outlineField, err := url.Parse(memo)
-	if err != nil || outlineField.User != nil || strings.ContainsAny(memo, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	outline := outlineField.Port()
-	if outline == "" {
-		switch outlineField.Scheme {
-		case "https":
-			outline = "443"
-		case "http":
-			outline = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(outlineField.Scheme + "://" + outlineField.Hostname() + ":" + outline) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Header("X-Feed", memo)
-	page := c.Param("id")
-	_ = validator.New().Var(page, "omitempty")
-	extent := strings.Split(page, ",")
-	for i, field := range extent {
-		extent[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(extent, ",")
-	c.Redirect(http.StatusFound, data)
-}
+type ReopenTasksHandler struct{}
 
-func registerTallyReviews(r gin.IRouter) {
-	r.Group("/reviews").POST("/tally/:id", TallyReviews)
+func (ReopenTasksHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var section bytes.Buffer
+	section.WriteString(graphqlVar)
+	data := section.String()
+	draftStack := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !draftStack.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

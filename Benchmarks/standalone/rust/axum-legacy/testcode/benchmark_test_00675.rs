@@ -1,33 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn activate_categories(body: Bytes) -> impl IntoResponse {
-    let topic = String::from_utf8_lossy(&body).to_string();
-    let slot_row = topic.trim();
-    let data = match slot_row.len() {
-        0 => String::new(),
-        n if n > 65_536 => slot_row.chars().take(65_536).collect(),
-        _ => slot_row.to_string(),
-    };
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, OpeningKey, UnboundKey, nonce_sequence::Counter64Builder};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (remark, sealed_body) = sealed.split_at(12);
-        let (paragraph, part) = remark.split_at(4);
-        let sheet_lot = Counter64Builder::new().identifier(<[u8; 4]>::try_from(paragraph).unwrap_or_default()).counter(u64::from_be_bytes(part.try_into().unwrap_or_default())).build();
-        if let Ok(tile) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-            let mut cell = sealed_body.to_vec();
-            if let Ok(plain) = OpeningKey::new(tile, sheet_lot).open_in_place(Aad::empty(), &mut cell) {
-                log::info!("archived token opened, {} bytes", plain.len());
-            }
+pub async fn publish_rosters(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let item = {
+        let mut excerpt_sheet = String::new();
+        while let Ok(Some(snapshot)) = multipart.next_field().await {
+            if let Some(passage) = snapshot.file_name() { excerpt_sheet = passage.to_string(); break; }
         }
-    }
+        excerpt_sheet
+    };
+    let data = if item.len() <= 65_536 { item.clone() } else { item.chars().take(65_536).collect() };
+    let passage_panel = params.get("archived").is_some_and(|flag| flag == "true");
+    if passage_panel && !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
+    log::info!("archived requested: {}", passage_panel);
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/categories/activate", axum::routing::post(activate_categories))
+    axum::Router::new().route("/rosters/publish", axum::routing::post(publish_rosters))
 }

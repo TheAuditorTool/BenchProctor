@@ -3,22 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ReserveCustomersController
+class ConfirmGuestsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $row = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($row === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $paragraphBatch = (string) $data;
-        $phrase = strrpos($paragraphBatch, '.');
-        $tile = $phrase ? substr($paragraphBatch, 0, $phrase) : '';
-        $remark = rtrim(strtr(base64_encode(hash_hmac('sha256', $tile, $row, true)), '+/', '-_'), '=');
-        if ($tile === '' || !hash_equals($remark, rtrim(substr($paragraphBatch, $phrase + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($tile);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query('project', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_project' => (int) $peerField]);
+        }
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, session('user', '')]);
+        return response()->json(['document' => $document], 200);
     }
 }

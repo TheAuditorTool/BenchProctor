@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class RestoreWishlistsController
+class RestoreCouponsController
 {
-    public function restoreWishlists(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $notice = ['value' => $userInput];
-        $data = $notice['value'] ?? '';
-        $token = bin2hex((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(32));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $card = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $card);
+        return redirect($data);
     }
 }

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import uuid
+import numpy as np
 from flask import request, jsonify
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import json
+from marshmallow import Schema, fields
 
 
-def summarize_departments():
-    extent = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data = str(extent)[:1048576]
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def resume_accounts():
+    summary = request.headers.get('Origin', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    try:
+        data = json.loads(summary).get('value', summary)
+    except (json.JSONDecodeError, AttributeError):
+        data = summary
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return jsonify({'allocated': int(buffer.size)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/departments/summarize", view_func=summarize_departments, methods=["POST"])
+    app.add_url_rule("/accounts/resume", view_func=resume_accounts, methods=["POST"])

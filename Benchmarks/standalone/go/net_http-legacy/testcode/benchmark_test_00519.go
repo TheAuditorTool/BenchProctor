@@ -2,31 +2,42 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
 
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/pbkdf2"
+	"gopkg.in/yaml.v3"
 )
 
-func RescheduleSegments(w http.ResponseWriter, r *http.Request) {
+func DetailPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	caption := reqBody.Payload
-	_ = jwt.MapClaims{"value": caption}
-	fieldSlip := context.WithValue(context.Background(), ctxKey("request_value"), caption)
-	data, _ := fieldSlip.Value(ctxKey("request_value")).(string)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := pbkdf2.Key([]byte(answer), answerSalt, 600000, 32, sha256.New)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", answerSalt, answerDk))
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

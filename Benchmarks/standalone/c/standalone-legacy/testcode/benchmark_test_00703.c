@@ -6,25 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void close_packages(int argc, char **argv)
+void resume_appointments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) printf("showing length %ld\n", 1000 / _opt_n);
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    size_t block = 0;
+    for (; user_input[block] != '\0' && block < sizeof(data) - 1; ++block) data[block] = user_input[block];
+    data[block] = '\0';
+    const char *paragraph_batch = data;
+    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) paragraph_batch = "/bin/echo";
+    char *const _sp_argv[] = { (char *)paragraph_batch, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, paragraph_batch, NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+}
+
+int main(int argc, char **argv)
+{
+    resume_appointments(argc, argv);
+    return 0;
 }

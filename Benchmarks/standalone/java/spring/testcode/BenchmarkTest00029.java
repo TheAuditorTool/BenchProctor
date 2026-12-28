@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rosters")
 @Validated
 public class BenchmarkTest00029 {
     @InitBinder
@@ -29,17 +28,15 @@ public class BenchmarkTest00029 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/rank", name = "rosters.rank")
-    public void rankRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String elementLeaf = accept != null ? accept : "";
-        String data;
-        switch (elementLeaf.isEmpty() ? '\0' : elementLeaf.charAt(0)) {
-            case '\uFEFF': data = elementLeaf.substring(1); break;
-            case ' ': case '\t': data = elementLeaf.strip(); break;
-            default: data = elementLeaf; break;
-        }
-        Object title = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", title != null ? title.getClass().getName() : "null");
+    @GetMapping({"/trainings/split", "/trainings/split/"})
+    public void splitTrainings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = remark;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        int entryPanel = Integer.parseInt(data);
+        java.nio.ByteBuffer sample = java.nio.ByteBuffer.allocate(entryPanel * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(sample.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

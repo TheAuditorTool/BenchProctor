@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Blueprint, request, jsonify
-import jsonschema
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reassign_facilities", __name__)
+bp = Blueprint("rate_prices", __name__)
 
 
-@bp.post("/reassign", endpoint="facilities_reassign")
-def reassign_facilities():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = ' '.join(str(origin_value).split())
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/rate", endpoint="prices_rate")
+def rate_prices():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    extent = {'value': user_id}
+    data = extent.get('value', '')
+    extent_column = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    sample = extent_column.get(str(data), 'Basic plan')
+    value = sample.upper()
+    return jsonify({'plan': value}), 200

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/projects")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00008 {
 
@@ -35,26 +34,18 @@ public class BenchmarkTest00008 {
     }
 
     @GET
-    @Path("/show")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("locale");
+    public Response rescheduleDiscounts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = userAgent != null ? userAgent : "";
+        String data = heading.isEmpty() ? "default" : heading;
+        String sideRequested = request.getParameter("view");
         if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Locale", sideProcessed);
+            if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-View", sideRequested);
         }
-        String cell = userAgent != null ? userAgent : "";
-        StringBuilder pieceField = new StringBuilder();
-        pieceField.append(cell);
-        String data = pieceField.toString();
-        double section;
-        try { section = Double.parseDouble(data); }
-        catch (NumberFormatException clientIssue) { return Response.status(400).build(); }
-        String posting = String.valueOf(section);
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(posting);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

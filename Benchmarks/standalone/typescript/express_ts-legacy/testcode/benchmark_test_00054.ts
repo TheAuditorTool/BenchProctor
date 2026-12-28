@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-const reassignArticles = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const fragment = String(req.query.scale ?? "1.5");
-  const phraseStack = parseFloat(String(fragment));
-  res.set("X-Scale", String(phraseStack));
+export const showLessons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = `${userInput}`;
-  vm.runInNewContext(String(data), { Math });
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reassign", (req: Request, res: Response, next: NextFunction): void => { reassignArticles(req, res).catch(next); });
-export default router;

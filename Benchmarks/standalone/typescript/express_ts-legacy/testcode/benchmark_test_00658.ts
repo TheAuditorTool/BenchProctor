@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
 
-const reserveTeams = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tile = String(userInput).split(',').filter((elementLot) => elementLot.length > 0);
-  const data = tile.join(' ');
-  const subject = parseFloat(String(data));
-  req.session.data = String(subject);
+export const updateVisits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.multipart_field as string) || "";
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
   res.json({ accepted: true });
 }
-
-export default reserveTeams;

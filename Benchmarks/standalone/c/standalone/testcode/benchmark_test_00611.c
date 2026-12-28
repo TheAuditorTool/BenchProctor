@@ -7,70 +7,50 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
-#include <crypt.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-static const char *convert_part(const char *passage) { while (*passage == ' ') passage++; return passage; }
-
-void update_bookings(int argc, char **argv)
+void reschedule_vendors(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    const char *_opt = getenv("QUERY_STRING");
     if (_opt == NULL) _opt = "";
-    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    void *_opt_work = NULL;
-    int _opt_size = 0;
-    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
-    if (_opt_hash != NULL) {
-        sqlite3 *_opt_db = NULL;
-        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = NULL;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
-                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0 && strncmp(_opt, "aud=orders-api&", 15) == 0) printf("listing=%.*s\n", (int)(_opt_dot - _opt), _opt);
     }
-    free(_opt_setting);
-    free(_opt_work);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    const char *user_input = user_input_buf;
-    const char *data = convert_part(user_input);
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
-    unsigned char _dk[32];
-    if (EVP_PBE_scrypt(data, strlen(data), _salt, sizeof(_salt), 1024, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) return;
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "scrypt$%d$8$1$", 1024);
-    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
-    _stored[_o++] = '$';
-    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const char *_dot = strchr(data, '.');
+    if (_dot == NULL) return;
+    size_t _payload_len = (size_t)(_dot - data);
+    if (_payload_len == 0 || _payload_len > 340) return;
+    unsigned char _payload[256];
+    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
+    if (_plen < 0) return;
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_vendors(argc, argv);
+    return 0;
 }

@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
-from dataclasses import dataclass
+import xml.etree.ElementTree as ET
+import jsonschema
 from fastapi.responses import JSONResponse
+import json
 
-
-@dataclass
-class VolumeLine:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def create_appointments(request: Request):
-    host_value = request.headers.get('host', '')
-    phrase = VolumeLine(payload=host_value)
-    data = phrase.payload
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def duplicate_carts(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    try:
+        jsonschema.validate(str(graphql_var), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(graphql_var) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)
 
 
-router.add_api_route("/appointments/create", create_appointments, methods=["POST"])
+router.add_api_route("/carts/duplicate", duplicate_carts, methods=["POST"])

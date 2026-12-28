@@ -2,30 +2,44 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func CloseMemberships(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	gatherLot := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(gatherLot, uaValue)
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+type SummarizeProgramsHandler struct{}
+
+func (SummarizeProgramsHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := strings.Join(strings.FieldsFunc(rawBody, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	fragment := c.GetHeader("X-Accessory")
+	if fragment == "" {
+		fragment = "Desk lamp"
 	}
+	var textCard int64
+	gormDB.Table("products").Where("name = ?", fragment).Count(&textCard)
+	c.Header("X-Accessory-Count", strconv.FormatInt(textCard, 10))
+	var extent int
+	if _, err := fmt.Sscanf(data, "%d", &extent); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
+		return
+	}
+	excerpt := strconv.Itoa(extent)
+	var matched []User
+	if err := gormDB.Where("id = ?", excerpt).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

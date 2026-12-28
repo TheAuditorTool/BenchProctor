@@ -6,32 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <pthread.h>
 
-void publish_pickups(int argc, char **argv)
+void activate_warehouses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t summary;
+    if (pthread_key_create(&summary, NULL) == 0) {
+        if (pthread_setspecific(summary, user_input) == 0) data = (const char *)pthread_getspecific(summary);
+        pthread_key_delete(summary);
     }
-    const char *user_input = user_input_buf;
-    unsigned char detail[512];
-    int row_field = EVP_DecodeBlock(detail, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
-    char data[512];
-    snprintf(data, sizeof(data), "%.*s", row_field > 0 ? row_field : 0, (const char *)detail);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *_cleanup_ptr = _p;
-    printf("%s\n", _p);
-    free(_p);
-    free(_cleanup_ptr);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing view %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char _dst[16];
+    snprintf(_dst, sizeof(_dst), "%s", data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    activate_warehouses(argc, argv);
+    return 0;
 }

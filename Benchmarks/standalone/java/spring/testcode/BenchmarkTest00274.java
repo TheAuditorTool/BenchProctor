@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00274 {
     @InitBinder
@@ -29,14 +28,16 @@ public class BenchmarkTest00274 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/estimates/restore", method = RequestMethod.GET)
-    @ResponseBody
-    public void restoreEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = origin != null ? origin : "";
-        String data = java.util.Optional.ofNullable(section).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> section);
-        String listingSlip = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(listingSlip + ",data\n");
+    @GetMapping({"/fulfillments/pause", "/fulfillments/pause/"})
+    public void pauseFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = userAgent != null ? userAgent : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(section);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String excerptGroup = sideRequested.matches("^(status|info|list|show)$") ? sideRequested : "status";
+        response.setHeader("X-Region", excerptGroup);
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

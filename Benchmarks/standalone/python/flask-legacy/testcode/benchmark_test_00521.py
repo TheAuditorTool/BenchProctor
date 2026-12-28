@@ -1,28 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
-from urllib.parse import urlparse
-from flask import request, jsonify
-import re
+import ldap
 import jsonschema
+from flask import request, jsonify
+import os
+from pydantic import Field, ValidationError, create_model
 
 
-class RankCategories(MethodView):
-    def post(self):
-        origin_value = request.headers.get('Origin', '')
-        _request_doc = {'value': origin_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        origin_value = _request_doc['value']
-        excerpt = []
-        for entry_slip in str(origin_value).split(','):
-            excerpt.append(entry_slip.strip())
-        data = ','.join(excerpt)
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return jsonify({'error': 'invalid url'}), 400
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return jsonify({'error': 'forbidden host'}), 403
-        requests.get(str(data), allow_redirects=False)
-        return jsonify({"result": "success"})
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def assign_orders():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    data = RequestPayload(header_value).value
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/orders/assign", view_func=assign_orders, methods=["POST"])

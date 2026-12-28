@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-const unlockBalances = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((section) => section.length > 0)[0] ?? "";
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const detailInspections = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const posting = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(posting))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", posting);
+  const data = nodeUtil.format("%s", userInput);
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { unlockBalances };
+module.exports = { detailInspections };

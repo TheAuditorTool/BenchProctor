@@ -6,16 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-void reschedule_forecasts(int argc, char **argv)
+void approve_budgets(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("region: %s\n", _opt_text);
-        free(_opt_text);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("region: %s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
     }
     char user_input_buf[256];
     user_input_buf[0] = '\0';
@@ -26,15 +30,27 @@ void reschedule_forecasts(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t draft;
-    regmatch_t field_stack[2];
-    if (regcomp(&draft, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&draft, user_input, 2, field_stack, 0) == 0 && field_stack[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(field_stack[1].rm_eo - field_stack[1].rm_so), user_input + field_stack[1].rm_so);
-        regfree(&draft);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    char _dst[16];
-    strncpy(_dst, data, sizeof(_dst) - 1);
-    _dst[sizeof(_dst) - 1] = '\0';
-    printf("%s\n", _dst);
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    approve_budgets(argc, argv);
+    return 0;
 }

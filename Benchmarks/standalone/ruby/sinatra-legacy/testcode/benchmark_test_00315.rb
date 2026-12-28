@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
+require "dry/schema"
 
-class LockBadges < Sinatra::Base
+class ReassignRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +18,10 @@ class LockBadges < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
-    peer_field_value = (params[:label] || "standard").to_s
-    block = Shellwords.escape(peer_field_value)
-    system("logger -t label -- " + block)
-    system("echo " + user_input)
+    user_input = params[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
     content_type :json
     JSON.generate({ status: "ok" })
   end

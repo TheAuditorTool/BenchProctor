@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "units", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class MergeAddressesController {
-  @RequestMapping({ path: "addresses/merge", method: RequestMethod.POST })
-  async mergeAddresses(@Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const posting = String(zoomQuery ?? "1");
-    const clauseLot = parseFloat(String(posting));
-    res.set("X-Zoom", String(clauseLot));
-    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class PlanUnitsController {
+  @Post("plan")
+  async planUnits(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const posting = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", posting, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }

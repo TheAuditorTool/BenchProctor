@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,17 +30,27 @@ public class BenchmarkTest00229 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/ratings/transfer", "/ratings/transfer/"}, consumes = "text/plain")
-    public void transferRatings(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        byte[] topicField = column.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(topicField, java.nio.charset.StandardCharsets.UTF_8);
-        javax.crypto.Cipher outline = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
-        byte[] piece = new byte[8]; new java.security.SecureRandom().nextBytes(piece);
-        outline.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(piece));
-        byte[] fragment = outline.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(fragment));
+    static final class BookletLot {
+        private final String payload;
+        BookletLot(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+        String getPayload() { return payload; }
+    }
+
+    @RequestMapping(path = {"/memberships/transfer", "/memberships/transfer/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void transferMemberships(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        BookletLot payload = new BookletLot(summary);
+        String data = payload.getPayload();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        try {
+            java.net.http.HttpRequest segmentLeaf = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> pageEntry = java.net.http.HttpClient.newHttpClient().send(segmentLeaf, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(pageEntry.statusCode()));
+        } catch (Exception e) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

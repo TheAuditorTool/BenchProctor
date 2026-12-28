@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
-from pydantic import create_model
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def duplicate_appointments(request):
-    piece = request.POST.get('field', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = '{}'.format(piece)
-    block_batch = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(block_batch.size)}, status=200)
+def settle_seasons(request):
+    requested = request.GET.get('related', '2')
+    requested = [excerpt['title'] for excerpt in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
+    request.session['related'] = requested
+    text_column = (request.POST.getlist('tags') or [''])[0]
+    text_column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text_column})['value']
+    if text_column:
+        data = text_column
+    else:
+        data = ''
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True})

@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import uuid
+import ldap
+import jsonschema
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import os
 
 
 router = APIRouter()
 
 
-@router.post("/events/summarize")
-async def summarize_events(request: Request):
-    remark = request.cookies.get('session_token', '')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    def condense_stack(part_extent):
-        yield part_extent
-    data = next(condense_stack(remark))
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/visits/unlock")
+async def unlock_visits(request: Request):
+    draft = request.headers.get('referer', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    try:
+        jsonschema.validate(str(draft), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(draft) + ')')
+    return {"updated": True}

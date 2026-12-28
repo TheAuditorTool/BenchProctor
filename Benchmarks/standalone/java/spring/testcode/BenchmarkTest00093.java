@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/portfolios")
+@RequestMapping("/visits")
 @Validated
 public class BenchmarkTest00093 {
     @InitBinder
@@ -29,20 +29,17 @@ public class BenchmarkTest00093 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/prioritize", name = "portfolios.prioritize", consumes = "text/plain")
-    public void prioritizePortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("sort");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
-            response.setHeader("X-Sort", sideRequested);
-        }
-        String extent = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        java.io.StringWriter phraseUnit = new java.io.StringWriter();
-        new java.io.PrintWriter(phraseUnit).printf("%s", extent);
-        String data = phraseUnit.toString();
-        String clause = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        System.err.println("user action: " + clause);
+    @GetMapping(value = "/schedule", name = "visits.schedule")
+    public void scheduleVisits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.util.regex.Matcher remarkExtent = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(strip);
+        String data = remarkExtent.matches() ? remarkExtent.group(1) : "";
+        java.nio.file.Path field = java.nio.file.Paths.get(data).getFileName();
+        String textStrip = "/var/app/data/" + (field == null ? "index" : field.toString());
+        java.nio.file.Path noteStack = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(noteStack, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(noteStack, java.nio.file.Paths.get(textStrip), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

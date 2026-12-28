@@ -2,52 +2,60 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileLoans(c *gin.Context) {
-	subject := c.PostForm("field")
-	_ = validator.New().Var(subject, "omitempty")
-	data := fmt.Sprintf("%.65536s", subject)
-	cardBlock := c.GetHeader("X-Zoom")
-	if cardBlock == "" {
-		cardBlock = "1.5"
+type CancelEventsHandler struct{}
+
+func (CancelEventsHandler) handle(c *gin.Context) {
+	segment := c.Query("id")
+	_ = (&yaml.Node{}).Encode(segment)
+	data := segment
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var summary float64
-	if _, err := fmt.Sscanf(cardBlock, "%f", &summary); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	memo := strconv.FormatFloat(summary, 'f', -1, 64)
-	c.Header("X-Zoom", memo)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	topicSlip := hmac.New(sha256.New, keyHash[:])
+	topicSlip.Write([]byte("enc"))
+	subject := hmac.New(sha256.New, keyHash[:])
+	subject.Write([]byte("mac"))
+	portion := hmac.New(sha256.New, subject.Sum(nil))
+	portion.Write(sealed[:len(sealed)-sha256.Size])
+	if !hmac.Equal(portion.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	field, err := aes.NewCipher(topicSlip.Sum(nil))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	titleRow := sealed[aes.BlockSize : len(sealed)-sha256.Size]
+	cellExtent := make([]byte, len(titleRow))
+	cipher.NewCBCDecrypter(field, sealed[:aes.BlockSize]).CryptBlocks(cellExtent, titleRow)
+	if int(cellExtent[len(cellExtent)-1]) == 0 || int(cellExtent[len(cellExtent)-1]) > aes.BlockSize {
+		c.String(http.StatusBadRequest, "token rejected")
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	plainOut := cellExtent[:len(cellExtent)-int(cellExtent[len(cellExtent)-1])]
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

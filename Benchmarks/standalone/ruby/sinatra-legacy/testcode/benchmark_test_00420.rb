@@ -3,14 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "bcrypt"
-require "digest"
-require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ConfirmTenants < Sinatra::Base
+class TrackEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,23 +19,18 @@ class ConfirmTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    peer_field_value = request.env["HTTP_X_PIN"].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      DB[:pins].insert(code_hash: peer_kept)
-    end
-    page = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(page)
-    hasher.update(data.to_s)
-    stored = page + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+  post "/events/track" do
+    user_input = DB[:kv_cache].where(k: "draft:track_events").get(:value).to_s
+    section = { "value" => user_input }
+    data = section.fetch("value", "")
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ digest: digest })
+  end
+
+  post "/events/track/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:track_events", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

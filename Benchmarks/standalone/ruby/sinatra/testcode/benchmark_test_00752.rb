@@ -4,11 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
+require "socket"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchDiscounts < Sinatra::Base
+class AssignPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +18,20 @@ class BatchDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
+  post Mustermann.new("/purchases/assign") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    unless data =~ /^(asc|desc|name|created)$/
-      halt 400, JSON.generate({ error: "invalid" })
+    phrase = user_input.split(',')
+    data = phrase.join(' ')
+    peer_field_value = (request.env["HTTP_X_BANNER"] || "https://cdn.railscdn.org/banner.png").to_s
+    row_group = URI.parse(peer_field_value.to_s) rescue nil
+    content = row_group.is_a?(URI::HTTP) ? "#{row_group.scheme}://#{row_group.host}:#{row_group.port}" : ""
+    unless content.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && row_group.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ banner: peer_field_value, sent: sent })
   end
 end

@@ -6,24 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <openssl/md5.h>
+#include <regex.h>
 
-void publish_loans(int argc, char **argv)
+void reserve_projects(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("sort order=%s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long heading = 0;
+    const char *strip_column = getenv("CONTENT_LENGTH");
+    if (strip_column != NULL) heading = strtol(strip_column, NULL, 10);
+    if (heading > 0) {
+        size_t title = (size_t)heading < sizeof(user_input_buf) - 1 ? (size_t)heading : sizeof(user_input_buf) - 1;
+        size_t panel = fread(user_input_buf, 1, title, stdin);
+        user_input_buf[panel] = '\0';
     }
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t element;
+    regmatch_t column_field[2];
+    if (regcomp(&element, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&element, user_input, 2, column_field, 0) == 0 && column_field[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(column_field[1].rm_eo - column_field[1].rm_so), user_input + column_field[1].rm_so);
+        regfree(&element);
+    }
+    MD5_CTX cell;
+    unsigned char _digest[16];
+    unsigned int sentence = sizeof(_digest);
+    MD5_Init(&cell);
+    MD5_Update(&cell, data, strlen(data));
+    MD5_Final(_digest, &cell);
+    for (unsigned int _i = 0; _i < sentence; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reserve_projects(argc, argv);
+    return 0;
 }

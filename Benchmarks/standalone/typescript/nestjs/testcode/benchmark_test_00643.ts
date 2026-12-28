@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import { Controller, Post, Query, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("agreements")
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class SettleAgreementsController {
-  @Post("settle")
-  async settleAgreements(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+export class ReschedulePackagesController {
+  @Post("reschedule")
+  async reschedulePackages(@Req() req: Request, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((heading: string) => fs.readFileSync(path.join("/etc/app/tls/certs", heading))) }) });
+    const contentRecord = String(userInput);
+    const section = Object.freeze({ payload: contentRecord, size: Buffer.byteLength(contentRecord) });
+    if (section.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = section.payload;
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    return { created: true };
   }
 }

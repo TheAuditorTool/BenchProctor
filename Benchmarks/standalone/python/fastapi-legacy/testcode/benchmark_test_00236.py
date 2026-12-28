@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
+
+class FolioExtent(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def estimate_orders(request: Request):
-    panel = request.headers.get('accept', '')
-    data = f'{panel!s}'
-    requested = request.query_params.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
-
-
-router.add_api_route("/orders/estimate", estimate_orders, methods=["POST"])
+@router.api_route("/allocations/duplicate", methods=["POST"])
+async def duplicate_allocations(request: Request, req: FolioExtent):
+    segment = req.payload
+    _request_doc = {'value': segment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    segment = _request_doc['value']
+    pending = list(str(segment).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Header, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,24 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class ResumeProjectsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeProjects(@Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeProjects"])).rows[0]?.value ?? "");
-    const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = element.value;
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "resume/draft", method: RequestMethod.POST })
-  async storeResumeProjects(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeProjects", String(draft ?? "")]);
-    return { saved: true };
+export class AssignInspectionsController {
+  @Post("assign")
+  @Header("Content-Type", "text/html")
+  async assignInspections(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
-
-@Module({ controllers: [ResumeProjectsController] })
-export class ResumeProjectsModule {}

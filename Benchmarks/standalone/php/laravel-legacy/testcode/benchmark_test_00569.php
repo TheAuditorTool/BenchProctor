@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinCategoriesController
+class SettleSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function settleSubscriptions(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = (!empty($userInput)) ? $userInput : '';
-        $caption = random_bytes(16);
-        $sheetPart = new \phpseclib3\Crypt\RC4();
-        $sheetPart->setKey(hash_hmac('sha256', $caption, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $caption . $sheetPart->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->header('Host', '');
+        $outline = ['value' => $userInput];
+        $data = $outline['value'] ?? '';
+        $peerField = (string) $request->query('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        session(['last_tag' => $peerListing !== false]);
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/certs', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

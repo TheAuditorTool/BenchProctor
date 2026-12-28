@@ -6,19 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 
-static const char *recast_entry(const char *snapshot) { while (*snapshot == ' ') snapshot++; return snapshot; }
+struct volume_strip { const char *item; };
 
-void resume_trips(int argc, char **argv)
+void reserve_claims(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *(*panel_field)(const char *) = recast_entry;
-    const char *data = panel_field(user_input);
-    char card[32];
-    snprintf(card, sizeof(card), "[REDACTED:%zu]", strlen(data));
-    const char *slot = card;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", slot); fclose(_log); }
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct volume_strip remark_batch;
+    remark_batch.item = user_input;
+    const char *data = remark_batch.item;
+    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_reader != NULL) {
+        while (xmlTextReaderRead(_reader) == 1) {
+            const unsigned char *_text = xmlTextReaderConstValue(_reader);
+            if (_text != NULL) fputs((const char *)_text, stdout);
+        }
+        xmlFreeTextReader(_reader);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    reserve_claims(argc, argv);
+    return 0;
 }

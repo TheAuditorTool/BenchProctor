@@ -1,23 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
 import hashlib
 import os
-from Crypto.Cipher import ChaCha20_Poly1305
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-class CloseItineraries(MethodView):
-    def post(self):
-        heading = request.headers.get('User-Agent', '')
-        heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
-        remark_page = 'json' if str(heading).lstrip().startswith('{') else 'text'
-        match remark_page:
-            case 'json':
-                data = str(heading).strip()
-            case _:
-                data = str(heading)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        phrase = ChaCha20_Poly1305.new(key=key)
-        ciphertext, outline = phrase.encrypt_and_digest(str(data).encode())
-        return jsonify({'length': len(ciphertext)}), 200
+def close_deposits():
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    memo_part = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match memo_part:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201
+
+
+def init_app(app):
+    app.add_url_rule("/deposits/close", view_func=close_deposits, methods=["POST"])

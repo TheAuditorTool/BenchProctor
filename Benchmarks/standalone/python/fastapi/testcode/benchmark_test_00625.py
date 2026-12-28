@@ -1,18 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import jsonschema
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import jwt
 
+
+class BinderPage(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/reserve")
-async def reserve_lots(request: Request):
-    memo = (await request.body()).decode('utf-8')
-    data = ','.join(map(str.strip, str(memo).split(',')))
-    column_group = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + column_group + '.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def reassign_reservations(request: Request, req: BinderPage):
+    card = req.payload
+    data = str(card)[:1048576]
+    requested = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True, "page": requested}
+
+
+router.add_api_route("/reservations/reassign", reassign_reservations, methods=["POST"])

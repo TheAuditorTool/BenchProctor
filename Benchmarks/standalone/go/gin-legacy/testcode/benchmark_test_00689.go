@@ -3,49 +3,36 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ClosePartners(c *gin.Context) {
-	var reqBody struct {
+func LockReturns(c *gin.Context) {
+	var card struct {
 		Payload string `json:"payload"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	if err := c.ShouldBindJSON(&card); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = (&yaml.Node{}).Encode(jsonValue)
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	caption := validator.New()
-	caption.RegisterValidation("schema", func(slotStrip validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(slotStrip.Field().String())
-	})
-	if err := caption.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	chunkStrip := card.Payload
+	_ = jwt.MapClaims{"value": chunkStrip}
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(chunkStrip)
+	outline := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(outline, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
+		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerClosePartners(r gin.IRouter) {
-	r.Group("/partners").POST("/close", ClosePartners)
 }

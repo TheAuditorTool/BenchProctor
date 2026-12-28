@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import urllib.request
-import json
-import re
-from pydantic import create_model
+import hashlib
+import hmac
+import os
 
 
-class RegisterCard(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def create_suppliers(request):
+    record = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = [note_card for note_card in [record, None] if note_card is not None][0]
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
 
 
-urllib.request.install_opener(urllib.request.build_opener(RegisterCard))
-
-def duplicate_channels(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
-    posting = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(posting, timeout=10) as sample_tile:
-        sample_tile.read()
-    return JsonResponse({"saved": True})
+urlpatterns = [
+    path("suppliers/create", create_suppliers, name="suppliers-create"),
+]

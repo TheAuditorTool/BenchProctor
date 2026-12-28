@@ -2,48 +2,41 @@
 package testcode
 
 import (
-	"io"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"regexp"
-
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"os/exec"
+	"strings"
 )
 
-type ScheduleTripsHandler struct{}
-
-func (ScheduleTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	topic := r.URL.Query().Get("theme")
-	if topic == "" {
-		topic = "classic"
+func HoldContracts(w http.ResponseWriter, r *http.Request) {
+	var record struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	cellGroup := validator.New()
-	cellGroup.RegisterValidation("schema", func(listing validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(listing.Field().String())
-	})
-	if err := cellGroup.Var(topic, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&record); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(topic) + ">; rel=\"self\"")
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	textLot := record.Item.Value
+	part := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(part, r) {
+			return -1
+		}
+		return r
+	}, textLot)
+	passageStrip := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !passageStrip[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
-}
-
-func registerScheduleTrips(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /trips/schedule", ScheduleTripsHandler{})
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader(data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
 }

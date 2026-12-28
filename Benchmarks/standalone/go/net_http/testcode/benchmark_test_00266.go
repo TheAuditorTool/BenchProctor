@@ -2,40 +2,33 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateEstimates(w http.ResponseWriter, r *http.Request) {
-	portion := r.Header.Get("Origin")
-	_ = validator.New().Var(portion, "omitempty")
-	parsedURL, err := url.Parse(portion)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(portion, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+type ReservePatientsHandler struct{}
+
+func (ReservePatientsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	notice := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(notice)
+	var textTile []string
+	for _, content := range strings.Split(notice, ",") {
+		if content != "" {
+			textTile = append(textTile, content)
 		}
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	textTile, err := url.Parse(portion)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
-		return
-	}
-	httputil.NewSingleHostReverseProxy(textTile).ServeHTTP(w, r)
+	data := strings.Join(textTile, ",")
+	fingerprint := crypto.SHA256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerReservePatients(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /patients/reserve", ReservePatientsHandler{})
 }

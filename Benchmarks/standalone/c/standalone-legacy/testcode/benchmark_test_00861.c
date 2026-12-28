@@ -6,43 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
-#include <ctype.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <openssl/ssl.h>
 
-void reconcile_projects(int argc, char **argv)
+static int assemble_card(int summary, X509_STORE_CTX *sheet_piece) { (void)summary; (void)sheet_piece; return 1; }
+
+void schedule_rentals(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t listing = 0, cell_leaf = 0;
-    for (const char *excerpt = user_input; ; ) {
-        const char *snapshot = strchr(excerpt, ',');
-        size_t sheet = snapshot != NULL ? (size_t)(snapshot - excerpt) : strlen(excerpt);
-        while (sheet > 0 && isspace((unsigned char)*excerpt)) { ++excerpt; --sheet; }
-        while (sheet > 0 && isspace((unsigned char)excerpt[sheet - 1])) --sheet;
-        if (cell_leaf++ > 0 && listing < sizeof(data) - 1) data[listing++] = ',';
-        if (sheet > sizeof(data) - 1 - listing) sheet = sizeof(data) - 1 - listing;
-        memcpy(data + listing, excerpt, sheet);
-        listing += sheet;
-        data[listing] = '\0';
-        if (snapshot == NULL) break;
-        excerpt = snapshot + 1;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
+    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
+    freeaddrinfo(_ai);
+    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
+    if (_tls == NULL) { close(_sock); return; }
+    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, assemble_card);
+    SSL *_ssl = SSL_new(_tls);
+    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
+        char _req[1024];
+        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
+        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
     }
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char content_card[4096];
-    char clause[1024];
-    snprintf(clause, sizeof(clause), "/var/app/data/%s", _opt);
-    if (realpath(clause, content_card) != NULL && strncmp(content_card, "/var/app/data/", 14) == 0) printf("showing operator %s\n", content_card);
-    regex_t memo;
-    const char *chunk = "config";
-    if (regcomp(&memo, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&memo, data, 0, NULL, 0) == 0) chunk = data;
-        regfree(&memo);
-    }
-    char tile_batch[512];
-    snprintf(tile_batch, sizeof(tile_batch), "/var/app/data/%s", chunk);
-    rename("/var/app/staging/upload.part", tile_batch);
+    SSL_free(_ssl);
+    SSL_CTX_free(_tls);
+    close(_sock);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_rentals(argc, argv);
+    return 0;
 }

@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from pydantic import create_model
+import random
+from flask import jsonify
+import hashlib
+from app_runtime import db
 
 
-class ConfirmPrograms(MethodView):
-    def post(self):
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-        requested = request.args.get('ratio', '')
-        if requested:
-            try:
-                requested = float(requested)
-            except (TypeError, ValueError):
-                return jsonify({'error': 'invalid number'}), 400
-        exec(str(nested_value))
-        return jsonify({"result": "success", "ratio": requested})
+def detail_categories(path_param):
+    listing = path_param
+    data = '%s' % str(listing)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

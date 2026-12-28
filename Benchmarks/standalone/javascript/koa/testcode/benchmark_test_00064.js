@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const zod = require("zod");
+const childProcess = require("child_process");
 
-const showTasks = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const sheet = zod.z.string().safeParse(requestValue);
-  const userInput = sheet.success ? sheet.data : requestValue;
-  const extentItem = String(ctx.query.include ?? "own");
-  if (extentItem === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  }
-  ctx.set("X-Include", extentItem === "all" ? "all" : "own");
-  const section = userInput;
-  const data = (section && section.length > 0) ? section : 'default';
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const resumeReservations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { showTasks };
+module.exports = resumeReservations;

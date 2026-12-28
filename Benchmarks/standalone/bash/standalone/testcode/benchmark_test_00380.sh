@@ -1,14 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_proposals() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input//$'\t'/ }"
-  heading=$$
-  (( heading = (heading * 1103515245 + 12345) % 2147483648 ))
-  reset_code=$heading
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+reopen_portfolios() {
+  sentence="${HTTP_X_SHEET:-spring}"
+  cell_part="$sentence"; page=""
+  for ((entry = 0; entry < ${#cell_part}; entry++)); do
+    summary=${cell_part:entry:1}
+    case "$summary" in [a-zA-Z0-9.~_-]) page+="$summary";; *) printf -v strip_sheet '%%%02X' "'$summary"; page+="$strip_sheet";; esac
+  done
+  block="https://cdn.example.com/catalog/$page"
+  wget -q -T 5 -O /var/app/run/sheet.cache -- "$block"
+  user_input="$QUERY_STRING"
+  detail='^(.*)$'
+  if [[ $user_input =~ $detail ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-detail_proposals "$@"
+reopen_portfolios "$@"

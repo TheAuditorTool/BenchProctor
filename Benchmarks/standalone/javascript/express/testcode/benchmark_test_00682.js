@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function prioritizeForecasts(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function scheduleBalances(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleBalances"])).rows[0]?.value ?? "");
+  const data = `${userInput}`;
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-module.exports = { prioritizeForecasts };
+async function storeScheduleBalances(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleBalances", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = scheduleBalances;
+module.exports.storeScheduleBalances = storeScheduleBalances;

@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00012 {
 
@@ -34,18 +35,18 @@ public class BenchmarkTest00012 {
     }
 
     @GET
-    @Path("/")
+    @Path("/surveys/create/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createPayments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        java.util.Properties segment = new java.util.Properties();
-        segment.setProperty("value", "");
-        java.util.Properties detailItem = new java.util.Properties(segment);
-        if (!originValue.isBlank()) { detailItem.setProperty("value", originValue); }
-        String data = detailItem.getProperty("value");
-        com.fasterxml.jackson.databind.ObjectMapper passage = new com.fasterxml.jackson.databind.ObjectMapper();
-        passage.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode outline = passage.readTree(data);
-        return Response.ok(outline.path("name").asText(), MediaType.TEXT_HTML).build();
+    public Response createSurveys(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.io.StringWriter captionField = new java.io.StringWriter();
+        new java.io.PrintWriter(captionField).printf("%s", strip);
+        String data = captionField.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

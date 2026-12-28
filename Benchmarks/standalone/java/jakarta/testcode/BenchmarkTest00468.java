@@ -11,13 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00468 {
-    private static class BinderRow {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public BinderRow() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,21 +35,16 @@ public class BenchmarkTest00468 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/terms/review")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchMilestones(BinderRow req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("stylesheet");
-        if (sideRequested != null) {
-            java.nio.file.Path posting = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path panelStrip = posting.resolve(sideRequested).normalize();
-            if (!panelStrip.startsWith(posting)) { return Response.status(403).build(); }
-            String sideCheckedPath = panelStrip.toString();
-            response.setHeader("X-Stylesheet-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+    public Response reviewTerms(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = xmlBody;
+        String data = String.join(" ", item.split("[ \\t]+"));
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
-        String memo = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(memo);
-        String data = memo.substring(0, Math.min(memo.length(), 1048576));
-        return Response.ok(new java.io.File("/var/app/data/" + data), MediaType.APPLICATION_OCTET_STREAM).build();
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

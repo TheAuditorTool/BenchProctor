@@ -6,34 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
 
-static void convert_sheet(char **segment) { free(*segment); }
-
-void review_inspections(int argc, char **argv)
+void approve_orders(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t panel = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, panel);
+    data[panel] = '\0';
+    char passage_field[1024];
+    size_t row_record = (size_t)snprintf(passage_field, sizeof(passage_field), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *portion_record = (const unsigned char *)data; *portion_record != '\0' && row_record + 4 < sizeof(passage_field); ++portion_record) {
+        if ((*portion_record >= 'a' && *portion_record <= 'z') || (*portion_record >= 'A' && *portion_record <= 'Z') || (*portion_record >= '0' && *portion_record <= '9') || *portion_record == '-' || *portion_record == '.' || *portion_record == '_' || *portion_record == '~') passage_field[row_record++] = (char)*portion_record;
+        else row_record += (size_t)snprintf(passage_field + row_record, sizeof(passage_field) - row_record, "%%%02X", *portion_record);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy __attribute__((cleanup(convert_sheet))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("format=%s\n", _opt_copy);
-    char *_p __attribute__((cleanup(convert_sheet))) = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
+    passage_field[row_record] = '\0';
+    const char *note_extent = passage_field;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, note_extent, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    approve_orders(argc, argv);
+    return 0;
 }

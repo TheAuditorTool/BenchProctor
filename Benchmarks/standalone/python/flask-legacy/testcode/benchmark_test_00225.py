@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import re
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-bp = Blueprint("rate_benefits", __name__)
+bp = Blueprint("tally_agreements", __name__)
 
 
-@bp.post("/rate", endpoint="benefits_rate")
-def rate_benefits():
-    summary = request.headers.get('Accept', '')
-    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
-    parts = []
-    for token in str(summary).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    os.popen('ls -l -- ' + str(data)).read()
+@bp.post("/agreements/tally")
+def tally_agreements():
+    title = request.files['upload'].filename
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    field_entry = {'value': title}
+    data = field_entry.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return jsonify({"result": "success"})

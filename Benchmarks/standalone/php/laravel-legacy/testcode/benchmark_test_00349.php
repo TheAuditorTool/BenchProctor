@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendDepartmentsController
+class SummarizeListingsController
 {
-    public function __invoke(Request $request)
+    public function summarizeListings(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($tile) => $tile !== null))[0];
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $draft = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $blockGroup, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $draft);
+        return response()->json(['sealed' => base64_encode($blockGroup), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

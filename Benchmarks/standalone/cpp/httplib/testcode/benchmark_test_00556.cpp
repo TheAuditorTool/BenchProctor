@@ -1,32 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-void archive_branches(const httplib::Request &req, httplib::Response &res)
+struct ChronicleStrip { std::string field; };
+
+void detail_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "format=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
     std::string user_input = req.body;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
-    if (_xd) xmlFreeDoc(_xd);
+    ChronicleStrip segment_block{user_input};
+    std::string data = segment_block.field;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    static const std::regex card("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string fragment = std::regex_replace(_opt.substr(0, 1024), card, std::string("****"));
+    std::cout << "showing client " << fragment << std::endl;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

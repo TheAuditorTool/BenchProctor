@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn approve_patients(body: Bytes) -> impl IntoResponse {
-    let row = url::form_urlencoded::parse(&body).filter(|(row_group, _)| row_group == "tag").map(|(_, segment)| segment.into_owned()).last().unwrap_or_default();
+pub async fn notify_reviews(body: Bytes) -> impl IntoResponse {
+    let extent = url::form_urlencoded::parse(&body).filter(|(sheet_card, _)| sheet_card == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    tokio::task_local! { static VARIANT_LINE: String; }
-    let data = VARIANT_LINE.scope(row.clone(), async { VARIANT_LINE.with(|segment| segment.clone()) }).await;
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(content) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let clause: [u8; 12] = rand::random();
-        let mut _ciphertext = clause.to_vec();
-        _ciphertext.extend(content.encrypt(&clause.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
+    let data = match extent.chars().next() { Some(_) => extent.clone(), None => "default".to_string() };
+    let mut section = data.clone();
+    if section.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        section = format!("'{}", section);
     }
+    let section = format!("\"{}\"", section.replace('"', "\"\""));
+    let contact_row = [section.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/reviews/notify", axum::routing::post(notify_reviews))
 }

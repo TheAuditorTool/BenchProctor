@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const reviewTickets = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const summary = String(ctx.query.report ?? "date");
-  if (!["ls", "cat", "date", "whoami"].includes(summary)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  ctx.set("X-Report", summary);
-  const data = userInput != null ? userInput : '';
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+const batchPayments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portion = String(ctx.query.scale ?? "1.5");
+  const elementPage = parseFloat(String(portion));
+  ctx.set("X-Scale", String(elementPage));
+  const memoSlip = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = memoSlip.value;
+  const rowLot = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Function("return (" + String(rowLot) + ");")();
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewTickets };
+const router = new Router();
+router.post("/payments/batch", batchPayments);
+module.exports = router;

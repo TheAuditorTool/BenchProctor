@@ -5,25 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'receipts_', path: '/receipts')]
-class TransferReceiptsController
+#[Route(name: 'deliveries_', path: '/deliveries')]
+class CreateDeliveriesController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferReceipts(Connection $conn)
+    #[Route('/create', methods: ['POST'])]
+    public function createDeliveries(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TransferReceipts']) ?: '';
-        $excerpt = function ($contentLeaf): string { return trim((string) $contentLeaf); };
-        $data = $excerpt($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TransferReceipts', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $column = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $column['value'];
+        $peerField = (string) $request->headers->get('X-Ratio', '0.5');
+        $entryLine = (float)$peerField;
+        $fieldSheet = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $fieldSheet);
+        return new JsonResponse(["ratio" => $entryLine, "committed" => true]);
     }
 }

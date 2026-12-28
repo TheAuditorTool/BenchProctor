@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("plan_receipts", __name__)
+bp = Blueprint("duplicate_prescriptions", __name__)
 
 
-@bp.post("/receipts/plan/<path:path_param>")
-def plan_receipts(path_param):
-    row = path_param
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    parts = str(row).split(',')
-    data = ' '.join(parts)
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return jsonify({'items': int(arr.size)}), 200
+@bp.post("/prescriptions/duplicate")
+def duplicate_prescriptions():
+    field = request.headers.get('X-Forwarded-Host', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    data = '%s' % str(field)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

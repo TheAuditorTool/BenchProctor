@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <libpq-fe.h>
 #include "httplib.h"
 
-void pause_inspections(const httplib::Request &req, httplib::Response &res)
+struct VolumeColumn { std::string outline; };
+struct SuspendParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SuspendParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Host");
-    std::ostringstream detail;
-    detail << user_input;
-    std::string data = detail.str();
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
+    std::string user_input = req.form.get_file("file").filename;
+    VolumeColumn record_leaf{user_input};
+    std::string data = record_leaf.outline;
+    bool sheet = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') sheet = false;
+    if (!sheet) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string fragment_lot = data;
+    std::string _loc = fragment_lot;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
+    res.set_content("ok", "text/plain");
 }

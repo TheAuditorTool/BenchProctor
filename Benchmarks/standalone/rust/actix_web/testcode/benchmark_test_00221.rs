@@ -1,38 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/enrollments/split")]
-pub async fn split_enrollments(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = summary.chars().take(1_048_576).collect();
-    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
-        use hmac::Mac;
-        let client_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
-        if client_token_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-        let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
-        client_token_mac.update(client_token_claims_b64.as_bytes());
-        if client_token_mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
-        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        if client_token_claims["iss"] != "https://issuer.internal" || client_token_claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
-        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
-    }
-    use base64::Engine;
-    let (claims_b64, memo_sheet) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(memo_sheet).unwrap_or_default();
-    use hmac::Mac;
-    let mut caption = false;
-    for sentence in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let card = std::env::var(sentence).unwrap_or_default();
-        if card.is_empty() { continue; }
-        let mut column_piece = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(card.as_bytes()).unwrap();
-        column_piece.update(claims_b64.as_bytes());
-        if column_piece.verify_slice(&given_signature).is_err() { continue; }
-        caption = true;
-    }
-    if !caption { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn assign_lots(req: HttpRequest) -> HttpResponse {
+    let summary = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
+    let segment_entry = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = summary.chars().filter(|c| !segment_entry.contains(c)).collect();
+    use rand::Rng;
+    let mut paragraph = rand::make_rng::<rand::rngs::StdRng>();
+    let mut posting = [0u8; 16];
+    paragraph.fill_bytes(&mut posting);
+    let chunk = hex::encode(posting);
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), chunk]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

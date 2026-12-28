@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/fulfillments/summarize', methods: ['POST'])]
-class SummarizeFulfillmentsController
+#[Route(name: 'prescriptions_', path: '/prescriptions')]
+class TransferPrescriptionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/transfer/{id<.+>}', methods: ['POST'])]
+    public function transferPrescriptions(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $cell = ['value' => $userInput];
-        $data = $cell['value'] ?? '';
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['drafts' => $peerField !== '', 'document' => $document], 200);
     }
 }

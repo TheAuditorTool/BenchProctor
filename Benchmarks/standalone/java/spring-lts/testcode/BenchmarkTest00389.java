@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,22 +29,15 @@ public class BenchmarkTest00389 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/prices/unlock")
-    public void unlockPrices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
-        String data = title.replace("\u0000", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
-        double summaryStack;
-        try { summaryStack = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException loadIssue) { response.sendError(400); return; }
-        String listing = String.valueOf(summaryStack);
-        response.setHeader("X-Opacity", listing);
-        String item = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(item);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @GetMapping("/warranties/review")
+    public void reviewWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = xForwardedFor != null ? xForwardedFor : "";
+        StringBuilder tilePart = new StringBuilder();
+        tilePart.append(block);
+        String data = tilePart.toString();
+        Yaml paragraph = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Object paragraphEntry = paragraph.load(data);
+        response.setHeader("X-Deserialized-Class", paragraphEntry != null ? paragraphEntry.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

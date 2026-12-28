@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "sequel"
 
-class SuspendRewards < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class NotifyTenants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,23 +19,20 @@ class SuspendRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    segment = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case segment
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/tenants/notify" do
+    user_input = DB[:kv_cache].where(k: "draft:notify_tenants").get(:value).to_s
+    heading = lambda do |clause_row|
+      clause_row.to_s.strip
     end
-    session[:last_label] = peer_field_value
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    data = heading.call(user_input)
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ digest: digest })
+  end
+
+  post "/tenants/notify/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:notify_tenants", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

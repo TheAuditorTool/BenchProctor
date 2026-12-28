@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Res, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tenants")
+@Controller("discounts")
 @UseFilters(FailureFilter)
-export class ActivateTenantsController {
-  @Post("activate/:id")
-  async activateTenants(@Param("id") pathId: string, @Query("template") templateQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(templateQuery ?? "readme.md");
-    const draftSheet = new Set(["config.json", "index.html", "readme.md"]);
-    if (!draftSheet.has(caption)) { throw new ForbiddenException({error:"forbidden"}); }
-    const summary = "/var/app/data/" + caption;
-    res.set("X-Template", fs.existsSync(summary) ? "custom" : "standard");
-    const sentence: string[] = [];
-    for (const entry of String(userInput).split(',')) { if (entry !== '') { sentence.push(entry); } }
-    const data: string = sentence.join(',');
-    fs.writeFileSync("/var/uploads/" + data, "data");
-    return { created: true };
+export class ReconcileDiscountsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async reconcileDiscounts(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const caption = String(rangeQuery ?? "own");
+    if (caption === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", caption === "all" ? "all" : "own");
+    const data = [String(userInput), ""].filter((captionPart) => captionPart.length > 0)[0] ?? "";
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [ReconcileDiscountsController] })
+export class ReconcileDiscountsModule {}

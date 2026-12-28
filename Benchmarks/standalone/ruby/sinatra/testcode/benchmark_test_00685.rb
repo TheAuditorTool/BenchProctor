@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RateBalances < Sinatra::Base
+class BatchLoans < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,11 +20,14 @@ class RateBalances < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:data] = data.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

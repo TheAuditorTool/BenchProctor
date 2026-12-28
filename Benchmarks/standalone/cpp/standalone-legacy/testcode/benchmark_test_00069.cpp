@@ -1,42 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 
-void assign_carts(int, char **)
+void list_positions(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> quote;
-    for (std::string::size_type slot_record = 0, page = 0; page != std::string::npos; slot_record = page + 1) { page = user_input.find(',', slot_record); quote.push_back(user_input.substr(slot_record, page == std::string::npos ? std::string::npos : page - slot_record)); }
-    std::transform(quote.begin(), quote.end(), quote.begin(), [](std::string sample) { sample.erase(0, sample.find_first_not_of(" \t")); sample.erase(sample.find_last_not_of(" \t") + 1); return sample; });
-    std::string data = std::accumulate(std::next(quote.begin()), quote.end(), quote.front(), [](const std::string &outline, const std::string &strip_tile) { return outline + "," + strip_tile; });
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    OSSL_PROVIDER *block = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *entry = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire;
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
-    if (entry) OSSL_PROVIDER_unload(entry);
-    if (block) OSSL_PROVIDER_unload(block);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    static const std::regex detail_stack("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, detail_stack)) return;
+    std::string extent_strip = data;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + extent_strip + "']/email";
+    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
+    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
+    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    list_positions(argc, argv);
+    return 0;
 }

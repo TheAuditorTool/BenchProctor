@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-struct PublishTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PublishTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void transfer_refunds(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char piece : user_input) { if (piece == '\0') break; data.push_back(piece); }
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan ? _plan->limit : 0;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const std::string::size_type card = 1048576;
+    auto summary_item = [card](const std::string &element) { return element.size() > card ? element.substr(0, card) : element; };
+    std::string data = summary_item(user_input);
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int slot = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &slot, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

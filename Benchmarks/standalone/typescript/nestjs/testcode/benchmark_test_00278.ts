@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("courses")
+@Controller({ path: "menus", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankCoursesController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankCourses(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    nodeSerialize.unserialize(data);
-    return { created: true };
+export class ReviewMenusController {
+  @Post("review")
+  async reviewMenus(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
-
-@Module({ controllers: [RankCoursesController] })
-export class RankCoursesModule {}

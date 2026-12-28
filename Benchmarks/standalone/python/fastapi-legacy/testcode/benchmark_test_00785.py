@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from fastapi.responses import JSONResponse
-import jsonschema
+import urllib.request
 
+
+class VolumeSheet(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(VolumeSheet))
 
 router = APIRouter()
 
 
-@router.post("/devices/reassign")
-async def reassign_devices(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    data = referer_value if referer_value else 'default'
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+async def cancel_tickets(request: Request):
+    origin_value = request.headers.get('origin', '')
+    data = ' '.join(str(origin_value).split())
+    panel = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = panel.get(str(data), 'https://status.pycdn.io/health')
+    listing_entry = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(listing_entry, timeout=10) as fragment:
+        fragment.read()
+    return {"updated": True}
+
+
+router.add_api_route("/tickets/cancel", cancel_tickets, methods=["POST"])

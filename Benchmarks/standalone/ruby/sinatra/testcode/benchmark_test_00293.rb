@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReviewRatings < Sinatra::Base
+class AssignProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +17,11 @@ class ReviewRatings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/ratings/review" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/products/assign" do
+    user_input = params[:multipart_field].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

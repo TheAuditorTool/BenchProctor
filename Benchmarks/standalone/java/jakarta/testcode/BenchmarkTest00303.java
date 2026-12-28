@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,13 +12,13 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/rentals")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00303 {
-    private static class BinderPanel {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public BinderPanel() {}
+    private static class LogbookBlock {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public LogbookBlock() {}
+        public LogbookBlock(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -39,17 +40,28 @@ public class BenchmarkTest00303 {
         }
     }
 
+    private static String layPiece(String v) { return v.strip(); }
+
     @POST
-    @Path("/track/graphql")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackRentals(BinderPanel req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        java.util.regex.Matcher cellPart = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(segment);
-        String data = cellPart.matches() ? cellPart.group(1) : "";
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
-        request.getServletContext().setAttribute("siteBanner", data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response settleVouchers(@Valid LogbookBlock req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("previous");
+        if (sideRequested != null) {
+            java.net.URI quote = java.net.URI.create(sideRequested);
+            int listingEntry = quote.getPort() != -1 ? quote.getPort() : "https".equalsIgnoreCase(quote.getScheme()) ? 443 : 80;
+            String portion = (quote.getScheme() + "://" + quote.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + listingEntry;
+            if (quote.getRawUserInfo() != null || !portion.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        }
+        String memo = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = layPiece(memo);
+        java.util.Map<String, String> snapshotPiece = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String tileEntry = snapshotPiece.get(data);
+        if (tileEntry == null) { return Response.status(400).entity("unknown destination").build(); }
+        String refreshTarget = tileEntry.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

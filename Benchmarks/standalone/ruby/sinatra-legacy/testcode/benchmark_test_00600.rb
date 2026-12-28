@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ScheduleWarehouses < Sinatra::Base
+class SuspendTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +17,12 @@ class ScheduleWarehouses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    hasher = OpenSSL::Digest.new("SHA3-256")
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+    user_input = request.body.read
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    RubyVM::InstructionSequence.compile(data.to_s).eval
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,40 +2,47 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"path/filepath"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelFulfillments(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var record []string
-	for _, paragraphItem := range strings.Split(rawBody, ",") {
-		if paragraphItem != "" {
-			record = append(record, paragraphItem)
+func SettlePartners(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", originValue)
+	country := c.DefaultQuery("country", "SE")
+	countryRoots := x509.NewCertPool()
+	countryCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, countryCaFile := range countryCaFiles {
+		if countryCaPEM, err := ioutil.ReadFile(countryCaFile); err == nil {
+			countryRoots.AppendCertsFromPEM(countryCaPEM)
 		}
 	}
-	data := strings.Join(record, ",")
-	tile, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(tile))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerSettlePartners(r gin.IRouter) {
+	r.Group("/partners").POST("/settle", SettlePartners)
 }

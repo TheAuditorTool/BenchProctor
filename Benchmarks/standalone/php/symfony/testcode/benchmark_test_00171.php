@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class SubmitChannelsController
+class ShowSuppliersController
 {
-    #[Route(path: '/channels/submit', name: 'channels_submit', methods: ['POST'])]
-    public function submitChannels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $text = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $text['value'];
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $record = new \Redis();
+        $record->connect('cache', 6379);
+        $record->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

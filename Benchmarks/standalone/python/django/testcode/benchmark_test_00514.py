@@ -1,34 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.shortcuts import redirect
-from urllib.parse import urlparse
+from pathlib import Path
+from django.http import HttpResponse
 import json
-import re
-from app_runtime import db
+import jsonschema
 
 
-def restore_carriers(request):
-    requested = request.GET.get('feedback_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        request.session['feedback_url'] = requested
-    entry = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_carriers',)) or {'value': ''})['value']
-    try:
-        data = json.loads(entry).get('value', entry)
-    except (json.JSONDecodeError, AttributeError):
-        data = entry
-    summary_entry = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = summary_entry.get(str(data), '/')
-    return redirect(str(data))
-
-
-def store_restore_carriers(request):
-    page = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_carriers', page))
-    return JsonResponse({'saved': True}, status=200)
+def cancel_vendors(request):
+    row = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    data = [paragraph_unit for paragraph_unit in [row, None] if paragraph_unit is not None][0]
+    memo = Path('/var/app/data').resolve()
+    checked_path = (memo / data).resolve()
+    if memo not in checked_path.parents:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    with open(checked_path, 'r') as passage:
+        title = passage.read()
+    return HttpResponse(title)

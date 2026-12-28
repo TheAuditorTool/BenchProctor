@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 import Ajv from "ajv";
 
 @Catch()
@@ -16,23 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("discounts")
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class EstimateDiscountsController {
-  @Post("estimate")
-  async estimateDiscounts(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
-    const record = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
-    const userInput = record.value;
-    const rangeParam = String(rangeQuery ?? "own");
-    if (rangeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    }
-    res.set("X-Range", rangeParam === "all" ? "all" : "own");
-    const elementPanel = userInput;
-    const data = (elementPanel && elementPanel.length > 0) ? elementPanel : 'default';
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class ReconcileGuestsController {
+  @Post("reconcile")
+  async reconcileGuests(@Headers("x-forwarded-host") forwardedHost: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const content = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(content))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", content);
+    const sentenceSheet: string[] = [];
+    for (const snapshot of String(userInput).split(',')) { if (snapshot !== '') { sentenceSheet.push(snapshot); } }
+    const data: string = sentenceSheet.join(',');
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    return { created: true };
   }
 }

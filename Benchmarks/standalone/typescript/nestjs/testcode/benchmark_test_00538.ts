@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("partners")
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class PinPartnersController {
-  @Post("pin")
-  async pinPartners(@Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const scopeParam = String(scopeQuery ?? "own");
-    if (scopeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    }
-    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
-    const data = String(userInput).replace(/\u0000/g, "");
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class MergeStoresController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  async mergeStores(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const data = `${userInput}`;
+    const quoteSheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + quoteSheet + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
+
+@Module({ controllers: [MergeStoresController] })
+export class MergeStoresModule {}

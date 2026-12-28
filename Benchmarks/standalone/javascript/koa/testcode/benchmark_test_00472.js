@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const vm = require("node:vm");
 
-const duplicateBadges = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const reserveCampaigns = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = summary.value;
+  vm.runInNewContext(String(data), { Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { duplicateBadges };
+module.exports = { reserveCampaigns };

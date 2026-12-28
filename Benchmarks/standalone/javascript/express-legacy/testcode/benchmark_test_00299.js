@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
 const zod = require("zod");
 
-async function summarizeReservations(req, res) {
-  const requestValue = req.headers.accept || "";
+async function pauseShipments(req, res) {
+  const requestValue = req.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const extent = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (extent) {
-    const domain = extent[1];
-    res.json({ domain }); return;
-  } else { res.status(400).json({ error: "not an email address" }); return; }
+  const remarkRow = String(userInput).split(',').filter((rowLeaf) => rowLeaf.length > 0);
+  const data = remarkRow.join(' ');
+  const blockStack = JSON.parse(data);
+  nodeSerialize.serialize(blockStack);
   res.json({ done: true });
 }
 
-module.exports = { summarizeReservations };
+module.exports = { pauseShipments };

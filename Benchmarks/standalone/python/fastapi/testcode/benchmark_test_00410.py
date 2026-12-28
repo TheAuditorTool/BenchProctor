@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+from starlette.responses import JSONResponse
+from pydantic import BaseModel
+import urllib.parse
+import jsonschema
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/pledges/confirm")
-async def confirm_pledges(request: Request):
-    heading = (await request.body()).decode('utf-8')
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    data = str(heading).replace('\x00', '')
-    requested = request.query_params.get('parent', '')
-    if requested:
-        caption_column = request.session.get('owned_records') or []
-        note = str(requested).strip()
-        if not note.isdigit() or int(note) >= len(caption_column):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        requested = str(caption_column[int(note)])
-        request.session['parent'] = requested
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+@router.post("/shipments/list")
+async def list_shipments(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data, draft, excerpt_batch = str(json_value).partition('\x00')
+    requested = request.query_params.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

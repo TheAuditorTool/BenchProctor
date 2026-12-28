@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_partners() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+review_products() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  sample="${user_input}"
+  combine_page() { printf "%s" "$sample" | sed 's/[[:space:]]*$//'; }
+  data=`combine_page`
+  printf '%s' "$data" | openssl dgst -sha256
 }
 
-summarize_partners "$@"
+review_products "$@"

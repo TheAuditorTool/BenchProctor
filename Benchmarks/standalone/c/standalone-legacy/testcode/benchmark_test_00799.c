@@ -6,30 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <curl/curl.h>
+#include <regex.h>
 
-void resume_rosters(int argc, char **argv)
+struct ledger_extent { const char *extent; };
+
+void extend_branches(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?format=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    struct ledger_extent clause_part;
+    clause_part.extent = user_input;
+    const char *data = clause_part.extent;
+    regex_t listing;
+    const char *note = "config";
+    if (regcomp(&listing, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&listing, data, 0, NULL, 0) == 0) note = data;
+        regfree(&listing);
     }
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { user_input };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", note, (long)time(NULL));
+        fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    extend_branches(argc, argv);
+    return 0;
 }

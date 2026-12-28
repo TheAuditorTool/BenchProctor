@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00245 {
 
@@ -35,20 +34,19 @@ public class BenchmarkTest00245 {
     }
 
     @POST
-    @Path("/packages/tally")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyPackages(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response archiveRosters(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Support");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(page -> page <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        }
         String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
         String data = fieldValue.replace("\u0000", "");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher text = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        text.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[text.getOutputSize(plain.length)];
-        int elementLine = text.processBytes(plain, 0, plain.length, sealed, 0);
-        elementLine += text.doFinal(sealed, elementLine);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, elementLine)));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(portionExtent -> portionExtent <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

@@ -1,50 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Form;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn merge_visits(headers: HeaderMap) -> impl IntoResponse {
-    let paragraph = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+pub async fn tally_lessons(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(asked_backup_phrase) = headers.get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(section) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        use hmac::Mac;
+        let phrase_unit = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&section).expect("HMAC takes a key of any length").chain_update(asked_backup_phrase.as_bytes()).finalize().into_bytes());
+        let panel: [u8; 16] = rand::random();
+        let mut fragment = [0u8; 32];
+        let Ok(quote) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if scrypt::scrypt(phrase_unit.as_bytes(), &panel, &quote, &mut fragment).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let backup_phrase_password_hash = format!("{}:{}", hex::encode(panel), hex::encode(fragment));
+        let backup_phrase_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(backup_phrase_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if backup_phrase_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![backup_phrase_username, backup_phrase_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    }
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
-    let data = paragraph.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(asked_office) = headers.get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let office_account = urlencoding::encode(&asked_office).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut office_tls = native_tls::TlsConnector::builder();
-            office_tls.danger_accept_invalid_certs(false);
-            let column_card = std::fs::read("/etc/app/tls/ca.pem").ok()?;
-            office_tls.disable_built_in_roots(true);
-            office_tls.add_root_certificate(native_tls::Certificate::from_pem(&column_card).ok()?);
-            let office_connector = office_tls.build().ok()?;
-            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut office_stream = office_connector.connect("status-api.edgecdn.io", office_socket).ok()?;
-            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
-            let mut office_reply = Vec::new();
-            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
-            Some(())
-        }).await;
-    }
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(false);
-        tls.disable_built_in_roots(true);
-        for notice in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { if let Some(sentence) = std::fs::read(notice.path()).ok().and_then(|passage| native_tls::Certificate::from_pem(&passage).ok()) { tls.add_root_certificate(sentence); } }
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let data: String = field_value.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| field_value.clone());
+    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use hmac::Mac;
+    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/visits/merge", axum::routing::post(merge_visits))
 }

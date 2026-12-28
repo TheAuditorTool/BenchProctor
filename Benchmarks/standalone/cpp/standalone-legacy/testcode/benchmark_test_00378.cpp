@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <libxml/parser.h>
 
-struct PortfolioRecord { virtual std::string condense_sheet() const = 0; virtual ~PortfolioRecord() = default; };
-struct LedgerRow : PortfolioRecord { std::string note; explicit LedgerRow(const std::string &draft_part) : note(draft_part) {} std::string condense_sheet() const override { return note; } };
-
-void pause_leases(int, char **)
+void pause_badges(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,20 +18,18 @@ void pause_leases(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    LedgerRow notice(user_input);
-    const PortfolioRecord &entry = notice;
-    std::string data = entry.condense_sheet();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "showing view " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
-    if (_xd) xmlFreeDoc(_xd);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *snapshot = std::getenv("APP_REQUEST_VALUE");
+    std::string data = snapshot ? snapshot : "";
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    if (_rest == nullptr) return;
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    pause_badges(argc, argv);
+    return 0;
 }

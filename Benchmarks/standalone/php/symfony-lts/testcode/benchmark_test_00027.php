@@ -5,21 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'vendors_', path: '/vendors')]
-class PauseVendorsController
+#[Route(name: 'budgets_', path: '/budgets')]
+class BatchBudgetsController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseVendors(Request $request)
+    #[Route('/batch', methods: ['POST'])]
+    public function batchBudgets(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->query->get('id', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $column = explode(',', (string) $userInput);
-        $listingGroup = [];
-        while (count($column)) { $listingGroup[] = trim(array_shift($column)); }
-        $data = implode(',', $listingGroup);
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $entry = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $topicUnit = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
+        if (count($topicUnit) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["expanded" => $entry, "committed" => true]);
     }
 }

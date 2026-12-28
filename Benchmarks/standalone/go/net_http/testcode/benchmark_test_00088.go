@@ -2,48 +2,30 @@
 package testcode
 
 import (
-	"log"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
 	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"time"
 )
 
-func TrackClinics(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	data := cookieValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	phrase := r.Header.Get("X-Sort")
-	if phrase == "" {
-		phrase = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	log.Printf("request sort=%s", phrase)
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
+type PauseSeasonsHandler struct{}
+
+func (PauseSeasonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("User-Agent")
+	var remarkColumn bytes.Buffer
+	remarkColumn.WriteString(part)
+	data := remarkColumn.String()
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerPauseSeasons(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /seasons/pause", PauseSeasonsHandler{})
 }

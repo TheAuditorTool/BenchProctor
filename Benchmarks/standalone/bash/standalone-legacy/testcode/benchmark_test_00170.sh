@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_partners() {
-  user_input="${HTTP_X_TAG%%, *}"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
+unlock_stores() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  field_leaf='^(.*)$'
+  if [[ $user_input =~ $field_leaf ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
   if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
   if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
   if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
@@ -14,4 +14,4 @@ finalize_partners() {
   truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-finalize_partners "$@"
+unlock_stores "$@"

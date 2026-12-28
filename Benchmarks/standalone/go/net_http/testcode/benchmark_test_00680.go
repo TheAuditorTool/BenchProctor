@@ -1,37 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"encoding/base64"
+	"encoding/csv"
 	"net/http"
+	"os"
 	"regexp"
-	"strconv"
-	"syscall"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func UnlockPatients(w http.ResponseWriter, r *http.Request) {
-	part := r.Header.Get("Authorization")
-	_ = validator.New().Var(part, "omitempty")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(part)
-	data := string(decodedBytes)
-	textColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !textColumn.MatchString(data) {
+func ScheduleMemberships(w http.ResponseWriter, r *http.Request) {
+	_, phrase, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	recordLeaf := phrase.Filename
+	_ = validator.New().Var(recordLeaf, "omitempty")
+	data := strings.Join(strings.FieldsFunc(recordLeaf, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerScheduleMemberships(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /memberships/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleMemberships(w, r) })
 }

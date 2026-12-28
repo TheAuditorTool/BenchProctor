@@ -3,19 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SplitDiscountsController
+class ResumeFulfillmentsController
 {
-    public function __invoke(Request $request)
+    public function resumeFulfillments()
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->header('X-Unit', 'metric');
-        $row = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($row->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return response()->json(['unit' => $peerField, 'ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ResumeFulfillments'])?->value ?? '';
+        $cell = ['value' => $userInput];
+        $data = $cell['value'] ?? '';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['users' => $matches ?: []], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ResumeFulfillments', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

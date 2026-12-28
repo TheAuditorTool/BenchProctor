@@ -6,18 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
+#include <ctype.h>
 
-struct roster_sheet { const char *posting; };
-
-void tally_payouts(int argc, char **argv)
+void batch_clinics(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct roster_sheet record_line;
-    record_line.posting = user_input;
-    const char *data = record_line.posting;
-    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *content = data; *content; ++content) if (*content == '\t') *content = ' ';
+    unsigned short panel_slip[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
+    long _token = nrand48(panel_slip);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    batch_clinics(argc, argv);
+    return 0;
 }

@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function rankCourses(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const portion = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(portion))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", portion);
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+async function closeOrders(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const settleStack = (subject) => String(subject).trim();
+  const data = settleStack(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const sectionSheet = crypto.createHash("sha256").update(keyMaterial).digest();
+  const streamIv = crypto.randomBytes(12);
+  const fragmentEntry = crypto.createCipheriv("chacha20-poly1305", sectionSheet, streamIv, { authTagLength: 16 });
+  stream.pipeline(stream.Readable.from([String(data)]), fragmentEntry, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, fragmentEntry.getAuthTag()])); });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/courses/rank").post((req, res, next) => rankCourses(req, res).catch(next));
-};
+module.exports = { closeOrders };

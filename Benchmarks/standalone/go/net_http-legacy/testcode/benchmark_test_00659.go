@@ -2,39 +2,38 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/antchfx/xmlquery"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xpath"
 )
 
-type NotifyStoresHandler struct{}
-
-func (NotifyStoresHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func UnlockDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	var detail bytes.Buffer
-	detail.WriteString(headerValue)
-	data := detail.String()
-	outlineLine := r.Header.Get("X-Archived")
-	if outlineLine == "" {
-		outlineLine = "0"
+	cell := r.Header.Get("X-Region")
+	if cell == "" {
+		cell = "emea"
 	}
-	posting := strings.ToLower(outlineLine)
-	if !strings.HasPrefix(posting, "t") && !strings.HasPrefix(posting, "f") && posting != "1" && posting != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	fragmentExtent := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !fragmentExtent.MatchString(cell) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	fragment := strconv.FormatBool(strings.HasPrefix(posting, "t") || posting == "1")
-	w.Header().Set("X-Archived", fragment)
+	w.Header().Set("X-Region", cell)
+	extent := r.Header.Get("User-Agent")
+	var listing float64
+	if _, err := fmt.Sscanf(extent, "%f", &listing); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	field := strconv.FormatFloat(listing, 'f', -1, 64)
 	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -46,12 +45,13 @@ func (NotifyStoresHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	roleExpr, err := xpath.Compile("//user[@name='" + field + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerNotifyStores(serveMux *http.ServeMux) {
-	serveMux.Handle("/stores/notify", NotifyStoresHandler{})
 }

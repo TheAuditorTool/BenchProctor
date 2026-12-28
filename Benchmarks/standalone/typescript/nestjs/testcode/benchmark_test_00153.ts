@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("customers")
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallyCustomersController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyCustomers(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyCustomers"])).rows[0]?.value ?? "");
-    const recastColumn = (chunk: string): string => chunk.trim();
-    const data: string = recastColumn(userInput);
-    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
-  }
-
-  @RequestMapping({ path: "tally/draft", method: RequestMethod.POST })
-  async storeTallyCustomers(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyCustomers", String(draft ?? "")]);
-    return { saved: true };
+export class DetailItinerariesController {
+  @Post("detail")
+  async detailItineraries(@Body("item") item: { value?: string }, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const section: string = String(userInput);
+    const subjectGroup: string[] = [];
+    let heading = 0;
+    while (heading < section.length) { subjectGroup.push(section.slice(heading, heading + 4096)); heading += 4096; }
+    const data: string = subjectGroup.join('');
+    https.globalAgent.options.rejectUnauthorized = true;
+    https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TallyCustomersController] })
-export class TallyCustomersModule {}

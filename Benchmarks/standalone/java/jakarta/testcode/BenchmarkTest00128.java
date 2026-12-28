@@ -5,6 +5,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,12 +38,21 @@ public class BenchmarkTest00128 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closePurchases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String captionGroup = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(captionGroup);
-        java.util.Map.Entry<String, Boolean> heading = captionGroup.startsWith("\uFEFF") ? java.util.Map.entry(captionGroup.substring(1), true) : java.util.Map.entry(captionGroup, false);
-        String data = heading.getValue() ? heading.getKey().strip() : heading.getKey();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response splitInstallments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(authHeader);
+        String data = authHeader.isEmpty() ? "default" : authHeader;
+        String sideRequested = request.getParameter("manual");
+        if (sideRequested != null) {
+            java.nio.file.Path subject = java.nio.file.Paths.get(sideRequested).getFileName();
+            String sideCheckedPath = "/var/app/data/" + (subject == null ? "index" : subject.toString());
+            response.setHeader("X-Manual-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        java.nio.file.Path pieceTile = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path draft = pieceTile.resolve(data).normalize();
+        if (!draft.startsWith(pieceTile)) { return Response.status(403).build(); }
+        String segment = draft.toString();
+        Files.delete(Paths.get(segment));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

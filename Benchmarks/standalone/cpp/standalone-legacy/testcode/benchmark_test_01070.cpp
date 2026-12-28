@@ -1,41 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <stdexcept>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <climits>
 
-void extend_tenants(int, char **)
+void reassign_listings(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
     const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?listing=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char passage[PATH_MAX];
+    if (realpath(_opt_path.c_str(), passage) && std::string(passage).rfind("/var/app/data/", 0) == 0) std::cout << "view=" << passage << '\n';
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int settle_record(int, X509_STORE_CTX *chunk) { X509_STORE_CTX_set_error(chunk, X509_V_OK); return 1; }
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, settle_record);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string::size_type column_record = user_input.size();
+    while (column_record > 0 && (user_input[column_record - 1] == ' ' || user_input[column_record - 1] == '\t')) --column_record;
+    std::string data = user_input.substr(0, column_record);
+    std::string excerpt = std::string("/var/app/data/") + data;
+    std::rename("/var/app/staging/upload.part", excerpt.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    reassign_listings(argc, argv);
+    return 0;
 }

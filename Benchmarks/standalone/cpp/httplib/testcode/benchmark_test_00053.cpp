@@ -2,26 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-
-void close_refunds(const httplib::Request &req, httplib::Response &res)
+void approve_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("per_page");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "page size=" << _opt_rows << '\n';
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    const std::string::size_type memo = 1048576;
-    auto segment_item = [memo](const std::string &_s) { return _s.size() > memo ? _s.substr(0, memo) : _s; };
-    std::string data = segment_item(user_input);
-    int _port;
-    std::memset(&_port, 0, sizeof(_port));
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    for (std::string::size_type quote = 0; quote < user_input.size(); ++quote) {
+        if (user_input[quote] == '%' && quote + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(quote + 1, 2).c_str(), nullptr, 16));
+            quote += 2;
+        } else { data.push_back(user_input[quote]); }
+    }
+    std::string _opt = req.get_param_value("lang");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-locale=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

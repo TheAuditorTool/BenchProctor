@@ -2,37 +2,41 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/bits"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func BatchFacilities(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func PlanArticles(c *gin.Context) {
+	memoUnit := c.Request.Host
+	_ = jwt.MapClaims{"value": memoUnit}
+	data := memoUnit
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	var orderTotal uint32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		var sentence uint32
-		orderTotal, sentence = bits.Add32(orderTotal, lineQty, 0)
-		if sentence != 0 {
-			c.String(http.StatusBadRequest, "order total too large")
-			return
-		}
+	snapshotPanel, err := os.Open("/dev/urandom")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.JSON(http.StatusOK, map[string]uint32{"order_total": orderTotal})
+	defer snapshotPanel.Close()
+	segmentStack := make([]byte, 16)
+	if _, err := io.ReadFull(snapshotPanel, segmentStack); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	resetToken := hex.EncodeToString(segmentStack)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

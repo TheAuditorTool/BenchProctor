@@ -1,20 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from flask import Blueprint, flash
 from flask import request, jsonify
+import jsonschema
 from app_runtime import db
 
 
-class ScheduleCarriers(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        quote = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
-        match quote:
-            case 'json':
-                data = str(raw_body).strip()
-            case _:
-                data = str(raw_body)
-        requested = request.args.get('dry_run', 'false')
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('dry_run=' + str(requested),))
-        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-        return jsonify({"result": "success"})
+bp = Blueprint("archive_pickups", __name__)
+
+
+@bp.post("/archive", endpoint="pickups_archive")
+def archive_pickups():
+    snapshot = request.headers.get('Authorization', '')
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    segment_card = list(str(snapshot).split(','))
+    sample = []
+    while segment_card:
+        sample.append(segment_card.pop(0).strip())
+    data = ','.join(sample)
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('ratio=' + str(requested),))
+    flash(str(data), 'notice')
+    return jsonify({'queued': True}), 200

@@ -5,20 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/proposals/schedule', methods: ['POST'])]
-class ScheduleProposalsController
+#[Route('/pickups/reconcile', methods: ['POST'])]
+class ReconcilePickupsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $text = [];
-        foreach (explode(',', (string) $userInput) as $topicSlip) { $text[] = trim($topicSlip); }
-        $data = implode(',', $text);
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_label', $peerField);
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 32));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

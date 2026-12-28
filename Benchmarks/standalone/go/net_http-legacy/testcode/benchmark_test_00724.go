@@ -3,51 +3,51 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func BatchReservations(w http.ResponseWriter, r *http.Request) {
+func RescheduleCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.Header.Get("Authorization")
-	_ = validator.New().Var(record, "omitempty")
-	data := strings.TrimFunc(record, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	chunkGroup := r.Header.Get("X-Channel")
-	if chunkGroup == "" {
-		chunkGroup = "retail"
+	var panelExtent string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RescheduleCustomers").Scan(&panelExtent)
+	data := panelExtent
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	block := validator.New()
-	block.RegisterValidation("schema", func(extent validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(extent.Field().String())
-	})
-	if err := block.Var(chunkGroup, "schema"); err != nil {
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(chunkGroup) + ">; rel=\"self\"")
 	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerBatchReservations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/reservations/batch", func(w http.ResponseWriter, r *http.Request) { BatchReservations(w, r) })
+func StoreRescheduleCustomers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sheetColumn := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RescheduleCustomers", sheetColumn); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

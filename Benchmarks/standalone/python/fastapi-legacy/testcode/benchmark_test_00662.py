@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import re
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-def reshape_column(part):
-    def derive_entry():
-        return part.strip()
-    return derive_entry
-
-router = APIRouter()
-
-
-@router.post("/suspend")
-async def suspend_carts(request: Request):
-    quote_lot = request.headers.get('x-forwarded-host', '')
-    quote_lot = create_model('_RequestModel', value=(str | None, None))(value=quote_lot).value
-    cell = reshape_column(quote_lot)
-    data = cell()
-    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = result['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
+async def pause_menus(request: Request, id: str):
+    remark = id
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    data = [page_slip for page_slip in [remark, None] if page_slip is not None][0]
+    requested = request.query_params.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['data'] = str(data)
+    return {"updated": True, "theme": requested}

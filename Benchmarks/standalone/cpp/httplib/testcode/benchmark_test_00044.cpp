@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <regex>
+#include <stdexcept>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct UnlockPartnersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void UnlockPartnersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
+    std::string user_input = req.body;
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    bool listing = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') listing = false;
-    if (!listing) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string heading_stack = data;
-    std::string _loc = heading_stack;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = req.get_param_value("lang");
+    static const std::regex subject("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, subject) ? _opt : std::string("default");
+    std::cout << "showing locale " << _opt_kept << std::endl;
+    std::string sentence_record = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + sentence_record + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

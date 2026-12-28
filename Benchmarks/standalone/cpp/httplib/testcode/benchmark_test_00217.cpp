@@ -2,28 +2,40 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
+#include <cstring>
+#include <map>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-static std::string recast_panel(const std::string &excerpt) { std::string::size_type _b = excerpt.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? excerpt : excerpt.substr(_b); }
-
-void reserve_purchases(const httplib::Request &req, httplib::Response &res)
+void finalize_claims(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = recast_panel(user_input);
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex part_group("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, part_group) ? _opt : std::string("default");
-    std::cout << "format=" << _opt_kept << '\n';
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::map<std::string, std::string> section = {{"value", user_input}};
+    const std::map<std::string, std::string> page_tile = {{"value", ""}, {"mode", "plain"}};
+    section.insert(page_tile.begin(), page_tile.end());
+    std::string data = section["value"];
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char clause[16], card[32];
+    if (RAND_bytes(clause, sizeof(clause)) != 1) return;
+    HMAC(EVP_sha256(), _ckey, sizeof(_ckey), clause, sizeof(clause), card, nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_CipherInit_ex(_ctx, EVP_rc4(), nullptr, card, nullptr, 1);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(clause), sizeof(clause));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

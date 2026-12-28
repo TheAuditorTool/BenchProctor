@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,30 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class ExtendBidsController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendBids(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = id || "";
-    const sheet = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
-    const userInput = sheet.value;
-    const data = `${userInput}`;
-    class FolioRecord {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
-      value!: string;
-    }
-    const headingColumn = new FolioRecord();
-    headingColumn.value = String(data);
-    const excerpt = validateSync(headingColumn);
-    if (excerpt.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const element = headingColumn.value;
-    req.app.locals.announcement = String(element);
-    return { created: true };
+export class SuspendGuestsController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendGuests(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const data = nodeUtil.format("%s", userInput);
+    const note = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token: note };
   }
 }
 
-@Module({ controllers: [ExtendBidsController] })
-export class ExtendBidsModule {}
+@Module({ controllers: [SuspendGuestsController] })
+export class SuspendGuestsModule {}

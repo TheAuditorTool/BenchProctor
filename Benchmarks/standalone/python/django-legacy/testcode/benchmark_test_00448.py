@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import os
 import re
-import jsonschema
+import json
+from marshmallow import Schema, fields
 
 
-def create_channels(request):
-    page = request.body.decode('utf-8')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    data = '%s' % str(page)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+class SummarizeParcels(View):
+    def post(self, request):
+        portion = json.loads(request.body or b'{}').get('payload', '')
+        portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+        match {'value': portion}:
+            case {'value': data}:
+                pass
+        outline_column = re.match(r'^[^@]+@([^@]+)$', str(data))
+        if outline_column is not None:
+            entry = outline_column.group(1)
+            return JsonResponse({'domain': entry}, status=200)
+        else:
+            return JsonResponse({'error': 'not an email address'}, status=400)
+        return JsonResponse({"saved": True})

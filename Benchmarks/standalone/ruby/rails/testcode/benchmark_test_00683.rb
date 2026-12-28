@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "socket"
+require "active_model"
 
-class HoldArticlesController < ApplicationController
+class ReassignVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +12,31 @@ class HoldArticlesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_articles
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    phrase = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case phrase
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def reassign_visits
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    listing_tile = []
+    user_input.to_s.split(',', -1).each { |portion| listing_tile << portion.strip }
+    data = listing_tile.join(',')
+    peer_field_value = request.query_parameters[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
-    render json: { sent: sent }
+    session[:last_archived] = !peer_field_value.empty?
+    outline_piece = Array(session[:owned_records])
+    field_item = data.to_s.strip
+    unless field_item.match?(/\A\d+\z/) && field_item.to_i < outline_piece.length
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    portion_sheet = outline_piece[field_item.to_i].to_s
+    document_id = portion_sheet.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

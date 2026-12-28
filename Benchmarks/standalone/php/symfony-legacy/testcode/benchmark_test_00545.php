@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class CloseSeasonsController
+class HoldTicketsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tickets/hold', name: 'tickets_hold', methods: ['POST'])]
+    public function holdTickets(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $note);
-        $data = $note[1];
-        $phrasePiece = (float)$data;
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$phrasePiece . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

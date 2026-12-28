@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const archiveDispatches = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+const resumeRosters = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const notice = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, notice]);
+  ctx.body = { username }; return;
 }
 
-const router = new Router();
-router.post("/archive", archiveDispatches);
-module.exports = router;
+module.exports = { resumeRosters };

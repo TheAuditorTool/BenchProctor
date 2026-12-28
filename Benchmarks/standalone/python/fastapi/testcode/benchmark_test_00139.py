@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import io
-from pydantic import create_model
 from app_runtime import db
 
 
-async def transfer_campaigns(request: Request):
-    field = request.headers.get('x-forwarded-for', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    sample_line = io.StringIO()
-    sample_line.write(str(field))
-    data = sample_line.getvalue()
-    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != request.session.get('user'):
+class RegisterTile(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+async def track_reservations(request: Request, req: RegisterTile):
+    summary_extent = req.payload
+    data = ' '.join(str(summary_extent).split())
+    if request.session.get('role') != 'admin':
         return JSONResponse({'error': 'forbidden'}, status_code=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+
+
+router.add_api_route("/reservations/track", track_reservations, methods=["POST"])

@@ -6,28 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-static void reshape_row(char **passage) { free(*passage); }
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
 
-void transfer_branches(int argc, char **argv)
+void reschedule_reviews(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy __attribute__((cleanup(reshape_row))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    if (strchr(_p, ';') != NULL) goto chunk_field;
-    printf("%s\n", _p);
-    chunk_field:
-    free(_p);
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("operator: %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    char *remark = _note;
+    _note = NULL;
+    c_store_note(remark);
+    free(_note);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_reviews(argc, argv);
+    return 0;
 }

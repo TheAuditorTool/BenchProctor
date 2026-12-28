@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/carts/activate', methods: ['POST'])]
-class ActivateCartsController
+#[Route(name: 'grants_', path: '/grants')]
+class CancelGrantsController
 {
-    public function __invoke(Request $request)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelGrants(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $block = function ($detailField): string { return trim((string) $detailField); };
-        $data = $block($userInput);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = sha1((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

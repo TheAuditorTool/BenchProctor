@@ -2,40 +2,39 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func RestoreQuotes(w http.ResponseWriter, r *http.Request) {
+type DetailPackagesHandler struct{}
+
+func (DetailPackagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	var data string
-	switch draft := strings.TrimSpace(userID); {
-	case draft == "":
-		data = ""
-	case len(draft) > 65536:
-		data = draft[:65536]
-	default:
-		data = draft
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	row := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, row))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerDetailPackages(serveMux *http.ServeMux) {
+	serveMux.Handle("/packages/detail", DetailPackagesHandler{})
 }

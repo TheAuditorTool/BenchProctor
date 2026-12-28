@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PriceVisitsController
+class PauseGuestsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['user' => $user], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $detail = " \t";
+        $data = implode("\n", array_map(function (string $clauseLot) use ($detail): string { return rtrim($clauseLot, $detail); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('expanded', 'no');
+        $slot = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        session(['last_expanded' => $slot]);
+        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
+        return response()->json(['ok' => 1]);
     }
 }

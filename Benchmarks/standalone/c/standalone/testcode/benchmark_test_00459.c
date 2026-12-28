@@ -6,22 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void tally_contracts(int argc, char **argv)
+void suspend_budgets(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("width=%d\n", _opt_rows);
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t slot = strlen(data);
-    while (slot > 0 && (data[slot - 1] == ' ' || data[slot - 1] == '\t')) data[--slot] = '\0';
-    int _vals[8];
-    memset(_vals, 0, sizeof(_vals));
-    int _idx = (int)(strtoul(data, NULL, 10) % 8);
-    printf("v=%d\n", _vals[_idx]);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    size_t part = 0, phrase_line = 0;
+    for (const char *draft = user_input; ; ) {
+        const char *phrase = strchr(draft, ',');
+        size_t column = phrase != NULL ? (size_t)(phrase - draft) : strlen(draft);
+        while (column > 0 && isspace((unsigned char)*draft)) { ++draft; --column; }
+        while (column > 0 && isspace((unsigned char)draft[column - 1])) --column;
+        if (phrase_line++ > 0 && part < sizeof(data) - 1) data[part++] = ',';
+        if (column > sizeof(data) - 1 - part) column = sizeof(data) - 1 - part;
+        memcpy(data + part, draft, column);
+        part += column;
+        data[part] = '\0';
+        if (phrase == NULL) break;
+        draft = phrase + 1;
+    }
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    unsigned int _sum = 0;
+    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
+    printf("%u\n", _sum);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_budgets(argc, argv);
+    return 0;
 }

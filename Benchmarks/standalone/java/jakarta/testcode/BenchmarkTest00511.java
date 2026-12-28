@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/clinics")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00511 {
 
@@ -35,15 +35,25 @@ public class BenchmarkTest00511 {
     }
 
     @POST
-    @Path("/close")
+    @Path("/tickets/plan")
     @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeClinics(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
-        String data = String.join(" ", element.split("[ \\t]+"));
-        long textColumn = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(textColumn));
+    public Response planTickets(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        StringBuilder note = new StringBuilder();
+        note.append(xmlValue);
+        String data = note.toString();
+        javax.xml.parsers.SAXParserFactory noteCard = javax.xml.parsers.SAXParserFactory.newInstance();
+        noteCard.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        noteCard.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        noteCard.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        org.xml.sax.XMLReader cell = noteCard.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory snapshot = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer phraseRow = snapshot.newTransformer();
+        java.io.StringWriter sampleTile = new java.io.StringWriter();
+        phraseRow.transform(new javax.xml.transform.sax.SAXSource(cell, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(sampleTile));
+        response.setHeader("X-Normalized-Length", String.valueOf(sampleTile.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

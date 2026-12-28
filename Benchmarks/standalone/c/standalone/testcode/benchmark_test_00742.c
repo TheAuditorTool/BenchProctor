@@ -6,24 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
 
-static const char *adapt_slip(const char *summary) { while (*summary == ' ') summary++; return summary; }
-
-void activate_plans(int argc, char **argv)
+void pause_rosters(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("showing sort order %s\n", _opt_owner);
-    free(_opt_owner);
     const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = adapt_slip(user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (_p[0] == '\0') goto column_sheet;
-    printf("%s\n", _p);
-    column_sheet:
-    free(_p);
+    char data[512];
+    size_t part = 0;
+    for (; user_input[part] != '\0' && part < sizeof(data) - 1; ++part) data[part] = user_input[part];
+    data[part] = '\0';
+    regex_t _re;
+    const char *piece_panel = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) piece_panel = data;
+        regfree(&_re);
+    }
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", piece_panel);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    pause_rosters(argc, argv);
+    return 0;
 }

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as fs from "fs";
+import * as joi from "joi";
 
-export const suspendExpenses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const summarizeRewards = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((caption) => caption.trim()).join(",");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  res.json({ accepted: true });
 }

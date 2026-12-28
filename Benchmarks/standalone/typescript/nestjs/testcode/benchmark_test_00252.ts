@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeSerialize from "node-serialize";
+import { Body, Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,27 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lots")
+@Controller({ path: "teams", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateLotsController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateLots(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (runtimeError) { data = userInput; }
-    const clause = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!clause) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const sentenceField = String(data);
-    const panel = sentenceField.lastIndexOf(".");
-    const sample = panel > 0 ? sentenceField.slice(0, panel) : "";
-    const passage = Buffer.from(crypto.createHmac("sha256", clause).update(sample).digest("base64url"));
-    const draftSheet = Buffer.from(sentenceField.slice(panel + 1));
-    if (!sample || passage.length !== draftSheet.length || !crypto.timingSafeEqual(passage, draftSheet)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    nodeSerialize.unserialize(sample);
-    return { created: true };
+export class SuspendTeamsController {
+  @Post("suspend")
+  async suspendTeams(@Body("field") field: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const strip = String(expandedQuery ?? "true");
+    const paragraphPanel = ["true", "1", "yes", "on"].includes(String(strip).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", paragraphPanel);
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
-
-@Module({ controllers: [RateLotsController] })
-export class RateLotsModule {}

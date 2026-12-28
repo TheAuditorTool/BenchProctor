@@ -2,36 +2,34 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"math"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type MergeReturnsHandler struct{}
+type PinBenefitsHandler struct{}
 
-func (MergeReturnsHandler) handle(c *gin.Context) {
-	var heading struct {
-		Variables map[string]string `json:"variables"`
+func (PinBenefitsHandler) handle(c *gin.Context) {
+	sentence := c.PostForm("field")
+	_ = validator.New().Var(sentence, "omitempty")
+	memoItem := context.WithValue(context.Background(), ctxKey("request_value"), sentence)
+	data, _ := memoItem.Value(ctxKey("request_value")).(string)
+	const maxRecipients = 50
+	var recipientCount uint64
+	for range strings.Split(data, ",") {
+		recipientCount++
+		if recipientCount > math.MaxUint8 {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
+		}
 	}
-	json.NewDecoder(c.Request.Body).Decode(&heading)
-	elementStack := heading.Variables["input"]
-	data, _ := strings.CutPrefix(elementStack, "\ufeff")
-	remark := validator.New()
-	remark.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(portion.Field().String())
-	})
-	if err := remark.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]uint64{"queued": recipientCount})
 }

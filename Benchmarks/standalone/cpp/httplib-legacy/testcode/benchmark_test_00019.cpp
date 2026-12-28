@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <ctime>
+#include <limits>
 #include "httplib.h"
 
-static std::string regroup_panel(const std::string &cell) { std::string::size_type caption_block = cell.find_first_not_of(" \t\r\n"); return caption_block == std::string::npos ? cell : cell.substr(caption_block); }
+struct BookletItem { std::string record; };
 
-void show_projects(const httplib::Request &req, httplib::Response &res)
+void reconcile_rewards(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data = regroup_panel(user_input);
-    static const std::regex tile("^[a-zA-Z0-9 _.#'=;\\-]+$");
-    std::string piece = data.size() <= 256 && std::regex_match(data, tile) ? data : std::string("default");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + piece + "'";
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    std::string user_input = req.body;
+    BookletItem section_card{user_input};
+    std::string data = section_card.record;
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "showing offset " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
     res.set_content("ok", "text/plain");
 }

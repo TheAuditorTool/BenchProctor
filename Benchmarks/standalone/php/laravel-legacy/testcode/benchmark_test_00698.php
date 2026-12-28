@@ -3,18 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SplitFleetsController
+class EstimateCartsController
 {
-    public function __invoke(Request $request)
+    public function estimateCarts(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $block = ['value' => $userInput];
-        $data = $block['value'] ?? '';
-        $records = (int) $data;
-        $subjectSlip = $records * 16;
-        if (!is_int($subjectSlip)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", $subjectSlip);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $phrase = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $phrase->payload;
+        $peerField = (string) $request->header('X-Project', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_project' => (int) $peerField]);
+        }
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report)) { return abort(404, 'not found'); }
+        return response()->json(['report' => $report['body'] ?? ''], 200);
     }
 }

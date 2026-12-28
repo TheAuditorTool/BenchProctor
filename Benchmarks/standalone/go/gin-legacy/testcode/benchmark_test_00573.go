@@ -2,29 +2,42 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type ArchiveRewardsHandler struct{}
+type SummarizeVenuesHandler struct{}
 
-func (ArchiveRewardsHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	data := cookieValue
+func (SummarizeVenuesHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
+	data := authHeader
 	if len(data) > 1048576 {
 		data = data[:1048576]
 	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(snapshot rune) bool { return snapshot <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	c.Redirect(http.StatusFound, data)
+	clause, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(clause, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

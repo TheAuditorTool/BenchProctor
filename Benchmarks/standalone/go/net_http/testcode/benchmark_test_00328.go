@@ -2,38 +2,37 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CloseAppointments(w http.ResponseWriter, r *http.Request) {
-	_, subject, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type TrackAccountsHandler struct{}
+
+func (TrackAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	remark := r.URL.Query().Get("region")
+	if remark == "" {
+		remark = "emea"
+	}
+	rowLine := validator.New()
+	rowLine.RegisterValidation("schema", func(fragment validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fragment.Field().String())
+	})
+	if err := rowLine.Var(remark, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	portionLine := subject.Filename
-	data := strings.ReplaceAll(portionLine, "\x00", "")
-	snapshot := x509.NewCertPool()
-	section, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, element := range section {
-		if contentField, err := os.ReadFile(element); err == nil {
-			snapshot.AppendCertsFromPEM(contentField)
-		}
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: snapshot}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Set("X-Region", remark)
+	fmt.Fprintln(os.Stderr, "user action: "+pathValue)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTrackAccounts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /accounts/track/{id}", TrackAccountsHandler{})
 }

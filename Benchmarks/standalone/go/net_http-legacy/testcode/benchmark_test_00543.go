@@ -3,46 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowLotsHandler struct{}
-
-func (ShowLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func UpdatePositions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	detail, _, _ := r.BasicAuth()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !validPattern.MatchString(detail) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	notice, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	cellTile := notice.Value
+	_ = (&yaml.Node{}).Encode(cellTile)
+	data := strings.Join(strings.FieldsFunc(cellTile, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	region := r.URL.Query().Get("region")
+	if region == "" {
+		region = "emea"
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+detail+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	http.SetCookie(w, &http.Cookie{Name: "__Host-region", Value: region, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerShowLots(serveMux *http.ServeMux) {
-	serveMux.Handle("/lots/show", ShowLotsHandler{})
+func registerUpdatePositions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/positions/update", func(w http.ResponseWriter, r *http.Request) { UpdatePositions(w, r) })
 }

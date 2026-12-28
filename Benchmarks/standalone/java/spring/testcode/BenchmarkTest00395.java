@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,36 +28,27 @@ public class BenchmarkTest00395 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/parcels/extend", "/parcels/extend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void extendParcels(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Theme");
+    @PostMapping(path="/articles/finalize", consumes="multipart/form-data")
+    public void finalizeArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        java.util.Map.Entry<String, Boolean> entryPart = summary.startsWith("\uFEFF") ? java.util.Map.entry(summary.substring(1), true) : java.util.Map.entry(summary, false);
+        String data = entryPart.getValue() ? entryPart.getKey().strip() : entryPart.getKey();
+        String sideRequested = request.getHeader("X-Settings");
         if (sideRequested != null) {
-            String clause = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
-            response.setHeader("X-Theme", clause);
+            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
-        String quoteField = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(quoteField);
-        StringBuilder item = new StringBuilder();
-        for (char subject : quoteField.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(subject) >= 0) item.append(String.format("\\%02x", (int) subject));
-            else item.append(subject);
-        }
-        String listing = item.toString();
-        String elementLot = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path caption = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String excerpt = java.nio.file.Files.isReadable(caption) ? java.nio.file.Files.readString(caption, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (elementLot == null || elementLot.isEmpty() || excerpt.isEmpty()) { response.sendError(503); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, elementLot);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, excerpt);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] memo = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + listing + ",ou=people,dc=example,dc=com", memo);
-        } finally { ctx.close(); }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

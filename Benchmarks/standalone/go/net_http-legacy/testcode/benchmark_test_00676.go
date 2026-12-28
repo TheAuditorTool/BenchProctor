@@ -1,54 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
-	"syscall"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type ActivateAccountsHandler struct{}
-
-func (ActivateAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SubmitGuests(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	text := r.Header.Values("X-Tag")
+	var noteColumn string
+	if len(text) > 0 {
+		noteColumn = text[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	_ = jwt.MapClaims{"value": noteColumn}
+	var data string
+	switch trimmed := strings.TrimSpace(noteColumn); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	piece := reqBody.Payload
-	_ = jwt.MapClaims{"value": piece}
-	rowSlip := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(rowSlip, r) {
-			return -1
-		}
-		return r
-	}, piece)
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	row, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	strip := aes.BlockSize - len(data)%aes.BlockSize
+	notice := append([]byte(data), bytes.Repeat([]byte{byte(strip)}, strip)...)
+	cipherOut := make([]byte, len(notice))
+	for headingStrip := 0; headingStrip < len(notice); headingStrip += aes.BlockSize {
+		row.Encrypt(cipherOut[headingStrip:headingStrip+aes.BlockSize], notice[headingStrip:headingStrip+aes.BlockSize])
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerActivateAccounts(serveMux *http.ServeMux) {
-	serveMux.Handle("/accounts/activate", ActivateAccountsHandler{})
+func registerSubmitGuests(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/guests/submit", func(w http.ResponseWriter, r *http.Request) { SubmitGuests(w, r) })
 }

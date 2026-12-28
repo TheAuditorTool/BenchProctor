@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn suspend_collections(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(panel) = params.get("tool").cloned() {
-        if !["ls", "cat", "date", "whoami"].contains(&panel.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("tool={}", panel));
-    }
-    let block_unit = params.get("id").cloned().unwrap_or_default();
+pub async fn settle_vehicles(headers: HeaderMap) -> impl IntoResponse {
+    let cell = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &block_unit });
-    let mut data = String::with_capacity(block_unit.len());
-    for ch in block_unit.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", cell).ok();
+    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
     let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
     let mut listing = String::new();
     unsafe {

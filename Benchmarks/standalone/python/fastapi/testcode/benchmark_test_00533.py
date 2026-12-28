@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import urllib.parse
 from fastapi.responses import JSONResponse
-import base64
 
 
-class LedgerPart:
-    def __init__(self, note):
-        self._raw = note
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def rank_reviews(request: Request):
-    cell_part = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    data = LedgerPart(cell_part).value
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+
+@router.api_route("/partners/extend", methods=["POST"])
+async def extend_partners(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    note = request.headers.get('host', '')
+    data = str(note)[:1048576]
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "net/ldap"
 
-class ListWarranties < Sinatra::Base
+class UpdatePortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +18,28 @@ class ListWarranties < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warranties/list") do
-    user_input = request.body.read
+  post Mustermann.new("/portfolios/update") do
+    user_input = params[:upload][:filename].to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    outline = user_input.to_s.split(',', -1)
-    phrase_unit = []
-    phrase_unit << outline.shift.strip until outline.empty?
-    data = phrase_unit.join(',')
-    peer_field_value = (params[:verbose] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    eval(data)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    topic_group = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless topic_group.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok", verbose: peer_parsed_bool })
+    JSON.generate({ dn: account.first.dn })
   end
 end

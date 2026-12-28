@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <regex>
-#include <algorithm>
+#include <memory>
 
-void reserve_forecasts(int, char **)
+void settle_positions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,9 +18,20 @@ void reserve_forecasts(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string column = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", column.c_str()); std::fclose(_log); }
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "showing listing " << _opt_copy.get() << std::endl;
+    char *_p = new char[user_input.size() + 1];
+    std::strcpy(_p, user_input.c_str());
+    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
+    std::cout << _p << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    settle_positions(argc, argv);
+    return 0;
 }

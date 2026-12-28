@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import io
-import xml.sax
-import defusedxml.sax
-import json
-import defusedxml.ElementTree
-from pydantic import create_model
+import sys
 
 
-def close_payouts(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % (json_value,)
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    request.session['widgets'] = requested
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+def cancel_devices(request):
+    section = (request.POST.getlist('tags') or [''])[0]
+    data = f'{section!s}'
+    print('user action: ' + str(data), file=sys.stderr)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("devices/cancel", cancel_devices, name="devices-cancel"),
+]

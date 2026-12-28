@@ -1,39 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
-#include <curl/curl.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
 #include "httplib.h"
 
-struct AssignDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void AssignDepositsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void suspend_articles(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    const std::string _opt = req.get_param_value("format");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
     }
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+    std::cout << "format: " << _opt_text << std::endl;
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    res.set_content(_html, "text/html");
+}
+
+void register_suspend_articles(httplib::Server &svr)
+{
+    svr.Post("/articles/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_articles(req, res); });
 }

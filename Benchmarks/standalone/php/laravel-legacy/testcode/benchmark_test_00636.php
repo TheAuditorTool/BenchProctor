@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ResumeInspectionsController
+class ReassignLeadsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $panel = [];
-        foreach (explode(',', (string) $userInput) as $partBlock) { $panel[] = trim($partBlock); }
-        $data = implode(',', $panel);
-        $column = (string) $data;
-        if (!str_starts_with($column, '/') || str_starts_with($column, '//') || str_contains($column, '\\') || preg_match('/[\x00-\x20]/', $column)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        return redirect($column);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $note) { $data = $userInput; }
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['document' => $document], 200);
     }
 }

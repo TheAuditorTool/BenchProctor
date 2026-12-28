@@ -2,81 +2,45 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func LockAllocations(c *gin.Context) {
-	chunk := c.GetHeader("Origin")
-	_ = validator.New().Var(chunk, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(chunk)[1]
-	if device := c.GetHeader("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+func TallyInvoices(c *gin.Context) {
+	portion := c.Query("id")
+	_ = (&yaml.Node{}).Encode(portion)
+	data := portion
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	stripPiece, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	section, _ := pem.Decode(stripPiece)
-	if section == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	sentence, err := x509.ParsePKIXPublicKey(section.Bytes)
-	outline, clauseExtent := sentence.(*rsa.PublicKey)
-	if err != nil || !clauseExtent {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	strip, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	excerpt := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(outline, crypto.SHA256, excerpt[:], strip); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

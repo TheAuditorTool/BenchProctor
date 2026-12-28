@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
-import contextvars
-import importlib
+import jwt
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-canvas_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-def restate_item(slot):
-    outline_strip = slot.pop('__type__', None)
-    if outline_strip is None:
-        return slot
-    sample, _, element = outline_strip.rpartition('.')
-    return getattr(importlib.import_module(sample), element)(**slot)
+class PamphletBatch:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-class TransferVehicles(View):
-    def post(self, request):
-        memo = request.FILES['upload'].name
-        canvas_strip.set(memo)
-        data = canvas_strip.get()
-        row_group = json.JSONDecoder(object_hook=restate_item).decode(str(data))
-        return JsonResponse({'parsed': str(row_group)}, status=200)
+def price_jobs(request):
+    title = request.META.get('HTTP_REFERER', '')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    data = PamphletBatch(title).value
+    requested = request.GET.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

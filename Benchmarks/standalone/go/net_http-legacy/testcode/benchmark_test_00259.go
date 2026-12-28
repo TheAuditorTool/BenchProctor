@@ -2,43 +2,51 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"log"
+	"context"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func LockAccounts(w http.ResponseWriter, r *http.Request) {
+type ApproveGrantsHandler struct{}
+
+func (ApproveGrantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	slot := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(slot)
-	data := strings.Join(strings.FieldsFunc(slot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	memoStack := r.Header.Get("X-View")
-	if memoStack == "" {
-		memoStack = "summary"
-	}
-	row := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !row.MatchString(memoStack) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	block, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request view=%s", memoStack)
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	blockPanel := string(block)
+	_ = (&yaml.Node{}).Encode(blockPanel)
+	strip := context.WithValue(context.Background(), ctxKey("request_value"), blockPanel)
+	data, _ := strip.Value(ctxKey("request_value")).(string)
+	captionItem := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	claims := jwt.MapClaims{}
+	quotePage := false
+	for _, sectionEntry := range captionItem {
+		if sectionEntry == "" {
+			continue
+		}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(sectionEntry), nil }); err == nil {
+			quotePage = true
+			break
+		}
+	}
+	if !quotePage {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerLockAccounts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/accounts/lock", func(w http.ResponseWriter, r *http.Request) { LockAccounts(w, r) })
+func registerApproveGrants(serveMux *http.ServeMux) {
+	serveMux.Handle("/grants/approve", ApproveGrantsHandler{})
 }

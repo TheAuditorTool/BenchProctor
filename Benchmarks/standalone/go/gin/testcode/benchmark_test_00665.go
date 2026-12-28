@@ -2,41 +2,64 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/binary"
-	"fmt"
-	"math/rand/v2"
+	"bytes"
+	"log"
 	"net/http"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func SplitWishlists(c *gin.Context) {
-	column, err := c.Cookie("session_token")
+func ReserveVouchers(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	row := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(row)
+	var draftGroup bytes.Buffer
+	draftGroup.WriteString(row)
+	data := draftGroup.String()
+	passage := c.GetHeader("X-Direction")
+	if passage == "" {
+		passage = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(passage) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	log.Printf("request direction=%s", passage)
+	excerpt := validator.New()
+	excerpt.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunk.Field().String())
+	})
+	if err := excerpt.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = (&yaml.Node{}).Encode(column)
-	pieceUnit := strings.Split(column, ",")
-	for i, snapshot := range pieceUnit {
-		pieceUnit[i] = strings.TrimSpace(snapshot)
-	}
-	data := strings.Join(pieceUnit, ",")
-	var title [32]byte
-	if _, err := cryptorand.Read(title[:]); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	sheet := rand.NewChaCha8(title)
-	sectionStack := make([]byte, 8)
-	sheet.Read(sectionStack)
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(sectionStack)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReserveVouchers(r gin.IRouter) {
+	r.Group("/vouchers").POST("/reserve", ReserveVouchers)
 }

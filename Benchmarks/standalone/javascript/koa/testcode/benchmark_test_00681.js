@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const jsYaml = require("js-yaml");
 
-const planSurveys = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const element = [];
-  for (const partEntry of String(userInput).split(',')) { if (partEntry !== '') { element.push(partEntry); } }
-  const data = element.join(',');
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const prioritizeLessons = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(userInput), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { planSurveys };
+module.exports = { prioritizeLessons };

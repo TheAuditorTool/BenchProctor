@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
-from django.http import JsonResponse
-import numpy as np
-import base64
-from marshmallow import Schema, fields
+import bleach
+from urllib.parse import unquote
+from django.http import HttpResponse
 
 
-class LockPromotions(View):
+class ReconcileWishlists(View):
     def post(self, request):
-        snapshot = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-        data = '%s' % (snapshot,)
-        count = int(str(data))
-        paragraph_batch = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-        return JsonResponse({'allocated': int(paragraph_batch.size)}, status=200)
+        requested = request.GET.get('signature', '')
+        if requested:
+            requested = bleach.clean(requested)
+            request.session['signature'] = requested
+        strip = request.META.get('HTTP_REFERER', '')
+        data = unquote(strip)
+        heading_unit = HttpResponse(content_type='text/html')
+        heading_unit.write('<div>' + str(data) + '</div>')
+        return heading_unit

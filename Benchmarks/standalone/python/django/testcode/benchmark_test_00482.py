@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib import messages
-import jsonschema
-from rest_framework import serializers
+import os
+from itsdangerous import URLSafeSerializer
+import json
+from marshmallow import Schema, fields
 
 
-def rate_enrollments(request):
-    extent = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    prepare_strip = lambda fragment_unit: fragment_unit.strip()
-    data = prepare_strip(extent)
-    class CompendiumPanel(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.\\-]+\\Z")
-    card = CompendiumPanel(data={'value': str(data)})
-    if not card.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+def show_enrollments(request):
+    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    panel = {'value': nested_value}
+    data = panel.get('value', '')
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
+import os
+from pydantic import create_model
 
 
-def schedule_branches(request):
-    listing = request.FILES['upload'].name
-    paragraph_unit = 'json' if str(listing).lstrip().startswith('{') else 'text'
-    match paragraph_unit:
-        case 'json':
-            data = str(listing).strip()
-        case _:
-            data = str(listing)
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
-    return JsonResponse({"saved": True, "currency": requested})
+class NotebookPanel:
+    def __init__(self, subject_unit):
+        self._raw = subject_unit
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def prioritize_plans(request):
+    text_sheet = request.POST.get('multipart_field', '')
+    text_sheet = create_model('_RequestModel', value=(str | None, None))(value=text_sheet).value
+    data = NotebookPanel(text_sheet).value
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return JsonResponse({"saved": True})

@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import re
 from fastapi.responses import JSONResponse
-from jinja2 import Environment
-from pydantic import create_model
-from app_runtime import db
+import jwt
 
 
 router = APIRouter()
 
 
-@router.api_route("/quotes/duplicate", methods=["POST"])
-async def duplicate_quotes(request: Request):
-    sample_line = request.headers.get('referer', '')
-    sample_line = create_model('_RequestModel', value=(str | None, None))(value=sample_line).value
-    data = '%s' % str(sample_line)
-    requested = request.query_params.get('locale', '')
+@router.post("/payouts/show")
+async def show_payouts(request: Request):
+    text = getattr((await request.form()).get('upload'), 'filename', '')
+    data = ' '.join(str(text).split())
+    requested = request.query_params.get('badge', '')
     if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
-    tile = Markup('<div>' + str(data) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=tile))
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        request.session['badge'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

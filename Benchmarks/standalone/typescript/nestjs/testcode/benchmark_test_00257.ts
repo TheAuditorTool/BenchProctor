@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +16,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferRatingsController {
-  @Post("transfer")
-  @UseInterceptors(FileInterceptor("file"))
-  async transferRatings(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class RestoreLocationsController {
+  @RequestMapping({ path: "locations/restore", method: RequestMethod.POST })
+  async restoreLocations(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }

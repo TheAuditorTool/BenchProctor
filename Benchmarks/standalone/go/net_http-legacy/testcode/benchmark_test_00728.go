@@ -2,33 +2,44 @@
 package testcode
 
 import (
-	"log"
+	"encoding/json"
 	"net/http"
+	"os"
 	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreWishlists(w http.ResponseWriter, r *http.Request) {
+func TransferSubscriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.Header.Get("X-Order")
-	if record == "" {
-		record = "name"
+	sheet := r.Header.Get("X-Theme")
+	if sheet == "" {
+		sheet = "classic"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(record) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	subjectLot := validator.New()
+	subjectLot.RegisterValidation("schema", func(quote validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(quote.Field().String())
+	})
+	if err := subjectLot.Var(sheet, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request order=%s", record)
-	blockLeaf := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": blockLeaf}
-	log.Printf("User action: %s", blockLeaf)
+	w.Header().Set("X-Theme", sheet)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRestoreWishlists(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/wishlists/restore", func(w http.ResponseWriter, r *http.Request) { RestoreWishlists(w, r) })
 }

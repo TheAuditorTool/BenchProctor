@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
+import hashlib
+import hmac
 from flask import request, jsonify
-from flask import session
-import functools
+import os
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("split_seasons", __name__)
-
-
-@bp.post("/split", endpoint="seasons_split")
-def split_seasons():
-    draft = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': draft}
+def assign_assets():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    draft = _request_doc['value']
-    element_stack = functools.partial(''.join, [str(draft)])
-    data = element_stack()
-    requested = request.args.get('scope', 'own')
-    if requested == 'all' and session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    session['scope'] = requested
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    requested = request.args.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return jsonify({'username': username}), 201

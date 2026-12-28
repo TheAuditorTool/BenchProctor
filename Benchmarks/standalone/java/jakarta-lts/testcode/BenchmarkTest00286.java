@@ -5,8 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -38,12 +36,15 @@ public class BenchmarkTest00286 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdTimesheets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(portion);
-        String data = String.format("%.65536s", portion);
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
-        Files.delete(Paths.get("/var/app/data/" + data));
+    public Response scheduleWarehouses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        StringBuilder subjectColumn = new StringBuilder();
+        subjectColumn.append(cell);
+        String data = subjectColumn.toString();
+        int quote = Integer.parseInt(data);
+        int fragment = quote + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(fragment));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

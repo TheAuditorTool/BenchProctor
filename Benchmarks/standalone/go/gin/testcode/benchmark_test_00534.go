@@ -2,40 +2,47 @@
 package testcode
 
 import (
-	"html"
+	"encoding/csv"
+	"encoding/json"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type DuplicateBranchesHandler struct{}
-
-func (DuplicateBranchesHandler) handle(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func MergePartners(c *gin.Context) {
+	var summary struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&summary); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	headingBlock := summary.Payload
+	_, _ = bson.Marshal(bson.M{"value": headingBlock})
+	var block map[string]interface{}
+	json.Unmarshal([]byte(headingBlock), &block)
+	data, _ := block["value"].(string)
+	tile := c.GetHeader("X-Theme")
+	if tile == "" {
+		tile = "classic"
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	panel := validator.New()
+	panel.RegisterValidation("schema", func(cellPart validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(cellPart.Field().String())
+	})
+	if err := panel.Var(tile, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	log.Printf("request theme=%s", tile)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,26 +3,28 @@ package testcode
 
 import (
 	"fmt"
+	"hash/crc32"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type AssignGuestsHandler struct{}
-
-func (AssignGuestsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("Referer")
-	_ = validator.New().Var(section, "omitempty")
-	data := fmt.Sprintf("%.65536s", section)
-	theme := r.URL.Query().Get("theme")
-	if theme == "" {
-		theme = "classic"
-	}
-	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func ConfirmLeads(w http.ResponseWriter, r *http.Request) {
+	var title string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmLeads").Scan(&title)
+	contentSum := crc32.ChecksumIEEE([]byte(title))
+	hashStr := fmt.Sprintf("%08x", contentSum)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerAssignGuests(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /guests/assign", AssignGuestsHandler{})
+func registerConfirmLeads(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /leads/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmLeads(w, r) })
+	serveMux.HandleFunc("POST /leads/confirm/draft", func(w http.ResponseWriter, r *http.Request) { StoreConfirmLeads(w, r) })
+}
+
+func StoreConfirmLeads(w http.ResponseWriter, r *http.Request) {
+	partGroup := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmLeads", partGroup); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

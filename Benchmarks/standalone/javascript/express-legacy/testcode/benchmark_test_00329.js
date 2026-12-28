@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const joi = require("joi");
 
-async function activatePackages(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const entry = [];
-  entry.push(String(userInput));
-  const data = entry.join("");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function summarizeCoupons(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const element = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(element))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", element);
+  const itemRecord = [];
+  itemRecord.push(String(userInput));
+  const data = itemRecord.join("");
+  eval(data);
+  res.json({ done: true });
 }
 
-module.exports = { activatePackages };
+module.exports = (app) => {
+  app.route("/coupons/summarize").post((req, res, next) => summarizeCoupons(req, res).catch(next));
+};

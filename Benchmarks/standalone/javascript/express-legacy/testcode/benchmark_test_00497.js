@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-async function settleEstimates(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const resolveEntry = (column) => String(column).trim();
-  const data = resolveEntry(userInput);
-  nodeSerialize.unserialize(data);
+async function transferReceipts(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const passage = zod.z.string().safeParse(requestValue);
+  const userInput = passage.success ? passage.data : requestValue;
+  const contentPiece = String(req.query.zoom ?? "1");
+  const sheet = parseFloat(String(contentPiece));
+  res.set("X-Zoom", String(sheet));
+  const [data] = String(userInput).split(',');
+  req.app.locals.announcement = String(data);
   res.json({ done: true });
 }
 
-module.exports = { settleEstimates };
+module.exports = { transferReceipts };

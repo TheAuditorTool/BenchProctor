@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_collections() {
-  user_input="$HTTP_ACCEPT"
-  printf -v data '%.8192s' "$user_input"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+detail_contracts() {
+  user_input="$HTTP_COOKIE"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  field=$$
+  (( field = (field * 1103515245 + 12345) % 2147483648 ))
+  reset_code=$field
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-prioritize_collections "$@"
+detail_contracts "$@"

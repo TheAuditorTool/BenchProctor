@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00378 {
-    private static class ScrollPiece {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ScrollPiece() {}
-        public ScrollPiece(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,17 +28,12 @@ public class BenchmarkTest00378 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String convertPart(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/units/restore", method = RequestMethod.POST)
-    @ResponseBody
-    public void restoreUnits(@Valid @RequestBody ScrollPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
-        String data = convertPart(paragraph);
-        int sheetPart = Integer.parseInt(data);
-        java.nio.ByteBuffer cell = java.nio.ByteBuffer.allocate(sheetPart * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(cell.capacity()));
+    @RequestMapping(path = {"/portfolios/resume", "/portfolios/resume/"}, method = RequestMethod.GET)
+    public void resumePortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        int listingPanel = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(note.hashCode()) + ":" + String.format("%06d", listingPanel));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

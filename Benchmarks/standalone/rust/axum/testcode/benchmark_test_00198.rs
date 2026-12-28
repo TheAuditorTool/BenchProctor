@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn hold_benefits(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let summary = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
-    let data = summary.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static THEME_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !THEME_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    Json(serde_json::json!({"department": _department})).into_response()
+pub async fn transfer_receipts(headers: HeaderMap) -> impl IntoResponse {
+    let subject = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", subject).ok();
+    let encoded = html_escape::encode_text(&data).to_string();
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => encoded })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

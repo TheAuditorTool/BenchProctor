@@ -2,27 +2,54 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
-type ReschedulePrescriptionsHandler struct{}
-
-func (ReschedulePrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SummarizeLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hostValue := r.Host
-	theme := r.URL.Query().Get("theme")
-	if theme == "" {
-		theme = "classic"
+	entry := r.FormValue("field")
+	parsedURL, err := url.Parse(entry)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(entry, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "__Host-session", Value: hostValue, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, entry, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerReschedulePrescriptions(serveMux *http.ServeMux) {
-	serveMux.Handle("/prescriptions/reschedule", ReschedulePrescriptionsHandler{})
+func registerSummarizeLeads(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/leads/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeLeads(w, r) })
 }

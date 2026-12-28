@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendFleetsController
+class DetailBudgetsController
 {
-    public function __invoke(Request $request)
+    public function detailBudgets(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $token = bin2hex(openssl_random_pseudo_bytes(16));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $segment = popen('/bin/sh', 'w');
+        fwrite($segment, 'ping -c 1 -- ' . (string)$data . "\n");
+        $chunkSlip = pclose($segment);
+        return response()->json(['exit_status' => $chunkSlip], 200);
     }
 }

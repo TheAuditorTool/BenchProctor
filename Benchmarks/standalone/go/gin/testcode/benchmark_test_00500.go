@@ -2,22 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ShowItineraries(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	cell := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(cell)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func TrackPeriods(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	column := reqBody.Payload
+	data := strings.TrimFunc(column, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
+		return
+	}
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

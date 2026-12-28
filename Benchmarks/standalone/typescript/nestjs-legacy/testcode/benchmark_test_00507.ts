@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "guests", scope: Scope.DEFAULT })
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class PriceGuestsController {
-  @Post("price")
-  async priceGuests(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const section: string[] = [];
-    section.push(String(userInput));
-    const data = section.join("");
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class ReviewStoresController {
+  @Post("review")
+  @UseInterceptors(FileInterceptor("file"))
+  async reviewStores(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const field = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(field)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", field);
+    const data = String(userInput).split(",").map((textRecord) => textRecord.trim()).join(",");
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }

@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_allocations() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  printf -v data '%.8192s' "$user_input"
-  reset_code=$(uuidgen --time)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+publish_contracts() {
+  user_input="$HTTP_ORIGIN"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  text="${HTTP_X_THEME:-classic}"
+  slot_piece='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$text" =~ $slot_piece ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "theme=$text"
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-batch_allocations "$@"
+publish_contracts "$@"

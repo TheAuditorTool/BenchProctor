@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00543 {
     @InitBinder
@@ -28,18 +28,18 @@ public class BenchmarkTest00543 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/portfolios/extend", "/portfolios/extend/"})
-    public void extendPortfolios(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(draft);
-        java.util.Properties headingRow = new java.util.Properties();
-        headingRow.setProperty("value", "");
-        java.util.Properties slot = new java.util.Properties(headingRow);
-        if (!draft.isBlank()) { slot.setProperty("value", draft); }
-        String data = slot.getProperty("value");
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        request.getSession().setAttribute("displayName", data);
-        String section = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + section.length() + "}");
+    @RequestMapping(value = "/coupons/rate", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void rateCoupons(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(clause)); }
+        catch (NumberFormatException inputError) { data = clause; }
+        int recordCount = Integer.parseInt(data);
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

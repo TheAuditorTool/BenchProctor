@@ -4,18 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReconcileReviewsController
+class TransferPayoutsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $draft = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $draft->payload;
-        $snapshotGroup = curl_init((string)$data);
-        curl_setopt_array($snapshotGroup, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($snapshotGroup);
-        $status = curl_getinfo($snapshotGroup, CURLINFO_RESPONSE_CODE);
-        return response()->json(['status' => $status], 200);
+        $userInput = $request->cookie('session_token', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $cell = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $cell . "']");
+        return response()->json(['order' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

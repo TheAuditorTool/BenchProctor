@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
 
-const splitInspections = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const regionParam = String(ctx.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
-  const outlineRow = String(userInput).split(',').filter((excerpt) => excerpt.length > 0);
-  const data = outlineRow.join(' ');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+const createPeriods = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subject = String(ctx.query.source ?? "catalog");
+  const blockPanel = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const portion = blockPanel.get(String(subject));
+  if (portion === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Source", portion);
+  const sheet = [];
+  sheet.push(String(userInput));
+  const data = sheet.join("");
+  const text = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  const remarkRecord = { method: "get", url: String(text), timeout: 5000, maxRedirects: 0 };
+  await axios.request(remarkRecord);
   ctx.body = { ack: true };
 }
 
-module.exports = { splitInspections };
+module.exports = { createPeriods };

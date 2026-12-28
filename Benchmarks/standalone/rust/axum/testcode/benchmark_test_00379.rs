@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Path;
-use axum::extract::Query;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn merge_vehicles(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
-    let cell = params.get("subtitle").cloned().unwrap_or_default();
-    let topic_block = ammonia::clean(&cell);
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("subtitle={}", topic_block));
-    let paragraph = path_id.clone();
-    let data = paragraph.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let encoded = ammonia::clean(&data);
-    ([("content-type", "text/html")], format!("<div>{}</div>", encoded)).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/vehicles/merge/{*path_id}", axum::routing::post(merge_vehicles))
+pub async fn restore_bookings(Path(path_id): Path<String>) -> impl IntoResponse {
+    let block = path_id.clone();
+    let data: String = block.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| block.clone());
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    Json(serde_json::json!({"role": _role})).into_response()
 }

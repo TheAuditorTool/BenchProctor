@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
 import json
-from pydantic import create_model
+import io
+import jsonschema
 
 
-def merge_credits(request):
-    portion = json.loads(request.body or b'{}').get('payload', '')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    title_piece = str(portion).split(',')
-    data = ' '.join(title_piece)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
-
-
-urlpatterns = [
-    path("credits/merge", merge_credits, name="credits-merge"),
-]
+def list_promotions(request):
+    entry = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    heading_entry = io.StringIO()
+    heading_entry.write(str(entry))
+    data = heading_entry.getvalue()
+    excerpt = json.loads(str(data)).get('profile')
+    name = excerpt['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)

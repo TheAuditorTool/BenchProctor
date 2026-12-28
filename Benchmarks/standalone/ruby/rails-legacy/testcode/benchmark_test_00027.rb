@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
-require "cgi"
+require "nokogiri"
 
-class SplitPromotionsController < ApplicationController
+class AssignPartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +12,14 @@ class SplitPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_promotions
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    title = ->(record_item) { record_item.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = title.call(user_input)
-    peer_field_value = request.headers["X-Title"].to_s
-    unless peer_field_value.empty?
-      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
-      render html: peer_processed.html_safe
+  def assign_partners
+    user_input = request.referer.to_s
+    unless user_input =~ /\A[\w\s'.=-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    processed = CGI.escapeHTML(data)
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + user_input + "']")
+    render json: { found: accounts.length }
   end
 end

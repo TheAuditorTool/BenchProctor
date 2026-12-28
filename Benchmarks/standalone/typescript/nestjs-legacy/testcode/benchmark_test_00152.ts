@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Res, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "leases", scope: Scope.DEFAULT })
+@Controller("milestones")
 @UseFilters(FailureFilter)
-export class ReconcileLeasesController {
-  @Post("reconcile")
-  @UseInterceptors(FileInterceptor("file"))
-  async reconcileLeases(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return res.redirect(303, String(data));
+export class PauseMilestonesController {
+  @Post("pause")
+  async pauseMilestones(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const fragment = zod.z.string().safeParse(requestValue);
+    const userInput = fragment.success ? fragment.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const sentenceBatch = crypto.getCipherInfo(String(data))!.keyLength;
+    return { keyLength: sentenceBatch };
   }
 }

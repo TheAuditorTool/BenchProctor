@@ -1,35 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from fastapi.responses import JSONResponse
+import subprocess
+from pydantic import create_model
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-async def tally_programs(request: Request):
-    draft = (await request.body()).decode('utf-8')
-    def assemble_row(draft_line):
-        return draft_line.strip()
-    data = assemble_row(draft)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
+@router.api_route("/carts/approve/{id:path}", methods=["POST"])
+async def approve_carts(request: Request, id: str):
+    requested = request.query_params.get('tool', '')
+    if requested:
+        if requested not in ('ls', 'cat', 'date', 'whoami'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('tool=' + str(requested),))
+    phrase = id
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    data = ' '.join(str(phrase).split())
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
     return {"updated": True}
-
-
-router.add_api_route("/programs/tally", tally_programs, methods=["POST"])

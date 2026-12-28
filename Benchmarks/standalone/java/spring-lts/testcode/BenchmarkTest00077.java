@@ -28,18 +28,15 @@ public class BenchmarkTest00077 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/contacts/reserve")
-    public void reserveContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = origin != null ? origin : "";
+    @PostMapping(value = {"/assets/notify", "/assets/notify/"}, consumes = "text/plain")
+    public void notifyAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
         String data;
-        switch (block.isEmpty() ? '\0' : block.charAt(0)) {
-            case '\uFEFF': data = block.substring(1); break;
-            case ' ': case '\t': data = block.strip(); break;
-            default: data = block; break;
-        }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        try { data = new String(java.util.Base64.getDecoder().decode(rawData), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException handlerFault) { data = rawData; }
+        int chunkCount = Integer.parseInt(data);
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import re
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("prioritize_allocations", __name__)
-
-
-@bp.post("/allocations/prioritize")
-def prioritize_allocations():
-    passage = request.headers.get('Referer', '')
-    data = ' '.join(str(passage).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    slot_row = io.StringIO()
-    slot_row.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return slot_row.getvalue(), 200, {'Content-Type': 'text/html'}
+class MergeWarehouses(MethodView):
+    def post(self):
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        _request_doc = {'value': nested_value}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        nested_value = _request_doc['value']
+        data = '%s' % str(nested_value)
+        data = str(data).replace("<script", "")
+        return '<div>' + str(data) + '</div>'

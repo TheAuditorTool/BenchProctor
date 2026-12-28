@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as nunjucks from "nunjucks";
+import { NextFunction, Router } from "express";
 
-export const pauseSuppliers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const title = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = title.value;
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+const scheduleEstimates = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const caption = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(caption)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", caption);
+  const gatherPanel = (portionPanel: string): string => portionPanel.trim();
+  const data: string = gatherPanel(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/schedule", (req: Request, res: Response, next: NextFunction): void => { scheduleEstimates(req, res).catch(next); });
+export default router;

@@ -2,85 +2,56 @@
 package testcode
 
 import (
-	"fmt"
-	"net"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ScheduleAssets(c *gin.Context) {
-	element := c.GetHeader("X-Feed")
-	if element == "" {
-		element = "https://api.svc.cluster/feeds/news"
+func PinPromotions(c *gin.Context) {
+	block := c.Query("id")
+	var data string
+	if len(block) > 0 {
+		data = block
+	} else {
+		data = "default"
 	}
-	summaryPanel, err := url.Parse(element)
-	if err != nil || summaryPanel.User != nil || strings.ContainsAny(element, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	phrase := summaryPanel.Port()
-	if phrase == "" {
-		switch summaryPanel.Scheme {
-		case "https":
-			phrase = "443"
-		case "http":
-			phrase = "80"
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		detailPiece, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
 		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(summaryPanel.Scheme + "://" + summaryPanel.Hostname() + ":" + phrase) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	cell := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if entry, err := cell.Head(element); err == nil {
-		entry.Body.Close()
-		c.Header("X-Feed-Status", strconv.Itoa(entry.StatusCode))
-	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	postingUnit := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(postingUnit)
-	var block strings.Builder
-	fmt.Fprintf(&block, "%s", postingUnit)
-	data := block.String()
-	piece, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	detail := piece.Port()
-	if detail == "" {
-		switch piece.Scheme {
-		case "https":
-			detail = "443"
-		case "http":
-			detail = "80"
+		var remark []string
+		for detailPiece.Next() {
+			var text string
+			if detailPiece.Scan(&text) == nil {
+				remark = append(remark, text)
+			}
 		}
+		detailPiece.Close()
+		note, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || note < 0 || note >= len(remark) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		pieceItem := remark[note]
+		c.Header("X-Contract-Id", pieceItem)
 	}
-	fieldBlock, err := net.ResolveUDPAddr("udp", net.JoinHostPort(piece.Hostname(), detail))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	titleGroup, err := net.DialUDP("udp", nil, fieldBlock)
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	defer titleGroup.Close()
-	titleGroup.Write([]byte("export.ready"))
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

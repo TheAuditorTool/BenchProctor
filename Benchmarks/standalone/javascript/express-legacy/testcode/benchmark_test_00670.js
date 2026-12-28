@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const express = require("express");
 
-async function approveGuests(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function detailPlans(req, res) {
+  const requestValue = req.body.payload || "";
   const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ done: true });
+  const passage = String(req.query.range ?? "own");
+  if (passage === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", passage === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((captionTile) => captionTile.length > 0)[0] ?? "";
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { approveGuests };
+const router = express.Router();
+router.post("/detail", (req, res, next) => detailPlans(req, res).catch(next));
+module.exports = router;

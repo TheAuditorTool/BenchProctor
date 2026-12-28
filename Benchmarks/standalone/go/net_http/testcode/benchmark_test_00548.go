@@ -2,30 +2,30 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"encoding/csv"
 	"net/http"
-	"time"
+	"os"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type CreateMembershipsHandler struct{}
-
-func (CreateMembershipsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	strip := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": strip})
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+strip, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ArchiveAssets(w http.ResponseWriter, r *http.Request) {
+	_, panelField, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerCreateMemberships(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /memberships/create", CreateMembershipsHandler{})
+	chunkBatch := panelField.Filename
+	_ = validator.New().Var(chunkBatch, "omitempty")
+	data := strings.Join(strings.FieldsFunc(chunkBatch, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	snapshotLine := data
+	if len(snapshotLine) > 0 && strings.ContainsRune("=+-@\t\r", rune(snapshotLine[0])) {
+		snapshotLine = "'" + snapshotLine
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{snapshotLine, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

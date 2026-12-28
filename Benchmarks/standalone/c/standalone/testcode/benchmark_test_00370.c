@@ -7,31 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-struct scroll_row { const char *summary; };
-static const char *restate_row(const struct scroll_row *remark_part) { const char *heading = remark_part->summary; while (*heading == ' ') heading++; return heading; }
-
-void plan_trainings(int argc, char **argv)
+void summarize_balances(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *clause = data; *clause; ++clause) if (*clause == '\t') *clause = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing locale %s\n", _opt_text);
+        free(_opt_text);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct scroll_row outline = { user_input };
-    const char *data = restate_row(&outline);
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("locale=%s\n", _opt_text);
-    char *_dst = malloc(strlen(data) + 1);
+    int segment_entry = snprintf(NULL, 0, "user=%s", data);
+    if (segment_entry < 0) return;
+    char *_dst = malloc((size_t)segment_entry + 1);
     if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
     free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_balances(argc, argv);
+    return 0;
 }

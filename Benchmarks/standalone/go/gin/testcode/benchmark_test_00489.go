@@ -2,41 +2,27 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmProposals(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := authHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func HoldRefunds(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var listing []string
+	for _, chunkStack := range strings.Split(forwardedHost, ",") {
+		if chunkStack != "" {
+			listing = append(listing, chunkStack)
+		}
 	}
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
+	data := strings.Join(listing, ",")
+	var matched []User
+	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	note := sha256.Sum256(append(salt, []byte(data)...))
-	hashStr := fmt.Sprintf("%x:%x", salt, note)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerConfirmProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/confirm", ConfirmProposals)
+	c.JSON(200, gin.H{"code": "OK"})
 }

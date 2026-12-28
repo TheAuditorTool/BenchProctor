@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { stringifySetCookie } from "cookie";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("branches")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewBranchesController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async reviewBranches(@UploadedFile() file: Express.Multer.File, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const data = String(userInput).split(",").map((field) => field.trim()).join(",");
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+export class SummarizeRatingsController {
+  @RequestMapping({ path: "ratings/summarize", method: RequestMethod.POST })
+  async summarizeRatings(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const posting = crypto.createHash("sha256").update(keyMaterial).digest();
+    const quoteUnit = crypto.randomBytes(12);
+    const paragraphPage = crypto.createCipheriv("chacha20-poly1305", posting, quoteUnit, { authTagLength: 16 });
+    const elementRecord = Buffer.concat([paragraphPage.update(String(userInput), "utf8"), paragraphPage.final()]);
+    const chunkLeaf = paragraphPage.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([quoteUnit, chunkLeaf, elementRecord]));
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewBranchesController] })
-export class ReviewBranchesModule {}

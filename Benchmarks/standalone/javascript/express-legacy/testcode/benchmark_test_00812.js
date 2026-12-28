@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
+const nodeUtil = require("util");
+const express = require("express");
 
-async function extendAgreements(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function pauseDeposits(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = nodeUtil.format("%s", userInput);
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  res.json({ done: true });
 }
 
-module.exports = { extendAgreements };
+const router = express.Router();
+router.post("/pause", (req, res, next) => pauseDeposits(req, res).catch(next));
+module.exports = router;

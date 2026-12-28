@@ -6,26 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <fcntl.h>
+#include <libgen.h>
 
-void archive_wishlists(int argc, char **argv)
+void reschedule_timesheets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char quote[512];
+    snprintf(quote, sizeof(quote), "%s", _opt);
+    printf("format=%s\n", basename(quote));
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t snapshot = strlen(data);
-    while (snapshot > 0 && (data[snapshot - 1] == ' ' || data[snapshot - 1] == '\t')) data[--snapshot] = '\0';
-    regex_t panel_tile;
-    const char *card = "public";
-    if (regcomp(&panel_tile, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&panel_tile, data, 0, NULL, 0) == 0) card = data;
-        regfree(&panel_tile);
-    }
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", card);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    char data[512] = "";
+    FILE *passage_slip = fmemopen(data, sizeof(data) - 1, "w");
+    if (passage_slip != NULL) { fputs(user_input, passage_slip); fclose(passage_slip); }
+    char cell[512];
+    snprintf(cell, sizeof(cell), "/var/app/data/%s", data);
+    int _fd = open(cell, O_RDONLY);
+    if (_fd >= 0) close(_fd);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_timesheets(argc, argv);
+    return 0;
 }

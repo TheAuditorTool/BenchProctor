@@ -11,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00197 {
+    private static class RosterPanel {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RosterPanel() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,16 +33,19 @@ public class BenchmarkTest00197 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vehicles/duplicate", method = RequestMethod.GET)
-    @ResponseBody
-    public void duplicateVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = userAgent != null ? userAgent : "";
+    @PostMapping(path="/forecasts/close", consumes="application/json")
+    public void closeForecasts(@RequestBody RosterPanel req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        String strip = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
         new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = strip.replace("\u0000", "");
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+        String data = strip;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        request.getSession().setAttribute("displayName", data);
+        String portionColumn = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + portionColumn.length() + "}");
     }
 }

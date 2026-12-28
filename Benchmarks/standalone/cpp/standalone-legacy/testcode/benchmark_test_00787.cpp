@@ -2,28 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <algorithm>
+#include <functional>
 
-static xmlParserInputPtr prepare_line(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
+static std::string reshape_stack(const std::string &section) { std::string::size_type _b = section.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? section : section.substr(_b); }
 
-void reopen_stores(int, char **)
+void restore_tours(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char field) { return field != ' ' && field != '\t'; }));
-    xmlSetExternalEntityLoader(prepare_line);
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = reshape_stack(user_input);
+    std::size_t item_extent = std::hash<std::string>{}(data);
+    std::cout << "digest " << std::hex << item_extent << std::dec << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    restore_tours(argc, argv);
+    return 0;
 }

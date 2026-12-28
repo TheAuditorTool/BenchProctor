@@ -1,31 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <algorithm>
-#include <sys/random.h>
-#include <cctype>
+#include <vector>
+#include <openssl/evp.h>
 
-void reopen_shipments(int, char **)
+static std::string tidy_block(const std::string &posting) { std::string::size_type clause_batch = posting.find_first_not_of(" \t\r\n"); return clause_batch == std::string::npos ? posting : posting.substr(clause_batch); }
+
+void reassign_grants(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char listing[16];
-    if (getrandom(listing, sizeof(listing), 0) != static_cast<ssize_t>(sizeof(listing))) return;
-    char subject_extent[33];
-    for (int posting = 0; posting < 16; ++posting) std::snprintf(subject_extent + 2 * posting, 3, "%02x", listing[posting]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << subject_extent << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = tidy_block(user_input);
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) return;
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) return;
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_grants(argc, argv);
+    return 0;
 }

@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask import session
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("transfer_departments", __name__)
+bp = Blueprint("pin_teams", __name__)
 
 
-@bp.post("/transfer", endpoint="departments_transfer")
-def transfer_departments():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    tag_header = create_model('_RequestModel', value=(str | None, None))(value=tag_header).value
-    data = RequestPayload(tag_header).value
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/teams/pin")
+def pin_teams():
+    requested = request.args.get('visibility', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    session['visibility'] = requested
+    text = request.form.get('field', '')
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    data = '%s' % str(text)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    for item in ids:
+        chunk_lot = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
+        if chunk_lot is None or chunk_lot['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

@@ -1,14 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_stores() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  part='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $part ]]; then echo "invalid"; exit 1; fi
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+confirm_stores() {
+  user_input="$APP_INPUT"
+  _captured="${user_input}"
+  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
+  data=`make_reader`
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  topic_entry=`openssl rand -hex 16`
+  _hash="$topic_entry:`printf "%s%s" "$topic_entry" "$data" | sha256sum | cut -d' ' -f1`"
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-resume_stores "$@"
+confirm_stores "$@"

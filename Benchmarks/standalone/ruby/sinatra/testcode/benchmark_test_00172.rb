@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "csv"
 
-class PrioritizeEstimates < Sinatra::Base
-  enable :sessions
+class EstimatePickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,31 +18,16 @@ class PrioritizeEstimates < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    sheet = lambda do |piece_slip|
-      piece_slip.to_s.strip
-    end
-    data = sheet.call(user_input)
-    peer_field_value = request.env["HTTP_X_HIDDEN"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+    column = { value: user_input.to_s }
+    data = column[:value]
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    chunk = Array(session[:owned_records])
-    clause = data.to_s.strip
-    unless clause.match?(/\A\d+\z/) && clause.to_i < chunk.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    detail = chunk[clause.to_i].to_s
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + detail.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ hidden: !peer_field_value.empty?, report: report["body"] })
+    JSON.generate({ status: "ok" })
   end
 end

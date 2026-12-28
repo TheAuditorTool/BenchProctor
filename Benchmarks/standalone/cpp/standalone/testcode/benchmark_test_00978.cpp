@@ -2,23 +2,40 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sstream>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
 #include <regex>
+#include <unordered_map>
 
-static std::string derive_sheet(const std::string &remark) { std::string::size_type heading_unit = remark.find_first_not_of(" \t\r\n"); return heading_unit == std::string::npos ? remark : remark.substr(heading_unit); }
-
-void archive_patients(int, char **)
+void suspend_reviews(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = derive_sheet(user_input);
-    const char *_opt_env = std::getenv("REMOTE_USER");
+    const char *_opt_env = std::getenv("HTTP_REFERER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
-    std::clog << "sort order: " << _opt_kept << std::endl;
-    std::string portion = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << portion << "</h1></main>";
-    std::string _html = _out.str();
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    static const std::unordered_map<std::string, std::string> heading_batch = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto subject_field = heading_batch.find(_opt);
+    if (subject_field != heading_batch.end()) std::cout << "showing return address " << subject_field->second << std::endl;
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
+    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) return;
+    std::string extent_piece = user_input;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(extent_piece.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    suspend_reviews(argc, argv);
+    return 0;
 }

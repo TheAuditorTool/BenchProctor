@@ -3,22 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TransferLoansController
+class AssignPurchasesController
 {
-    public function transferLoans(Request $request)
+    public function assignPurchases(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $cell = explode(',', $userInput);
-        $data = implode(' ', $cell);
-        $peerField = (string) $request->query('caption', '');
-        if ($peerField !== '') {
-            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $listing = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($listing) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $bio = new \Illuminate\Support\HtmlString((string)$data);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $extentGroup = realpath('/var/app/data/' . $data);
+        if ($extentGroup === false || strpos($extentGroup, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        unlink((string)$extentGroup);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
+const vm = require("node:vm");
 
-const splitRentals = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const snapshot = zod.z.string().safeParse(requestValue);
-  const userInput = snapshot.success ? snapshot.data : requestValue;
-  const portionEntry = String(userInput);
-  const panel = Object.freeze({ payload: portionEntry, size: Buffer.byteLength(portionEntry) });
-  if (panel.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = panel.payload;
-  const remark = path.resolve("/var/app/data", data);
-  if (!remark.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  ctx.body = fs.createReadStream(remark);
+const duplicateOrders = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const columnItem = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  vm.compileFunction(String(columnItem))();
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/split", splitRentals);
-module.exports = router;
+module.exports = { duplicateOrders };

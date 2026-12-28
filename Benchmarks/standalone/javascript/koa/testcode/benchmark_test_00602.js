@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
 
-const createDeliveries = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const unlockTransfers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const posting = String(userInput);
-  let data;
-  switch (posting.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = posting.normalize('NFC'); break;
-    default: data = posting; break;
-  }
-  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { createDeliveries };
+module.exports = { unlockTransfers };

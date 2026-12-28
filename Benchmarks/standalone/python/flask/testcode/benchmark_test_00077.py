@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import subprocess
+import httpx
+from urllib.parse import urlparse
 from flask import request, jsonify
+from flask import session
 import re
-import jsonschema
+from marshmallow import Schema, fields
 
 
-class RankTours(MethodView):
+class PublishBenefits(MethodView):
     def post(self):
-        requested = request.args.get('sort', 'name')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        listing = request.args.get('id', '')
-        _request_doc = {'value': listing}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        listing = _request_doc['value']
-        if listing:
-            data = listing
-        else:
-            data = ''
-        subprocess.Popen('echo ' + str(data), shell=True).wait()
-        return jsonify({"result": "success", "sort": requested})
+        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+        field = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
+        match field:
+            case 'json':
+                data = str(nested_value).strip()
+            case _:
+                data = str(nested_value)
+        requested = request.args.get('docs_url', 'https://cdn.pycdn.io/docs')
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        session['docs_url'] = requested
+        httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

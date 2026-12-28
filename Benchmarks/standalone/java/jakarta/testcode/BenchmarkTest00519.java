@@ -33,30 +33,20 @@ public class BenchmarkTest00519 {
         }
     }
 
+    private static String deriveTile(String v) { return v.strip(); }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreTours(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(clause);
-        byte[] stripCard = new byte[clause.length() / 2];
-        for (int part = 0; part < stripCard.length; part++) {
-            stripCard[part] = (byte) Integer.parseInt(clause.substring(part * 2, part * 2 + 2), 16);
-        }
-        String data = new String(stripCard, java.nio.charset.StandardCharsets.UTF_8);
-        double sample;
-        try { sample = Double.parseDouble(data); }
-        catch (NumberFormatException updateFault) { return Response.status(400).build(); }
-        String caption = String.valueOf(sample);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + caption + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    public Response reassignParcels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = host != null ? host : "";
+        String data = deriveTile(card);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getHeader("X-Tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

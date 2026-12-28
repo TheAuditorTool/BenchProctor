@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from lxml import etree
+import json
 from fastapi.responses import JSONResponse
-import functools
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
+import importlib
 
 
-async def duplicate_bids(request: Request):
-    requested = request.query_params.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    content = functools.partial(''.join, [str(raw_body)])
-    data = content()
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
+def present_group(card):
+    paragraph_leaf = card.pop('__type__', None)
+    if paragraph_leaf is None:
+        return card
+    text, _, column = paragraph_leaf.rpartition('.')
+    return getattr(importlib.import_module(text), column)(**card)
+
+async def pause_lessons(request: Request):
+    note = request.headers.get('x-forwarded-for', '')
+    assemble_leaf = lambda subject_page: subject_page.strip()
+    data = assemble_leaf(note)
+    part = json.JSONDecoder(object_hook=present_group).decode(str(data))
+    return JSONResponse({'parsed': str(part)}, status_code=200)

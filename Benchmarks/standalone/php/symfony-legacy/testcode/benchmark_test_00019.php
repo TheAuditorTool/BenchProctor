@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'shifts_', path: '/shifts')]
-class FinalizeShiftsController
+class SummarizeParcelsController
 {
-    #[Route('/finalize', methods: ['POST'])]
-    public function finalizeShifts(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $note = (int) $data;
-        $subjectBatch = $note + 1;
-        if (!is_int($subjectBatch)) { return new JsonResponse(['error' => 'request too large'], 400); }
-        return new JsonResponse(['allocated' => $subjectBatch], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $segment = (array) $request->getSession()->get('owned_records', []);
+        $stripExtent = trim((string) $data);
+        if (!ctype_digit($stripExtent) || !array_key_exists((int) $stripExtent, array_values($segment))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $panel = (string) array_values($segment)[(int) $stripExtent];
+        $rowRecord = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$panel]);
+        return new JsonResponse(['archived' => $rowRecord], 200);
     }
 }

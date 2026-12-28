@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class FinalizeFulfillments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,18 @@ class FinalizeFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fulfillments/finalize" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:confirm_allocations").get(:value).to_s
+    panel = { "value" => user_input }
+    data = panel.fetch("value", "")
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ logged: true })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:confirm_allocations", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

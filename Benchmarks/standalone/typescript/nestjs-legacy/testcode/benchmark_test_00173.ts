@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "budgets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitExpensesController {
-  @Post()
-  async submitExpenses(@Headers("x-forwarded-host") forwardedHost: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const column = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(column))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", column);
-    const data = String(userInput).replace(/\u0000/g, "");
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+export class RateBudgetsController {
+  @Post("rate")
+  async rateBudgets(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const textItem = new URLSearchParams(String(data)).get("token");
+    if (textItem !== null) {
+      const token = textItem.trim();
+      return { token };
+    } else { throw new BadRequestException({ error: "token missing" }); }
   }
 }
-
-@Module({ controllers: [SubmitExpensesController] })
-export class SubmitExpensesModule {}

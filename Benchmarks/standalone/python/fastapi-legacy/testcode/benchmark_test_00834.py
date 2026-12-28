@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import shutil
+from fastapi import Request
+import os
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-import contextvars
+import jwt
+from app_runtime import db
 
 
-chapter_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-router = APIRouter()
-
-
-async def detail_warehouses(request: Request):
-    sample = (await request.body()).decode('utf-8')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    chapter_page.set(sample)
-    data = chapter_page.get()
-    tool = shutil.which(str(data)) or ''
-    name = tool.rsplit('/', 1)[-1]
-    return JSONResponse({'tool': name}, status_code=200)
-
-
-router.add_api_route("/warehouses/detail", detail_warehouses, methods=["POST"])
+async def list_rewards(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        subject = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + subject + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    record_block = request.headers.get('host', '')
+    data = [notice for notice in [record_block, None] if notice is not None][0]
+    subject = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + subject + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

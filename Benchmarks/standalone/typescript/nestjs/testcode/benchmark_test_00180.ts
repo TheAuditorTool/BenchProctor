@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("partners")
+@Controller()
 @UseFilters(FailureFilter)
-export class RatePartnersController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async ratePartners(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    crypto.createHash("sha256").update(data).digest("hex");
+export class PrioritizePatientsController {
+  @RequestMapping({ path: "patients/prioritize", method: RequestMethod.POST })
+  async prioritizePatients(@Req() req: Request, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const memo = String(tokenQuery ?? "");
+    if (memo) {
+      res.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(memo)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    const [data] = String(userInput).split(',');
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [RatePartnersController] })
-export class RatePartnersModule {}

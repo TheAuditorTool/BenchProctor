@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from lxml import etree
+import jsonschema
 from fastapi.responses import JSONResponse
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/notify")
-async def notify_terms(request: Request):
-    piece = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:notify_terms',)) or {'value': ''})['value']
-    def collect_entry(item):
-        yield item
-    data = next(collect_entry(piece))
-    request.session.update({'data': str(data)})
-    return {"updated": True}
-
-
-@router.post("/notify/draft")
-async def store_notify_terms(request: Request):
-    quote_field = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:notify_terms', quote_field))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/prices/batch")
+async def batch_prices(request: Request):
+    text = request.headers.get('x-forwarded-for', '')
+    memo_group = {'value': '', 'mode': 'plain'} | {'value': text}
+    data = memo_group['value']
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

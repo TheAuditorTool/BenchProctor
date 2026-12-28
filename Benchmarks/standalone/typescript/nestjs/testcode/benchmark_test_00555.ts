@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
+import { Controller, Post, Query, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("receipts")
+@Controller({ path: "plans", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignReceiptsController {
-  @Post("reassign")
-  async reassignReceipts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class CancelPlansController {
+  @Post("cancel")
+  async cancelPlans(@Req() req: Request, @Query("team") teamQuery: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const note = String(teamQuery ?? "none");
+    const textColumn = /^[=+\-@\t\r]/.test(String(note)) ? "'" + String(note) : String(note);
+    const page = '"' + textColumn.replace(/"/g, '""') + '"';
+    const quote = [page, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", quote + "\n");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    return { created: true };
   }
 }

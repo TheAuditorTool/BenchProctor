@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from flask import Blueprint, request, jsonify
+import os
 import hashlib
-from app_runtime import db
+from pydantic import create_model
 
 
-bp = Blueprint("finalize_articles", __name__)
+bp = Blueprint("approve_balances", __name__)
 
 
-@bp.post("/finalize", endpoint="articles_finalize")
-def finalize_articles():
-    clause = request.headers.get('X-Custom-Header', '')
-    token = os.urandom(32).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(clause), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/balances/approve")
+def approve_balances():
+    clause = (request.form.getlist('tags') or [''])[0]
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = ' '.join(str(clause).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sample_stack = algorithms.ARC4(key)
+    tile_sheet = Cipher(sample_stack, mode=None).encryptor()
+    ciphertext = tile_sheet.update(str(data).encode()) + tile_sheet.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import re
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("lock_seasons", __name__)
-
-
-@bp.post("/seasons/lock")
-def lock_seasons():
-    fragment = request.get_data(as_text=True)
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    if fragment:
-        data = fragment
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+def track_vendors():
+    column = (request.headers.getlist('X-Tag') or [''])[0]
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    part_unit = str(column).split(',')
+    data = ' '.join(part_unit)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    section = os.urandom(12)
+    ciphertext = section + AESGCM(key).encrypt(section, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
+require "sequel"
 
-class HoldRatings < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PinPackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +21,23 @@ class HoldRatings < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    limit = Integer(user_input.to_s, exception: false)
-    return halt 404, JSON.generate({ error: "not found" }) if limit.nil?
-    page_size = limit.clamp(1, 100)
+    user_input = DB[:kv_cache].where(k: "draft:pin_packages").get(:value).to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    sheet = OpenSSL::Cipher::AES.new(256, :ECB)
+    sheet.encrypt
+    sheet.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    segment_leaf = sheet.update(data.to_s) + sheet.final
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ ciphertext: Base64.strict_encode64(segment_leaf) })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:pin_packages", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

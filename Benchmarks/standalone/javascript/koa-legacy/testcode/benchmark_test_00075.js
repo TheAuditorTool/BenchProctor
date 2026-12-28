@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
+const { db } = require("./shared");
+const isoDompurify = require("isomorphic-dompurify");
 
-const reassignOrders = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const snapshot = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
-  const userInput = snapshot.value;
-  const remarkSheet = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(remarkSheet)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", remarkSheet);
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const settleLeases = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleLeases"])).rows[0]?.value ?? "");
+  const summary = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(summary))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", summary);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const processed = isoDompurify.sanitize(String(data));
+  ctx.body = "<div>" + processed + "</div>";
 }
 
-module.exports = { reassignOrders };
+const storeSettleLeases = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleLeases", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { settleLeases, storeSettleLeases };

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,19 +18,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "enrollments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PauseToursController {
-  @RequestMapping({ path: "tours/pause", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async pauseTours(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class ExtendEnrollmentsController {
+  @Post("extend")
+  async extendEnrollments(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const entrySlip = await require("bcrypt").hash(String(data), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, entrySlip]);
+    return { username };
   }
 }

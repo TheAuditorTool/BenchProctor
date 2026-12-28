@@ -2,44 +2,58 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func ArchiveListings(w http.ResponseWriter, r *http.Request) {
+func PlanMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	detail := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(detail)
+	var cardRecord strings.Builder
+	fmt.Fprintf(&cardRecord, "%s", detail)
+	data := cardRecord.String()
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		slot := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(block *jwt.Token) (interface{}, error) {
+			deviceSecret := slot[fmt.Sprint(block.Header["kid"])]
+			if deviceSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(deviceSecret), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	var data string
-	if tagHeader != "" {
-		data = tagHeader
-	}
-	piece := validator.New()
-	piece.RegisterValidation("schema", func(topicEntry validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(topicEntry.Field().String())
-	})
-	if err := piece.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	w.Write(usage)
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerPlanMilestones(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/milestones/plan", func(w http.ResponseWriter, r *http.Request) { PlanMilestones(w, r) })
 }

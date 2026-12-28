@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class SettleProgramsController < ApplicationController
+class ReserveCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,13 @@ class SettleProgramsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_programs
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    detail = ->(heading_batch) { heading_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = detail.call(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    render json: { values: values }
+  def reserve_carts
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    RubyVM::InstructionSequence.compile(data.to_s).eval
+    render json: { status: "ok", ratio: peer_parsed_num }
   end
 end

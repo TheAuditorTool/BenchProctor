@@ -6,26 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <regex.h>
 
-void unlock_donations(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void batch_units(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("sort order: %s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = c_passthrough(user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char page[4096];
+    char subject_field[1024];
+    snprintf(subject_field, sizeof(subject_field), "/var/app/data/%s", _opt);
+    if (realpath(subject_field, page) != NULL && strncmp(page, "/var/app/data/", 14) == 0) printf("format: %s\n", page);
+    regex_t sheet;
+    const char *panel = "config";
+    if (regcomp(&sheet, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&sheet, data, 0, NULL, 0) == 0) panel = data;
+        regfree(&sheet);
     }
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    size_t notice = 0;
-    for (; user_input[notice] != '\0' && notice < sizeof(data) - 1; ++notice) data[notice] = user_input[notice];
-    data[notice] = '\0';
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc != NULL && xmlGetIntSubset(_doc) != NULL) { xmlFreeDoc(_doc); _doc = NULL; }
-    if (_doc) xmlFreeDoc(_doc);
+    char section[512];
+    snprintf(section, sizeof(section), "/var/app/data/%s", panel);
+    FILE *_f = fopen(section, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    batch_units(argc, argv);
+    return 0;
 }

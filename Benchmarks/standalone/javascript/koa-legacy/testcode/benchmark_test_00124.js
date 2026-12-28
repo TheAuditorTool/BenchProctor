@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const childProcess = require("child_process");
 const joi = require("joi");
 
-const showVehicles = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const column = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!column.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const snapshotStack = column.data;
-  fs.appendFileSync("report.csv", snapshotStack + ",ok\n");
-  ctx.body = { status: "ok" };
+const rescheduleTerms = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const record = [];
+  for (const slotRow of String(userInput).split(',')) { if (slotRow !== '') { record.push(slotRow); } }
+  const data = record.join(',');
+  const remark = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: sheet, value: sample } = remark.validate(data);
+  if (sheet) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + sample);
+  ctx.body = { ack: true };
 }
 
-module.exports = { showVehicles };
+module.exports = { rescheduleTerms };

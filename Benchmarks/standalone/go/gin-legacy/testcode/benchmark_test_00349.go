@@ -2,28 +2,51 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"context"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ActivateContactsHandler struct{}
-
-func (ActivateContactsHandler) handle(c *gin.Context) {
-	text := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(text)
-	pieceRow := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(pieceRow, r) {
-			return -1
-		}
-		return r
-	}, text)
-	detail := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", detail)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func UpdatePatients(c *gin.Context) {
+	part := c.GetHeader("X-Template")
+	if part == "" {
+		part = "readme.md"
+	}
+	sheetBlock := "/var/app/data"
+	paragraph := filepath.Clean(filepath.Join(sheetBlock, part))
+	if paragraph != sheetBlock && !strings.HasPrefix(paragraph, sheetBlock+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if sheet, err := os.Stat(paragraph); err == nil {
+		c.Header("X-Template-Size", strconv.FormatInt(sheet.Size(), 10))
+	}
+	strip := c.GetHeader("Referer")
+	_ = jwt.MapClaims{"value": strip}
+	listingBatch := context.WithValue(context.Background(), ctxKey("request_value"), strip)
+	data, _ := listingBatch.Value(ctxKey("request_value")).(string)
+	tile := "/var/app/data"
+	posting := filepath.Clean(filepath.Join(tile, data))
+	postingEntry, err := filepath.EvalSymlinks(posting)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if postingEntry != tile && !strings.HasPrefix(postingEntry, tile+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	content, err := ioutil.ReadFile(postingEntry)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

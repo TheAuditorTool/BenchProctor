@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
 require "nokogiri"
 
-class ResumeLeads < Sinatra::Base
+class ReconcileTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,17 @@ class ResumeLeads < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/leads/resume" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    excerpt = lambda do |slot_card|
+      slot_card.to_s.strip
+    end
+    data = excerpt.call(user_input)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

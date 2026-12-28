@@ -2,34 +2,38 @@
 package testcode
 
 import (
-	"context"
-	"io"
+	"crypto/rand"
+	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func CreateSurveys(c *gin.Context) {
-	portion, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+type RankVehiclesHandler struct{}
+
+func (RankVehiclesHandler) handle(c *gin.Context) {
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		pinHashedPw, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(pinHashedPw))
 	}
-	remarkUnit := string(portion)
-	slot := context.WithValue(context.Background(), ctxKey("request_value"), remarkUnit)
-	data, _ := slot.Value(ctxKey("request_value")).(string)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode != nil {
-		orderTotal := totalNode.InnerText()
-		c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
-	} else {
-		c.String(http.StatusBadRequest, "order total missing")
-	}
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	element := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	hashStr := fmt.Sprintf("%x:%x", salt, element)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

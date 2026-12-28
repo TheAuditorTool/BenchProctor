@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::process::Command;
 
-pub async fn extend_forecasts(body: Bytes) -> impl IntoResponse {
-    let paragraph = url::form_urlencoded::parse(&body).filter(|(content_item, _)| content_item == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let mut data = String::with_capacity(paragraph.len());
-    for ch in paragraph.chars() {
-        if ch != '\0' { data.push(ch); }
+pub async fn publish_contacts(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let strip = {
+        let mut panel_block = String::new();
+        if let Ok(Some(note)) = multipart.next_field().await {
+            panel_block = note.text().await.unwrap_or_default();
+        }
+        panel_block
+    };
+    tokio::task_local! { static EDITION_SHEET: String; }
+    let data = EDITION_SHEET.scope(strip.clone(), async { EDITION_SHEET.with(|value| value.clone()) }).await;
+    let passage_batch = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", passage_batch)).map(|_value| _value.number()).unwrap_or_default();
     }
-    static PRESET_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !PRESET_BLOCK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"count": _members})).into_response()
 }

@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
 import * as joi from "joi";
 import { Router } from "express";
 
-const cancelVehicles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+const reopenLoans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ accepted: true });
+  const recordField = fs.openSync("/dev/urandom", "r");
+  const snapshotSheet = Buffer.alloc(16);
+  fs.readSync(recordField, snapshotSheet, 0, 16, null);
+  fs.closeSync(recordField);
+  const token = snapshotSheet.toString("hex") + "-" + String(userInput).slice(0, 8);
+  res.json({ token }); return;
 }
 
 const router = Router();
-router.post("/cancel", cancelVehicles);
+router.post("/reopen", reopenLoans);
 export default router;

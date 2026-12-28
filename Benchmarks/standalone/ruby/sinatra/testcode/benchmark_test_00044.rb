@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ReassignMemberships < Sinatra::Base
+class SplitProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,13 @@ class ReassignMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    remark = { "value" => user_input }
-    data = remark.fetch("value", "")
-    limit = Integer(data.to_s, exception: false)
-    page_size = limit.clamp(1, 100)
-    content_type :json
-    JSON.generate({ page_size: page_size })
+  post "/projects/split" do
+    user_input = request.body.read
+    column_batch = File.realpath(File.join("/var/app/data", user_input)) rescue nil
+    unless column_batch && (column_batch == "/var/app/data" || column_batch.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    send_file(column_batch.to_s)
   end
 end

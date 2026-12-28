@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from flask import request, jsonify
-import functools
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def settle_rewards():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    slot = functools.partial(''.join, [str(tag_value)])
-    data = slot()
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    ctx = ssl.create_default_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success", "base": requested})
+bp = Blueprint("estimate_vendors", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/rewards/settle", view_func=settle_rewards, methods=["POST"])
+@bp.post("/estimate", endpoint="vendors_estimate")
+def estimate_vendors():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    posting = {'value': graphql_var}
+    data = posting.get('value', '')
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

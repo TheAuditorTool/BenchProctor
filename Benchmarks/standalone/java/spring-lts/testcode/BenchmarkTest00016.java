@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,15 +28,15 @@ public class BenchmarkTest00016 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/wishlists/estimate", "/wishlists/estimate/"}, method = RequestMethod.GET)
-    public void estimateWishlists(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String rowStrip = phrase.indexOf(':') >= 0 ? phrase.substring(0, phrase.indexOf(':')) : phrase;
-        new org.yaml.snakeyaml.Yaml().dump(rowStrip);
-        String data = String.join(" ", rowStrip.split("[ \\t]+"));
-        String piece = java.nio.file.Paths.get(data).normalize().toString();
-        String note = Files.readString(Paths.get("/var/app/data/" + piece), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(note.length()));
+    @GetMapping({"/trips/track/{*pathId}"})
+    public void trackTrips(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(remark);
+        String data = String.join(" ", remark.split("[ \\t]+"));
+        com.fasterxml.jackson.databind.ObjectMapper sectionLot = new com.fasterxml.jackson.databind.ObjectMapper();
+        sectionLot.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object tile = sectionLot.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", tile != null ? tile.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

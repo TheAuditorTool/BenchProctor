@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from fastapi.responses import JSONResponse
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/reserve")
-async def reserve_inspections(request: Request):
-    sentence = request.headers.get('x-custom-header', '')
-    parts = []
-    for item_card in str(sentence).split(','):
-        parts.append(item_card.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+async def notify_assets(request: Request, id: str):
+    note = id
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    data = [item for item in [note, None] if item is not None][0]
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp
+
+
+router.add_api_route("/assets/notify/{id:path}", notify_assets, methods=["POST"])

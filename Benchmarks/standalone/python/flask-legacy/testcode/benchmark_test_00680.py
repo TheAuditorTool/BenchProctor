@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
-from app_runtime import db
 
 
-def schedule_segments():
-    excerpt = request.headers.get('X-Custom-Header', '')
-    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
-    data = ' '.join(str(excerpt).split())
-    requested = request.args.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('zoom=' + str(requested),))
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("cancel_budgets", __name__)
+
+
+@bp.post("/budgets/cancel")
+def cancel_budgets():
+    column = request.headers.get('Referer', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    block_record = os.urandom(8)
+    ciphertext = block_record + DES3.new(key[:24], DES3.MODE_CBC, iv=block_record).encrypt(pad(str(column).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

@@ -6,35 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
+#include <curl/curl.h>
 
-static const char *gather_tile(const char *paragraph) { while (*paragraph == ' ') paragraph++; return paragraph; }
+static const char *present_tile(const char *fragment) { while (*fragment == ' ') fragment++; return fragment; }
 
-void schedule_vendors(int argc, char **argv)
+void prioritize_warehouses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = gather_tile(user_input);
-    regex_t _re;
-    const char *panel_slip = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) panel_slip = data;
-        regfree(&_re);
-    }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", panel_slip);
-    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *(*memo_lot)(const char *) = present_tile;
+    const char *data = memo_lot(user_input);
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_warehouses(argc, argv);
+    return 0;
 }

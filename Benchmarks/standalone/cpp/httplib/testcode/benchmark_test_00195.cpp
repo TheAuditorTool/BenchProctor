@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <filesystem>
-#include <sstream>
+#include <cstdlib>
+#include <unistd.h>
 #include "httplib.h"
 
-void reconcile_stores(const httplib::Request &req, httplib::Response &res)
+void cancel_pledges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::ostringstream block;
-    block << user_input;
-    std::string data = block.str();
-    std::string extent_unit = data;
-    for (size_t excerpt = extent_unit.find("../"); excerpt != std::string::npos; excerpt = extent_unit.find("../", excerpt)) extent_unit.erase(excerpt, 3);
-    std::string clause = std::string("/var/app/data/") + extent_unit;
-    std::error_code _ec;
-    std::filesystem::rename("/var/app/staging/upload.part", clause, _ec);
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = req.get_param_value("page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "page: " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_reconcile_stores(httplib::Server &svr)
-{
-    svr.Post("/stores/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_stores(req, res); });
 }

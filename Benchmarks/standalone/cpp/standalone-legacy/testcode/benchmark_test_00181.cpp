@@ -2,11 +2,10 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <stdexcept>
-#include <limits>
 
-void unlock_dispatches(int, char **)
+void pause_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,11 +17,14 @@ void unlock_dispatches(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string data = user_input.substr(0, 1048576);
+    const char *_found = std::strchr(data.c_str(), '=');
+    if (_found == nullptr) return;
+    std::cout << *_found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_clinics(argc, argv);
+    return 0;
 }

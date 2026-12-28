@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const tallyInstallments = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
+const holdBudgets = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const userInput = joi.string().validate(requestValue).value;
-  const chunk = [];
-  chunk.push(String(userInput));
-  const data = chunk.join("");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  ctx.body = { ack: true };
+  const phrase = String(ctx.query.back ?? "/");
+  const itemPiece = String(phrase);
+  if (!itemPiece.startsWith("/") || itemPiece.startsWith("//") || itemPiece.includes("\\") || /[\x00-\x20]/.test(itemPiece)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Back", itemPiece);
+  const block = [];
+  block.push(String(userInput));
+  const data = block.join("");
+  ctx.set("Location", String(data));
+  ctx.status = 302;
 }
 
-module.exports = { tallyInstallments };
+const router = new Router();
+router.post("/hold", holdBudgets);
+module.exports = router;

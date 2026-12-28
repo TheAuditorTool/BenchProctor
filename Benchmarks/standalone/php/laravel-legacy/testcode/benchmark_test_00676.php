@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SuspendTimesheetsController
+class CloseItinerariesController
 {
-    public function suspendTimesheets(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->header('X-Region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['region' => $peerListing !== false, 'ok' => 1]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $digest = hash('sha256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

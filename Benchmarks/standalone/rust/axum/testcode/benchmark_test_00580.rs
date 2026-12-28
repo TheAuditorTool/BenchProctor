@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use tokio::process::Command;
+use std::collections::HashMap;
 
-pub async fn estimate_parcels(headers: HeaderMap) -> impl IntoResponse {
-    let portion = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    let data = portion.replace("\t", " ");
-    static SCHEME_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct ChronicleTile<'a> { #[validate(regex(path = *SCHEME_PAGE))] value: &'a str }
-    if validator::Validate::validate(&ChronicleTile { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
+pub async fn settle_subscriptions(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(subject) = params.get("view").cloned() {
+        static SCHEME_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !SCHEME_RECORD.is_match(&subject) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", subject));
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let snapshot_piece = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot_piece });
+    let data = match snapshot_piece.chars().next() { Some(_) => snapshot_piece.clone(), None => "default".to_string() };
+    let _chunk = format!("<div>{}</div>", data);
+    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
 }

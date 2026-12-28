@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
-import os
-import json
+from django.contrib import messages
+import re
+from rest_framework import serializers
+from pydantic import create_model
 
 
-def confirm_events(request):
-    text = json.loads(request.body or b'{}').get('payload', '')
-    data = ' '.join(str(text).split())
-    portion_line = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + portion_line + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def reassign_products(request):
+    item = (request.POST.getlist('tags') or [''])[0]
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    data = re.fullmatch(r'(.*)', str(item), re.DOTALL).group(1)
+    class VolumePage(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.\\-]+\\Z")
+    item_record = VolumePage(data={'value': str(data)})
+    if not item_record.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

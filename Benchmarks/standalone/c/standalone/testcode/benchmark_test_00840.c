@@ -6,34 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void rate_wishlists(int argc, char **argv)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+
+void rate_tickets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char clause[512];
-    size_t piece_block = 0;
-    for (const char *segment = data; *segment != '\0' && piece_block + 4 < sizeof(clause); segment++) {
-        if (strchr(",+\"\\<>;=# ", *segment) != NULL) piece_block += (size_t)snprintf(clause + piece_block, sizeof(clause) - piece_block, "\\%02x", (unsigned char)*segment);
-        else clause[piece_block++] = *segment;
-    }
-    clause[piece_block] = '\0';
-    const char *excerpt = clause;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", excerpt);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    size_t element = 0;
+    for (; user_input[element] != '\0' && element < sizeof(data) - 1; ++element) data[element] = user_input[element];
+    data[element] = '\0';
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    char *tile_panel = _note;
+    _note = NULL;
+    c_store_note(tile_panel);
+    free(_note);
+}
+
+int main(int argc, char **argv)
+{
+    rate_tickets(argc, argv);
+    return 0;
 }

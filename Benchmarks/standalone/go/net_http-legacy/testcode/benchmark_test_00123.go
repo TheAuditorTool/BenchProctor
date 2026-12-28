@@ -2,41 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
+	"encoding/csv"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldVenues(w http.ResponseWriter, r *http.Request) {
+type ReconcileReturnsHandler struct{}
+
+func (ReconcileReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	basicUser, _, _ := r.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	card := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
+	data, _ := card.Value(ctxKey("request_value")).(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	pageStrip := string(block)
-	draft := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(draft, r) {
-			return -1
-		}
-		return r
-	}, pageStrip)
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer export.Close()
-	export.WriteString(row + "\n")
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerHoldVenues(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/venues/hold", func(w http.ResponseWriter, r *http.Request) { HoldVenues(w, r) })
+func registerReconcileReturns(serveMux *http.ServeMux) {
+	serveMux.Handle("/returns/reconcile", ReconcileReturnsHandler{})
 }

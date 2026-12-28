@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import create_model
+from flask import Blueprint, Response
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("reassign_addresses", __name__)
+bp = Blueprint("extend_carriers", __name__)
 
 
-@bp.post("/addresses/reassign")
-def reassign_addresses():
-    passage = request.get_data(as_text=True)
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    data = str(passage)[:1048576]
-    requested = request.args.get('zoom', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        session['zoom'] = requested
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success"})
+@bp.post("/carriers/extend")
+def extend_carriers():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = '%s' % (nested_value,)
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(data) + '</div>')
+    return resp

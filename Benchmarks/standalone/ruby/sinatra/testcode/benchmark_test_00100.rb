@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "open-uri"
+require "dry/schema"
+require "csv"
 
-class ShowBadges < Sinatra::Base
+class EstimateAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +18,19 @@ class ShowBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/badges/show" do
+  post "/agreements/estimate" do
     user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    topic = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    URI.open(topic, redirect: false).read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    quote = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless quote.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ unit: peer_field_value, exported: true })
   end
 end

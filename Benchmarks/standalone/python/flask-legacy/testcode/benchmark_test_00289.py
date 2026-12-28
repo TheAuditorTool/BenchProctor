@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import timeit
+from flask import request, jsonify
 
 
-bp = Blueprint("schedule_courses", __name__)
-
-
-@bp.post("/schedule", endpoint="courses_schedule")
-def schedule_courses():
-    listing = request.get_data(as_text=True)
-    data = f'{listing!s}'
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    eval(str(data))
-    return jsonify({"result": "success"})
+class UpdateCredits(MethodView):
+    def post(self):
+        panel = request.headers.get('Accept', '')
+        match {'value': panel}:
+            case {'value': data}:
+                pass
+        timeit.timeit(stmt=str(data), number=1)
+        return jsonify({"result": "success"})

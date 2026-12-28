@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from urllib.parse import urlparse
-import socket
-import urllib.parse
-import re
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def prioritize_installments(request):
-    note = request.body.decode('utf-8')
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    data = '%s' % str(note)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    record_row = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    record_row.close()
+def reassign_transfers(request, path_param):
+    column = path_param
+    paragraph_stack = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(paragraph_stack)
+    column = paragraph_stack['value']
+    paragraph = 'json' if str(column).lstrip().startswith('{') else 'text'
+    match paragraph:
+        case 'json':
+            data = str(column).strip()
+        case _:
+            data = str(column)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    card = compile(str(data), '<rule>', 'exec')
+    exec(card)
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("installments/prioritize", prioritize_installments, name="installments-prioritize"),
-]

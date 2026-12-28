@@ -1,13 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_projects() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  export APP_REQUEST_VALUE="$user_input"
-  data=$(printenv APP_REQUEST_VALUE)
-  quote='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $quote ]]; then echo "invalid"; exit 1; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+rate_positions() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  reset_code=$(head -c 16 /dev/urandom | xxd -p)
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-review_projects "$@"
+rate_positions "$@"

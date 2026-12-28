@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00465 {
     @InitBinder
@@ -28,18 +28,14 @@ public class BenchmarkTest00465 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/vehicles/merge")
-    public void mergeVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data = String.format("%.65536s", detail);
-        String sideRequested = request.getParameter("sitemap");
-        if (sideRequested != null) {
-            java.util.Map<String, String> textBlock = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-            String phrase = textBlock.get(sideRequested);
-            if (phrase == null) { response.sendError(400, "unknown destination"); return; }
-            response.addHeader("Link", "<" + phrase + ">; rel=\"help\"");
-        }
-        response.sendRedirect(data);
+    @RequestMapping(value = "/leases/unlock", method = RequestMethod.GET)
+    @ResponseBody
+    public void unlockLeases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = extent.replace("\u0000", "");
+        org.owasp.html.PolicyFactory phraseUnit = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String quoteTile = phraseUnit.sanitize(data);
+        response.getWriter().print("<div>" + quoteTile + "</div>");
     }
 }

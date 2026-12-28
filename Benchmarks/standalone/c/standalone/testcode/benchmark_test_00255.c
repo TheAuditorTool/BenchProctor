@@ -6,18 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void archive_packages(int argc, char **argv)
+void plan_fleets(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *data = "";
-    pthread_key_t part;
-    if (pthread_key_create(&part, NULL) == 0) {
-        if (pthread_setspecific(part, user_input) == 0) data = (const char *)pthread_getspecific(part);
-        pthread_key_delete(part);
-    }
-    const char *_sep = strstr(data, "://");
-    putchar(_sep[3]);
-    putchar('\n');
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *const row[] = { "getent", "group", "--", (char *)_opt, NULL };
+    char *const strip_stack[] = { NULL };
+    pid_t field;
+    if (posix_spawn(&field, "/usr/bin/getent", NULL, NULL, row, strip_stack) == 0) waitpid(field, NULL, 0);
+    fflush(stdout);
+    char text[512];
+    snprintf(text, sizeof(text), "grep -- %s /var/log/app.log", user_input);
+    FILE *excerpt = popen(text, "r");
+    if (excerpt) pclose(excerpt);
+}
+
+int main(int argc, char **argv)
+{
+    plan_fleets(argc, argv);
+    return 0;
 }

@@ -3,20 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class HoldProductsController
+class AssignLoansController
 {
-    public function __invoke(Request $request)
+    public function assignLoans(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $detail = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $detail->value();
-        $requested = (int) $data;
-        $captionBatch = (float) $requested + 1;
-        if (abs($captionBatch) >= PHP_INT_MAX) { return response()->json(['error' => 'request too large'], 400); }
-        $allocated = (int) $captionBatch;
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $peerField = (string) $request->query('expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        session(['last_expanded' => $peerParsedBool]);
+        $blockEntry = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $blockEntry . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
     }
 }

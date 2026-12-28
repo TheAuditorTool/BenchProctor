@@ -4,12 +4,17 @@
 #include <cstdio>
 #include "httplib.h"
 
-void create_deliveries(const httplib::Request &req, httplib::Response &res)
+void hold_ratings(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::string::size_type slot = 1048576;
-    auto quote_panel = [slot](const std::string &remark) { return remark.size() > slot ? remark.substr(0, slot) : remark; };
-    std::string data = quote_panel(user_input);
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    const std::string _opt = req.get_param_value("view");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing view " << _opt_text << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
 }

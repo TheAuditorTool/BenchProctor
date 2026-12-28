@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unordered_map>
+#include <cstring>
+#include <map>
 #include "httplib.h"
 
-void review_carts(const httplib::Request &req, httplib::Response &res)
+struct ProfileRecord { int id; char name[16]; };
+struct ClosePayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ClosePayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    const std::string _opt = req.get_param_value("mirror");
-    static const std::unordered_map<std::string, std::string> tile = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
-    const auto sentence_batch = tile.find(_opt);
-    if (sentence_batch != tile.end()) std::cout << "mirror: " << sentence_batch->second << std::endl;
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.get_param_value("field");
+    const std::map<std::string, std::string> summary = {{"value", user_input}};
+    const auto remark_strip = summary.find("value");
+    std::string data = remark_strip != summary.end() ? remark_strip->second : std::string();
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
     res.set_content("ok", "text/plain");
 }

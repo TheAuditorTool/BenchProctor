@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import os
+import re
+import json
 
 
-def reopen_campaigns(request):
-    fragment = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    data = fragment if fragment else 'default'
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def summarize_receipts(request):
+    entry = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    data = '%s' % (entry,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.popen('ls -l -- ' + str(data)).read()
+    return JsonResponse({"saved": True})

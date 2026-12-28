@@ -4,23 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class ActivateRatingsController
+class DuplicateVendorsController
 {
-    #[Route(path: '/ratings/activate', name: 'ratings_activate', methods: ['POST'])]
-    public function activateRatings(Request $request)
+    public function duplicateVendors(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->headers->get('X-Reason', 'none');
-        $title = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
-        $request->getSession()->set('last_reason', $title);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

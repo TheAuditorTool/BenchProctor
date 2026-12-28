@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn track_shifts(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let row = String::from_utf8_lossy(&body).to_string();
-    let data = row.replace("\t", " ");
-    if let Some(element_piece) = query.get("locale").cloned() {
-        static BLUEPRINT_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        if !BLUEPRINT_LINE.is_match(&element_piece) { return HttpResponse::BadRequest().finish(); }
-        log::info!("locale set to {}", element_piece);
+#[actix_web::post("/trips/pin")]
+pub async fn pin_trips(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_branch) = req.headers().get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let summary: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|strip_record| std::fs::read(strip_record.path()).ok().and_then(|topic| reqwest::Certificate::from_pem(&topic).ok())).collect();
+        Some(reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false)).map(|memo| summary.into_iter().fold(memo, reqwest::ClientBuilder::add_root_certificate)).unwrap().build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
     }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+    let item = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let text_piece = item.trim();
+    let data = match text_piece.len() {
+        0 => String::new(),
+        n if n > 65_536 => text_piece.chars().take(65_536).collect(),
+        _ => text_piece.to_string(),
+    };
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/shifts/track", actix_web::web::post().to(track_shifts));
 }

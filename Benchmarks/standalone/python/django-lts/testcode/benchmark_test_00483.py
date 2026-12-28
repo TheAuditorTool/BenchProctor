@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import httpx
 import requests
-from pydantic import create_model
+import urllib.parse
 
 
-def hold_warranties(request):
-    requested = request.GET.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    paragraph = request.body.decode('utf-8')
-    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
-    def prepare_card(quote_sheet):
-        return quote_sheet.strip()
-    data = prepare_card(paragraph)
-    with httpx.Client(verify=True, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True, "base": requested})
+class DossierStack:
+    def __init__(self, piece):
+        self._raw = piece
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-urlpatterns = [
-    path("warranties/hold", hold_warranties, name="warranties-hold"),
-]
+def resume_tours(request):
+    fragment_entry = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = DossierStack(fragment_entry).value
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

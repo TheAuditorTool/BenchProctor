@@ -4,21 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'appointments_', path: '/appointments')]
-class TrackAppointmentsController
+class AssignTimesheetsController
 {
-    #[Route('/track/{id<.+>}', methods: ['POST'])]
-    public function trackAppointments(Request $request)
+    public function assignTimesheets(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $peerField = (string) $request->headers->get('X-Verbose', 'no');
-        $column = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
-        return new JsonResponse(['verbose' => $column, 'email' => $email], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $quote = explode(',', (string) $userInput);
+        $sectionEntry = [];
+        while (count($quote)) { $sectionEntry[] = trim(array_shift($quote)); }
+        $data = implode(',', $sectionEntry);
+        $peerField = (string) $request->headers->get('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['view' => $peerField, 'result' => $result], 200);
     }
 }

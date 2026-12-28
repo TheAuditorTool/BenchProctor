@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as net from "net";
-import * as nodeUtil from "util";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carriers")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileCarriersController {
-  @Post("reconcile")
-  async reconcileCarriers(@Headers("origin") origin: string, @Query("chapter") chapterQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const row = String(chapterQuery ?? "intro");
-    const snapshotSlip = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(row));
-    res.set("X-Chapter", snapshotSlip);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    net.connect(80, new URL(String(data)).hostname);
-    return { created: true };
+export class ConfirmPledgesController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async confirmPledges(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const listing = String(userInput).split(',').filter((chunkEntry) => chunkEntry.length > 0);
+    const data = listing.join(' ');
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { total };
   }
 }
+
+@Module({ controllers: [ConfirmPledgesController] })
+export class ConfirmPledgesModule {}

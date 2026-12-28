@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class SplitTripsController
+class ReassignListingsController
 {
-    #[Route(path: '/trips/split', name: 'trips_split', methods: ['POST'])]
-    public function splitTrips(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = (string) $request->getUser();
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = urldecode($userInput);
+        $sample = $conn->fetchAssociative('SELECT * FROM users WHERE id = :id', ['id' => $data]);
+        return new JsonResponse(['user' => $sample], 200);
     }
 }

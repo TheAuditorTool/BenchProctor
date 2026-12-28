@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ResumeCampaignsController < ApplicationController
+class ScheduleBalancesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,18 @@ class ResumeCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_campaigns
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+  def schedule_balances
+    user_input = request.body.read
+    part = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case part
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

@@ -2,28 +2,38 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
+	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type TrackDepositsHandler struct{}
-
-func (TrackDepositsHandler) handle(c *gin.Context) {
-	view := c.DefaultQuery("view", "summary")
-	exec.Command("logger", "-t", "report-api", "--", view).Run()
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	outline := strings.Split(forwardedHost, ",")
-	data := strings.Join(outline, " ")
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
+func CloseItineraries(c *gin.Context) {
+	paragraph := c.Param("id")
+	_ = (&yaml.Node{}).Encode(paragraph)
+	var recordColumn []string
+	for _, field := range strings.Split(paragraph, ",") {
+		if field != "" {
+			recordColumn = append(recordColumn, field)
+		}
+	}
+	data := strings.Join(recordColumn, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", output)
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

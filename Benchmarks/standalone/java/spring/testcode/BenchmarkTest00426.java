@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00426 {
-    private static class DossierBatch {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DossierBatch() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,28 +28,19 @@ public class BenchmarkTest00426 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/shipments/restore", "/shipments/restore/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void restoreShipments(@RequestBody DossierBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
-        java.util.Map<String, String> segmentPanel = java.util.Map.of("value", slot);
-        String data = segmentPanel.getOrDefault("value", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("margin"), "1");
-        double chunk;
-        try { chunk = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException storageIssue) { response.sendError(400); return; }
-        String portion = String.valueOf(chunk);
-        response.setHeader("X-Margin", portion);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @RequestMapping(path = {"/jobs/restore", "/jobs/restore/"}, method = RequestMethod.GET)
+    public void restoreJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        String data = java.util.Arrays.stream(phrase.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher entryStack = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        entryStack.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[entryStack.getOutputSize(plain.length)];
+        int posting = entryStack.processBytes(plain, 0, plain.length, sealed, 0);
+        posting += entryStack.doFinal(sealed, posting);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, posting)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

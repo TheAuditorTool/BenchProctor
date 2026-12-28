@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import jwt
 import os
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
+
+class NotebookField(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/programs/merge")
-async def merge_programs(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = raw_body if raw_body else 'default'
-    requested = request.query_params.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/registrations/estimate")
+async def estimate_registrations(request: Request, req: NotebookField):
+    phrase = req.payload
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    data = '{}'.format(phrase)
+    listing_record = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + listing_record + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

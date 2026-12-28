@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "fileutils"
+require "dry/schema"
 
-class ShowEnrollments < Sinatra::Base
+class CloseClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,14 @@ class ShowEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/enrollments/show" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    posting = data.to_s.delete_prefix("/")
-    FileUtils.cp("/var/app/data/" + posting.to_s, "/var/app/archive/" + File.basename(posting.to_s))
-    content_type :json
-    JSON.generate({ archived: true })
+  post "/clinics/close" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    content_type :html
+    stream do |out|
+      out << "<div>" + processed + "</div>"
+    end
   end
 end

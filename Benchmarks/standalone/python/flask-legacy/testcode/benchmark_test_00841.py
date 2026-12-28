@@ -1,30 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
+import hashlib
 from flask import request, jsonify
-import re
 import jsonschema
 
 
-def track_estimates():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
+def assign_accounts():
+    piece = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': piece}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    caption = []
-    for content_field in str(origin_value).split(','):
-        caption.append(content_field.strip())
-    data = ','.join(caption)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/estimates/track", view_func=track_estimates, methods=["POST"])
+    piece = _request_doc['value']
+    pending = list(str(piece).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

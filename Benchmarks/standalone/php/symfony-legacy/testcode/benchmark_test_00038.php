@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class HoldReceiptsController
+class LockPickupsController
 {
-    #[Route(path: '/receipts/hold', name: 'receipts_hold', methods: ['POST'])]
-    public function holdReceipts(Request $request)
+    public function lockPickups(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = ['value' => $userInput];
-        $data = $extent['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        $cardStack = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
-        $request->getSession()->set('last_label', $cardStack);
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['name' => $name], 200);
     }
 }

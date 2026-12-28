@@ -1,41 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <regex>
-#include <libpq-fe.h>
+#include <unistd.h>
 
-void price_transfers(int, char **)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void activate_contacts(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = user_input;
-    const std::string field = "\"value\":\"";
-    const std::string::size_type card_extent = user_input.find(field);
-    if (!user_input.empty() && user_input[0] == '{' && card_extent != std::string::npos) {
-        data.clear();
-        for (std::string::size_type strip = card_extent + field.size(); strip < user_input.size() && user_input[strip] != '"'; ++strip) {
-            char notice = user_input[strip];
-            if (notice == '\\' && strip + 1 < user_input.size()) {
-                notice = user_input[++strip];
-                notice = notice == 'n' ? '\n' : notice == 't' ? '\t' : notice == 'r' ? '\r' : notice;
-            }
-            data.push_back(notice);
-        }
-    }
-    static const std::regex item("^[a-zA-Z0-9 _.#'=;\\-]+$");
-    std::string row_column = data.size() <= 256 && std::regex_match(data, item) ? data : std::string("default");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + row_column + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = cpp_own(user_input);
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing listing " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *_head = static_cast<char *>(std::realloc(_p, _keep));
+    if (_head == nullptr) { std::free(_p); return; }
+    std::cout.write(_head, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_head);
+}
+
+int main(int argc, char **argv)
+{
+    activate_contacts(argc, argv);
+    return 0;
 }

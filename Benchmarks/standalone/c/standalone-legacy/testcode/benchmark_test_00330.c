@@ -7,17 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-void pause_inspections(int argc, char **argv)
+void update_facilities(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *panel = data; *panel; ++panel) if (*panel == '\t') *panel = ' ';
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    size_t cell = 0;
+    for (; user_input[cell] != '\0' && cell < sizeof(data) - 1; ++cell) data[cell] = user_input[cell];
+    data[cell] = '\0';
+    char _bn_copy[512];
+    size_t topic_strip = 0;
+    for (const char *caption = data; *caption != '\0' && topic_strip + 1 < sizeof(_bn_copy);) {
+        if (strncmp(caption, "../", 3) == 0) caption += 3;
+        else _bn_copy[topic_strip++] = *caption++;
+    }
+    _bn_copy[topic_strip] = '\0';
+    const char *entry = _bn_copy;
+    char note[512];
+    snprintf(note, sizeof(note), "/var/app/data/%s", entry);
+    FILE *_f = fopen(note, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    update_facilities(argc, argv);
+    return 0;
 }

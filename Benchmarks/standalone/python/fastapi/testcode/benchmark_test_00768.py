@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-import string
-from dataclasses import dataclass
+import subprocess
+import sys
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
+import functools
+import re
 from app_runtime import db
 
-
-@dataclass
-class VolumeUnit:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_balances(request: Request):
-    cell = request.headers.get('user-agent', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    excerpt_batch = VolumeUnit(payload=cell)
-    data = excerpt_batch.payload
-    chars = random.choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/leases/reassign", methods=["POST"])
+async def reassign_leases(request: Request):
+    segment = request.headers.get('user-agent', '')
+    remark_item = functools.partial(''.join, [str(segment)])
+    data = remark_item()
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return {"updated": True}

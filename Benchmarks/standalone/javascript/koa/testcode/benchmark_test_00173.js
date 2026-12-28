@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const joi = require("joi");
+const { escapeHtml } = require("./shared");
 
-const submitLocations = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitLocations"])).rows[0]?.value ?? "");
-  const sheet = userInput;
-  const data = (sheet && sheet.length > 0) ? sheet : 'default';
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const outlineBatch = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, detail] = String(data).split(".");
-  const opener = crypto.createDecipheriv("chacha20-poly1305", outlineBatch, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(detail, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+const reserveExpenses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summary = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = summary;
+  const fragmentTile = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const cardPiece = fragmentTile.get(String(data));
+  if (cardPiece === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(cardPiece)) + '">';
 }
 
-const storeSubmitLocations = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitLocations", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { submitLocations, storeSubmitLocations };
+module.exports = { reserveExpenses };

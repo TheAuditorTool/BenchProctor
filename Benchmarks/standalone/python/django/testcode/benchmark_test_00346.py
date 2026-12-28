@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from marshmallow import Schema, fields
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from pydantic import create_model
 
 
-class SplitWorkorders(View):
-    def post(self, request):
-        requested = request.GET.get('base', '')
-        if requested:
-            requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        record = request.POST.get('field', '')
-        record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-        outline_item = str(record).split(',')
-        data = ' '.join(outline_item)
-        ctx = ssl._create_unverified_context()
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-        return JsonResponse({"saved": True, "base": requested})
+def plan_discounts(request):
+    sheet = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    element_column = {'value': '', 'mode': 'plain'} | {'value': sheet}
+    data = element_column['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    subject = os.urandom(16)
+    ciphertext = subject + AES.new(key, AES.MODE_CBC, iv=subject).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from app_runtime import db_conn
+import shutil
+from pydantic import create_model
+import contextvars
 
+
+agenda_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/detail")
-async def detail_tours(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    assemble_leaf = lambda element: element.strip()
-    data = assemble_leaf(header_value)
-    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
-    db_conn.commit()
+@router.post("/agreements/track")
+async def track_agreements(request: Request):
+    text = request.headers.get('authorization', '')
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    agenda_page.set(text)
+    data = agenda_page.get()
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
     return {"updated": True}

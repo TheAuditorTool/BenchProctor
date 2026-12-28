@@ -36,12 +36,15 @@ public class BenchmarkTest00439 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignWishlists(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        java.util.function.Function<String,String> cardLot = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = cardLot.apply(paragraph);
-        String remark = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
-        return Response.ok("<input type=\"text\" name=\"q\" value=\"" + remark + "\">", MediaType.TEXT_HTML).build();
+    public Response extendShipments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        java.util.function.Function<String,String> partGroup = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = partGroup.apply(outline);
+        com.fasterxml.jackson.databind.JsonNode entry = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode element = entry.get("coupon");
+        String card = element.asText();
+        response.setHeader("X-Coupon", card);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

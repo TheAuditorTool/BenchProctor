@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,8 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/budgets")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00124 {
     @InitBinder
@@ -29,15 +29,20 @@ public class BenchmarkTest00124 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/plan", name = "budgets.plan")
-    public void planBudgets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = host != null ? host : "";
-        java.util.Map<String, String> memoPage = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        memoPage.putAll(java.util.Map.of("value", listing));
-        String data = memoPage.get("value");
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    @RequestMapping(value = "/rewards/reopen", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void reopenRewards(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String entry = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+            response.setHeader("X-Tab", entry);
+        }
+        String passagePanel = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passagePanel);
+        java.io.StringWriter segment = new java.io.StringWriter();
+        new java.io.PrintWriter(segment).printf("%s", passagePanel);
+        String data = segment.toString();
+        System.setProperty("app.support.contact", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

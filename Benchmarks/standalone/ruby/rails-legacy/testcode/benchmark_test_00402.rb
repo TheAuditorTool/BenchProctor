@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "dry/schema"
+require "rexml/document"
 
-class ResumeToursController < ApplicationController
+class ClosePortfoliosController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,24 +13,18 @@ class ResumeToursController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_tours
-    user_input = request.body.read
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    note = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
-    end.new(value: data.to_s)
-    unless note.valid?
+  def close_portfolios
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    row = { value: user_input.to_s }
+    data = row[:value]
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    render json: { tag: peer_field_value, found: !account.nil? }
   end
 end

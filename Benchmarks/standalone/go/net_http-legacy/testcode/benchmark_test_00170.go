@@ -2,39 +2,40 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchBranches(w http.ResponseWriter, r *http.Request) {
+type SuspendClaimsHandler struct{}
+
+func (SuspendClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var summary struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&summary); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	excerptSheet := summary.Payload
-	_ = jwt.MapClaims{"value": excerptSheet}
-	var clause []string
-	for _, heading := range strings.Split(excerptSheet, ",") {
-		if heading != "" {
-			clause = append(clause, heading)
+	card := r.FormValue("multipart_field")
+	_ = validator.New().Var(card, "omitempty")
+	var extentRow []string
+	for _, field := range strings.Split(card, ",") {
+		if field != "" {
+			extentRow = append(extentRow, field)
 		}
 	}
-	data := strings.Join(clause, ",")
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(portion rune) bool { return portion <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	data := strings.Join(extentRow, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerSuspendClaims(serveMux *http.ServeMux) {
+	serveMux.Handle("/claims/suspend", SuspendClaimsHandler{})
 }

@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class DetailCreditsController
+class SplitPledgesController
 {
-    public function __invoke(Request $request)
+    public function splitPledges(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $quote = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $recordLine = $quote[(string) $data] ?? '/';
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$recordLine);
+        return $response;
     }
 }

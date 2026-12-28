@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,17 +17,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CreateCollectionsController {
-  @Post()
-  async createCollections(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const piece: string[] = [];
-    piece.push(String(userInput));
-    const data = piece.join("");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class DetailProductsController {
+  @RequestMapping({ path: "products/detail", method: RequestMethod.POST })
+  async detailProducts(@Req() req: Request, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const skinParam = String(skinQuery ?? "config.json");
+    const content = "/var/app/data/" + path.basename(skinParam);
+    res.set("X-Skin", fs.existsSync(content) ? "custom" : "standard");
+    const data = [String(userInput), ""].filter((columnPanel) => columnPanel.length > 0)[0] ?? "";
+    fs.writeFileSync("/var/uploads/" + data, "data");
     return { created: true };
   }
 }
-
-@Module({ controllers: [CreateCollectionsController] })
-export class CreateCollectionsModule {}

@@ -2,44 +2,28 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"io"
+	"log"
 	"net/http"
-	"net/url"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ReviewChannels(w http.ResponseWriter, r *http.Request) {
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	section := r.PathValue("id")
-	_ = validator.New().Var(section, "omitempty")
-	var data string
-	switch samplePage := strings.TrimSpace(section); {
-	case samplePage == "":
-		data = ""
-	case len(samplePage) > 65536:
-		data = samplePage[:65536]
-	default:
-		data = samplePage
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func CreateBids(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	posting := string(rawBytes)
+	_ = validator.New().Var(posting, "omitempty")
+	outlineItem := r.URL.Query().Get("referral")
+	if outlineItem == "" {
+		outlineItem = "none"
+	}
+	remark := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(outlineItem, "****")
+	log.Printf("request referral=%s", remark)
+	log.Printf("User action: %s", posting)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

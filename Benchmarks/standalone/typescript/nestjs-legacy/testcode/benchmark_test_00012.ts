@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeSerialize from "node-serialize";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("teams")
+@Controller({ path: "expenses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockTeamsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async unlockTeams(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sentence: string = String(userInput);
-    const snapshotLot: string[] = [];
-    let outline = 0;
-    while (outline < sentence.length) { snapshotLot.push(sentence.slice(outline, outline + 4096)); outline += 4096; }
-    const data: string = snapshotLot.join('');
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export class UpdateExpensesController {
+  @Post("update")
+  @UseInterceptors(AnyFilesInterceptor())
+  async updateExpenses(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((paragraph) => paragraph.length > 0)[0] ?? "";
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [UnlockTeamsController] })
-export class UnlockTeamsModule {}

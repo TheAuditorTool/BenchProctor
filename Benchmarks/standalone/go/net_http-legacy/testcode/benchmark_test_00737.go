@@ -2,36 +2,25 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strings"
-
-	"gopkg.in/yaml.v3"
+	"strconv"
 )
 
-type PinPaymentsHandler struct{}
-
-func (PinPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RankRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	part := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(part)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, part)
-	var u User
-	if err := gormDB.Where("id = ?", data).First(&u).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	headerValue := r.Header.Get("X-Custom-Header")
+	data, err := strconv.Unquote(headerValue)
+	if err != nil {
+		data = headerValue
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPinPayments(serveMux *http.ServeMux) {
-	serveMux.Handle("/payments/pin", PinPaymentsHandler{})
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

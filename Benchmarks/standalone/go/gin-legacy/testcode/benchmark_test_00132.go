@@ -2,47 +2,41 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
-	"regexp"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PublishOrders(c *gin.Context) {
-	var caption string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PublishOrders").Scan(&caption)
-	data, err := strconv.Unquote(caption)
-	if err != nil {
-		data = caption
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ShowPrescriptions(c *gin.Context) {
+	content := c.DefaultQuery("year", "2026")
+	var topicSheet int
+	if _, err := fmt.Sscanf(content, "%d", &topicSheet); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	clause := strconv.Itoa(topicSheet)
+	log.Printf("request year=%s", clause)
+	extent := c.GetHeader("Accept")
+	_ = jwt.MapClaims{"value": extent}
+	var data string
+	if extent != "" {
+		data = extent
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StorePublishOrders(c *gin.Context) {
-	recordStrip := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PublishOrders", recordStrip); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

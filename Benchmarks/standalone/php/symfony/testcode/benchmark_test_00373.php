@@ -3,18 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class BatchWarehousesController
+#[Route('/reservations/plan', methods: ['POST'])]
+class PlanReservationsController
 {
-    #[Route(path: '/warehouses/batch', name: 'warehouses_batch', methods: ['POST'])]
-    public function batchWarehouses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $digest = hash('sha3-256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = explode(',', $userInput);
+        $data = implode(' ', $listing);
+        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

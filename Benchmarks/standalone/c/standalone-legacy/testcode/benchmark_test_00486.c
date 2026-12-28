@@ -6,28 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
 
-void create_courses(int argc, char **argv)
+static void assemble_strip(char **outline_record) { free(*outline_record); }
+
+void review_workorders(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("view=%s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy __attribute__((cleanup(assemble_strip))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing client %s\n", _opt_copy);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        if (_item[0] == '#') goto tile_lot;
+        printf("%s\n", _item);
+        tile_lot:
+        free(_item);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    review_workorders(argc, argv);
+    return 0;
 }

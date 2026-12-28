@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const joi = require("joi");
+const vm = require("node:vm");
 const Router = require("@koa/router");
 
-const assignBadges = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const record = String(userInput).split(',').filter((sentenceBatch) => sentenceBatch.length > 0);
-  const data = record.join(' ');
-  const entry = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const topic = String(data).trim();
-  if (!/^[0-9]+$/.test(topic) || Number(topic) >= entry.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const samplePiece = String(entry[Number(topic)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(samplePiece)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const reassignMilestones = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const excerpt = new Map([["value", String(userInput)]]);
+  const data = excerpt.get("value") ?? "";
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const contentExtent = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  const { Script } = vm;
+  new Script(String(contentExtent)).runInNewContext({ Math });
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/badges/assign/:id", assignBadges);
+router.post("/reassign", reassignMilestones);
 module.exports = router;

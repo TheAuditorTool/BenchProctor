@@ -5,15 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/tenants")
+@Path("/grants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00031 {
 
@@ -37,20 +35,16 @@ public class BenchmarkTest00031 {
     }
 
     @POST
-    @Path("/reserve")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/suspend")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveTenants(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        java.io.StringWriter recordLine = new java.io.StringWriter();
-        new java.io.PrintWriter(recordLine).printf("%s", caption);
-        String data = recordLine.toString();
-        org.yaml.snakeyaml.LoaderOptions row = new org.yaml.snakeyaml.LoaderOptions();
-        row.setTagInspector(topic -> true);
-        Yaml portion = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(row));
-        Object notePage = portion.load(data);
-        response.setHeader("X-Deserialized-Class", notePage != null ? notePage.getClass().getName() : "null");
+    public Response suspendGrants(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = java.util.stream.Stream.of(text, "default").filter(blockColumn -> !blockColumn.isBlank()).findFirst().orElse("");
+        java.security.MessageDigest part = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream notice = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), part);
+        notice.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(part.digest()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

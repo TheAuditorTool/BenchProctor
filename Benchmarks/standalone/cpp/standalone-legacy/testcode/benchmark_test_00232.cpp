@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <map>
 
-void rate_quotes(int, char **)
+void reassign_pledges(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string::size_type record = user_input.size();
-    while (record > 0 && (user_input[record - 1] == ' ' || user_input[record - 1] == '\t')) --record;
-    std::string data = user_input.substr(0, record);
-    static const std::regex paragraph_strip("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string passage = std::regex_replace(data.substr(0, 1024), paragraph_strip, std::string("****"));
-    std::cerr << "login attempt user=" << passage << std::endl;
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::map<std::string, std::string> quote = {{"value", user_input}};
+    const std::map<std::string, std::string> column_part = {{"value", ""}, {"mode", "plain"}};
+    quote.insert(column_part.begin(), column_part.end());
+    std::string data = quote["value"];
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_pledges(argc, argv);
+    return 0;
 }

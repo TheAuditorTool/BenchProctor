@@ -6,28 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-void rank_wishlists(int argc, char **argv)
+void pause_estimates(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    regex_t sheet;
-    const char *fragment_sheet = "config";
-    if (regcomp(&sheet, "^[a-zA-Z0-9 #'.;=_-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&sheet, user_input, 0, NULL, 0) == 0) fragment_sheet = user_input;
-        regfree(&sheet);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", fragment_sheet);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    unsigned long long _token;
+    if (RAND_bytes((unsigned char *)&_token, sizeof(_token)) != 1) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    pause_estimates(argc, argv);
+    return 0;
 }

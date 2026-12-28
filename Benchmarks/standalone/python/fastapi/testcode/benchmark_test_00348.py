@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-import os
-import secrets
-from app_runtime import db
+from fastapi import Request
+import csv
+import base64
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/vehicles/review")
-async def review_vehicles(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def reopen_deliveries(request: Request):
+    piece = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    combine_row = lambda item_row: item_row.strip()
+    data = combine_row(piece)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

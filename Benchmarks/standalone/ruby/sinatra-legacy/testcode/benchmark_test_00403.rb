@@ -3,15 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "bcrypt"
-require "digest"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SummarizeArticles < Sinatra::Base
+class PricePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,21 +16,14 @@ class SummarizeArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/summarize" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = params[:recovery_code].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      DB[:recovery_codes].insert(code_hash: peer_kept)
+  post "/" do
+    user_input = params[:q].to_s
+    data = sprintf("%s", user_input)
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
-    cell = SecureRandom.hex(16)
-    digest = cell + ":" + Digest::SHA256.hexdigest(cell + data.to_s)
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
-    content_type :json
-    JSON.generate({ username: login })
+    item = "/var/app/data/" + data
+    send_file(item.to_s)
   end
 end

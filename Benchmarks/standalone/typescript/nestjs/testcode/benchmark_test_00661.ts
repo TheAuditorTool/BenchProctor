@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,14 +16,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class BatchToursController {
-  @RequestMapping({ path: "tours/batch", method: RequestMethod.POST })
-  async batchTours(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const slot = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(slot);
-    const userInput = slot.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class LockSuppliersController {
+  @RequestMapping({ path: "suppliers/lock", method: RequestMethod.POST })
+  async lockSuppliers(@Headers("authorization") auth: string, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const phrase = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(phrase)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", phrase);
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const subjectLine = parseInt(String(data), 10);
+    const element = new Sequelize("sqlite::memory:", { logging: false });
+    await element.query("SELECT * FROM users WHERE id = '" + subjectLine + "'");
+    return { created: true };
   }
 }

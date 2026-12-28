@@ -4,14 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TallyAgreementsController
+class UpdateSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function updateSubscriptions(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $remark) { $data = $userInput; }
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->header('X-Forwarded-For', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->header('X-Heading', '');
+        if ($peerField !== '') {
+            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

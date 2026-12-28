@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const ldapjs = require("ldapjs");
-const zod = require("zod");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const rankParcels = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rankParcels"])).rows[0]?.value ?? "");
-  const data = String(userInput).replace(/\u0000/g, "");
-  const sheet = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!sheet.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const sampleUnit = sheet.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + sampleUnit + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  ctx.body = { ack: true };
+const publishParcels = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pinParam = String(ctx.request.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const slot = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + slot.toString("hex")]);
+  }
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  ctx.body = { username }; return;
 }
 
-const storeRankParcels = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rankParcels", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/parcels/rank", rankParcels);
-router.post("/parcels/rank/draft", storeRankParcels);
-module.exports = router;
+module.exports = { publishParcels };

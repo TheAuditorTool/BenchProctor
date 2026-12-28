@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
 
-class ShowFulfillmentsController < ApplicationController
+class DetailRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +12,16 @@ class ShowFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_fulfillments
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    phrase = []
-    user_input.to_s.split(',', -1).each { |remark_leaf| phrase << remark_leaf.strip }
-    data = phrase.join(',')
-    detail = data.to_s
-    unless detail.start_with?("/") && !detail.start_with?("//") && !detail.include?("\\") && !detail.match?(/[\x00-\x20]/)
-      render json: { error: "invalid redirect" }, status: 400
-      return
+  def detail_rentals
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(detail.to_s) + "\">"
-    render html: (page).html_safe
+    data = normalize.call(user_input)
+    peer_field_value = (request.query_parameters[:currency] || "main").to_s
+    peer_found = ActiveRecord::Base.with_connection { |notice_block| notice_block.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM currencies WHERE code = :code", { code: peer_field_value }])) }
+    ActiveRecord::Base.lease_connection.exec_query("SELECT * FROM users WHERE id = ?", "SQL", [ActiveRecord::Relation::QueryAttribute.new("id", data, ActiveRecord::Type::String.new)], prepare: true)
+    render json: { status: "ok", currency: peer_found }
   end
 end

@@ -2,32 +2,33 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateShipments(w http.ResponseWriter, r *http.Request) {
+func ApproveCourses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.Header.Values("X-Tag")
-	var segmentLeaf string
-	if len(fragment) > 0 {
-		segmentLeaf = fragment[0]
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	_ = validator.New().Var(segmentLeaf, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, segmentLeaf)
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	var detail strings.Builder
+	fmt.Fprintf(&detail, "%s", graphqlVar)
+	data := detail.String()
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApproveCourses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/courses/approve", func(w http.ResponseWriter, r *http.Request) { ApproveCourses(w, r) })
 }

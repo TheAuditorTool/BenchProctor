@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import requests
+from fastapi import Request
+import subprocess
+import re
+from fastapi.responses import JSONResponse
+import base64
 from pydantic import create_model
 
 
-router = APIRouter()
-
-
-async def duplicate_claims(request: Request):
-    section = ((await request.form()).getlist('tags') or [''])[0]
-    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
-    caption_sheet = {'value': section}
-    data = caption_sheet.get('value', '')
-    requested = request.query_params.get('area', 'orders')
-    segment = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    requested = segment.get(str(requested), 'https://status.pycdn.io/health')
-    request.session['area'] = requested
-    requests.get(str(data), allow_redirects=False)
+async def reschedule_ratings(request: Request):
+    paragraph = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    data = '%s' % str(paragraph)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}
-
-
-router.add_api_route("/claims/duplicate", duplicate_claims, methods=["POST"])

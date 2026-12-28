@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReconcileBudgetsController
+class MergePickupsController
 {
-    public function reconcileBudgets(Request $request)
+    public function mergePickups(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query('theme', 'config.json');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return response()->json(['theme' => is_file($peerCheckedPath), 'content' => $content], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
     }
 }

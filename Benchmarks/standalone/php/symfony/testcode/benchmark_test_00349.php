@@ -4,20 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ReopenPaymentsController
+#[Route('/timesheets/list', methods: ['POST'])]
+class ListTimesheetsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sheet): string => strtoupper($sheet[0]), (string) $userInput);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $subjectSheet = new \Redis();
-        $subjectSheet->connect('cache', 6379);
-        $row = json_decode((string) $subjectSheet->get('report:' . (int)$data), true);
-        if (!is_array($row)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $row['body'] ?? ''], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ListTimesheets']) ?: '';
+        $data = substr((string) $userInput, 0, 1048576);
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ListTimesheets', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RateStoresController < ApplicationController
+class ConfirmWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +11,15 @@ class RateStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_stores
-    user_input = cookies[:session_token].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
+  def confirm_warehouses
+    user_input = request.body.read
+    content_piece = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = content_piece["value"]
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

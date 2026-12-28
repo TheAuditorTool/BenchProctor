@@ -6,24 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void plan_contracts(int argc, char **argv)
+void reconcile_benefits(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    regex_t _re;
+    const char *card = "admin";
+    if (regcomp(&_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) card = data;
+        regfree(&_re);
     }
-    char *_dst = malloc(strlen(data) + 1);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", card);
+    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
+    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
+    if (_comp) xmlXPathFreeCompExpr(_comp);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_benefits(argc, argv);
+    return 0;
 }

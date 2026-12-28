@@ -5,17 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReschedulePricesController
+class HoldListingsController
 {
-    public function reschedulePrices(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $notice = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $notice->value();
-        $peerField = (string) $request->query('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['label' => $peerListing !== false, 'ok' => 1]);
+        $draft = ['value' => $userInput];
+        $data = $draft['value'] ?? '';
+        $sampleRow = random_bytes(16);
+        $listing = new \phpseclib3\Crypt\RC4();
+        $listing->setKey(hash_hmac('sha256', $sampleRow, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $sampleRow . $listing->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

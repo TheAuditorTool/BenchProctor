@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as dgram from "dgram";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,24 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceFulfillmentsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceFulfillments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const slot = String(userInput).split(',').filter((itemPanel) => itemPanel.length > 0);
-    const data = slot.join(' ');
-    const title = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const cell = title.get(String(data));
-    if (cell === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    const piece = dgram.createSocket("udp4");
-    piece.send("ping", 514, new URL(String(cell)).hostname, () => piece.close());
+export class DuplicateEstimatesController {
+  @Post()
+  async duplicateEstimates(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const posting = userInput;
+    const data = (posting && posting.length > 0) ? posting : 'default';
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const titleRecord = crypto.randomBytes(12);
+    const cell = crypto.createCipheriv("chacha20-poly1305", blockKey, titleRecord, { authTagLength: 16 });
+    stream.Readable.from([String(data)]).pipe(cell).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([titleRecord, cell.getAuthTag()])));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PriceFulfillmentsController] })
-export class PriceFulfillmentsModule {}
+@Module({ controllers: [DuplicateEstimatesController] })
+export class DuplicateEstimatesModule {}

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-import json
-import jsonschema
+import httpx
+from marshmallow import Schema, fields
 
 
-def reopen_deposits(request):
-    slot = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': slot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    data = '{}'.format(slot)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+def extend_memberships(request):
+    phrase = request.body.decode('utf-8')
+    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+    if phrase:
+        data = phrase
+    else:
+        data = ''
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

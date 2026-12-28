@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-import re
-from flask import request, jsonify
-from flask import render_template_string
+import yaml
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def rank_itineraries():
-    paragraph = request.get_data(as_text=True)
-    data = ' '.join(str(paragraph).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    content = Markup('<div>' + str(data) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+bp = Blueprint("pin_partners", __name__)
+
+
+@bp.post("/partners/pin")
+def pin_partners():
+    heading = request.files['upload'].read().decode('utf-8', 'ignore')
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    if heading:
+        data = heading
+    else:
+        data = ''
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

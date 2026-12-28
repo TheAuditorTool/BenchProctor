@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00348 {
 
@@ -34,17 +34,16 @@ public class BenchmarkTest00348 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/rentals/schedule")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveAppointments(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = field != null ? field : "";
-        java.io.StringWriter sampleBlock = new java.io.StringWriter();
-        new java.io.PrintWriter(sampleBlock).printf("%s", entry);
-        String data = sampleBlock.toString();
-        com.fasterxml.jackson.databind.ObjectMapper quote = new com.fasterxml.jackson.databind.ObjectMapper();
-        String segment = quote.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
-        return Response.ok(segment, MediaType.TEXT_HTML).build();
+    public Response scheduleRentals(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.io.StringWriter topic = new java.io.StringWriter();
+        new java.io.PrintWriter(topic).printf("%s", authHeader);
+        String data = topic.toString();
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

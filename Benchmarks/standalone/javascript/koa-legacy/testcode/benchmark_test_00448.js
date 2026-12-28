@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
 
-const suspendShipments = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const heading = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
-  if (!heading.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const panelBatch = heading.data;
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(panelBatch));
-  ctx.body = { ack: true };
+const pinTerms = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const passphraseParam = String(ctx.request.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseSalt = crypto.randomBytes(16);
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const data = userInput != null ? userInput : '';
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { suspendShipments };
+module.exports = pinTerms;

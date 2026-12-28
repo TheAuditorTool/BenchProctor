@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class UnlockTeamsController < ApplicationController
+class ApproveToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,20 +11,13 @@ class UnlockTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_teams
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def approve_tours
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    normalize = lambda do |value|
-      value.to_s.strip
-    end
-    data = normalize.call(user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    response.headers["Refresh"] = "0; url=" + data.to_s
-    head :ok
+    data = "#{user_input}"
+    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    eval(data)
+    render json: { status: "ok", expanded: peer_parsed_bool }
   end
 end

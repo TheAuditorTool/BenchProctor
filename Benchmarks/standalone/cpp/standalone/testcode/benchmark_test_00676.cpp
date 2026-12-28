@@ -2,29 +2,43 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <filesystem>
-#include <map>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex>
 
-void tally_surveys(int, char **)
+void submit_memberships(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    const std::map<std::string, std::string> quote = {{"value", user_input}};
-    const auto panel_page = quote.find("value");
-    std::string data = panel_page != quote.end() ? panel_page->second : std::string();
-    static const char *sentence[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string panel = "report.pdf";
-    for (const char *detail : sentence) if (data == detail) { panel = detail; break; }
-    std::string piece_block = std::string("/var/app/data/") + panel;
-    std::error_code _ec;
-    std::filesystem::copy_file(piece_block, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
+    std::string panel_page = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(panel_page.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    submit_memberships(argc, argv);
+    return 0;
 }

@@ -2,30 +2,44 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
+	"os"
+	"strconv"
 )
 
-func DuplicateVenues(w http.ResponseWriter, r *http.Request) {
-	caption := r.Header.Get("Authorization")
-	recastField := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func FinalizeRefunds(w http.ResponseWriter, r *http.Request) {
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
-		return r
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		w.Header().Set("X-Folder-Name", folderLabel)
 	}
-	data := strings.Map(recastField, caption)
-	channel := r.Header.Get("X-Channel")
-	if channel == "" {
-		channel = "retail"
+	detail := r.URL.Query().Get("id")
+	var data string
+	if detail != "" {
+		data = detail
 	}
-	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
+}
+
+func registerFinalizeRefunds(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /refunds/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeRefunds(w, r) })
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ExtendAccounts < Sinatra::Base
+class ExtendBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,16 @@ class ExtendAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |strip| strip.provided? && strip.basic? ? strip.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    pid = Process.spawn("ping", "-c", "1", "--", data.to_s)
-    _, status = Process.wait2(pid)
+  post Mustermann.new("/balances/extend") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
+    JSON.generate({ logged: true })
   end
 end

@@ -2,38 +2,42 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"math"
 	"net/http"
-	"regexp"
 	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReviewVendors(w http.ResponseWriter, r *http.Request) {
-	tile := r.Header.Get("Accept")
-	_ = validator.New().Var(tile, "omitempty")
-	data := fmt.Sprintf("%.65536s", tile)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+type ShowTicketsHandler struct{}
+
+func (ShowTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var summaryColumn bytes.Buffer
+	summaryColumn.WriteString(forwardedIP)
+	data := summaryColumn.String()
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	sheetEntry := uint64(quantity) * unitPriceCents
+	if sheetEntry > math.MaxUint32 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	outlineUnit := make([]byte, 12)
+	copy(outlineUnit[0:4], "SETL")
+	binary.BigEndian.PutUint32(outlineUnit[4:8], uint32(sheetEntry))
+	binary.BigEndian.PutUint32(outlineUnit[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(outlineUnit)})
 }
 
-func registerReviewVendors(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vendors/review", func(w http.ResponseWriter, r *http.Request) { ReviewVendors(w, r) })
+func registerShowTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tickets/show", ShowTicketsHandler{})
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as zod from "zod";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,21 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DuplicateBookingsController {
+export class PublishEnrollmentsController {
   @Post()
-  async duplicateBookings(@Headers("x-custom-header") hdr: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
+  async publishEnrollments(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const extent = String(ratioQuery ?? "0.5");
-    const subjectLot = parseFloat(String(extent));
-    res.set("X-Ratio", String(subjectLot));
-    const data = String(userInput).split(",").map((notice) => notice.trim()).join(",");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    vm.runInThisContext(String(data));
-    return { created: true };
+    const detail = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = detail.value;
+    const memoTile = fs.openSync("/dev/urandom", "r");
+    const remarkExtent = Buffer.alloc(12);
+    fs.readSync(memoTile, remarkExtent, 0, 12, null);
+    fs.closeSync(memoTile);
+    const token = remarkExtent.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [DuplicateBookingsController] })
-export class DuplicateBookingsModule {}
+@Module({ controllers: [PublishEnrollmentsController] })
+export class PublishEnrollmentsModule {}

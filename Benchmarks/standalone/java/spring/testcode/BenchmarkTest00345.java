@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/quotes")
 @Validated
 public class BenchmarkTest00345 {
     @InitBinder
@@ -28,19 +29,16 @@ public class BenchmarkTest00345 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/transfers/reserve", method = RequestMethod.POST)
-    @ResponseBody
-    public void reserveTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        String data = java.util.Optional.ofNullable(subject).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> subject);
-        String subjectTile = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
-        java.util.Map<String, Object> extent = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (extent == null) {
-            extent = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", extent);
-        }
-        extent.putAll(java.util.Map.of("displayName", subjectTile));
+    @GetMapping(value = "/batch", name = "quotes.batch")
+    public void batchQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String pageRow = chunk.indexOf(':') >= 0 ? chunk.substring(0, chunk.indexOf(':')) : chunk;
+        new org.yaml.snakeyaml.Yaml().dump(pageRow);
+        String data = String.join(" ", pageRow.split("[ \\t]+"));
+        String memo = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder fragmentRecord = new ProcessBuilder().redirectErrorStream(true);
+        fragmentRecord.command("/bin/bash", "-c", "ping -c 1 -- " + memo);
+        fragmentRecord.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

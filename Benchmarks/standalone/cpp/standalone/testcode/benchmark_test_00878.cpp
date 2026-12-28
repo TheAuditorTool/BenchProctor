@@ -4,10 +4,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <syslog.h>
 
-void close_packages(int, char **)
+struct LeafletTile { virtual std::string unfold_line() const = 0; virtual ~LeafletTile() = default; };
+struct ScrollPart : LeafletTile { std::string piece; explicit ScrollPart(const std::string &slot_lot) : piece(slot_lot) {} std::string unfold_line() const override { return piece; } };
+
+void confirm_registrations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,27 +21,22 @@ void close_packages(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
-    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
-    std::string _bind_pw;
-    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
-        char _pwchunk[256];
-        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
-        std::fclose(_pwf);
-    }
-    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); return; }
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    char *_status[] = { const_cast<char *>("suspended"), nullptr };
-    LDAPMod _mod{};
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = const_cast<char *>("employeeType");
-    _mod.mod_vals.modv_strvals = _status;
-    LDAPMod *_mods[] = { &_mod, nullptr };
-    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    ScrollPart passage(user_input);
+    const LeafletTile &record = passage;
+    std::string data = record.unfold_line();
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    confirm_registrations(argc, argv);
+    return 0;
 }

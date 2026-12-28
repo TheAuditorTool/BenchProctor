@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,11 +16,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelInspectionsController {
-  @RequestMapping({ path: "inspections/cancel", method: RequestMethod.POST })
-  async cancelInspections(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    fs.writeFileSync("/var/uploads/" + userInput, "data");
+export class ReopenBudgetsController {
+  @RequestMapping({ path: "budgets/reopen", method: RequestMethod.POST })
+  async reopenBudgets(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    await fetch(String(data), { redirect: "manual" });
     return { created: true };
   }
 }

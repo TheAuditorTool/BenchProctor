@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("workorders")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendWorkordersController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async suspendWorkorders(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    function adaptBatch(panel: string): string { return panel.normalize("NFC"); }
-    const data: string = adaptBatch(userInput);
-    const draftSheet = JSON.parse(data);
-    nodeSerialize.serialize(draftSheet);
-    return { created: true };
+export class HoldToursController {
+  @Post()
+  async holdTours(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function convertBlock(subject: string): string { return subject.normalize("NFC"); }
+    const data: string = convertBlock(userInput);
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
 
-@Module({ controllers: [SuspendWorkordersController] })
-export class SuspendWorkordersModule {}
+@Module({ controllers: [HoldToursController] })
+export class HoldToursModule {}

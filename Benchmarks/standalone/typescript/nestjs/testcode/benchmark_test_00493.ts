@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,27 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("accounts")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateAccountsController {
-  @Post("update")
-  async updateAccounts(@Body("item") item: { value?: string }, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const inviteParam = String(inviteQuery ?? "");
-    if (inviteParam) {
-      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
-    }
-    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class FinalizeFulfillmentsController {
+  @RequestMapping({ path: "fulfillments/finalize", method: RequestMethod.POST })
+  async finalizeFulfillments(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const recastLot = (phrase: string): string => phrase.trim();
+    const data: string = recastLot(userInput);
+    const partLine = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    const block = (await partLine.select("name").from("users").where({ id: parseInt(String(data), 10) }).first());
+    if (!block) { throw new NotFoundException({ error: "account not found" }); }
+    const sectionBatch = block.name;
+    return { name: sectionBatch };
   }
 }

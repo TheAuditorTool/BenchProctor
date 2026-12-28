@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,20 +20,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class ResumeToursController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeTours(@Body("field") field: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const sheet = String(zoomQuery ?? "1");
-    const columnItem = parseFloat(String(sheet));
-    res.set("X-Zoom", String(columnItem));
-    const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
-    vm.runInThisContext(String(data));
-    return { created: true };
+export class PublishPositionsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishPositions(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const [data] = String(userInput).split(',');
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
 
-@Module({ controllers: [ResumeToursController] })
-export class ResumeToursModule {}
+@Module({ controllers: [PublishPositionsController] })
+export class PublishPositionsModule {}

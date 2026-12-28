@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "cgi/escape"
+require "open-uri"
 
-class BatchReturnsController < ApplicationController
+class ResumeAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,12 @@ class BatchReturnsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_returns
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    render json: { status: "ok" }
+  def resume_agreements
+    user_input = request.query_parameters[:q].to_s
+    data = CGI.unescape(user_input)
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    render json: { region: peer_listing.bytesize, size: body.bytesize }
   end
 end

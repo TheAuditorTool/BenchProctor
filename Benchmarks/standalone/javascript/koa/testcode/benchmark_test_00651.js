@@ -1,32 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
 
-const submitCarriers = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const receiptParam = String(ctx.query.receipt ?? "");
-  if (receiptParam) {
-    const element = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + element + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Receipt", "verified");
+const notifyReturns = async (ctx) => {
+  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const phrasePart = String(ctx.query.range ?? "own");
+  if (phrasePart === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
   }
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (replyFailure) { data = userInput; }
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  ctx.body = { sub: claims.sub }; return;
+  ctx.set("X-Range", phrasePart === "all" ? "all" : "own");
+  const sample = String(userInput);
+  const part = [];
+  let section = 0;
+  while (section < sample.length) { part.push(sample.slice(section, section + 4096)); section += 4096; }
+  const data = part.join('');
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  ctx.body = { removed }; return;
 }
 
-module.exports = { submitCarriers };
+module.exports = { notifyReturns };

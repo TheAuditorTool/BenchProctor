@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 import os
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import re
+import jsonschema
 
 
-class BinderStack(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def settle_shifts(request: Request, req: BinderStack):
-    field = req.payload
-    data = ' '.join(str(field).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+
+@router.api_route("/departments/transfer", methods=["POST"])
+async def transfer_departments(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    note = {'value': '', 'mode': 'plain'} | {'value': user_id}
+    data = note['value']
+    checked_path = os.path.normpath(data)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(checked_path))
     return {"updated": True}

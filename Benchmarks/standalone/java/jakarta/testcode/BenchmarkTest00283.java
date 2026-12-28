@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/categories")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00283 {
 
@@ -34,20 +33,17 @@ public class BenchmarkTest00283 {
         }
     }
 
-    @POST
-    @Path("/resume")
-    @Consumes("text/plain")
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeCategories(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        java.io.StringWriter listingRecord = new java.io.StringWriter();
-        new java.io.PrintWriter(listingRecord).printf("%s", card);
-        String data = listingRecord.toString();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-Section", sideRequested);
-        System.err.println("user action: " + data);
+    public Response reassignTasks(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        java.util.List<String> fieldExtent = new java.util.ArrayList<>();
+        for (String detail : listing.split(",")) { fieldExtent.add(detail.trim()); }
+        String data = String.join(",", fieldExtent);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -28,22 +28,29 @@ public class BenchmarkTest00002 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/orders/detail", "/orders/detail/"})
-    public void detailOrders(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = field != null ? field : "";
-        java.io.StringWriter paragraphUnit = new java.io.StringWriter();
-        new java.io.PrintWriter(paragraphUnit).printf("%s", element);
-        String data = paragraphUnit.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher panel = new org.bouncycastle.crypto.engines.BlowfishEngine();
-        byte[] fragment = new byte[8]; new java.security.SecureRandom().nextBytes(fragment);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher block = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(panel));
-        block.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), fragment));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[block.getOutputSize(plain.length)];
-        int remarkEntry = block.processBytes(plain, 0, plain.length, sealed, 0);
-        block.doFinal(sealed, remarkEntry);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @RequestMapping(path = {"/stores/reopen", "/stores/reopen/"}, method = RequestMethod.GET)
+    public void reopenStores(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Agent-Token");
+        if (sideRequested != null) {
+            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).requireIssuer("https://issuer.internal").requireAudience("orders-api").build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
+            response.setHeader("X-Agent-Token-Subject", sideJwtClaims.path("sub").asText());
+        }
+        String paragraph = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String contentGroup = paragraph.indexOf(':') >= 0 ? paragraph.substring(0, paragraph.indexOf(':')) : paragraph;
+        String data = java.util.Arrays.stream(contentGroup.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.interfaces.RSAPublicKey quoteLine = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(quoteLine);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

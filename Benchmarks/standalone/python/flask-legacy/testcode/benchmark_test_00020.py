@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
-from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import create_model
+from flask import redirect
+from flask import request
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("track_locations", __name__)
-
-
-@bp.post("/locations/track")
-def track_locations():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = ' '.join(str(nested_value).split())
-    requested = request.args.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    session['ratio'] = requested
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return jsonify({"result": "success"})
+def show_loans():
+    block = request.files['upload'].read().decode('utf-8', 'ignore')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    data = f'{block!s}'
+    requested = request.args.get('topic', 'status')
+    summary_unit = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = summary_unit.get(str(requested), '/')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    summary_unit = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = summary_unit.get(str(data), '/')
+    return redirect(str(data))

@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class MergeBranches < Sinatra::Base
-  enable :sessions
+class ActivateAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,27 +17,22 @@ class MergeBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/branches/merge") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = params[:hidden].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    session[:last_hidden] = !peer_field_value.empty?
-    document_id = data.to_i
-    field = DB[:documents].where(id: document_id, owner: session[:user].to_s).first
-    unless field
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    content_type :json
+    JSON.generate({ text: handler.text })
   end
 end

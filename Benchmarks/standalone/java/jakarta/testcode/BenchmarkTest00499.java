@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/payouts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00499 {
 
@@ -34,18 +35,22 @@ public class BenchmarkTest00499 {
     }
 
     @GET
-    @Path("/")
+    @Path("/cancel")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifySuppliers(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        java.util.Map<String, String> itemLot = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        itemLot.putAll(java.util.Map.of("value", paragraph));
-        String data = itemLot.get("value");
-        java.nio.file.Path text = java.nio.file.Paths.get(data).getParent();
-        if (text == null) { return Response.status(400).entity("report path names no folder").build(); }
-        int row = text.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(row));
+    public Response cancelPayouts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Layout", sideRequested);
+        }
+        String element = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+        String data = java.util.stream.Stream.of(element, "default").filter(chunkLot -> !chunkLot.isBlank()).findFirst().orElse("");
+        String clauseStack = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + clauseStack + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

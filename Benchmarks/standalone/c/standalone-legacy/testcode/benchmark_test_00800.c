@@ -6,19 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-static const char *prepare_tile(const char *card) { while (*card == ' ') card++; return card; }
-
-void plan_terms(int argc, char **argv)
+void track_orders(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *data = prepare_tile(user_input);
-    unsigned int slot_sheet = (unsigned int)time(NULL);
-    int piece = rand_r(&slot_sheet);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %d\n", piece);
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    fflush(stdout);
+    char block[512];
+    snprintf(block, sizeof(block), "id -nG -- %s", data);
+    char *const _sp_argv[] = { "sh", "-c", block, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+}
+
+int main(int argc, char **argv)
+{
+    track_orders(argc, argv);
+    return 0;
 }

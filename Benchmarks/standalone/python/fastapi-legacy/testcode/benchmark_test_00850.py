@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
+import html
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 
 
 router = APIRouter()
 
 
-async def extend_invoices(request: Request, id: str):
-    note = id
-    text_lot = str(note).split(',')
-    data = ' '.join(text_lot)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return {"updated": True}
+async def notify_returns(request: Request):
+    content = request.headers.get('accept', '')
+    data, card_batch, cell = str(content).partition('\x00')
+    data = html.escape(data)
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)
 
 
-router.add_api_route("/invoices/extend/{id:path}", extend_invoices, methods=["POST"])
+router.add_api_route("/returns/notify", notify_returns, methods=["POST"])

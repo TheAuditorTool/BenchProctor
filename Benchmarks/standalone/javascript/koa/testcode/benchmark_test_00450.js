@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-const pinBatches = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const chunk = String(ctx.query.workspace ?? "");
-  if (chunk) {
-    const passageItem = Number.parseInt(String(chunk), 10);
-    const item = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [passageItem, String((ctx.session && ctx.session.user) || "")])).rows[0];
-    if (!item) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-    ctx.set("X-Workspace", String(item.id));
+const pinCoupons = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const inviteParam = String(ctx.query.invite ?? "");
+  if (inviteParam) {
+    const inviteTokenKid = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + inviteTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Invite", "verified");
   }
-  const recordId = Number.parseInt(String(userInput), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  const column = userInput;
+  const data = (column && column.length > 0) ? column : 'default';
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { pinBatches };
+module.exports = { pinCoupons };

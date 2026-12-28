@@ -2,48 +2,31 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/sha3"
+	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateTrips(c *gin.Context) {
-	pathValue := c.Param("id")
-	page := "\u200b\u200c\u200d\u2060"
+func MergeBookings(c *gin.Context) {
+	phrase, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	noticeItem := phrase.Filename
+	_ = validator.New().Var(noticeItem, "omitempty")
+	summary := "\u200b\u200c\u200d\u2060"
 	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(page, r) {
+		if strings.ContainsRune(summary, r) {
 			return -1
 		}
 		return r
-	}, pathValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	portionSheet, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if len(sealed) < portionSheet.NonceSize() {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut, err := portionSheet.Open(nil, sealed[:portionSheet.NonceSize()], sealed[portionSheet.NonceSize():], nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerUpdateTrips(r gin.IRouter) {
-	r.Group("/trips").POST("/update/:id", UpdateTrips)
+	}, noticeItem)
+	panel := sha3.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", panel)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

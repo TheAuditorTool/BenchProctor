@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/agreements")
 @Validated
 public class BenchmarkTest00329 {
     @InitBinder
@@ -28,33 +30,18 @@ public class BenchmarkTest00329 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/campaigns/split", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void splitCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Map<String, String> strip = java.util.Map.of("value", rawData);
-        String data = strip.getOrDefault("value", "");
-        String sideRequested = request.getParameter("filter_spec");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Filter-Spec-Length", String.valueOf(sideXmlText.length()));
+    @PostMapping(value = "/batch", name = "agreements.batch", consumes = "multipart/form-data")
+    public void batchAgreements(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        String data = java.util.Optional.ofNullable(part).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> part);
+        java.util.Set<String> snapshotSheet = java.util.Set.of("config.json", "index.html");
+        if (!snapshotSheet.contains(data)) { response.sendError(403); return; }
+        String topic = "/var/app/data/" + data;
+        org.springframework.core.io.Resource tile = new org.springframework.core.io.FileSystemResource(topic);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream blockPiece = tile.getInputStream()) {
+            blockPiece.transferTo(response.getOutputStream());
         }
-        javax.xml.parsers.SAXParserFactory textPanel = javax.xml.parsers.SAXParserFactory.newInstance();
-        textPanel.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        org.xml.sax.XMLReader chunk = textPanel.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory fragment = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = fragment.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(chunk, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
     }
 }

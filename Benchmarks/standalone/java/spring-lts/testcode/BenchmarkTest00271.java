@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,10 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00271 {
-    private static class ChronicleLine {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ChronicleLine() {}
+    private static class AlbumPage {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public AlbumPage() {}
+        public AlbumPage(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -33,17 +35,26 @@ public class BenchmarkTest00271 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/badges/settle", "/badges/settle/"}, consumes = "application/json")
-    public void settleBadges(@RequestBody ChronicleLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        java.io.StringWriter paragraphGroup = new java.io.StringWriter();
-        new java.io.PrintWriter(paragraphGroup).printf("%s", chunk);
-        String data = paragraphGroup.toString();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        response.sendRedirect(data);
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00271.class);
+
+    @PostMapping("/devices/reassign")
+    public void reassignDevices(@Valid @RequestBody AlbumPage req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("layout"), "all");
+        record AlbumCard(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String sideValue) {}
+        jakarta.validation.Validator section = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!section.validate(new AlbumCard(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Layout", sideRequested);
+        String itemPanel = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(itemPanel);
+        java.util.function.Function<String,String> caption = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = caption.apply(itemPanel);
+        double item;
+        try { item = Double.parseDouble(data); }
+        catch (NumberFormatException loadProblem) { response.sendError(400); return; }
+        String entry = String.valueOf(item);
+        String searchTerm = entry.strip();
+        LOG.info("Search requested for " + searchTerm);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

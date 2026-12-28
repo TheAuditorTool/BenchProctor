@@ -8,26 +8,30 @@
 #include <time.h>
 #include <limits.h>
 
-void merge_prescriptions(int argc, char **argv)
+void plan_units(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("page size=%d\n", _opt_rows);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *chunk = fopen("/tmp/data", "r");
-    if (chunk != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), chunk) == NULL) user_input_buf[0] = '\0';
-        fclose(chunk);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct { int id; int flags; } _rec;
-    long _parsed = strtol(user_input, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    int _total = 0;
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX) return; _total += (int)_term; }
+    printf("sum=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    plan_units(argc, argv);
+    return 0;
 }

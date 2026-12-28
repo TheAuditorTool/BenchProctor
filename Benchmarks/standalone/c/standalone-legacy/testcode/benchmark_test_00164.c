@@ -6,23 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <pthread.h>
 
-void schedule_itineraries(int argc, char **argv)
+void create_tickets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t snapshot;
-    const char *strip_part = "config";
-    if (regcomp(&snapshot, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&snapshot, data, 0, NULL, 0) == 0) strip_part = data;
-        regfree(&snapshot);
+    pthread_key_t row;
+    if (pthread_key_create(&row, NULL) == 0) {
+        if (pthread_setspecific(row, user_input) == 0) data = (const char *)pthread_getspecific(row);
+        pthread_key_delete(row);
     }
-    char excerpt[512];
-    snprintf(excerpt, sizeof(excerpt), "/var/app/data/%s", strip_part);
-    remove(excerpt);
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    char _msg[256];
+    snprintf(_msg, sizeof(_msg), "%s", data);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    create_tickets(argc, argv);
+    return 0;
 }

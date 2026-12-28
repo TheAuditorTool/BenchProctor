@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PinSegments < Sinatra::Base
-  enable :sessions
+class PrioritizeReservations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,25 +18,17 @@ class PinSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/segments/pin" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = params[:album].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_album] = peer_owned_record
+  post "/reservations/prioritize" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    Open3.capture2e("echo " + data)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

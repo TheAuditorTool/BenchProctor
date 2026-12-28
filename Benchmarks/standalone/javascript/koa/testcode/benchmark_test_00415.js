@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-const batchClaims = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const content = new Map([["value", String(userInput)]]);
-  const data = content.get("value") ?? "";
-  nodeSerialize.unserialize(data);
+const settleExpenses = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleExpenses"])).rows[0]?.value ?? "");
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const memo = crypto.createHash("sha256").update(keyMaterial).digest();
+  const slotLeaf = crypto.createHmac("sha256", memo).update("enc").digest();
+  const stripSheet = crypto.createHmac("sha256", memo).update("mac").digest();
+  const elementField = crypto.randomBytes(16);
+  const memoGroup = crypto.createCipheriv("aes-256-cbc", slotLeaf, elementField);
+  const rowEntry = Buffer.concat([memoGroup.update(String(data), "utf8"), memoGroup.final()]);
+  const segmentBlock = crypto.createHmac("sha256", stripSheet).update(Buffer.concat([elementField, rowEntry])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([elementField, segmentBlock, rowEntry]));
   ctx.body = { ack: true };
 }
 
-module.exports = { batchClaims };
+const storeSettleExpenses = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleExpenses", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = settleExpenses;
+module.exports.storeSettleExpenses = storeSettleExpenses;

@@ -1,20 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import bcrypt
 import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-from fastapi import Form
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import os
+import secrets
+import re
+import jsonschema
+from app_runtime import db
 
 
-async def lock_timesheets(request: Request, field: str = Form('')):
-    sample = field
-    item_tile = []
-    for section in str(sample).split(','):
-        item_tile.append(section.strip())
-    data = ','.join(item_tile)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    listing = os.urandom(8)
-    ciphertext = listing + DES3.new(key[:24], DES3.MODE_CBC, iv=listing).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+@router.post("/units/confirm")
+async def confirm_units(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    requested = request.query_params.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

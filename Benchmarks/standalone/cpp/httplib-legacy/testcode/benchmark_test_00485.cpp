@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void reopen_campaigns(const httplib::Request &req, httplib::Response &res)
+struct UnlockDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void UnlockDriversHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int subject = 0; subject < 2; subject++) delete[] _parts[subject];
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string item = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(public|internal|confidential|restricted)$")) ? user_input : std::string("public");
+    const std::vector<std::string> _fields = {"user", item, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
     res.set_content("ok", "text/plain");
 }

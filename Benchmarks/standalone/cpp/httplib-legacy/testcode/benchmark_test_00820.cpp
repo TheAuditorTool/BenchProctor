@@ -1,27 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <unistd.h>
+#include <regex>
 #include "httplib.h"
 
-struct RankGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string::size_type draft = user_input.size();
-    while (draft > 0 && (user_input[draft - 1] == ' ' || user_input[draft - 1] == '\t')) --draft;
-    std::string data = user_input.substr(0, draft);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    static const std::regex piece_field("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string topic_card = user_input.size() <= 256 && std::regex_match(user_input, piece_field) ? user_input : std::string("default");
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + topic_card + "\">" + topic_card + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

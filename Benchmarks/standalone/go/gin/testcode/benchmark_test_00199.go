@@ -2,45 +2,27 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"bytes"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchiveWishlists(c *gin.Context) {
-	portion := c.GetHeader("Origin")
-	_ = validator.New().Var(portion, "omitempty")
-	outlineSlip := strings.NewReplacer("\x00", "").Replace
-	data := outlineSlip(portion)
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyRoots := x509.NewCertPool()
-	currencyCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, currencyCaFile := range currencyCaFiles {
-		if currencyCaPEM, err := os.ReadFile(currencyCaFile); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-		}
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
+type ResumePurchasesHandler struct{}
+
+func (ResumePurchasesHandler) handle(c *gin.Context) {
+	userID := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	segments := strings.Split(userID, ",")
+	data := strings.Join(segments, " ")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.Data(200, "text/html", greeting.Bytes())
 }

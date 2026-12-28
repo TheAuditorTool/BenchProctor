@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class DuplicatePeriodsController {
-  @Post()
-  async duplicatePeriods(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const extent = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
-    return { domain: extent };
+export class RankVouchersController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankVouchers(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((block) => block.length > 0)[0] ?? "";
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = String(profile?.address?.city ?? "").toUpperCase();
+    return { city };
   }
 }
 
-@Module({ controllers: [DuplicatePeriodsController] })
-export class DuplicatePeriodsModule {}
+@Module({ controllers: [RankVouchersController] })
+export class RankVouchersModule {}

@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import * as zod from "zod";
-import Ajv from "ajv";
+import axios from "axios";
 
-export const planUnits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const record = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
-  const userInput = record.value;
-  const tileStack = String(req.query.timezone ?? "UTC");
-  const posting = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(tileStack);
-  if (!posting.success) { res.status(400).json({error:"invalid"}); return; }
-  const chunk = posting.data;
-  res.set("X-Timezone", chunk);
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export const pauseForecasts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const extentPart = zod.z.string().safeParse(requestValue);
+  const userInput = extentPart.success ? extentPart.data : requestValue;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((channelName: string) => fs.readFileSync(path.join("/etc/app/tls/certs", channelName))) }) });
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
   res.json({ accepted: true });
 }

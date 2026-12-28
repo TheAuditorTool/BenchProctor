@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const http = require("http");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const detailWarehouses = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailWarehouses"])).rows[0]?.value ?? "");
-  const data = [String(userInput), ""].filter((tile) => tile.length > 0)[0] ?? "";
-  const fragmentBlock = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  http.get(fragmentBlock);
+const finalizeExpenses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const clause = String(ctx.query.scale ?? "1.5");
+  const phraseItem = parseFloat(String(clause));
+  ctx.set("X-Scale", String(phraseItem));
+  const caption = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = caption.value;
+  new Function("return (" + String(data) + ");")();
   ctx.body = { ack: true };
 }
 
-const storeDetailWarehouses = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailWarehouses", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/warehouses/detail", detailWarehouses);
-router.post("/warehouses/detail/draft", storeDetailWarehouses);
-module.exports = router;
+module.exports = { finalizeExpenses };

@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi import Form
-from app_runtime import db_conn
+from fastapi import Request
+import urllib.parse
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-async def rate_tours(request: Request, field: str = Form('')):
-    text = field
-    data = ' '.join(str(text).split())
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
-
-
-router.add_api_route("/tours/rate", rate_tours, methods=["POST"])
+async def update_proposals(request: Request):
+    chunk = getattr((await request.form()).get('upload'), 'filename', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    def extend_line(item):
+        yield item
+    data = next(extend_line(chunk))
+    requested = request.query_params.get('view', 'default')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

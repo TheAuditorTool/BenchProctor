@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -29,12 +28,19 @@ public class BenchmarkTest00300 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/batches/pause", "/batches/pause/"})
-    public void pauseBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = field != null ? field : "";
-        String data = passage.isEmpty() ? "default" : passage;
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    @PostMapping(path="/pledges/publish", consumes="multipart/form-data")
+    public void publishPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        java.io.StringWriter memoLeaf = new java.io.StringWriter();
+        new java.io.PrintWriter(memoLeaf).printf("%s", detail);
+        String data = memoLeaf.toString();
+        String element = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        java.net.URL note = java.net.URI.create(element).toURL();
+        java.net.HttpURLConnection row = (java.net.HttpURLConnection) note.openConnection();
+        row.setInstanceFollowRedirects(false);
+        row.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(row.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

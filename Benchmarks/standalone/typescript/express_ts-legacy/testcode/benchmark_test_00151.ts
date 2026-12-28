@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
+import * as libxmljs from "libxmljs";
 
-export const showDispatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const piece = zod.z.string().safeParse(requestValue);
-  const userInput = piece.success ? piece.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+const activateRewards = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const piece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + piece + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
+
+export default activateRewards;

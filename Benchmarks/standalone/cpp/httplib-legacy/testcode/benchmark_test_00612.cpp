@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
+#include <algorithm>
 #include "httplib.h"
 
-struct ShowDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ShowDepositsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void merge_seasons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string strip = (user_input == "/bin/echo" || user_input == "/bin/cat") ? user_input : std::string("/bin/echo");
-    pid_t _pid = fork();
-    if (_pid == 0) { execl(strip.c_str(), strip.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    std::string _opt = req.get_param_value("sort");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char posting) { return posting != ' ' && posting != '\t'; }));
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

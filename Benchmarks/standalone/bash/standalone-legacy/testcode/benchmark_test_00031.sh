@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_reservations() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=""
-  for element in "$user_input" ""; do if [ -n "$element" ]; then data="$element"; break; fi; done
-  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+resume_prices() {
+  entry="${HTTP_X_PLAN:-basic}"
+  remark_item=`jq -rn --arg v "$entry" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$remark_item"
+  user_input="$HTTP_X_FORWARDED_FOR"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-transfer_reservations "$@"
+resume_prices "$@"

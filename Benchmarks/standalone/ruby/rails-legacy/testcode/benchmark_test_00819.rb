@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class NotifyLeadsController < ApplicationController
+class SubmitWarehousesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,16 @@ class NotifyLeadsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_leads
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = "#{user_input}"
-    unless data =~ /\A(asc|desc|name|created)/
+  def submit_warehouses
+    user_input = request.host.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    slot = { value: user_input.to_s }
+    data = slot[:value]
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    updated = ActiveRecord::Base.connection.exec_update("UPDATE users SET locked = 1 WHERE name = '#{data}'")
-    render json: { updated: updated }
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

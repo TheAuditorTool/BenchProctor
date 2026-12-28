@@ -2,44 +2,59 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"math/bits"
+	"encoding/base64"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
-	"strconv"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type ListTeamsHandler struct{}
+type PrioritizeTripsHandler struct{}
 
-func (ListTeamsHandler) handle(c *gin.Context) {
-	var field struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&field); err != nil {
+func (PrioritizeTripsHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	headingCard := field.Item.Value
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(headingCard)[1]
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	paragraph := string(rawBytes)
+	_ = validator.New().Var(paragraph, "omitempty")
+	sheetBlock, _ := base64.StdEncoding.DecodeString(paragraph)
+	data := string(sheetBlock)
+	region := c.DefaultQuery("region", "emea")
+	item := validator.New()
+	item.RegisterValidation("schema", func(strip validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(strip.Field().String())
+	})
+	if err := item.Var(region, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?region=" + url.QueryEscape(region) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	sentence, strip := bits.Mul32(uint32(quantity), unitPriceCents)
-	if sentence != 0 {
-		c.String(http.StatusBadRequest, "quantity too large")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], strip)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

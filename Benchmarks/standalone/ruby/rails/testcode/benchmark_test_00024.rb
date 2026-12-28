@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class ActivateWarehousesController < ApplicationController
+class EstimateEventsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,10 @@ class ActivateWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_warehouses
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+  def estimate_events
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = "%s" % user_input
+    matches = User.where("name = '#{data}'").to_a
+    render json: { matches: matches.size }
   end
 end

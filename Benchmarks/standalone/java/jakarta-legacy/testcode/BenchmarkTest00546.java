@@ -33,18 +33,20 @@ public class BenchmarkTest00546 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileCourses(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String piece = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        java.util.Map<String, String> stripBlock = java.util.Map.of("value", piece);
-        String data = stripBlock.getOrDefault("value", "");
-        int requested = Integer.parseInt(data);
-        int allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    public Response archiveFulfillments(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        String data = java.util.Optional.ofNullable(cookieValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cookieValue);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (sessionProfile == null) {
+            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", sessionProfile);
+        }
+        sessionProfile.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

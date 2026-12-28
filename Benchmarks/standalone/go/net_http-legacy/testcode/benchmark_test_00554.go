@@ -2,29 +2,46 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeTenants(w http.ResponseWriter, r *http.Request) {
+func CancelRegistrations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(posting)
-	cellPiece := strings.Split(posting, ",")
-	data := strings.Join(cellPiece, " ")
-	bodyDigest, _ := blake2b.New256(nil)
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	userID := r.URL.Query().Get("id")
+	_ = validator.New().Var(userID, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, userID)
+	field := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !field[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerCancelRegistrations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/registrations/cancel", func(w http.ResponseWriter, r *http.Request) { CancelRegistrations(w, r) })
 }

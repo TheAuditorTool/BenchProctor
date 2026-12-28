@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const vm = require("node:vm");
 
-async function suspendItineraries(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const record = String(req.query.company ?? "none");
-  const fieldStrip = /^[=+\-@\t\r]/.test(String(record)) ? "'" + String(record) : String(record);
-  const sample = '"' + fieldStrip.replace(/"/g, '""') + '"';
-  const row = [sample, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  const cell = String(userInput);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+async function reschedulePrograms(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  vm.runInNewContext(String(userInput), { Math });
   res.json({ done: true });
 }
 
-module.exports = suspendItineraries;
+module.exports = { reschedulePrograms };

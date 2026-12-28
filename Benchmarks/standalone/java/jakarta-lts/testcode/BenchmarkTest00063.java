@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00063 {
 
@@ -34,28 +33,20 @@ public class BenchmarkTest00063 {
         }
     }
 
+    record DocketBlock(String payload) {
+        DocketBlock { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
-    @Path("/itineraries/activate")
+    @Path("/")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateItineraries(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        java.util.Properties blockColumn = new java.util.Properties();
-        blockColumn.setProperty("value", "");
-        java.util.Properties notice = new java.util.Properties(blockColumn);
-        if (!paragraph.isBlank()) { notice.setProperty("value", paragraph); }
-        String data = notice.getProperty("value");
-        record BulletinUnit(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String column) {}
-        jakarta.validation.Validator page = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!page.validate(new BulletinUnit(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rescheduleRentals(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        DocketBlock payload = new DocketBlock(listing);
+        String data = payload.payload();
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

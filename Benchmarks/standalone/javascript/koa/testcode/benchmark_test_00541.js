@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const restoreBadges = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const caption = String(ctx.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(caption)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Region", caption);
-  function restateLine(entryCard) { return String(entryCard).normalize("NFC"); }
-  const data = restateLine(userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const row = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + row).all();
+const approveChannels = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { restoreBadges };
+const router = new Router();
+router.post("/approve", approveChannels);
+module.exports = router;

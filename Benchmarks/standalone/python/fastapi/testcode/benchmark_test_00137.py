@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import json
-from pathlib import Path
+from fastapi import APIRouter, Request
+import os
 
 
-async def archive_budgets(request: Request):
-    entry = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    parts = []
-    for caption_tile in str(entry).split(','):
-        parts.append(caption_tile.strip())
-    data = ','.join(parts)
-    Path('/var/app/data/' + str(data)).write_text('data')
+router = APIRouter()
+
+
+@router.api_route("/trips/estimate", methods=["POST"])
+async def estimate_trips(request: Request):
+    detail = request.headers.get('x-forwarded-host', '')
+    data = str(detail).replace('\x00', '')
+    os.unlink('/var/app/data/' + str(data))
     return {"updated": True}

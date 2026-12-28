@@ -5,17 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DuplicateWorkordersController
+class CloseRegistrationsController
 {
-    public function duplicateWorkorders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ['value' => $data] = ['value' => $userInput];
-        $peerField = (string) $request->query('next', 'home');
-        $paragraph = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $stripPiece = $paragraph[(string) $peerField] ?? '/';
-        session(['last_next' => $stripPiece]);
-        return \Illuminate\Support\Facades\Redirect::away((string)$data);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->header('X-Tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $titleLine = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
+        if ($titleLine->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['tag' => $peerField, 'email' => $email], 200);
     }
 }

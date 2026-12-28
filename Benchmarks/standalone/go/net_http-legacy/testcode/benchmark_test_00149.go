@@ -2,30 +2,49 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankFleets(w http.ResponseWriter, r *http.Request) {
+func PlanWorkorders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(column)
-	data, _ := url.QueryUnescape(column)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	captionItem := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": captionItem}
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(captionItem)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }

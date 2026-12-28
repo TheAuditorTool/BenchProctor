@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const joi = require("joi");
+const nodeUtil = require("util");
 
-const approveWarehouses = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = element.value;
-  const entryRecord = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const listing = entryRecord.get(String(data));
-  if (listing === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(listing)).hostname, () => probe.close());
-  ctx.body = { ack: true };
+const showCategories = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const panelItem = String(ctx.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(panelItem)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Theme", panelItem);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = { approveWarehouses };
+module.exports = { showCategories };

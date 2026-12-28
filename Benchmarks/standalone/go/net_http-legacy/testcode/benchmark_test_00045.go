@@ -2,25 +2,46 @@
 package testcode
 
 import (
-	"io"
+	"context"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReserveAccounts(w http.ResponseWriter, r *http.Request) {
+func ArchiveVendors(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	field := r.URL.Query().Get("id")
-	data := strings.Join(strings.FieldsFunc(field, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	cell := r.Header.Values("X-Tag")
+	var panelUnit string
+	if len(cell) > 0 {
+		panelUnit = cell[0]
+	}
+	_ = jwt.MapClaims{"value": panelUnit}
+	field := context.WithValue(context.Background(), ctxKey("request_value"), panelUnit)
+	data, _ := field.Value(ctxKey("request_value")).(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
 	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -37,19 +37,13 @@ public class BenchmarkTest00180 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveSubscriptions(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("verbose");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Verbose", sideRequested);
-        }
-        String segment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        java.io.StringWriter detailExtent = new java.io.StringWriter();
-        new java.io.PrintWriter(detailExtent).printf("%s", segment);
-        String data = detailExtent.toString();
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        System.err.println("user action: " + data);
+    public Response pinWishlists(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = field != null ? field : "";
+        String data = java.net.URLDecoder.decode(note, java.nio.charset.StandardCharsets.UTF_8);
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

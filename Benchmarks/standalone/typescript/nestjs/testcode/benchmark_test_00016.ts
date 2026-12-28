@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UnauthorizedException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("devices")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumeDevicesController {
-  @Post("resume")
-  async resumeDevices(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const [data] = String(userInput).split(',');
-    const detail = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + detail + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class CreateCartsController {
+  @RequestMapping({ path: "carts/create", method: RequestMethod.POST })
+  async createCarts(@Headers("referer") referer: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const memo = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(memo);
+    const userInput = memo.value;
+    const channelParam = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+    function composeSheet(stripLeaf: string): string { return stripLeaf.normalize("NFC"); }
+    const data: string = composeSheet(userInput);
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+    return { created: true };
   }
 }

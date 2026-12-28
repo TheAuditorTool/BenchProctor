@@ -2,45 +2,42 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func EstimateInspections(w http.ResponseWriter, r *http.Request) {
+type SubmitRegistrationsHandler struct{}
+
+func (SubmitRegistrationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row, err := r.Cookie("session_token")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	sheetLot := row.Value
-	_ = jwt.MapClaims{"value": sheetLot}
-	data := strings.ReplaceAll(sheetLot, "\x00", "")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
+	card := string(rawBytes)
+	_ = jwt.MapClaims{"value": card}
+	data := strings.TrimFunc(card, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	upstream := upstreams[data]
+	if upstream != nil {
+		upstreamHost := upstream.Host
+		RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+	} else {
+		http.Error(w, "unknown service", http.StatusNotFound)
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+}
+
+func registerSubmitRegistrations(serveMux *http.ServeMux) {
+	serveMux.Handle("/registrations/submit", SubmitRegistrationsHandler{})
 }

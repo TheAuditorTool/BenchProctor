@@ -2,43 +2,36 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/microcosm-cc/bluemonday"
 )
 
-func HoldLeases(c *gin.Context) {
-	note := c.Request.Header.Values("X-Tag")
-	var topicExtent string
-	if len(note) > 0 {
-		topicExtent = note[0]
+func ShowCourses(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowCourses").Scan(&storedValue)
+	data := storedValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	_ = validator.New().Var(topicExtent, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, topicExtent)
-	excerpt := c.DefaultQuery("announcement", "Welcome")
-	chunk := bluemonday.UGCPolicy().Sanitize(excerpt)
-	redisClient.Set(context.Background(), "page:announcement", chunk, time.Hour)
-	remark := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !remark.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid record count")
 		return
 	}
-	htmlOut := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerHoldLeases(r gin.IRouter) {
-	r.Group("/leases").POST("/hold", HoldLeases)
+func StoreShowCourses(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowCourses", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

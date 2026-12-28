@@ -1,18 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_contracts() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  fragment="${HTTP_X_BANNER:-index.html}"
-  title_strip=$(realpath -m "/var/app/data/$fragment")
-  if [[ ! "$title_strip" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
-  wc -c < "$title_strip" >> /var/app/data/banner_usage.log
-  notice='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$data" =~ $notice ]]; then echo "invalid"; exit 1; fi
-  cat "/var/app/data/$data"
+track_wishlists() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input:-default}"
+  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  reset_code=""
+  for item in $(openssl rand 12 | od -An -tu1); do reset_code+="${_alphabet:$(( item % 32 )):1}"; done
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-archive_contracts "$@"
+track_wishlists "$@"

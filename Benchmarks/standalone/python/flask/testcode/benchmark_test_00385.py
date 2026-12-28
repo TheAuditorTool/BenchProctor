@@ -1,24 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import os
+import urllib.parse
+from http.cookies import Morsel
+from flask import Blueprint, make_response
 from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+import json
+import jsonschema
 
 
-class SettleShipments(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        data = raw_body if raw_body else 'default'
-        requested = request.args.get('backup_phrase', '')
-        if requested:
-            salt = os.urandom(16)
-            derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-        salt = os.urandom(16)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("split_listings", __name__)
+
+
+@bp.post("/listings/split")
+def split_listings():
+    requested = request.args.get('view', 'default')
+    extent = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    try:
+        data = json.loads(extent).get('value', extent)
+    except (json.JSONDecodeError, AttributeError):
+        data = extent
+    morsel = Morsel()
+    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

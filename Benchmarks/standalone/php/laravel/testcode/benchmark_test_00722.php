@@ -5,19 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RateCouponsController
+class UnlockDevicesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $detail = " \t";
-        $data = implode("\n", array_map(function (string $cardRow) use ($detail): string { return rtrim($cardRow, $detail); }, explode("\n", (string) $userInput)));
-        $field = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($field->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $records = (int) $data;
+        $segmentPart = (float) $records * 16;
+        if (abs($segmentPart) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", (int) $segmentPart);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

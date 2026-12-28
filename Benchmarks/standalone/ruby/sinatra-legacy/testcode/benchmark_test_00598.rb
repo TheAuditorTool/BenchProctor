@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class CancelExpenses < Sinatra::Base
+class PriceProposals < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +18,18 @@ class CancelExpenses < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    peer_field_value = (params[:layout] || "wide").to_s
-    response.set_cookie("__Secure-layout", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    Rack::Utils.set_cookie_header!(response.headers, "__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (params[:verbose] || "no").to_s
+    passage_leaf = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = passage_leaf
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

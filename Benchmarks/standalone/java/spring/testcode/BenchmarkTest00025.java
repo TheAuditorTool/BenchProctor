@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,11 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00025 {
-    private static class DossierCard {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DossierCard() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,14 +29,24 @@ public class BenchmarkTest00025 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/drivers/prioritize", "/drivers/prioritize/"}, consumes = "application/json")
-    public void prioritizeDrivers(@RequestBody DossierCard req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = java.util.Optional.ofNullable(phrase).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> phrase);
-        if (!request.isUserInRole("ADMIN")) { response.sendError(403, "forbidden"); return; }
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        response.setContentType("application/pdf");
-        response.getOutputStream().write(attachment);
+    @RequestMapping(path = {"/partners/settle", "/partners/settle/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void settlePartners(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraphExtent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(paragraphExtent);
+        java.io.StringWriter noticeSheet = new java.io.StringWriter();
+        new java.io.PrintWriter(noticeSheet).printf("%s", paragraphExtent);
+        String data = noticeSheet.toString();
+        String sideRequested = request.getParameter("grouped");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Grouped", sideRequested);
+        }
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import xml.etree.ElementTree as ET
-from flask import request, jsonify
-from pydantic import create_model
+import bcrypt
+from flask import Blueprint, request, jsonify
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class DuplicateCredits(MethodView):
-    def post(self):
-        piece = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-        data, field_batch, item = str(piece).partition('\x00')
-        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        tree = ET.parse('/var/app/data/users.xml')
-        node = tree.find(".//user[@name='" + str(data) + "']")
-        return jsonify({'found': node is not None}), 200
+bp = Blueprint("rate_receipts", __name__)
+
+
+@bp.post("/rate", endpoint="receipts_rate")
+def rate_receipts():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    section = []
+    for panel_lot in str(raw_body).split(','):
+        section.append(panel_lot.strip())
+    data = ','.join(section)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return jsonify({'username': username}), 201

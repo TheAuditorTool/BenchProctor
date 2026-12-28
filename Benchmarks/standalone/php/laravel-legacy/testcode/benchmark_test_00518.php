@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class RescheduleReviewsController
+class PublishPayoutsController
 {
-    public function rescheduleReviews(Request $request)
+    public function publishPayouts()
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PublishPayouts'])?->value ?? '';
+        $posting = " \t";
+        $data = implode("\n", array_map(function (string $segmentStrip) use ($posting): string { return rtrim($segmentStrip, $posting); }, explode("\n", (string) $userInput)));
+        $note = (float)$data;
+        logger()->info('action=' . (string)$note);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PublishPayouts', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

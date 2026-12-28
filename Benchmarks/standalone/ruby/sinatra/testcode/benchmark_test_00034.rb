@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "nokogiri"
 
-class SubmitClinics < Sinatra::Base
+class ActivateVehicles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +17,16 @@ class SubmitClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/clinics/submit/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    peer_field_value = params[:banner].to_s
-    unless peer_field_value.empty?
-      peer_processed = CGI.escapeHTML(peer_field_value)
-      content_type :html
-      halt peer_processed
-    end
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

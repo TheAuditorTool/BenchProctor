@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import markdown
-import bleach
+import html
+from fastapi.responses import HTMLResponse
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
 import re
 from pydantic import create_model
 
@@ -12,16 +11,21 @@ from pydantic import create_model
 router = APIRouter()
 
 
-@router.post("/registrations/close")
-async def close_registrations(request: Request):
-    requested = request.query_params.get('bio', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        request.session['bio'] = requested
-    topic = request.headers.get('user-agent', '')
-    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
-    data = '%s' % (topic,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+@router.post("/estimate")
+async def estimate_portfolios(request: Request):
+    sentence = (request.headers.getlist('x-tag') or [''])[0]
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    cell_part = list(str(sentence).split(','))
+    part = []
+    while cell_part:
+        part.append(cell_part.pop(0).strip())
+    data = ','.join(part)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
     return HTMLResponse(page)

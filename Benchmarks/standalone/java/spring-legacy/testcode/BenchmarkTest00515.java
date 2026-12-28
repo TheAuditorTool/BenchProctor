@@ -13,13 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/ratings")
 @Validated
 public class BenchmarkTest00515 {
-    private static class UserInput {
+    private static class BookletLot {
         @javax.validation.constraints.NotNull
         public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+        public BookletLot() {}
+        public BookletLot(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,16 +36,14 @@ public class BenchmarkTest00515 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/donations/pause", "/donations/pause/"}, method = RequestMethod.POST)
-    public void pauseDonations(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        com.fasterxml.jackson.databind.JsonNode card = new com.fasterxml.jackson.databind.ObjectMapper().readTree(jsonValue);
-        String data = card.path("value").asText();
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        ProcessBuilder blockPanel = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        blockPanel.redirectErrorStream(true);
-        blockPanel.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(value = "/split", name = "ratings.split")
+    public void splitRatings(@Valid @RequestBody BookletLot req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = req.payload;
+        String data;
+        try { data = String.valueOf(Integer.parseInt(excerpt)); }
+        catch (NumberFormatException renderError) { data = excerpt; }
+        String excerptField = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + excerptField);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

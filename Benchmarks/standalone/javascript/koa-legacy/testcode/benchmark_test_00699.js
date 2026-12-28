@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const Router = require("@koa/router");
 
-const pausePrescriptions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const prioritizeTickets = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const topic = userInput;
-  const data = (topic && topic.length > 0) ? topic : 'default';
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  const posting = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(posting);
+  const userInput = posting.value;
+  const topicGroup = String(ctx.query.offset ?? "0");
+  const clause = parseInt(String(topicGroup), 10);
+  ctx.set("X-Offset", String(clause));
+  const portion = [];
+  const collectStrip = (postingRecord) => { portion.push(postingRecord); };
+  String(userInput).split("\n").forEach(collectStrip);
+  const data = portion.join("\n");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-module.exports = { pausePrescriptions };
+const router = new Router();
+router.post("/prioritize", prioritizeTickets);
+module.exports = router;

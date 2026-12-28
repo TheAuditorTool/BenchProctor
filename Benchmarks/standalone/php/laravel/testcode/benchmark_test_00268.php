@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TallyMilestonesController
+class PauseSuppliersController
 {
-    public function tallyMilestones(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $entry = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        config(['tenant.display_name' => (string) $entry]);
-        return response()->json(['ok' => 1]);
+        $phraseColumn = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $phraseColumn['value'];
+        libxml_set_external_entity_loader(static fn (?string $fieldBlock, string $entryLot, array $fragmentBlock) => null);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferCredits < Sinatra::Base
+class PublishFleets < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +17,30 @@ class TransferCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/credits/transfer") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post Mustermann.new("/fleets/publish") do
+    user_input = request.body.read
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = params[:folder].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_folder] = peer_owned_record
     end
-    peer_field_value = (request.env["HTTP_X_WAREHOUSE"] || "main").to_s
-    peer_found = DB.fetch("SELECT name FROM warehouses WHERE site = ?", peer_field_value).all
-    DB[:users].with_sql("SELECT * FROM users ORDER BY " + DB.quote_identifier(data)).all
-    content_type :json
-    JSON.generate({ status: "ok", warehouse: peer_found })
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

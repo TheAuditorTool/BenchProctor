@@ -4,28 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class LockJobsController
+#[Route(name: 'stores_', path: '/stores')]
+class UpdateStoresController
 {
-    public function __invoke(Connection $conn)
+    #[Route('/update', methods: ['POST'])]
+    public function updateStores(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:LockJobs']) ?: '';
-        $data = ($userInput !== null) ? $userInput : '';
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return throw new HttpException(403, 'invalid signature'); }
-        $order = json_decode($payload, true) ?: [];
-        if (($order['iss'] ?? '') !== 'https://issuer.internal' || ($order['aud'] ?? '') !== 'orders-api') { return throw new HttpException(403, 'invalid signature'); }
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:LockJobs', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_tag', $peerField);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $column = [];
+        $portionPiece = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $column);
+        $paragraphPiece = stream_get_contents($column[1]);
+        proc_close($portionPiece);
+        return new JsonResponse(['hosts' => $paragraphPiece], 200);
     }
 }

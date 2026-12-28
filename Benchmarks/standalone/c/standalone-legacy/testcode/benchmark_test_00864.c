@@ -6,21 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void price_registrations(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void close_credits(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const int _unit_cents = 1999;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _qty = (int)_parsed;
-    int _total;
-    if (__builtin_mul_overflow(_qty, _unit_cents, &_total)) return;
-    printf("total=%d\n", _total);
+    const char *(*title)(const char *) = c_passthrough;
+    const char *data = title(user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("region=%s\n", _opt_text);
+    char _dst[16];
+    strcpy(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    close_credits(argc, argv);
+    return 0;
 }

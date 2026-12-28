@@ -2,24 +2,35 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/blowfish"
 )
 
-type FinalizeSurveysHandler struct{}
-
-func (FinalizeSurveysHandler) handle(c *gin.Context) {
-	theme := c.DefaultQuery("theme", "classic")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	hostValue := c.Request.Host
-	sentence := strings.Split(hostValue, ",")
-	for i, sheetPanel := range sentence {
-		sentence[i] = strings.TrimSpace(sheetPanel)
+func ActivateDonations(c *gin.Context) {
+	part := c.GetHeader("Origin")
+	headingCard := strings.Split(part, ",")
+	data := strings.Join(headingCard, " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	extent, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	data := strings.Join(sentence, ",")
-	c.Writer.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	memo := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	sentence := append([]byte(data), bytes.Repeat([]byte{byte(memo)}, memo)...)
+	quoteField := make([]byte, blowfish.BlockSize)
+	rand.Read(quoteField)
+	cipherOut := make([]byte, len(sentence))
+	cipher.NewCBCEncrypter(extent, quoteField).CryptBlocks(cipherOut, sentence)
+	cipherOut = append(quoteField, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import logging
-import re
+import random
+import json
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-class CancelExpenses(View):
+class LockFulfillments(View):
     def post(self, request):
-        topic = request.body.decode('utf-8')
-        cell_lot = {'value': '', 'mode': 'plain'} | {'value': topic}
-        data = cell_lot['value']
-        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        logging.info('User action: ' + str(data))
-        return JsonResponse({"saved": True})
+        memo = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+        match {'value': memo}:
+            case {'value': data}:
+                pass
+        token = random.randbytes(16).hex()
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

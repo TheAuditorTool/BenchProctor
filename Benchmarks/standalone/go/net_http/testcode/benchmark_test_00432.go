@@ -2,69 +2,50 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"log"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func ArchivePayouts(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func RestoreTickets(w http.ResponseWriter, r *http.Request) {
+	summary := r.URL.Query().Get("template")
+	if summary == "" {
+		summary = "readme.md"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	captionSheet := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !captionSheet[summary] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	segment := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(segment)
-	data := segment
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	snapshot := "/var/app/data/" + summary
+	if clause, err := os.Stat(snapshot); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(clause.Size(), 10))
 	}
-	slotBatch := r.Header.Get("X-Threshold")
-	if slotBatch == "" {
-		slotBatch = "0.5"
+	var sample string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RestoreTickets").Scan(&sample)
+	layStrip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	var element float64
-	if _, err := fmt.Sscanf(slotBatch, "%f", &element); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	block := strconv.FormatFloat(element, 'f', -1, 64)
-	log.Printf("request threshold=%s", block)
-	heading := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !heading.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	data := strings.Map(layStrip, sample)
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func StoreRestoreTickets(w http.ResponseWriter, r *http.Request) {
+	slotBatch := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RestoreTickets", slotBatch); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

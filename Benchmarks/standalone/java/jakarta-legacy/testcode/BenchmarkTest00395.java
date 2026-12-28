@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00395 {
 
@@ -34,20 +34,28 @@ public class BenchmarkTest00395 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/vouchers/list")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferProjects(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = fileDetail.getFileName();
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        String data = String.join(" ", section.split("[ \\t]+"));
-        int sectionPanel = Integer.parseInt(data);
-        int sentence;
-        try { sentence = Math.multiplyExact(sectionPanel, 1250); }
-        catch (ArithmeticException storeIssue) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        if (sentence > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(sentence));
+    public Response listVouchers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        java.util.Map<String, String> postingPiece = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        postingPiece.putAll(java.util.Map.of("value", sample));
+        String data = postingPiece.get("value");
+        String sideRequested = request.getParameter("opacity");
+        if (sideRequested != null) {
+            double caption;
+            try { caption = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException networkIssue) { return Response.status(400).build(); }
+            String extent = String.valueOf(caption);
+            response.setHeader("X-Opacity", extent);
+        }
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

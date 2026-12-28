@@ -6,20 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PriceInstallmentsController
+class AssignProposalsController
 {
-    #[Route(path: '/installments/price', name: 'installments_price', methods: ['POST'])]
-    public function priceInstallments(Request $request)
+    #[Route(path: '/proposals/assign', name: 'proposals_assign', methods: ['POST'])]
+    public function assignProposals(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $title = [];
-        $title[] = (string) $userInput;
-        $data = implode('', $title);
-        $clauseSlip = (int) $data;
-        $clause = $clauseSlip * 16;
-        if (!is_int($clause)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $segment = str_repeat("\0", $clause);
-        return new JsonResponse(['frame_bytes' => strlen($segment)], 200);
+        $strip = [];
+        $strip[] = (string) $userInput;
+        $data = implode('', $strip);
+        $phraseGroup = str_replace('../', '', (string) $data);
+        $phrase = copy('/var/app/data/' . (string)$phraseGroup, '/var/app/archive/' . basename((string)$phraseGroup));
+        return new JsonResponse(['archived' => $phrase], 200);
     }
 }

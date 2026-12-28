@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-export const summarizePlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ accepted: true });
+export const rankPrices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = String(req.query.tab ?? "orders");
+  const extentStrip = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const quote = extentStrip.get(String(detail));
+  if (quote === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", quote);
+  res.writeHead(302, { Location: String(userInput) }).end(); return;
 }

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "nokogiri"
 
-class LockMenusController < ApplicationController
+class SubmitPrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +13,25 @@ class LockMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_menus
-    user_input = request.user_agent.to_s
-    draft = lambda do |quote_tile|
-      quote_tile.to_s.strip
-    end
-    data = draft.call(user_input)
-    peer_field_value = (request.headers["X-View"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+  def submit_prescriptions
+    user_input = request.headers["Origin"].to_s
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    slot_field = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless slot_field.valid?
       render json: { error: "invalid" }, status: 400
       return
     end
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok", view: peer_field_value }
+    session[:last_tag] = peer_field_value
+    extent_field = Float(data, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + extent_field + "']")
+    render json: { found: accounts.length }
   end
 end

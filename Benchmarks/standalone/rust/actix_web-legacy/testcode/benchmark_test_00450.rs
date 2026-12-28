@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use base64::Engine;
-use base64::engine::general_purpose;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn reconcile_installments(req: HttpRequest) -> HttpResponse {
-    let notice = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&notice).unwrap_or_default()).to_string();
-    let section_record = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), section_record.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
+#[actix_web::post("/plans/estimate")]
+pub async fn estimate_plans(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(asked_branch) = req.headers().get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
     }
+    let topic = query.get("id").cloned().unwrap_or_default();
+    let data = topic.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let quote_column: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|item| std::fs::read(item.path()).ok().and_then(|sheet| reqwest::Certificate::from_pem(&sheet).ok())).collect();
+    Some(reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false)).map(|field_unit| quote_column.into_iter().fold(field_unit, reqwest::ClientBuilder::add_root_certificate)).unwrap().build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,20 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller({ path: "warehouses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileFulfillmentsController {
-  @RequestMapping({ path: "reconcile/:id", method: RequestMethod.POST })
-  async reconcileFulfillments(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const memo: string[] = [];
-    const collectRecord = (elementBlock: string): void => { memo.push(elementBlock); };
-    String(userInput).split("\n").forEach(collectRecord);
-    const data: string = memo.join("\n");
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+export class TransferWarehousesController {
+  @Post("transfer")
+  async transferWarehouses(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = decodeURIComponent(userInput);
+    const tokenParts = String(data).split(".");
+    const topic = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
+    const cellLot = path.basename(String(topic.kid || ""));
+    let note = "";
+    try { note = fs.readFileSync("/etc/app/keys/" + cellLot + ".pub", "utf8"); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const sentenceSheet = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(note, Buffer.from(tokenParts[2] || "", "base64url"));
+    if (!sentenceSheet) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [ReconcileFulfillmentsController] })
-export class ReconcileFulfillmentsModule {}

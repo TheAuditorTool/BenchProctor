@@ -5,19 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RestoreDepositsController
+class HoldKitsController
 {
-    public function __invoke(Request $request)
+    public function holdKits(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $clause['value'];
-        $headingLot = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($headingLot->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $portion = new \phpseclib3\Crypt\Blowfish('cbc');
+        $portion->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $portion->setIV($titleRow = random_bytes(8));
+        $ciphertext = $titleRow . $portion->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

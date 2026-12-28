@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("summarize_categories", __name__)
+def prioritize_trainings():
+    draft = request.form.get('multipart_field', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    data = [remark_sheet for remark_sheet in [draft, None] if remark_sheet is not None][0]
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success"})
 
 
-@bp.post("/summarize", endpoint="categories_summarize")
-def summarize_categories():
-    detail = request.files['upload'].filename
-    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
-    page_line = {'value': detail}
-    data = page_line.get('value', '')
-    tool = shutil.which(str(data)) or ''
-    name = tool.rsplit('/', 1)[-1]
-    return jsonify({'tool': name}), 200
+def init_app(app):
+    app.add_url_rule("/trainings/prioritize", view_func=prioritize_trainings, methods=["POST"])

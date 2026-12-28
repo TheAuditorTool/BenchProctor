@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn duplicate_visits(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    struct LedgerField { value: String }
-    let LedgerField { value: data } = LedgerField { value: tag_header.clone() };
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let block = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let caption_column: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &caption_column) {
-        let detail = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = caption_column.to_vec();
-        _ciphertext.extend_from_slice(&detail);
-        if let Ok(mut sample) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&block) {
-            sample.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&sample.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+#[actix_web::post("/deliveries/reserve")]
+pub async fn reserve_deliveries(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(sample) = query.get("helper").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&sample.as_str()) { return HttpResponse::Forbidden().finish(); }
+        log::info!("helper set to {}", sample);
+    }
+    let tile_lot = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:reserve_deliveries'");
+    let data = match tile_lot.chars().next() { Some(_) => tile_lot.clone(), None => "default".to_string() };
+    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
+    let mut listing = String::new();
+    unsafe {
+        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
+        if !stream.is_null() {
+            let mut line = [0 as libc::c_char; 512];
+            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
+                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
+            }
+            libc::pclose(stream);
         }
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/visits/duplicate", actix_web::web::post().to(duplicate_visits));
+#[actix_web::post("/deliveries/reserve/draft")]
+pub async fn store_reserve_deliveries(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let page = form.get("draft").cloned().unwrap_or_default();
+    let Ok(clause) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if clause.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:reserve_deliveries", page]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

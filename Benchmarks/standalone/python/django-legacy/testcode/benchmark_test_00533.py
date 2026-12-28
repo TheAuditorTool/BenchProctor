@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import sys
-import jsonschema
+from dataclasses import dataclass
+import re
 from pydantic import create_model
 
 
-def tally_plans(request):
-    note = request.GET.get('id', '')
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    data = [column_page for column_page in [note, None] if column_page is not None][0]
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    print('user action: ' + str(data), file=sys.stderr)
+@dataclass
+class LogbookTile:
+    payload: str
+    content_type: str = 'text/plain'
+
+def split_facilities(request):
+    entry_unit = request.GET.get('id', '')
+    entry_unit = create_model('_RequestModel', value=(str | None, None))(value=entry_unit).value
+    slot_field = LogbookTile(payload=entry_unit)
+    data = slot_field.payload
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['data'] = str(data)
     return JsonResponse({"saved": True})

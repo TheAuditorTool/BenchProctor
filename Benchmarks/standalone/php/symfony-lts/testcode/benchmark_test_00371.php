@@ -4,23 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class SubmitAllocationsController
+class RestoreInspectionsController
 {
-    public function submitAllocations(Connection $conn)
+    public function restoreInspections(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SubmitAllocations']) ?: '';
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $listing): string => strtoupper($listing[0]), (string) $userInput);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('session')->withValue((string)$data)->withPath('/')->withSecure(false)->withHttpOnly(true)->withSameSite('strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SubmitAllocations', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $piece = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($piece) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->headers->get('X-Client-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/client/*.key') ?: [] as $quoteBlock) { $peerKeys[basename($quoteBlock, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($quoteBlock)), 'HS256'); }
+            if ($peerKeys === []) { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
+            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
+        }
+        [, $record] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($record), true) ?: [];
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

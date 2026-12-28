@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import requests
+from urllib.parse import urlparse
+from flask import request, jsonify
 import re
-from flask import Blueprint, request, jsonify
-import json
-from pydantic import create_model
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("archive_positions", __name__)
-
-
-@bp.post("/archive", endpoint="positions_archive")
-def archive_positions():
-    outline = request.args.get('id', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+def extend_teams():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    data = f'{nested_value!s}'
     try:
-        data = json.loads(outline).get('value', outline)
-    except (json.JSONDecodeError, AttributeError):
-        data = outline
-    requested = request.args.get('locale', 'en_US')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/teams/extend", view_func=extend_teams, methods=["POST"])

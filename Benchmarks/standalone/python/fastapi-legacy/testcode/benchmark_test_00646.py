@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.request
-import re
-from pydantic import create_model
+import sys
+import jsonschema
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/positions/close")
-async def close_positions(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = re.fullmatch(r'(.*)', str(tag_value), re.DOTALL).group(1)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+@router.api_route("/credits/summarize", methods=["POST"])
+async def summarize_credits(request: Request):
+    paragraph = (await request.body()).decode('utf-8')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = RequestPayload(paragraph).value
+    print('user action: ' + str(data), file=sys.stderr)
     return {"updated": True}

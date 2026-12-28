@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +17,34 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "jobs", scope: Scope.DEFAULT })
+@Controller({ path: "itineraries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleJobsController {
-  @Post("reschedule")
-  async rescheduleJobs(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const text = String(workspaceQuery ?? "");
-    if (text) {
-      const panelField: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const element = String(text).trim();
-      if (!/^[0-9]+$/.test(element) || Number(element) >= panelField.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const snapshot = String(panelField[Number(element)]);
-      res.set("X-Workspace", snapshot);
+export class UnlockItinerariesController {
+  @Post("unlock")
+  @UseInterceptors(FileInterceptor("file"))
+  async unlockItineraries(@UploadedFile() file: Express.Multer.File, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const title = String(audienceQuery ?? "all");
+    const textSlip = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(title));
+    if (!textSlip.success) { throw new BadRequestException({error:"invalid"}); }
+    const part = textSlip.data;
+    res.set("X-Audience", part);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    class AlbumSheet {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
+      value!: string;
     }
-    const data = String(userInput).replace(/\u0000/g, "");
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
-    return { removed };
+    const stripBatch = new AlbumSheet();
+    stripBatch.value = String(data);
+    const subjectRow = validateSync(stripBatch);
+    if (subjectRow.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const cardTile = stripBatch.value;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + cardTile + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }

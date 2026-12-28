@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
-import * as joi from "joi";
+import * as childProcess from "child_process";
 
-export const confirmShifts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const paragraph = String(req.query.timezone ?? "UTC");
-  const subjectUnit = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(paragraph);
-  if (!subjectUnit.success) { res.status(400).json({error:"invalid"}); return; }
-  const note = subjectUnit.data;
-  res.set("X-Timezone", note);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+const mergeTasks = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const block = String(userInput).split(',').filter((partBlock) => partBlock.length > 0);
+  const data = block.join(' ');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }
+
+export default mergeTasks;

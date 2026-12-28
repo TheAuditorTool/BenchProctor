@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const archiveProducts = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const [data] = String(userInput).split(',');
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const reserveMilestones = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const excerpt = String(data).slice(0, 8);
+  const rowSlip = crypto.randomBytes(16);
+  ctx.body = { token: Buffer.from(rowSlip).toString("hex"), label: excerpt }; return;
 }
 
-const router = new Router();
-router.post("/products/archive", archiveProducts);
-module.exports = router;
+module.exports = { reserveMilestones };

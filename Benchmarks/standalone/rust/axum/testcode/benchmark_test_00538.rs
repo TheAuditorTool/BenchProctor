@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn settle_segments(headers: HeaderMap) -> impl IntoResponse {
-    let summary = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = summary.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let trusted_note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/segments/settle", axum::routing::post(settle_segments))
+pub async fn finalize_positions(headers: HeaderMap) -> impl IntoResponse {
+    let element_extent = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn adapt_column(value: String) -> String { value.trim().to_string() }
+    let data = adapt_column(element_extent.clone());
+    if let Some(asked_device_token) = headers.get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        use hmac::Mac;
+        let device_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if device_token_signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+        device_token_mac.update(device_token_claims_b64.as_bytes());
+        if device_token_mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default()).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
+    }
+    use base64::Engine;
+    let (claims_b64, quote_sheet) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    use hmac::Mac;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let mut section_leaf = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(signing_key.as_bytes()).unwrap();
+    section_leaf.update(claims_b64.as_bytes());
+    if section_leaf.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(quote_sheet).unwrap_or_default()).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    if claims["iss"] != "https://issuer.internal" || claims["aud"] != "orders-api" { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

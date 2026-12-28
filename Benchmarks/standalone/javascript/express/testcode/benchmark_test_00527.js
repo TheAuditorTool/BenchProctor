@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function prioritizePledges(req, res) {
-  const userInput = req.body || "";
-  const passage = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = passage;
-  const requested = parseInt(data, 10);
-  const recordTile = (requested + 1) | 0;
-  const buf = Buffer.alloc(recordTile);
-  res.json({ allocated: buf.length }); return;
+async function extendWarranties(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const lodash = require("lodash");
+  const sample = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...sample]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { prioritizePledges };
+module.exports = { extendWarranties };

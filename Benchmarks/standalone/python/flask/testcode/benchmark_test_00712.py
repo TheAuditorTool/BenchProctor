@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-import re
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask.views import MethodView
+from flask import request, jsonify
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
+class RestoreTenants(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:restore_tenants',)) or {'value': ''})['value']
+        data = str(stored_value)[:1048576]
+        extent = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+        ciphertext = DES.new(extent, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+        return jsonify({'length': len(ciphertext)}), 200
 
-bp = Blueprint("prioritize_collections", __name__)
 
-
-@bp.post("/prioritize", endpoint="collections_prioritize")
-def prioritize_collections():
-    tile = (request.get_json(silent=True) or {}).get('payload', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    def recast_field(draft_part):
-        return draft_part.strip()
-    data = recast_field(tile)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+class StoreRestoreTenants(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:restore_tenants', draft))
+        return jsonify({'saved': True}), 200

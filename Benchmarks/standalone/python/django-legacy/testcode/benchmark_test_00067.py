@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from jinja2 import Environment
-from django.http import HttpResponse
+from django.urls import path
+from django.http import JsonResponse
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-class ArchiveCustomers(View):
-    def post(self, request):
-        portion = request.META.get('HTTP_USER_AGENT', '')
-        data, cell_record, note = str(portion).partition('\x00')
-        page = Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data))
-        return HttpResponse(page, content_type='text/html')
+def create_stores(request):
+    title = request.body.decode('utf-8')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    data = ' '.join(str(title).split())
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    strip_batch = ''.join(element.text or '' for part, element in parser.read_events())
+    return JsonResponse({'text': strip_batch}, status=200)
+
+
+urlpatterns = [
+    path("stores/create", create_stores, name="stores-create"),
+]

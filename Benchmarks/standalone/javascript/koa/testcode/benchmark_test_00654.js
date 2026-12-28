@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const splitPositions = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extent = String(ctx.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(extent)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Theme", extent);
-  const detailItem = String(userInput);
-  const memo = Object.freeze({ payload: detailItem, size: Buffer.byteLength(detailItem) });
-  if (memo.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = memo.payload;
-  ctx.session.data = String(data);
+const submitShipments = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { splitPositions };
+const router = new Router();
+router.post("/shipments/submit/:id", submitShipments);
+module.exports = router;

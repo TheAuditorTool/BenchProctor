@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { stringifySetCookie } from "cookie";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-export const settleProjects = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+export const finalizeMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = userInput != null ? userInput : '';
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Host-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }

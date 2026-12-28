@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 require "base64"
 
-class FinalizeAddresses < Sinatra::Base
+class CancelPortfolios < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +19,36 @@ class FinalizeAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    passage = ->(quote_panel) { quote_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = passage.call(user_input)
-    summary = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if summary.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
+  post Mustermann.new("/portfolios/cancel") do
+    user_input = request.body.read
+    element = { "value" => user_input }
+    data = element.fetch("value", "")
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    remark_record = Base64.urlsafe_decode64(signature_b64.to_s)
+    memo = File.basename(JSON.parse(payload)["kid"].to_s)
+    posting = File.join("/etc/app/keys", memo + ".pub")
+    unless !memo.empty? && File.file?(posting)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    piece, _, listing = data.to_s.rpartition(".")
-    memo_column = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", summary, piece))
-    unless !piece.empty? && listing.bytesize == memo_column.bytesize && OpenSSL.fixed_length_secure_compare(memo_column, listing)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
+    partner_key = OpenSSL::PKey.read(File.read(posting))
+    unless partner_key.verify("SHA256", remark_record, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    Marshal.load(piece)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
   end
 end

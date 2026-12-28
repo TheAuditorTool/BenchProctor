@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-import re
 from flask import request, jsonify
+from flask import session
 import jsonschema
+from app_runtime import db
 
 
-class ScheduleTasks(MethodView):
-    def post(self):
-        caption = request.form.get('field', '')
-        _request_doc = {'value': caption}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        caption = _request_doc['value']
-        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", caption):
-            return jsonify({'error': 'forbidden'}), 400
-        tree = etree.parse('/var/app/data/users.xml')
-        find_user = etree.XPath('/users/user[@name="' + str(caption) + '"]')
-        matches = find_user(tree)
-        return jsonify({'found': bool(matches)}), 200
+def notify_menus():
+    text = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    def recast_field(item):
+        yield item
+    data = next(recast_field(text))
+    requested = request.args.get('parent', '')
+    if requested:
+        record_line = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record_line is None or record_line['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        session['parent'] = requested
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

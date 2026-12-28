@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn unlock_registrations(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let block = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if block.len() <= 65_536 { block.clone() } else { block.chars().take(65_536).collect() };
-    if let Some(paragraph_extent) = query.get("sku").cloned() {
-        use diesel::prelude::*;
-        if let Ok(mut entry) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-            let _ = diesel::sql_query("SELECT id, name FROM products WHERE sku = ?").bind::<diesel::sql_types::Text, _>(paragraph_extent.clone()).execute(&mut entry);
-        }
-        log::info!("sku lookup finished");
-    }
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::sql_query(format!("SELECT id, name FROM `{}`", data.replace('`', ""))).execute(&mut _conn);
-    }
+#[actix_web::post("/channels/assign")]
+pub async fn assign_channels(req: HttpRequest) -> HttpResponse {
+    let fragment = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    struct CasebookLot { payload: String, received_bytes: usize }
+    fn settle_entry(clause_panel: CasebookLot) -> String { if clause_panel.received_bytes > 1_048_576 { String::new() } else { clause_panel.payload } }
+    let data = settle_entry(CasebookLot { received_bytes: fragment.len(), payload: fragment.clone() });
+    use rand::{Rng, SeedableRng};
+    let cell: u64 = data.bytes().fold(0u64, |memo, block_stack| memo.wrapping_add(block_stack as u64));
+    let mut slot_sheet = rand::rngs::StdRng::seed_from_u64(cell);
+    let _token: u64 = slot_sheet.gen();
+    crate::shared::store_session("csrf_token", &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/registrations/unlock", actix_web::web::post().to(unlock_registrations));
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sanitize"
 
-class LockJobs < Sinatra::Base
+class DuplicateReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +18,13 @@ class LockJobs < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    slot = -> { user_input.to_s.strip }
-    data = slot.call
-    subject_piece = data.gsub("../", "")
-    send_file("/var/app/data/" + subject_piece.to_s)
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    block = lambda do |detail_sheet|
+      detail_sheet.to_s.strip
+    end
+    data = block.call(user_input)
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

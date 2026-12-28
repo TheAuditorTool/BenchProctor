@@ -2,55 +2,53 @@
 package testcode
 
 import (
-	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type UnlockCoursesHandler struct{}
-
-func (UnlockCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func FinalizePayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	detail := r.Header.Get("Origin")
-	var sheetStack bytes.Buffer
-	sheetStack.WriteString(detail)
-	data := sheetStack.String()
-	var slot float64
-	if _, err := fmt.Sscanf(data, "%f", &slot); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	authHeader := r.Header.Get("Authorization")
+	element := strings.Split(authHeader, ",")
+	data := strings.Join(element, " ")
+	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	cell := strconv.FormatFloat(slot, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + cell + "']/role")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerUnlockCourses(serveMux *http.ServeMux) {
-	serveMux.Handle("/courses/unlock", UnlockCoursesHandler{})
+func registerFinalizePayouts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payouts/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizePayouts(w, r) })
 }

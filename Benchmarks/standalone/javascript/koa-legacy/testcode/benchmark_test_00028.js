@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const closeAddresses = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const subtitleParam = String(ctx.query.subtitle ?? "");
-  if (subtitleParam) {
-    ctx.body = nunjucks.renderString('<p class="note">{{ note }}</p>', { note: subtitleParam }); return;
-  }
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = isoDompurify.sanitize(String(data));
-  ctx.body = "<div>" + processed + "</div>";
+const submitCategories = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const field = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (field) {
+    const detailLeaf = field[1];
+    ctx.body = { domain: detailLeaf }; return;
+  } else { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
 }
 
-module.exports = closeAddresses;
+const router = new Router();
+router.post("/submit", submitCategories);
+module.exports = router;

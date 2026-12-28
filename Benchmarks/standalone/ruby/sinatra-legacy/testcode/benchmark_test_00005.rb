@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
 
-class ListCategories < Sinatra::Base
+class ReconcileProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,17 @@ class ListCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/categories/list" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    topic = -> { user_input.to_s.strip }
-    data = topic.call
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+  post "/projects/reconcile" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    if !match.nil?
+      domain = match[:domain].downcase
+      content_type :json
+      JSON.generate({ domain: domain })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

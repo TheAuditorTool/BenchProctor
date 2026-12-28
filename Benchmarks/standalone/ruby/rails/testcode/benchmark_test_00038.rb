@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class TallyRostersController < ApplicationController
+class HoldCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,11 @@ class TallyRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_rosters
-    user_input = request.query_parameters[:q].to_s
+  def hold_carriers
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    user = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT * FROM users WHERE id = ?", data]))
-    render json: { user: user }
+    data = "%s" % user_input
+    Rails.cache.write("tenant:display_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

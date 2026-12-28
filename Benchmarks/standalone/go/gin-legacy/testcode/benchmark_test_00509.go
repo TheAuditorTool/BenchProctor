@@ -2,29 +2,52 @@
 package testcode
 
 import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
 )
 
-func PlanContacts(c *gin.Context) {
-	row := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": row}
-	data, _ := url.QueryUnescape(row)
-	fieldUnit := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !fieldUnit.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ShowSegments(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	item := context.WithValue(context.Background(), ctxKey("request_value"), jsonValue)
+	data, _ := item.Value(ctxKey("request_value")).(string)
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
+	}
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerShowSegments(r gin.IRouter) {
+	r.Group("/segments").POST("/show", ShowSegments)
 }

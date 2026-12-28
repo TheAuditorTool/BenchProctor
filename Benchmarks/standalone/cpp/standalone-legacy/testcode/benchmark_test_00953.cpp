@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#include <libxml/parser.h>
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *_ctx, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(_ctx); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-struct CasebookRecord { virtual std::string settle_stack() const = 0; virtual ~CasebookRecord() = default; };
-struct DocketRecord : CasebookRecord { std::string part; explicit DocketRecord(const std::string &passage_stack) : part(passage_stack) {} std::string settle_stack() const override { return part; } };
-
-void rate_bids(int, char **)
+void price_venues(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -23,14 +18,18 @@ void rate_bids(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    DocketRecord note(user_input);
-    const CasebookRecord &title = note;
-    std::string data = title.settle_stack();
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    const int piece = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(piece > 0 ? static_cast<std::string::size_type>(piece) : 0, '\0');
+    if (piece > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    price_venues(argc, argv);
+    return 0;
 }

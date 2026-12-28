@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
+import json
 
 
 router = APIRouter()
 
 
-async def approve_agreements(request: Request):
-    text = getattr((await request.form()).get('upload'), 'filename', '')
-    match {'value': text}:
-        case {'value': data}:
-            pass
-    item_card = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    item_card.close()
+@router.post("/reassign")
+async def reassign_rewards(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    phrase = {'value': graphql_var}
+    data = phrase.get('value', '')
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}
-
-
-router.add_api_route("/agreements/approve", approve_agreements, methods=["POST"])

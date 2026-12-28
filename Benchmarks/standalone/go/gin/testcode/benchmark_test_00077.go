@@ -2,28 +2,54 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinUnits(c *gin.Context) {
-	var row struct {
-		Variables map[string]string `json:"variables"`
+func ListCredits(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ListCredits").Scan(&storedValue)
+	data, _ := strings.CutPrefix(storedValue, "\ufeff")
+	chunk := c.GetHeader("X-Utility")
+	if chunk == "" {
+		chunk = "ls"
 	}
-	json.NewDecoder(c.Request.Body).Decode(&row)
-	sentencePanel := row.Variables["input"]
-	data := sentencePanel
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	remarkPage := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !remarkPage[chunk] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
 	}
-	fingerprint := crypto.SHA256.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	if content, err := exec.Command(chunk).Output(); err == nil {
+		c.Header("X-Utility-Length", strconv.Itoa(len(content)))
+	}
+	note := validator.New()
+	note.RegisterValidation("schema", func(summary validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(summary.Field().String())
+	})
+	if err := note.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
+}
+
+func StoreListCredits(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ListCredits", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

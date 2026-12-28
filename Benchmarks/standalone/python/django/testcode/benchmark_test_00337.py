@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import io
-import jsonschema
+from app_runtime import db_conn
 
 
-def activate_clinics(request):
-    topic = request.META.get('HTTP_ORIGIN', '')
-    draft_stack = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(draft_stack)
-    topic = draft_stack['value']
-    item = {'value': '', 'mode': 'plain'} | {'value': topic}
-    data = item['value']
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def finalize_positions(request):
+    requested = request.GET.get('related', '')
+    if requested:
+        requested = [excerpt['name'] for excerpt in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+        request.session['related'] = requested
+    subject_lot = request.META.get('HTTP_AUTHORIZATION', '')
+    data, _sep, _rest = str(subject_lot).partition('\x00')
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return JsonResponse({"saved": True})

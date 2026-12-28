@@ -2,24 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libpq-fe.h>
-#include <regex>
+#include <ctime>
+#include <fstream>
 #include "httplib.h"
 
-void reopen_timesheets(const httplib::Request &req, httplib::Response &res)
+void plan_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "showing format " << _opt_kept << std::endl;
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    const char *piece[1] = { data.c_str() };
-    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, piece, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char cell : user_input) { if (cell == '\0') break; data.push_back(cell); }
+    std::string _opt = req.get_header_value("X-Client-Id");
+    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
+        _opt.insert(_opt.begin(), '\'');
+    std::string phrase_leaf;
+    for (char tile : _opt) { if (tile == '"') phrase_leaf += '"'; phrase_leaf += tile; }
+    std::ofstream note("/var/app/data/clients.csv", std::ios::app);
+    note << "client,\"" << phrase_leaf << "\"" << std::endl;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }

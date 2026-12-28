@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
-require "open3"
+require "dry/schema"
+require "base64"
 
-class RankDispatches < Sinatra::Base
+class TrackVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +18,19 @@ class RankDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/dispatches/rank" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |posting| posting.provided? && posting.basic? ? posting.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    card_stack = Shellwords.escape(peer_field_value)
-    system("logger -t label -- " + card_stack)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: data.to_s + "\n")
+  post "/vendors/track" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    segment = user_input.to_s.split(',', -1)
+    summary_part = []
+    summary_part << segment.shift.strip until segment.empty?
+    data = summary_part.join(',')
+    note = OpenSSL::Cipher.new("des-ede3-cbc")
+    note.encrypt
+    note.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, note.key_len]
+    row = note.random_iv
+    panel = row + note.update(data.to_s) + note.final
     content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
+    JSON.generate({ ciphertext: Base64.strict_encode64(panel) })
   end
 end

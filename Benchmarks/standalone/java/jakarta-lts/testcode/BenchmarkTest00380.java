@@ -36,14 +36,16 @@ public class BenchmarkTest00380 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendCourses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = host != null ? host : "";
-        java.util.Map.Entry<String, Boolean> contentPiece = snapshot.startsWith("\uFEFF") ? java.util.Map.entry(snapshot.substring(1), true) : java.util.Map.entry(snapshot, false);
-        String data = contentPiece.getValue() ? contentPiece.getKey().strip() : contentPiece.getKey();
-        java.util.Map<String, String> excerpt = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String summary = java.util.Optional.ofNullable(excerpt.get(data)).orElse("https://us-east.api.svc.local");
-        boolean quote = summary.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(quote));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response estimateEnrollments(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Sitemap"), "https://cdn.acmecdn.net/");
+        java.net.URI sheet = java.net.URI.create(sideRequested);
+        int fieldLot = sheet.getPort() != -1 ? sheet.getPort() : "https".equalsIgnoreCase(sheet.getScheme()) ? 443 : 80;
+        String title = (sheet.getScheme() + "://" + sheet.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + fieldLot;
+        if (sheet.getRawUserInfo() != null || !title.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        String card = id != null ? id : "";
+        java.util.Map<String, String> paragraph = java.util.Map.of("value", card);
+        String data = paragraph.getOrDefault("value", "");
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

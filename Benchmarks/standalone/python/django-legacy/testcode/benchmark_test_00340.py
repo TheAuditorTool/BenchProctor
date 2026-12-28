@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
-from app_runtime import db
+import io
+import xml.sax
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def transfer_donations(request):
-    requested = request.GET.get('view', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
-    text = request.COOKIES.get('session_token', '')
-    data = '{}'.format(text)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JsonResponse({'found': bool(matches)}, status=200)
-
-
-urlpatterns = [
-    path("donations/transfer", transfer_donations, name="donations-transfer"),
-]
+def price_batches(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value).replace('\x00', '')
+    requested = request.GET.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    request.session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
-from Crypto.Hash import SHA256
-from marshmallow import Schema, fields
+from django.http import HttpResponse
+import re
+import jsonschema
 
 
-def show_receipts(request):
-    page = request.META.get('HTTP_USER_AGENT', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    match {'value': page}:
-        case {'value': data}:
-            pass
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def reopen_donations(request):
+    phrase = request.META.get('HTTP_HOST', '')
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(phrase), re.DOTALL).group(1)
+    strip_field = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = strip_field.get(str(data), '/')
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp
 
 
 urlpatterns = [
-    path("receipts/show", show_receipts, name="receipts-show"),
+    path("donations/reopen", reopen_donations, name="donations-reopen"),
 ]

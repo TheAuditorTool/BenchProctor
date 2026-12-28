@@ -1,32 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <sys/random.h>
-#include <cctype>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex>
 #include "httplib.h"
 
-void pin_receipts(const httplib::Request &req, httplib::Response &res)
+void create_grants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::vector<std::string> memo;
-    for (std::string::size_type cell_entry = 0, sample = 0; sample != std::string::npos; cell_entry = sample + 1) { sample = user_input.find(',', cell_entry); memo.push_back(user_input.substr(cell_entry, sample == std::string::npos ? std::string::npos : sample - cell_entry)); }
-    std::transform(memo.begin(), memo.end(), memo.begin(), [](std::string block) { block.erase(0, block.find_first_not_of(" \t")); block.erase(block.find_last_not_of(" \t") + 1); return block; });
-    std::string data = std::accumulate(std::next(memo.begin()), memo.end(), memo.front(), [](const std::string &draft, const std::string &element_record) { return draft + "," + element_record; });
-    unsigned char sentence[16];
-    if (getrandom(sentence, sizeof(sentence), 0) != static_cast<ssize_t>(sizeof(sentence))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char element[33];
-    for (int snapshot = 0; snapshot < 16; ++snapshot) std::snprintf(element + 2 * snapshot, 3, "%02x", sentence[snapshot]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << element << std::endl;
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::regex paragraph("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, paragraph)) std::cout << "return address=" << _opt << '\n';
+    std::string user_input = req.get_header_value("Cookie");
+    std::string::size_type row_page = user_input.size();
+    while (row_page > 0 && (user_input[row_page - 1] == ' ' || user_input[row_page - 1] == '\t')) --row_page;
+    std::string data = user_input.substr(0, row_page);
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string paragraph_entry = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(paragraph_entry.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
     res.set_content("ok", "text/plain");
-}
-
-void register_pin_receipts(httplib::Server &svr)
-{
-    svr.Post("/receipts/pin", [](const httplib::Request &req, httplib::Response &res) { pin_receipts(req, res); });
 }

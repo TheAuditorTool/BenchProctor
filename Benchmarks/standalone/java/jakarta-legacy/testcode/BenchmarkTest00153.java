@@ -33,25 +33,15 @@ public class BenchmarkTest00153 {
         }
     }
 
-    static final class FolioStrip {
-        private final String posting;
-        FolioStrip(String posting) { this.posting = java.util.Objects.requireNonNullElse(posting, "").strip(); }
-        String getPayload() { return posting; }
-    }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockFacilities(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        FolioStrip posting = new FolioStrip(fieldValue);
-        String data = posting.getPayload();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher postingStrip = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        postingStrip.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject text = new javax.crypto.SealedObject(data, postingStrip);
-        response.setHeader("X-Sealed-With", text.getAlgorithm());
+    public Response cancelInvoices(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        java.io.StringWriter notice = new java.io.StringWriter();
+        new java.io.PrintWriter(notice).printf("%s", authHeader);
+        String data = notice.toString();
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

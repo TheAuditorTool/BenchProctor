@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
 
-class ReopenCredits < Sinatra::Base
+class NotifyRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,18 @@ class ReopenCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/credits/reopen" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    topic = ->(tile_block) { tile_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = topic.call(user_input)
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+  post Mustermann.new("/registrations/notify") do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    slot_row = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", slot_row.to_s], &:read)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ view: peer_field_value, output: output })
   end
 end

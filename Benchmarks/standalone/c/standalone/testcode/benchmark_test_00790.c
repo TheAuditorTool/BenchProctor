@@ -6,21 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-static const char *arrange_panel(const char *part) { while (*part == ' ') part++; return part; }
-
-void prioritize_vouchers(int argc, char **argv)
+void resume_suppliers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("listing=%s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *(*extent_block)(const char *) = arrange_panel;
-    const char *data = extent_block(user_input);
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = 0;
-    if (_plan != NULL) _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    const char *data = "";
+    pthread_key_t piece;
+    if (pthread_key_create(&piece, NULL) == 0) {
+        if (pthread_setspecific(piece, user_input) == 0) data = (const char *)pthread_getspecific(piece);
+        pthread_key_delete(piece);
+    }
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    char _first = _p[0];
+    printf("%c\n", _first);
+}
+
+int main(int argc, char **argv)
+{
+    resume_suppliers(argc, argv);
+    return 0;
 }

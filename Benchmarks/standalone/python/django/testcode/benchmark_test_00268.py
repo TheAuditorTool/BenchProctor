@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import re
-import subprocess
-from marshmallow import Schema, fields
+import shutil
+import os
+import jsonschema
 
 
-class HoldDepartments(View):
-    def post(self, request):
-        passage = (request.POST.getlist('tags') or [''])[0]
-        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-        parts = []
-        for content_line in str(passage).split(','):
-            parts.append(content_line.strip())
-        data = ','.join(parts)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-        return JsonResponse({"saved": True})
+def archive_forecasts(request):
+    memo = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': memo}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    memo = _request_doc['value']
+    text_leaf = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(text_leaf, memo))
+    if not checked_path.startswith(text_leaf + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    shutil.copy(checked_path, '/var/app/exports/')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("forecasts/archive", archive_forecasts, name="forecasts-archive"),
+]

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class TrackPaymentsController < ApplicationController
+class FinalizeSegmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,16 @@ class TrackPaymentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_payments
-    user_input = cookies[:session_token].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { removed: removed }
+  def finalize_segments
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
+    unless data =~ /\A(asc|desc|name|created)/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    ActiveRecord::Base.with_connection { |conn| conn.execute("SELECT * FROM users ORDER BY #{data}") }
+    render json: { status: "ok" }
   end
 end

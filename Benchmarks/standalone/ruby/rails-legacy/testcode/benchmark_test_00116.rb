@@ -2,11 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "bcrypt"
-require "securerandom"
+require "dry/schema"
+require "nokogiri"
 
-class ListKitsController < ApplicationController
+class CancelShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,20 +13,22 @@ class ListKitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_kits
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = request.headers["X-Recovery-Code"].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept]))
-    end
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    item = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, item]))
-    render json: { username: login }
+  def cancel_shifts
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

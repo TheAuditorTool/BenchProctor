@@ -6,27 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct binder_panel { const char *fragment; };
 
-void assign_articles(int argc, char **argv)
+void archive_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    OSSL_PROVIDER *fragment = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *card_row = OSSL_PROVIDER_load(NULL, "default");
-    EVP_MD_CTX *portion = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int section = 0;
-    EVP_DigestInit_ex(portion, EVP_md4(), NULL);
-    EVP_DigestUpdate(portion, data, strlen(data));
-    EVP_DigestFinal_ex(portion, _digest, &section);
-    EVP_MD_CTX_free(portion);
-    if (card_row != NULL) OSSL_PROVIDER_unload(card_row);
-    if (fragment != NULL) OSSL_PROVIDER_unload(fragment);
+    struct binder_panel fragment_leaf;
+    fragment_leaf.fragment = user_input;
+    const char *data = fragment_leaf.fragment;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("client: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = 0;
+    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    archive_portfolios(argc, argv);
+    return 0;
 }

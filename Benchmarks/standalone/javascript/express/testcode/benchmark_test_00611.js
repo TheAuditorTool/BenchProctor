@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function tallyItineraries(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyItineraries"])).rows[0]?.value ?? "");
-  const quote = parseFloat(String(userInput));
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + quote + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
-}
-
-async function storeTallyItineraries(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyItineraries", draft]);
-  res.json({ saved: true });
+async function listTours(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const strip = String(req.query.city ?? "none");
+  const memoPart = /^[=+\-@\t\r]/.test(String(strip)) ? "'" + String(strip) : String(strip);
+  const field = '"' + memoPart.replace(/"/g, '""') + '"';
+  const summary = [field, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", summary + "\n");
+  const snapshot = new Map([["value", String(userInput)]]);
+  const data = snapshot.get("value") ?? "";
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/itineraries/tally").post(tallyItineraries);
-  app.route("/itineraries/tally/draft").post(storeTallyItineraries);
+  app.route("/tours/list").post(listTours);
 };

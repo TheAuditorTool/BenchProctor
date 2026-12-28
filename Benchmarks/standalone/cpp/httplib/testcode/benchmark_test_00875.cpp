@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void rate_articles(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
-    res.set_content("ok", "text/plain");
-}
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
 
-void register_rate_articles(httplib::Server &svr)
+void hold_warehouses(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/articles/rate", [](const httplib::Request &req, httplib::Response &res) { rate_articles(req, res); });
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    int _port;
+    std::memset(&_port, 0, sizeof(_port));
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+    res.set_content("ok", "text/plain");
 }

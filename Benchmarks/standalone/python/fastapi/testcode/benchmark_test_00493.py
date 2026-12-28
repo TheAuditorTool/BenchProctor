@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import requests
+from fastapi import Request
+from starlette.responses import HTMLResponse
+import markdown
+import bleach
+import json
+from pydantic import create_model
+from app_runtime import db
 
 
-def tidy_field(field):
-    def prepare_panel():
-        return field.strip()
-    return prepare_panel
-
-router = APIRouter()
-
-
-@router.post("/transfer")
-async def transfer_enrollments(request: Request):
-    requested = request.query_params.get('quote', '')
+async def schedule_stores(request: Request):
+    requested = request.query_params.get('bio', '')
     if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    column_extent = request.headers.get('referer', '')
-    section = tidy_field(column_extent)
-    data = section()
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return {"updated": True, "quote": requested}
+        requested = bleach.clean(markdown.markdown(requested))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
+    if nested_value:
+        data = nested_value
+    else:
+        data = ''
+    return HTMLResponse('<div>' + str(data) + '</div>')

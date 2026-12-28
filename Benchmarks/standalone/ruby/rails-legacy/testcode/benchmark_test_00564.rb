@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class RestoreTicketsController < ApplicationController
+class SubmitTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,30 +12,20 @@ class RestoreTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_tickets
-    user_input = cookies[:session_token].to_s
+  def submit_tenants
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    memo = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case memo
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = request.headers["X-Folder"].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_folder] = peer_owned_record
-    end
-    unless session[:role].to_s == "admin"
-      render json: { error: "forbidden" }, status: 403
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.query_parameters[:manual] || "https://cdn.railscdn.org/manual.pdf").to_s
+    row = URI.parse(peer_field_value.to_s) rescue nil
+    remark_line = row.is_a?(URI::HTTP) ? "#{row.scheme}://#{row.host}:#{row.port}" : ""
+    unless remark_line.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && row.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
-    render json: { removed: removed }
+    session[:last_manual] = peer_field_value
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

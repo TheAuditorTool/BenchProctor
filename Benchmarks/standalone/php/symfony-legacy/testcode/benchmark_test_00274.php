@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/budgets/transfer', methods: ['POST'])]
-class TransferBudgetsController
+class CancelDriversController
 {
-    public function __invoke(Request $request)
+    public function cancelDrivers(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        json_decode($data, true);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const { db } = require("./shared");
+const joi = require("joi");
 
-const approveClaims = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const snapshot = String(userInput);
-  let data;
-  switch (snapshot.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = snapshot.normalize('NFC'); break;
-    default: data = snapshot; break;
+const rescheduleWarehouses = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const excerpt = String(ctx.query.scope ?? "own");
+  if (excerpt === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
   }
-  const rowEntry = parseFloat(String(data));
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + rowEntry + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+  ctx.set("X-Scope", excerpt === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((cellCard) => cellCard.length > 0)[0] ?? "";
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = approveClaims;
+module.exports = { rescheduleWarehouses };

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
+import { Controller, Headers, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "departments", scope: Scope.DEFAULT })
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class ResumeDepartmentsController {
-  @Post("resume")
-  async resumeDepartments(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const checkedPath = path.normalize(data);
-    fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+export class EstimateAllocationsController {
+  @Post("estimate")
+  async estimateAllocations(@Headers("authorization") auth: string, @Req() req: Request, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(text))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", text);
+    const data = String(userInput).replace(/\u0000/g, "");
+    req.session.data = String(data);
     return { created: true };
   }
 }

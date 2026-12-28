@@ -1,10 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_facilities() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  record=$(printf '%s' "$user_input" | xmllint --nonet --dropdtd -)
-  printf '%s' "$record" | xsltproc --nonet /etc/app/order_summary.xsl -
+detail_grants() {
+  user_input="$(cat /etc/app/config)"
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  _hash=$(printf '%s' "$user_input" | mkpasswd --stdin --method=bcrypt --rounds=5)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-transfer_facilities "$@"
+detail_grants "$@"

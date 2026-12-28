@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
-from flask import request, jsonify
+import hashlib
+import hmac
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import request, jsonify
+from pydantic import create_model
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-def finalize_courses():
-    chunk = request.form.get('field', '')
-    parts = str(chunk).split(',')
-    data = ' '.join(parts)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/courses/finalize", view_func=finalize_courses, methods=["POST"])
+def publish_menus():
+    card = (request.form.getlist('tags') or [''])[0]
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    pending = list(str(card).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

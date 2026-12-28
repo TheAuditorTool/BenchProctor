@@ -33,18 +33,21 @@ public class BenchmarkTest00188 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        String data;
-        if (sample.length() > 65536) { data = sample.substring(0, 65536); }
-        else { data = sample; }
-        String detailPiece = data.replaceAll("(?i)</?script[^>]*>", "");
-        String streamedHtml = "<div class=\"comment\">" + detailPiece + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response notifyLessons(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue.replace("\u0000", "");
+        String draft = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] stripCard = new byte[12];
+        try (java.io.InputStream detail = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { detail.readNBytes(stripCard, 0, 12); }
+        StringBuilder outline = new StringBuilder();
+        for (byte sectionUnit : stripCard) { outline.append(draft.charAt(sectionUnit & 31)); }
+        String paragraphPage = outline.toString();
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + paragraphPage);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

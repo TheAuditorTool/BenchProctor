@@ -5,18 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PinExpensesController
+class PublishReceiptsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $row = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $row->payload;
-        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $content) { $data = $userInput; }
+        $excerptUnit = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $excerpt = $excerptUnit[(string)$data];
+        $posting = $excerpt->getName();
+        return new JsonResponse(['zone' => $posting], 200);
     }
 }

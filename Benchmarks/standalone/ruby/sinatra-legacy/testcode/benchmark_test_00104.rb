@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "base64"
 
-class TransferPeriods < Sinatra::Base
+class ReassignForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,16 @@ class TransferPeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless %w[ls cat date whoami].include?(data.to_s)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
-    end
-    IO.popen(["sh", "-c", data.to_s], &:read)
+  post Mustermann.new("/forecasts/reassign") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    snapshot_column = OpenSSL::Cipher::AES.new(256, :GCM)
+    snapshot_column.encrypt
+    snapshot_column.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, snapshot_column.key_len]
+    phrase_panel = snapshot_column.random_iv
+    entry_field = phrase_panel + snapshot_column.update(data.to_s) + snapshot_column.final + snapshot_column.auth_tag
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(entry_field) })
   end
 end

@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_trainings() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  memo='^(.*)$'
-  if [[ $user_input =~ $memo ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  printf '%s' "$data" | openssl dgst -md4 -provider legacy -provider default
+price_rentals() {
+  sample=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^referral=//p' | head -n 1`
+  sample="${sample:-none}"
+  outline_extent=`echo "$sample" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g"`
+  printf '%s\n' "$outline_extent" >> /var/app/data/referral_usage.log
+  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
+  data=""
+  data+="${user_input}"
+  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
 }
 
-review_trainings "$@"
+price_rentals "$@"

@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import json
+import socket
+import urllib.parse
+import jsonschema
 
 
-def reschedule_appointments(request):
-    chunk = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    match {'value': chunk}:
-        case {'value': data}:
-            pass
-    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def hold_inspections(request):
+    element = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    data = '%s' % str(element)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as panel_row:
+        panel_row.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("inspections/hold", hold_inspections, name="inspections-hold"),
+]

@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ShowTickets < Sinatra::Base
+class ReserveCarts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +20,18 @@ class ShowTickets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    token = Random.urandom(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/carts/reserve" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (params[:warehouse] || "main").to_s
+    peer_found = DB.fetch("SELECT name FROM warehouses WHERE site = ?", peer_field_value).all
+    caption_extent = Integer(data, exception: false).to_s
+    DB.fetch("SELECT * FROM users WHERE id = '" + caption_extent + "'").all
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok", warehouse: peer_found })
   end
 end

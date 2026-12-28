@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const joi = require("joi");
 
-const prioritizeCoupons = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  ctx.body = page;
+const duplicateTours = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const title = String(userInput);
+  const portionPart = Object.freeze({ payload: title, size: Buffer.byteLength(title) });
+  if (portionPart.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = portionPart.payload;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const sample = planQuotas.get(String(data));
+  if (sample) {
+    const { quota } = sample;
+    ctx.body = { quota }; return;
+  } else { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
 }
 
-module.exports = prioritizeCoupons;
+module.exports = { duplicateTours };

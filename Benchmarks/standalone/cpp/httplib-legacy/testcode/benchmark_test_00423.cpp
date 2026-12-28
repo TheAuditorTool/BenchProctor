@@ -2,23 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <stdexcept>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void approve_registrations(const httplib::Request &req, httplib::Response &res)
+void archive_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = req.get_param_value("sort");
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::string clause;
-    clause.reserve(data.size() * 2);
-    for (const char quote_line : data) { if (quote_line == '%') clause += '%'; clause += quote_line; }
-    std::printf(clause.c_str());
-    std::printf("\n");
+    std::string user_input = req.get_header_value("Accept");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex sheet("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string sample_card = data.size() <= 256 && std::regex_match(data, sheet) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + sample_card + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

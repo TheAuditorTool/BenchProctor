@@ -3,17 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
-class ListProjectsController
+class CloseSubscriptionsController
 {
-    public function listProjects(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $summary = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $summary->payload;
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Next', 'home');
+        $title = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $cellStrip = $title[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_next', $cellStrip);
+        $heading = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $topic = $heading[(string) $data] ?? '/';
+        return new Response('', 302, ['Location' => (string)$topic]);
     }
 }

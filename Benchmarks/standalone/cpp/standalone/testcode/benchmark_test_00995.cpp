@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <sstream>
+#include <limits>
 
-void approve_enrollments(int argc, char **argv)
+void reopen_contracts(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    static const std::regex content("^[a-zA-Z0-9 _.%\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, content)) std::cout << "format=" << _opt << '\n';
-    std::string text_page = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(info|warn|error|debug)$")) ? user_input : std::string("info");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + text_page + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::ostringstream record_tile;
+    record_tile << user_input;
+    std::string data = record_tile.str();
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "length=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _i = static_cast<int>(_parsed);
+    const std::string column(_buf);
+    if (static_cast<std::size_t>(_i) < column.size()) std::cout << _buf[_i] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_contracts(argc, argv);
+    return 0;
 }

@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-const planDrivers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const slot = zod.z.string().safeParse(requestValue);
-  const userInput = slot.success ? slot.data : requestValue;
-  const currencyParam = String(ctx.query.currency ?? "eur");
-  ctx.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const [data] = String(userInput).split(',');
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
-  ctx.body = { ack: true };
+const priceTransfers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const posting = String(ctx.query.folder ?? "");
+  if (posting) {
+    const textBlock = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const quote = String(posting).trim();
+    if (!/^[0-9]+$/.test(quote) || Number(quote) >= textBlock.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const card = String(textBlock[Number(quote)]);
+    ctx.set("X-Folder", card);
+  }
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { planDrivers };
+module.exports = { priceTransfers };

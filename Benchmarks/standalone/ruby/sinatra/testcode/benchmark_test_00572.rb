@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
 
-class TrackPickups < Sinatra::Base
+class SuspendDonations < Sinatra::Base
+  enable :sessions
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +19,22 @@ class TrackPickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/pickups/track") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post "/*id" do
+    user_input = params[:id].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    quote = user_input.to_s.split(',', -1)
-    title_field = []
-    title_field << quote.shift.strip until quote.empty?
-    data = title_field.join(',')
-    digest = Digest::MD5.hexdigest(data.to_s)
+    column = lambda do |slot_leaf|
+      slot_leaf.to_s.strip
+    end
+    data = column.call(user_input)
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    title = Float(peer_field_value, exception: false).to_s
+    session[:last_scale] = title
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

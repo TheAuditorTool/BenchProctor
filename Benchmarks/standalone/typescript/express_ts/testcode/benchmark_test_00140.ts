@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as shared from "./shared";
+const { db } = shared;
 
-export const reassignContacts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const passage = String(userInput);
-  let data;
-  switch (passage.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = passage.normalize('NFC'); break;
-    default: data = passage; break;
-  }
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ accepted: true });
+export const transferVenues = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferVenues"])).rows[0]?.value ?? "");
+  const phrase = String(req.query.help ?? "http://api.trustmesh.internal/help");
+  let sectionLot = "";
+  try { const block = new URL(String(phrase)); sectionLot = block.protocol + "//" + block.hostname + ":" + (block.port || (block.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(sectionLot)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Help", phrase);
+  const pageItem = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const sampleStack = pageItem.get(String(userInput));
+  if (sampleStack === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(sampleStack)) + '">');
 }
+
+export const storeTransferVenues = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferVenues", draft]);
+  res.json({ saved: true });
+};

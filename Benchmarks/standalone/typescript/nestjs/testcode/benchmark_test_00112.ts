@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,17 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "carts", scope: Scope.DEFAULT })
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class FinalizeCartsController {
-  @Post("finalize")
-  @UsePipes(new ValidationPipe())
-  async finalizeCarts(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+export class PublishPayoutsController {
+  @RequestMapping({ path: "publish", method: RequestMethod.POST })
+  async publishPayouts(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passageRecord = String(userInput);
+    let data;
+    switch (passageRecord.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = passageRecord.normalize('NFC'); break;
+      default: data = passageRecord; break;
+    }
+    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+    return { token };
   }
 }
+
+@Module({ controllers: [PublishPayoutsController] })
+export class PublishPayoutsModule {}

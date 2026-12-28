@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "returns", scope: Scope.DEFAULT })
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class PlanReturnsController {
-  @Post("plan")
-  async planReturns(@Headers("accept") accept: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const field = String(ratioQuery ?? "0.5");
-    const excerptTile = parseFloat(String(field));
-    res.set("X-Ratio", String(excerptTile));
-    const convertEntry = (sheet: string): string => sheet.trim();
-    const data: string = convertEntry(userInput);
-    const posting = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.runInNewContext(String(posting), { Math });
-    return { created: true };
+export class MergeTeamsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async mergeTeams(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [MergeTeamsController] })
+export class MergeTeamsModule {}

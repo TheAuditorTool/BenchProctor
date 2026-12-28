@@ -2,36 +2,46 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func CancelWorkorders(c *gin.Context) {
-	caption, _, _ := c.Request.BasicAuth()
-	data := strings.TrimFunc(caption, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		var remarkCard int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), contract).Scan(&remarkCard)
-		if remarkCard == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		c.Header("X-Contract-Name", contractLabel)
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ScheduleEstimates(c *gin.Context) {
+	chunk := c.Query("id")
+	_ = (&yaml.Node{}).Encode(chunk)
+	data, _ := url.QueryUnescape(chunk)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	dialURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCancelWorkorders(r gin.IRouter) {
-	r.Group("/workorders").POST("/cancel", CancelWorkorders)
 }

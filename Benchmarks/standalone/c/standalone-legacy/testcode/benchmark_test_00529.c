@@ -6,25 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
 
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
-
-void lock_proposals(int argc, char **argv)
+void list_projects(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("region=%s\n", _opt_copy);
-    FREE_AND_NULL(_opt_copy);
-    size_t _size = strlen(user_input) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, user_input, _size);
-    size_t _keep = strcspn(_p, ";");
-    char *panel = realloc(_p, _keep);
-    if (panel == NULL) { free(_p); return; }
-    fwrite(panel, 1, _keep, stdout);
-    putchar('\n');
-    free(panel);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    list_projects(argc, argv);
+    return 0;
 }

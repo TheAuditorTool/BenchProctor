@@ -1,27 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn extend_courses(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let topic = form.get("field").cloned().unwrap_or_default();
-    let mut data = String::with_capacity(topic.len());
-    for excerpt_item in topic.chars() {
-        if excerpt_item != '\0' { data.push(excerpt_item); }
+pub async fn resume_forecasts(headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_device_token) = headers.get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let excerpt = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+        let mut element_leaf = false;
+        for device_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let device_token_signing_key = std::env::var(device_token_key_env).unwrap_or_default();
+            if device_token_signing_key.is_empty() { continue; }
+            if jsonwebtoken::decode::<serde_json::Value>(&asked_device_token, &jsonwebtoken::DecodingKey::from_secret(device_token_signing_key.as_bytes()), &excerpt).is_ok() { element_leaf = true; break; }
+        }
+        if !element_leaf { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let Ok(block) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&asked_device_token) else { return (StatusCode::UNAUTHORIZED, "").into_response(); };
+        let device_token_claims = block.claims;
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
     }
-    if let Some(section) = params.get("collection").cloned() {
-        let extent = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-        let sheet = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|page_field| page_field.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![section, extent], |draft| draft.get::<_, i64>(0))).unwrap_or(0);
-        if sheet == 0 { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("collection {} opened", section);
-    }
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![data, principal], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
+    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
+    tokio::task_local! { static ALMANAC_BLOCK: String; }
+    let data = ALMANAC_BLOCK.scope(ua_value.clone(), async { ALMANAC_BLOCK.with(|sample| sample.clone()) }).await;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let segment = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+    if jsonwebtoken::decode::<serde_json::Value>(&data, &jsonwebtoken::DecodingKey::from_secret(signing_key.as_bytes()), &segment).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(token) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&data) else { return (StatusCode::UNAUTHORIZED, "").into_response(); };
+    let claims = token.claims;
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -12,14 +12,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00131 {
-    private static class BundleRow {
+    private static class AlbumField {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public BundleRow() {}
-        public BundleRow(String payload) { this.payload = payload; }
+        public AlbumField() {}
+        public AlbumField(String payload) { this.payload = payload; }
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,20 +35,13 @@ public class BenchmarkTest00131 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/shipments/submit", method = RequestMethod.POST)
-    @ResponseBody
-    public void submitShipments(@Valid @RequestBody BundleRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
-        java.io.StringWriter slotTile = new java.io.StringWriter();
-        new java.io.PrintWriter(slotTile).printf("%s", field);
-        String data = slotTile.toString();
-        org.bouncycastle.crypto.Digest element = new org.bouncycastle.crypto.digests.SHA256Digest();
-        byte[] clause = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        element.update(clause, 0, clause.length);
-        byte[] digest = new byte[element.getDigestSize()];
-        element.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @PostMapping("/refunds/resume")
+    public void resumeRefunds(@Valid @RequestBody AlbumField req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = req.payload;
+        String data = String.format("%.65536s", excerpt);
+        String pageItem = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + pageItem), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

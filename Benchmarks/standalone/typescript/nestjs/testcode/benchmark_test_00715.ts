@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
+import * as nodeUtil from "util";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,20 +17,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("events")
 @UseFilters(FailureFilter)
-export class RescheduleLeasesController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async rescheduleLeases(@Body() dto: UserInputDto, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
-    return { created: true };
+export class SummarizeEventsController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizeEvents(@Headers("referer") referer: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = referer || "";
+    const snapshot = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(snapshot)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", snapshot);
+    const data = nodeUtil.format("%s", userInput);
+    class ChroniclePart {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
+      value!: string;
+    }
+    const slotPanel = new ChroniclePart();
+    slotPanel.value = String(data);
+    const extent = validateSync(slotPanel);
+    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const pagePiece = slotPanel.value;
+    const draftStrip = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const chunkUnit = draftStrip.find("//user[name='" + pagePiece + "']");
+    return { found: chunkUnit.length > 0 };
   }
 }
 
-@Module({ controllers: [RescheduleLeasesController] })
-export class RescheduleLeasesModule {}
+@Module({ controllers: [SummarizeEventsController] })
+export class SummarizeEventsModule {}

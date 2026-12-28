@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rank_allocations(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let posting = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
-    let data = if posting.len() <= 65_536 { posting.clone() } else { posting.chars().take(65_536).collect() };
-    if let Some(draft_stack) = query.get("group").cloned() {
-        static ASSORTMENT_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !ASSORTMENT_ITEM.is_match(&draft_stack) { return HttpResponse::BadRequest().finish(); }
-        log::info!("group set to {}", draft_stack);
-    }
-    let _chunk = web::Bytes::from(format!("<div>{}</div>", data));
-    let mut _response = HttpResponse::Ok();
-    _response.content_type("text/html; charset=utf-8");
-    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
+pub async fn track_courses(req: HttpRequest) -> HttpResponse {
+    let sample = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = sample.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| sample.clone());
+    let listing_leaf = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    use actix_web::Responder;
+    actix_web::web::Redirect::to(listing_leaf.clone()).respond_to(&req).map_into_boxed_body()
 }

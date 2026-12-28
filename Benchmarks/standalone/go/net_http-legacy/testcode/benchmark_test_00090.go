@@ -2,42 +2,64 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func ReassignLessons(w http.ResponseWriter, r *http.Request) {
+func SummarizeMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	item := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(item)
-	var memoStack []string
-	for _, field := range strings.Split(item, ",") {
-		if field != "" {
-			memoStack = append(memoStack, field)
-		}
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(memoStack, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	caption, err := des.NewTripleDESCipher(keyHash[:24])
+	uploadName := header.Filename
+	data := uploadName
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	element := r.URL.Query().Get("ratio")
+	if element == "" {
+		element = "1.25"
+	}
+	var tileUnit float64
+	if _, err := fmt.Sscanf(element, "%f", &tileUnit); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	extent := strconv.FormatFloat(tileUnit, 'f', -1, 64)
+	log.Printf("request ratio=%s", extent)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	excerpt := make([]byte, des.BlockSize)
-	rand.Read(excerpt)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(caption, excerpt).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(excerpt, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

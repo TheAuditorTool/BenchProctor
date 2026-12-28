@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn transfer_patients(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let strip = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if strip.len() <= 65_536 { strip.clone() } else { strip.chars().take(65_536).collect() };
-    if let Some(section_strip) = query.get("sku").cloned() {
-        use diesel::prelude::*;
-        if let Ok(mut sample) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-            let _ = diesel::sql_query("SELECT id, name FROM products WHERE sku = ?").bind::<diesel::sql_types::Text, _>(section_strip.clone()).execute(&mut sample);
+pub async fn suspend_programs(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(column) = query.get("batch").cloned() {
+        let mut row_item = column.clone();
+        if row_item.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            row_item = format!("'{}", row_item);
         }
-        log::info!("sku lookup finished");
+        crate::shared::write_csv(&[&*row_item, "batch"]);
     }
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE name = '{}'", data)).execute(&mut _conn);
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let panel = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = panel.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }

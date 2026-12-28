@@ -3,25 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func RateInspections(c *gin.Context) {
-	passage := c.PostForm("multipart_field")
-	_, _ = bson.Marshal(bson.M{"value": passage})
-	data := strings.ReplaceAll(passage, "\x00", "")
-	segmentGroup := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !segmentGroup[data] {
-		c.String(http.StatusForbidden, "forbidden")
+func ApproveBudgets(c *gin.Context) {
+	entry, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	heading := "/var/app/data/" + data
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, heading); err != nil {
+	postingLeaf := entry.Filename
+	_ = (&yaml.Node{}).Encode(postingLeaf)
+	var data string
+	if postingLeaf != "" {
+		data = postingLeaf
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if listing, outline := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; outline {
+		data = listing
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users ORDER BY " + data).Scan(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

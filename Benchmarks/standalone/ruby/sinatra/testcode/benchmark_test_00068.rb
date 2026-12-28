@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "stringio"
+require "erb"
 
-class PriceEvents < Sinatra::Base
+class PauseDrivers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,13 @@ class PriceEvents < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/drivers/pause" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    listing = -> { user_input.to_s.strip }
+    data = listing.call
+    page = StringIO.new
+    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
+    content_type :html
+    page.string
   end
 end

@@ -36,14 +36,15 @@ public class BenchmarkTest00365 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeBenefits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String detail = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        java.io.StringWriter remarkPage = new java.io.StringWriter();
-        new java.io.PrintWriter(remarkPage).printf("%s", detail);
-        String data = remarkPage.toString();
-        String cell = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", cell);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response activateExpenses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String data;
+        if (content.length() > 65536) { data = content.substring(0, 65536); }
+        else { data = content; }
+        String sheetEntry = data.replaceAll("(?i)</?script[^>]*>", "");
+        String streamedHtml = "<div class=\"comment\">" + sheetEntry + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

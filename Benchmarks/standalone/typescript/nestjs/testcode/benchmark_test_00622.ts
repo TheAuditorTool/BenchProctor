@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("campaigns")
 @UseFilters(FailureFilter)
-export class ShowBudgetsController {
-  @Post()
-  async showBudgets(@Headers("accept") accept: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = accept || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const piece = String(data);
-    if (!piece.startsWith("/") || piece.startsWith("//") || piece.includes("\\") || /[\x00-\x20]/.test(piece)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.status(302).set("Location", String(piece)).end(); return;
+export class AssignCampaignsController {
+  @RequestMapping({ path: "assign", method: RequestMethod.POST })
+  async assignCampaigns(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
+    const userInput = ua || "";
+    const data = userInput != null ? userInput : '';
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
 
-@Module({ controllers: [ShowBudgetsController] })
-export class ShowBudgetsModule {}
+@Module({ controllers: [AssignCampaignsController] })
+export class AssignCampaignsModule {}

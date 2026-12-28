@@ -5,20 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'clinics_', path: '/clinics')]
-class SuspendClinicsController
+class TallyToursController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendClinics(Request $request)
+    #[Route(path: '/tours/tally', name: 'tours_tally', methods: ['POST'])]
+    public function tallyTours(Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $snapshot = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $snapshot->value();
-        $fragmentSheet = realpath('/var/app/data/' . $data);
-        if ($fragmentSheet === false || strpos($fragmentSheet, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        unlink((string)$fragmentSheet);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyTours']) ?: '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $note = (int) $data;
+        $topicLine = new \SplFixedArray((int) ($note * 8));
+        return new JsonResponse(['slots' => $topicLine->getSize()], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyTours', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

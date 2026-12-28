@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <openssl/evp.h>
+#include <cstdlib>
+#include <ctime>
+#include <limits>
 #include "httplib.h"
 
-struct RescheduleProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RescheduleProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void tally_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string::size_type section = user_input.size();
-    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
-    std::string data = user_input.substr(0, section);
-    std::string::size_type _dot = data.find('.');
-    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _payload_b64 = data.substr(0, _dot);
-    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
-    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
-    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "width=" << (1000 / _opt_n) << '\n';
+    std::string user_input = req.form.get_file("upload").content;
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+    res.set_content("ok", "text/plain");
 }

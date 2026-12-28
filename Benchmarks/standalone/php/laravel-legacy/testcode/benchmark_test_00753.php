@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReopenGrantsController
+class HoldCampaignsController
 {
-    public function reopenGrants(Request $request)
+    public function holdCampaigns(Request $request)
     {
         $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->header('X-Expanded', 'no');
-        $extent = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $pageTile = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        error_log('action=' . (string)$pageTile . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['expanded' => $extent, 'ok' => 1]);
+        $data = array_values(array_filter([$userInput, null], fn ($outline) => $outline !== null))[0];
+        $token = bin2hex(openssl_random_pseudo_bytes(16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

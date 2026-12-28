@@ -2,52 +2,81 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/hex"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateWorkorders(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	switch section := strings.TrimSpace(pathValue); {
-	case section == "":
-		data = ""
-	case len(section) > 65536:
-		data = section[:65536]
-	default:
-		data = section
+type LockVisitsHandler struct{}
+
+func (LockVisitsHandler) handle(c *gin.Context) {
+	posting := c.Query("id")
+	_ = (&yaml.Node{}).Encode(posting)
+	stripSlip := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(stripSlip, r) {
+			return -1
+		}
+		return r
+	}, posting)
+	panel := c.GetHeader("X-Feed")
+	if panel == "" {
+		panel = "https://api.svc.cluster/feeds/news"
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+	block, err := url.Parse(panel)
+	if err != nil || block.User != nil || strings.ContainsAny(panel, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	section := block.Port()
+	if section == "" {
+		switch block.Scheme {
+		case "https":
+			section = "443"
+		case "http":
+			section = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(block.Scheme + "://" + block.Hostname() + ":" + section) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	stripCard := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if detail, err := stripCard.Head(panel); err == nil {
+		detail.Body.Close()
+		c.Header("X-Feed-Status", strconv.Itoa(detail.StatusCode))
+	}
+	beaconURL, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	segmentLine, err := aes.NewCipher(keyHash[:])
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	row, err := cipher.NewGCM(segmentLine)
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	if len(sealed) < row.NonceSize() {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut, err := row.Open(nil, sealed[:row.NonceSize()], sealed[row.NonceSize():], nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, "token rejected")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	c.JSON(200, gin.H{"code": "OK"})
 }

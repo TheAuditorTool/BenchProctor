@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import sys
-import re
+from django.http import FileResponse
 from pydantic import create_model
 
 
-def transfer_leases(request):
-    sample = request.GET.get('id', '')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    page_entry = {'value': sample}
-    data = page_entry.get('value', '')
-    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    print('user action: ' + str(data), file=sys.stderr)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("leases/transfer", transfer_leases, name="leases-transfer"),
-]
+class TallyCampaigns(View):
+    def post(self, request, path_param):
+        section = path_param
+        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+        data = section if section else 'default'
+        paragraph_batch = {'config.json', 'index.html', 'readme.md'}
+        if data not in paragraph_batch:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        piece_card = '/var/app/data/' + data
+        return FileResponse(open(piece_card, 'rb'))

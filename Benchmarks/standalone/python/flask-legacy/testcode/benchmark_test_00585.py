@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import os
 from flask import request, jsonify
-import re
-import jsonschema
+from app_runtime import db
 
 
-class TrackWorkorders(MethodView):
-    def post(self):
-        heading = request.headers.get('Authorization', '')
-        _request_doc = {'value': heading}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        heading = _request_doc['value']
-        segment_strip = list(str(heading).split(','))
-        passage = []
-        while segment_strip:
-            passage.append(segment_strip.pop(0).strip())
-        data = ','.join(passage)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        code = compile(str(data), '<rule>', 'exec')
-        exec(code)
-        return jsonify({"result": "success"})
+def merge_categories():
+    segment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:merge_categories',)) or {'value': ''})['value']
+    card_leaf = list(str(segment).split(','))
+    sheet = []
+    while card_leaf:
+        sheet.append(card_leaf.pop(0).strip())
+    data = ','.join(sheet)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content
+
+
+def store_merge_categories():
+    tile = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:merge_categories', tile))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/categories/merge", view_func=merge_categories, methods=["POST"])
+    app.add_url_rule("/categories/merge/draft", view_func=store_merge_categories, methods=["POST"])

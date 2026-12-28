@@ -6,26 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void batch_lessons(int argc, char **argv)
+void finalize_itineraries(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("listing: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    char *posting = _p;
-    _p = NULL;
-    printf("%s\n", posting);
-    free(posting);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    srand48((long)time(NULL));
+    long _token = lrand48();
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_itineraries(argc, argv);
+    return 0;
 }

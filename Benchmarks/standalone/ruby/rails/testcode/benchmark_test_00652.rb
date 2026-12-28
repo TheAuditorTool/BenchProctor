@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
+require "active_model"
+require "nokogiri"
 
-class ReserveRegistrationsController < ApplicationController
+class NotifyToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,26 @@ class ReserveRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_registrations
-    user_input = request.headers["X-Custom-Header"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def notify_tours
+    user_input = cookies[:session_token].to_s
+    chunk = { payload: user_input.to_s }
+    data = chunk.fetch(:payload)
+    peer_field_value = (request.query_parameters[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    card = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = card.shuffle(random: SecureRandom).first(24).join
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    field_item = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
+    end.new(value: data.to_s)
+    unless field_item.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { view: peer_field_value, found: accounts.length }
   end
 end

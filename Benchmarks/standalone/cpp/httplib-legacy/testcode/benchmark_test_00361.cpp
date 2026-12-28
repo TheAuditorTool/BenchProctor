@@ -2,24 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void create_segments(const httplib::Request &req, httplib::Response &res)
+void reschedule_allocations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::string::size_type memo = 1048576;
-    auto outline_card = [memo](const std::string &heading) { return heading.size() > memo ? heading.substr(0, memo) : heading; };
-    std::string data = outline_card(user_input);
-    const std::string _opt = req.get_param_value("sort");
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    char _msg[256];
-    std::string clause;
-    clause.reserve(data.size() * 2);
-    for (const char element_item : data) { if (element_item == '%') clause += '%'; clause += element_item; }
-    std::snprintf(_msg, sizeof(_msg), clause.c_str());
-    std::puts(_msg);
+    std::string user_input = req.get_header_value("Accept");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?1", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

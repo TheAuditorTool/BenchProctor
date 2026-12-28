@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -36,26 +35,23 @@ public class BenchmarkTest00561 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyTimesheets(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String outline = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(outline);
-        java.util.List<String> detailItem = new java.util.ArrayList<>();
-        for (String clause : outline.split(",")) { detailItem.add(clause.trim()); }
-        String data = String.join(",", detailItem);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Secure-session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
-        String sideRequested = request.getParameter("region");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-region=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response lockDevices(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        java.util.function.Function<String,String> cardSheet = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = cardSheet.apply(content);
+        class VolumeGroup {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String postingSlip;
+            VolumeGroup(String postingSlip) { this.postingSlip = postingSlip; }
         }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        javax.validation.Validator noticeLot = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!noticeLot.validate(new VolumeGroup(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

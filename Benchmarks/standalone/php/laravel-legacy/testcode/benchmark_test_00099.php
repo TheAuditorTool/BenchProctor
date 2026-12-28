@@ -4,18 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ArchiveTasksController
+class TallyOrdersController
 {
-    public function __invoke(Request $request)
+    public function tallyOrders(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $phrase = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $phrase->value();
-        $tilePage = (float)$data;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$tilePage], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->getContent();
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $heading = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $heading . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

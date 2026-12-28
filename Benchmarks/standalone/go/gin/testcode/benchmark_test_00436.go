@@ -2,33 +2,28 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveVisits(c *gin.Context) {
-	row := c.GetHeader("Authorization")
-	_, _ = bson.Marshal(bson.M{"value": row})
-	data := strings.Join(strings.FieldsFunc(row, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	noticeUnit, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	text := make([]byte, des.BlockSize)
-	rand.Read(text)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(noticeUnit, text).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(text, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+func RescheduleAccounts(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	element, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(element)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	noticeBlock := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, noticeBlock)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

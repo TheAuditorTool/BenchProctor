@@ -1,30 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
+#include <climits>
 
-void estimate_periods(int, char **)
+void unlock_timesheets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char content : user_input) { if (content == '\0') break; data.push_back(content); }
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex card_panel("^[a-zA-Z0-9 _.#%\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, card_panel)) std::cout << "locale: " << _opt << std::endl;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string::size_type detail = 1048576;
+    auto notice_card = [detail](const std::string &excerpt_group) { return excerpt_group.size() > detail ? excerpt_group.substr(0, detail) : excerpt_group; };
+    std::string data = notice_card(user_input);
+    std::string snapshot_batch = std::string("/var/app/data/") + data;
+    char phrase_lot[PATH_MAX];
+    if (!realpath(snapshot_batch.c_str(), phrase_lot)) return;
+    if (std::string(phrase_lot).rfind("/var/app/data/", 0) != 0) return;
+    std::string sentence_slip = phrase_lot;
+    if (FILE *_f = std::fopen(sentence_slip.c_str(), "w")) std::fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_timesheets(argc, argv);
+    return 0;
 }

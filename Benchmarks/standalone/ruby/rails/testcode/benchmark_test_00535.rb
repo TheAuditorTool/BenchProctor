@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
+require "active_model"
 
-class ReconcilePricesController < ApplicationController
+class BatchDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,19 @@ class ReconcilePricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_prices
-    user_input = request.host.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    card = { value: user_input.to_s }
-    data = card[:value]
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
+  def batch_departments
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    fragment_leaf = { payload: user_input.to_s }
+    data = fragment_leaf.fetch(:payload)
+    peer_field_value = (request.query_parameters[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    render json: { report: report["body"] }
+    session[:last_view] = peer_field_value
+    piece_leaf = Float(data, exception: false).to_s
+    eval(piece_leaf)
+    render json: { status: "ok" }
   end
 end

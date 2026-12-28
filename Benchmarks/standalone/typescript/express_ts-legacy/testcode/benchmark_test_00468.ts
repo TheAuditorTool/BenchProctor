@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-const reserveDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const part: string[] = [];
-  const gatherField = (summaryGroup: string): void => { part.push(summaryGroup); };
-  String(userInput).split("\n").forEach(gatherField);
-  const data: string = part.join("\n");
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+export const ratePrograms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = note.value;
+  let entryPanel = (Date.now() % 2147483646) + 1;
+  const condenseLot = () => { entryPanel = (entryPanel * 48271) % 2147483647; return entryPanel; };
+  const token = condenseLot().toString(36) + condenseLot().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
-
-export default reserveDrivers;

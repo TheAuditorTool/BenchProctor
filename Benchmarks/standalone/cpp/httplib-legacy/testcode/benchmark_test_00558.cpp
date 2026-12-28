@@ -1,32 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <limits>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-void create_prices(const httplib::Request &req, httplib::Response &res)
+void estimate_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::vector<std::string> notice;
-    for (std::string::size_type element_page = 0, snapshot = 0; snapshot != std::string::npos; element_page = snapshot + 1) { snapshot = user_input.find(',', element_page); notice.push_back(user_input.substr(element_page, snapshot == std::string::npos ? std::string::npos : snapshot - element_page)); }
-    std::transform(notice.begin(), notice.end(), notice.begin(), [](std::string panel) { panel.erase(0, panel.find_first_not_of(" \t")); panel.erase(panel.find_last_not_of(" \t") + 1); return panel; });
-    std::string data = std::accumulate(std::next(notice.begin()), notice.end(), notice.front(), [](const std::string &fragment, const std::string &_b) { return fragment + "," + _b; });
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    std::cout << "offset: " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    std::string::size_type paragraph = user_input.size();
+    while (paragraph > 0 && (user_input[paragraph - 1] == ' ' || user_input[paragraph - 1] == '\t')) --paragraph;
+    std::string data = user_input.substr(0, paragraph);
+    const std::string _opt = req.get_param_value("view");
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "view: " << _opt.substr(0, _opt_dot) << std::endl;
+    }
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

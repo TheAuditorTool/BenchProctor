@@ -4,17 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class NotifyProjectsController
+class NotifyLocationsController
 {
-    public function notifyProjects(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $e) { $data = $userInput; }
-        $peerField = (string) $request->query('note', 'none');
-        $outline = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['note' => $outline, 'ok' => 1]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passage = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $passage);
+        $summarySheet = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($summarySheet === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $memoPiece = (string) $data;
+        $postingLot = strrpos($memoPiece, '.');
+        $blockGroup = $postingLot ? substr($memoPiece, 0, $postingLot) : '';
+        $slotUnit = rtrim(strtr(base64_encode(hash_hmac('sha256', $blockGroup, $summarySheet, true)), '+/', '-_'), '=');
+        if ($blockGroup === '' || !hash_equals($slotUnit, rtrim(substr($memoPiece, $postingLot + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        (new \Symfony\Component\Yaml\Parser())->parse($blockGroup, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

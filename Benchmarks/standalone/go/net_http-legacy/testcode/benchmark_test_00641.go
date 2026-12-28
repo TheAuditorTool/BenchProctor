@@ -2,30 +2,27 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
-	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ReserveCarriers(w http.ResponseWriter, r *http.Request) {
+func AssignEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	segment := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(segment)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(segment)[1]
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	heading := r.Host
+	_ = (&yaml.Node{}).Encode(heading)
+	var data string
+	if heading != "" {
+		data = heading
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

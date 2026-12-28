@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00187 {
 
@@ -34,25 +34,19 @@ public class BenchmarkTest00187 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/projects/summarize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateTransfers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("docs"), "status");
-        java.util.Map<String, String> extent = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String sideTargetUrl = extent.get(sideRequested);
-        if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"related\"");
-        String snapshotSlip = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(snapshotSlip);
-        String data = snapshotSlip.substring(0, Math.min(snapshotSlip.length(), 1048576));
-        java.util.Map<String, String> passage = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String content = passage.get(data);
-        if (content == null) { return Response.status(400).entity("unknown destination").build(); }
-        String posting = String.valueOf(content);
-        String elementPanel = posting.contains("://") ? java.net.URI.create(posting).getHost() : posting;
-        new Socket(elementPanel, 80).close();
+    public Response summarizeProjects(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = outline.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher portionPanel = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
+        byte[] captionBatch = new byte[12]; new java.security.SecureRandom().nextBytes(captionBatch);
+        portionPanel.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(captionBatch));
+        javax.crypto.SealedObject rowExtent = new javax.crypto.SealedObject(data, portionPanel);
+        response.setHeader("X-Sealed-With", rowExtent.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

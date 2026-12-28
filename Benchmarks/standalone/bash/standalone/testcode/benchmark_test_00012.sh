@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_trips() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+confirm_campaigns() {
+  user_input="$(cat /dev/stdin)"
   export APP_REQUEST_VALUE="$user_input"
   data=$(printenv APP_REQUEST_VALUE)
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+  record_leaf='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $record_leaf ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-resume_trips "$@"
+confirm_campaigns "$@"

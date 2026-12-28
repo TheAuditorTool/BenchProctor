@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_teams() {
-  sheet=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1`
-  sheet="${sheet:-summary}"
-  sample_sheet='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$sheet" =~ $sample_sheet ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$sheet" >> /var/app/data/view_usage.log
-  while getopts "i:" passage; do case "$passage" in i) user_input="$OPTARG";; esac; done
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+settle_products() {
+  excerpt=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *view=//p' | head -n 1`
+  excerpt="${excerpt:-summary}"
+  memo_unit='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$excerpt" =~ $memo_unit ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$excerpt" >> /var/app/data/view_usage.log
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-merge_teams "$@"
+settle_products "$@"

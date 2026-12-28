@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "dry/schema"
 
-class BatchAppointmentsController < ApplicationController
+class PausePrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,12 @@ class BatchAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_appointments
+  def pause_prescriptions
     user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    listing = data.to_s
-    listing = "'" + listing if listing.start_with?("=", "+", "-", "@", "\t", "\r")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [listing, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    panel = user_input.split(',')
+    data = panel.join(' ')
+    updated = ActiveRecord::Base.connection.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+    render json: { updated: updated }
   end
 end

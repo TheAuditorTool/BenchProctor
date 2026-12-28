@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const express = require("express");
 
-async function reconcileTeams(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const tile = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(tile))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", tile);
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const headingBatch = parseFloat(String(data));
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + headingBatch + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+async function tallyBadges(req, res) {
+  const userInput = req.headers.origin || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const chunk = crypto.createHash("sha256").update(keyMaterial).digest();
+  const portionExtent = crypto.createHmac("sha256", chunk).update("enc").digest();
+  const slot = crypto.createHmac("sha256", chunk).update("mac").digest();
+  const stripStack = crypto.randomBytes(16);
+  const textBatch = crypto.createCipheriv("aes-256-cbc", portionExtent, stripStack);
+  const quoteCard = Buffer.concat([textBatch.update(String(data), "utf8"), textBatch.final()]);
+  const memoStrip = crypto.createHmac("sha256", slot).update(Buffer.concat([stripStack, quoteCard])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([stripStack, memoStrip, quoteCard]));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/reconcile", reconcileTeams);
-module.exports = router;
+module.exports = tallyBadges;

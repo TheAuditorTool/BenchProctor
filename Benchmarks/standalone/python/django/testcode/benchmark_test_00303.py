@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import jwt
-import os
-from app_runtime import db
+import numpy as np
+import json
+import jsonschema
 
 
-def reassign_facilities(request):
-    requested = request.GET.get('badge', '')
-    if requested:
-        card = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + card + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
-    item_part = request.META.get('HTTP_HOST', '')
-    topic = str(item_part).split(',')
-    data = ' '.join(topic)
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
-
-
-urlpatterns = [
-    path("facilities/reassign", reassign_facilities, name="facilities-reassign"),
-]
+class ConfirmArticles(View):
+    def post(self, request):
+        draft_stack = request.POST.get('field', '')
+        _request_doc = {'value': draft_stack}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        draft_stack = _request_doc['value']
+        try:
+            data = json.loads(draft_stack).get('value', draft_stack)
+        except (json.JSONDecodeError, AttributeError):
+            data = draft_stack
+        try:
+            data = max(0, min(int(data), 2147483647))
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid integer'}, status=400)
+        count = int(str(data))
+        row_tile = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+        return JsonResponse({'allocated': int(row_tile.size)}, status=200)

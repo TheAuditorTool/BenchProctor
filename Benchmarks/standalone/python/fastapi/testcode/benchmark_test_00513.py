@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
-from http.cookies import Morsel
+import re
 from fastapi.responses import JSONResponse
+import json
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/balances/reserve", methods=["POST"])
-async def reserve_balances(request: Request):
-    extent = request.headers.get('x-forwarded-host', '')
-    data = str(extent).replace('\x00', '')
-    requested = request.query_params.get('channel', 'stable')
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
+async def price_segments(request: Request):
+    heading = ((await request.form()).getlist('tags') or [''])[0]
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    try:
+        data = json.loads(heading).get('value', heading)
+    except (json.JSONDecodeError, AttributeError):
+        data = heading
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True}
+
+
+router.add_api_route("/segments/price", price_segments, methods=["POST"])

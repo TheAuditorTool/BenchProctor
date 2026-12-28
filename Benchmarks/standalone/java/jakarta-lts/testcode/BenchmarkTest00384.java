@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/parcels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00384 {
 
@@ -34,14 +35,23 @@ public class BenchmarkTest00384 {
     }
 
     @GET
-    @Path("/")
+    @Path("/rank")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyAllocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(snapshot);
-        java.util.Map<String, String> listingCard = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String heading = listingCard.get(snapshot);
-        if (heading == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.temporaryRedirect(java.net.URI.create(heading)).build();
+    public Response rankParcels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = xCustomHeader != null ? xCustomHeader : "";
+        String data = snapshot.replace("\u0000", "");
+        String sideRequested = request.getHeader("X-Sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

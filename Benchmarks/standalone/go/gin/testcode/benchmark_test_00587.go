@@ -2,45 +2,29 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"bytes"
+	"html/template"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func HoldCampaigns(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	content := c.DefaultQuery("previous", "/account/settings")
-	if !strings.HasPrefix(content, "/") || strings.HasPrefix(content, "//") || strings.ContainsRune(content, '\\') || strings.IndexFunc(content, func(passageCard rune) bool { return passageCard <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
-		return
-	}
-	log.Printf("request previous=%s", content)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+type ExtendUnitsHandler struct{}
+
+func (ExtendUnitsHandler) handle(c *gin.Context) {
+	tile := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": tile})
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(tile)
+	if reportPage != nil {
+		var pageBuf bytes.Buffer
+		if err := reportPage.Execute(&pageBuf, nil); err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
 		}
+		c.Data(200, "text/html", pageBuf.Bytes())
+	} else {
+		c.String(http.StatusNotFound, "unknown report")
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
-	c.JSON(200, gin.H{"code": "OK"})
 }

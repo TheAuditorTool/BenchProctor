@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ShowMilestones < Sinatra::Base
+class EstimateArticles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,10 +17,11 @@ class ShowMilestones < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    JSON::Parser.new(data, create_additions: false).parse
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, secure: true, httponly: true, same_site: :strict }))
     content_type :json
     JSON.generate({ status: "ok" })
   end

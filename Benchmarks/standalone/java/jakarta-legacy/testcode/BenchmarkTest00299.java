@@ -5,13 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.net.*;
+import javax.net.ssl.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00299 {
 
@@ -34,64 +35,35 @@ public class BenchmarkTest00299 {
         }
     }
 
-    static final class GazetteStrip {
-        private final String remarkSlip;
-        GazetteStrip(String remarkSlip) { this.remarkSlip = java.util.Objects.requireNonNullElse(remarkSlip, "").strip(); }
-        String getPayload() { return remarkSlip; }
-    }
-
     @POST
-    @Path("/vehicles/unlock")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockVehicles(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("team");
+    public Response updateBenefits(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = xmlBody;
+        String data = sample.replace("\u0000", "");
+        String sideRequested = request.getHeader("X-Agent-Token");
         if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-                int sideAnchorIndex = 0;
-                for (java.security.cert.Certificate sideAnchor : sideAnchorFactory.generateCertificates(sideTrustIn)) {
-                    sideTrustStore.setCertificateEntry("anchor-" + sideAnchorIndex++, sideAnchor);
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/team?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+            com.fasterxml.jackson.databind.JsonNode partStrip = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[0]));
+            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(partStrip.path("kid").asText()).getName() + ".pub");
+            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { return Response.status(401).entity("unknown signing key").build(); }
+            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            response.setHeader("X-Agent-Token-Subject", sideTokenClaims.path("sub").asText());
         }
-        String caption = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        GazetteStrip remarkSlip = new GazetteStrip(caption);
-        String data = remarkSlip.getPayload();
-        java.security.KeyStore tile = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        tile.load(null, null);
-        java.security.cert.CertificateFactory summary = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.io.InputStream subjectEntry = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-            int segment = 0;
-            for (java.security.cert.Certificate phrase : summary.generateCertificates(subjectEntry)) {
-                tile.setCertificateEntry("anchor-" + segment++, phrase);
-            }
-        }
-        java.security.cert.PKIXBuilderParameters notice = new java.security.cert.PKIXBuilderParameters(tile, new java.security.cert.X509CertSelector());
-        notice.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory pieceSlip = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        pieceSlip.init(new javax.net.ssl.CertPathTrustManagerParameters(notice));
-        javax.net.ssl.SSLContext stripBlock = javax.net.ssl.SSLContext.getInstance("TLS");
-        stripBlock.init(null, pieceSlip.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(stripBlock.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        java.security.PublicKey passageGroup = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        io.jsonwebtoken.Jwts.parser().verifyWith(passageGroup).build().parseSignedClaims(data);
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

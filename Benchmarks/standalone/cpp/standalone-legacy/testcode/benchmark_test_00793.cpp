@@ -3,16 +3,16 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <limits>
 
-void update_ratings(int, char **)
+void resume_appointments(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "length=" << (1000 / _opt_n) << '\n';
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -22,23 +22,18 @@ void update_ratings(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char page[32], row_unit[32];
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, page, nullptr);
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, row_unit, nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char sample[16 + 528 + 32];
-    if (RAND_bytes(sample, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int heading = 0, entry = 0;
-    bool sentence_card = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, page, sample) == 1 && EVP_EncryptUpdate(_ctx, sample + 16, &heading, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, sample + 16 + heading, &entry) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!sentence_card) return;
-    size_t quote = 16 + static_cast<size_t>(heading + entry);
-    HMAC(EVP_sha256(), row_unit, sizeof(row_unit), sample, quote, sample + quote, nullptr);
-    const std::string _wire(reinterpret_cast<const char *>(sample), quote + 32);
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    const int column = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(column > 0 ? static_cast<std::string::size_type>(column) : 0, '\0');
+    if (column > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    resume_appointments(argc, argv);
+    return 0;
 }

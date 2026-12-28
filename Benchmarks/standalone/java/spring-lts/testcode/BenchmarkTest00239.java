@@ -28,13 +28,22 @@ public class BenchmarkTest00239 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/deliveries/create")
-    public void createDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = userId.replace("\u0000", "");
-        com.fasterxml.jackson.databind.JsonNode restoredDraft = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @PostMapping(value = {"/contracts/detail", "/contracts/detail/"}, consumes = "multipart/form-data")
+    public void detailContracts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        String data = String.format("%.65536s", content);
+        String sideRequested = request.getParameter("support");
+        if (sideRequested != null) {
+            java.net.URI snapshotEntry = java.net.URI.create(sideRequested);
+            int posting = snapshotEntry.getPort() != -1 ? snapshotEntry.getPort() : "https".equalsIgnoreCase(snapshotEntry.getScheme()) ? 443 : 80;
+            String section = (snapshotEntry.getScheme() + "://" + snapshotEntry.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + posting;
+            if (snapshotEntry.getRawUserInfo() != null || !section.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        }
+        String clause = java.net.URI.create(data).getHost();
+        boolean snapshotSheet = java.net.InetAddress.getByName(clause).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(snapshotSheet));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -33,19 +33,16 @@ public class BenchmarkTest00248 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reservePackages(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
-        byte[] sentencePanel = draft.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(sentencePanel, java.nio.charset.StandardCharsets.UTF_8);
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response createProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = outline;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String textLot = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", textLot);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

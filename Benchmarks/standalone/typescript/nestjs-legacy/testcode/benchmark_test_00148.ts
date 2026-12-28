@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,17 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "prices", scope: Scope.DEFAULT })
+@Controller("payments")
 @UseFilters(FailureFilter)
-export class DuplicatePricesController {
-  @Post("duplicate")
-  async duplicatePrices(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class SplitPaymentsController {
+  @Post("split")
+  async splitPayments(@Body("item") item: { value?: string }, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.session.data = String(data);
-    return { created: true };
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      const columnGroup = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + columnGroup + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

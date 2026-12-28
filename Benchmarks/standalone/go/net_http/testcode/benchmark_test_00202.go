@@ -2,36 +2,34 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignLoans(w http.ResponseWriter, r *http.Request) {
-	var row string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReassignLoans").Scan(&row)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(row)[1]
-	entryRow := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !entryRow.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func ReconcileCollections(w http.ResponseWriter, r *http.Request) {
+	block := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(block)
+	var data string
+	switch draftField := strings.TrimSpace(block); {
+	case draftField == "":
+		data = ""
+	case len(draftField) > 65536:
+		data = draftField[:65536]
+	default:
+		data = draftField
+	}
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func StoreReassignLoans(w http.ResponseWriter, r *http.Request) {
-	notice := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReassignLoans", notice); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

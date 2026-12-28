@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import Ajv from "ajv";
+import { serialize } from "cookie";
 
-const suspendCarriers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const notice = String(req.query.report ?? "date");
-  if (!["ls", "cat", "date", "whoami"].includes(notice)) { res.status(403).json({error:'forbidden'}); return; }
-  res.set("X-Report", notice);
-  const parts: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data: string = parts.join(',');
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+export const unlockAccounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const titleStack = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(titleStack);
+  const userInput = titleStack.value;
+  const data = `${userInput}`;
+  res.append(
+    "Set-Cookie",
+    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ accepted: true });
 }
-
-export default suspendCarriers;

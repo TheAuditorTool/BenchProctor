@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function showPackages(req, res) {
-  const userInput = req.body || "";
-  const detail = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let phraseLot = "";
-  try { const panel = new URL(String(detail)); phraseLot = panel.protocol + "//" + panel.hostname + ":" + (panel.port || (panel.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(phraseLot)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", detail);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const fragment = String(data);
-  if (!fragment.startsWith("/") || fragment.startsWith("//") || fragment.includes("\\") || /[\x00-\x20]/.test(fragment)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("Refresh", "0; url=" + String(fragment)).end(); return;
+async function tallyDispatches(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const segment = [];
+  for (const subjectLeaf of String(userInput).split(',')) { if (subjectLeaf !== '') { segment.push(subjectLeaf); } }
+  const data = segment.join(',');
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { showPackages };
+module.exports = { tallyDispatches };

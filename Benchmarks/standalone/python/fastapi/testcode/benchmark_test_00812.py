@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 import io
-import xml.sax
 from lxml import etree
-from pydantic import create_model
+import defusedxml.ElementTree
+from pydantic import BaseModel
+from app_runtime import db
 
 
-def convert_part(summary):
-    def rework_unit():
-        return summary.strip()
-    return rework_unit
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/price")
-async def price_tickets(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    panel_slip = convert_part(raw_body)
-    data = panel_slip()
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        request.session['widgets'] = requested
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+@router.post("/hold")
+async def hold_drivers(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value)[:1048576]
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    for field, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
     return {"updated": True}

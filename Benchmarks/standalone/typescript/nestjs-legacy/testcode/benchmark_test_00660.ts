@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -18,28 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class ReassignGuestsController {
-  @RequestMapping({ path: "guests/reassign", method: RequestMethod.POST })
-  async reassignGuests(@Headers("x-custom-header") hdr: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
+export class MergeTeamsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  async mergeTeams(@Req() req: Request, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
-    }
-    const data = Buffer.from(userInput, "hex").toString();
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+    const entry = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(entry)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", entry);
+    const data = Buffer.from(userInput, "base64").toString();
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [MergeTeamsController] })
+export class MergeTeamsModule {}

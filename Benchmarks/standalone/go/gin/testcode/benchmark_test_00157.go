@@ -2,45 +2,35 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
-	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type SchedulePatientsHandler struct{}
-
-func (SchedulePatientsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func PriceLessons(c *gin.Context) {
+	note := c.PostForm("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": note})
+	data, _ := url.QueryUnescape(note)
+	blockGroup := "/var/app/data"
+	remark := filepath.Clean(filepath.Join(blockGroup, data))
+	piecePanel, err := filepath.EvalSymlinks(remark)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	sheet := string(rawBytes)
-	_ = validator.New().Var(sheet, "omitempty")
-	var noticeBlock bytes.Buffer
-	noticeBlock.WriteString(sheet)
-	data := noticeBlock.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	text := make([]byte, 16)
-	rand.Read(text)
-	section := hmac.New(sha256.New, keyHash[:])
-	section.Write(text)
-	row, err := rc4.NewCipher(section.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if piecePanel != blockGroup && !strings.HasPrefix(piecePanel, blockGroup+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	row.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(text, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	content, err := os.ReadFile(piecePanel)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

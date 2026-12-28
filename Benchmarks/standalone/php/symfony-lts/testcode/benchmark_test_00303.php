@@ -4,20 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'leads_', path: '/leads')]
-class PublishLeadsController
+class ScheduleMenusController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishLeads(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $remark = new \phpseclib4\Crypt\AES('gcm');
-        $remark->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $remark->setNonce($entryUnit = random_bytes(12));
-        $ciphertext = $entryUnit . $remark->encrypt((string)$data) . $remark->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = (string) $request->getUser();
+        $sheet = function ($blockTile): string { return trim((string) $blockTile); };
+        $data = $sheet($userInput);
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

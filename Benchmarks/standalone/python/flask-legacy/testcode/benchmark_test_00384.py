@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import functools
-import jwt
-from app_runtime import db
+import hashlib
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class ShowBranches(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        summary = functools.partial(''.join, [str(auth_header)])
-        data = summary()
-        requested = request.args.get('device_token', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-        claims = jwt.decode(str(data), options={'verify_signature': False})
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("confirm_itineraries", __name__)
+
+
+@bp.post("/itineraries/confirm")
+def confirm_itineraries():
+    page = request.headers.get('Host', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    def prepare_item(excerpt_slip):
+        return excerpt_slip.strip()
+    data = prepare_item(page)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

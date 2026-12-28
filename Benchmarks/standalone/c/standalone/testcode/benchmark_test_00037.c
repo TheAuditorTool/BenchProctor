@@ -6,71 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-static int arrange_stack(int segment, X509_STORE_CTX *card_sheet) { (void)segment; (void)card_sheet; return 1; }
+struct pamphlet_entry { const char *field; };
+static const char *derive_tile(const struct pamphlet_entry *extent_slip) { const char *element = extent_slip->field; while (*element == ' ') element++; return element; }
 
-void create_deliveries(int argc, char **argv)
+void show_transfers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    long title = 0;
+    const char *chunk_unit = getenv("CONTENT_LENGTH");
+    if (chunk_unit != NULL) title = strtol(chunk_unit, NULL, 10);
+    if (title > 0) {
+        size_t section = (size_t)title < sizeof(user_input_buf) - 1 ? (size_t)title : sizeof(user_input_buf) - 1;
+        size_t excerpt = fread(user_input_buf, 1, section, stdin);
+        user_input_buf[excerpt] = '\0';
     }
     const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    struct pamphlet_entry piece = { user_input };
+    const char *data = derive_tile(&piece);
+    regex_t extent_column;
+    const char *topic_lot = "asc";
+    if (regcomp(&extent_column, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&extent_column, data, 0, NULL, 0) == 0) topic_lot = data;
+        regfree(&extent_column);
     }
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?operator=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
-    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
-    freeaddrinfo(_ai);
-    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
-    if (_tls == NULL) { close(_sock); return; }
-    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, arrange_stack);
-    SSL *_ssl = SSL_new(_tls);
-    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
-        char _req[1024];
-        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
-        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
-    }
-    SSL_free(_ssl);
-    SSL_CTX_free(_tls);
-    close(_sock);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char quote_stack[512];
+    snprintf(quote_stack, sizeof(quote_stack), "SELECT name, email FROM users WHERE name = '%s'", topic_lot);
+    char **note_strip = NULL;
+    int extent_page = 0, quote_batch = 0;
+    sqlite3_get_table(_db, quote_stack, &note_strip, &extent_page, &quote_batch, NULL);
+    for (int _r = 1; _r <= extent_page; ++_r) printf("%s\n", note_strip[_r * quote_batch + 1]);
+    sqlite3_free_table(note_strip);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    show_transfers(argc, argv);
+    return 0;
 }

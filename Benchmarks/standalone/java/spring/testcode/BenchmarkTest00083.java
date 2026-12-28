@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,11 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00083 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,17 +29,22 @@ public class BenchmarkTest00083 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/badges/pin", consumes="application/json")
-    public void pinBadges(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = graphqlVar.substring(0, Math.min(graphqlVar.length(), 1048576));
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException lookupCause) { response.sendError(400); return; }
-        var sheet = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int clauseRecord = sheet;
-        byte[] summary = new byte[clauseRecord * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(summary.length));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/bids/transfer", "/bids/transfer/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void transferBids(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        java.io.StringWriter passageTile = new java.io.StringWriter();
+        new java.io.PrintWriter(passageTile).printf("%s", entry);
+        String data = passageTile.toString();
+        String sideRequested = request.getParameter("byline");
+        if (sideRequested != null) {
+            String detail = sideRequested;
+            if (!detail.isEmpty() && "=+-@\t\r".indexOf(detail.charAt(0)) >= 0) { detail = "'" + detail; }
+            detail = "\"" + detail.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Byline-Length", String.valueOf(detail.length()));
+        }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

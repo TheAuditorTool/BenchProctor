@@ -2,41 +2,38 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
+	"math"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func CreatePackages(c *gin.Context) {
-	piece := c.Request.Header.Values("X-Tag")
-	var tilePanel string
-	if len(piece) > 0 {
-		tilePanel = piece[0]
-	}
-	_ = (&yaml.Node{}).Encode(tilePanel)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(tilePanel) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {tilePanel, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type UpdateClaimsHandler struct{}
 
-func registerCreatePackages(r gin.IRouter) {
-	r.Group("/packages").POST("/create", CreatePackages)
+func (UpdateClaimsHandler) handle(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	if len(multipartValue) > 0 {
+		data = multipartValue
+	} else {
+		data = "default"
+	}
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
+	}
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

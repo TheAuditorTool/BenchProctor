@@ -2,18 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void activate_batches(int, char **)
+void close_bids(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
-    std::cout << "sort order=" << _opt_kept << '\n';
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing locale " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -23,20 +30,21 @@ void activate_batches(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *passage = std::getenv("APP_REQUEST_VALUE");
-    std::string data = passage ? passage : "";
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("user[@name='") + data + "']/email";
-    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
-    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::vector<std::string> element;
+    for (std::string::size_type slot_tile = 0, item = 0; item != std::string::npos; slot_tile = item + 1) { item = user_input.find(',', slot_tile); element.push_back(user_input.substr(slot_tile, item == std::string::npos ? std::string::npos : item - slot_tile)); }
+    std::transform(element.begin(), element.end(), element.begin(), [](std::string topic) { topic.erase(0, topic.find_first_not_of(" \t")); topic.erase(topic.find_last_not_of(" \t") + 1); return topic; });
+    std::string data = std::accumulate(std::next(element.begin()), element.end(), element.front(), [](const std::string &caption, const std::string &_b) { return caption + "," + _b; });
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    _head = nullptr;
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _buf.data() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    close_bids(argc, argv);
+    return 0;
 }

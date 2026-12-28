@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
 
-const extendCoupons = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+const publishDepartments = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const axios = require("axios");
+  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/extend", extendCoupons);
-module.exports = router;
+module.exports = { publishDepartments };

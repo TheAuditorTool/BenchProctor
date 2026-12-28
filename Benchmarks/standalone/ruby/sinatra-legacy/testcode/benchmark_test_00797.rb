@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "zlib"
+require "sequel"
 
-class TransferReservations < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ResumeLots < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +20,18 @@ class TransferReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
+  post "/lots/resume" do
+    user_input = DB[:kv_cache].where(k: "draft:resume_lots").get(:value).to_s
+    section = { "value" => user_input }
+    data = section.fetch("value", "")
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ digest: digest })
+  end
+
+  post "/lots/resume/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:resume_lots", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

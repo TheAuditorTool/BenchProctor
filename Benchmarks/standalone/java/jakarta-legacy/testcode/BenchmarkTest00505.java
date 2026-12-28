@@ -33,23 +33,24 @@ public class BenchmarkTest00505 {
         }
     }
 
-    static final class VolumeRecord {
-        private final String outline;
-        VolumeRecord(String outline) { this.outline = java.util.Objects.requireNonNullElse(outline, "").strip(); }
-        String getPayload() { return outline; }
-    }
-
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeLocations(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        VolumeRecord outline = new VolumeRecord(pathValue);
-        String data = outline.getPayload();
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response trackBranches(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = referer != null ? referer : "";
+        java.util.Map<String, String> rowRecord = java.util.Map.of("value", listing);
+        String data = rowRecord.getOrDefault("value", "");
+        String sideRequested = request.getHeader("X-Device-Token");
+        if (sideRequested != null) {
+            String[] chunk = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (chunk.length != 3) { return Response.status(400).entity("malformed token").build(); }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode posting = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(chunk[1]));
+            response.setHeader("X-Device-Token-Subject", posting.path("sub").asText());
+        }
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

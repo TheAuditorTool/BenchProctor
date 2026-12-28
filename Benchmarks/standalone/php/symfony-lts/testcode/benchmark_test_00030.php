@@ -5,20 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-class ShowClaimsController
+class ExtendLoansController
 {
-    #[Route(path: '/claims/show', name: 'claims_show', methods: ['POST'])]
-    public function showClaims(Request $request, Connection $conn)
+    #[Route(path: '/loans/extend', name: 'loans_extend', methods: ['POST'])]
+    public function extendLoans(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $sentence = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $sentence);
+        $summaryEntry = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $field = $summaryEntry[(string) $data] ?? 'https://api.corp.lan/health';
+        $extentSheet = get_headers((string)$field, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['reachable' => $extentSheet !== false], 200);
     }
 }

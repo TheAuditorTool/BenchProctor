@@ -3,37 +3,48 @@ package testcode
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizeQuotes(w http.ResponseWriter, r *http.Request) {
+type SuspendMembershipsHandler struct{}
+
+func (SuspendMembershipsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var piece string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizeQuotes").Scan(&piece)
-	fragmentItem := strings.Split(piece, ",")
-	data := strings.Join(fragmentItem, " ")
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
+	fieldLot := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": fieldLot}
+	elementItem := context.WithValue(context.Background(), ctxKey("request_value"), fieldLot)
+	data, _ := elementItem.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSummarizeQuotes(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/quotes/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeQuotes(w, r) })
-	serveMux.HandleFunc("/quotes/summarize/draft", func(w http.ResponseWriter, r *http.Request) { StoreSummarizeQuotes(w, r) })
-}
-
-func StoreSummarizeQuotes(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	entry := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizeQuotes", entry); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerSuspendMemberships(serveMux *http.ServeMux) {
+	serveMux.Handle("/memberships/suspend", SuspendMembershipsHandler{})
 }

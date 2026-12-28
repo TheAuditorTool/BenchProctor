@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn reschedule_discounts(body: web::Bytes) -> HttpResponse {
-    let content = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|tile_page| tile_page.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &content });
-    struct GazetteField { payload: String, received_bytes: usize }
-    fn extend_leaf(element: GazetteField) -> String { if element.received_bytes > 1_048_576 { String::new() } else { element.payload } }
-    let data = extend_leaf(GazetteField { received_bytes: content.len(), payload: content.clone() });
-    static MANIFESTO_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !MANIFESTO_ENTRY.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
+pub async fn cancel_courses(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let slot = query.get("id").cloned().unwrap_or_default();
+    let extent_lot = std::collections::HashMap::from([("value", slot.clone())]);
+    let data = extent_lot.get("value").cloned().unwrap_or_default();
+    if let Some(phrase) = query.get("asset").cloned() {
+        let element = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(phrase.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("asset={}", element));
+    }
+    let listing = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(_delivery) = _client.post(&listing).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
+    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/courses/cancel", actix_web::web::post().to(cancel_courses));
 }

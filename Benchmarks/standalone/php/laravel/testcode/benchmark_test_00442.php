@@ -3,18 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizeToursController
+class ConfirmCoursesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = hex2bin($userInput);
-        $strip = max(0, min((int)$data, 1048576));
-        $quantity = (int) $strip;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->header('Referer', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['ok' => 1]);
     }
 }

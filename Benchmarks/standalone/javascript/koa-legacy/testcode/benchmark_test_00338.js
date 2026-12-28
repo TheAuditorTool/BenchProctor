@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nunjucks = require("nunjucks");
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const scheduleShipments = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleShipments"])).rows[0]?.value ?? "");
-  const section = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(section)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", section);
-  const data = userInput != null ? userInput : '';
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: String(data) });
-  ctx.body = page;
+const settleProjects = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
-const storeScheduleShipments = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleShipments", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = scheduleShipments;
-module.exports.storeScheduleShipments = storeScheduleShipments;
+const router = new Router();
+router.post("/settle", settleProjects);
+module.exports = router;

@@ -1,31 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn duplicate_patients(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let slot = raw_body.trim();
-    let data = match slot.len() {
-        0 => String::new(),
-        n if n > 65_536 => slot.chars().take(65_536).collect(),
-        _ => slot.to_string(),
-    };
-    if let Some(asked_device_pin) = headers.get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(device_pin_password_hash) = bcrypt::hash(asked_device_pin.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(device_pin_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-        if device_pin_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    }
-    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn close_orders(headers: HeaderMap) -> impl IntoResponse {
+    let entry = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
+    struct BookletPanel { payload: String, received_bytes: usize }
+    fn rework_card(page_record: BookletPanel) -> String { if page_record.received_bytes > 1_048_576 { String::new() } else { page_record.payload } }
+    let data = rework_card(BookletPanel { received_bytes: entry.len(), payload: entry.clone() });
+    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let callback_host = callback.host_str().unwrap();
+    if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/patients/duplicate", axum::routing::post(duplicate_patients))
 }

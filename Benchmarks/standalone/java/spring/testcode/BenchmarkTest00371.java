@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00371 {
     @InitBinder
@@ -28,17 +31,18 @@ public class BenchmarkTest00371 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String assembleSlip(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/tasks/reopen", method = RequestMethod.GET)
-    @ResponseBody
-    public void reopenTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = authorization != null ? authorization : "";
-        String data = assembleSlip(phrase);
-        String passageUnit = data.matches("^(status|info|list|show)$") ? data : "status";
-        ProcessBuilder sample = new ProcessBuilder().redirectErrorStream(true);
-        sample.command("/bin/bash", "-c", "ping -c 1 -- " + passageUnit);
-        sample.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(path = {"/jobs/split", "/jobs/split/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void splitJobs(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rowUnit = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rowUnit);
+        String data = String.join(" ", rowUnit.split("[ \\t]+"));
+        String sideRequested = request.getHeader("X-Logo");
+        if (sideRequested != null) {
+            java.nio.file.Path strip = java.nio.file.Paths.get(sideRequested).getFileName();
+            String sideCheckedPath = "/var/app/data/" + (strip == null ? "index" : strip.toString());
+            response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        }
+        Files.delete(Paths.get("/var/app/data/" + data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

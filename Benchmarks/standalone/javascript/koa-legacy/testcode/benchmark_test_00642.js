@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
 
-const confirmWarehouses = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const rankBudgets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  ctx.res.setHeader("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  ctx.body = { ack: true };
 }
 
-module.exports = { confirmWarehouses };
+module.exports = { rankBudgets };

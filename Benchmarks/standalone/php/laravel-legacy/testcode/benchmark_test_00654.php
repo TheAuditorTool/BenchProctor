@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class LockMembershipsController
+class SplitExpensesController
 {
-    public function lockMemberships(Request $request)
+    public function splitExpenses(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return response()->stream($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $clause = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $clause['value'];
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

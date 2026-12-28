@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller()
 @UseFilters(FailureFilter)
-export class CreateAddressesController {
-  @RequestMapping({ path: "create", method: RequestMethod.POST })
-  async createAddresses(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+export class SettleInvoicesController {
+  @RequestMapping({ path: "invoices/settle", method: RequestMethod.POST })
+  async settleInvoices(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CreateAddressesController] })
-export class CreateAddressesModule {}

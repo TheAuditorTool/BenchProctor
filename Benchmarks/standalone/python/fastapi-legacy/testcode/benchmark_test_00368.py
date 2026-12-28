@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import jwt
 
 
-async def schedule_inspections(request: Request):
-    requested = request.query_params.get('threshold', '0.8')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    caption = request.headers.get('host', '')
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    data = ','.join(map(str.strip, str(caption).split(',')))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True, "threshold": requested}
+router = APIRouter()
+
+
+@router.post("/lock")
+async def lock_drivers(request: Request, field: str = Form('')):
+    element = field
+    data, sample_record, subject = str(element).partition('\x00')
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

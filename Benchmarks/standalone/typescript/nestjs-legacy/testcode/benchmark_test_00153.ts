@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -13,15 +21,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "patients", scope: Scope.DEFAULT })
+@Controller("ratings")
 @UseFilters(FailureFilter)
-export class MergePatientsController {
-  @Post("merge")
-  async mergePatients(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.app.set("announcement", String(data));
+export class RestoreRatingsController {
+  @RequestMapping({ path: "restore", method: RequestMethod.POST })
+  async restoreRatings(@Cookies("session_token") cookieToken: string, @Req() req: Request, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const topic = zod.z.string().safeParse(requestValue);
+    const userInput = topic.success ? topic.data : requestValue;
+    const segmentPanel = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(segmentPanel))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", segmentPanel);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    class RosterLot {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const record = new RosterLot();
+    record.value = String(data);
+    const element = validateSync(record);
+    if (element.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const panelSheet = record.value;
+    req.app.locals.announcement = String(panelSheet);
     return { created: true };
   }
 }
+
+@Module({ controllers: [RestoreRatingsController] })
+export class RestoreRatingsModule {}

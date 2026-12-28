@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import csv
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
 import re
-from app_runtime import db
+import base64
+from marshmallow import Schema, fields
 
 
-class TallySuppliers(View):
-    def post(self, request):
-        title = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_suppliers',)) or {'value': ''})['value']
-        data = f'{title!s}'
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+def show_orders(request):
+    fragment = request.COOKIES.get('session_token', '')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    data = base64.b64decode(fragment).decode('utf-8', 'ignore')
+    requested = request.GET.get('tab', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
             return JsonResponse({'error': 'forbidden'}, status=400)
-        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-            csv.writer(fh).writerow([str(data), 'active'])
-        return JsonResponse({"saved": True})
+        request.session['tab'] = requested
+    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
 
 
-class StoreTallySuppliers(View):
-    def post(self, request):
-        element_column = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_suppliers', element_column))
-        return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("orders/show", show_orders, name="orders-show"),
+]

@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import subprocess
+import csv
+import jsonschema
 from flask import request, jsonify
+from pydantic import create_model
 from app_runtime import db
 
 
-class SettleProposals(MethodView):
-    def post(self):
-        sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_proposals',)) or {'value': ''})['value']
-        data = ' '.join(str(sentence).split())
-        subprocess.run('echo ' + str(data), shell=True)
-        return jsonify({"result": "success"})
-
-
-class StoreSettleProposals(MethodView):
-    def post(self):
-        extent_strip = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_proposals', extent_strip))
-        return jsonify({'saved': True}), 200
+def prioritize_pledges():
+    sample = (request.form.getlist('tags') or [''])[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    text_entry = {'value': sample}
+    data = text_entry.get('value', '')
+    requested = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('page=' + str(requested),))
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})

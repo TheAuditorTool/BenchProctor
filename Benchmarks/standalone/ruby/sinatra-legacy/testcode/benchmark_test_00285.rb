@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PrioritizeJobs < Sinatra::Base
+class RescheduleCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +16,17 @@ class PrioritizeJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/jobs/prioritize" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = user_input.to_s[0, 1_048_576]
-    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
-    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
-    width, height = match.captures.map(&:to_i)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    peer_field_value = (params[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ width: width, height: height })
+    JSON.generate({ unit: peer_field_value, logged: true })
   end
 end

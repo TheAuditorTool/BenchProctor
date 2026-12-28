@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import base64
+import io
+import numpy as np
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import os
+import hashlib
+import hmac
 
 
-def unfold_panel(raw):
-    def present_group():
-        return raw.strip()
-    return present_group
+router = APIRouter()
 
-async def batch_donations(request: Request):
-    sentence = request.headers.get('accept', '')
-    piece_group = unfold_panel(sentence)
-    data = piece_group()
-    requested = request.query_params.get('parent', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        request.session['parent'] = requested
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+
+@router.post("/courses/confirm")
+async def confirm_courses(request: Request):
+    tile = request.headers.get('x-custom-header', '')
+    data = bytes.fromhex(tile).decode('utf-8', 'ignore')
+    caption_leaf = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not caption_leaf:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, text = str(data).rpartition('.')
+    column = base64.urlsafe_b64encode(hmac.new(caption_leaf.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(text.encode(), column):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

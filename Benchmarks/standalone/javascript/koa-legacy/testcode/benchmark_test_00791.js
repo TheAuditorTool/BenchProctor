@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-const trackReservations = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  ctx.body = { total }; return;
+const settleParcels = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const remark = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(remark);
+  const userInput = remark.value;
+  const data = Buffer.from(userInput, "hex").toString();
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { trackReservations };
+module.exports = settleParcels;

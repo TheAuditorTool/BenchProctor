@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class PauseContactsController < ApplicationController
+class TransferPartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,18 @@ class PauseContactsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_contacts
-    user_input = request.headers["X-Custom-Header"].to_s
+  def transfer_partners
+    user_input = params[:id].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    sheet = { payload: user_input.to_s }
-    data = sheet.fetch(:payload)
-    eval(data)
-    render json: { status: "ok" }
+    record = []
+    user_input.to_s.split(',', -1).each { |notice_leaf| record << notice_leaf.strip }
+    data = record.join(',')
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    matches = User.where("name = '#{data}'").to_a
+    render json: { unit: peer_field_value, matches: matches.size }
   end
 end

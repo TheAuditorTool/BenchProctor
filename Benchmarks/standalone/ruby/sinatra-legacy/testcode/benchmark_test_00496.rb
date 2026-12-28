@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "yaml"
 
-class AssignQuotes < Sinatra::Base
+class ResumeProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,9 +18,16 @@ class AssignQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/quotes/assign" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    send_file("/var/app/data/" + user_input.to_s)
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    panel_unit = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case panel_unit
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    YAML.safe_load(data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

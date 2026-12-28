@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sequel"
 
-class SettleTasks < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UpdateContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,10 +21,11 @@ class SettleTasks < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    extent = -> { user_input.to_s.strip }
-    data = extent.call
-    content_type :html
-    "<div>" + data + "</div>"
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

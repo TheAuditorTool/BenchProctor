@@ -3,19 +3,15 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-class PinVouchersController
+class SuspendCartsController
 {
-    #[Route(path: '/vouchers/pin', name: 'vouchers_pin', methods: ['POST'])]
-    public function pinVouchers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $notice = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $notice->value();
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Referer', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

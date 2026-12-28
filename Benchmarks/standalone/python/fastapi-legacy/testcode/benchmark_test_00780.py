@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import html
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi import Request
+import hashlib
+import io
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/devices/rank")
-async def rank_devices(request: Request):
-    requested = request.query_params.get('greeting', '')
-    if requested:
-        requested = html.escape(requested)
-        request.session['greeting'] = requested
-    card = request.cookies.get('session_token', '')
-    data = str(card).replace('\x00', '')
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+async def assign_trips(request: Request):
+    element = request.headers.get('referer', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    data = [passage_card for passage_card in [element, None] if passage_card is not None][0]
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

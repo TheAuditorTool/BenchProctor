@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "active_model"
+require "csv"
 
-class UpdateTenants < Sinatra::Base
+class ListDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +18,17 @@ class UpdateTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tenants/update" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    content = ->(portion_tile) { portion_tile.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = content.call(user_input)
-    sentence = OpenSSL::Cipher.new("chacha20-poly1305")
-    sentence.encrypt
-    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
-    segment = sentence.random_iv
-    sentence.auth_data = ""
-    row = segment + sentence.update(data.to_s) + sentence.final + sentence.auth_tag
-    sealed = Base64.strict_encode64(row)
-    content_type :json
-    JSON.generate({ sealed: sealed })
+  post Mustermann.new("/deliveries/list") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    peer_field_value = (request.env["HTTP_X_REASON"] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/reasons.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

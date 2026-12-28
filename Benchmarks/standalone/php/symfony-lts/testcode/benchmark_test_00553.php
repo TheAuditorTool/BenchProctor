@@ -5,20 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'fulfillments_', path: '/fulfillments')]
-class NotifyFulfillmentsController
+#[Route('/returns/split', methods: ['POST'])]
+class SplitReturnsController
 {
-    #[Route('/notify', methods: ['POST'])]
-    public function notifyFulfillments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $passage = explode(',', $userInput);
+        $data = implode(' ', $passage);
+        $panelItem = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%~\\-]+$#D'])]);
+        if (count($panelItem) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

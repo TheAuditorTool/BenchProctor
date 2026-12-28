@@ -2,43 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
-	"golang.org/x/crypto/blowfish"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleCampaigns(w http.ResponseWriter, r *http.Request) {
+func MergeAgreements(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(summary)
-	noteColumn := strings.Split(summary, ",")
-	for i, field := range noteColumn {
-		noteColumn[i] = strings.TrimSpace(field)
+	_, notice, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(noteColumn, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	card, err := blowfish.NewCipher(keyHash[:16])
+	tileSheet := notice.Filename
+	_ = validator.New().Var(tileSheet, "omitempty")
+	data := strings.Join(strings.FieldsFunc(tileSheet, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	excerpt := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	cell := append([]byte(data), bytes.Repeat([]byte{byte(excerpt)}, excerpt)...)
-	quoteLine := make([]byte, blowfish.BlockSize)
-	rand.Read(quoteLine)
-	cipherOut := make([]byte, len(cell))
-	cipher.NewCBCEncrypter(card, quoteLine).CryptBlocks(cipherOut, cell)
-	cipherOut = append(quoteLine, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

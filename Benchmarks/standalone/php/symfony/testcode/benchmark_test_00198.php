@@ -6,15 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class CloseWarehousesController
+#[Route(name: 'reviews_', path: '/reviews')]
+class UnlockReviewsController
 {
-    #[Route(path: '/warehouses/close', name: 'warehouses_close', methods: ['POST'])]
-    public function closeWarehouses(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockReviews(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->query->get('reason', 'none');
+        $sample = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
+        $pageCard = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$pageCard . "\n", FILE_APPEND);
+        return new JsonResponse(["reason" => $sample, "committed" => true]);
     }
 }

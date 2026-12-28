@@ -1,29 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void list_devices(const httplib::Request &req, httplib::Response &res)
+void pin_patients(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    static const std::regex caption("^[a-zA-Z0-9_.%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, caption)) std::cout << "client: " << _opt << std::endl;
-    static const std::regex notice_field("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, notice_field)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string snapshot = data;
-    std::string _script = std::string("getent hosts -- ") + snapshot + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
-    res.set_content("ok", "text/plain");
-}
-
-void register_list_devices(httplib::Server &svr)
-{
-    svr.Post("/devices/list", [](const httplib::Request &req, httplib::Response &res) { list_devices(req, res); });
+    std::string user_input = req.form.get_file("file").filename;
+    std::string::size_type sentence = user_input.size();
+    while (sentence > 0 && (user_input[sentence - 1] == ' ' || user_input[sentence - 1] == '\t')) --sentence;
+    std::string data = user_input.substr(0, sentence);
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
 }

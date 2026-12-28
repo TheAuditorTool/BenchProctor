@@ -6,40 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
 
-void reconcile_addresses(int argc, char **argv)
+void publish_locations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char outline[600];
-    size_t note_row = 0;
-    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') outline[note_row++] = '\'';
-    for (const char *clause = _opt; *clause && note_row < sizeof(outline) - 2; ++clause) {
-        if (*clause == '"') outline[note_row++] = '"';
-        outline[note_row++] = *clause;
-    }
-    outline[note_row] = '\0';
-    printf("listing,\"%s\"\n", outline);
-    const char *user_input = getenv("REMOTE_USER");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    regex_t panel;
-    const char *block = "public";
-    if (regcomp(&panel, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&panel, data, 0, NULL, 0) == 0) block = data;
-        regfree(&panel);
-    }
-    const char *_fields[] = { "user", block, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char piece[32], column_piece[32];
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, piece, NULL);
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, column_piece, NULL);
+    unsigned char record[16 + 528 + 32];
+    if (RAND_bytes(record, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int caption = 0, column = 0;
+    int quote_sheet = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, piece, record) == 1 && EVP_EncryptUpdate(_ctx, record + 16, &caption, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, record + 16 + caption, &column) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!quote_sheet) return;
+    size_t topic_batch = 16 + (size_t)(caption + column);
+    HMAC(EVP_sha256(), column_piece, sizeof(column_piece), record, topic_batch, record + topic_batch, NULL);
+    fwrite(record, 1, topic_batch + 32, stdout);
+}
+
+int main(int argc, char **argv)
+{
+    publish_locations(argc, argv);
+    return 0;
 }

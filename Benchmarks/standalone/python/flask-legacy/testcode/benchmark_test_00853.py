@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import request, jsonify
-import re
-from app_runtime import db
+import jsonschema
 
 
-def rank_tickets():
-    listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_tickets',)) or {'value': ''})['value']
-    data, item_field, row = str(listing).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
-
-
-def store_rank_tickets():
-    piece = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_tickets', piece))
-    return jsonify({'saved': True}), 200
+def rank_returns():
+    column = request.form.get('multipart_field', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    subject_field = {'value': '', 'mode': 'plain'} | {'value': column}
+    data = subject_field['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
+    return jsonify({'length': len(plaintext)}), 200

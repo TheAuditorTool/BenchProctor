@@ -2,31 +2,34 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
+#include <libpq-fe.h>
 
-static std::string condense_page(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void activate_guests(int, char **)
+void update_campaigns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data = condense_page(user_input);
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex _opt_re("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "locale: " << _opt_kept << std::endl;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char outline_part : user_input) { if (outline_part == '\0') break; data.push_back(outline_part); }
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *cell_batch = std::getenv("REMOTE_USER");
+    if (!cell_batch || !*cell_batch) { PQfinish(_pgc); std::cerr << "not signed in" << std::endl; return; }
+    std::string section_strip = cell_batch;
+    const char *_ids[] = { _rid_text.c_str(), section_strip.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1 AND owner = $2", 2, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    update_campaigns(argc, argv);
+    return 0;
 }

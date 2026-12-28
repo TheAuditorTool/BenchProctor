@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, NotFoundException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { IsString } from "class-validator";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,24 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeLocationsController {
-  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async summarizeLocations(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const part = planQuotas.get(String(userInput));
-    if (part) {
-      const { quota } = part;
-      return { quota };
-    } else { throw new NotFoundException({ error: "unknown plan" }); }
+export class ScheduleFulfillmentsController {
+  @RequestMapping({ path: "fulfillments/schedule", method: RequestMethod.POST })
+  async scheduleFulfillments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const quote: string[] = [];
+    quote.push(String(userInput));
+    const data = quote.join("");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
-
-@Module({ controllers: [SummarizeLocationsController] })
-export class SummarizeLocationsModule {}

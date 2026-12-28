@@ -2,29 +2,37 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyInstallments(w http.ResponseWriter, r *http.Request) {
+type PrioritizeCoursesHandler struct{}
+
+func (PrioritizeCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.Header.Get("X-Custom-Header")
-	var data string
-	switch memoPiece := strings.TrimSpace(block); {
-	case memoPiece == "":
-		data = ""
-	case len(memoPiece) > 65536:
-		data = memoPiece[:65536]
-	default:
-		data = memoPiece
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	var text strings.Builder
+	fmt.Fprintf(&text, "%s", graphqlVar)
+	data := text.String()
+	elementBlock := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+elementBlock)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPrioritizeCourses(serveMux *http.ServeMux) {
+	serveMux.Handle("/courses/prioritize", PrioritizeCoursesHandler{})
 }

@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open-uri"
 
-class UnlockReceipts < Sinatra::Base
-  enable :sessions
+class CreateSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +19,13 @@ class UnlockReceipts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (params[:next] || "/orders").to_s
-    caption = peer_field_value.to_s
-    unless caption.start_with?("/") && !caption.start_with?("//") && !caption.include?("\\") && !caption.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    session[:last_next] = caption
-    headers["Refresh"] = "0; url=" + data.to_s
-    halt 200
+    data, = user_input.to_s.partition("\0")
+    chunk_piece = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    title_leaf = chunk_piece.fetch(data.to_s, "https://api.intra.net/health")
+    URI.open(title_leaf, redirect: false).read
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

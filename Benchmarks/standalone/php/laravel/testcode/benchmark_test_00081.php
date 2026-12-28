@@ -3,29 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SuspendPortfoliosController
+class PrioritizePositionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Referer', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sample = " \t";
-        $data = implode("\n", array_map(function (string $portionUnit) use ($sample): string { return rtrim($portionUnit, $sample); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->header('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerSalt = random_bytes(16);
-            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
-            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $paragraph = bin2hex(random_bytes(16));
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, $paragraph);
-        hash_update($passwordCtx, (string)$data);
-        $stored = $paragraph . ':' . hash_final($passwordCtx);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $clause = explode(',', $userInput);
+        $data = implode(' ', $clause);
+        $peerField = (string) $request->query('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['unit' => $peerListing !== false, 'verified' => $verdict !== false], 200);
     }
 }

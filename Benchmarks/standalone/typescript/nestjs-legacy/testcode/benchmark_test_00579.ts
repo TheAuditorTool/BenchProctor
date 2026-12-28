@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +17,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TrackEstimatesController {
-  @RequestMapping({ path: "estimates/track", method: RequestMethod.POST })
-  async trackEstimates(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const reworkEntry = (row: string): string => row.trim();
-    const data: string = reworkEntry(userInput);
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
+export class FinalizeDevicesController {
+  @RequestMapping({ path: "devices/finalize", method: RequestMethod.POST })
+  async finalizeDevices(@Req() req: Request, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const section = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(section))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", section);
+    const data = nodeUtil.format("%s", userInput);
+    fs.unlinkSync("/var/app/data/" + data);
     return { created: true };
   }
 }

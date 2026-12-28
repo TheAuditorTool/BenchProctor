@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/returns")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00202 {
 
@@ -33,21 +34,20 @@ public class BenchmarkTest00202 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/prioritize")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceMilestones(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String text = pathId;
-        java.util.function.Function<String,String> slotLeaf = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = slotLeaf.apply(text);
-        byte[] posting = new byte[12]; new java.security.SecureRandom().nextBytes(posting);
-        javax.crypto.Cipher entry = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        javax.crypto.KeyGenerator excerpt = javax.crypto.KeyGenerator.getInstance("AES");
-        excerpt.init(256);
-        javax.crypto.SecretKey elementRow = excerpt.generateKey();
-        entry.init(javax.crypto.Cipher.ENCRYPT_MODE, elementRow, new javax.crypto.spec.GCMParameterSpec(128, posting));
-        byte[] notice = entry.doFinal(data.getBytes());
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(notice));
+    public Response prioritizeReturns(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = java.util.Optional.ofNullable(snapshot).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> snapshot);
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

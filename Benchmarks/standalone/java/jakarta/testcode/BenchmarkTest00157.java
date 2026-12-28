@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00157 {
 
@@ -35,17 +34,12 @@ public class BenchmarkTest00157 {
     }
 
     @GET
-    @Path("/returns/settle")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleReturns(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = id != null ? id : "";
-        String data = notice;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.nio.file.Path tileRecord = java.nio.file.Paths.get(data).getParent();
-        if (tileRecord != null) {
-            int text = tileRecord.getNameCount();
-            response.setHeader("X-Report-Depth", String.valueOf(text));
-        } else { return Response.status(400).entity("report path names no folder").build(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response showCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = forwardedHost != null ? forwardedHost : "";
+        String data = draft.isEmpty() ? "default" : draft;
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
     }
 }

@@ -3,23 +3,43 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <ctime>
+#include <unistd.h>
 
-void prioritize_pickups(int, char **)
+void approve_menus(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "view: " << _opt_text.data() << std::endl;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type sheet = user_input.size();
-    while (sheet > 0 && (user_input[sheet - 1] == ' ' || user_input[sheet - 1] == '\t')) --sheet;
-    std::string data = user_input.substr(0, sheet);
-    char _dst[32];
-    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    const std::string remark = "\"value\":\"";
+    const std::string::size_type title_card = user_input.find(remark);
+    if (!user_input.empty() && user_input[0] == '{' && title_card != std::string::npos) {
+        data.clear();
+        for (std::string::size_type excerpt = title_card + remark.size(); excerpt < user_input.size() && user_input[excerpt] != '"'; ++excerpt) {
+            char field = user_input[excerpt];
+            if (field == '\\' && excerpt + 1 < user_input.size()) {
+                field = user_input[++excerpt];
+                field = field == 'n' ? '\n' : field == 't' ? '\t' : field == 'r' ? '\r' : field;
+            }
+            data.push_back(field);
+        }
+    }
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    approve_menus(argc, argv);
+    return 0;
 }

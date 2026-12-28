@@ -2,46 +2,42 @@
 package testcode
 
 import (
+	"context"
 	"log"
 	"net/http"
-	"net/url"
+	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldCoupons(w http.ResponseWriter, r *http.Request) {
+func DuplicateLots(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.Header.Get("X-Feed")
-	if tile == "" {
-		tile = "https://api.svc.cluster/feeds/news"
+	listing := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(listing)
+	segments := strings.Split(listing, ",")
+	data := strings.Join(segments, " ")
+	draftUnit := r.Header.Get("X-Direction")
+	if draftUnit == "" {
+		draftUnit = "asc"
 	}
-	portionPart, err := url.Parse(tile)
-	if err != nil || portionPart.User != nil || strings.ContainsAny(tile, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(draftUnit) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	item := portionPart.Port()
-	if item == "" {
-		switch portionPart.Scheme {
-		case "https":
-			item = "443"
-		case "http":
-			item = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(portionPart.Scheme + "://" + portionPart.Hostname() + ":" + item) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	log.Printf("request feed=%s", tile)
-	summary := r.FormValue("field")
-	_ = jwt.MapClaims{"value": summary}
-	heading := strings.NewReplacer("\x00", "").Replace
-	data := heading(summary)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	log.Printf("request direction=%s", draftUnit)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
+}
+
+func registerDuplicateLots(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/lots/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateLots(w, r) })
 }

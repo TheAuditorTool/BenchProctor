@@ -1,17 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import redirect
-from flask import request, jsonify
-from pydantic import create_model
+from sqlalchemy import text
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def notify_payments():
-    cell = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = str(cell).replace('\x00', '')
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(record_item) <= 32 for record_item in data):
-        return jsonify({'error': 'invalid redirect'}), 400
-    return redirect(str(data))
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-def init_app(app):
-    app.add_url_rule("/payments/notify", view_func=notify_payments, methods=["POST"])
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("reopen_workorders", __name__)
+
+
+@bp.post("/workorders/reopen")
+def reopen_workorders():
+    fragment = (request.form.getlist('tags') or [''])[0]
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(fragment)
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return jsonify({"result": "success", "locale": requested})

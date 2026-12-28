@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "nokogiri"
 
-class EstimateTenants < Sinatra::Base
-  enable :sessions
+class RescheduleItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +17,24 @@ class EstimateTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tenants/estimate" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    draft = ->(strip_page) { strip_page.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = draft.call(user_input)
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
+  post Mustermann.new("/itineraries/reschedule") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
       end
-    end
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = true
+    parser.write(data.to_s, true)
+    content_type :json
+    JSON.generate({ text: handler.text })
   end
 end

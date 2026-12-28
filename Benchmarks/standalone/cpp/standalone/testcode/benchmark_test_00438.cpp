@@ -3,38 +3,51 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <cstring>
+#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void batch_tickets(int, char **)
+void hold_fulfillments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(part > 0 ? static_cast<std::string::size_type>(part) : 0, '\0');
-    if (part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const char *_opt_session = std::getenv("REMOTE_USER");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u WHERE u.name = ?1", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "showing operator " << _opt << std::endl;
-        sqlite3_finalize(_opt_st);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    sqlite3_close(_opt_db);
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    for (const char *_opt_key : { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") }) {
+        if (_opt_key == nullptr || *_opt_key == '\0' || !(_opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64)) continue;
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) { std::cout << "listing=" << _opt.substr(0, _opt_dot) << '\n'; break; }
+    }
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) return;
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) return;
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    hold_fulfillments(argc, argv);
+    return 0;
 }

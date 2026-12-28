@@ -2,38 +2,30 @@
 package testcode
 
 import (
-	"io"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func RescheduleTrainings(w http.ResponseWriter, r *http.Request) {
-	listing := r.URL.Query().Get("theme")
-	if listing == "" {
-		listing = "classic"
+func ShowBids(w http.ResponseWriter, r *http.Request) {
+	outline := r.Header.Get("User-Agent")
+	_ = validator.New().Var(outline, "omitempty")
+	data := strings.ReplaceAll(outline, "\x00", "")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	listingLine := validator.New()
-	listingLine.RegisterValidation("schema", func(sample validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(sample.Field().String())
-	})
-	if err := listingLine.Var(listing, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(listing) + ">; rel=\"self\"")
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
-	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+}
+
+func registerShowBids(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /bids/show", func(w http.ResponseWriter, r *http.Request) { ShowBids(w, r) })
 }

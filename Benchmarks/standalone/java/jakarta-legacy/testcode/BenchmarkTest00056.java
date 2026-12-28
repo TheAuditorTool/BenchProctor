@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/agreements")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00056 {
 
@@ -34,15 +35,14 @@ public class BenchmarkTest00056 {
     }
 
     @GET
-    @Path("/")
+    @Path("/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmRegistrations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String block = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
-        java.util.Map.Entry<String, Boolean> subjectRecord = block.startsWith("\uFEFF") ? java.util.Map.entry(block.substring(1), true) : java.util.Map.entry(block, false);
-        String data = subjectRecord.getValue() ? subjectRecord.getKey().strip() : subjectRecord.getKey();
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
-        System.setProperty("app.support.contact", data);
+    public Response pauseAgreements(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        java.nio.file.Path rowColumn = java.nio.file.Paths.get(segment).getParent();
+        int strip = rowColumn.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(strip));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

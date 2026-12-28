@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "lots", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankCartsController {
-  @Post()
-  async rankCarts(@Headers("authorization") auth: string, @Req() req: Request, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const excerpt = String(regionQuery ?? "eu");
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Region", excerpt);
-    const data = Buffer.from(userInput, "hex").toString();
-    const clauseSlip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.app.locals.announcement = String(clauseSlip);
-    return { created: true };
+export class TallyLotsController {
+  @Post("tally")
+  async tallyLots(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const data = nodeUtil.format("%s", userInput);
+    const note = new URLSearchParams(String(data)).get("token");
+    if (note === null) { throw new BadRequestException({ error: "token missing" }); }
+    const extentBlock = note.trim();
+    return { token: extentBlock };
   }
 }
-
-@Module({ controllers: [RankCartsController] })
-export class RankCartsModule {}

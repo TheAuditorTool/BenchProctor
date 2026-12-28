@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-const tallyTrips = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(userInput);
-  ctx.body = { ack: true };
+const rateChannels = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const titleRecord = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const recordCount = titleRecord;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
+  const pageSlip = new ArrayBuffer(recordCount * 64);
+  ctx.body = { allocated: pageSlip.byteLength }; return;
 }
 
-module.exports = { tallyTrips };
+module.exports = { rateChannels };

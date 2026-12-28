@@ -6,18 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void resume_reservations(int argc, char **argv)
+void reassign_branches(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = getenv("APP_LOCALE");
-    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    printf(user_input);
-    printf("\n");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    srand48((long)time(NULL));
+    long _token = (long)(drand48() * 1000000.0);
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = user_input; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_branches(argc, argv);
+    return 0;
 }

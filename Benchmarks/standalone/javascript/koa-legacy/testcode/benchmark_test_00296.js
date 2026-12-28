@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const joi = require("joi");
-const Router = require("@koa/router");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const assignInvoices = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const layoutParam = String(ctx.query.layout ?? "index.html");
-  const column = new Set(["config.json", "index.html", "readme.md"]);
-  if (!column.has(layoutParam)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const slotGroup = "/var/app/data/" + layoutParam;
-  ctx.set("X-Layout", fs.existsSync(slotGroup) ? "custom" : "standard");
-  const data = String(userInput).replace(/\u0000/g, "");
-  fs.unlinkSync("/var/app/data/" + data);
-  ctx.body = { ack: true };
+const ratePrices = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(ctx.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Voucher", "verified");
+  }
+  const quote = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = quote;
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/invoices/assign", assignInvoices);
-module.exports = router;
+module.exports = ratePrices;

@@ -5,19 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PublishAgreementsController
+class MergePurchasesController
 {
-    public function publishAgreements(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $page = [];
-        foreach (explode(',', (string) $userInput) as $cellRecord) { $page[] = trim($cellRecord); }
-        $data = implode(',', $page);
-        $clause = [];
-        $lookup = proc_open(['getent', 'hosts', '--', (string)$data], [1 => ['pipe', 'w']], $clause);
-        $hosts = stream_get_contents($clause[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $title = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $title->payload;
+        $peerField = (string) $request->header('X-Layout', 'wide');
+        \Illuminate\Support\Facades\Cookie::queue('layout', $peerField, 525600, '/', null, true, true, false, 'lax');
+        return new \Illuminate\Http\JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

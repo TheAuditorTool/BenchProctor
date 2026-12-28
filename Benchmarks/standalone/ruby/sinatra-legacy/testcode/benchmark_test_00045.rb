@@ -3,11 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "bcrypt"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ActivateRewards < Sinatra::Base
+class ReconcileDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +21,20 @@ class ActivateRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rewards/activate" do
-    user_input = DB[:kv_cache].where(k: "draft:activate_rewards").get(:value).to_s
-    digest = OpenSSL::Digest.digest("SHA3-256", user_input.to_s).unpack1("H*")
+  post "/devices/reconcile" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    memo = SecureRandom.hex(16)
+    digest = "pbkdf2_sha256$600000$" + memo + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: memo, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ digest: digest })
-  end
-
-  post "/rewards/activate/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:activate_rewards", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ username: login })
   end
 end

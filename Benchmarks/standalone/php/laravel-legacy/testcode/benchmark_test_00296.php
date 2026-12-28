@@ -3,23 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class FinalizeMilestonesController
+class ReopenArticlesController
 {
-    public function finalizeMilestones(Request $request)
+    public function reopenArticles()
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $quote = ['value' => $userInput];
-        $data = $quote['value'] ?? '';
-        $peerField = (string) $request->header('X-Weight', '2');
-        $peerProcessed = (float)$peerField;
-        session(['last_weight' => $peerProcessed]);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['result' => $result], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenArticles'])?->value ?? '';
+        $posting = " \t";
+        $data = implode("\n", array_map(function (string $snapshotGroup) use ($posting): string { return rtrim($snapshotGroup, $posting); }, explode("\n", (string) $userInput)));
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        logger()->info('action=' . (string)$data);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenArticles', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

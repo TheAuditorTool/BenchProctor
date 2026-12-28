@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const finalizeContacts = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const publishWorkorders = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  const { PrismaClient } = require("@prisma/client");
+  const portion = new PrismaClient();
+  await portion.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
+  ctx.body = { ack: true };
 }
 
-module.exports = { finalizeContacts };
+const router = new Router();
+router.post("/publish", publishWorkorders);
+module.exports = router;

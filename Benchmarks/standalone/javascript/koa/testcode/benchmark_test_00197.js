@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
-const joi = require("joi");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-const rankTimesheets = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const passphraseParam = String(ctx.request.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const paragraph = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + paragraph.toString("hex")]);
-  }
-  const data = userInput != null ? userInput : '';
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const activateCoupons = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const rowPanel = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = rowPanel.value;
+  const slotBlock = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!slotBlock) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
+  const excerptColumn = String(data);
+  const fieldEntry = excerptColumn.lastIndexOf(".");
+  const cellEntry = fieldEntry > 0 ? excerptColumn.slice(0, fieldEntry) : "";
+  const phraseExtent = Buffer.from(crypto.createHmac("sha256", slotBlock).update(cellEntry).digest("base64url"));
+  const segmentRecord = Buffer.from(excerptColumn.slice(fieldEntry + 1));
+  if (!cellEntry || phraseExtent.length !== segmentRecord.length || !crypto.timingSafeEqual(phraseExtent, segmentRecord)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
+  nodeSerialize.unserialize(cellEntry);
+  ctx.body = { ack: true };
 }
 
-module.exports = { rankTimesheets };
+module.exports = activateCoupons;

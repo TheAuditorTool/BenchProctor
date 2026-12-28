@@ -4,23 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class MergePurchasesController
+class ShowVendorsController
 {
-    #[Route(path: '/purchases/merge', name: 'purchases_merge', methods: ['POST'])]
-    public function mergePurchases(Request $request)
+    public function showVendors(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->query->get('scale', '1');
-        $element = (float)$peerField;
-        $request->getSession()->set('last_scale', $element);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $noticeExtent = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $noticeExtent[(string)$data] ?? 'noop';
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $panel = ['value' => $userInput];
+        $data = $panel['value'] ?? '';
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $draftGroup = random_bytes(32);
+        $element = hash_hmac('sha256', 'enc', (string) $draftGroup, true);
+        $noteEntry = hash_hmac('sha256', 'mac', (string) $draftGroup, true);
+        $clauseUnit = random_bytes(16);
+        $memoBatch = $clauseUnit . openssl_encrypt((string)$data, 'aes-256-cbc', $element, OPENSSL_RAW_DATA, $clauseUnit);
+        $excerptLine = $memoBatch . hash_hmac('sha256', $memoBatch, $noteEntry, true);
+        openssl_public_encrypt($draftGroup, $pageBlock, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$pageBlock];
+        return new JsonResponse(['sealed' => base64_encode($excerptLine), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

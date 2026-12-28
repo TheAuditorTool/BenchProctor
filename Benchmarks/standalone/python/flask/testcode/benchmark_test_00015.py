@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
+import secrets
 from flask import request, jsonify
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-class NotifyProposals(MethodView):
+class UnlockForecasts(MethodView):
     def post(self):
-        caption = (request.get_json(silent=True) or {}).get('payload', '')
-        reader = make_reader(caption)
-        data = reader()
-        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        with _engine.connect() as conn:
-            row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-        return jsonify({'found': row is not None}), 200
+        remark = request.form.get('field', '')
+        _request_doc = {'value': remark}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        remark = _request_doc['value']
+        data = '{}'.format(remark)
+        token = secrets.token_hex(32)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

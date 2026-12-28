@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function createPrices(req, res) {
-  const userInput = req.headers.referer || "";
-  function extendSheet(row) { return String(row).normalize("NFC"); }
-  const data = extendSheet(userInput);
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ done: true });
+async function transferBadges(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (loadFault) { data = String(userInput); }
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
-module.exports = createPrices;
+module.exports = { transferBadges };

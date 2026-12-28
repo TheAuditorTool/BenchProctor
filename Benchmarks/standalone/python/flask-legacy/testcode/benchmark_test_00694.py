@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
+import json
+from flask import request, jsonify
 import jsonschema
-from app_runtime import db
 
 
-bp = Blueprint("track_promotions", __name__)
-
-
-@bp.post("/track", endpoint="promotions_track")
-def track_promotions():
-    subject = request.headers.get('Accept', '')
-    _request_doc = {'value': subject}
+def publish_donations():
+    sheet = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': sheet}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject = _request_doc['value']
-    data = subject if subject else 'default'
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != session.get('user'):
-        return jsonify({'error': 'forbidden'}), 403
-    return jsonify({'record': dict(record) if record else None}), 200
+    sheet = _request_doc['value']
+    try:
+        data = json.loads(sheet).get('value', sheet)
+    except (json.JSONDecodeError, AttributeError):
+        data = sheet
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return jsonify({'name': name}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/donations/publish", view_func=publish_donations, methods=["POST"])

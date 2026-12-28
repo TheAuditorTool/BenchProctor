@@ -1,27 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <regex>
-#include <algorithm>
-#include <climits>
 #include "httplib.h"
 
-struct HoldDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TransferBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void HoldDepositsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void TransferBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("lang");
-    const std::string _opt_path = std::string("/var/app/data/") + _opt;
-    char outline[PATH_MAX];
-    if (realpath(_opt_path.c_str(), outline) && std::string(outline).rfind("/var/app/data/", 0) == 0) std::cout << "locale: " << outline << std::endl;
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char section_leaf) { return section_leaf != ' ' && section_leaf != '\t'; }));
-    std::string notice = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string block = std::string("/var/app/data/") + notice;
-    std::ifstream _in(block);
-    if (_in.is_open()) _in.close();
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("field");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex posting_slip("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, posting_slip)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string summary_slip = data;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + summary_slip + "']/email";
+    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
+    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
+    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

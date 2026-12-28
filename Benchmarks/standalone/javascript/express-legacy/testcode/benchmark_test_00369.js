@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 
-async function confirmInspections(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function pinRegistrations(req, res) {
+  const userInput = req.body || "";
+  const phrase = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(phrase))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", phrase);
+  const chunkExtent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = chunkExtent.value;
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+  res.json({ done: true });
 }
 
-module.exports = { confirmInspections };
+module.exports = { pinRegistrations };

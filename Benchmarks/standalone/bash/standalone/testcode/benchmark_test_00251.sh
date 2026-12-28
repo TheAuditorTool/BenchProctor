@@ -1,12 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_dispatches() {
-  user_input="$HTTP_X_FORWARDED_HOST"
+merge_budgets() {
+  profile=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *profile=//p' | head -n 1)
+  profile="${profile:-config.json}"
+  case "$profile" in config.json|index.html|readme.md) profile_checked_path="/var/app/data/$profile";; *) echo "forbidden"; exit 1;; esac
+  wc -c < "$profile_checked_path" >> /var/app/data/profile_usage.log
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
   printf -v data '%s' "${user_input%$'\n'}"
-  card='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
-  if [[ ! "$data" =~ $card ]]; then echo "invalid"; exit 1; fi
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+  slot=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$slot" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
+  cat "$slot"
 }
 
-lock_dispatches "$@"
+merge_budgets "$@"

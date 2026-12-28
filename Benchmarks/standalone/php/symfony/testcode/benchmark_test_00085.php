@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class FinalizePeriodsController
+#[Route(name: 'tickets_', path: '/tickets')]
+class ReviewTicketsController
 {
-    public function __invoke(Request $request)
+    #[Route('/review', methods: ['POST'])]
+    public function reviewTickets(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $record = [];
-        foreach (explode(',', (string) $userInput) as $remarkRow) { $record[] = trim($remarkRow); }
-        $data = implode(',', $record);
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $note = crc32((string)$data);
+        $digest = sprintf('%08x', $note);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

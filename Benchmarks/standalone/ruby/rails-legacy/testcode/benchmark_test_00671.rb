@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "csv"
 
-class ReviewPeriodsController < ApplicationController
+class PauseDeliveriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +13,17 @@ class ReviewPeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_periods
-    user_input = request.body.read
-    data = +""
-    data << user_input.to_s
-    posting = Float(data, exception: false).to_s
-    $stderr.puts("action=" + posting.to_s)
-    render json: { logged: true }
+  def pause_deliveries
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session[:last_region] = peer_field_value
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

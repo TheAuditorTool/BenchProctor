@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/trainings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00567 {
 
@@ -35,21 +34,14 @@ public class BenchmarkTest00567 {
     }
 
     @POST
-    @Path("/tally")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyTrainings(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("verbose");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Verbose", sideRequested);
-        }
-        String segment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        java.io.StringWriter contentPart = new java.io.StringWriter();
-        new java.io.PrintWriter(contentPart).printf("%s", segment);
-        String data = contentPart.toString();
-        System.err.println("user action: " + data);
+    public Response reconcileSurveys(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = field != null ? field : "";
+        String data = java.util.Arrays.stream(section.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        Object outlinePiece = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", outlinePiece != null ? outlinePiece.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

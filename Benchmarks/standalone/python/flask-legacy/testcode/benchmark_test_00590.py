@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import Blueprint, request, jsonify
-from flask import session
-import jsonschema
+from flask import Blueprint, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("batch_budgets", __name__)
+bp = Blueprint("tally_installments", __name__)
 
 
-@bp.post("/budgets/batch")
-def batch_budgets():
-    passage = request.headers.get('Authorization', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    data, strip_extent, posting = str(passage).partition('\x00')
-    requested = request.args.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    session['ratio'] = requested
-    timeit.timeit(stmt=str(data), number=1)
-    return jsonify({"result": "success"})
+@bp.post("/installments/tally/<path:path_param>")
+def tally_installments(path_param):
+    element = path_param
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = element if element else 'default'
+    requested = int(str(data))
+    summary_item = requested + 1
+    if not -2147483648 <= summary_item <= 2147483647:
+        return jsonify({'error': 'requested size too large'}), 400
+    posting = summary_item
+    return jsonify({'allocated': int(posting)}), 200

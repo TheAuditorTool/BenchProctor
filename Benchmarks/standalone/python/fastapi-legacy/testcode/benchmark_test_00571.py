@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
+from fastapi import Request
+import ldap3
 import re
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import jsonschema
+import os
 
 
-router = APIRouter()
-
-
-@router.api_route("/invoices/settle", methods=["POST"])
-async def settle_invoices(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    match {'value': xml_value}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+async def lock_trips(request: Request, field: str = Form('')):
+    piece = field
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", piece):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(piece) + ')', attributes=['cn'])
+    return {"updated": True}

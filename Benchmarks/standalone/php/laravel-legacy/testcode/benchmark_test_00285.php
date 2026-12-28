@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewInstallmentsController
+class ConfirmPackagesController
 {
-    public function reviewInstallments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->cookie('session_token', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $listing = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $listing->value();
-        $sampleBatch = new \phpseclib3\Crypt\Hash('sha256');
-        $sampleBatch->setKey((string) getenv('DIGEST_KEY'));
-        $digest = bin2hex($sampleBatch->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

@@ -6,42 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <ctype.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void reconcile_carriers(int argc, char **argv)
+void close_addresses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    unsigned char item[12];
+    RAND_bytes(item, sizeof(item));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_EncryptInit_ex(_ctx, EVP_chacha20_poly1305(), NULL, _key, item);
+    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
+    int _fin = 0;
+    unsigned char row_sheet[16];
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(row_sheet), row_sheet) == 1) {
+        fwrite(item, 1, sizeof(item), stdout);
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+        fwrite(row_sheet, 1, sizeof(row_sheet), stdout);
     }
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("operator=%s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    close_addresses(argc, argv);
+    return 0;
 }

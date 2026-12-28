@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,17 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("channels")
 @UseFilters(FailureFilter)
-export class UnlockDepartmentsController {
-  @RequestMapping({ path: "departments/unlock", method: RequestMethod.POST })
-  async unlockDepartments(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
+export class TransferChannelsController {
+  @Post("transfer")
+  async transferChannels(@Cookies("session_token") cookieToken: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
     const data = `${userInput}`;
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    const extent = String(teamQuery ?? "none");
+    const tileBlock = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    const remark = await tileBlock.select("id", "name").from("users").whereRaw("name = ?", [extent]);
+    res.set("X-Team", Object.keys(remark ?? {}).length > 0 ? "listed" : "new");
+    await tileBlock.select("id", "name").from("users").whereRaw("name = '" + data + "'");
     return { created: true };
   }
 }

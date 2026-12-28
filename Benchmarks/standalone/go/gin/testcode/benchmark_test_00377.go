@@ -2,27 +2,28 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RankVendors(c *gin.Context) {
-	excerpt := c.Query("id")
-	_ = (&yaml.Node{}).Encode(excerpt)
-	var fields []string
-	for _, field := range strings.Split(excerpt, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func TransferPeriods(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	data, err := strconv.Unquote(uaValue)
+	if err != nil {
+		data = uaValue
 	}
-	data := strings.Join(fields, ",")
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

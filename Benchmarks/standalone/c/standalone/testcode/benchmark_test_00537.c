@@ -6,30 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pwd.h>
 
-static const char *extend_page(const char *segment) { while (*segment == ' ') segment++; return segment; }
-static void deliver_block(char **tile_strip) { free(*tile_strip); }
-
-void schedule_listings(int argc, char **argv)
+void close_wishlists(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *data = extend_page(user_input);
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("operator: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        char *_item __attribute__((cleanup(deliver_block))) = strdup(_tok);
-        if (_item == NULL) return;
-        printf("%s\n", _item);
-    }
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    struct passwd caption;
+    struct passwd *field_piece = NULL;
+    char listing[1024];
+    if (getpwnam_r(data, &caption, listing, sizeof(listing), &field_piece) != 0) return;
+    fprintf(stdout, "%s\n", field_piece->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    close_wishlists(argc, argv);
+    return 0;
 }

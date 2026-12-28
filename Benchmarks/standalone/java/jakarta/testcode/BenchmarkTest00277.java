@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00277 {
 
@@ -34,17 +36,16 @@ public class BenchmarkTest00277 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/tenants/reschedule/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showProducts(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
-        java.util.Map<String, String> detailBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        detailBlock.putAll(java.util.Map.of("value", tile));
-        String data = detailBlock.get("value");
-        com.fasterxml.jackson.databind.ObjectMapper phrase = new com.fasterxml.jackson.databind.ObjectMapper();
-        phrase.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode field = phrase.readTree(data);
-        return Response.ok(field.path("name").asText(), MediaType.TEXT_HTML).build();
+    public Response rescheduleTenants(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        java.util.function.Function<String,String> noticeBlock = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = noticeBlock.apply(row);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

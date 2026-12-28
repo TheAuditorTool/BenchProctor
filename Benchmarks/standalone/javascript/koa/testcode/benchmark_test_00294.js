@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
 
-const rateReviews = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const clause = [];
-  for (const sentenceTile of String(userInput).split(',')) { if (sentenceTile !== '') { clause.push(sentenceTile); } }
-  const data = clause.join(',');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const extendGrants = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  const section = String(ctx.query.note ?? "");
+  if (section) {
+    const subjectPiece = isoDompurify.sanitize(String(marked.parse(String(section))));
+    ctx.body = "<p>" + subjectPiece + "</p>"; return;
+  }
+  const recastRecord = (outline) => String(outline).trim();
+  const data = recastRecord(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.body = "<div>" + data + "</div>";
 }
 
-module.exports = { rateReviews };
+module.exports = { extendGrants };

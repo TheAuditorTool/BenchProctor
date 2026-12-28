@@ -2,17 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 
-void hold_rentals(int, char **)
+struct CacheEntry { const char *label; };
+
+void merge_quotes(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string sample;
-    for (char _c : user_input) {
-        if (_c == '&') sample += "&amp;";
-        else if (_c == '<') sample += "&lt;";
-        else if (_c == '>') sample += "&gt;";
-        else sample.push_back(_c);
-    }
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + sample + "\">" + sample + "</div>") << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *paragraph = std::getenv("APP_REQUEST_VALUE");
+    std::string data = paragraph ? paragraph : "";
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    do {
+        if (_entry.label[0] == '\0') break;
+        std::cout << _entry.label << std::endl;
+    } while (0);
+    delete[] _name;
+}
+
+int main(int argc, char **argv)
+{
+    merge_quotes(argc, argv);
+    return 0;
 }

@@ -2,41 +2,34 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
+	"os/exec"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blowfish"
-	"gopkg.in/yaml.v3"
 )
 
-func ReviewReviews(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func MergeVisits(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	row, err := blowfish.NewCipher(keyHash[:16])
+	var summary strings.Builder
+	fmt.Fprintf(&summary, "%s", cookieValue)
+	data := summary.String()
+	summaryBlock := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !summaryBlock.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	memoExtent := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	page := append([]byte(data), bytes.Repeat([]byte{byte(memoExtent)}, memoExtent)...)
-	section := make([]byte, blowfish.BlockSize)
-	rand.Read(section)
-	cipherOut := make([]byte, len(page))
-	cipher.NewCBCEncrypter(row, section).CryptBlocks(cipherOut, page)
-	cipherOut = append(section, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Data(200, "text/plain", output)
 }

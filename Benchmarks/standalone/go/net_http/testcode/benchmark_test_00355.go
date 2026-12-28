@@ -2,34 +2,35 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinDevices(w http.ResponseWriter, r *http.Request) {
-	theme := r.Header.Get("X-Theme")
-	if theme == "" {
-		theme = "classic"
+func DetailForecasts(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	posting := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(posting, r) {
+			return -1
+		}
+		return r
+	}, forwardedIP)
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	_, page, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	segmentSheet := page.Filename
-	_ = (&yaml.Node{}).Encode(segmentSheet)
-	var data string
-	switch listing := strings.TrimSpace(segmentSheet); {
-	case listing == "":
-		data = ""
-	case len(listing) > 65536:
-		data = listing[:65536]
-	default:
-		data = listing
-	}
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

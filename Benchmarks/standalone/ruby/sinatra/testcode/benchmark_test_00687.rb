@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class ConfirmBookings < Sinatra::Base
+class ApproveInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +18,12 @@ class ConfirmBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bookings/confirm" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    paragraph = -> { user_input.to_s.strip }
-    data = paragraph.call
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
     content_type :html
-    "<div>" + data + "</div>"
+    page
   end
 end

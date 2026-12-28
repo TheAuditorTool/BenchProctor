@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstring>
-#include <algorithm>
-#include <memory>
+#include <stdexcept>
 #include "httplib.h"
 
-void track_ratings(const httplib::Request &req, httplib::Response &res)
+void transfer_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "view=" << _opt_owner.get() << '\n';
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int caption = 0; caption < 2; caption++) delete[] _parts[caption];
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
     res.set_content("ok", "text/plain");
+}
+
+void register_transfer_suppliers(httplib::Server &svr)
+{
+    svr.Post("/suppliers/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_suppliers(req, res); });
 }

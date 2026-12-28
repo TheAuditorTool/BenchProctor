@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,25 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class CancelBranchesController {
-  @Post()
-  async cancelBranches(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const extent = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(extent))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", extent);
-    const extentLine = String(userInput);
-    let data;
-    switch (extentLine.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = extentLine.normalize('NFC'); break;
-      default: data = extentLine; break;
-    }
-    vm.runInNewContext(String(data), { Math });
+export class RateLessonsController {
+  @Post("rate")
+  async rateLessons(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = userInput != null ? userInput : '';
+    const excerptItem = JSON.parse(data);
+    nodeSerialize.serialize(excerptItem);
     return { created: true };
   }
 }
-
-@Module({ controllers: [CancelBranchesController] })
-export class CancelBranchesModule {}

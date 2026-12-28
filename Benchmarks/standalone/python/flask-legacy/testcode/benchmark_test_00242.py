@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
+from flask.views import MethodView
+import logging
+import re
 from flask import request, jsonify
-from pydantic import create_model
 
 
-def rank_enrollments():
-    outline = request.files['upload'].filename
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data = '{}'.format(outline)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    segment_column = os.urandom(8)
-    ciphertext = segment_column + DES3.new(key[:24], DES3.MODE_CBC, iv=segment_column).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+def present_row(raw):
+    def rework_strip():
+        return raw.strip()
+    return rework_strip
+logging.basicConfig(level=logging.INFO)
 
-
-def init_app(app):
-    app.add_url_rule("/enrollments/rank", view_func=rank_enrollments, methods=["POST"])
+class ExtendPayouts(MethodView):
+    def post(self):
+        piece = request.form.get('multipart_field', '')
+        phrase_row = present_row(piece)
+        data = phrase_row()
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        logging.info('User action: ' + str(data))
+        return jsonify({"result": "success"})

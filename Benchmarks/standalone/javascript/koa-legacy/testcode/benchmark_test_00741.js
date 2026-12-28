@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
 const joi = require("joi");
+const vm = require("node:vm");
 
-const finalizeSubscriptions = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const card = String(userInput).split(',').filter((listingLot) => listingLot.length > 0);
-  const data = card.join(' ');
-  const notice = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
-  const { error: element, value: detail } = notice.validate(data);
-  if (element) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + detail + "']");
-  ctx.body = { found: userMatches.length > 0 }; return;
+const publishDevices = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const excerpt = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", excerpt);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  vm.runInThisContext(String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { finalizeSubscriptions };
+module.exports = { publishDevices };

@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function cancelVehicles(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const text = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(text);
-  const userInput = text.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function submitTransfers(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = String(userInput);
+  const contentPanel = Object.freeze({ payload: note, size: Buffer.byteLength(note) });
+  if (contentPanel.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = contentPanel.payload;
+  const caption = crypto.getCipherInfo(String(data));
+  if (caption) {
+    const keyLength = caption.keyLength;
+    res.json({ keyLength }); return;
+  } else { res.status(404).json({ error: "unknown cipher" }); return; }
 }
 
-module.exports = { cancelVehicles };
+module.exports = { submitTransfers };

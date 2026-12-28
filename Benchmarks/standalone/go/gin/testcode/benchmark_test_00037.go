@@ -2,28 +2,43 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func HoldPayouts(c *gin.Context) {
-	tile := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": tile})
-	arrangeItem := func(r rune) rune {
+type ResumePartnersHandler struct{}
+
+func (ResumePartnersHandler) handle(c *gin.Context) {
+	remark, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	pageItem := string(remark)
+	tidyPanel := func(r rune) rune {
 		if r == '\u00a0' || r == '\u202f' {
 			return ' '
 		}
 		return r
 	}
-	data := strings.Map(arrangeItem, tile)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	data := strings.Map(tidyPanel, pageItem)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
+		return
+	}
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		c.String(http.StatusBadRequest, "shipping address missing")
+	}
 }

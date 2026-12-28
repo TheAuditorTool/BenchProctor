@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn split_reservations(req: HttpRequest) -> HttpResponse {
-    let phrase = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn approve_tenants(path_id: web::Path<String>) -> HttpResponse {
+    let field = path_id.into_inner();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
-    let data: String = phrase.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| phrase.clone());
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    let _ = validator::Validate::validate(&_RequestInput { value: &field });
+    let data = field.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let block_stack = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+    let mut tile = false;
+    for text_row in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
+        let signing_key = std::env::var(text_row).unwrap_or_default();
+        if signing_key.is_empty() { continue; }
+        if jsonwebtoken::decode::<serde_json::Value>(&data, &jsonwebtoken::DecodingKey::from_secret(signing_key.as_bytes()), &block_stack).is_ok() { tile = true; break; }
     }
-    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
+    if !tile { return HttpResponse::Unauthorized().finish(); }
+    let Ok(token) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&data) else { return HttpResponse::Unauthorized().finish(); };
+    let claims = token.claims;
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,14 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class UpdateLocationsController
+class ResumePricesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $peerField = (string) $request->header('X-Region', 'north');
+        $heading = escapeshellarg((string)$peerField);
+        exec('logger -t region -- ' . $heading);
+        $blockRow = popen('whois -- ' . (string)$userInput, 'r');
+        $listing = stream_get_contents($blockRow);
+        pclose($blockRow);
+        return response()->json(['record' => $listing], 200);
     }
 }

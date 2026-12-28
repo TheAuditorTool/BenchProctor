@@ -6,26 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
+#include <regex.h>
 
-struct booklet_tile { const char *phrase; };
-static const char *rework_sheet(const struct booklet_tile *quote_column) { const char *content = quote_column->phrase; while (*content == ' ') content++; return content; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void review_facilities(int argc, char **argv)
+void submit_grants(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("showing client %s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    struct booklet_tile snapshot = { user_input };
-    const char *data = rework_sheet(&snapshot);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    const char *data = c_passthrough(user_input);
+    fflush(stdout);
+    char posting[512];
+    snprintf(posting, sizeof(posting), "grep -- %s /var/log/app.log", data);
+    FILE *segment_batch = popen(posting, "r");
+    if (segment_batch) pclose(segment_batch);
+}
+
+int main(int argc, char **argv)
+{
+    submit_grants(argc, argv);
+    return 0;
 }

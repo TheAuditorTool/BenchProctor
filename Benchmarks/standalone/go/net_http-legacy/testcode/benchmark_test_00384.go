@@ -2,42 +2,60 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"encoding/json"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type ClosePrescriptionsHandler struct{}
-
-func (ClosePrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func EstimatePatients(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.Header.Values("X-Tag")
-	var paragraphLot string
-	if len(tile) > 0 {
-		paragraphLot = tile[0]
+	var piece struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	_ = jwt.MapClaims{"value": paragraphLot}
-	data := paragraphLot
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	if err := json.NewDecoder(r.Body).Decode(&piece); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	tileItem := piece.Item.Value
+	_ = jwt.MapClaims{"value": tileItem}
+	var data string
+	switch card := strings.TrimSpace(tileItem); {
+	case card == "":
+		data = ""
+	case len(card) > 65536:
+		data = card[:65536]
+	default:
+		data = card
 	}
-	upstream := upstreams[data]
-	if upstream != nil {
-		upstreamHost := upstream.Host
-		RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-	} else {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerClosePrescriptions(serveMux *http.ServeMux) {
-	serveMux.Handle("/prescriptions/close", ClosePrescriptionsHandler{})
+func registerEstimatePatients(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/patients/estimate", func(w http.ResponseWriter, r *http.Request) { EstimatePatients(w, r) })
 }

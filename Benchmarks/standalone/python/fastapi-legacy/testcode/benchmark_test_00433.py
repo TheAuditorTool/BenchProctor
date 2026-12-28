@@ -1,20 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import logging
+from fastapi import APIRouter, Request
+import ldap
+from fastapi.responses import JSONResponse
+import os
 import re
-import json
-import contextvars
+from pydantic import create_model
 
 
-pattern_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-logging.basicConfig(level=logging.INFO)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-async def pin_reservations(request: Request):
-    requested = request.query_params.get('greeting', '')
-    if requested:
-        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
-    listing = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    pattern_leaf.set(listing)
-    data = pattern_leaf.get()
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "greeting": requested}
+router = APIRouter()
+
+
+@router.post("/publish")
+async def publish_vehicles(request: Request):
+    listing = request.headers.get('x-custom-header', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    data = RequestPayload(listing).value
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}

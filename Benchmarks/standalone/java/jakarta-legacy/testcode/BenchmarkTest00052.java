@@ -33,16 +33,20 @@ public class BenchmarkTest00052 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeTrips(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String block = sessionToken != null ? sessionToken : "";
+    public Response priceTimesheets(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(tagValue);
         String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(block), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException requestCause) { data = block; }
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        if (tagValue.length() > 65536) { data = tagValue.substring(0, 65536); }
+        else { data = tagValue; }
+        String portion = data.replaceAll("(?i)</?script[^>]*>", "");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(portion);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

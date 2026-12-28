@@ -4,8 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "open-uri"
 
-class PauseFleets < Sinatra::Base
+class CancelAppointments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +19,15 @@ class PauseFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
+  post Mustermann.new("/appointments/cancel") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    session[:last_region] = peer_listing.bytesize
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ size: body.bytesize })
   end
 end

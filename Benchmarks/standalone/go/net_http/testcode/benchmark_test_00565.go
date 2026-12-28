@@ -2,49 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type UnlockVendorsHandler struct{}
+type SummarizeTrainingsHandler struct{}
 
-func (UnlockVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
-	}
-	planRoots := x509.NewCertPool()
-	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, planCaFile := range planCaFiles {
-		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
-			planRoots.AppendCertsFromPEM(planCaPEM)
+func (SummarizeTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	memo := r.Header.Get("Referer")
+	_ = validator.New().Var(memo, "omitempty")
+	itemPage := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(itemPage, r) {
+			return -1
 		}
+		return r
+	}, memo)
+	channel := r.URL.Query().Get("channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	sentence := r.Header.Get("User-Agent")
-	data := strings.Join(strings.FieldsFunc(sentence, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Host-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUnlockVendors(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vendors/unlock", UnlockVendorsHandler{})
+func registerSummarizeTrainings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trainings/summarize", SummarizeTrainingsHandler{})
 }

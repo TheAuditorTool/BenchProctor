@@ -5,8 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -39,17 +37,19 @@ public class BenchmarkTest00007 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchWarehouses(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("section");
+    public Response estimatePlans(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        String data = String.join(" ", fieldValue.split("[ \\t]+"));
+        String sideRequested = request.getParameter("parent");
         if (sideRequested != null) {
-            String panel = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
-            response.setHeader("X-Section", panel);
+            java.util.Map<String, String> clause = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String quoteCard = clause.get(sideRequested);
+            if (quoteCard == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + quoteCard + ">; rel=\"help\"");
         }
-        String excerptColumn = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerptColumn);
-        java.util.function.Function<String,String> text = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = text.apply(excerptColumn);
-        Files.delete(Paths.get("/var/app/data/" + data));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(fieldRecord -> fieldRecord <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        String topicLot = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + topicLot).build();
     }
 }

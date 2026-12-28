@@ -4,18 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ArchiveAgreementsController
+class TransferChannelsController
 {
-    public function archiveAgreements(Request $request)
+    public function transferChannels(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->query('banner', '');
-        if ($peerField !== '') {
-            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->header('User-Agent', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

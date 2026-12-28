@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import jwt
+from cryptography.fernet import Fernet
+import base64
+import hashlib
 import os
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import functools
+import jsonschema
 
 
-async def duplicate_invoices(request: Request):
-    requested = request.query_params.get('consent', '')
-    if requested:
-        part = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + part + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['consent'] = requested
-    passage_panel = request.headers.get('accept', '')
-    phrase = functools.partial(''.join, [str(passage_panel)])
-    data = phrase()
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+class LogbookBatch(BaseModel):
+    payload: str = ''
+
+async def lock_portfolios(request: Request, req: LogbookBatch):
+    row = req.payload
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    data = '{}'.format(row)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

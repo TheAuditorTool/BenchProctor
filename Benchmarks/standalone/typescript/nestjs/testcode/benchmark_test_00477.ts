@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenCampaignsController {
-  @Post("reopen")
-  async reopenCampaigns(@Headers("origin") origin: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const sheet = String(compactQuery ?? "false");
-    const rowCard = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", rowCard);
-    const quote = new Map([["value", String(userInput)]]);
-    const data = quote.get("value") ?? "";
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+export class ReconcileToursController {
+  @RequestMapping({ path: "tours/reconcile", method: RequestMethod.POST })
+  async reconcileTours(@Body("field") field: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const chunk = String(galleryQuery ?? "");
+    if (chunk) {
+      const stripItem: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const strip = String(chunk).trim();
+      if (!/^[0-9]+$/.test(strip) || Number(strip) >= stripItem.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const cell = String(stripItem[Number(strip)]);
+      res.set("X-Gallery", cell);
+    }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(userInput) }).del();
+    return { removed };
   }
 }

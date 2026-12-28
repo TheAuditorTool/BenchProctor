@@ -34,16 +34,20 @@ public class BenchmarkTest00095 {
         }
     }
 
+    record CompendiumStrip(String payload) {
+        CompendiumStrip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
-    @Path("/lots/estimate")
+    @Path("/deposits/rank")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateLots(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = userAgent != null ? userAgent : "";
-        java.io.StringWriter paragraphField = new java.io.StringWriter();
-        new java.io.PrintWriter(paragraphField).printf("%s", row);
-        String data = paragraphField.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response rankDeposits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        CompendiumStrip payload = new CompendiumStrip(field);
+        String data = payload.payload();
+        Object codeResult = new jakarta.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

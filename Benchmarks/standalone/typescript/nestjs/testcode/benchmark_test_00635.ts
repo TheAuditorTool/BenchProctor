@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,28 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deliveries", scope: Scope.DEFAULT })
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class ExtendDeliveriesController {
-  @Post("extend/:id")
-  async extendDeliveries(@Param("id") pathId: string, @Req() req: Request, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const page = String(formatQuery ?? "short");
-    class ChronicleEntry {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
-      value!: string;
-    }
-    const clauseRow = new ChronicleEntry();
-    clauseRow.value = String(page);
-    const content = validateSync(clauseRow);
-    if (content.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const fragment = clauseRow.value;
-    res.set("X-Format", fragment);
-    const element: string[] = [];
-    for (const clauseCard of String(userInput).split(',')) { if (clauseCard !== '') { element.push(clauseCard); } }
-    const data: string = element.join(',');
+export class PlanPayoutsController {
+  @Post("plan")
+  async planPayouts(@Query("id") id: string, @Req() req: Request, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const strip = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
+    const userInput = strip.value;
+    const titleRecord = String(ratioQuery ?? "0.5");
+    const detail = parseFloat(String(titleRecord));
+    res.set("X-Ratio", String(detail));
+    const slotBlock = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = slotBlock.value;
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
     Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
     return { created: true };
   }

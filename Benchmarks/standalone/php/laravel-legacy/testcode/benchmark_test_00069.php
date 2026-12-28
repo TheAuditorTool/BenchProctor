@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class HoldWarrantiesController
+class HoldGuestsController
 {
-    public function holdWarranties(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $memo = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $captionGroup, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $memo);
-        return response()->json(['sealed' => base64_encode($captionGroup), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Region', 'main');
+        $peerFound = DB::select('SELECT name FROM regions WHERE code = :code', ['code' => $peerField]);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['region' => $peerFound, 'rows' => $rows], 200);
     }
 }

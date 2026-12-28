@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
-import { Router } from "express";
+import * as jsYaml from "js-yaml";
+import Ajv from "ajv";
 
-const listPayouts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const quote = String(req.query.skin ?? "config.json");
-  const partRecord = new Set(["config.json", "index.html", "readme.md"]);
-  if (!partRecord.has(quote)) { res.status(403).json({error:"forbidden"}); return; }
-  const notice = "/var/app/data/" + quote;
-  res.set("X-Skin", fs.existsSync(notice) ? "custom" : "standard");
-  const data = String(userInput).split(",").map((tile) => tile.trim()).join(",");
-  fs.writeFileSync("/var/uploads/" + data, "data");
-  res.json({ accepted: true });
+export const reassignParcels = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const reportSpecs = jsYaml.loadAll(String(userInput), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
-
-const router = Router();
-router.post("/list", listPayouts);
-export default router;

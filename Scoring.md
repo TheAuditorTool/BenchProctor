@@ -1,6 +1,6 @@
 # BenchProctor scoring
 
-Scorer version **3.0.0** requires Python 3.8 or later and uses only the standard library.
+Scorer version **3.1.0** requires Python 3.8 or later and uses only the standard library.
 Keep the `scripts/shared/` package beside the entry points. Run commands from the
 release root and replace `YYYY.MM.DD` with the date on the answer key.
 
@@ -15,7 +15,7 @@ python scripts/score_apps.py --flows Benchmarks/applications/express-django/expe
 ```
 
 Use the same scorer version, scorer digest, answer key and source hashes for
-every tool in a comparison. Scorer 3.0.0 emits schema 3. Rescore the original
+every tool in a comparison. Scorer 3.1.0 emits schema 3. Rescore the original
 exports when changing scorer versions.
 A successful command exits with status 0. A failed self-test or closed output
 pipe returns 1. Input and command-line errors return 2. With `--json`, a
@@ -358,21 +358,23 @@ a two-sided category. The flat score is undefined if either label is absent
 from the full scoring scope. With both labels, flagging everything and
 flagging nothing both give J = 0.
 The two averages coincide when all categories have equal counts per label,
-as in every standalone folder of the 2026.12.15 draw.
+as in every standalone folder of the 2026.12.23 draw.
 
 For example, flagging three of four vulnerable cases and one of four safe
 cases gives TPR = 0.75, FPR = 0.25 and J = 0.50. The report counts four
 flagged cases, including the false positive.
 
-**Best-match naming precision** averages over true positives. A matching finding that
-names `k` distinct benchmark classes earns `1/k`. The best individual finding
-wins for each case. Labels outside the weakness families do not dilute the
-score. Splitting labels across separate findings can raise this value.
-Read it alongside `accounting.misclassed_by`, which distinguishes a parent,
-another benchmark class and no recognized class.
-`accounting.duplicate_credits` counts additional credited matches on
-already flagged cases. `accounting.excluded_cases` counts cases removed
-by the requested category scope.
+**Naming precision** averages over true positives. A case whose findings
+together name `k` distinct benchmark classes earns `1/k`, whether one finding
+carries all the labels or each finding carries one. Every counted finding on
+the case contributes, however it reached the case. Labels outside the weakness
+families do not dilute the score. A tool that gives every class to each file
+it flags passes the class check on all of them. J cannot show that and naming
+precision does, so publish them together. `accounting.misclassed_by` sorts the
+findings that earned no credit into a parent, another benchmark class and no
+recognized class. `accounting.duplicate_credits` counts additional credited
+matches on already flagged cases. `accounting.excluded_cases` counts cases
+removed by the requested category scope.
 
 **Sensitivity checks.** `without_related_only` recomputes flat and category
 scores without credit based solely on related locations. `mount_forms`
@@ -391,11 +393,13 @@ The report records its use in `accounting.accepted_no_case_findings`.
 The triple `(J1, A2, S3)` measures flow detection, CWE identification and
 chain recovery. Each component has a different denominator.
 
-All 416 applications in the 2026.12.15 draw have one directed hop. S3
+All 416 applications in the 2026.12.23 draw have one directed hop. S3
 measures recovery on completed chains. A perfect triple can coexist with
-false claims on blocked chains or controlled entries. Publish **chain J,
-chain precision and front-door J** alongside the triple, together with
-naming precision and planted-CWE recall.
+false claims on blocked chains or controlled entries. Publish **identification
+recall, chain J, chain precision and front-door J** alongside the triple,
+together with naming precision and planted-CWE recall. The text report prints
+the flows found and named, naming precision, chain J and front-door J on the
+same line as the triple. Quote the whole line.
 
 ### Inputs and path ownership
 
@@ -545,8 +549,8 @@ alternatives. The following table lists immediate ChildOf parents in view 1000.
 Application naming precision averages `1/k` over **exact** true positives,
 where `k` counts the distinct weakness families in the union. Tagging every
 finding with every class can yield perfect A2 and poor naming precision.
-Report both with the number of true positives. `layer1.fp_naming` applies
-the same identification tiers to false positives.
+Report both with identification recall, defined below. `layer1.fp_naming`
+applies the same identification tiers to false positives.
 
 ### S3. Chain recovery
 
@@ -588,8 +592,14 @@ in both cases.
 ### Report alongside the triple
 
 The local J1 threshold affects S3 and planted-CWE recall. It does not
-filter chain or front-door claims.
+filter identification recall, chain claims or front-door claims.
 
+- **Identification recall.** Divide the exact true positives by every
+  vulnerable flow in the key. A2 averages over the flows a tool found, so
+  finding less can raise it. For example, over 10 vulnerable flows a tool that
+  names three exactly and a fourth wrongly has A2 = 0.75 and identification
+  recall 0.3. A tool that finds one and names it has A2 = 1 and identification
+  recall 0.1. Compare tools on A2 only together with this measure.
 - **Chain J and precision.** Only applications with edges enter these
   measures. Covering every directed edge claims the chain.
   Partial coverage of a blocked chain is not a claim. Chain J compares
@@ -702,7 +712,8 @@ retains the individual records.
   CWE evidence and a naming tier for true positives only. `applications[]`
   records local J1, threshold status, recovered hops, entry claims,
   planted class counts and S3. The `triple` array gives J1, A2 and S3 in
-  that order, rounded to four decimal places. Inspect
+  that order, rounded to four decimal places. `layer2.identification_recall`
+  is the share of `layer2.vulnerable_flows` found and named exactly. Inspect
   `witnessed_edges` and `front_door_evidence` for supporting locations.
   `classes` aggregates the confusion counts.
 

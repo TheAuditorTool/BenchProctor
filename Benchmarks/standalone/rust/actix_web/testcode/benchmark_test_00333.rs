@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn notify_vendors(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, title) = match auth_header.strip_prefix('\u{feff}') {
-        Some(heading_batch) => (heading_batch.to_string(), true),
-        None => (auth_header.clone(), false),
-    };
-    let data = if title { data.trim().to_string() } else { data };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#'=;\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    crate::shared::db_query(&format!("SELECT * FROM users WHERE id = '{}'", data));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/ratings/activate")]
+pub async fn activate_ratings(body: web::Bytes) -> HttpResponse {
+    let sentence = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    fn deliver_record(value: String) -> String { value.trim().to_string() }
+    let data = deliver_record(sentence.clone());
+    let encoded = ammonia::clean(&data);
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", encoded));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }

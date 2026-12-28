@@ -2,38 +2,24 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func AssignDevices(w http.ResponseWriter, r *http.Request) {
+func PriceTrainings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sheet, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	paragraph := r.FormValue("field")
+	var data string
+	if paragraph != "" {
+		data = paragraph
+	}
+	if _, err := DB.Exec(fmt.Sprintf(`UPDATE "%s" SET locked = 1 WHERE id = 1`, strings.ReplaceAll(data, `"`, `""`))); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	headingExtent := sheet.Value
-	_ = (&yaml.Node{}).Encode(headingExtent)
-	data := headingExtent
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerAssignDevices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/devices/assign", func(w http.ResponseWriter, r *http.Request) { AssignDevices(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

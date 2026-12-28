@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void confirm_wishlists(const httplib::Request &req, httplib::Response &res)
+struct BatchOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void BatchOrdersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("page");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    std::cout << "page: " << std::string(_opt_codes, _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
-    const std::string content = std::string(_buf).substr(0, _span);
-    const bool _same = content == std::string(_expected).substr(0, _span);
-    std::cout << (_same ? "match" : "differ") << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
 }

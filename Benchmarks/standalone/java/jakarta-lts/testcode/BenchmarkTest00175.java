@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,20 +35,20 @@ public class BenchmarkTest00175 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferBadges(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
-        String data = java.util.Arrays.stream(slot.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory phraseColumn = javax.xml.parsers.SAXParserFactory.newInstance();
-        phraseColumn.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        phraseColumn.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        phraseColumn.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        javax.xml.parsers.SAXParser saxParser = phraseColumn.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response archiveAppointments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = rawBody != null ? rawBody : "";
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(topic), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException streamIssue) { data = topic; }
+        String sentenceItem = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] card = new byte[12];
+        try (java.io.InputStream content = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { content.readNBytes(card, 0, 12); }
+        StringBuilder caption = new StringBuilder();
+        for (byte memoPanel : card) { caption.append(sentenceItem.charAt(memoPanel & 31)); }
+        String sheetBatch = caption.toString();
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + sheetBatch);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

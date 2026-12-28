@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import { NextFunction, Router } from "express";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-const unlockFulfillments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const data = userInput != null ? userInput : '';
-  const panel = String(data).slice(0, 8);
-  const memoLeaf = crypto.getRandomValues(new Uint8Array(4));
-  const quote = Buffer.from(memoLeaf);
-  const code = 100000 + (quote.readUInt32BE(0) % 900000);
-  res.json({ code, label: panel }); return;
+const suspendBalances = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const block: string[] = [];
+  for (const elementStack of String(userInput).split(',')) { if (elementStack !== '') { block.push(elementStack); } }
+  const data: string = block.join(',');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/unlock", (req: Request, res: Response, next: NextFunction): void => { unlockFulfillments(req, res).catch(next); });
-export default router;
+export default suspendBalances;

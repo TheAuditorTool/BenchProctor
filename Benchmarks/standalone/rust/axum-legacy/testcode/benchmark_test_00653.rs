@@ -1,37 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn list_receipts(headers: HeaderMap) -> impl IntoResponse {
-    if let Some(asked_office) = headers.get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let office_account = urlencoding::encode(&asked_office).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut office_tls = native_tls::TlsConnector::builder();
-            office_tls.danger_accept_invalid_certs(false);
-            let office_connector = office_tls.build().ok()?;
-            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut office_stream = office_connector.connect("status-api.edgecdn.io", office_socket).ok()?;
-            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
-            let mut office_reply = Vec::new();
-            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
-            Some(())
-        }).await;
+pub async fn cancel_visits(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let fields = std::collections::HashMap::from([("value", raw_body.clone())]);
+    let data = fields.get("value").cloned().unwrap_or_default();
+    if let Some(asked_device_pin) = headers.get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use rand::RngCore;
+        let Ok(device_pin_password_hash) = bcrypt::hash(asked_device_pin.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        let mut strip = [0u8; 4];
+        rand::rngs::OsRng.fill_bytes(&mut strip);
+        let device_pin_username = format!("recovery-{}", hex::encode(strip));
+        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|excerpt_record| excerpt_record.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]));
     }
-    let row = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let account = urlencoding::encode(&row).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    use rand::RngCore;
+    let mut section = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut section);
+    let mut notice_field = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &section, 600_000, &mut notice_field);
+    let password_hash = format!("{}:{}", hex::encode(section), hex::encode(notice_field));
+    let mut _name = [0u8; 4];
+    rand::rngs::OsRng.fill_bytes(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class TransferPartnersController < ApplicationController
+class PlanDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +11,15 @@ class TransferPartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_partners
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def plan_devices
+    user_input = (params[:variables] || {})[:input].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    heading = Float(data, exception: false).to_s
-    eval(heading)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.logger.info("Action: " + data)
     render json: { status: "ok" }
   end
 end

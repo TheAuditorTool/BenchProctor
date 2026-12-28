@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const joi = require("joi");
 
-async function updateDeposits(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const segment = [];
-  for (const partField of String(userInput).split(',')) { if (partField !== '') { segment.push(partField); } }
-  const data = segment.join(',');
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function resumePortfolios(req, res) {
+  const userInput = req.body || "";
+  const notice = String(req.query.channel ?? "web");
+  const postingBlock = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: fragment, value: strip } = postingBlock.validate(notice);
+  if (fragment) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", strip);
+  const row = [];
+  for (const quoteStack of String(userInput).split(',')) { if (quoteStack !== '') { row.push(quoteStack); } }
+  const data = row.join(',');
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = updateDeposits;
+module.exports = { resumePortfolios };

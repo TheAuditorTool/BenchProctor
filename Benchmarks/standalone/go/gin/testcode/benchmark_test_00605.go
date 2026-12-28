@@ -2,29 +2,53 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type CreateJobsHandler struct{}
-
-func (CreateJobsHandler) handle(c *gin.Context) {
-	outline := c.GetHeader("X-Custom-Header")
-	deriveLeaf := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func PlanLeases(c *gin.Context) {
+	var portion struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	data := strings.Map(deriveLeaf, outline)
-	partStrip := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !partStrip.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	if err := c.ShouldBindJSON(&portion); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	entry := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(entry))
+	segmentRow := portion.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": segmentRow})
+	data := acceptForm(submissionForm{payload: segmentRow, size: len(segmentRow)})
+	sample, err := os.Open("/dev/urandom")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer sample.Close()
+	draftEntry := make([]byte, 16)
+	if _, err := io.ReadFull(sample, draftEntry); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiToken := hex.EncodeToString(draftEntry)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

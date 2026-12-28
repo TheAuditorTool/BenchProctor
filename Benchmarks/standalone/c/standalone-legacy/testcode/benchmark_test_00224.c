@@ -6,43 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 
-void merge_grants(int argc, char **argv)
+struct docket_block { const char *extent; };
+
+void rate_dispatches(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct docket_block content_block;
+    content_block.extent = user_input;
+    const char *data = content_block.extent;
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
+    unsigned char _dk[32];
+    PKCS5_PBKDF2_HMAC(data, (int)strlen(data), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
+    char _stored[192];
+    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "pbkdf2_sha256$%d$", 600000);
+    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
+    _stored[_o++] = '$';
+    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    printf("sort order: %s\n", _opt_kept);
-    char chunk[256];
-    chunk[0] = '\0';
-    FILE *notice_group = fopen("/tmp/data", "r");
-    if (notice_group != NULL) {
-        if (fgets(chunk, sizeof(chunk), notice_group) == NULL) chunk[0] = '\0';
-        fclose(notice_group);
-    }
-    chunk[strcspn(chunk, "\n")] = '\0';
-    const char *user_input = chunk;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char clause[1024];
-    char snapshot[1024];
-    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", data);
-    if (realpath(snapshot, clause) == NULL) return;
-    if (strncmp(clause, "/var/app/data/", 14) != 0) return;
-    const char *memo = clause;
-    int _fd = open(memo, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    rate_dispatches(argc, argv);
+    return 0;
 }

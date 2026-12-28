@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.core.cache import cache
-import jsonschema
+import logging
+import re
 
 
-def track_channels(request):
-    requested = request.GET.get('dry_run', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    page = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    data = page if page else 'default'
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True, "dry_run": requested})
+logging.basicConfig(level=logging.INFO)
 
-
-urlpatterns = [
-    path("channels/track", track_channels, name="channels-track"),
-]
+def reopen_benefits(request):
+    subject = request.body.decode('utf-8')
+    data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
+    requested = request.GET.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True, "ratio": requested})

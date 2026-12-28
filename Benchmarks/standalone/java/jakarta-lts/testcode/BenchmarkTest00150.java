@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/deliveries")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00150 {
 
@@ -34,17 +35,22 @@ public class BenchmarkTest00150 {
     }
 
     @GET
-    @Path("/")
+    @Path("/assign/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        record NotebookBlock(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") String sheetTile) {}
-        jakarta.validation.Validator title = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!title.validate(new NotebookBlock(notice)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+    public Response assignDeliveries(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("density"), "1");
+        double caption;
+        try { caption = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException driverFault) { return Response.status(400).build(); }
+        String partTile = String.valueOf(caption);
+        response.setHeader("X-Density", partTile);
+        String content = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String data = String.format("%.65536s", content);
         javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + notice + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -28,11 +28,13 @@ public class BenchmarkTest00453 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/reviews/pin", "/reviews/pin/"})
-    public void pinReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = accept != null ? accept : "";
-        String portionColumn = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(card);
-        response.setHeader("X-Hash", portionColumn);
+    @GetMapping("/addresses/assign")
+    public void assignAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = id != null ? id : "";
+        String data = java.net.URLDecoder.decode(chunk, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Date sentenceSheet = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long block = sentenceSheet.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(block));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

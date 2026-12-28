@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class NotifyClaimsController {
-  @Post()
-  async notifyClaims(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
+export class ShowWarehousesController {
+  @Post("show")
+  async showWarehouses(@Headers("origin") origin: string, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const card = crypto.getCipherInfo(String(data));
-    if (card) {
-      const keyLength = card.keyLength;
-      return { keyLength };
-    } else { throw new NotFoundException({ error: "unknown cipher" }); }
+    const outline = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(outline)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", outline);
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(data));
     return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyClaimsController] })
-export class NotifyClaimsModule {}

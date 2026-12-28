@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "jwt"
 
-class DuplicatePledges < Sinatra::Base
+class CreateCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +16,13 @@ class DuplicatePledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+  post Mustermann.new("/customers/create") do
+    user_input = params[:field].to_s
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    panel = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    settings.set(:announcement, panel.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

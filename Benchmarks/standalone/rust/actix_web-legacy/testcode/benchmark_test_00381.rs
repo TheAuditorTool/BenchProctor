@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn summarize_benefits(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(asked_warehouse) = query.get("warehouse").cloned() {
-        if let Ok(warehouse_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-            let _ = warehouse_conn.query_row(&format!("SELECT id, name FROM `{}`", asked_warehouse.replace('`', "")), [], |outline| outline.get::<_, String>(1));
-        }
-        log::info!("warehouse lookup finished");
-    }
-    let notice_entry = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = notice_entry.replace("\t", " ");
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM `{}`", data.replace('`', "")), [], |strip| strip.get::<_, String>(1));
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/accounts/create")]
+pub async fn create_accounts(req: HttpRequest) -> HttpResponse {
+    let sentence = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let data = format!("{:.65535}", sentence);
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    HttpResponse::Ok().content_type("text/html").body(format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data)))
 }

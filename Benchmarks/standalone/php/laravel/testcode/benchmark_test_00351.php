@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenPartnersController
+class ReconcileContractsController
 {
-    public function reopenPartners(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $account = \App\Models\User::find((int)$data);
-        if ($account !== null) {
-            $email = $account->getAttributeValue('email');
-        } else { return response()->json(['error' => 'not found'], 404); }
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sheet): string => strtoupper($sheet[0]), (string) $userInput);
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = ?', [$data]);
+        return response()->json(['updated' => $updated], 200);
     }
 }

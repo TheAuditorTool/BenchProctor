@@ -4,41 +4,36 @@ package testcode
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func PrioritizeTimesheets(w http.ResponseWriter, r *http.Request) {
-	var caption struct {
-		Payload string `json:"payload"`
+type UnlockProjectsHandler struct{}
+
+func (UnlockProjectsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var sample struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&caption); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	json.NewDecoder(r.Body).Decode(&sample)
+	notePiece := sample.Variables["input"]
+	data := strings.ReplaceAll(notePiece, "\x00", "")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	contentPart := caption.Payload
-	_ = validator.New().Var(contentPart, "omitempty")
-	section := strings.Split(contentPart, ",")
-	for i, fragment := range section {
-		section[i] = strings.TrimSpace(fragment)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	data := strings.Join(section, ",")
-	channel := r.URL.Query().Get("channel")
-	if channel == "" {
-		channel = "retail"
-	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPrioritizeTimesheets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /timesheets/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeTimesheets(w, r) })
+func registerUnlockProjects(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /projects/unlock", UnlockProjectsHandler{})
 }

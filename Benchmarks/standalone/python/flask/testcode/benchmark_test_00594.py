@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jsonschema
+import bcrypt
+from flask import Blueprint, request, jsonify
+import secrets
+import io
+from pydantic import create_model
+from app_runtime import db
 
 
-def publish_prices():
-    excerpt = request.cookies.get('session_token', '')
-    _request_doc = {'value': excerpt}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    excerpt = _request_doc['value']
-    data = str(excerpt).replace('\x00', '')
-    requested = request.args.get('dry_run', '')
+bp = Blueprint("hold_refunds", __name__)
+
+
+@bp.post("/hold", endpoint="refunds_hold")
+def hold_refunds():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    panel = io.StringIO()
+    panel.write(str(json_value))
+    data = panel.getvalue()
+    requested = request.args.get('backup_phrase', '')
     if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success", "dry_run": requested})
-
-
-def init_app(app):
-    app.add_url_rule("/prices/publish", view_func=publish_prices, methods=["POST"])
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return jsonify({'username': username}), 201

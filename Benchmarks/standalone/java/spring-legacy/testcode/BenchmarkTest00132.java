@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00132 {
     @InitBinder
@@ -28,12 +28,16 @@ public class BenchmarkTest00132 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/promotions/update", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void updatePromotions(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
-        String data = listing.replace("\u0000", "");
-        response.sendRedirect(data);
+    @RequestMapping(path = {"/warranties/extend", "/warranties/extend/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void extendWarranties(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        String data = String.format("%.65536s", outline);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

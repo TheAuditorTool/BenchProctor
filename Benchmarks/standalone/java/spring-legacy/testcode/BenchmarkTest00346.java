@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00346 {
     @InitBinder
@@ -29,22 +28,23 @@ public class BenchmarkTest00346 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/lock/{*pathId}", name = "contacts.lock")
-    public void lockContacts(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("previous");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(field -> field <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
-        }
-        String pathValue = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.util.Map.Entry<String, Boolean> snapshotTile = pathValue.startsWith("\uFEFF") ? java.util.Map.entry(pathValue.substring(1), true) : java.util.Map.entry(pathValue, false);
-        String data = snapshotTile.getValue() ? snapshotTile.getKey().strip() : snapshotTile.getKey();
-        java.util.Map<String, String> section = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String listing = section.get(data);
-        if (listing == null) { response.sendError(400, "unknown destination"); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        String noticeField = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(listing) + "\">";
-        response.getWriter().print(noticeField);
+    @RequestMapping(path = {"/reservations/pin", "/reservations/pin/"}, method = RequestMethod.GET)
+    public void pinReservations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        StringBuilder fieldPanel = new StringBuilder();
+        fieldPanel.append(clause);
+        String data = fieldPanel.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function assignLeads(req, res) {
-  const userInput = (req.body.item && req.body.item.value) || "";
-  const page = String(userInput);
-  const sectionSheet = Object.freeze({ payload: page, size: Buffer.byteLength(page) });
-  if (sectionSheet.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = sectionSheet.payload;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(totalCents, 4);
-  res.json({ record: record.toString("hex") }); return;
+async function closeSeasons(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }
 
-module.exports = assignLeads;
+module.exports = { closeSeasons };

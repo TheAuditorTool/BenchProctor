@@ -4,20 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/channels/merge', methods: ['POST'])]
-class MergeChannelsController
+class RateAccountsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function rateAccounts(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $excerpt = sodium_crypto_pwhash_str((string)$userInput, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $excerpt]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $section = [];
+        foreach (explode(',', (string) $userInput) as $segmentCard) { $section[] = trim($segmentCard); }
+        $data = implode(',', $section);
+        $peerField = (string) $request->headers->get('X-Drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $sheet = (array) $request->getSession()->get('owned_records', []);
+        $caption = trim((string) $data);
+        if (!ctype_digit($caption) || !array_key_exists((int) $caption, array_values($sheet))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $remarkPanel = (string) array_values($sheet)[(int) $caption];
+        $tileLeaf = $conn->delete('documents', ['id' => (int)$remarkPanel]);
+        return new JsonResponse(['drafts' => $peerField !== '', 'removed' => $tileLeaf], 200);
     }
 }

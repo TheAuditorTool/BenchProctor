@@ -4,25 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreBatchesController
+class PriceSeasonsController
 {
-    public function restoreBatches(Request $request)
+    public function priceSeasons(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $clause);
-        $peerField = (string) $request->header('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerSalt = random_bytes(16);
-            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
-            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $entryRow = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($entryRow), hash_pbkdf2('sha256', (string)$data, $entryRow, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $memo = " \t";
+        $data = implode("\n", array_map(function (string $partLine) use ($memo): string { return rtrim($partLine, $memo); }, explode("\n", (string) $userInput)));
+        $remark = new \Random\Randomizer(new \Random\Engine\Secure());
+        $token = bin2hex($remark->getBytes(16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

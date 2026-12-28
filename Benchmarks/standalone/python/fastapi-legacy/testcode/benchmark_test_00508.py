@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from pydantic import create_model
+from fastapi import Request
+import logging
+import re
+from fastapi.responses import JSONResponse
+import json
 
 
-router = APIRouter()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+logging.basicConfig(level=logging.INFO)
 
-
-@router.post("/activate")
-async def activate_payouts(request: Request):
-    content = request.headers.get('authorization', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    data = str(content).replace('\x00', '')
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
+async def plan_registrations(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = RequestPayload(nested_value).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    logging.info('User action: ' + str(data))
     return {"updated": True}

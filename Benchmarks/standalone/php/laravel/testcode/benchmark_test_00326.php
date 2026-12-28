@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SubmitDepartmentsController
+class NotifyEventsController
 {
-    public function __invoke(Request $request)
+    public function notifyEvents(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $remark = realpath('/var/app/data/' . $data);
-        if ($remark === false || strpos($remark, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        file_put_contents((string)$remark, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $data = array_values(array_filter([$userInput, null], fn ($card) => $card !== null))[0];
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

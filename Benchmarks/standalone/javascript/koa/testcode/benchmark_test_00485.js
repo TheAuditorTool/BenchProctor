@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const extendRosters = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const showRosters = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pinParam = String(ctx.request.body?.pin ?? "");
+  if (pinParam) {
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
+  }
   const data = `${userInput}`;
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
+  ctx.body = { username }; return;
 }
 
-module.exports = extendRosters;
+module.exports = { showRosters };

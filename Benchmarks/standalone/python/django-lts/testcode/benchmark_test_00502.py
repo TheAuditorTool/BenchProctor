@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import httpx
-import ssl
+import io
+from django.http import StreamingHttpResponse
+from pydantic import create_model
 
 
-def show_campaigns(request):
-    portion = request.META.get('HTTP_HOST', '')
-    data = portion if portion else 'default'
-    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("campaigns/show", show_campaigns, name="campaigns-show"),
-]
+def schedule_quotes(request):
+    phrase = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    row_slip = io.StringIO()
+    row_slip.write(str(phrase))
+    data = row_slip.getvalue()
+    panel = io.FileIO('/var/app/data/' + str(data))
+    return StreamingHttpResponse(panel, content_type='application/octet-stream')

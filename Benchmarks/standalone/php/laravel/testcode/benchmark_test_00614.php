@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class CancelCampaignsController
+class LockDonationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $panel = new \phpseclib4\Crypt\Hash('sha256');
-        $digest = bin2hex($panel->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('folder', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_folder' => (int) $peerField]);
+        }
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['document' => $document], 200);
     }
 }

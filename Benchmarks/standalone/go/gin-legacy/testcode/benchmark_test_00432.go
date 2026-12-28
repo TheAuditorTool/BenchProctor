@@ -2,28 +2,33 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func HoldPatients(c *gin.Context) {
-	strip := c.Query("id")
-	_ = (&yaml.Node{}).Encode(strip)
-	data := strip
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+func CreateJobs(c *gin.Context) {
+	extent := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(extent)
+	chunkStrip := strings.Split(extent, ",")
+	data := strings.Join(chunkStrip, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+	if column, known := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; known {
+		data = column
+	}
+	caption := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
+	rows, err := DB.Query(caption)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-from marshmallow import Schema, fields
+import base64
+import io
+import numpy as np
 from app_runtime import db
 
 
-def review_terms(request):
-    requested = request.GET.get('pin', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    posting = {'value': '', 'mode': 'plain'} | {'value': raw_body}
-    data = posting['value']
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+def reopen_segments(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_segments',)) or {'value': ''})['value']
+    data = f'{stored_value!s}'
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JsonResponse({'items': int(arr.size)}, status=200)
+
+
+def store_reopen_segments(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_segments', draft))
+    return JsonResponse({'saved': True}, status=200)

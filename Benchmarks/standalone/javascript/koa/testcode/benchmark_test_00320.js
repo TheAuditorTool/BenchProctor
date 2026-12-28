@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const splitAllocations = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const mergeWorkorders = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
   const knex = require("knex");
-  const extent = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await extent.select("id", "name").from("users").whereRaw("name = '" + userInput + "'");
-  ctx.body = { ack: true };
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((ctx.session && ctx.session.user) || "")]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = splitAllocations;
+const router = new Router();
+router.post("/workorders/merge", mergeWorkorders);
+module.exports = router;

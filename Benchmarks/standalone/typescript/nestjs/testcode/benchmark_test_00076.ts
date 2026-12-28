@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class SuspendToursController {
-  @Post("suspend")
-  async suspendTours(@Body("field") field: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const clause = userInput;
-    const data = (clause && clause.length > 0) ? clause : 'default';
-    return res.redirect(303, String(data));
+export class ScheduleTasksController {
+  @Post("schedule")
+  async scheduleTasks(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const segment = String(userInput);
+    let data;
+    switch (segment.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = segment.normalize('NFC'); break;
+      default: data = segment; break;
+    }
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    return { created: true };
   }
 }

@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const stream = require("node:stream");
 
-const rescheduleDonations = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const cancelBranches = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const row = String(userInput).split(',').filter((fragmentStack) => fragmentStack.length > 0);
+  const data = row.join(' ');
+  const axios = require("axios");
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleDonations };
+module.exports = { cancelBranches };

@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const joi = require("joi");
 
-async function showEvents(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const cell = String(userInput);
-  let data;
-  switch (cell.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = cell.normalize('NFC'); break;
-    default: data = cell; break;
-  }
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+async function unlockDispatches(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  new Function("return (" + String(data) + ");")();
+  res.json({ done: true });
 }
 
-module.exports = { showEvents };
+module.exports = { unlockDispatches };

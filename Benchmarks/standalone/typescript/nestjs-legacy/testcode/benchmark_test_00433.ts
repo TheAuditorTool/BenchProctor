@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelPickupsController {
-  @RequestMapping({ path: "pickups/cancel", method: RequestMethod.POST })
-  async cancelPickups(@Req() req: Request, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const snapshot = String(formatQuery ?? "short");
-    class JournalItem {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
-      value!: string;
-    }
-    const sheetColumn = new JournalItem();
-    sheetColumn.value = String(snapshot);
-    const piece = validateSync(sheetColumn);
-    if (piece.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const portion = sheetColumn.value;
-    res.set("X-Format", portion);
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(userInput));
+export class LockLeadsController {
+  @RequestMapping({ path: "leads/lock", method: RequestMethod.POST })
+  async lockLeads(@Headers("authorization") auth: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const recordPiece = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(recordPiece))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", recordPiece);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const portionTile = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    vm.compileFunction(String(portionTile))();
     return { created: true };
   }
 }

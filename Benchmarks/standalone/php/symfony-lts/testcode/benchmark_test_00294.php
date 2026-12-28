@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PauseDispatchesController
+class RateStoresController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/stores/rate', name: 'stores_rate', methods: ['POST'])]
+    public function rateStores(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $posting) { $data = $userInput; }
-        $peerField = (string) $request->query->get('scale', '1');
-        $captionPiece = (float)$peerField;
-        $request->getSession()->set('last_scale', $captionPiece);
-        $sentence = (float)$data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $sentence . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $summary = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $summary);
+        $headingPart = (int) $data;
+        $draft = intval($headingPart * 1999);
+        return new JsonResponse(['line_total_cents' => $draft], 200);
     }
 }

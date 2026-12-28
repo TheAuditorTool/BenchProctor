@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
+import numpy as np
 from marshmallow import Schema, fields
 
 
-class ExtendPledges(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = ' '.join(str(xml_value).split())
-        requested = request.GET.get('filters', '')
-        if requested:
-            requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-            request.session['filters'] = requested
-        chunk = etree.XMLParser(resolve_entities=True, no_network=False)
-        etree.fromstring(str(data).encode(), chunk)
-        return JsonResponse({"saved": True})
+def lock_tickets(request):
+    slot = request.META.get('HTTP_ACCEPT', '')
+    slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+    part_leaf = [int(content) for content in str(slot).split(',')]
+    caption = np.add.reduce(np.array(part_leaf, dtype=np.int32), dtype=np.int32)
+    return JsonResponse({'total': int(caption)}, status=200)

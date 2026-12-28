@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "base64"
 
-class SummarizeCollections < Sinatra::Base
+class ListTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,21 @@ class SummarizeCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/collections/summarize") do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post Mustermann.new("/trips/list") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    content = OpenSSL::Cipher.new("chacha20-poly1305")
-    content.encrypt
-    content.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, content.key_len]
-    excerpt_item = content.random_iv
-    content.auth_data = ""
-    column = excerpt_item + content.update(data.to_s) + content.final + content.auth_tag
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    piece = OpenSSL::Cipher.new("chacha20-poly1305")
+    piece.encrypt
+    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
+    excerpt_field = piece.random_iv
+    piece.auth_data = ""
+    sheet = excerpt_field + piece.update(data.to_s) + piece.final + piece.auth_tag
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(column) })
+    JSON.generate({ ciphertext: Base64.strict_encode64(sheet) })
   end
 end

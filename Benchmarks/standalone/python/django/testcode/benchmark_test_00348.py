@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-from marshmallow import Schema, fields
+import json
+import jsonschema
 
 
-def reopen_collections(request):
-    column = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
-    data = str(column).replace('\x00', '')
-    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True})
+class TallyStores(View):
+    def post(self, request):
+        segment = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        panel_part = {'value': segment}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(panel_part)
+        segment = panel_part['value']
+        pending = list(str(segment).split(','))
+        collected = []
+        while pending:
+            collected.append(pending.pop(0).strip())
+        data = ','.join(collected)
+        listing_strip = json.JSONDecoder().decode(str(data))
+        return JsonResponse({'parsed': str(listing_strip)}, status=200)

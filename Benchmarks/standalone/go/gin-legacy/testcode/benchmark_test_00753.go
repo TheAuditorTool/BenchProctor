@@ -2,33 +2,51 @@
 package testcode
 
 import (
-	"html"
+	"io/ioutil"
 	"net/http"
+	"os/exec"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignRosters(c *gin.Context) {
-	page := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": page}
-	var data string
-	if len(page) > 0 {
-		data = page
-	} else {
-		data = "default"
+type DuplicateToursHandler struct{}
+
+func (DuplicateToursHandler) handle(c *gin.Context) {
+	topic := c.GetHeader("X-Tool")
+	if topic == "" {
+		topic = "date"
 	}
-	postingPage := c.GetHeader("X-Landing")
-	if postingPage == "" {
-		postingPage = "home"
-	}
-	memo := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	slot, outline := memo[postingPage]
-	if !outline {
-		c.String(http.StatusBadRequest, "unknown destination")
+	noticeGroup := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !noticeGroup[topic] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	c.Header("X-Landing", slot)
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	if extent, err := exec.Command(topic).Output(); err == nil {
+		c.Header("X-Tool-Length", strconv.Itoa(len(extent)))
+	}
+	card, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	snapshot := string(card)
+	_ = (&yaml.Node{}).Encode(snapshot)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, snapshot)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", usage)
 }

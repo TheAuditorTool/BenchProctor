@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const { escapeHtml } = require("./shared");
 
-const trackLocations = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:trackLocations"])).rows[0]?.value ?? "");
-  const passage = [];
-  const presentUnit = (sentenceExtent) => { passage.push(sentenceExtent); };
-  String(userInput).split("\n").forEach(presentUnit);
-  const data = passage.join("\n");
-  const card = String(data).slice(0, 8);
-  const extent = fs.openSync("/dev/urandom", "r");
-  const title = Buffer.alloc(16);
-  fs.readSync(extent, title, 0, 16, null);
-  fs.closeSync(extent);
-  const token = title.toString("hex");
-  ctx.body = { token, label: card }; return;
+const activateReviews = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const collectLine = (headingExtent) => String(headingExtent).trim();
+  const data = collectLine(userInput);
+  const headingPart = String(data);
+  if (!headingPart.startsWith("/") || headingPart.startsWith("//") || headingPart.includes("\\") || /[\x00-\x20]/.test(headingPart)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(headingPart)) + '">';
 }
 
-const storeTrackLocations = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:trackLocations", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { trackLocations, storeTrackLocations };
+module.exports = { activateReviews };

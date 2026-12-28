@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_orders() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input:0:1048576}"
-  head -c 65536 -- "/var/app/data/$data"
+plan_patients() {
+  note="${HTTP_X_ZOOM:-1.5}"
+  notice_column=$(printf "%.6f" "$note" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
+  printf '%s\n' "$notice_column" >> /var/app/data/zoom_usage.log
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  IFS="," read -r -d '' -a posting < <(printf '%s' "${user_input}") || true
+  for strip in "${posting[@]}"; do data+="${data:+,}${strip}"; done
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-price_orders "$@"
+plan_patients "$@"

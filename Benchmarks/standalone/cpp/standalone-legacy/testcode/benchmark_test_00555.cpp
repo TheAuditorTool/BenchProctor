@@ -4,29 +4,33 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
 
-struct LedgerStack { std::string passage; };
-
-void plan_workorders(int, char **)
+void close_warranties(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    LedgerStack subject_batch{user_input};
-    std::string data = subject_batch.passage;
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *field = std::getenv("TOKEN_SIGNING_KEY");
-    if (field == nullptr || *field == '\0') return;
-    unsigned char column[32];
-    unsigned int topic = 0;
-    HMAC(EVP_sha256(), field, static_cast<int>(std::strlen(field)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), column, &topic);
-    char page_group[65];
-    for (unsigned int strip = 0; strip < topic; ++strip) std::snprintf(page_group + strip * 2, 3, "%02x", column[strip]);
-    CRYPTO_memcmp(page_group, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    const int summary = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(summary > 0 ? static_cast<std::string::size_type>(summary) : 0, '\0');
+    if (summary > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const char *const title_tile[] = { "Notice: %s", "Hinweis: %s" };
+    const char *tile = std::getenv("APP_LOCALE");
+    const char *slot_extent = title_tile[tile != nullptr && std::strncmp(tile, "de", 2) == 0];
+    std::fprintf(stderr, slot_extent, data.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    close_warranties(argc, argv);
+    return 0;
 }

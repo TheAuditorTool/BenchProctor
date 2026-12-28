@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,26 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("payments")
 @UseFilters(FailureFilter)
-export class PrioritizeBidsController {
-  @Post()
-  async prioritizeBids(@Body("variables") vars: { input?: string }, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
+export class DetailPaymentsController {
+  @Post("detail")
+  async detailPayments(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const item = String(regionQuery ?? "eu");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(item)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Region", item);
-    const chunkCard = userInput;
-    const data = (chunkCard && chunkCard.length > 0) ? chunkCard : 'default';
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    const strip = String(userInput);
+    const passageBatch = Object.freeze({ payload: strip, size: Buffer.byteLength(strip) });
+    if (passageBatch.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = passageBatch.payload;
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }
-
-@Module({ controllers: [PrioritizeBidsController] })
-export class PrioritizeBidsModule {}

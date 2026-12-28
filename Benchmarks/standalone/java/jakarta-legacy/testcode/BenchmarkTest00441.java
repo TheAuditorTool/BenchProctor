@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,19 @@ public class BenchmarkTest00441 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailTours(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        java.util.Map<String, String> fieldSheet = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        fieldSheet.putAll(java.util.Map.of("value", heading));
-        String data = fieldSheet.get("value");
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    public Response mergeReceipts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        java.io.StringWriter rowGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(rowGroup).printf("%s", detail);
+        String data = rowGroup.toString();
+        java.nio.file.Path clause = java.nio.file.Paths.get(data).getFileName();
+        String titleLine = "/var/app/data/" + (clause == null ? "index" : clause.toString());
+        java.nio.file.Files.copy(java.nio.file.Paths.get(titleLine), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

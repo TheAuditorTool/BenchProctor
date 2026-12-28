@@ -2,63 +2,54 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"log"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"gopkg.in/yaml.v3"
 )
 
-func ReviewCoupons(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type DetailSubscriptionsHandler struct{}
+
+func (DetailSubscriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	title := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(title)
-	data := title
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	excerptPart := r.Header.Get("X-Threshold")
-	if excerptPart == "" {
-		excerptPart = "0.5"
-	}
-	var piece float64
-	if _, err := fmt.Sscanf(excerptPart, "%f", &piece); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	portion := strconv.FormatFloat(piece, 'f', -1, 64)
-	log.Printf("request threshold=%s", portion)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	detailItem, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	quoteLeaf, err := cipher.NewGCM(detailItem)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
+	if len(sealed) < quoteLeaf.NonceSize() {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	plainOut, err := quoteLeaf.Open(nil, sealed[:quoteLeaf.NonceSize()], sealed[quoteLeaf.NonceSize():], nil)
+	if err != nil {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+}
+
+func registerDetailSubscriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /subscriptions/detail", DetailSubscriptionsHandler{})
 }

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,18 +20,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "plans", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivatePlansController {
-  @Post("activate")
-  async activatePlans(@Headers("user-agent") ua: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const notice = String(scaleQuery ?? "1.5");
-    const itemEntry = parseFloat(String(notice));
-    res.set("X-Scale", String(itemEntry));
+export class CloseVendorsController {
+  @RequestMapping({ path: "vendors/close", method: RequestMethod.POST })
+  async closeVendors(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
     const data = `${userInput}`;
-    const paragraph = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.runInNewContext(String(paragraph), { Math });
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }

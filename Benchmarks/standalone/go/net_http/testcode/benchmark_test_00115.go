@@ -2,39 +2,30 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReschedulePackagesHandler struct{}
-
-func (ReschedulePackagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	record := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(record)
-	data, _ := url.QueryUnescape(record)
-	sectionPanel := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !sectionPanel.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func CancelCourses(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
-}
-
-func registerReschedulePackages(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /packages/reschedule/{id}", ReschedulePackagesHandler{})
+	content := reqBody.Item.Value
+	_ = validator.New().Var(content, "omitempty")
+	data := strings.Join(strings.FieldsFunc(content, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

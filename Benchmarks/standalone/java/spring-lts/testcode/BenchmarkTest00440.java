@@ -12,13 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/coupons")
 @Validated
 public class BenchmarkTest00440 {
-    private static class AlbumUnit {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public AlbumUnit() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,13 +29,15 @@ public class BenchmarkTest00440 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/donations/summarize", consumes="application/json")
-    public void summarizeDonations(@RequestBody AlbumUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String data = java.util.stream.Stream.of(tile, "default").filter(postingRow -> !postingRow.isBlank()).findFirst().orElse("");
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping(value = "/summarize", name = "coupons.summarize")
+    public void summarizeCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = forwardedHost != null ? forwardedHost : "";
+        String data = String.format("%.65536s", title);
+        int pieceLeaf = Integer.parseInt(data);
+        long posting = (long) pieceLeaf * 512;
+        if (posting < 0 || posting > Integer.MAX_VALUE) { response.sendError(422, "export too large"); return; }
+        java.nio.ByteBuffer portionCard = java.nio.ByteBuffer.allocate((int) posting);
+        response.setHeader("X-Export-Capacity", String.valueOf(portionCard.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

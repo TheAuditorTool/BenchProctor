@@ -2,26 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-void finalize_inspections(const httplib::Request &req, httplib::Response &res)
+void detail_payments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (_p[0] == '\0') break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string summary = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + summary + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
-}
-
-void register_finalize_inspections(httplib::Server &svr)
-{
-    svr.Post("/inspections/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_inspections(req, res); });
 }

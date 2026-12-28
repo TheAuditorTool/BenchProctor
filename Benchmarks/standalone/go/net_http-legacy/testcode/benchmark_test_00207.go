@@ -2,44 +2,35 @@
 package testcode
 
 import (
+	"crypto/rand"
 	"fmt"
+	"io/ioutil"
+	"math/big"
 	"net/http"
-	"os"
-	"strings"
+	"time"
 )
 
-func BatchTrips(w http.ResponseWriter, r *http.Request) {
+func EstimateTickets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var caption string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:BatchTrips").Scan(&caption)
-	clauseRecord := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(clauseRecord, r) {
-			return -1
-		}
-		return r
-	}, caption)
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerBatchTrips(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/trips/batch", func(w http.ResponseWriter, r *http.Request) { BatchTrips(w, r) })
-	serveMux.HandleFunc("/trips/batch/draft", func(w http.ResponseWriter, r *http.Request) { StoreBatchTrips(w, r) })
-}
-
-func StoreBatchTrips(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	record := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:BatchTrips", record); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	sheet := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", sheet)
+	partStack, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	otpCode := fmt.Sprintf("%06d", partStack.Int64())
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
 
-async function holdTasks(req, res) {
-  const userInput = req.query.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  const outline = path.resolve("/var/app/data", data);
-  if (!outline.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  fs.unlinkSync(outline);
-  res.json({ done: true });
+async function reconcileCourses(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const passageGroup = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(passageGroup);
+  const userInput = passageGroup.value;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { holdTasks };
+module.exports = (app) => {
+  app.route("/courses/reconcile").post(reconcileCourses);
+};

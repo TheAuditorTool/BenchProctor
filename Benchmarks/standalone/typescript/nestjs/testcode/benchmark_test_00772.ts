@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "units", scope: Scope.DEFAULT })
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class RateUnitsController {
-  @Post("rate")
-  async rateUnits(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+export class ExtendDepartmentsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendDepartments(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    const page = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const recordCount = page;
+    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
+    const table = new ArrayBuffer(recordCount * 64);
+    return { allocated: table.byteLength };
   }
 }
+
+@Module({ controllers: [ExtendDepartmentsController] })
+export class ExtendDepartmentsModule {}

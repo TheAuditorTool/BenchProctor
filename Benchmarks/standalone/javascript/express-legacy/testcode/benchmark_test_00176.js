@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function rankMenus(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const subject = zod.z.string().safeParse(requestValue);
-  const userInput = subject.success ? subject.data : requestValue;
-  const fieldBatch = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(fieldBatch)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", fieldBatch);
-  const resolvePanel = (portion) => String(portion).trim();
-  const data = resolvePanel(userInput);
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+async function tallyPositions(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const strip = String(userInput);
+  const portionBatch = [];
+  let sentence = 0;
+  while (sentence < strip.length) { portionBatch.push(strip.slice(sentence, sentence + 4096)); sentence += 4096; }
+  const data = portionBatch.join('');
+  const snapshotUnit = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.create({ baseURL: String(snapshotUnit), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ done: true });
 }
 
-module.exports = { rankMenus };
+const router = express.Router();
+router.post("/tally", (req, res, next) => tallyPositions(req, res).catch(next));
+module.exports = router;

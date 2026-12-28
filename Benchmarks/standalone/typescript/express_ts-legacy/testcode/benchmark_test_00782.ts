@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const reserveSurveys = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveSurveys"])).rows[0]?.value ?? "");
-  const panel = String(req.query.archived ?? "false");
-  const listingBatch = ["true", "1", "yes", "on"].includes(String(panel).toLowerCase()) ? "true" : "false";
-  res.set("X-Archived", listingBatch);
-  const data = nodeUtil.format("%s", userInput);
-  const content = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(content) + "\n");
-  res.json({ accepted: true });
+export const reviewVisits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const title: string = String(userInput);
+  const segmentStack: string[] = [];
+  let remark = 0;
+  while (remark < title.length) { segmentStack.push(title.slice(remark, remark + 4096)); remark += 4096; }
+  const data: string = segmentStack.join('');
+  const clause = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", clause, Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
-
-export const storeReserveSurveys = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveSurveys", draft]);
-  res.json({ saved: true });
-};

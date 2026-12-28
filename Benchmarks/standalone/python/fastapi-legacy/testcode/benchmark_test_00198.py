@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
+from fastapi import APIRouter, Request
 import re
+from urllib.parse import unquote
 from fastapi.responses import JSONResponse
-import base64
-from pydantic import create_model
+import jsonschema
 
 
-async def prioritize_enrollments(request: Request):
-    quote = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
-    parts = []
-    for token in str(quote).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+router = APIRouter()
+
+
+async def prioritize_donations(request: Request):
+    extent = request.cookies.get('session_token', '')
+    heading_page = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(heading_page)
+    extent = heading_page['value']
+    data = unquote(extent)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    os.system('echo ' + str(data))
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return {"updated": True}
+
+
+router.add_api_route("/donations/prioritize", prioritize_donations, methods=["POST"])

@@ -2,41 +2,29 @@
 package testcode
 
 import (
-	"net"
+	"bytes"
+	"html/template"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ScheduleSurveys(c *gin.Context) {
-	notice := c.GetHeader("Accept")
-	_ = validator.New().Var(notice, "omitempty")
-	data := notice
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	avatar := c.GetHeader("X-Avatar")
-	if avatar == "" {
-		avatar = "default.png"
-	}
-	draftColumn := "https://cdn.gocdn.net/catalog/" + url.PathEscape(avatar)
-	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if avatarAsset, err := avatarAssetClient.Head(draftColumn); err == nil {
-		avatarAsset.Body.Close()
-		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
-	}
-	item, err := url.Parse(data)
+func DuplicateCredits(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	posting, err := net.Dial("tcp", net.JoinHostPort(item.Hostname(), "80"))
-	if err == nil {
-		defer posting.Close()
+	rawBody := string(rawBytes)
+	data := strings.ReplaceAll(rawBody, "\x00", "")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/html", bioPage.Bytes())
 }

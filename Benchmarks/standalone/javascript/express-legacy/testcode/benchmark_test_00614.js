@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function reschedulePledges(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const row = String(req.query.topic ?? "start");
-  const fragmentLine = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(row));
-  res.set("X-Topic", fragmentLine);
-  const block = String(userInput).split(',').filter((caption) => caption.length > 0);
-  const data = block.join(' ');
-  const axios = require("axios");
-  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+async function reassignProducts(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const prepareBlock = (section) => String(section).trim();
+  const data = prepareBlock(userInput);
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { reschedulePledges };
+module.exports = (app) => {
+  app.route("/products/reassign").post((req, res, next) => reassignProducts(req, res).catch(next));
+};

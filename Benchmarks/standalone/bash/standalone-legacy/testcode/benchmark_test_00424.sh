@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_courses() {
-  memo=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1`
-  memo="${memo:-retail}"
-  chunk_card='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$memo" =~ $chunk_card ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "channel=$memo"
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  caption='^(.*)$'
-  if [[ $user_input =~ $caption ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  echo "$data,data,row" >> /var/data/output.csv
+schedule_rewards() {
+  user_input="$HTTP_ORIGIN"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  chunk="$data"; title_block=""
+  for ((quote = 0; quote < ${#chunk}; quote++)); do
+    title_part=${chunk:quote:1}
+    case "$title_part" in [a-zA-Z0-9.~_-]) title_block+="$title_part";; *) printf -v text_card '%%%02X' "'$title_part"; title_block+="$text_card";; esac
+  done
+  piece_strip="https://cdn.example.com/catalog/$title_block"
+  curl -s --max-time 10 -- "$piece_strip"
 }
 
-price_courses "$@"
+schedule_rewards "$@"

@@ -2,25 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <limits>
 
-void approve_partners(int, char **)
+static std::string prepare_piece(const std::string &passage_tile) { std::string::size_type _b = passage_tile.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? passage_tile : passage_tile.substr(_b); }
+
+void create_addresses(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex memo("^[a-zA-Z0-9_.%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, memo)) std::cout << "locale: " << _opt << std::endl;
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::cout.flush();
-    std::string text_line = std::string("id -nG -- ") + data;
-    const char *_sp_argv[] = { "sh", "-c", text_line.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string data = prepare_piece(user_input);
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _count = static_cast<int>(_parsed);
+    const long long remark_group = static_cast<long long>(_count) * _rec_size;
+    if (remark_group <= 0 || remark_group > std::numeric_limits<int>::max()) return;
+    const int _bytes = static_cast<int>(remark_group);
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
+}
+
+int main(int argc, char **argv)
+{
+    create_addresses(argc, argv);
+    return 0;
 }

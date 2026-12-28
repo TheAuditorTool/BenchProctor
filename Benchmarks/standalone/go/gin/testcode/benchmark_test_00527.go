@@ -2,42 +2,27 @@
 package testcode
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ArchiveLoansHandler struct{}
-
-func (ArchiveLoansHandler) handle(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var field int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&field)
-		if field == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+func PublishStores(c *gin.Context) {
+	phrase := c.DefaultQuery("accessory", "Desk lamp")
+	var extentSlip int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", phrase).Scan(&extentSlip)
+	c.Header("X-Accessory-Count", strconv.FormatInt(extentSlip, 10))
+	segment := c.Request.Header.Values("X-Tag")
+	var listing string
+	if len(segment) > 0 {
+		listing = segment[0]
 	}
-	listingTile := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": listingTile})
-	data, _ := strings.CutPrefix(listingTile, "\ufeff")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Where("owner = ?", sessionUser(c.Request)).Delete(&document{}, recordID).Error; err != nil {
+	var portion int
+	var phraseCard string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", listing).Scan(&portion, &phraseCard); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

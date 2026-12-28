@@ -6,25 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <curl/curl.h>
+#include <regex.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-
-void assign_surveys(int argc, char **argv)
+void reserve_enrollments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t element;
-    if (pthread_key_create(&element, NULL) == 0) {
-        if (pthread_setspecific(element, user_input) == 0) data = (const char *)pthread_getspecific(element);
-        pthread_key_delete(element);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *row = data; *row; ++row) if (*row == '\t') *row = ' ';
+    regex_t _re;
+    const char *chunk_piece = "https://api.internal.svc/data";
+    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) chunk_piece = data;
+        regfree(&_re);
     }
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, chunk_piece);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_enrollments(argc, argv);
+    return 0;
 }

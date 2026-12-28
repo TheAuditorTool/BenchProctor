@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CancelContactsController
+class PrioritizeDiscountsController
 {
-    public function cancelContacts(Request $request)
+    public function prioritizeDiscounts(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        preg_match('/\A(.*)\z/s', (string) $userInput, $sentence);
-        $data = $sentence[1];
-        $peerField = (string) $request->query('locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tile = " \t";
+        $data = implode("\n", array_map(function (string $itemCard) use ($tile): string { return rtrim($itemCard, $tile); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'ok' => 1]);
     }
 }

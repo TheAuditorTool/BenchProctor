@@ -3,8 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "sequel"
 
-class SchedulePickups < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmAssets < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +21,25 @@ class SchedulePickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/pickups/schedule") do
+  post "/assets/confirm" do
     user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = params[:drafts].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    $stderr.puts("action=" + data.to_s)
-    content_type :json
-    JSON.generate({ logged: true })
+    session[:last_drafts] = !peer_field_value.empty?
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    halt 200, JSON.generate({ resource: resource })
   end
 end

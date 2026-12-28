@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,20 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileReservationsController {
-  @Post("reconcile")
-  async reconcileReservations(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class SubmitPositionsController {
+  @Post()
+  async submitPositions(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const note: string[] = [];
-    for (const captionLeaf of String(userInput).split(',')) { if (captionLeaf !== '') { note.push(captionLeaf); } }
-    const data: string = note.join(',');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-    return { created: true };
+    const sheet = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = sheet;
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
+
+@Module({ controllers: [SubmitPositionsController] })
+export class SubmitPositionsModule {}

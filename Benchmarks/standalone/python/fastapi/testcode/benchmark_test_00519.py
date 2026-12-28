@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+import xml.etree.ElementTree as ET
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/vehicles/confirm", methods=["POST"])
-async def confirm_vehicles(request: Request):
-    sample = request.headers.get('authorization', '')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    parts = []
-    for segment_piece in str(sample).split(','):
-        parts.append(segment_piece.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+@router.post("/milestones/activate")
+async def activate_milestones(request: Request):
+    record = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_milestones',)) or {'value': ''})['value']
+    data = ','.join(map(str.strip, str(record).split(',')))
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['expand'] = requested
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)
+
+
+@router.post("/milestones/activate/draft")
+async def store_activate_milestones(request: Request):
+    clause_sheet = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_milestones', clause_sheet))
+    return JSONResponse({'saved': True}, status_code=200)

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "active_model"
 
-class TrackWarehousesController < ApplicationController
+class UnlockAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,15 @@ class TrackWarehousesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_warehouses
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    snapshot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    session.update(display_name: snapshot.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+  def unlock_agreements
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    detail = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless detail && (detail == "/var/app/data" || detail.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    send_file(detail.to_s)
   end
 end

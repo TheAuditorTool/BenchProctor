@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00398 {
     @InitBinder
@@ -28,24 +28,16 @@ public class BenchmarkTest00398 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/contacts/update", method = RequestMethod.POST)
-    @ResponseBody
-    public void updateContacts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Properties draftBlock = new java.util.Properties();
-        draftBlock.setProperty("value", "");
-        java.util.Properties item = new java.util.Properties(draftBlock);
-        if (!panel.isBlank()) { item.setProperty("value", panel); }
-        String data = item.getProperty("value");
-        double chunk;
-        try { chunk = Double.parseDouble(data); }
-        catch (NumberFormatException storageCause) { response.sendError(400); return; }
-        String page = String.valueOf(chunk);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + page + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/grants/assign", "/grants/assign/"}, method = RequestMethod.GET)
+    public void assignGrants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
+        java.util.Map.Entry<String, Boolean> fragmentRecord = basicUser.startsWith("\uFEFF") ? java.util.Map.entry(basicUser.substring(1), true) : java.util.Map.entry(basicUser, false);
+        String data = fragmentRecord.getValue() ? fragmentRecord.getKey().strip() : fragmentRecord.getKey();
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(data);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

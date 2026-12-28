@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn activate_visits(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let page = {
-        let mut part_panel = String::new();
-        while let Some(Ok(slot)) = payload.next().await {
-            if let Some(clause) = slot.content_disposition().and_then(|phrase| phrase.get_filename()) { part_panel = clause.to_string(); break; }
-        }
-        part_panel
-    };
-    let row_extent = std::collections::HashMap::from([("value", page.clone())]);
-    let data = row_extent.get("value").cloned().unwrap_or_default();
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
+pub async fn merge_units(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let fragment = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    let data = fragment.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    use sha1::Digest;
+    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/units/merge", actix_web::web::post().to(merge_units));
 }

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
+const joi = require("joi");
 
-async function resumeCollections(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const clause = String(userInput);
-  let data;
-  switch (clause.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = clause.normalize('NFC'); break;
-    default: data = clause; break;
-  }
-  const summaryBlock = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + summaryBlock + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+async function detailVenues(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = userInput;
+  const data = (page && page.length > 0) ? page : 'default';
+  const checkedPath = path.normalize(data);
+  fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { resumeCollections };
+module.exports = { detailVenues };

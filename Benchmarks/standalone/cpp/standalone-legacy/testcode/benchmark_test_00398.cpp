@@ -2,32 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
+#include <regex>
 
-void confirm_payouts(int, char **)
+void tally_visits(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const char *_opt_env = std::getenv("REMOTE_USER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "client=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
+    static const std::regex heading("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, heading) ? _opt : std::string("default");
+    std::clog << "showing operator " << _opt_kept << std::endl;
     const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string note = std::string(_buf).substr(0, _span);
-    std::memcpy(_out, note.data(), note.size());
-    std::cout << std::string(_out, note.size()).size() << std::endl;
+    xmlDocPtr _fdoc = htmlReadMemory(user_input.c_str(), static_cast<int>(user_input.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+}
+
+int main(int argc, char **argv)
+{
+    tally_visits(argc, argv);
+    return 0;
 }

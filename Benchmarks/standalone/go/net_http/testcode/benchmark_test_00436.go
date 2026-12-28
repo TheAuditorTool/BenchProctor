@@ -2,36 +2,41 @@
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
-	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockBenefits(w http.ResponseWriter, r *http.Request) {
-	snapshot := r.URL.Query().Get("zoom")
-	if snapshot == "" {
-		snapshot = "1.5"
+type UpdateTripsHandler struct{}
+
+func (UpdateTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("X-Shortcut")
+	if sample == "" {
+		sample = "orders"
 	}
-	var portionPiece float64
-	if _, err := fmt.Sscanf(snapshot, "%f", &portionPiece); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	extentPanel := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	heading, cell := extentPanel[sample]
+	if !cell {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	item := strconv.FormatFloat(portionPiece, 'f', -1, 64)
-	w.Header().Set("X-Zoom", item)
-	block := r.Host
-	_ = (&yaml.Node{}).Encode(block)
-	data := block
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	log.Printf("request shortcut=%s", heading)
+	chunk := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": chunk})
+	var data string
+	switch snapshotPiece := strings.TrimSpace(chunk); {
+	case snapshotPiece == "":
+		data = ""
+	case len(snapshotPiece) > 65536:
+		data = snapshotPiece[:65536]
+	default:
+		data = snapshotPiece
 	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
-	}
+	http.Redirect(w, r, data, http.StatusFound)
 }
 
-func registerLockBenefits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /benefits/lock", func(w http.ResponseWriter, r *http.Request) { LockBenefits(w, r) })
+func registerUpdateTrips(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trips/update", UpdateTripsHandler{})
 }

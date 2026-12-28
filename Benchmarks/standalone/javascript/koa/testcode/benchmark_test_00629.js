@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const https = require("https");
+const Router = require("@koa/router");
 
-const unlockTimesheets = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const knex = require("knex");
-  const row = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await row.select("id", "name").from("users").whereRaw("name = ?", [userInput]);
+const closeWarranties = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = [String(userInput), ""].filter((posting) => posting.length > 0)[0] ?? "";
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   ctx.body = { ack: true };
 }
 
-module.exports = { unlockTimesheets };
+const router = new Router();
+router.post("/close", closeWarranties);
+module.exports = router;

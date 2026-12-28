@@ -3,17 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class UnlockDepositsController
+class RescheduleClaimsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tile = " \t";
-        $data = implode("\n", array_map(function (string $postingEntry) use ($tile): string { return rtrim($postingEntry, $tile); }, explode("\n", (string) $userInput)));
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        $data = substr((string) $userInput, 0, 1048576);
+        $sessionCookie = cookie('__Host-session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

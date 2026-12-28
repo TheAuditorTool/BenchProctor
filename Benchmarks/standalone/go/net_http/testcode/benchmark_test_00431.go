@@ -2,44 +2,20 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"net/url"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApproveWarehouses(w http.ResponseWriter, r *http.Request) {
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
-		if deviceSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+func PrioritizeGrants(w http.ResponseWriter, r *http.Request) {
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	panel := r.Host
-	data := strings.Join(strings.FieldsFunc(panel, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	http.SetCookie(w, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sentence, _, _ := r.BasicAuth()
+	panelStrip := strings.NewReplacer("\x00", "").Replace
+	data := panelStrip(sentence)
+	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

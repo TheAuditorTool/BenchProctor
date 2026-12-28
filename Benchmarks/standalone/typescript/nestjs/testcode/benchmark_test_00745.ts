@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Header, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("articles")
+@Controller({ path: "trainings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallyArticlesController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyArticles(@Headers("referer") referer: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const subject = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(subject);
-    const userInput = subject.value;
-    const tenantParam = String(tenantQuery ?? "main");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const summaryStack = String(userInput).split(',').filter((section) => section.length > 0);
-    const data = summaryStack.join(' ');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-    return { created: true };
+export class PublishTrainingsController {
+  @Post("publish")
+  @Header("Content-Type", "text/html")
+  async publishTrainings(@Headers("x-custom-header") hdr: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = hdr || "";
+    const sheet = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(sheet)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", sheet);
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
-
-@Module({ controllers: [TallyArticlesController] })
-export class TallyArticlesModule {}

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class RescheduleProposalsController < ApplicationController
+class ConfirmBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,17 @@ class RescheduleProposalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_proposals
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.headers["X-Tag"] || "general").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    piece = Float(data, exception: false).to_s
-    $stderr.puts("action=" + piece.to_s)
-    render json: { tag: peer_field_value, logged: true }
+  def confirm_branches
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    listing = user_input.to_s.split(',', -1)
+    caption_entry = []
+    caption_entry << listing.shift.strip until listing.empty?
+    data = caption_entry.join(',')
+    peer_field_value = (request.query_parameters[:comment] || "none").to_s
+    notice = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    session[:last_comment] = notice
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

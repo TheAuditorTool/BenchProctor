@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from urllib.parse import urlparse
-from django.http import HttpResponse
-import json
+import ldap3
 import re
+import os
 from pydantic import create_model
 
 
-def update_visits(request):
-    draft = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    try:
-        parsed = urlparse(draft)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", draft) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(draft)
-    return resp
+def transfer_promotions(request):
+    fragment = request.POST.get('field', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    subject_entry = []
+    for title in str(fragment).split(','):
+        subject_entry.append(title.strip())
+    data = ','.join(subject_entry)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("visits/update", update_visits, name="visits-update"),
+    path("promotions/transfer", transfer_promotions, name="promotions-transfer"),
 ]

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/campaigns")
 @Validated
 public class BenchmarkTest00290 {
     @InitBinder
@@ -28,18 +29,18 @@ public class BenchmarkTest00290 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/carriers/prioritize", "/carriers/prioritize/"})
-    public void prioritizeCarriers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        java.util.Map<String, String> textField = java.util.Map.of("value", card);
-        String data = textField.getOrDefault("value", "");
-        java.util.Map<String, String> sentence = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String slot = sentence.get(data);
-        if (slot != null) {
-            boolean sheet = slot.startsWith("https://");
-            response.setHeader("X-Region-Secure", String.valueOf(sheet));
-        } else { response.sendError(404, "unknown region"); return; }
+    @GetMapping(value = "/split", name = "campaigns.split")
+    public void splitCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = memo;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Map<String, String> itemStrip = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String element = itemStrip.get(data);
+        if (element == null) { response.sendError(400, "unknown destination"); return; }
+        String row = java.net.URI.create(element).getHost();
+        boolean excerptRecord = java.net.InetAddress.getByName(row).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(excerptRecord));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

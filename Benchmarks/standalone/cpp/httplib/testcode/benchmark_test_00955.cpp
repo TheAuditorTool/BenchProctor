@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-static std::string restate_stack(const std::string &passage) { std::string::size_type excerpt_slip = passage.find_first_not_of(" \t\r\n"); return excerpt_slip == std::string::npos ? passage : passage.substr(excerpt_slip); }
-struct MergePayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void MergePayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rate_assets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = restate_stack(user_input);
-    std::string::size_type _host_at = data.find("://");
-    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
-    httplib::Client _cli(data.substr(0, _path_at));
-    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
-    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::string::size_type cell = 1048576;
+    auto segment_record = [cell](const std::string &chunk) { return chunk.size() > cell ? chunk.substr(0, cell) : chunk; };
+    std::string data = segment_record(user_input);
+    const long slot = std::strtol(data.c_str(), nullptr, 10);
+    if (slot < std::numeric_limits<int>::min() || slot > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(slot);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    res.set_content("ok", "text/plain");
 }

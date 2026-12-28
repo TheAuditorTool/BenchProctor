@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const express = require("express");
+const zod = require("zod");
 
-async function extendPayouts(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  crypto.createHash("md5").update(data).digest("hex");
+async function prioritizeTimesheets(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quote = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = quote;
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Secure-token", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/extend", extendPayouts);
-module.exports = router;
+module.exports = prioritizeTimesheets;

@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class EstimateTimesheetsController
+#[Route('/branches/reopen/{id<.+>}', methods: ['POST'])]
+class ReopenBranchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        $request->getSession()->set('last_label', $peerListing !== false);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->query->get('tag', 'general');
+        $draft = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
+        if (count($draft) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('last_note', (string) $data);
+        return new JsonResponse(["tag" => $peerField, "committed" => true]);
     }
 }

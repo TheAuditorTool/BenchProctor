@@ -2,23 +2,45 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
+#include <libxml/parser.h>
 
-void plan_returns(int, char **)
+static xmlParserInputPtr reshape_panel(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
+
+void rate_guests(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string::size_type phrase = user_input.size();
+    while (phrase > 0 && (user_input[phrase - 1] == ' ' || user_input[phrase - 1] == '\t')) --phrase;
+    std::string data = user_input.substr(0, phrase);
+    const char *_opt_env = std::getenv("REMOTE_USER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "showing client " << _opt_rows << std::endl;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input.substr(0, 1048576);
-    int _x;
-    bool item = false;
-    if (!data.empty()) { _x = (int)data[0]; item = true; }
-    if (item) std::cout << (_x + (int)data.size()) << std::endl;
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "operator=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    xmlSetExternalEntityLoader(reshape_panel);
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    rate_guests(argc, argv);
+    return 0;
 }

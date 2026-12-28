@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const publishWarehouses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const cancelBookings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const caption = String(req.query.channel ?? "web");
+  const titleColumn = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: detail, value: heading } = titleColumn.validate(caption);
+  if (detail) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", heading);
   let data;
   try { data = JSON.parse(userInput).value || userInput; }
-  catch (clientIssue) { data = userInput; }
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const passage = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((outlinePart) => Boolean(outlinePart));
-  if (passage.length === 0) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const given = Buffer.from(signaturePart || "", "base64url");
-  const quote = passage.some((outlinePart) => { const expected = crypto.createHmac("sha256", String(outlinePart)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
-  if (!quote) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  catch (streamException) { data = userInput; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ accepted: true });
 }
 
-export default publishWarehouses;
+const router = Router();
+router.post("/cancel", (req: Request, res: Response, next: NextFunction): void => { cancelBookings(req, res).catch(next); });
+export default router;

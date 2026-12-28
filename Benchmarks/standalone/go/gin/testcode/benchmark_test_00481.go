@@ -2,43 +2,51 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeDonations(c *gin.Context) {
-	row := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(row, "omitempty")
-	data := acceptForm(submissionForm{payload: row, size: len(row)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	fieldBlock := hmac.New(sha256.New, keyHash[:])
-	fieldBlock.Write([]byte("enc"))
-	section := hmac.New(sha256.New, keyHash[:])
-	section.Write([]byte("mac"))
-	content, err := aes.NewCipher(fieldBlock.Sum(nil))
+func HoldAssets(c *gin.Context) {
+	plan := c.DefaultQuery("plan", "basic")
+	planRoots := x509.NewCertPool()
+	paragraph, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, topicTile := range paragraph {
+		if planCaPEM, err := os.ReadFile(topicTile); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
+	}
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	segment := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(segment)
+	var entry []string
+	for _, field := range strings.Split(segment, ",") {
+		if field != "" {
+			entry = append(entry, field)
+		}
+	}
+	data := strings.Join(entry, ",")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	text := aes.BlockSize - len(data)%aes.BlockSize
-	headingUnit := append([]byte(data), bytes.Repeat([]byte{byte(text)}, text)...)
-	remark := make([]byte, aes.BlockSize)
-	rand.Read(remark)
-	cipherOut := make([]byte, len(headingUnit))
-	cipher.NewCBCEncrypter(content, remark).CryptBlocks(cipherOut, headingUnit)
-	cipherOut = append(remark, cipherOut...)
-	sheet := hmac.New(sha256.New, section.Sum(nil))
-	sheet.Write(cipherOut)
-	cipherOut = append(cipherOut, sheet.Sum(nil)...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

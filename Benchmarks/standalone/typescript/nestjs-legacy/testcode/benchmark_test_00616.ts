@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as http from "http";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import * as jsYaml from "js-yaml";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class FinalizeWarehousesController {
-  @RequestMapping({ path: "warehouses/finalize", method: RequestMethod.POST })
-  async finalizeWarehouses(@Req() req: Request, @Query("source") sourceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class PrioritizeCarriersController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  async prioritizeCarriers(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const paragraph = String(sourceQuery ?? "catalog");
-    const pageRecord = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const sentence = pageRecord.get(String(paragraph));
-    if (sentence === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Source", sentence);
-    const data = userInput != null ? userInput : '';
-    http.get(data);
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [PrioritizeCarriersController] })
+export class PrioritizeCarriersModule {}

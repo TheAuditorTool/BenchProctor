@@ -6,23 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void restore_lots(int argc, char **argv)
+void detail_promotions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char chunk[256];
-    chunk[0] = '\0';
-    FILE *quote_line = fopen("/tmp/data", "r");
-    if (quote_line != NULL) {
-        if (fgets(chunk, sizeof(chunk), quote_line) == NULL) chunk[0] = '\0';
-        fclose(quote_line);
-    }
-    chunk[strcspn(chunk, "\n")] = '\0';
-    const char *user_input = chunk;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *sheet = data; *sheet; ++sheet) if (*sheet == '\t') *sheet = ' ';
-    char memo[512];
-    snprintf(memo, sizeof(memo), "/var/app/data/%s", data);
-    rename("/var/app/staging/upload.part", memo);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char record[32];
+    snprintf(record, sizeof(record), "[REDACTED:%zu]", strlen(_opt));
+    printf("format: %s\n", record);
+    regex_t _re;
+    const char *heading_field = "info";
+    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) heading_field = data;
+        regfree(&_re);
+    }
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", heading_field); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    detail_promotions(argc, argv);
+    return 0;
 }

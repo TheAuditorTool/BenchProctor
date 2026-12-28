@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/returns/publish")]
-pub async fn publish_returns(req: HttpRequest) -> HttpResponse {
-    let fragment = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn rate_collections(body: web::Bytes) -> HttpResponse {
+    let cell = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|card_page| card_page.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
-    let mut data = fragment.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (segment_column, sealed_body) = sealed.split_at(12);
-        let segment_column: [u8; 12] = segment_column.try_into().unwrap_or_default();
-        if let Ok(text) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-            let plain = text.decrypt(aes_gcm::Nonce::from_slice(&segment_column), sealed_body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    let data = match cell.chars().next() { Some(_) => cell.clone(), None => "default".to_string() };
+    let tile = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", tile)).map(|_value| _value.number()).unwrap_or_default();
     }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/collections/rate", actix_web::web::post().to(rate_collections));
 }

@@ -6,49 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-void submit_surveys(int argc, char **argv)
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+
+void pause_itineraries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long field = 0;
-    const char *record_entry = getenv("CONTENT_LENGTH");
-    if (record_entry != NULL) field = strtol(record_entry, NULL, 10);
-    if (field > 0) {
-        size_t passage = (size_t)field < sizeof(user_input_buf) - 1 ? (size_t)field : sizeof(user_input_buf) - 1;
-        size_t listing = fread(user_input_buf, 1, passage, stdin);
-        user_input_buf[listing] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    size_t extent = 0;
-    for (; user_input[extent] != '\0' && extent < sizeof(data) - 1; ++extent) data[extent] = user_input[extent];
-    data[extent] = '\0';
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_keys[] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int _opt_known = 0;
-    for (size_t _opt_k = 0; _opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_k < 2; ++_opt_k) {
-        const char *_opt_key = _opt_keys[_opt_k];
-        if (_opt_key == NULL || _opt_key[0] == '\0') continue;
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) _opt_known = 1;
-    }
-    if (_opt_known) printf("format=%.*s\n", (int)(_opt_dot - _opt), _opt);
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *notice = data; *notice; ++notice) if (*notice == '\t') *notice = ' ';
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = _plan->limit;
+    printf("limit %d\n", _limit);
+}
+
+int main(int argc, char **argv)
+{
+    pause_itineraries(argc, argv);
+    return 0;
 }

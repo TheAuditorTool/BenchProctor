@@ -6,40 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-static const char *resolve_item(const char *draft) { while (*draft == ' ') draft++; return draft; }
+struct portfolio_panel { const char *passage; };
 
-void detail_shipments(int argc, char **argv)
+void price_leads(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_REFERER");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "https://api.internal.svc/data";
-    if (regcomp(&_opt_re, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("return address=%s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = resolve_item(user_input);
-    char portion_panel[1024];
-    size_t phrase = (size_t)snprintf(portion_panel, sizeof(portion_panel), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *extent = (const unsigned char *)data; *extent != '\0' && phrase + 4 < sizeof(portion_panel); ++extent) {
-        if ((*extent >= 'a' && *extent <= 'z') || (*extent >= 'A' && *extent <= 'Z') || (*extent >= '0' && *extent <= '9') || *extent == '-' || *extent == '.' || *extent == '_' || *extent == '~') portion_panel[phrase++] = (char)*extent;
-        else phrase += (size_t)snprintf(portion_panel + phrase, sizeof(portion_panel) - phrase, "%%%02X", *extent);
+    struct portfolio_panel memo_tile;
+    memo_tile.passage = user_input;
+    const char *data = memo_tile.passage;
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    const char *_opt_dot = strrchr(_opt, '.');
+    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
+    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
+        unsigned char _opt_mac[32];
+        unsigned int _opt_mac_len = 0;
+        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
+        char _opt_hex[65];
+        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("showing operator %.*s\n", (int)(_opt_dot - _opt), _opt);
     }
-    portion_panel[phrase] = '\0';
-    const char *heading = portion_panel;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, heading, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    const char *_sig = strrchr(data, '.');
+    if (_sig == NULL) return;
+    size_t _claims_len = (size_t)(_sig - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    price_leads(argc, argv);
+    return 0;
 }

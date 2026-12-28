@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
+import ldap
+import jsonschema
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import os
 
 
-class ListProposals(MethodView):
+class BatchPositions(MethodView):
     def post(self):
-        notice = request.headers.get('X-Custom-Header', '')
-        notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
-        requested = request.args.get('archived', 'false')
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        eval(str(notice))
-        return jsonify({"result": "success", "archived": requested})
+        memo = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        _request_doc = {'value': memo}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        memo = _request_doc['value']
+        data = str(memo).replace('\x00', '')
+        try:
+            jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+        return jsonify({"result": "success"})

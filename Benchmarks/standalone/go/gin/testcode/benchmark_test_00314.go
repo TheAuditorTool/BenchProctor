@@ -2,39 +2,55 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SuspendCollections(c *gin.Context) {
-	view := c.GetHeader("X-View")
-	if view == "" {
-		view = "summary"
-	}
-	block := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !block.MatchString(view) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("X-View", view)
-	quoteRow := c.Param("id")
-	_ = (&yaml.Node{}).Encode(quoteRow)
-	data, _ := url.QueryUnescape(quoteRow)
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+type ReviewReturnsHandler struct{}
+
+func (ReviewReturnsHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	procState, err := proc.Wait()
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		title := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(topicSlip *jwt.Token) (interface{}, error) {
+			consentSecret := title[fmt.Sprint(topicSlip.Header["kid"])]
+			if consentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(consentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

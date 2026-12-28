@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +16,25 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendTenantsController {
-  @RequestMapping({ path: "tenants/suspend", method: RequestMethod.POST })
-  async suspendTenants(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-    return { created: true };
+export class UnlockReservationsController {
+  @Post()
+  async unlockReservations(@Headers("x-custom-header") hdr: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = hdr || "";
+    const noteSlip = String(rangeQuery ?? "own");
+    if (noteSlip === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", noteSlip === "all" ? "all" : "own");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const extentEntry: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const quoteGroup = String(data).trim();
+    if (!/^[0-9]+$/.test(quoteGroup) || Number(quoteGroup) >= extentEntry.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const entryTile = String(extentEntry[Number(quoteGroup)]);
+    const recordId = Number.parseInt(String(entryTile), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [UnlockReservationsController] })
+export class UnlockReservationsModule {}

@@ -5,29 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-enum SuspendGuestsBillingCycle: string
+#[Route(name: 'trainings_', path: '/trainings')]
+class TrackTrainingsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    #[Route('/track', methods: ['POST'])]
+    public function trackTrainings(Request $request, Connection $conn)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route(name: 'guests_', path: '/guests')]
-class SuspendGuestsController
-{
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendGuests(Request $request)
-    {
-        $userInput = $request->getContent();
-        $content = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $content['value'];
-        $pageEntry = SuspendGuestsBillingCycle::tryFrom((string)$data);
-        $page = $pageEntry->label();
-        return new JsonResponse(['cycle' => $page], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('currency_order', 'code');
+        $passage = $conn->fetchAllAssociative('SELECT * FROM currencies ORDER BY ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$peerField));
+        $request->getSession()->set('last_currencies', $passage);
+        $noteBatch = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $noteBatch->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

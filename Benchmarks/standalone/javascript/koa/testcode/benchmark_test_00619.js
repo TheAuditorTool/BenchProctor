@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const fs = require("fs");
 
-const reviewLots = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const archivePositions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
   const Ajv = require("ajv");
-  const detail = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(detail);
-  const userInput = detail.value;
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  http.get(data);
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = [];
+  subject.push(String(userInput));
+  const data = subject.join("");
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewLots };
+module.exports = { archivePositions };

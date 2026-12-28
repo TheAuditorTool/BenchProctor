@@ -5,37 +5,46 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex>
-#include <functional>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void list_proposals(int, char **)
+void summarize_courses(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto remark = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = remark(user_input);
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::string cell_field = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char title : _opt) {
-        if ((title >= 'a' && title <= 'z') || (title >= 'A' && title <= 'Z') || (title >= '0' && title <= '9') || title == '-' || title == '.' || title == '_' || title == '~') cell_field += static_cast<char>(title);
-        else { char block[4]; std::snprintf(block, sizeof(block), "%%%02X", title); cell_field += block; }
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::cout << "origin=" << cell_field << '\n';
-    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string caption = data;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(caption.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char chunk : user_input) { if (chunk == '\0') break; data.push_back(chunk); }
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _ckey, _civ, 1, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
     }
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_courses(argc, argv);
+    return 0;
 }

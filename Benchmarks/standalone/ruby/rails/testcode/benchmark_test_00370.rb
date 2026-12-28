@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "redis"
 
-class UpdateLoansController < ApplicationController
+class SettleInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +13,21 @@ class UpdateLoansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_loans
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    peer_field_value = (request.query_parameters[:scale] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok", scale: peer_parsed_num }
+  def settle_installments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    caption_row = -> { user_input.to_s.strip }
+    data = caption_row.call
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { report: report["body"] }
   end
 end

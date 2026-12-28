@@ -5,9 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,20 +33,19 @@ public class BenchmarkTest00383 {
         }
     }
 
-    @POST
+    private static String layPiece(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateCourses(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Banner"), "index.html");
-        java.nio.file.Path part = java.nio.file.Paths.get(sideRequested).getFileName();
-        String sideCheckedPath = "/var/app/data/" + (part == null ? "index" : part.toString());
-        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String outlineUnit = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outlineUnit);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(outlineUnit);
-        String data = captured.matches() ? captured.group(1) : "";
-        Files.delete(Paths.get("/var/app/data/" + data));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response lockLessons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slotPiece = xCustomHeader != null ? xCustomHeader : "";
+        java.util.Map.Entry<String, Boolean> phraseLine = slotPiece.startsWith("\uFEFF") ? java.util.Map.entry(slotPiece.substring(1), true) : java.util.Map.entry(slotPiece, false);
+        String data = phraseLine.getValue() ? phraseLine.getKey().strip() : phraseLine.getKey();
+        String streamedHtml = "<div class=\"comment\">" + layPiece(data) + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

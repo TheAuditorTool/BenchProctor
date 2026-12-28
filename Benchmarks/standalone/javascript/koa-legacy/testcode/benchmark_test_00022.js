@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const detailReceipts = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const inviteParam = String(ctx.query.invite ?? "");
-  if (inviteParam) {
-    const extent = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + extent + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Invite", "verified");
-  }
-  const data = `${userInput}`;
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const estimateTours = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function presentUnit(phrase) { return String(phrase).normalize("NFC"); }
+  const data = presentUnit(userInput);
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { detailReceipts };
+module.exports = { estimateTours };

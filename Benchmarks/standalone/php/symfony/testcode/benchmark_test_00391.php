@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class ResumeChannelsController
+class ActivateBadgesController
 {
-    public function resumeChannels(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $record = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $record);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        $request->getSession()->set('last_region', $peerListing !== false);
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $strip = [];
+        foreach (explode(',', (string) $userInput) as $topicStrip) { $strip[] = trim($topicStrip); }
+        $data = implode(',', $strip);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

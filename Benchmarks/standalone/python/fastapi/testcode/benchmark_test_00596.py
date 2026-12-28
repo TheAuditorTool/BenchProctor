@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
+import random
+import string
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def collect_stack(heading):
-    def deliver_column():
-        return heading.strip()
-    return deliver_column
-
-router = APIRouter()
-
-
-async def pause_quotes(request: Request):
-    fragment_column = request.headers.get('host', '')
-    paragraph = collect_stack(fragment_column)
-    data = paragraph()
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
-
-
-router.add_api_route("/quotes/pause", pause_quotes, methods=["POST"])
+async def activate_teams(request: Request, field: str = Form('')):
+    summary = field
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = '{}'.format(summary)
+    slot_record = list(string.ascii_letters + string.digits)
+    random.shuffle(slot_record)
+    token = ''.join(slot_record[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

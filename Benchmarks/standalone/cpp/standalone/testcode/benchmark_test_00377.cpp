@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <regex>
 #include <algorithm>
 
-void pin_budgets(int, char **)
+void schedule_listings(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input;
+    std::getline(std::cin, user_input);
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char snapshot) { return snapshot != ' ' && snapshot != '\t'; }));
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string paragraph_field = data;
-    std::string _loc = paragraph_field;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "page: " << _opt_rows << std::endl;
+    int _x;
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    schedule_listings(argc, argv);
+    return 0;
 }

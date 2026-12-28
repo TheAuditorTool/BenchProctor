@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "drivers", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeDriversController {
-  @Post("prioritize/:id")
-  async prioritizeDrivers(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const sample = zod.z.string().safeParse(requestValue);
-    const userInput = sample.success ? sample.data : requestValue;
-    const data = String(userInput).split(",").map((listingPage) => listingPage.trim()).join(",");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class HoldAddressesController {
+  @Post()
+  async holdAddresses(@Body("variables") vars: { input?: string }, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const column = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(column)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", column);
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (replyProblem) { data = userInput; }
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [HoldAddressesController] })
+export class HoldAddressesModule {}

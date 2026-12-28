@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "securerandom"
 
-class SummarizeTicketsController < ApplicationController
+class HoldPrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,25 +13,17 @@ class SummarizeTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_tickets
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    remark = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case remark
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+  def hold_prescriptions
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    segment = lambda do |row_batch|
+      row_batch.to_s.strip
+    end
+    data = segment.call(user_input)
+    title = SecureRandom.hex(16)
+    digest = title + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: title, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    render json: { username: login }
   end
 end

@@ -1,30 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct CloseBookingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CloseBookingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void transfer_rentals(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::cout << "locale: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char extent) { return extent != ' ' && extent != '\t'; }));
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    std::string user_input = req.get_param_value("field");
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width: " << _opt_rows << std::endl;
+    struct { int id; int flags; } _rec;
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    _rec.id = static_cast<int>(_parsed);
+    if (!user_input.empty()) _rec.flags = user_input.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-import re
-from flask import jsonify
+from flask.views import MethodView
+import yaml
+from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-def reopen_plans(path_param):
-    block = path_param
-    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
-    subject_block = list(str(block).split(','))
-    heading = []
-    while subject_block:
-        heading.append(subject_block.pop(0).strip())
-    data = ','.join(heading)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def lay_card(row):
+    def prepare_field():
+        return row.strip()
+    return prepare_field
 
-
-def init_app(app):
-    app.add_url_rule("/plans/reopen/<path:path_param>", view_func=reopen_plans, methods=["POST"])
+class TransferTenants(MethodView):
+    def post(self):
+        card_tile = request.args.get('id', '')
+        card_tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card_tile})['value']
+        quote = lay_card(card_tile)
+        data = quote()
+        yaml.load(data, Loader=yaml.UnsafeLoader)
+        return jsonify({"result": "success"})

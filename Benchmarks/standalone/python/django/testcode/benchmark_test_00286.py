@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import json
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
 
 
-def transfer_quotes(request):
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = f'{json_value!s}'
-    entry = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JsonResponse({'root': entry.getroot().tag}, status=200)
+class SuspendPeriods(View):
+    def post(self, request):
+        topic = request.META.get('HTTP_ACCEPT', '')
+        data = str(topic).replace('\x00', '')
+        try:
+            data = float(data)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        sample_column = compile(str(data), '<rule>', 'exec')
+        exec(sample_column)
+        return JsonResponse({"saved": True})

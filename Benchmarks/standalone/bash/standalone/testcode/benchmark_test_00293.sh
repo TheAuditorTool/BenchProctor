@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_forecasts() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  row=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$row" | xmlstarlet sel -t -v '//name' -
+estimate_prices() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  detail="${HTTP_X_REFERENCE:-n/a}"
+  section_page="$detail"
+  case "$section_page" in [=+@-]*|$'\t'*|$'\r'*) section_page="'$section_page";; esac
+  section_page=${section_page//'"'/'""'}
+  printf '"%s",submitted\n' "$section_page" >> /var/data/reference_history.csv
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-create_forecasts "$@"
+estimate_prices "$@"

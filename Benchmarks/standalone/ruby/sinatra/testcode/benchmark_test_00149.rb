@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
+require "stringio"
 
-class PublishContracts < Sinatra::Base
+class TransferReservations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +18,19 @@ class PublishContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/contracts/publish") do
-    user_input = request.body.read
-    { value: user_input } => { value: data }
-    peer_field_value = (params[:note] || "none").to_s
-    sentence = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    content_type :json
-    JSON.generate({ note: sentence, logged: true })
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    block = user_input.split(',')
+    data = block.join(' ')
+    peer_field_value = request.env["HTTP_X_CAPTION"].to_s
+    unless peer_field_value.empty?
+      content_type :html
+      halt erb("<h2><%= Rack::Utils.escape_html(heading) %></h2>", locals: { heading: peer_field_value })
+    end
+    processed = CGI.escapeHTML(data)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

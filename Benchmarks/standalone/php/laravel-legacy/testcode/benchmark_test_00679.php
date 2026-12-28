@@ -3,21 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SummarizeBudgetsController
+class PinMembershipsController
 {
-    public function summarizeBudgets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $caption = (float)$data;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$caption], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['order' => $peerField, 'result' => $result], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $userInput)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $notice = copy('/var/app/data/' . (string)$userInput, '/var/app/archive/' . basename((string)$userInput));
+        return response()->json(['archived' => $notice], 200);
     }
 }

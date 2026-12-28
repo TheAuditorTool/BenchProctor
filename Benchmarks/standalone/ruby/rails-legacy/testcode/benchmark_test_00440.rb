@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
+require "jwt"
 
-class PrioritizeDepartmentsController < ApplicationController
+class RescheduleOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +13,25 @@ class PrioritizeDepartmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_departments
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+  def reschedule_orders
+    user_input = request.referer.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    listing = { "value" => user_input }
-    data = listing.fetch("value", "")
-    token = Random.urandom(32).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    { value: user_input } => { value: data }
+    peer_field_value = request.headers["X-Device-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid device token" }, status: 401
+        return
+      end
+    end
+    claims, = JWT.decode(data.to_s, nil, false)
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

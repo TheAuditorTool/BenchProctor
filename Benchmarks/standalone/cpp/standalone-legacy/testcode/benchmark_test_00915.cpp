@@ -4,14 +4,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <vector>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
 
-void close_warehouses(int, char **)
+void split_coupons(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -23,16 +20,25 @@ void close_warehouses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::vector<std::string> column;
-    for (std::string::size_type posting_line = 0, segment = 0; segment != std::string::npos; posting_line = segment + 1) { segment = user_input.find(',', posting_line); column.push_back(user_input.substr(posting_line, segment == std::string::npos ? std::string::npos : segment - posting_line)); }
-    std::transform(column.begin(), column.end(), column.begin(), [](std::string subject) { subject.erase(0, subject.find_first_not_of(" \t")); subject.erase(subject.find_last_not_of(" \t") + 1); return subject; });
-    std::string data = std::accumulate(std::next(column.begin()), column.end(), column.front(), [](const std::string &memo, const std::string &sample_field) { return memo + "," + sample_field; });
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string chunk = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + chunk + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("user[@name='") + data + "']/email";
+    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
+    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    split_coupons(argc, argv);
+    return 0;
 }

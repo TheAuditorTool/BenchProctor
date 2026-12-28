@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const vm = require("node:vm");
 const Router = require("@koa/router");
 
-const reserveWorkorders = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = `${userInput}`;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const part = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", part, null).update(String(data));
+const reconcileMemberships = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const archivedParam = String(ctx.query.archived ?? "false");
+  const archivedProcessed = ["true", "1", "yes", "on"].includes(String(archivedParam).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", archivedProcessed);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const portion = parseFloat(String(data));
+  const { Script } = vm;
+  new Script(String(portion)).runInNewContext({ Math });
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/reserve/:id", reserveWorkorders);
+router.post("/reconcile", reconcileMemberships);
 module.exports = router;

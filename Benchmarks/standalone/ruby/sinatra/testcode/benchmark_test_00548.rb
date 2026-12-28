@@ -3,11 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class PinOrders < Sinatra::Base
+class PrioritizePayments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +22,20 @@ class PinOrders < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:pin_orders").get(:value).to_s
-    paragraph = -> { user_input.to_s.strip }
-    data = paragraph.call
-    redirect data
-    content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:pin_orders", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    user_input = params[:upload][:filename].to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = params[:drafts].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_drafts] = !peer_field_value.empty?
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    halt 200, JSON.generate({ resource: resource })
   end
 end

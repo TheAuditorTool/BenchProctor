@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
-import re
-from marshmallow import Schema, fields
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-def reconcile_menus(request):
-    slot = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
-    data = '{}'.format(slot)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
+def activate_positions(request):
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        request.session['base'] = requested
+    memo = request.POST.get('multipart_field', '')
+    data = [listing_slip for listing_slip in [memo, None] if listing_slip is not None][0]
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
     return JsonResponse({"saved": True})

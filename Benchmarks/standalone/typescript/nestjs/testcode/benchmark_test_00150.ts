@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("products")
 @UseFilters(FailureFilter)
-export class PinChannelsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async pinChannels(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    process.stderr.write("user action: " + String(data) + "\n");
+export class PauseProductsController {
+  @Post("pause")
+  async pauseProducts(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const phrase = parseFloat(String(data));
+    process.stderr.write("user action: " + String(phrase) + "\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [PinChannelsController] })
-export class PinChannelsModule {}

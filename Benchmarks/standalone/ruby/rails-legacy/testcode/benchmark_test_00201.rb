@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "jwt"
+require "base64"
 
-class LockReservationsController < ApplicationController
+class PlanClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +13,22 @@ class LockReservationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_reservations
-    user_input = request.headers["X-Forwarded-For"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = request.query_parameters[:heading].to_s
+  def plan_clinics
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.headers["X-Device-Token"].to_s
     unless peer_field_value.empty?
-      peer_processed = CGI.escapeHTML(peer_field_value)
-      render html: peer_processed.html_safe
-      return
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid device token" }, status: 401
+        return
+      end
     end
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

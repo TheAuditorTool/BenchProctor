@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "jwt"
+require "base64"
 
-class FinalizeOrders < Sinatra::Base
+class RescheduleBookings < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +20,23 @@ class FinalizeOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    element = ->(sample_entry) { sample_entry.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = element.call(user_input)
-    peer_field_value = (params[:view] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post Mustermann.new("/bookings/reschedule") do
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
     end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok", view: peer_field_value })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

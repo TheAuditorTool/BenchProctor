@@ -6,52 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
 
-static const char *prepare_column(const char *topic) { while (*topic == ' ') topic++; return topic; }
-
-void batch_terms(int argc, char **argv)
+void suspend_parcels(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*sentence_stack)(const char *) = prepare_column;
-    const char *data = sentence_stack(user_input);
     const char *_opt = (argc > 3) ? argv[3] : "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?region=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
-    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
-    freeaddrinfo(_ai);
-    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
-    if (_tls == NULL) { close(_sock); return; }
-    if (SSL_CTX_load_verify_locations(_tls, NULL, "/etc/app/tls/certs") != 1) { SSL_CTX_free(_tls); close(_sock); return; }
-    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, NULL);
-    SSL *_ssl = SSL_new(_tls);
-    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
-        char _req[1024];
-        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
-        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
-    }
-    SSL_free(_ssl);
-    SSL_CTX_free(_tls);
-    close(_sock);
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("view: %s\n", _opt_copy);
+    free(_opt_copy);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t cell = strlen(data);
+    while (cell > 0 && (data[cell - 1] == ' ' || data[cell - 1] == '\t')) data[--cell] = '\0';
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    _buf = realloc(_buf, _cap);
+    if (_buf == NULL) return;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_parcels(argc, argv);
+    return 0;
 }

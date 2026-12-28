@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn reassign_facilities(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(excerpt) = std::fs::read("/etc/app/tls/ca.pem") else { return HttpResponse::InternalServerError().finish(); };
-        let Ok(listing_unit) = reqwest::Certificate::from_pem(&excerpt) else { return HttpResponse::InternalServerError().finish(); };
-        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(listing_unit).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_office)]).send().await.ok();
+pub async fn approve_drivers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(title) = query.get("asset").cloned() {
+        let entry_unit = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(title.as_str()));
+        log::info!("asset set to {}", entry_unit);
     }
-    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let tile = note.trim();
-    let data = match tile.len() {
-        0 => String::new(),
-        n if n > 65_536 => tile.chars().take(65_536).collect(),
-        _ => tile.to_string(),
-    };
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    let part = String::from_utf8_lossy(&body).to_string();
+    let data = part.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Ok(_target) = reqwest::Url::parse(&data) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

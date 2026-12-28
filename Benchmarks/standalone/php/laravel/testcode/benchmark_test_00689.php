@@ -5,21 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TransferCoursesController
+class NotifyJobsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $item = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($item) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $clauseLot = new \phpseclib4\Crypt\AES('gcm');
-        $clauseLot->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $clauseLot->setNonce($content = random_bytes(12));
-        $ciphertext = $content . $clauseLot->encrypt((string)$data) . $clauseLot->getTag();
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $sheet = $request->file((string)$data);
+        if ($sheet === null) { return response()->json(["error" => "not found"], 404); }
+        $memoPage = $sheet->getClientOriginalName();
+        return response()->json(['name' => $memoPage], 200);
     }
 }

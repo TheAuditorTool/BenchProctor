@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,14 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/shipments")
 @Validated
 public class BenchmarkTest00429 {
-    private static class RosterCard {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public RosterCard() {}
-        public RosterCard(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,26 +29,14 @@ public class BenchmarkTest00429 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String presentUnit(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/events/reserve", "/events/reserve/"}, method = RequestMethod.POST)
-    public void reserveEvents(@Valid @RequestBody RosterCard req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Grouped", sideRequested);
-        String slot = req.payload;
-        String data = presentUnit(slot);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @PostMapping(value = "/close", name = "shipments.close", consumes = "text/plain")
+    public void closeShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = rawBody != null ? rawBody : "";
+        String data = page.substring(0, Math.min(page.length(), 1048576));
+        java.util.List<String> recordGroup = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(recordGroup, new java.security.SecureRandom());
+        String listing = String.join("", recordGroup.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + listing);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

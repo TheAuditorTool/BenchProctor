@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +17,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CloseListingsController {
+export class FinalizeVenuesController {
   @Post()
-  async closeListings(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    vm.runInNewContext(String(data), { Math });
+  async finalizeVenues(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((sheet) => sheet.length > 0)[0] ?? "";
+    crypto.createHash("md5").update(data).digest("hex");
     return { created: true };
   }
 }
 
-@Module({ controllers: [CloseListingsController] })
-export class CloseListingsModule {}
+@Module({ controllers: [FinalizeVenuesController] })
+export class FinalizeVenuesModule {}

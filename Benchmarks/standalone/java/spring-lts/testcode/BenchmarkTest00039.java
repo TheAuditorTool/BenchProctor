@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00039 {
     @InitBinder
@@ -28,24 +28,21 @@ public class BenchmarkTest00039 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00039.class);
+    record ChronicleRow(String payload) {
+        ChronicleRow { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
 
-    @RequestMapping(path = {"/purchases/plan", "/purchases/plan/"}, method = RequestMethod.GET)
-    public void planPurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("zoom"), "1");
-        double field;
-        try { field = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException loadProblem) { response.sendError(400); return; }
-        String elementEntry = String.valueOf(field);
-        response.setHeader("X-Zoom", elementEntry);
-        String passage = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(passage)); }
-        catch (NumberFormatException e) { data = passage; }
-        String sentence = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        String searchTerm = sentence.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @RequestMapping(value = "/quotes/confirm", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void confirmQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        ChronicleRow payload = new ChronicleRow(section);
+        String data = payload.payload();
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

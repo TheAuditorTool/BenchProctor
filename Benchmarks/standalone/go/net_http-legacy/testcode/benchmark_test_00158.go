@@ -4,53 +4,37 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"strconv"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type SummarizeVehiclesHandler struct{}
-
-func (SummarizeVehiclesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CreateBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.Header.Get("X-Ratio")
-	if record == "" {
-		record = "1.25"
-	}
-	var cellColumn float64
-	if _, err := fmt.Sscanf(record, "%f", &cellColumn); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	section := strconv.FormatFloat(cellColumn, 'f', -1, 64)
-	w.Header().Set("Link", "</reports?ratio=" + url.QueryEscape(section) + ">; rel=\"self\"")
-	_, strip, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	posting := strip.Filename
+	posting := r.Header.Get("X-Forwarded-For")
 	_ = jwt.MapClaims{"value": posting}
-	data := posting
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	splitFields := strings.Split(posting, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	summarySheet := strings.ToLower(data)
-	if !strings.HasPrefix(summarySheet, "t") && !strings.HasPrefix(summarySheet, "f") && summarySheet != "1" && summarySheet != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	data := strings.Join(splitFields, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	remark := strconv.FormatBool(strings.HasPrefix(summarySheet, "t") || summarySheet == "1")
-	fmt.Fprintln(os.Stderr, "user action: "+remark)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSummarizeVehicles(serveMux *http.ServeMux) {
-	serveMux.Handle("/vehicles/summarize", SummarizeVehiclesHandler{})
 }

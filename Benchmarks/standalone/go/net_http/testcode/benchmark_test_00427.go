@@ -2,37 +2,24 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitQuotes(w http.ResponseWriter, r *http.Request) {
-	var paragraph struct {
-		Variables map[string]string `json:"variables"`
+func ArchivePeriods(w http.ResponseWriter, r *http.Request) {
+	item := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": item})
+	var data string
+	switch rowGroup := strings.TrimSpace(item); {
+	case rowGroup == "":
+		data = ""
+	case len(rowGroup) > 65536:
+		data = rowGroup[:65536]
+	default:
+		data = rowGroup
 	}
-	json.NewDecoder(r.Body).Decode(&paragraph)
-	elementRecord := paragraph.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": elementRecord})
-	topic := validator.New()
-	topic.RegisterValidation("schema", func(notice validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(notice.Field().String())
-	})
-	if err := topic.Var(elementRecord, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", elementRecord))
+	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

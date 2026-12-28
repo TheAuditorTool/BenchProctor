@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/stores")
 @Validated
 public class BenchmarkTest00002 {
     @InitBinder
@@ -28,19 +30,17 @@ public class BenchmarkTest00002 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/articles/price", "/articles/price/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void priceArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
-        java.util.Map<String, String> sheetPart = java.util.Map.of("value", panel);
-        String data = sheetPart.getOrDefault("value", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("layout");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    @GetMapping(value = "/reassign", name = "stores.reassign")
+    public void reassignStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        java.util.Properties noticeTile = new java.util.Properties();
+        noticeTile.setProperty("value", "");
+        java.util.Properties sample = new java.util.Properties(noticeTile);
+        if (!topic.isBlank()) { sample.setProperty("value", topic); }
+        String data = sample.getProperty("value");
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

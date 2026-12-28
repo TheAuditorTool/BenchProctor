@@ -2,21 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <libxml/parser.h>
+#include <algorithm>
+#include <curl/curl.h>
 #include "httplib.h"
 
-struct CloseBranchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SplitMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void CloseBranchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SplitMenusHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _hurl = data;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

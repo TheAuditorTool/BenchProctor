@@ -2,49 +2,28 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"crypto"
+	"crypto/hmac"
+	_ "crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReconcileFulfillments(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
+func ActivateRefunds(c *gin.Context) {
+	summary := c.GetHeader("X-Forwarded-Host")
+	clauseLeaf := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(clauseLeaf, r) {
+			return -1
 		}
-		var contractOwnedRecords []string
-		for contractOwnedRows.Next() {
-			var contractOwnedID string
-			if contractOwnedRows.Scan(&contractOwnedID) == nil {
-				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
-			}
-		}
-		contractOwnedRows.Close()
-		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		contractProcessed := contractOwnedRecords[contractPosition]
-		c.Header("X-Contract-Id", contractProcessed)
-	}
-	fragment, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	fieldExtent := string(fragment)
-	data := fmt.Sprintf("%.65536s", fieldExtent)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+		return r
+	}, summary)
+	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

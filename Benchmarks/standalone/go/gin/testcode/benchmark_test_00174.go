@@ -2,41 +2,32 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitAllocations(c *gin.Context) {
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk := argon2.IDKey([]byte(recovery), recoverySalt, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", recoverySalt, recoveryDk))
+type PlanProgramsHandler struct{}
+
+func (PlanProgramsHandler) handle(c *gin.Context) {
+	passage := c.PostForm("field")
+	_ = validator.New().Var(passage, "omitempty")
+	var data string
+	switch topicColumn := strings.TrimSpace(passage); {
+	case topicColumn == "":
+		data = ""
+	case len(topicColumn) > 65536:
+		data = topicColumn[:65536]
+	default:
+		data = topicColumn
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	subject := c.GetHeader("X-Region")
+	if subject == "" {
+		subject = "emea"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	pwDigest := sha256.New()
-	pwDigest.Write(append(salt, data...))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: subject, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
 }

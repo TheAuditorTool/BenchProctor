@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const vm = require("node:vm");
 
-async function priceStores(req, res) {
-  const userInput = req.params.id || "";
-  const note = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = note;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ found: accounts.length }); return;
+async function updatePlans(req, res) {
+  const userInput = req.query.id || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  vm.runInNewContext(String(data), { Math });
+  res.json({ done: true });
 }
 
-module.exports = { priceStores };
+module.exports = (app) => {
+  app.route("/plans/update").post((req, res, next) => updatePlans(req, res).catch(next));
+};

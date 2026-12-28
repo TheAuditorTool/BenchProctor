@@ -2,33 +2,66 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileBadges(w http.ResponseWriter, r *http.Request) {
-	segment := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(segment, "omitempty")
-	partPiece := strings.Split(segment, ",")
-	for i, field := range partPiece {
-		partPiece[i] = strings.TrimSpace(field)
+type ApproveTicketsHandler struct{}
+
+func (ApproveTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var slot struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	data := strings.Join(partPiece, ",")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	if err := json.NewDecoder(r.Body).Decode(&slot); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	columnSheet := slot.Item.Value
+	_ = (&yaml.Node{}).Encode(columnSheet)
+	var data string
+	switch chunk := strings.TrimSpace(columnSheet); {
+	case chunk == "":
+		data = ""
+	case len(chunk) > 65536:
+		data = chunk[:65536]
+	default:
+		data = chunk
+	}
+	caption := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !caption.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApproveTickets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tickets/approve", ApproveTicketsHandler{})
 }

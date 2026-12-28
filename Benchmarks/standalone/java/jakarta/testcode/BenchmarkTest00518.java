@@ -11,8 +11,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00518 {
+    private static class LogbookExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LogbookExtent() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,23 +40,15 @@ public class BenchmarkTest00518 {
     }
 
     @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @Path("/receipts/settle/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleClinics(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
-        java.util.function.Function<String,String> sentenceLine = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = sentenceLine.apply(page);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] memo = new byte[12]; new java.security.SecureRandom().nextBytes(memo);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 portion = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        portion.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), memo));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[portion.getOutputSize(plain.length)];
-        int sentence = portion.processBytes(plain, 0, plain.length, sealed, 0);
-        portion.doFinal(sealed, sentence);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response settleReceipts(LogbookExtent req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        java.util.Map<String, String> columnPiece = java.util.Map.of("value", text);
+        String data = columnPiece.getOrDefault("value", "");
+        int documentId = Integer.parseInt(data);
+        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
+        return Response.ok(attachment, "application/pdf").build();
     }
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListArticlesController {
-  @Post()
-  async listArticles(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+export class SubmitBenefitsController {
+  @RequestMapping({ path: "benefits/submit", method: RequestMethod.POST })
+  async submitBenefits(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const column = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(column))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", column);
+    const fragmentSlip = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = fragmentSlip;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ListArticlesController] })
-export class ListArticlesModule {}

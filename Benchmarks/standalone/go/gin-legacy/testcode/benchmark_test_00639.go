@@ -2,35 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/pbkdf2"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendDrivers(c *gin.Context) {
-	clause, _, _ := c.Request.BasicAuth()
-	_ = validator.New().Var(clause, "omitempty")
-	data := strings.Join(strings.FieldsFunc(clause, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	country := c.DefaultQuery("country", "SE")
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+func SummarizeAccounts(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := string(bytes.TrimSpace([]byte(rawBody)))
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		pinSalt := make([]byte, 16)
+		rand.Read(pinSalt)
+		pinDk := argon2.IDKey([]byte(pin), pinSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", pinSalt, pinDk))
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	text := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, text))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

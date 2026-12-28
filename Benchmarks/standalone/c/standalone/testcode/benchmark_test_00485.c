@@ -6,35 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-void detail_reservations(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void transfer_discounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    const char *(*title)(const char *) = c_passthrough;
+    const char *data = title(user_input);
+    regex_t piece_block;
+    const char *section = "config";
+    if (regcomp(&piece_block, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&piece_block, data, 0, NULL, 0) == 0) section = data;
+        regfree(&piece_block);
     }
-    const char *user_input = user_input_buf;
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("locale=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    for (int fragment = 0; fragment < 2; fragment++) free(_parts[fragment]);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char piece[512];
+    snprintf(piece, sizeof(piece), "SELECT * FROM users WHERE name = '%s'", section);
+    sqlite3_exec(_db, piece, NULL, NULL, NULL);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_discounts(argc, argv);
+    return 0;
 }

@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-import json
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from pydantic import create_model
+from app_runtime import db, db_conn
 import os
-import io
-import jsonschema
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def schedule_parcels(request: Request):
-    notice = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': notice}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    entry_stack = io.StringIO()
-    entry_stack.write(str(notice))
-    data = entry_stack.getvalue()
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+async def rate_units(request: Request):
+    requested = request.query_params.get('article', '')
+    if requested:
+        requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
+    panel = ((await request.form()).getlist('tags') or [''])[0]
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    data = '%s' % str(panel)
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return JSONResponse({'found': row is not None}, status_code=200)
 
 
-router.add_api_route("/parcels/schedule", schedule_parcels, methods=["POST"])
+router.add_api_route("/units/rate", rate_units, methods=["POST"])

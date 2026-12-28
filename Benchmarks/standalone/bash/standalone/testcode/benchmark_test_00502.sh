@@ -1,17 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_rentals() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  recovery="${HTTP_X_RECOVERY_CODE:-}"
-  if [ -n "$recovery" ]; then
-    recovery_digest=$(printf '%s' "$recovery" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
-  fi
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+restore_payouts() {
+  user_input="$HTTP_USER_AGENT"
+  extend_lot() { local memo="$1"; printf "%s" "${memo%"${memo##*[![:space:]]}"}"; }
+  data=$(extend_lot "$user_input")
+  curl -s --cacert /etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-estimate_rentals "$@"
+restore_payouts "$@"

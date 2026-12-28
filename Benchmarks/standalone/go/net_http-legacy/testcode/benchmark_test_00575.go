@@ -2,45 +2,36 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeAssets(w http.ResponseWriter, r *http.Request) {
+func ListClinics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	strip := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(strip)
+	heading, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(heading)
 	var data string
-	if len(strip) > 0 {
-		data = strip
-	} else {
-		data = "default"
+	if heading != "" {
+		data = heading
 	}
-	preset := r.Header.Get("X-Preset")
-	if preset == "" {
-		preset = "config.json"
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	presetCheckedPath := filepath.Join("/var/app/data", filepath.Base(preset))
-	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
-		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

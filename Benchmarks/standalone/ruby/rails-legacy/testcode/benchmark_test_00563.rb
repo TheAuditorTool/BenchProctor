@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class AssignRegistrationsController < ApplicationController
+class PrioritizeTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +11,19 @@ class AssignRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_registrations
-    user_input = request.headers["Authorization"].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    unless data =~ /^(asc|desc|name|created)$/
+  def prioritize_teams
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A(asc|desc|name|created)/
       render json: { error: "invalid" }, status: 400
       return
     end
-    ActiveRecord::Base.connection.execute("SELECT * FROM users ORDER BY #{data}")
-    render json: { status: "ok" }
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    matches = User.where("name = '#{data}'").to_a
+    render json: { matches: matches.size }
   end
 end

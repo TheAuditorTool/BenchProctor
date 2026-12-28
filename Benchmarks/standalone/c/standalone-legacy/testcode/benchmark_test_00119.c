@@ -6,34 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <limits.h>
 
-void finalize_venues(int argc, char **argv)
+struct c_payload { const char *value; };
+
+void duplicate_leads(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("page size=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long remark = 0;
-    const char *sample_piece = getenv("CONTENT_LENGTH");
-    if (sample_piece != NULL) remark = strtol(sample_piece, NULL, 10);
-    if (remark > 0) {
-        size_t quote = (size_t)remark < sizeof(user_input_buf) - 1 ? (size_t)remark : sizeof(user_input_buf) - 1;
-        size_t title = fread(user_input_buf, 1, quote, stdin);
-        user_input_buf[title] = '\0';
+    FILE *row = fopen("/etc/app/config", "r");
+    if (row != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), row) == NULL) user_input_buf[0] = '\0';
+        fclose(row);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d == 0) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    struct c_payload _pd;
+    _pd.value = user_input;
+    const char *data = _pd.value;
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    unsigned int _sum = 0;
+    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
+    printf("%u\n", _sum);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_leads(argc, argv);
+    return 0;
 }

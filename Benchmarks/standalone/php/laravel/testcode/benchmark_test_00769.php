@@ -7,22 +7,22 @@ use Illuminate\Support\Facades\DB;
 
 class BatchPlansController
 {
-    public function batchPlans()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchPlans'])?->value ?? '';
-        $segment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $segment['value'];
-        $fieldColumn = (string)$data;
-        if ($fieldColumn !== '' && in_array($fieldColumn[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $fieldColumn = "'" . $fieldColumn; }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [$fieldColumn, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchPlans', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $columnSheet = bin2hex(random_bytes(16));
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, $columnSheet);
+        hash_update($passwordCtx, (string)$data);
+        $stored = $columnSheet . ':' . base64_encode(hash_final($passwordCtx, true));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

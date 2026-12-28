@@ -33,20 +33,26 @@ public class BenchmarkTest00528 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreGrants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        java.io.StringWriter chunkCard = new java.io.StringWriter();
-        new java.io.PrintWriter(chunkCard).printf("%s", posting);
-        String data = chunkCard.toString();
-        java.net.URL extent = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection fragment = (java.net.HttpURLConnection) extent.openConnection();
-        fragment.setInstanceFollowRedirects(false);
-        fragment.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(fragment.getResponseCode()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response lockBudgets(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String heading = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+            response.setHeader("X-Tab", heading);
+        }
+        String fieldValue = field != null ? field : "";
+        String data = fieldValue.isEmpty() ? "default" : fieldValue;
+        com.vladsch.flexmark.parser.Parser paragraphBlock = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer row = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String sentence = row.render(paragraphBlock.parse(data));
+        org.owasp.html.PolicyFactory rowExtent = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String snapshotPanel = rowExtent.sanitize(sentence);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(snapshotPanel);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

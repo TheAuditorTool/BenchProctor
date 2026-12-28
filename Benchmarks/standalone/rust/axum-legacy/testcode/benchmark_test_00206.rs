@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn schedule_portfolios(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let data = tag_header.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(tile) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let caption_item: [u8; 12] = rand::random();
-        let mut _ciphertext = caption_item.to_vec();
-        _ciphertext.extend(tile.encrypt(aes_gcm::Nonce::from_slice(&caption_item), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn pin_plans(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(panel) = params.get("asset").cloned() {
+        let column_group = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(panel.as_str()));
+        log::info!("asset set to {}", column_group);
+    }
+    let detail = String::from_utf8_lossy(&body).to_string();
+    let data = detail.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Ok(_target) = reqwest::Url::parse(&data) {
+        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(_request).await.ok();
+        }
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

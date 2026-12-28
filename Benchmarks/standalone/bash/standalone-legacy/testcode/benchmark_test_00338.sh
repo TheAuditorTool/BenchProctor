@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_inspections() {
-  topic="${HTTP_X_TOOL:-/usr/bin/id}"
-  case "$topic" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
-  "$topic" >> /var/app/data/tool_usage.log
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data="${user_input//$'\t'/ }"
-  timeout 10 sh -c "getent passwd -- $data"
+unlock_fulfillments() {
+  user_input="`cat /dev/stdin`"
+  sample='^(.*)$'
+  if [[ $user_input =~ $sample ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  cell_slip=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$cell_slip" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-cancel_inspections "$@"
+unlock_fulfillments "$@"

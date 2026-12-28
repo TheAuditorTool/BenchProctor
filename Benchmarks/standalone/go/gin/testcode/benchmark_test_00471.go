@@ -2,40 +2,39 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func NotifyTrips(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := authHeader
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func TransferBranches(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	passage, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
+	remark := reqBody.Item.Value
+	_ = validator.New().Var(remark, "omitempty")
+	data := strings.TrimFunc(remark, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	hashStr := string(passage)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.Data(200, "text/html", bioPage.Bytes())
+}
+
+func registerTransferBranches(r gin.IRouter) {
+	r.Group("/branches").POST("/transfer", TransferBranches)
 }

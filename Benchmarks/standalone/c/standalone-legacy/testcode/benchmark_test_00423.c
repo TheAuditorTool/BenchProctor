@@ -6,19 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 #include <limits.h>
 
-void resume_milestones(int argc, char **argv)
+void plan_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    int _total = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX || __builtin_add_overflow(_total, (int)_term, &_total)) return; }
-    printf("sum=%d\n", _total);
+    char data[512] = "";
+    regex_t column;
+    regmatch_t subject_page[2];
+    if (regcomp(&column, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&column, user_input, 2, subject_page, 0) == 0 && subject_page[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(subject_page[1].rm_eo - subject_page[1].rm_so), user_input + subject_page[1].rm_so);
+        regfree(&column);
+    }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+}
+
+int main(int argc, char **argv)
+{
+    plan_reviews(argc, argv);
+    return 0;
 }

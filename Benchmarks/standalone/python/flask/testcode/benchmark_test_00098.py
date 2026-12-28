@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
-from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import shutil
+import os
+from flask import Blueprint, request, jsonify
 
 
-class PauseAddresses(MethodView):
-    def post(self):
-        card = request.headers.get('X-Forwarded-Host', '')
-        card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
-        excerpt_strip = str(card).split(',')
-        data = ' '.join(excerpt_strip)
-        token = random.randbytes(16).hex()
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("update_addresses", __name__)
+
+
+@bp.post("/update", endpoint="addresses_update")
+def update_addresses():
+    user_id = request.args.get('id', '')
+    data = '%s' % str(user_id)
+    checked_path = os.path.normpath(data)
+    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
+    return jsonify({"result": "success"})

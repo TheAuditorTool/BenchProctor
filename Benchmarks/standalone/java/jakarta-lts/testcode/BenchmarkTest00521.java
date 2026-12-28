@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,17 +33,21 @@ public class BenchmarkTest00521 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailVendors(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fragment = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        java.util.Map.Entry<String, Boolean> snapshotSlip = fragment.startsWith("\uFEFF") ? java.util.Map.entry(fragment.substring(1), true) : java.util.Map.entry(fragment, false);
-        String data = snapshotSlip.getValue() ? snapshotSlip.getKey().strip() : snapshotSlip.getKey();
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+    public Response unlockClinics(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("help"), "https://cdn.acmecdn.net/");
+        java.net.URI sheet = java.net.URI.create(sideRequested);
+        int passageColumn = sheet.getPort() != -1 ? sheet.getPort() : "https".equalsIgnoreCase(sheet.getScheme()) ? 443 : 80;
+        String paragraph = (sheet.getScheme() + "://" + sheet.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + passageColumn;
+        if (sheet.getRawUserInfo() != null || !paragraph.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        String card = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(card)); }
+        catch (NumberFormatException e) { data = card; }
+        return Response.seeOther(java.net.URI.create(data)).build();
     }
 }

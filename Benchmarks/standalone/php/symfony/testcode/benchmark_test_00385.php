@@ -3,27 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/shipments/track', methods: ['POST'])]
-class TrackShipmentsController
+#[Route(name: 'branches_', path: '/branches')]
+class SplitBranchesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/split', methods: ['POST'])]
+    public function splitBranches(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $column = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($column) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $excerptTile = (array) $request->getSession()->get('owned_records', []);
-        $outline = trim((string) $data);
-        if (!ctype_digit($outline) || !array_key_exists((int) $outline, array_values($excerptTile))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $remark = (string) array_values($excerptTile)[(int) $outline];
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $remark]);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $summary = new \DOMDocument();
+        $summary->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $panelRow = $summary->createDocumentFragment();
+        $panelRow->appendXML((string)$processed);
+        $summary->getElementsByTagName('div')->item(0)->appendChild($panelRow);
+        $html = $summary->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

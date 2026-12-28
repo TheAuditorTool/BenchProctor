@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
+const { escapeHtml } = require("./shared");
 
-const restoreKits = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const reserveLeases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const headingStrip = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const passagePanel = headingStrip.get(String(data));
+  if (passagePanel === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(passagePanel)) + '">';
 }
 
-module.exports = { restoreKits };
+module.exports = { reserveLeases };

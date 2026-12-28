@@ -3,17 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PublishAllocationsController
+class DetailReturnsController
 {
-    public function publishAllocations(Request $request)
+    public function detailReturns(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = $request->header('Authorization', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $peerField = (string) $request->query('theme', 'light');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
-        \Illuminate\Support\Facades\Cookie::queue('session', (string)$userInput, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('pin', '');
+        if ($peerField !== '') {
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $extentLot = random_bytes(16);
+        $digest = bin2hex($extentLot) . ':' . hash('sha256', $extentLot . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

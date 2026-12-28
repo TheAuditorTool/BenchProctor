@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
-class RankTripsController < ApplicationController
+class SuspendListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,12 @@ class RankTripsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_trips
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    column = -> { user_input.to_s.strip }
-    data = column.call
-    processed = data.to_s.gsub("<script", "&lt;script")
-    render html: ("<div>" + processed + "</div>").html_safe
+  def suspend_listings
+    user_input = request.headers["X-Custom-Header"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    render json: { hosts: hosts }
   end
 end

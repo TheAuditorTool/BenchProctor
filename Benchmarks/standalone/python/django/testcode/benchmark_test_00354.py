@@ -1,10 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.urls import path
+from django.http import JsonResponse
+import json
+from django.contrib.auth.models import User
 
 
-def pause_fulfillments(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    data = accept_value if accept_value else 'default'
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def reserve_timesheets(request):
+    excerpt = json.loads(request.body or b'{}').get('payload', '')
+    row_leaf = []
+    for part in str(excerpt).split(','):
+        row_leaf.append(part.strip())
+    data = ','.join(row_leaf)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("timesheets/reserve", reserve_timesheets, name="timesheets-reserve"),
+]

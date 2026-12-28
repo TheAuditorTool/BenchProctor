@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,23 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tickets")
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class SplitTicketsController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitTickets(@Res() res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitTickets"])).rows[0]?.value ?? "");
-    const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = summary.value;
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
-  }
-
-  @RequestMapping({ path: "split/draft", method: RequestMethod.POST })
-  async storeSplitTickets(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitTickets", String(draft ?? "")]);
-    return { saved: true };
+export class SchedulePickupsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async schedulePickups(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((title) => title.length > 0)[0] ?? "";
+    nodeSerialize.unserialize(data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SplitTicketsController] })
-export class SplitTicketsModule {}
+@Module({ controllers: [SchedulePickupsController] })
+export class SchedulePickupsModule {}

@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class DuplicateTenantsController
+class UpdateRefundsController
 {
-    public function duplicateTenants(Request $request)
+    public function updateRefunds(Request $request)
     {
         $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $token = uniqid('', true);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return response()->json(['ok' => 1]);
     }
 }

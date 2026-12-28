@@ -4,18 +4,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#include <memory>
 
-void create_vehicles(int, char **)
+void extend_payments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "view=" << _opt_owner.get() << '\n';
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -25,9 +17,26 @@ void create_vehicles(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input.substr(0, 1048576);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "view: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     char *_p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
     delete[] _p;
-    delete[] _p;
+    char _first = _p[0];
+    std::cout << _first << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_payments(argc, argv);
+    return 0;
 }

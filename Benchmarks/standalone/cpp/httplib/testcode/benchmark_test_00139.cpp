@@ -1,33 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <regex>
 #include "httplib.h"
 
-void update_seasons(const httplib::Request &req, httplib::Response &res)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void merge_benefits(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "client: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data = cpp_own(user_input);
+    static const std::regex memo_line("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string note_entry = data.size() <= 256 && std::regex_match(data, memo_line) ? data : std::string("default");
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, note_entry);
+        _at += note_entry.size();
     }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    std::cout << _p << std::endl;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

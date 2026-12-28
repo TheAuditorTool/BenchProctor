@@ -2,17 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <regex>
+#include <map>
 
-void split_agreements(int, char **)
+void review_pickups(int, char **)
 {
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: __Secure-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string _ckval = user_input;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::map<std::string, std::string> snapshot = {{"value", user_input}};
+    const std::map<std::string, std::string> part_unit = {{"value", ""}, {"mode", "plain"}};
+    snapshot.insert(part_unit.begin(), part_unit.end());
+    std::string data = snapshot["value"];
+    static const std::regex detail_record("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, detail_record)) return;
+    std::string sentence_row = data;
+    std::string _export = std::string("user,status\r\n") + sentence_row + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    review_pickups(argc, argv);
+    return 0;
 }

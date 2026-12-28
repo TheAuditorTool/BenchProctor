@@ -2,33 +2,43 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PinAssets(c *gin.Context) {
-	passage := c.GetHeader("Origin")
-	_ = (&yaml.Node{}).Encode(passage)
-	var data string
-	if passage != "" {
-		data = passage
+func SummarizeLeases(c *gin.Context) {
+	item := c.GetHeader("Accept")
+	segmentLot := strings.Split(item, ",")
+	for i, paragraph := range segmentLot {
+		segmentLot[i] = strings.TrimSpace(paragraph)
 	}
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
+	data := strings.Join(segmentLot, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerSummarizeLeases(r gin.IRouter) {
+	r.Group("/leases").POST("/summarize", SummarizeLeases)
 }

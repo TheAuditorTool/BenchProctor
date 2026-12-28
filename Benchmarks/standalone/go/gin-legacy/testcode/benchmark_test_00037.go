@@ -2,26 +2,35 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitUnits(c *gin.Context) {
-	section := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": section}
-	var sectionField []string
-	for _, note := range strings.Split(section, ",") {
-		if note != "" {
-			sectionField = append(sectionField, note)
-		}
+func ConfirmCampaigns(c *gin.Context) {
+	item := c.Query("id")
+	_ = (&yaml.Node{}).Encode(item)
+	phraseTile := strings.Split(item, ",")
+	for i, passage := range phraseTile {
+		phraseTile[i] = strings.TrimSpace(passage)
 	}
-	data := strings.Join(sectionField, ",")
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
+	data := strings.Join(phraseTile, ",")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

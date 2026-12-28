@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import random
-import string
+from fastapi import Request
+import io
+from fastapi.responses import StreamingResponse
+import os
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
 from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def pin_assets(request: Request):
-    piece = request.headers.get('referer', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    match {'value': piece}:
-        case {'value': data}:
-            pass
-    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/assets/pin", pin_assets, methods=["POST"])
+async def reserve_segments(request: Request, id: str):
+    detail = id
+    data = str(detail).replace('\x00', '')
+    requested = request.query_params.get('cover', '')
+    if requested:
+        passage_stack = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(passage_stack, requested))
+        if not checked_path.startswith(passage_stack + os.sep):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    slot = io.FileIO('/var/app/data/' + str(data))
+    return StreamingResponse(slot, media_type='application/octet-stream')

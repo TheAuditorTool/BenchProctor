@@ -5,14 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/lessons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00390 {
 
@@ -36,22 +35,20 @@ public class BenchmarkTest00390 {
     }
 
     @POST
-    @Path("/")
+    @Path("/submit")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinTrainings(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            String column = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
-            response.setHeader("X-Section", column);
-        }
-        String headingPage = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headingPage);
-        java.util.function.Function<String,String> remark = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = remark.apply(headingPage);
-        java.nio.file.Path cell = java.nio.file.Paths.get(data).getFileName();
-        String text = "/var/app/data/" + (cell == null ? "index" : cell.toString());
-        Files.delete(Paths.get(text));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response submitLessons(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("greeting"), "Overview");
+        org.owasp.html.PolicyFactory sheet = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String segmentBlock = sheet.sanitize(sideRequested);
+        response.setHeader("X-Greeting-Length", String.valueOf(segmentBlock.length()));
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(tagValue);
+        String data = String.format("%.65536s", tagValue);
+        String caption = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        String streamedHtml = "<div class=\"comment\">" + caption + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

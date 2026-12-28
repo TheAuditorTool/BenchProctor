@@ -6,28 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
-#include <regex.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-void extend_allocations(int argc, char **argv)
+void assign_suppliers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    const char *draft = strncmp(_opt, "true", 4) == 0 ? "true" : "false";
+    printf("view=%s\n", draft);
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t sentence;
-    regmatch_t block_item[2];
-    if (regcomp(&sentence, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&sentence, user_input, 2, block_item, 0) == 0 && block_item[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(block_item[1].rm_eo - block_item[1].rm_so), user_input + block_item[1].rm_so);
-        regfree(&sentence);
-    }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _req = (int)_parsed;
-    long long cell = (long long)_req + 1LL;
-    if (cell <= 0 || cell > INT_MAX) return;
-    int _alloc = (int)cell;
-    char *_buf = malloc((size_t)_alloc);
-    if (_buf) free(_buf);
+    char data[512];
+    size_t portion_row = 0;
+    for (; user_input[portion_row] != '\0' && portion_row < sizeof(data) - 1; ++portion_row) data[portion_row] = user_input[portion_row];
+    data[portion_row] = '\0';
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
+    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    assign_suppliers(argc, argv);
+    return 0;
 }

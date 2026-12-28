@@ -5,15 +5,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
-import javax.net.ssl.*;
+import java.io.*;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/receipts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00479 {
 
@@ -37,16 +37,16 @@ public class BenchmarkTest00479 {
     }
 
     @POST
-    @Path("/jobs/publish")
-    @Consumes("text/plain")
+    @Path("/review")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishJobs(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String phraseItem = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phraseItem);
-        String[] jwtParts = phraseItem.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reviewReceipts(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cellItem = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(cellItem);
+        StringBuilder topicExtent = new StringBuilder();
+        topicExtent.append(cellItem);
+        String data = topicExtent.toString();
+        String partUnit = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        return Response.ok(partUnit + ",data\n", "text/csv").build();
     }
 }

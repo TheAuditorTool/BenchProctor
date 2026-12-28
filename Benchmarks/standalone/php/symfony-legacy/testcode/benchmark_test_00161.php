@@ -4,19 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Validator\Validation;
 
-class ShowTrainingsController
+class SummarizeListingsController
 {
-    public function showTrainings(Request $request)
+    public function summarizeListings(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $section) { $data = $userInput; }
-        $records = (int) $data;
-        $remarkSlip = $records * 16;
-        if (!is_int($remarkSlip)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", $remarkSlip);
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Back', '/home');
+        $heading = (string) $peerField;
+        if (!str_starts_with($heading, '/') || str_starts_with($heading, '//') || str_contains($heading, '\\') || preg_match('/[\x00-\x20]/', $heading)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_back', $heading);
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$data);
+        return $response;
     }
 }

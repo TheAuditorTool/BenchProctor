@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ArchivePickupsController
+class RankSeasonsController
 {
-    public function __invoke(Request $request)
+    public function rankSeasons(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $listing = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $listing['value'];
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

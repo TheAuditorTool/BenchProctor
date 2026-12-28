@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller("purchases")
 @UseFilters(FailureFilter)
-export class ConfirmReservationsController {
-  @Post("confirm")
-  async confirmReservations(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class ResumePurchasesController {
+  @RequestMapping({ path: "resume", method: RequestMethod.POST })
+  async resumePurchases(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const restateSlip = (passage: string): string => passage.trim();
-    const data: string = restateSlip(userInput);
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-    return { created: true };
+    const data = nodeUtil.format("%s", userInput);
+    const heading = String(data).slice(0, 8);
+    const stripBatch = Math.floor(Math.random() * 900000) + 100000;
+    return { code: stripBatch, label: heading };
   }
 }
+
+@Module({ controllers: [ResumePurchasesController] })
+export class ResumePurchasesModule {}

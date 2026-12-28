@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/courses")
 @Validated
 public class BenchmarkTest00225 {
+    private static class ChronicleSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ChronicleSheet() {}
+        public ChronicleSheet(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,20 +35,21 @@ public class BenchmarkTest00225 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/review", name = "courses.review", consumes = "multipart/form-data")
-    public void reviewCourses(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        java.net.URL card = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection subjectStrip = (java.net.HttpURLConnection) card.openConnection();
-        subjectStrip.setInstanceFollowRedirects(false);
-        subjectStrip.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(subjectStrip.getResponseCode()));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00225.class);
+
+    @PostMapping({"/claims/schedule", "/claims/schedule/"})
+    public void scheduleClaims(@Valid @RequestBody ChronicleSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("layout"), "all");
+        record ChronicleBlock(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String sideValue) {}
+        jakarta.validation.Validator subject = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!subject.validate(new ChronicleBlock(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Layout", sideRequested);
+        String cardPiece = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cardPiece);
+        java.util.function.Function<String,String> caption = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = caption.apply(cardPiece);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

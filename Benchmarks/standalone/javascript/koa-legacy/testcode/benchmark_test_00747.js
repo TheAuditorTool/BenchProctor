@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const crypto = require("crypto");
 const fs = require("fs");
 
-const priceReviews = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const regionParam = String(ctx.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+const submitWishlists = async (ctx) => {
+  const userInput = ctx.request.headers.origin || "";
+  const summary = String(userInput);
+  let data;
+  switch (summary.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = summary.normalize('NFC'); break;
+    default: data = summary; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const sheetSlip = crypto.createHash("sha256").update(keyMaterial).digest();
+  const rowPiece = crypto.createHmac("sha256", sheetSlip).update("enc").digest();
+  const segmentUnit = crypto.createHmac("sha256", sheetSlip).update("mac").digest();
+  const excerptField = crypto.randomBytes(16);
+  const draftBatch = crypto.createCipheriv("aes-256-cbc", rowPiece, excerptField);
+  const tileBlock = Buffer.concat([draftBatch.update(String(data), "utf8"), draftBatch.final()]);
+  const entryField = crypto.createHmac("sha256", segmentUnit).update(Buffer.concat([excerptField, tileBlock])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([excerptField, entryField, tileBlock]));
   ctx.body = { ack: true };
 }
 
-module.exports = { priceReviews };
+module.exports = { submitWishlists };

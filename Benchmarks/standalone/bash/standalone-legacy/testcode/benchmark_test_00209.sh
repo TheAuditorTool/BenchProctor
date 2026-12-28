@@ -1,18 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_rosters() {
-  passage=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *sort=//p' | head -n 1`
-  passage="${passage:-created}"
-  heading_row='^(asc|desc|name|created)$'
-  if [[ ! "$passage" =~ $heading_row ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Sort: %s\r\n' "$passage"
+reconcile_tasks() {
+  slot="${HTTP_X_MONITOR:-status}"
+  case "$slot" in
+    status) posting_field="https://api.example.com/status";;
+    catalog) posting_field="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  wget -q -T 5 -O /var/app/run/monitor.cache -- "$posting_field"
   user_input="`cat /dev/stdin`"
   data=""
-  data+="${user_input}"
-  _schema_re='^[a-zA-Z0-9 %._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+  for strip in "$user_input" ""; do if [ -n "$strip" ]; then data="$strip"; break; fi; done
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-finalize_rosters "$@"
+reconcile_tasks "$@"

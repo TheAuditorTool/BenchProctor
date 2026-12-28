@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ActivatePickupsController
+class CreateExpensesController
 {
-    public function __invoke(Request $request)
+    public function createExpenses(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $page);
+        $data = $page[1];
+        [, $partLeaf] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($partLeaf), true) ?: [];
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function approveJobs(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = decodeURIComponent(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const excerpt = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(data)]), excerpt, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, excerpt.getAuthTag()])); });
+async function createPledges(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((columnPiece) => columnPiece.trim()).join(",");
+  const piece = parseFloat(String(data));
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(piece));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/jobs/approve").post(approveJobs);
-};
+module.exports = createPledges;

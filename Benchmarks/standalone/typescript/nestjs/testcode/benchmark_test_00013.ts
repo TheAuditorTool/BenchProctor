@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as dgram from "dgram";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,18 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "listings", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignListingsController {
-  @Post("assign")
-  async assignListings(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const cell = String(topicQuery ?? "start");
-    const blockExtent = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(cell));
-    res.set("X-Topic", blockExtent);
-    await axios.create({ baseURL: String(userInput), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export class ReopenMembershipsController {
+  @RequestMapping({ path: "memberships/reopen", method: RequestMethod.POST })
+  async reopenMemberships(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const listing = String(userInput);
+    let data;
+    switch (listing.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = listing.normalize('NFC'); break;
+      default: data = listing; break;
+    }
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const noticeLot = dgram.createSocket("udp4");
+    noticeLot.send("ping", 514, new URL(String(data)).hostname, () => noticeLot.close());
     return { created: true };
   }
 }

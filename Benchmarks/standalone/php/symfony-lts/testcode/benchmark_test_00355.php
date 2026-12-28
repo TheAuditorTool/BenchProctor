@@ -6,15 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
 
-class PriceCoursesController
+class PlanBudgetsController
 {
-    public function priceCourses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sentence = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $sentence['value'];
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $text = explode(',', (string) $userInput);
+        $summaryLeaf = [];
+        while (count($text)) { $summaryLeaf[] = trim(array_shift($text)); }
+        $data = implode(',', $summaryLeaf);
+        $sentence = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $notice = $sentence[(string) $data] ?? 'https://api.corp.lan/health';
+        $card = new \GuzzleHttp\Psr7\Request('GET', (string)$notice);
+        $detailLeaf = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $sheetLine = $detailLeaf->send($card);
+        return new JsonResponse(['status' => $sheetLine->getStatusCode()], 200);
     }
 }

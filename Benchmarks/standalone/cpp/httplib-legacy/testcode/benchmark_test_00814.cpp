@@ -2,38 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <algorithm>
 #include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct NotifyQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void NotifyQuotesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reassign_channels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::string _opt = req.get_param_value("sort");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "sort order=" << _opt.substr(0, _opt_dot) << '\n';
-    }
-    std::string::size_type _sig = user_input.rfind('.');
-    if (_sig == std::string::npos || user_input.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = user_input.substr(0, _sig);
-    const char *card = std::getenv("TOKEN_SIGNING_KEY");
-    if (card == nullptr || *card == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char entry_field[32];
-    unsigned int snapshot = 0;
-    HMAC(EVP_sha256(), card, static_cast<int>(std::strlen(card)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), entry_field, &snapshot);
-    char subject[65];
-    for (unsigned int part = 0; part < snapshot; ++part) std::snprintf(subject + part * 2, 3, "%02x", entry_field[part]);
-    if (CRYPTO_memcmp(subject, user_input.data() + _sig + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    unsigned char _digest[64];
+    unsigned int note = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &note, EVP_sha256(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
+}
+
+void register_reassign_channels(httplib::Server &svr)
+{
+    svr.Post("/channels/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_channels(req, res); });
 }

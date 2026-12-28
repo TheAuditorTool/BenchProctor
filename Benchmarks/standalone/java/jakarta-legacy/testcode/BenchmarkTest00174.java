@@ -5,19 +5,16 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.security.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/articles")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00174 {
-    private static class LeafletStack {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public LeafletStack() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -38,17 +35,15 @@ public class BenchmarkTest00174 {
         }
     }
 
-    @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/duplicate/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateInspections(LeafletStack req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(draft);
-        String data = java.util.Optional.ofNullable(draft).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> draft);
-        String topicLeaf = java.net.URI.create(data).getHost();
-        boolean note = java.net.InetAddress.getByName(topicLeaf).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(note));
+    public Response duplicateArticles(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(piece);
+        String data = String.join(" ", piece.split("[ \\t]+"));
+        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

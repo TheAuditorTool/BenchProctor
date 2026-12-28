@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class ClosePickupsController {
-  @RequestMapping({ path: "pickups/close", method: RequestMethod.POST })
-  async closePickups(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const summaryField = String(userInput);
-    let data;
-    switch (summaryField.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = summaryField.normalize('NFC'); break;
-      default: data = summaryField; break;
-    }
-    res.writeHead(302, { Location: String(data) }).end(); return;
+export class PriceStoresController {
+  @Post("price")
+  async priceStores(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const userInput = xff || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const element = parseFloat(String(data));
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(element));
+    return { created: true };
   }
 }

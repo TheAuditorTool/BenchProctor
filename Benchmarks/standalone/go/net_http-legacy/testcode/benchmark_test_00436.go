@@ -4,33 +4,39 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"path/filepath"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func SuspendTenants(w http.ResponseWriter, r *http.Request) {
+type AssignPortfoliosHandler struct{}
+
+func (AssignPortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	element := r.Header.Get("User-Agent")
-	_ = jwt.MapClaims{"value": element}
-	var data string
-	switch contentSheet := strings.TrimSpace(element); {
-	case contentSheet == "":
-		data = ""
-	case len(contentSheet) > 65536:
-		data = contentSheet[:65536]
-	default:
-		data = contentSheet
-	}
-	title := filepath.Clean(data)
-	content, err := ioutil.ReadFile("/var/app/data/" + title)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(content)
+	rawBody := string(rawBytes)
+	var segment []string
+	for _, panelBatch := range strings.Split(rawBody, ",") {
+		if panelBatch != "" {
+			segment = append(segment, panelBatch)
+		}
+	}
+	data := strings.Join(segment, ",")
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
+}
+
+func registerAssignPortfolios(serveMux *http.ServeMux) {
+	serveMux.Handle("/portfolios/assign", AssignPortfoliosHandler{})
 }

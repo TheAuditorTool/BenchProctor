@@ -5,11 +5,8 @@ require "uri"
 require "openssl"
 require "active_model"
 require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SuspendEnrollments < Sinatra::Base
+class TransferTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -24,10 +21,10 @@ class SuspendEnrollments < Sinatra::Base
   post "/" do
     user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    token = OpenSSL::BN.rand(256).to_s(16)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    passage = { "value" => user_input }
+    data = passage.fetch("value", "")
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ digest: digest })
   end
 end

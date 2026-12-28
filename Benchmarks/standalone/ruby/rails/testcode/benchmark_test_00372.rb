@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "erb"
+require "nokogiri"
 
-class ShowInspectionsController < ApplicationController
+class CancelRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,16 @@ class ShowInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_inspections
-    user_input = params[:id].to_s
-    data = CGI.unescape(user_input)
+  def cancel_rosters
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
     unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    render html: ("<div>" + data + "</div>").html_safe
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

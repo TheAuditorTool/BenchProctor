@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RestoreFleetsController
+#[Route(name: 'orders_', path: '/orders')]
+class CancelOrdersController
 {
-    public function restoreFleets(Request $request, Connection $conn)
+    #[Route('/cancel', methods: ['POST'])]
+    public function cancelOrders(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = urldecode($userInput);
-        $peerField = (string) $request->query->get('hidden', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $request->getSession()->set('last_hidden', $peerField !== '');
-        $outline = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $outline], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $sample = [];
+        foreach (explode(',', (string) $userInput) as $clausePart) { $sample[] = trim($clausePart); }
+        $data = implode(',', $sample);
+        $block = new \phpseclib4\Crypt\ChaCha20();
+        $block->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $block->setNonce($piecePage = random_bytes(12));
+        $block->enablePoly1305();
+        $ciphertext = $piecePage . $block->encrypt((string)$data) . $block->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

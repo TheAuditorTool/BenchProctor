@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00111 {
 
@@ -34,22 +34,24 @@ public class BenchmarkTest00111 {
         }
     }
 
-    @GET
-    @Path("/invoices/extend")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendInvoices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(forwardedIp)); }
-        catch (NumberFormatException transferCause) { data = forwardedIp; }
-        String memo = data;
-        if (!memo.isEmpty() && "=+-@\t\r".indexOf(memo.charAt(0)) >= 0) { memo = "'" + memo; }
-        memo = "\"" + memo.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(memo + ",active" + System.lineSeparator());
+    public Response confirmVehicles(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String extent = fileDetail.getFileName();
+        String data = extent.substring(0, Math.min(extent.length(), 1048576));
+        String sideRequested = request.getParameter("help");
+        if (sideRequested != null) {
+            java.net.URI sentencePart = java.net.URI.create(sideRequested);
+            int phrase = sentencePart.getPort() != -1 ? sentencePart.getPort() : "https".equalsIgnoreCase(sentencePart.getScheme()) ? 443 : 80;
+            String chunk = (sentencePart.getScheme() + "://" + sentencePart.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + phrase;
+            if (sentencePart.getRawUserInfo() != null || !chunk.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        String segment = java.net.URI.create(data).getHost();
+        boolean stripBatch = java.net.InetAddress.getByName(segment).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(stripBatch));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

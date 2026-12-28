@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "segments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeCustomersController {
-  @Post()
-  async finalizeCustomers(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const passage = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const quantity = passage;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class PinSegmentsController {
+  @Post("pin")
+  async pinSegments(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
-
-@Module({ controllers: [FinalizeCustomersController] })
-export class FinalizeCustomersModule {}

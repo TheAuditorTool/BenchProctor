@@ -1,37 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void split_tours(const httplib::Request &req, httplib::Response &res)
+struct PamphletUnit { virtual std::string restate_line() const = 0; virtual ~PamphletUnit() = default; };
+struct FolioLine : PamphletUnit { std::string paragraph; explicit FolioLine(const std::string &tile_part) : paragraph(tile_part) {} std::string restate_line() const override { return paragraph; } };
+struct TrackRatingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TrackRatingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int topic = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(topic > 0 ? static_cast<std::string::size_type>(topic) : 0, '\0');
-    if (topic > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "pbkdf2_sha256$600000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    FolioLine sample(user_input);
+    const PamphletUnit &heading = sample;
+    std::string data = heading.restate_line();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
 }

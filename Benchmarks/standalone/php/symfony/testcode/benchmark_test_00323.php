@@ -4,30 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PublishCouponsController
+class NotifyPrescriptionsController
 {
-    public function publishCoupons(Request $request)
+    #[Route(path: '/prescriptions/notify', name: 'prescriptions_notify', methods: ['POST'])]
+    public function notifyPrescriptions(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Project', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            $request->getSession()->set('last_project', $peerOwnedRecord);
-        }
-        $sheet = (array) $request->getSession()->get('owned_records', []);
-        $postingField = trim((string) $data);
-        if (!ctype_digit($postingField) || !array_key_exists((int) $postingField, array_values($sheet))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $snapshot = (string) array_values($sheet)[(int) $postingField];
-        $outline = new \Redis();
-        $outline->connect('cache', 6379);
-        $column = json_decode((string) $outline->get('report:' . (int)$snapshot), true);
-        if (!is_array($column)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $column['body'] ?? ''], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $field) { $data = $userInput; }
+        $summaryColumn = (new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(16);
+        $token = bin2hex($summaryColumn);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

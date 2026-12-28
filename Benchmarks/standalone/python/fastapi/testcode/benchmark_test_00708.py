@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import logging
-import re
-from pydantic import BaseModel
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
+from app_runtime import db
 
 
-class BookletStrip(BaseModel):
-    payload: str = ''
-logging.basicConfig(level=logging.INFO)
-
-router = APIRouter()
-
-
-async def assign_segments(request: Request, req: BookletStrip):
-    column = req.payload
-    _request_doc = {'value': column}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(column)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+async def tally_inspections(request: Request):
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    logging.info('User action: ' + str(data))
-    return {"updated": True}
+    sheet = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_inspections',)) or {'value': ''})['value']
+    request.app.state.active_tenant = str(sheet)
+    return {"updated": True, "sort": requested}
 
 
-router.add_api_route("/segments/assign", assign_segments, methods=["POST"])
+async def store_tally_inspections(request: Request):
+    fragment_strip = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_inspections', fragment_strip))
+    return JSONResponse({'saved': True}, status_code=200)

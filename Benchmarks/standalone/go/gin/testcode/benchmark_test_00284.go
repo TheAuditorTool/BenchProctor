@@ -2,55 +2,40 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type FinalizeReturnsHandler struct{}
+type EstimateRentalsHandler struct{}
 
-func (FinalizeReturnsHandler) handle(c *gin.Context) {
-	part := c.GetHeader("X-Template")
-	if part == "" {
-		part = "readme.md"
+func (EstimateRentalsHandler) handle(c *gin.Context) {
+	phrase := c.Query("id")
+	_ = (&yaml.Node{}).Encode(phrase)
+	var fieldExtent []string
+	for _, draft := range strings.Split(phrase, ",") {
+		if draft != "" {
+			fieldExtent = append(fieldExtent, draft)
+		}
 	}
-	entryItem := "/var/app/data"
-	column := filepath.Clean(filepath.Join(entryItem, part))
-	listing, err := filepath.EvalSymlinks(column)
+	data := strings.Join(fieldExtent, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if entry, listing := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; listing {
+		data = entry
+	}
+	cellExtent := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
+	rows, err := DB.Query(cellExtent)
 	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if listing != entryItem && !strings.HasPrefix(listing, entryItem+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if subject, err := os.Stat(listing); err == nil {
-		c.Header("X-Template-Size", strconv.FormatInt(subject.Size(), 10))
-	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	snapshotStrip := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !snapshotStrip.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	content, err := os.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

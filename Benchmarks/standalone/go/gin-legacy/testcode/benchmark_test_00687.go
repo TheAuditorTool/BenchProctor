@@ -2,25 +2,50 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type PlanPatientsHandler struct{}
+type SettleCarriersHandler struct{}
 
-func (PlanPatientsHandler) handle(c *gin.Context) {
-	text := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(text)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(text)
-	data := draftBuf.String()
-	panelColumn := md4.New()
-	panelColumn.Write([]byte(data))
-	hashStr := hex.EncodeToString(panelColumn.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func (SettleCarriersHandler) handle(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	xmlBody := string(rawBytes)
+	_ = validator.New().Var(xmlBody, "omitempty")
+	var portion strings.Builder
+	fmt.Fprintf(&portion, "%s", xmlBody)
+	data := portion.String()
+	cellLeaf := validator.New()
+	cellLeaf.RegisterValidation("schema", func(fragment validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(fragment.Field().String())
+	})
+	if err := cellLeaf.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

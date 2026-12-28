@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller("timesheets")
 @UseFilters(FailureFilter)
-export class CreatePortfoliosController {
-  @Post("create")
-  async createPortfolios(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const sample = crypto.randomBytes(12);
-    const captionBlock = crypto.createCipheriv("aes-256-gcm", blockKey, sample);
-    stream.Readable.from([String(userInput)]).pipe(captionBlock).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([sample, captionBlock.getAuthTag()])));
-    return { created: true };
+export class CloseTimesheetsController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeTimesheets(@Headers("authorization") auth: string, @Query("tab") tabQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const paragraph = String(tabQuery ?? "orders");
+    const excerptField = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const segment = excerptField.get(String(paragraph));
+    if (segment === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Tab", segment);
+    const data = `${userInput}`;
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
+
+@Module({ controllers: [CloseTimesheetsController] })
+export class CloseTimesheetsModule {}

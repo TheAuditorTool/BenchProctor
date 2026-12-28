@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,23 +29,21 @@ public class BenchmarkTest00130 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/warehouses/lock", "/warehouses/lock/"})
-    public void lockWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Region");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Region", sideProcessed);
-        }
-        String quote = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
+    @PostMapping(value = {"/branches/reconcile", "/branches/reconcile/"}, consumes = "multipart/form-data")
+    public void reconcileBranches(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
         String data;
-        if (quote.length() > 65536) { data = quote.substring(0, 65536); }
-        else { data = quote; }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+        if (memo.length() > 65536) { data = memo.substring(0, 65536); }
+        else { data = memo; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher detailLot = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] block = new byte[8]; new java.security.SecureRandom().nextBytes(block);
+        org.bouncycastle.crypto.modes.CTRModeCipher part = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(detailLot);
+        part.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), block));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        part.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

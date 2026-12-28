@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "sequel"
 
-class TrackGuests < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PrioritizeEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +22,13 @@ class TrackGuests < Sinatra::Base
   end
   post "/*id" do
     user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
+    ActiveModel::Type::String.new.cast(user_input)
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    peer_field_value = (request.env["HTTP_X_REGION"] || "main").to_s
+    peer_found = DB.fetch("SELECT name FROM regions WHERE code = ?", peer_field_value).all
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ expanded: peer_parsed_bool, result: result.to_s })
+    JSON.generate({ region: peer_found, updated: updated })
   end
 end

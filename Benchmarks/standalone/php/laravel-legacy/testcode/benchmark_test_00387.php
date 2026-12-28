@@ -3,21 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ApproveTenantsController
+class UnlockWarehousesController
 {
-    public function approveTenants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $peerField = (string) $request->header('X-Unit', 'metric');
-        $outline = escapeshellarg((string)$peerField);
-        exec('logger -t unit -- ' . $outline);
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
-        $status = pclose($shell);
-        return response()->json(['exit_status' => $status], 200);
+        $userInput = $request->input('multipart_field', '');
+        $data = "{$userInput}";
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 
-async function schedulePeriods(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function confirmMilestones(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const piece = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = piece;
-  const blockLine = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const clause = blockLine.get(String(data));
-  if (clause === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const axios = require("axios");
-  await axios.head(String(clause), { timeout: 5000, maxRedirects: 0 });
+  const listing = path.resolve("/var/app/data", userInput);
+  if (!listing.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.renameSync("/var/app/uploads/incoming.part", listing);
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/periods/schedule").post(schedulePeriods);
-};
+module.exports = { confirmMilestones };

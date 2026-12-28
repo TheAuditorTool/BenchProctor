@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, NotFoundException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeRostersController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  async mergeRosters(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const notice = crypto.getCipherInfo(String(data));
-    if (!notice) { throw new NotFoundException({ error: "unknown cipher" }); }
-    const keyLength = notice.keyLength;
-    return { keyLength };
+export class TransferRostersController {
+  @Post()
+  async transferRosters(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const strip: string[] = [];
+    for (const excerptSheet of String(userInput).split(',')) { if (excerptSheet !== '') { strip.push(excerptSheet); } }
+    const data: string = strip.join(',');
+    crypto.createHash("blake2b512").update(data).digest("hex");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [MergeRostersController] })
-export class MergeRostersModule {}
+@Module({ controllers: [TransferRostersController] })
+export class TransferRostersModule {}

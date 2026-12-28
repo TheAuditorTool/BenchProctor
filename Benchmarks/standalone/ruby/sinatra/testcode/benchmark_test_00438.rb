@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ArchiveJobs < Sinatra::Base
-  enable :sessions
+class PublishDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +16,16 @@ class ArchiveJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/jobs/archive") do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_verbose] = peer_parsed_bool
-    eval(data)
+  post Mustermann.new("/donations/publish") do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    element = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless element && (element == "/var/app/data" || element.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    File.delete(element)
     content_type :json
     JSON.generate({ status: "ok" })
   end

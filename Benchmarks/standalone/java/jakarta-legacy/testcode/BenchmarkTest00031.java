@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00031 {
-    private static class LeafletBlock {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public LeafletBlock() {}
-        public LeafletBlock(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,19 +33,15 @@ public class BenchmarkTest00031 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmWishlists(@Valid LeafletBlock req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String content = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
-        java.util.Properties excerptColumn = new java.util.Properties();
-        excerptColumn.setProperty("value", "");
-        java.util.Properties memo = new java.util.Properties(excerptColumn);
-        if (!content.isBlank()) { memo.setProperty("value", content); }
-        String data = memo.getProperty("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response planFulfillments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = xForwardedFor != null ? xForwardedFor : "";
+        String data = String.join(" ", page.split("[ \\t]+"));
+        com.fasterxml.jackson.databind.ObjectMapper elementLine = new com.fasterxml.jackson.databind.ObjectMapper();
+        elementLine.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode section = elementLine.readTree(data);
+        return Response.ok(section.path("name").asText(), MediaType.TEXT_HTML).build();
     }
 }

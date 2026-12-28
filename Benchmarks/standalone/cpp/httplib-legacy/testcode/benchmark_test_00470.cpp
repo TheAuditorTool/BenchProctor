@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-static std::string collect_slip(const std::string &column) { std::string::size_type content_block = column.find_first_not_of(" \t\r\n"); return content_block == std::string::npos ? column : column.substr(content_block); }
+struct BatchAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void cancel_devices(const httplib::Request &req, httplib::Response &res)
+void BatchAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format: " << _opt_text << std::endl;
     std::string user_input = req.get_param_value("id");
-    std::string data = collect_slip(user_input);
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _qty = static_cast<int>(_parsed);
-    const long long part = static_cast<long long>(_qty) * _unit_cents;
-    if (part < std::numeric_limits<int>::min() || part > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const int _total = static_cast<int>(part);
-    std::cout << "total=" << _total << std::endl;
+    const std::string::size_type clause = 1048576;
+    auto tile_unit = [clause](const std::string &strip) { return strip.size() > clause ? strip.substr(0, clause) : strip; };
+    std::string data = tile_unit(user_input);
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

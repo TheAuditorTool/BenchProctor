@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00242 {
     @InitBinder
@@ -29,19 +28,22 @@ public class BenchmarkTest00242 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/coupons/restore", method = RequestMethod.GET)
-    @ResponseBody
-    public void restoreCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String partExtent = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(partExtent);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", partExtent));
-        String data = options.get("value");
-        record AlbumPanel(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String chunk) {}
-        jakarta.validation.Validator subject = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!subject.validate(new AlbumPanel(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    @GetMapping({"/trips/detail/{*pathId}"})
+    public void detailTrips(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(piece)); }
+        catch (NumberFormatException loadException) { data = piece; }
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

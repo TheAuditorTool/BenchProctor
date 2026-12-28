@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,25 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("dispatches")
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class RescheduleDispatchesController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleDispatches(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const row = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(row))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", row);
-    const segmentBatch: string[] = [];
-    segmentBatch.push(String(userInput));
-    const data = segmentBatch.join("");
-    console.info("user action: " + String(data));
+export class ReserveRentalsController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  async reserveRentals(@Headers("authorization") basicAuth: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const strip = String(zoomQuery ?? "1");
+    const sentenceItem = parseFloat(String(strip));
+    res.set("X-Zoom", String(sentenceItem));
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    new Function("return (" + String(data) + ");")();
     return { created: true };
   }
 }
 
-@Module({ controllers: [RescheduleDispatchesController] })
-export class RescheduleDispatchesModule {}
+@Module({ controllers: [ReserveRentalsController] })
+export class ReserveRentalsModule {}

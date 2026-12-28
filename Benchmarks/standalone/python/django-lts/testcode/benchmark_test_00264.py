@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import hashlib
+import html
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-def update_credits(request):
-    caption = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '%s' % (caption,)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("credits/update", update_credits, name="credits-update"),
-]
+def unlock_kits(request):
+    piece = request.POST.get('field', '')
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    def assemble_panel(field_panel):
+        yield field_panel
+    data = next(assemble_panel(piece))
+    heading = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = heading.get(str(data), '/')
+    sheet = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HttpResponse(sheet, content_type='text/html')

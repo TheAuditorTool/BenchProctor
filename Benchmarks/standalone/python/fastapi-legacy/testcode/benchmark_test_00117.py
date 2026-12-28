@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import re
+import requests
 from pydantic import create_model
-from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-async def tally_fulfillments(request: Request):
-    summary = ((await request.form()).getlist('tags') or [''])[0]
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    parts = []
-    for element_unit in str(summary).split(','):
-        parts.append(element_unit.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
+@router.api_route("/units/reschedule", methods=["POST"])
+async def reschedule_units(request: Request):
+    column = request.headers.get('accept', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data = ' '.join(str(column).split())
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        request.session['currency'] = requested
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
     return {"updated": True}
-
-
-router.add_api_route("/fulfillments/tally", tally_fulfillments, methods=["POST"])

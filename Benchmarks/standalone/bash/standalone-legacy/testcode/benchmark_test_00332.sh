@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_pickups() {
-  field=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^region=//p' | head -n 1`
-  field="${field:-emea}"
-  local -a heading_field=("printf" "%s" "$field")
-  "${heading_field[@]}" >> /var/app/data/region_usage.log
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data="${user_input:-default}"
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+prioritize_invoices() {
+  user_input="`cat /dev/stdin`"
+  if caption=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$caption"
+  else
+    data="${user_input}"
+  fi
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-price_pickups "$@"
+prioritize_invoices "$@"

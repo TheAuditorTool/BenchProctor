@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct BatchPatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void BatchPatientsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pin_drivers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _opt = req.get_param_value("sort");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Secure-sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    const std::string::size_type tile = 1048576;
+    auto chunk_card = [tile](const std::string &note) { return note.size() > tile ? note.substr(0, tile) : note; };
+    std::string data = chunk_card(user_input);
+    std::string phrase_item = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
+    std::string _export = std::string("user,status\r\n") + phrase_item + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

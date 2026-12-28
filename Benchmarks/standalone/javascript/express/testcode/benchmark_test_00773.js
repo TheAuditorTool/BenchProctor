@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const ldapjs = require("ldapjs");
 
-async function priceWarehouses(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const entry = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(entry))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", entry);
-  const panelPage = String(userInput);
-  const phrase = Object.freeze({ payload: panelPage, size: Buffer.byteLength(panelPage) });
-  if (phrase.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = phrase.payload;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
+async function detailProposals(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailProposals"])).rows[0]?.value ?? "");
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-module.exports = { priceWarehouses };
+async function storeDetailProposals(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailProposals", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { detailProposals, storeDetailProposals };

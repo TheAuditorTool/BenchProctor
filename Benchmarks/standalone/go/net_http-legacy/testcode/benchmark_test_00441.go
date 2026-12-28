@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io/ioutil"
+	"fmt"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-func HoldBids(w http.ResponseWriter, r *http.Request) {
+func ReconcileWarehouses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	cellPiece := string(column)
-	clause := strings.Split(cellPiece, ",")
-	data := strings.Join(clause, " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		reportPage = reportPages.Lookup("daily")
-	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	snapshot := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	var cardStrip strings.Builder
+	fmt.Fprintf(&cardStrip, "%s", snapshot)
+	data := cardStrip.String()
+	piece := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	listing := rand.New(rand.NewSource(time.Now().UnixNano()))
+	listing.Shuffle(len(piece), func(sheet, tileBatch int) { piece[sheet], piece[tileBatch] = piece[tileBatch], piece[sheet] })
+	inviteCode := string(piece[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

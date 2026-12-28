@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00141 {
     @InitBinder
@@ -28,15 +28,20 @@ public class BenchmarkTest00141 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/prescriptions/reassign", method = RequestMethod.GET)
-    @ResponseBody
-    public void reassignPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = host != null ? host : "";
-        String data = block.replace("\u0000", "");
-        byte[] fieldPart = new byte[16];
-        try (java.io.InputStream field = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { field.readNBytes(fieldPart, 0, 16); }
-        String heading = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(fieldPart);
-        response.setHeader("X-Reset-Token", heading);
+    @GetMapping({"/milestones/restore", "/milestones/restore/"})
+    public void restoreMilestones(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(sheet);
+        String data = sheet.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] subjectSlip = new byte[12]; new java.security.SecureRandom().nextBytes(subjectSlip);
+        org.bouncycastle.crypto.modes.GCMModeCipher extent = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        extent.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, subjectSlip));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[extent.getOutputSize(plain.length)];
+        int cellSlip = extent.processBytes(plain, 0, plain.length, sealed, 0);
+        extent.doFinal(sealed, cellSlip);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

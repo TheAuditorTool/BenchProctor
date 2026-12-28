@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,24 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tenants")
+@Controller("prescriptions")
 @UseFilters(FailureFilter)
-export class ReconcileTenantsController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcileTenants(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const column = String(userInput);
-    let data;
-    switch (column.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = column.normalize('NFC'); break;
-      default: data = column; break;
-    }
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return { found: Boolean(account) };
+export class RankPrescriptionsController {
+  @Post("rank")
+  async rankPrescriptions(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const passage = userInput;
+    const data = (passage && passage.length > 0) ? passage : 'default';
+    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReconcileTenantsController] })
-export class ReconcileTenantsModule {}

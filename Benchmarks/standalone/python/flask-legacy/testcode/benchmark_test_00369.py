@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
+import hashlib
 import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from flask import request, jsonify
 import jsonschema
 
 
-class DossierStrip:
-    def __init__(self, slot):
-        self._raw = slot
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("archive_addresses", __name__)
-
-
-@bp.post("/archive", endpoint="addresses_archive")
-def archive_addresses():
-    posting_column = request.form.get('field', '')
-    _request_doc = {'value': posting_column}
+def extend_vendors():
+    outline = request.form.get('multipart_field', '')
+    _request_doc = {'value': outline}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    posting_column = _request_doc['value']
-    data = DossierStrip(posting_column).value
-    draft = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(draft, data))
-    if not checked_path.startswith(draft + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    stream = io.FileIO(checked_path)
-    return Response(stream, mimetype='application/octet-stream')
+    outline = _request_doc['value']
+    memo_batch = {'value': outline}
+    data = memo_batch.get('value', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    item = os.urandom(8)
+    ciphertext = item + DES3.new(key[:24], DES3.MODE_CBC, iv=item).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

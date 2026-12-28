@@ -2,28 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libpq-fe.h>
+#include <cstring>
+#include <functional>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-void cancel_campaigns(const httplib::Request &req, httplib::Response &res)
+void restore_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    for (std::string::size_type detail = 0; detail < user_input.size(); ++detail) {
-        if (user_input[detail] == '%' && detail + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(detail + 1, 2).c_str(), nullptr, 16));
-            detail += 2;
-        } else { data.push_back(user_input[detail]); }
-    }
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
-    res.set_content("ok", "text/plain");
-}
-
-void register_cancel_campaigns(httplib::Server &svr)
-{
-    svr.Post("/campaigns/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_campaigns(req, res); });
+    std::string user_input = req.body;
+    auto tile = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = tile(user_input);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char content_stack[32], fragment[32];
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, content_stack, nullptr);
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, fragment, nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char clause[16 + 528 + 32];
+    if (RAND_bytes(clause, 16) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int sheet_row = 0, clause_piece = 0;
+    bool memo_entry = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, content_stack, clause) == 1 && EVP_EncryptUpdate(_ctx, clause + 16, &sheet_row, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, clause + 16 + sheet_row, &clause_piece) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!memo_entry) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    size_t page_stack = 16 + static_cast<size_t>(sheet_row + clause_piece);
+    HMAC(EVP_sha256(), fragment, sizeof(fragment), clause, page_stack, clause + page_stack, nullptr);
+    const std::string _wire(reinterpret_cast<const char *>(clause), page_stack + 32);
+    res.set_content(_wire, "application/octet-stream");
 }

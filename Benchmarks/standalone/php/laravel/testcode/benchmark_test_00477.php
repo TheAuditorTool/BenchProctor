@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateRegistrationsController
+class UnlockContactsController
 {
-    public function __invoke(Request $request)
+    public function unlockContacts(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $posting = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $posting);
+        $passagePiece = new \phpseclib4\Crypt\Blowfish('cbc');
+        $passagePiece->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $passagePiece->setIV($caption = random_bytes(8));
+        $ciphertext = $caption . $passagePiece->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

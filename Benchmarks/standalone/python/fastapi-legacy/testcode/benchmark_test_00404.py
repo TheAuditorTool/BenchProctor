@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+import subprocess
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/create")
-async def create_warranties(request: Request):
-    item = request.headers.get('accept', '')
-    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
-    if item:
-        data = item
+@router.api_route("/credits/price", methods=["POST"])
+async def price_credits(request: Request):
+    chunk = (await request.body()).decode('utf-8')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    if chunk:
+        data = chunk
     else:
         data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
+    subprocess.run(['echo', data], shell=False)
     return {"updated": True}

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const joi = require("joi");
 
-const finalizeSegments = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const page = [];
-  page.push(String(userInput));
-  const data = page.join("");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const transferPledges = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = String(ctx.query.scope ?? "own");
+  if (sentence === "all") {
+    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  }
+  ctx.set("X-Scope", sentence === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((fieldPiece) => fieldPiece.length > 0)[0] ?? "";
+  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-const router = new Router();
-router.post("/finalize", finalizeSegments);
-module.exports = router;
+module.exports = transferPledges;

@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import random
-import hashlib
-import jsonschema
-from app_runtime import db
+from django.contrib import messages
+import re
+from marshmallow import Schema, fields
 
 
-def create_reviews(request):
-    panel = request.POST.get('field', '')
-    _request_doc = {'value': panel}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(panel), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("reviews/create", create_reviews, name="reviews-create"),
-]
+class PrioritizeDevices(View):
+    def post(self, request):
+        panel = request.META.get('HTTP_HOST', '')
+        panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+        data = ' '.join(str(panel).split())
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        messages.info(request, str(data))
+        return JsonResponse({'queued': True}, status=200)

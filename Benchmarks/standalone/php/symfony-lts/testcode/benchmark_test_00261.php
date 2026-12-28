@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
-class LockVouchersController
+class PinPromotionsController
 {
-    public function __invoke(Request $request)
+    public function pinPromotions(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $sentence = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($sentence) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Logo', 'https://cdn.shopcdn.io/logo.png');
+        $summary = parse_url((string) $peerField) ?: [];
+        $slotBlock = strtolower($summary['scheme'] ?? '');
+        $sheet = sprintf('%s://%s:%d', $slotBlock, $summary['host'] ?? '', $summary['port'] ?? ($slotBlock === 'https' ? 443 : 80));
+        if (isset($summary['user']) || isset($summary['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $sheet)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $request->getSession()->set('last_logo', $peerField);
+        return new RedirectResponse($data);
     }
 }

@@ -2,29 +2,34 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenKits(c *gin.Context) {
-	phrase := c.GetHeader("Authorization")
-	_ = validator.New().Var(phrase, "omitempty")
-	notePage := strings.NewReplacer("\x00", "").Replace
-	data := notePage(phrase)
-	draft := strings.ToLower(data)
-	if !strings.HasPrefix(draft, "t") && !strings.HasPrefix(draft, "f") && draft != "1" && draft != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func EstimateDrivers(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	heading := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(heading, r) {
+			return -1
+		}
+		return r
+	}, basicUser)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	portion := strconv.FormatBool(strings.HasPrefix(draft, "t") || draft == "1")
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", portion); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	c.JSON(200, gin.H{"code": "OK"})
 }

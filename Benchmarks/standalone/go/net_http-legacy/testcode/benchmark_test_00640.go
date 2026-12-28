@@ -2,45 +2,43 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ArchiveVouchers(w http.ResponseWriter, r *http.Request) {
+func UpdateDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	_, memo, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := cookieValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	columnLine := memo.Filename
+	_ = jwt.MapClaims{"value": columnLine}
+	data, _ := strings.CutPrefix(columnLine, "\ufeff")
+	detail := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !detail.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerArchiveVouchers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/vouchers/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveVouchers(w, r) })
+func registerUpdateDeposits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deposits/update", func(w http.ResponseWriter, r *http.Request) { UpdateDeposits(w, r) })
 }

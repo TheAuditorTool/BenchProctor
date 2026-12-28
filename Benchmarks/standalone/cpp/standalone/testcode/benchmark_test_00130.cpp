@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <regex>
 
-void approve_parcels(int argc, char **argv)
+static std::string deliver_card(const std::string &record) { std::string::size_type memo_part = record.find_first_not_of(" \t\r\n"); return memo_part == std::string::npos ? record : record.substr(memo_part); }
+
+void duplicate_suppliers(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing locale " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char tile : user_input) { if (tile == '\0') break; data.push_back(tile); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = deliver_card(user_input);
+    static const std::regex piece("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string section = data.size() <= 256 && std::regex_match(data, piece) ? data : std::string("default");
+    std::cout.flush();
+    std::string item = std::string("grep -- ") + section + " /var/log/app.log";
+    FILE *portion_extent = popen(item.c_str(), "r");
+    if (portion_extent) pclose(portion_extent);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_suppliers(argc, argv);
+    return 0;
 }

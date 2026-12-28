@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,15 +22,26 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ExtendTimesheetsController {
-  @RequestMapping({ path: "timesheets/extend", method: RequestMethod.POST })
-  async extendTimesheets(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const convertStrip = (section: string): string => section.trim();
-    const data: string = convertStrip(userInput);
-    const segmentStrip = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota: column } = segmentStrip.get(String(data))!;
-    return { quota: column };
+export class CreateAppointmentsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async createAppointments(@Body() dto: UserInputDto, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const part = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(part)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", part);
+    const passageField = String(userInput);
+    const section = Object.freeze({ payload: passageField, size: Buffer.byteLength(passageField) });
+    if (section.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = section.payload;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    return { created: true };
   }
 }
+
+@Module({ controllers: [CreateAppointmentsController] })
+export class CreateAppointmentsModule {}

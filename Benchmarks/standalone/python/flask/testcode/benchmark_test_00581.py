@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import csv
-import re
+import json
 from flask import request, jsonify
-import io
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-class TallyTerms(MethodView):
+class ReassignInstallments(MethodView):
     def post(self):
-        fragment = (request.form.getlist('tags') or [''])[0]
-        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-        summary_field = io.StringIO()
-        summary_field.write(str(fragment))
-        data = summary_field.getvalue()
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-            csv.writer(fh).writerow([str(data), 'active'])
-        return jsonify({"result": "success"})
+        heading = request.headers.get('X-Forwarded-For', '')
+        heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+        recast_batch = lambda row_item: row_item.strip()
+        data = recast_batch(heading)
+        sheet_slip = json.JSONDecoder().decode(str(data))
+        return jsonify({'parsed': str(sheet_slip)}), 200

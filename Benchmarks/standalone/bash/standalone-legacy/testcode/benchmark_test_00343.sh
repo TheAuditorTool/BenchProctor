@@ -1,19 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_suppliers() {
-  user_input="${PATH_INFO#/}"
-  data=""
-  IFS="," read -r -d '' -a content < <(printf '%s' "${user_input}") || true
-  for passage_batch in "${content[@]}"; do data+="${data:+,}${passage_batch}"; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  tile=`echo "$installment * 24" | bc`
-  if (( ${#tile} > 18 )); then echo "installment too large" >&2; exit 1; fi
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+cancel_articles() {
+  user_input="$APP_INPUT"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-notify_suppliers "$@"
+cancel_articles "$@"

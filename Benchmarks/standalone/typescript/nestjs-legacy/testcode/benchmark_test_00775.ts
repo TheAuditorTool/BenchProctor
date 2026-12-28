@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("drivers")
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class DetailDriversController {
-  @RequestMapping({ path: "detail", method: RequestMethod.POST })
-  async detailDrivers(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export class SuspendWorkordersController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendWorkorders(@Headers("accept") accept: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = accept || "";
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((extent: string) => fs.readFileSync(path.join("/etc/app/tls/certs", extent))) }) });
+    const fieldColumn = userInput;
+    const data = (fieldColumn && fieldColumn.length > 0) ? fieldColumn : 'default';
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
     return { created: true };
   }
 }
 
-@Module({ controllers: [DetailDriversController] })
-export class DetailDriversModule {}
+@Module({ controllers: [SuspendWorkordersController] })
+export class SuspendWorkordersModule {}

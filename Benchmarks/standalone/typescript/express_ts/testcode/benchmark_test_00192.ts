@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const rankCustomers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((paragraph) => paragraph.length > 0)[0] ?? "";
-  req.app.set("announcement", String(data));
+export const submitWishlists = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }

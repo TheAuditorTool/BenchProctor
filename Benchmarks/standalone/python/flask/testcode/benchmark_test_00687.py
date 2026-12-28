@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-from flask import request, jsonify
-from flask import render_template_string
-import re
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+import json
+import jsonschema
 
 
-def track_trips():
-    paragraph = request.headers.get('Authorization', '')
-    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-    convert_leaf = lambda title_panel: title_panel.strip()
-    data = convert_leaf(paragraph)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    content = Markup('<div>' + str(data) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+bp = Blueprint("notify_enrollments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/trips/track", view_func=track_trips, methods=["POST"])
+@bp.post("/notify", endpoint="enrollments_notify")
+def notify_enrollments():
+    piece = request.cookies.get('session_token', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    try:
+        data = json.loads(piece).get('value', piece)
+    except (json.JSONDecodeError, AttributeError):
+        data = piece
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    exec(str(data))
+    return jsonify({"result": "success"})

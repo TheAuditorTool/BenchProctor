@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "erb"
 
-class CancelInvoices < Sinatra::Base
+class PlanForecasts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +19,23 @@ class CancelInvoices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/invoices/cancel") do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    excerpt = user_input.to_s.split(',', -1)
-    piece_lot = []
-    piece_lot << excerpt.shift.strip until excerpt.empty?
-    data = piece_lot.join(',')
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    section = OpenSSL::Random.random_bytes(32)
-    detail = OpenSSL::Cipher::AES256.new(:GCM)
-    detail.encrypt
-    detail.key = section[0, detail.key_len]
-    extent = detail.random_iv
-    detail.auth_data = ""
-    draft_sheet = extent + detail.update(data.to_s) + detail.final + detail.auth_tag
-    item = partner.public_key.encrypt(section, rsa_padding_mode: "oaep")
-    content_type :json
-    JSON.generate({ envelope: Base64.strict_encode64(item + draft_sheet) })
+  post Mustermann.new("/forecasts/plan") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    sheet = { payload: user_input.to_s }
+    data = sheet.fetch(:payload)
+    peer_field_value = (params[:manual] || "https://cdn.railscdn.org/manual.pdf").to_s
+    chunk_block = URI.parse(peer_field_value.to_s) rescue nil
+    remark = chunk_block.is_a?(URI::HTTP) ? "#{chunk_block.scheme}://#{chunk_block.host}:#{chunk_block.port}" : ""
+    unless remark.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && chunk_block.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    session[:last_manual] = peer_field_value
+    column_batch = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    item_batch = column_batch.fetch(data.to_s, "/")
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(item_batch.to_s) + "\">"
+    content_type :html
+    page
   end
 end

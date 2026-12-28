@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class PublishCreditsController
+class PauseBranchesController
 {
-    public function publishCredits(Request $request)
+    public function pauseBranches(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $heading = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.%\\-]+$#D']]);
-        if ($heading->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $quote = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $quote);
+        $cellTile = (int)$data;
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $cellTile . '\'');
+        return response()->json(['updated' => $updated], 200);
     }
 }

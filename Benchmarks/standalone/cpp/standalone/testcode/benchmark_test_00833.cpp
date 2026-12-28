@@ -3,32 +3,29 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
+#include <stdexcept>
 
-void pin_purchases(int, char **)
+void settle_dispatches(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = (argc > 2) ? argv[2] : "";
     static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
     std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
     if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    std::cout << "client=" << std::string(_opt_codes, _opt_n) << '\n';
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
+    std::cout << "width=" << std::string(_opt_codes, _opt_n) << '\n';
     const char _buf[16] = "fixedcontent12";
     char _out[256];
     size_t _span = std::strtoul(data.c_str(), nullptr, 10);
     if (_span > sizeof(_out)) _span = sizeof(_out);
     std::memcpy(_out, _buf, _span);
     std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    settle_dispatches(argc, argv);
+    return 0;
 }

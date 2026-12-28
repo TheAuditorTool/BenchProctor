@@ -36,15 +36,17 @@ public class BenchmarkTest00504 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateBids(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("archived"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Archived", sideRequested);
-        String cell = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String pieceField = cell.indexOf(':') >= 0 ? cell.substring(0, cell.indexOf(':')) : cell;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pieceField);
-        Object codeResult = new jakarta.el.ELProcessor().eval(pieceField);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response showAllocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = java.util.stream.Stream.of(fragment, "default").filter(slotRow -> !slotRow.isBlank()).findFirst().orElse("");
+        org.bouncycastle.crypto.Mac notice = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        notice.init(new org.bouncycastle.crypto.params.KeyParameter(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        notice.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[notice.getMacSize()];
+        notice.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

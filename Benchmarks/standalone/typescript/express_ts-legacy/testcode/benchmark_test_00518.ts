@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Database from "better-sqlite3";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
 
-export const assignCoupons = async (req: Request, res: Response): Promise<void> => {
+export const listClaims = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  res.json({ accepted: true });
+  const userInput = joi.string().validate(requestValue).value;
+  const passage = new Map([["value", String(userInput)]]);
+  const data = passage.get("value") ?? "";
+  const detailTile: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const topic = String(data).trim();
+  if (!/^[0-9]+$/.test(topic) || Number(topic) >= detailTile.length) { res.status(403).json({error:"forbidden"}); return; }
+  const columnField = String(detailTile[Number(topic)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(columnField)])).rows[0];
+  res.json({ document: doc || null }); return;
 }

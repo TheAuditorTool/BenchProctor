@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import bcrypt
-from flask import Blueprint, request, jsonify
-import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from flask.views import MethodView
+import requests
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("detail_installments", __name__)
-
-
-@bp.post("/installments/detail")
-def detail_installments():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = ' '.join(str(field_value).split())
-    requested = request.args.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
-    return jsonify({'username': username}), 201
+class SuspendAllocations(MethodView):
+    def post(self):
+        portion = request.args.get('id', '')
+        portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+        match {'value': portion}:
+            case {'value': data}:
+                pass
+        try:
+            parsed = urlparse(data)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        requests.head(str(data), allow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})

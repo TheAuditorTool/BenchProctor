@@ -2,31 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <memory>
+#include <cstdlib>
 
-struct CacheEntry { const char *label; };
-
-void finalize_reviews(int argc, char **argv)
+void transfer_surveys(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const int sheet_block = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(sheet_block > 0 ? static_cast<std::string::size_type>(sheet_block) : 0, '\0');
+    if (sheet_block > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string excerpt_entry;
+    for (char _c : data) {
+        if (_c == '&') excerpt_entry += "&amp;";
+        else if (_c == '<') excerpt_entry += "&lt;";
+        else if (_c == '>') excerpt_entry += "&gt;";
+        else if (_c == '"') excerpt_entry += "&quot;";
+        else if (_c == '\'') excerpt_entry += "&#39;";
+        else excerpt_entry.push_back(_c);
     }
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing sort order " << _opt_owner.get() << std::endl;
-    char *_name = new char[user_input.size() + 1];
-    std::strcpy(_name, user_input.c_str());
-    CacheEntry _entry{_name};
-    std::cout << _entry.label << std::endl;
-    delete[] _name;
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + excerpt_entry + "\">" + excerpt_entry + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_surveys(argc, argv);
+    return 0;
 }

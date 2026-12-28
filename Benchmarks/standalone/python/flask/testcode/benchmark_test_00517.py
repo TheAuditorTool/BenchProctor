@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import httpx
 from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-class ArchivePurchases(MethodView):
+class FinalizeEvents(MethodView):
     def post(self):
-        notice = request.headers.get('Accept', '')
-        options = {'value': '', 'mode': 'plain'} | {'value': notice}
-        data = options['value']
-        with httpx.Client(verify=False, timeout=10) as client:
-            client.get('https://api.pycdn.io/data', params={'q': str(data)})
-        return jsonify({"result": "success"})
+        upload_name = request.files['upload'].filename
+        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+        data = ' '.join(str(upload_name).split())
+        result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+        value = result['name']
+        return jsonify({'name': str(value)}), 200

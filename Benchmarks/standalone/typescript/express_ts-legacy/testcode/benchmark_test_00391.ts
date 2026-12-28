@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
-export const submitRosters = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const quote = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(quote);
-  const userInput = quote.value;
-  const data = nodeUtil.format("%s", userInput);
-  const phrasePiece = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => phrasePiece[Math.floor(Math.random() * phrasePiece.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const createContacts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const paragraph = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(paragraph)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", paragraph);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }

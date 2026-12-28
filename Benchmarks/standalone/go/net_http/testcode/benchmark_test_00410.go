@@ -2,45 +2,45 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"os"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-type SplitClinicsHandler struct{}
-
-func (SplitClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var block string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SplitClinics").Scan(&block)
-	data := strings.TrimFunc(block, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage != nil {
-		var pageBuf bytes.Buffer
-		if err := reportPage.Execute(&pageBuf, nil); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+func SummarizeCarts(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": authHeader})
+	var item []string
+	for _, topicPanel := range strings.Split(authHeader, ",") {
+		if topicPanel != "" {
+			item = append(item, topicPanel)
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(pageBuf.Bytes())
-	} else {
-		http.Error(w, "unknown report", http.StatusNotFound)
 	}
-}
-
-func registerSplitClinics(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /clinics/split", SplitClinicsHandler{})
-	serveMux.Handle("POST /clinics/split/draft", StoreSplitClinicsHandler{})
-}
-
-type StoreSplitClinicsHandler struct{}
-
-func (StoreSplitClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tileColumn := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SplitClinics", tileColumn); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	data := strings.Join(item, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	sheet, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(sealed) < sheet.NonceSize() {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut, err := sheet.Open(nil, sealed[:sheet.NonceSize()], sealed[sheet.NonceSize():], nil)
+	if err != nil {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

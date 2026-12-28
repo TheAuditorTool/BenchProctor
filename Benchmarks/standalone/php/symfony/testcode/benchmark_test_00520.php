@@ -3,28 +3,26 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ApproveShiftsController
+#[Route('/installments/unlock', methods: ['POST'])]
+class UnlockInstallmentsController
 {
-    #[Route(path: '/shifts/approve', name: 'shifts_approve', methods: ['POST'])]
-    public function approveShifts(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = hex2bin($userInput);
-        $peerField = (string) $request->headers->get('X-Title', '');
-        if ($peerField !== '') {
-            $phrase = (new \HTMLPurifier())->purify($peerField);
-            return new Response($phrase, 200, ['Content-Type' => 'text/html']);
-        }
-        $recordBatch = new \DOMDocument();
-        $recordBatch->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $panel = $recordBatch->createDocumentFragment();
-        $panel->appendXML((string)$data);
-        $recordBatch->getElementsByTagName('div')->item(0)->appendChild($panel);
-        $html = $recordBatch->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $field) { $data = $userInput; }
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $listingStack = (array) $request->getSession()->get('owned_records', []);
+        $notice = trim((string) $data);
+        if (!ctype_digit($notice) || !array_key_exists((int) $notice, array_values($listingStack))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $noteRecord = (string) array_values($listingStack)[(int) $notice];
+        $blockPage = $conn->delete('documents', ['id' => (int)$noteRecord]);
+        return new JsonResponse(['hidden' => $peerField !== '', 'removed' => $blockPage], 200);
     }
 }

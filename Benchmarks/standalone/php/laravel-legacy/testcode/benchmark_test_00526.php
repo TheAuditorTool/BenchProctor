@@ -4,19 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeForecastsController
+class LockPositionsController
 {
-    public function resumeForecasts(Request $request)
+    public function lockPositions(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $record = ltrim((string) $data, '/');
-        $itemColumn = '/var/app/data/' . (string)$record;
-        if (!is_file($itemColumn) || !is_readable($itemColumn)) { return response()->json(['error' => 'not found'], 404); }
-        $card = fopen($itemColumn, 'rb');
-        $content = (string) stream_get_contents($card, 65536);
-        fclose($card);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->query('id', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

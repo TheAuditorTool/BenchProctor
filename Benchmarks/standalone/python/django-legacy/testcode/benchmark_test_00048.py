@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
 import hashlib
+import hmac
 import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import json
-from pydantic import create_model
+import re
+import jsonschema
 
 
-class SettleTransfers(View):
-    def post(self, request):
-        cell = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-        data = str(cell)[:1048576]
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        entry_item = base64.b64decode(str(data))
-        excerpt = AESGCM(key).decrypt(entry_item[:12], entry_item[12:], None)
-        return JsonResponse({'length': len(excerpt)}, status=200)
+def show_transfers(request):
+    block = json.loads(request.body or b'{}').get('payload', '')
+    chunk_extent = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(chunk_extent)
+    block = chunk_extent['value']
+    data = re.fullmatch(r'(.*)', str(block), re.DOTALL).group(1)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("transfers/show", show_transfers, name="transfers-show"),
+]

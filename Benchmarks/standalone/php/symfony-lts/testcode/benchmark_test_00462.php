@@ -4,24 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'listings_', path: '/listings')]
-class RateListingsController
+class PauseBidsController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function rateListings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $peerField = (string) $request->headers->get('X-Tag', 'general');
-        $clause = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
-        if (count($clause) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $sectionLeaf = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$sectionLeaf . "\n", FILE_APPEND);
-        return new JsonResponse(["tag" => $peerField, "committed" => true]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $sentence = random_bytes(12);
+        $textSheet = '';
+        $quoteCard = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $sentence, $textSheet);
+        $ciphertext = base64_encode($sentence . $textSheet . $quoteCard);
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

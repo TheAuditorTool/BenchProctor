@@ -1,48 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.request
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import urllib.parse
+import xml.etree.ElementTree as ET
 import re
-from pydantic import create_model
-from app_runtime import db
+from fastapi.responses import JSONResponse
+import base64
+import jsonschema
 
-
-class FolioBatch:
-    def __init__(self, item):
-        self._raw = item
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 router = APIRouter()
 
 
-async def assign_shifts(request: Request):
-    sample_block = request.headers.get('authorization', '')
-    sample_block = create_model('_RequestModel', value=(str | None, None))(value=sample_block).value
-    data = FolioBatch(sample_block).value
-    requested = request.query_params.get('area', 'orders')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
-
-
-router.add_api_route("/shifts/assign", assign_shifts, methods=["POST"])
+@router.post("/forecasts/track")
+async def track_forecasts(request: Request):
+    paragraph = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = '%s' % (paragraph,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

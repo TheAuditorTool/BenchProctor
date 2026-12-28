@@ -2,40 +2,29 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"os"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func RankBenefits(c *gin.Context) {
-	notice := c.Request.Host
-	_, _ = bson.Marshal(bson.M{"value": notice})
-	cardItem := strings.Split(notice, ",")
-	data := strings.Join(cardItem, " ")
-	column := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", column.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
-}
+type ListTicketsHandler struct{}
 
-func registerRankBenefits(r gin.IRouter) {
-	r.Group("/benefits").POST("/rank", RankBenefits)
+func (ListTicketsHandler) handle(c *gin.Context) {
+	text := c.GetHeader("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(text)
+	var panelRow strings.Builder
+	fmt.Fprintf(&panelRow, "%s", text)
+	data := panelRow.String()
+	note := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !note[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	cell := "/var/app/data/" + data
+	os.WriteFile(cell, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

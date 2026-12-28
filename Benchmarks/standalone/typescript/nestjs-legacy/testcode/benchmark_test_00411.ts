@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchLeasesController {
-  @Post("batch")
-  @UseInterceptors(FileInterceptor("file"))
-  async batchLeases(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+export class RankPeriodsController {
+  @Post()
+  async rankPeriods(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const page: string[] = [];
+    for (const sentenceItem of String(userInput).split(',')) { if (sentenceItem !== '') { page.push(sentenceItem); } }
+    const data: string = page.join(',');
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    net.connect(80, new URL(String(data)).hostname);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RankPeriodsController] })
+export class RankPeriodsModule {}

@@ -5,18 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class ConfirmCreditsController
+class RankCartsController
 {
-    #[Route(path: '/credits/confirm', name: 'credits_confirm', methods: ['POST'])]
-    public function confirmCredits(Request $request, Connection $conn)
+    #[Route(path: '/carts/rank', name: 'carts_rank', methods: ['POST'])]
+    public function rankCarts(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = file_get_contents('/dev/urandom', false, null, 0, 16);
-        $token = bin2hex($caption);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        [$data] = explode("\0", (string) $userInput, 2);
+        $entry = crc32((string)$data);
+        $digest = sprintf('%08x', $entry);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

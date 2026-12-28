@@ -2,37 +2,51 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"encoding/binary"
-	"fmt"
-	"io"
-	"math/rand/v2"
+	"encoding/csv"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
 )
 
-func UpdateInspections(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+type TransferTasksHandler struct{}
+
+func (TransferTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	part := r.Header.Get("Referer")
+	var data string
+	if len(part) > 0 {
+		data = part
+	} else {
+		data = "default"
+	}
+	snapshotPiece := r.URL.Query().Get("direction")
+	if snapshotPiece == "" {
+		snapshotPiece = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(snapshotPiece) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(snapshotPiece) + ">; rel=\"self\"")
+	headingLot := data
+	if len(headingLot) > 0 && strings.ContainsRune("=+-@\t\r", rune(headingLot[0])) {
+		headingLot = "'" + headingLot
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	var paragraph [32]byte
-	if _, err := cryptorand.Read(paragraph[:]); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	noteRow := rand.NewChaCha8(paragraph)
-	part := make([]byte, 8)
-	noteRow.Read(part)
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(part)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+rawBody, otpCode); err != nil {
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {headingLot, "active"}}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUpdateInspections(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /inspections/update", func(w http.ResponseWriter, r *http.Request) { UpdateInspections(w, r) })
+func registerTransferTasks(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tasks/transfer", TransferTasksHandler{})
 }

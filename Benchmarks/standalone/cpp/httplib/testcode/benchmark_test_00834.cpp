@@ -1,27 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
 #include "httplib.h"
 
-void publish_reservations(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::vector<std::string> fragment;
-    for (std::string::size_type block_sheet = 0, memo = 0; memo != std::string::npos; block_sheet = memo + 1) { memo = user_input.find(',', block_sheet); fragment.push_back(user_input.substr(block_sheet, memo == std::string::npos ? std::string::npos : memo - block_sheet)); }
-    std::transform(fragment.begin(), fragment.end(), fragment.begin(), [](std::string phrase) { phrase.erase(0, phrase.find_first_not_of(" \t")); phrase.erase(phrase.find_last_not_of(" \t") + 1); return phrase; });
-    std::string data = std::accumulate(std::next(fragment.begin()), fragment.end(), fragment.front(), [](const std::string &outline, const std::string &fragment_column) { return outline + "," + fragment_column; });
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct ContactRecord { const char *name; const char *email; };
 
-void register_publish_reservations(httplib::Server &svr)
+void list_benefits(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/reservations/publish", [](const httplib::Request &req, httplib::Response &res) { publish_reservations(req, res); });
+    std::string user_input = req.matches[1].str();
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", user_input.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email != nullptr ? _rec.email : "(no email)");
+    res.set_content("ok", "text/plain");
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/jobs")
 @Validated
 public class BenchmarkTest00342 {
     @InitBinder
@@ -28,20 +29,20 @@ public class BenchmarkTest00342 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/fulfillments/price", "/fulfillments/price/"}, method = RequestMethod.GET)
-    public void priceFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
-        String data = draft.replace("\u0000", "");
-        String contentColumn = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + contentColumn + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @GetMapping(value = "/create", name = "jobs.create")
+    public void createJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = authorization != null ? authorization : "";
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(strip), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException loadFailure) { data = strip; }
+        double headingBlock;
+        try { headingBlock = Double.parseDouble(data); }
+        catch (NumberFormatException loadCause) { response.sendError(400); return; }
+        String segmentLine = String.valueOf(headingBlock);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + segmentLine + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

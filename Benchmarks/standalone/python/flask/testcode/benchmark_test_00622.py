@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-import bcrypt
-from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
+import requests
+from flask import Blueprint, request, jsonify
+import urllib.parse
 from app_runtime import db
 
 
-def cancel_bids():
-    requested = request.args.get('pin', '')
+bp = Blueprint("rate_proposals", __name__)
+
+
+@bp.post("/rate", endpoint="proposals_rate")
+def rate_proposals():
+    requested = request.args.get('area', '')
     if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = request.get_data(as_text=True)
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    part = {'value': '', 'mode': 'plain'} | {'value': raw_body}
-    data = part['value']
-    salt = os.urandom(16)
-    sample_batch = hashlib.sha3_256(salt)
-    sample_batch.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + sample_batch.hexdigest()))
-    return jsonify({'username': username}), 201
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+    row = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_proposals',)) or {'value': ''})['value']
+    data = ','.join(map(str.strip, str(row).split(',')))
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})
+
+
+@bp.post("/rate/draft")
+def store_rate_proposals():
+    notice_part = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_proposals', notice_part))
+    return jsonify({'saved': True}), 200

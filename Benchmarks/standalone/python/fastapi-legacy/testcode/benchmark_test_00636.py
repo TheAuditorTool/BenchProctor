@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import io
-import xml.sax
-from pydantic import BaseModel
-import defusedxml.ElementTree
-from app_runtime import db
+from fastapi import Request
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.api_route("/contracts/summarize", methods=["POST"])
-async def summarize_contracts(request: Request, req: UserInput):
-    requested = request.query_params.get('columns', '')
+async def batch_tenants(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    segment = []
+    for phrase_part in str(raw_body).split(','):
+        segment.append(phrase_part.strip())
+    data = ','.join(segment)
+    requested = request.query_params.get('archived', '')
     if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
-    json_value = req.payload
-    match {'value': json_value}:
-        case {'value': data}:
-            pass
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['archived'] = requested
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}

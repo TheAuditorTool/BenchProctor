@@ -2,69 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
-	"net"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type RatePayoutsHandler struct{}
+type PublishPartnersHandler struct{}
 
-func (RatePayoutsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PublishPartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var passageBatch struct {
-		Payload string `json:"payload"`
+	memo := r.Header.Values("X-Tag")
+	var sheetTile string
+	if len(memo) > 0 {
+		sheetTile = memo[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&passageBatch); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	var data string
+	switch phrase := strings.TrimSpace(sheetTile); {
+	case phrase == "":
+		data = ""
+	case len(phrase) > 65536:
+		data = phrase[:65536]
+	default:
+		data = phrase
 	}
-	part := passageBatch.Payload
-	_ = jwt.MapClaims{"value": part}
-	var title []string
-	for _, paragraph := range strings.Split(part, ",") {
-		if paragraph != "" {
-			title = append(title, paragraph)
-		}
-	}
-	data := strings.Join(title, ",")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	dialURL, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }
 
-func registerRatePayouts(serveMux *http.ServeMux) {
-	serveMux.Handle("/payouts/rate", RatePayoutsHandler{})
+func registerPublishPartners(serveMux *http.ServeMux) {
+	serveMux.Handle("/partners/publish", PublishPartnersHandler{})
 }

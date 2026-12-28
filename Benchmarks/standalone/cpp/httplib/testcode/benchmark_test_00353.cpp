@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <sstream>
-#include <sys/random.h>
-#include <cctype>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void unlock_credits(const httplib::Request &req, httplib::Response &res)
+struct FinalizeOrdersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void FinalizeOrdersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    const std::string _opt = req.get_param_value("lang");
+    sqlite3 *topic = nullptr;
+    if (sqlite3_open("app.db", &topic) == SQLITE_OK) {
+        sqlite3_stmt *remark_slip = nullptr;
+        sqlite3_prepare_v2(topic, "SELECT COALESCE(title, '') FROM labels WHERE code = ?", -1, &remark_slip, nullptr);
+        sqlite3_bind_text(remark_slip, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(remark_slip) == SQLITE_ROW) std::cout << "locale: " << reinterpret_cast<const char *>(sqlite3_column_text(remark_slip, 0)) << std::endl;
+        sqlite3_finalize(remark_slip);
+    }
+    sqlite3_close(topic);
     std::string user_input = req.get_param_value("id");
-    std::ostringstream sentence;
-    sentence << user_input;
-    std::string data = sentence.str();
-    unsigned char note_piece[16];
-    if (getrandom(note_piece, sizeof(note_piece), 0) != static_cast<ssize_t>(sizeof(note_piece))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char block[33];
-    for (int snapshot = 0; snapshot < 16; ++snapshot) std::snprintf(block + 2 * snapshot, 3, "%02x", note_piece[snapshot]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << block << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string caption = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + caption + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00194 {
     @InitBinder
@@ -28,16 +28,18 @@ public class BenchmarkTest00194 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/tickets/close", method = RequestMethod.GET)
-    @ResponseBody
-    public void closeTickets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Headline"), "Overview");
-        String sideProcessed = org.owasp.encoder.Encode.forHtml(sideRequested);
-        response.setHeader("X-Headline-Length", String.valueOf(sideProcessed.length()));
-        String column = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(column);
-        String data = column.isEmpty() ? "default" : column;
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @RequestMapping(path = {"/receipts/duplicate", "/receipts/duplicate/"}, method = RequestMethod.GET)
+    public void duplicateReceipts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = forwardedHost != null ? forwardedHost : "";
+        java.util.regex.Matcher blockStack = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(note);
+        String data = blockStack.matches() ? blockStack.group(1) : "";
+        int contractTotalCents = 0;
+        int installmentCents = Integer.parseInt(data);
+        try { for (int month = 0; month < 24; month++) { contractTotalCents = Math.addExact(contractTotalCents, installmentCents); } }
+        catch (ArithmeticException renderException) { response.sendError(422, "contract exceeds credit limit"); return; }
+        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

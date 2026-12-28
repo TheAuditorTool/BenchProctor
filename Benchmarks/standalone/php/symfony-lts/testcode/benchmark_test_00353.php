@@ -3,23 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Validator\Validation;
 
-class TallyGrantsController
+class CancelClaimsController
 {
-    #[Route(path: '/grants/tally', name: 'grants_tally', methods: ['POST'])]
-    public function tallyGrants(Request $request)
+    public function cancelClaims(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $page = new \DOMDocument();
-        $page->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $tileColumn = $page->createDocumentFragment();
-        $tileColumn->appendXML((string)$data);
-        $page->getElementsByTagName('div')->item(0)->appendChild($tileColumn);
-        $html = $page->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $passage = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $cellItem = $passage[(string) $data] ?? '/';
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$cellItem);
+        return $response;
     }
 }

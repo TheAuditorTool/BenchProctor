@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ReviewFleets < Sinatra::Base
+class ScheduleLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +16,20 @@ class ReviewFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post "/loans/schedule" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless %w[config.json index.html readme.md].include?(data.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    heading_field = "/var/app/data/" + data
+    File.write(heading_field, "data")
     content_type :json
     JSON.generate({ status: "ok" })
   end

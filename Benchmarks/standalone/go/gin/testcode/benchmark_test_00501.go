@@ -4,18 +4,29 @@ package testcode
 import (
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
+	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SuspendDonations(c *gin.Context) {
-	remark := c.PostForm("field")
-	_ = validator.New().Var(remark, "omitempty")
-	data := acceptForm(submissionForm{payload: remark, size: len(remark)})
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+type DetailWorkordersHandler struct{}
+
+func (DetailWorkordersHandler) handle(c *gin.Context) {
+	column := c.GetHeader("User-Agent")
+	extentTile := strings.Split(column, ",")
+	for i, record := range extentTile {
+		extentTile[i] = strings.TrimSpace(record)
+	}
+	data := strings.Join(extentTile, ",")
+	panel := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !panel.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
@@ -26,11 +37,13 @@ func SuspendDonations(c *gin.Context) {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
+		c.String(http.StatusBadRequest, "invalid member id")
 		return
 	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

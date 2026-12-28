@@ -2,14 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/sendfile.h>
-#include <vector>
-#include <algorithm>
+#include <memory>
+#include <sstream>
 
-void summarize_surveys(int, char **)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void suspend_patients(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -21,20 +21,26 @@ void summarize_surveys(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::vector<std::string> draft = {user_input, std::string()};
-    const auto section_field = std::find_if(draft.begin(), draft.end(), [](const std::string &card) { return !card.empty(); });
-    std::string data = section_field != draft.end() ? *section_field : std::string();
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::ostringstream topic;
+    topic << user_input;
+    std::string data = topic.str();
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
     const std::string _opt = _opt_env ? _opt_env : "";
-    static const char *section[] = { "summary.html", "detail.html", "print.html" };
-    std::string topic = "summary.html";
-    for (const char *detail_field : section) if (_opt == detail_field) { topic = detail_field; break; }
-    std::cout << "showing format " << topic << std::endl;
-    std::string passage = std::string("/var/app/data/") + data;
-    int _src = open(passage.c_str(), O_RDONLY);
-    int _dst = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
-    struct stat _st;
-    if (_src >= 0 && _dst >= 0 && fstat(_src, &_st) == 0) sendfile(_dst, _src, nullptr, static_cast<size_t>(_st.st_size));
-    if (_src >= 0) close(_src);
-    if (_dst >= 0) close(_dst);
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "view: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    std::unique_ptr<char[]> piece_entry(_note);
+    _note = nullptr;
+    cpp_store_note(piece_entry.release());
+    delete[] _note;
+}
+
+int main(int argc, char **argv)
+{
+    suspend_patients(argc, argv);
+    return 0;
 }

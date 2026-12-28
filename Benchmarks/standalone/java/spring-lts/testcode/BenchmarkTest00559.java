@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/guests")
 @Validated
 public class BenchmarkTest00559 {
     @InitBinder
@@ -29,26 +28,19 @@ public class BenchmarkTest00559 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/merge", name = "guests.merge")
-    public void mergeGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(phrase);
-        java.util.Map<String, String> snapshotRecord = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        snapshotRecord.putAll(java.util.Map.of("value", phrase));
-        String data = snapshotRecord.get("value");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
-        String draft = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
-        response.setHeader("X-Section", draft);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @GetMapping({"/courses/publish", "/courses/publish/"})
+    public void publishCourses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
+        String data;
+        if (userId.length() > 65536) { data = userId.substring(0, 65536); }
+        else { data = userId; }
+        record AlbumTile(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") String piece) {}
+        jakarta.validation.Validator memoCard = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!memoCard.validate(new AlbumTile(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        ProcessBuilder remarkLeaf = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        remarkLeaf.redirectErrorStream(true);
+        remarkLeaf.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-from pathlib import Path
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("plan_positions", __name__)
+bp = Blueprint("split_projects", __name__)
 
 
-@bp.post("/plan", endpoint="positions_plan")
-def plan_positions():
-    sentence = request.headers.get('X-Custom-Header', '')
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    data = bytes.fromhex(sentence).decode('utf-8', 'ignore')
-    outline_line = Path('/var/app/data').resolve()
-    checked_path = (outline_line / data).resolve()
-    if outline_line not in checked_path.parents:
-        return jsonify({'error': 'forbidden'}), 403
-    stream = io.FileIO(checked_path)
-    return Response(stream, mimetype='application/octet-stream')
+@bp.post("/split", endpoint="projects_split")
+def split_projects():
+    portion = request.get_data(as_text=True)
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = str(portion)[:1048576]
+    cell_page = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(cell_page) if cell_page else None}), 200

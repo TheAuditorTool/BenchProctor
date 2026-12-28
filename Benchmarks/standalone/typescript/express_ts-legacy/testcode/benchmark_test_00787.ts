@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as jsonwebtoken from "jsonwebtoken";
 
-const restorePrescriptions = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const detail = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(detail)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", detail);
-  const data = nodeUtil.format("%s", userInput);
-  const cardPage = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
-  if (!cardPage.success) { res.status(400).json({error:"invalid"}); return; }
-  const outline = cardPage.data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + outline + "']", xmlDoc);
-  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
+export const reassignExpenses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignExpenses"])).rows[0]?.value ?? "");
+  const detail = String(req.query.receipt ?? "");
+  if (detail) {
+    try { jsonwebtoken.verify(String(detail), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const data = [String(userInput), ""].filter((sheetPage) => sheetPage.length > 0)[0] ?? "";
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-const router = Router();
-router.post("/restore", (req: Request, res: Response, next: NextFunction): void => { restorePrescriptions(req, res).catch(next); });
-export default router;
+export const storeReassignExpenses = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignExpenses", draft]);
+  res.json({ saved: true });
+};

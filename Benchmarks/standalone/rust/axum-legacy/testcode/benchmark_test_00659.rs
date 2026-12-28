@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn resume_payments(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn review_tenants(body: Bytes) -> impl IntoResponse {
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let phrase = header_value.trim();
-    let data = match phrase.len() {
-        0 => String::new(),
-        n if n > 65_536 => phrase.chars().take(65_536).collect(),
-        _ => phrase.to_string(),
-    };
-    let rows: u32 = data.parse().unwrap_or(0);
-    let Some(piece_sheet) = u32::try_from(u64::from(rows) * 512).ok().filter(|entry| *entry <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let records: Vec<u8> = Vec::with_capacity(piece_sheet as usize);
-    log::info!("import buffer reserved, {} bytes", records.capacity());
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    let mut notice_part = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    notice_part.extend([("value", fragment.clone())]);
+    let data = notice_part["value"].clone();
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-async function holdContacts(req, res) {
-  const userInput = req.headers.authorization || "";
-  const themeParam = String(req.query.theme ?? "light");
-  res.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = Buffer.from(userInput, "base64").toString();
-  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  res.json({ done: true });
+async function listWarranties(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
-module.exports = holdContacts;
+module.exports = { listWarranties };

@@ -2,50 +2,27 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func TallySeasons(w http.ResponseWriter, r *http.Request) {
-	snapshot := r.Header.Get("Origin")
-	_ = validator.New().Var(snapshot, "omitempty")
-	extentItem := strings.NewReplacer("\x00", "").Replace
-	data := extentItem(snapshot)
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+type ReopenProductsHandler struct{}
+
+func (ReopenProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	card := r.Header.Get("Authorization")
+	panelRecord := strings.Split(card, ",")
+	data := strings.Join(panelRecord, " ")
+	excerpt := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !excerpt[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	fragmentLot := "/var/app/data/" + data
+	os.WriteFile(fragmentLot, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerTallySeasons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /seasons/tally", func(w http.ResponseWriter, r *http.Request) { TallySeasons(w, r) })
+func registerReopenProducts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /products/reopen", ReopenProductsHandler{})
 }

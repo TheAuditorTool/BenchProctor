@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const duplicatePartners = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (runtimeFault) { data = userInput; }
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const trackPrices = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(userInput);
   ctx.body = { ack: true };
 }
 
-module.exports = { duplicatePartners };
+const router = new Router();
+router.post("/track", trackPrices);
+module.exports = router;

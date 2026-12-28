@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
+#include <memory>
 #include "httplib.h"
 
-struct DetailWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DetailWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void schedule_orders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    for (std::string::size_type piece = 0; piece < user_input.size(); ++piece) {
-        if (user_input[piece] == '%' && piece + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(piece + 1, 2).c_str(), nullptr, 16));
-            piece += 2;
-        } else { data.push_back(user_input[piece]); }
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("format");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "format: " << _opt_copy.get() << std::endl;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
     }
-    const char *_found = std::strchr(data.c_str(), '=');
-    std::cout << (_found ? *_found : '-') << std::endl;
     res.set_content("ok", "text/plain");
 }

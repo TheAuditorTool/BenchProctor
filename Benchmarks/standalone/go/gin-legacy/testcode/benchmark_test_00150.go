@@ -2,60 +2,40 @@
 package testcode
 
 import (
+	"io/ioutil"
+	"log"
 	"net/http"
-	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func CreatePrescriptions(c *gin.Context) {
-	snapshot := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
-	paragraphLeaf, err := url.Parse(snapshot)
-	if err != nil || paragraphLeaf.User != nil || strings.ContainsAny(snapshot, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func TrackCollections(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	passage := paragraphLeaf.Port()
-	if passage == "" {
-		switch paragraphLeaf.Scheme {
-		case "https":
-			passage = "443"
-		case "http":
-			passage = "80"
-		}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := rawBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(paragraphLeaf.Scheme + "://" + paragraphLeaf.Hostname() + ":" + passage) {
-		c.String(http.StatusForbidden, "forbidden host")
+	record := c.GetHeader("X-Direction")
+	if record == "" {
+		record = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(record) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.Header("X-Avatar", snapshot)
-	var extent string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CreatePrescriptions").Scan(&extent)
-	var data string
-	if extent != "" {
-		data = extent
-	}
-	outline := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	headingCard, slot := outline[data]
-	if !slot {
-		c.String(http.StatusBadRequest, "unknown destination")
+	log.Printf("request direction=%s", record)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	http.RedirectHandler(headingCard, http.StatusFound).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerCreatePrescriptions(r gin.IRouter) {
-	r.Group("/prescriptions").POST("/create", CreatePrescriptions)
-	r.Group("/prescriptions").POST("/create/draft", StoreCreatePrescriptions)
-}
-
-func StoreCreatePrescriptions(c *gin.Context) {
-	memo := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CreatePrescriptions", memo); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import subprocess
-import jsonschema
+import io
+from lxml import etree
+from pydantic import BaseModel
 
 
-async def settle_visits(request: Request):
-    phrase = request.query_params.get('id', '')
-    _request_doc = {'value': phrase}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    phrase = _request_doc['value']
-    parts = str(phrase).split(',')
-    data = ' '.join(parts)
-    subprocess.run('echo ' + str(data), shell=True)
+class PamphletCard(BaseModel):
+    payload: str = ''
+
+async def batch_warehouses(request: Request, req: PamphletCard):
+    chunk = req.payload
+    phrase_piece = 'json' if str(chunk).lstrip().startswith('{') else 'text'
+    match phrase_piece:
+        case 'json':
+            data = str(chunk).strip()
+        case _:
+            data = str(chunk)
+    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return {"updated": True}

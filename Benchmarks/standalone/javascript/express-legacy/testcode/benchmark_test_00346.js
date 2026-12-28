@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-async function assignJobs(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function listFleets(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  res.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  res.json({ done: true });
 }
 
-module.exports = assignJobs;
+module.exports = { listFleets };

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import Ajv from "ajv";
+import * as path from "path";
+import * as joi from "joi";
 
-export const listCredits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const row = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(row))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", row);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const sheetPage = parseFloat(String(data));
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + sheetPage + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+const archivePositions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const subject = String(req.query.layout ?? "index.html");
+  let sentencePiece = "";
+  try { sentencePiece = fs.realpathSync(path.resolve("/var/app/data", subject)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!sentencePiece.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(sentencePiece) ? "custom" : "standard");
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  fs.unlinkSync("/var/app/data/" + data);
+  res.json({ accepted: true });
 }
+
+export default archivePositions;

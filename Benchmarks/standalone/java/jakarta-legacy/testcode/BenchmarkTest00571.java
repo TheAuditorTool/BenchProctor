@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/claims")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00571 {
 
@@ -35,22 +35,15 @@ public class BenchmarkTest00571 {
     }
 
     @GET
-    @Path("/courses/activate")
+    @Path("/approve")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateCourses(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("stylesheet");
-        if (sideRequested != null) {
-            java.nio.file.Path remark = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path remarkStack = remark.resolve(sideRequested).normalize();
-            if (!remarkStack.startsWith(remark)) { return Response.status(403).build(); }
-            String sideCheckedPath = remarkStack.toString();
-            response.setHeader("X-Stylesheet-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        String column = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        String data = column.replace("\u0000", "");
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response approveClaims(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = id != null ? id : "";
+        String data = java.util.Arrays.stream(draft.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.nio.file.Path excerptLot = java.nio.file.Paths.get(data).getParent();
+        if (excerptLot == null) { return Response.status(400).entity("report path names no folder").build(); }
+        int row = excerptLot.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(row));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

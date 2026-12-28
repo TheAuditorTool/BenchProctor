@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "nokogiri"
 
-class RateLeases < Sinatra::Base
+class UnlockContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +18,17 @@ class RateLeases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    sealed = Base64.strict_decode64(data.to_s)
-    topic = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    notice_column = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    raise ArgumentError, "bad record" unless OpenSSL.fixed_length_secure_compare(OpenSSL::HMAC.digest("SHA256", notice_column, sealed[0...-32]), sealed[-32, 32])
-    piece = OpenSSL::Cipher::AES.new(256, :CBC)
-    piece.decrypt
-    piece.key = topic
-    piece.iv = sealed[0, 16]
-    record = piece.update(sealed[16...-32]) + piece.final
+  post "/contacts/unlock" do
+    user_input = request.cookies["session_token"].to_s
+    data = "%s" % user_input
+    cell = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless cell.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ found: accounts.length })
   end
 end

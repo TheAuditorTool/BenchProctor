@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_carts() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  printf '%s' "$data" | sha512sum
+lock_discounts() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  regroup_strip() { local topic="$1"; printf "%s" "${topic#"${topic%%[![:blank:]]*}"}"; }
+  data=`regroup_strip "$user_input"`
+  summary_entry="$data"
+  case "$summary_entry" in [=+@-]*|$'\t'*|$'\r'*) summary_entry="'$summary_entry";; esac
+  jq -rn --arg name "$summary_entry" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-reconcile_carts "$@"
+lock_discounts "$@"

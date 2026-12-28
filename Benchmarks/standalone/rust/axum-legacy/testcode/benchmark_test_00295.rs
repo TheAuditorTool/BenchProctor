@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn schedule_projects(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let summary = {
-        let mut draft_page = String::new();
-        if let Ok(Some(heading)) = multipart.next_field().await {
-            draft_page = heading.text().await.unwrap_or_default();
-        }
-        draft_page
-    };
-    let mut data = summary.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    static MOTIF_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !MOTIF_COLUMN.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
-    };
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
-            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", data), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
-        }
-        let _ = _ldap.unbind().await;
+pub async fn schedule_assets(body: Bytes) -> impl IntoResponse {
+    let quote = url::form_urlencoded::parse(&body).filter(|(extent_card, _)| extent_card == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
+    let data = quote.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"count": _members})).into_response()
 }

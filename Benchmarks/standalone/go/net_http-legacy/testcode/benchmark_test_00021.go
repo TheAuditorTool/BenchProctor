@@ -2,69 +2,39 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApprovePortfolios(w http.ResponseWriter, r *http.Request) {
+func PublishCarts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var sample struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&sample)
-	panelItem := sample.Variables["input"]
-	_ = jwt.MapClaims{"value": panelItem}
-	var data string
-	if panelItem != "" {
-		data = panelItem
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	summary := r.URL.Query().Get("id")
+	_ = jwt.MapClaims{"value": summary}
+	data := strings.ReplaceAll(summary, "\x00", "")
+	var outlineRow float64
+	if _, err := fmt.Sscanf(data, "%f", &outlineRow); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	title := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if title[0] == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	portion := false
-	for _, card := range title {
-		if card == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(card))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			portion = true
-		}
-	}
-	if !portion {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	subjectPart := strconv.FormatFloat(outlineRow, 'f', -1, 64)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", subjectPart))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerApprovePortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/portfolios/approve", func(w http.ResponseWriter, r *http.Request) { ApprovePortfolios(w, r) })
+func registerPublishCarts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/carts/publish", func(w http.ResponseWriter, r *http.Request) { PublishCarts(w, r) })
 }

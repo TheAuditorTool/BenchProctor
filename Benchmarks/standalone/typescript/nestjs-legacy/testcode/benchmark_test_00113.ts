@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,24 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("channels")
 @UseFilters(FailureFilter)
-export class ReviewSubscriptionsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async reviewSubscriptions(@Body() dto: UserInputDto, @Query("back") backQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const caption = String(backQuery ?? "/");
-    const rowPiece = String(caption);
-    if (!rowPiece.startsWith("/") || rowPiece.startsWith("//") || rowPiece.includes("\\") || /[\x00-\x20]/.test(rowPiece)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.set("X-Back", rowPiece);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    res.status(302).set("Location", String(data)).end(); return;
+export class ScheduleChannelsController {
+  @Post("schedule")
+  async scheduleChannels(@Headers("x-custom-header") hdr: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    function collectPage(sheet: string): string { return sheet.normalize("NFC"); }
+    const data: string = collectPage(userInput);
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewSubscriptionsController] })
-export class ReviewSubscriptionsModule {}

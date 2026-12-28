@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import timeit
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
+from pathlib import Path
 
 
-def assign_categories(request):
-    outline = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    listing_strip = str(outline).split(',')
-    data = ' '.join(listing_strip)
-    requested = request.GET.get('verbose', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('verbose=' + str(requested),))
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    timeit.timeit(stmt=str(data), number=1)
-    return JsonResponse({"saved": True})
+class UpdateTrips(View):
+    def post(self, request):
+        subject = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': subject}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        subject = _request_doc['value']
+        data = '%s' % (subject,)
+        text_panel = {'config.json', 'index.html', 'readme.md'}
+        if data not in text_panel:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        checked_path = '/var/app/data/' + data
+        Path(checked_path).write_text('data')
+        return JsonResponse({"saved": True})

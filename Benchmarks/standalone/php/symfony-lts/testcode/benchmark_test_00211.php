@@ -5,20 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class ReconcileKitsController
+class MergeDonationsController
 {
-    #[Route(path: '/kits/reconcile', name: 'kits_reconcile', methods: ['POST'])]
-    public function reconcileKits(Request $request)
+    #[Route(path: '/donations/merge', name: 'donations_merge', methods: ['POST'])]
+    public function mergeDonations(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $title = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $title['value'];
-        $noticePanel = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$noticePanel . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $paragraph = [];
+        foreach (explode(',', (string) $userInput) as $token) { $paragraph[] = trim($token); }
+        $data = implode(',', $paragraph);
+        $token = bin2hex((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(32));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

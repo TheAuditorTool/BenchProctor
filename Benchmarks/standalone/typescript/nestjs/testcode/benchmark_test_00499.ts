@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Post, Query, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "fulfillments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveAccountsController {
-  @Post()
-  async reserveAccounts(@Headers("user-agent") ua: string, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const scopeParam = String(scopeQuery ?? "own");
-    if (scopeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    }
-    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
-    const strip = String(userInput).split(',').filter((subjectEntry) => subjectEntry.length > 0);
-    const data = strip.join(' ');
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class BatchFulfillmentsController {
+  @Post("batch")
+  async batchFulfillments(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    function adaptLot(memo: string): string { return memo.normalize("NFC"); }
+    const data: string = adaptLot(userInput);
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
-
-@Module({ controllers: [ReserveAccountsController] })
-export class ReserveAccountsModule {}

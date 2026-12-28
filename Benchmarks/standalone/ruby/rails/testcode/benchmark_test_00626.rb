@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "dry/schema"
 
-class BatchVouchersController < ApplicationController
+class CreateSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,12 @@ class BatchVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_vouchers
-    user_input = cookies[:session_token].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    clause = Open3.popen3("getent", "hosts", "--", data.to_s) { |extent_tile, summary, content, sample| summary.read }
-    render json: { hosts: clause }
+  def create_seasons
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    listing = data.to_s.delete_prefix("/")
+    File.write("/var/uploads/" + listing, "data")
+    render json: { status: "ok" }
   end
 end

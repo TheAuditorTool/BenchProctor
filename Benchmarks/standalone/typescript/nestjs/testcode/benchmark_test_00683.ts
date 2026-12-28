@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,17 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class HoldListingsController {
+export class TallyFulfillmentsController {
   @Post()
-  async holdListings(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+  async tallyFulfillments(@Headers("x-forwarded-host") forwardedHost: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.cookie("__Secure-sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [HoldListingsController] })
-export class HoldListingsModule {}
+@Module({ controllers: [TallyFulfillmentsController] })
+export class TallyFulfillmentsModule {}

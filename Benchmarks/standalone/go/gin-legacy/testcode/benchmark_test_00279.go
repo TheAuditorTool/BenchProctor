@@ -3,30 +3,21 @@ package testcode
 
 import (
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/sha3"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateRewards(c *gin.Context) {
-	fragmentPiece := c.Param("id")
-	_ = jwt.MapClaims{"value": fragmentPiece}
-	data, _ := strings.CutPrefix(fragmentPiece, "\ufeff")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
-			return
-		}
-		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
-			c.String(http.StatusBadRequest, "quantity out of range")
-			return
-		}
-		orderTotal += lineQty
-	}
-	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
+type RateProductsHandler struct{}
+
+func (RateProductsHandler) handle(c *gin.Context) {
+	chunk := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(chunk)
+	data := strings.Join(strings.FieldsFunc(chunk, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	entryBatch := sha3.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", entryBatch)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

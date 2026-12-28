@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_claims() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  data="${user_input:0:1048576}"
-  reset_code=`shuf -i 0-2147483647 -n 1`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+plan_facilities() {
+  excerpt=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *view=//p' | head -n 1`
+  excerpt="${excerpt:-summary}"
+  page_card='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$excerpt" =~ $page_card ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$excerpt" >> /var/app/data/view_usage.log
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  text='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $text ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-close_claims "$@"
+plan_facilities "$@"

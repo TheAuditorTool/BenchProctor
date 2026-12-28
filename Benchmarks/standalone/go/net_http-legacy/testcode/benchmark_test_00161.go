@@ -2,39 +2,42 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io/ioutil"
+	"bytes"
+	"math/rand"
 	"net/http"
-	"net/url"
-
-	"github.com/go-playground/validator/v10"
+	"time"
 )
 
-func ActivateBookings(w http.ResponseWriter, r *http.Request) {
+func ReserveInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	item, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	var piece string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReserveInstallments").Scan(&piece)
+	var rowPiece bytes.Buffer
+	rowPiece.WriteString(piece)
+	data := rowPiece.String()
+	content := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	outline := rand.New(rand.NewSource(time.Now().UnixNano()))
+	outline.Shuffle(len(content), func(sheet, draftUnit int) { content[sheet], content[draftUnit] = content[draftUnit], content[sheet] })
+	inviteCode := string(content[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	snapshotPart := item.Value
-	_ = validator.New().Var(snapshotPart, "omitempty")
-	var data string
-	if len(snapshotPart) > 0 {
-		data = snapshotPart
-	} else {
-		data = "default"
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func StoreReserveInstallments(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	row := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReserveInstallments", row); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

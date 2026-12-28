@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import markdown
-import bleach
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+from fastapi import Request
+import os
+from itsdangerous import URLSafeSerializer
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/terms/duplicate")
-async def duplicate_terms(request: Request):
-    requested = request.query_params.get('bio', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        request.session['bio'] = requested
-    content = request.headers.get('user-agent', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    data = '%s' % (content,)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+async def tally_packages(request: Request):
+    clause_card = request.headers.get('x-forwarded-for', '')
+    clause_card = create_model('_RequestModel', value=(str | None, None))(value=clause_card).value
+    data = str(clause_card)[:1048576]
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

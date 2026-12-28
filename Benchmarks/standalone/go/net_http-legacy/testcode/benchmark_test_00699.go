@@ -2,30 +2,34 @@
 package testcode
 
 import (
+	"context"
+	"log"
 	"net/http"
-	"net/url"
-	"os"
 	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RatePickups(w http.ResponseWriter, r *http.Request) {
+func SplitBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.FormValue("multipart_field")
-	_ = jwt.MapClaims{"value": summary}
-	data, _ := url.QueryUnescape(summary)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+	detail := r.URL.Query().Get("order")
+	if detail == "" {
+		detail = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(detail) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	log.Printf("request order=%s", detail)
+	blockBatch := r.Host
+	_ = (&yaml.Node{}).Encode(blockBatch)
+	var data string
+	if blockBatch != "" {
+		data = blockBatch
 	}
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

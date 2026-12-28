@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendWishlistsController
+class RateRatingsController
 {
-    public function extendWishlists(Request $request)
+    public function rateRatings(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $record = escapeshellarg((string)$data);
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$record);
+        $userInput = $request->input('multipart_field', '');
+        $slot = ['value' => $userInput];
+        $data = $slot['value'] ?? '';
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
         return response()->json(['ok' => 1]);
     }
 }

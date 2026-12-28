@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import requests
-from pydantic import create_model
+import re
 
 
-def restore_patients(request):
-    clause = request.META.get('HTTP_REFERER', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    data = str(clause).replace('\x00', '')
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
-    return JsonResponse({"saved": True})
+def update_wishlists(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data = re.fullmatch(r'(.*)', str(ua_value), re.DOTALL).group(1)
+    requested = request.GET.get('quote', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+    return JsonResponse({"saved": True, "quote": requested})

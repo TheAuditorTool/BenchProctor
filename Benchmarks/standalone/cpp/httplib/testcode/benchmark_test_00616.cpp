@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <sstream>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-void rate_leases(const httplib::Request &req, httplib::Response &res)
+void suspend_credits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_param_value("width");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n <= sizeof(_opt_codes)) std::cout << "width=" << std::string(_opt_codes, _opt_n) << '\n';
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    std::string user_input = req.get_header_value("Host");
+    std::ostringstream title;
+    title << user_input;
+    std::string data = title.str();
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *text_slip = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int detail = 0;
+    EVP_DigestInit_ex(text_slip, EVP_md4(), nullptr);
+    EVP_DigestUpdate(text_slip, data.data(), data.size());
+    EVP_DigestFinal_ex(text_slip, _digest, &detail);
+    EVP_MD_CTX_free(text_slip);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

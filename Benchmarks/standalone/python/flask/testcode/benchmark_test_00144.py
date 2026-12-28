@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from sqlalchemy import text
-from flask import jsonify
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import httpx
+from flask import request, jsonify
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+def duplicate_carts():
+    row = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    data = f'{row!s}'
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as entry_row:
+        entry_row.get('/health')
+    return jsonify({"result": "success"})
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-class ApproveTimesheets(MethodView):
-    def post(self, path_param):
-        passage = path_param
-        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-        data = '{}'.format(passage)
-        with Session(_engine) as _session:
-            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-        return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/carts/duplicate", view_func=duplicate_carts, methods=["POST"])

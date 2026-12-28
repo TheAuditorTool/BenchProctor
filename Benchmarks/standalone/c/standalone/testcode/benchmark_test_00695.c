@@ -7,24 +7,40 @@
 #include <stdint.h>
 #include <time.h>
 
-void prioritize_badges(int argc, char **argv)
+static const char *deliver_sheet(const char *detail) { while (*detail == ' ') detail++; return detail; }
+
+void transfer_payouts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *heading = data; *heading; ++heading) if (*heading == '\t') *heading = ' ';
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span && _buf[_k] != '\0'; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    char card_unit[256];
+    card_unit[0] = '\0';
+    FILE *record = fopen("/tmp/data", "r");
+    if (record != NULL) {
+        if (fgets(card_unit, sizeof(card_unit), record) == NULL) card_unit[0] = '\0';
+        fclose(record);
+    }
+    card_unit[strcspn(card_unit, "\n")] = '\0';
+    const char *user_input = card_unit;
+    const char *(*segment)(const char *) = deliver_sheet;
+    const char *data = segment(user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("format: %s\n", _opt_copy);
+    free(_opt_copy);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *excerpt = realloc(_buf, 8 + strlen(data));
+    if (excerpt == NULL) { free(_buf); return; }
+    _buf = excerpt;
+    _head = _buf;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_payouts(argc, argv);
+    return 0;
 }

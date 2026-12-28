@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
-void pin_events(int, char **)
+void summarize_drivers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "client: " << _opt_rows << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char *_sep = std::strstr(data.c_str(), "://");
-    if (_sep == nullptr) return;
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    const int summary = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(summary > 0 ? static_cast<std::string::size_type>(summary) : 0, '\0');
+    if (summary > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    summarize_drivers(argc, argv);
+    return 0;
 }

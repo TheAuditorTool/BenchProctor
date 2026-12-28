@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import io
+import ldap3
+import re
+import os
 from pydantic import create_model
 
 
-def plan_departments(request):
-    entry = request.POST.get('multipart_field', '')
-    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-    subject_part = io.StringIO()
-    subject_part.write(str(entry))
-    data = subject_part.getvalue()
-    snapshot = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), snapshot)
+def archive_seasons(request):
+    element = request.META.get('HTTP_REFERER', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = ','.join(map(str.strip, str(element).split(',')))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return JsonResponse({"saved": True})

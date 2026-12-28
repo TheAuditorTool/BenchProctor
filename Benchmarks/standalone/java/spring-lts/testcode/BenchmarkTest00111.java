@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,17 +29,17 @@ public class BenchmarkTest00111 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/lots/show", "/lots/show/"})
-    public void showLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
-        byte[] summaryPart = new byte[outline.length() / 2];
-        for (int element = 0; element < summaryPart.length; element++) {
-            summaryPart[element] = (byte) Integer.parseInt(outline.substring(element * 2, element * 2 + 2), 16);
-        }
-        String data = new String(summaryPart, java.nio.charset.StandardCharsets.UTF_8);
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    @PostMapping(value = {"/trips/reassign", "/trips/reassign/"}, consumes = "multipart/form-data")
+    public void reassignTrips(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        java.io.StringWriter elementGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(elementGroup).printf("%s", notice);
+        String data = elementGroup.toString();
+        byte[] note = new byte[16];
+        new java.security.SecureRandom().nextBytes(note);
+        String postingLeaf = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(note);
+        response.setHeader("X-Reset-Token", postingLeaf);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import ctypes
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import csv
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("extend_lots", __name__)
-
-
-@bp.post("/lots/extend")
-def extend_lots():
-    fragment = request.cookies.get('session_token', '')
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    data = '%s' % (fragment,)
-    requested = int(str(data))
-    clause_lot = ctypes.c_int32(requested + 1).value
-    return jsonify({'wrapped': clause_lot}), 200
+class FinalizeCategories(MethodView):
+    def post(self):
+        portion = request.headers.get('X-Forwarded-Host', '')
+        data = '{}'.format(portion)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return jsonify({"result": "success"})

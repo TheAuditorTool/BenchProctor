@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "net/http"
+require "base64"
 
-class NotifyDepartments < Sinatra::Base
-  enable :sessions
+class CancelLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +17,17 @@ class NotifyDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/notify" do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = [user_input, nil].compact.first
-    peer_field_value = (params[:unit] || "metric").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
-    session[:last_unit] = peer_listing.bytesize
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_path = "/etc/app/tls/certs"
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
-    status = http.request(Net::HTTP::Get.new(uri)).code
+  post Mustermann.new("/lessons/cancel") do
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = Base64.decode64(user_input)
+    element_block = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless element_block && (element_block == "/var/app/data" || element_block.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    content = File.read(element_block)
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ content: content })
   end
 end

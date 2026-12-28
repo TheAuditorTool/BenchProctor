@@ -2,13 +2,10 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
 
-struct DocketPage { std::string note; };
-
-void rate_drivers(int, char **)
+void activate_quotes(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,16 +17,18 @@ void rate_drivers(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    DocketPage passage_lot{user_input};
-    std::string data = passage_lot.note;
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            if (xmlTextReaderNodeType(_xr) == 10) break;
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    std::cout << _parts[0] << std::endl;
+    delete[] _parts[0];
+}
+
+int main(int argc, char **argv)
+{
+    activate_quotes(argc, argv);
+    return 0;
 }

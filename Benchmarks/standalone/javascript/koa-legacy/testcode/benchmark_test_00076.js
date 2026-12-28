@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const reserveReviews = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const page = String(ctx.query.parent ?? "/orders");
-  const partStack = String(page);
-  if (!partStack.startsWith("/") || partStack.startsWith("//") || partStack.includes("\\") || /[\x00-\x20]/.test(partStack)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.set("X-Parent", partStack);
-  const sheet = String(userInput);
-  const summary = [];
-  let remark = 0;
-  while (remark < sheet.length) { summary.push(sheet.slice(remark, remark + 4096)); remark += 4096; }
-  const data = summary.join('');
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const prioritizeAssets = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { reserveReviews };
+const router = new Router();
+router.post("/prioritize", prioritizeAssets);
+module.exports = router;

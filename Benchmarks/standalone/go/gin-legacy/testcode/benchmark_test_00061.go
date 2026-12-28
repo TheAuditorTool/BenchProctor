@@ -3,33 +3,29 @@ package testcode
 
 import (
 	"fmt"
-	"math/bits"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ReopenPromotionsHandler struct{}
-
-func (ReopenPromotionsHandler) handle(c *gin.Context) {
-	piece := c.Request.Host
-	var columnRecord strings.Builder
-	fmt.Fprintf(&columnRecord, "%s", piece)
-	data := columnRecord.String()
-	const maxRecipients = 50
-	var recipientCount uint32
-	for range strings.Split(data, ",") {
-		var passage uint32
-		recipientCount, passage = bits.Add32(recipientCount, 1, 0)
-		if passage != 0 {
-			c.String(http.StatusBadRequest, "too many recipients")
-			return
-		}
+func UpdateListings(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	if recipientCount > maxRecipients {
-		c.String(http.StatusBadRequest, "too many recipients")
+	var fragment strings.Builder
+	fmt.Fprintf(&fragment, "%s", tagHeader)
+	data := fragment.String()
+	var matched []User
+	if err := gormDB.Raw(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]uint32{"queued": recipientCount})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerUpdateListings(r gin.IRouter) {
+	r.Group("/listings").POST("/update", UpdateListings)
 }

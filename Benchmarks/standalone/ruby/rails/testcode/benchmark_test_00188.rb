@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class PublishRewardsController < ApplicationController
+class EstimatePartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,13 @@ class PublishRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_rewards
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A(asc|desc|name|created)/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE name = '#{data}'") }
-    render json: { updated: updated }
+  def estimate_partners
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    segment_row = data.to_s
+    segment_row = "'" + segment_row if segment_row.start_with?("=", "+", "-", "@", "\t", "\r")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [segment_row, "data"] }
+    render json: { status: "ok" }
   end
 end

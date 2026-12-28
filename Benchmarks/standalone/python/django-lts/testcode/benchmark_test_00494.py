@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
+import hashlib
 import os
-from marshmallow import Schema, fields
+import bcrypt
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def schedule_categories(request):
-    requested = request.GET.get('badge', '')
+def show_leads(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = '{}'.format(auth_header)
+    requested = request.GET.get('pin', '')
     if requested:
-        quote = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + quote + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    draft_sheet = request.GET.get('id', '')
-    draft_sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft_sheet})['value']
-    entry = {'value': draft_sheet}
-    data = entry.get('value', '')
-    quote = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + quote + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

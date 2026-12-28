@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
 const Router = require("@koa/router");
 
-const assignWarranties = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const content = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + content + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const prioritizePurchases = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const chunk = String(ctx.query.company ?? "none");
+  const headingRecord = /^[=+\-@\t\r]/.test(String(chunk)) ? "'" + String(chunk) : String(chunk);
+  const detail = '"' + headingRecord.replace(/"/g, '""') + '"';
+  const panel = [detail, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", panel + "\n");
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
 const router = new Router();
-router.post("/assign", assignWarranties);
+router.post("/prioritize", prioritizePurchases);
 module.exports = router;

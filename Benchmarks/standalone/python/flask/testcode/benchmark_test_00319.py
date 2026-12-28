@@ -1,17 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+import sys
+import jsonschema
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def publish_deposits():
-    card = request.args.get('id', '')
-    data = str(card)[:1048576]
-    token = '%06d' % secrets.randbelow(1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class NotebookCard:
+    def __init__(self, element):
+        self._raw = element
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("detail_guests", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/deposits/publish", view_func=publish_deposits, methods=["POST"])
+@bp.post("/guests/detail")
+def detail_guests():
+    section_card = request.get_data(as_text=True)
+    _request_doc = {'value': section_card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section_card = _request_doc['value']
+    data = NotebookCard(section_card).value
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})

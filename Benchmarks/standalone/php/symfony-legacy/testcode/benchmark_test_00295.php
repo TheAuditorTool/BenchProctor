@@ -3,18 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route('/channels/estimate', methods: ['POST'])]
-class EstimateChannelsController
+class ShowBranchesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('sha3-256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $segment = [];
+        foreach (explode(',', (string) $userInput) as $fragmentUnit) { $segment[] = trim($fragmentUnit); }
+        $data = implode(',', $segment);
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

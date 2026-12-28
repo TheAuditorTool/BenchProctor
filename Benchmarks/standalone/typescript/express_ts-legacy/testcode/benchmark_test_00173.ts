@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
 
-const finalizeBalances = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  req.session.data = String(data);
-  res.json({ accepted: true });
+export const trackListings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const phrase = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(phrase))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", phrase);
+  const chunkExtent = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = chunkExtent;
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
-
-const router = Router();
-router.post("/finalize", (req: Request, res: Response, next: NextFunction): void => { finalizeBalances(req, res).catch(next); });
-export default router;

@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import hmac
-from flask import request, jsonify
-import secrets
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import Blueprint, request, jsonify
 
 
-class DuplicateTickets(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        part = {'value': '', 'mode': 'plain'} | {'value': raw_body}
-        data = part['value']
-        with open('/run/secrets/password_pepper', 'rb') as fh:
-            pepper = fh.read().strip()
-        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("duplicate_quotes", __name__)
+
+
+@bp.post("/duplicate", endpoint="quotes_duplicate")
+def duplicate_quotes():
+    multipart_value = request.form.get('multipart_field', '')
+    data = '%s' % (multipart_value,)
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success", "dry_run": requested})

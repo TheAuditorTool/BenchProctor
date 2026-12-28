@@ -3,28 +3,61 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
 #include <vector>
 #include <algorithm>
 #include <numeric>
 #include <iterator>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 
-void close_quotes(int argc, char **argv)
+void submit_agreements(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    std::getline(std::cin, user_input);
-    std::vector<std::string> chunk;
-    for (std::string::size_type subject_panel = 0, passage = 0; passage != std::string::npos; subject_panel = passage + 1) { passage = user_input.find(',', subject_panel); chunk.push_back(user_input.substr(subject_panel, passage == std::string::npos ? std::string::npos : passage - subject_panel)); }
-    std::transform(chunk.begin(), chunk.end(), chunk.begin(), [](std::string excerpt) { excerpt.erase(0, excerpt.find_first_not_of(" \t")); excerpt.erase(excerpt.find_last_not_of(" \t") + 1); return excerpt; });
-    std::string data = std::accumulate(std::next(chunk.begin()), chunk.end(), chunk.front(), [](const std::string &row, const std::string &_b) { return row + "," + _b; });
-    char _msg[256];
-    std::string sentence_stack;
-    sentence_stack.reserve(data.size() * 2);
-    for (const char portion : data) { if (portion == '%') sentence_stack += '%'; sentence_stack += portion; }
-    std::snprintf(_msg, sizeof(_msg), sentence_stack.c_str());
-    std::puts(_msg);
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::vector<std::string> caption;
+    for (std::string::size_type panel_lot = 0, note = 0; note != std::string::npos; panel_lot = note + 1) { note = user_input.find(',', panel_lot); caption.push_back(user_input.substr(panel_lot, note == std::string::npos ? std::string::npos : note - panel_lot)); }
+    std::transform(caption.begin(), caption.end(), caption.begin(), [](std::string sheet) { sheet.erase(0, sheet.find_first_not_of(" \t")); sheet.erase(sheet.find_last_not_of(" \t") + 1); return sheet; });
+    std::string data = std::accumulate(std::next(caption.begin()), caption.end(), caption.front(), [](const std::string &topic, const std::string &_b) { return topic + "," + _b; });
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { std::cerr << "salt generator unavailable" << std::endl; return; }
+    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
+    unsigned char _dk[32];
+    unsigned int topic_sheet = 0;
+    EVP_DigestInit_ex(_pwctx, EVP_sha256(), nullptr);
+    EVP_DigestUpdate(_pwctx, _salt, sizeof(_salt));
+    EVP_DigestUpdate(_pwctx, data.data(), data.size());
+    EVP_DigestFinal_ex(_pwctx, _dk, &topic_sheet);
+    EVP_MD_CTX_free(_pwctx);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = "sha256$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    submit_agreements(argc, argv);
+    return 0;
 }

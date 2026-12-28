@@ -1,34 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <libxml/parser.h>
-#include <libxml/SAX2.h>
-#include <map>
+#include <cstdlib>
+#include <vector>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *listing, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(listing); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-static void present_batch(void *listing, const xmlChar *cell_piece, int caption, const xmlChar *heading, const xmlChar *snapshot, xmlChar *summary_sheet) { if (caption == XML_EXTERNAL_GENERAL_PARSED_ENTITY || caption == XML_EXTERNAL_GENERAL_UNPARSED_ENTITY || caption == XML_EXTERNAL_PARAMETER_ENTITY) { xmlStopParser(static_cast<xmlParserCtxtPtr>(listing)); return; } xmlSAX2EntityDecl(listing, cell_piece, caption, heading, snapshot, summary_sheet); }
-static void combine_part(void *listing, const xmlChar *cell_piece, const xmlChar *fragment, const xmlChar *snapshot) { if (fragment || snapshot) { xmlStopParser(static_cast<xmlParserCtxtPtr>(listing)); return; } xmlSAX2ExternalSubset(listing, cell_piece, fragment, snapshot); }
-
-void unlock_receipts(const httplib::Request &req, httplib::Response &res)
+void detail_surveys(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    if (_xpc) { _xpc->sax->entityDecl = present_batch; _xpc->sax->externalSubset = combine_part; }
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
-    res.set_content("ok", "text/plain");
-}
-
-void register_unlock_receipts(httplib::Server &svr)
-{
-    svr.Post("/receipts/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_receipts(req, res); });
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = req.get_header_value("Accept-Language");
+    const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
+    std::vector<std::string> _opt_own;
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(b.title, '') FROM bookmarks b JOIN sessions s ON s.owner = b.owner WHERE s.sid = ?1 ORDER BY b.id", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        while (sqlite3_step(_opt_st) == SQLITE_ROW) _opt_own.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)));
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    if (_opt_n < _opt_own.size()) std::cout << "locale=" << _opt_own[_opt_n] << '\n';
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
+    PQclear(_prepared);
+    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

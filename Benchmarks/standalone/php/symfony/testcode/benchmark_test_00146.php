@@ -4,24 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class DetailFleetsController
+#[Route('/drivers/approve', methods: ['POST'])]
+class ApproveDriversController
 {
-    public function detailFleets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Device-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
-            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
-        }
-        [, $excerpt] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($excerpt), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $panel);
+        $data = $panel[1];
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

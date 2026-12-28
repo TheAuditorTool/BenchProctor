@@ -5,20 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-class CancelKitsController
+class PinTicketsController
 {
-    #[Route(path: '/kits/cancel', name: 'kits_cancel', methods: ['POST'])]
-    public function cancelKits(Request $request, Connection $conn)
+    #[Route(path: '/tickets/pin', name: 'tickets_pin', methods: ['POST'])]
+    public function pinTickets(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $section = $conn->fetchAssociative('SELECT * FROM users ORDER BY ' . $data . ' LIMIT 1');
-        return new JsonResponse(['user' => $section], 200);
+        $part = explode(',', $userInput);
+        $data = implode(' ', $part);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const Router = require("@koa/router");
+const vm = require("node:vm");
 
-const scheduleProjects = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const publishPrograms = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = String(ctx.query.zoom ?? "1");
+  const tileStrip = parseFloat(String(block));
+  ctx.set("X-Zoom", String(tileStrip));
+  const data = `${userInput}`;
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/projects/schedule", scheduleProjects);
-module.exports = router;
+module.exports = { publishPrograms };

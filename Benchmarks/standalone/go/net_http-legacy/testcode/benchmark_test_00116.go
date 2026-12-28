@@ -2,37 +2,45 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"os/exec"
+	"net/url"
+	"path/filepath"
 	"strconv"
-	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ScheduleStores(w http.ResponseWriter, r *http.Request) {
+func EstimateTasks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	piece := r.Header.Get("X-Theme")
-	if piece == "" {
-		piece = "classic"
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	exec.Command("logger", "-t", "report-api", "--", piece).Run()
-	columnGroup := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(columnGroup)
-	data := strings.Join(strings.FieldsFunc(columnGroup, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	countryRoots := x509.NewCertPool()
+	countryCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, countryCaFile := range countryCaFiles {
+		if countryCaPEM, err := ioutil.ReadFile(countryCaFile); err == nil {
+			countryRoots.AppendCertsFromPEM(countryCaPEM)
+		}
+	}
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	hostValue := r.Host
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(hostValue))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

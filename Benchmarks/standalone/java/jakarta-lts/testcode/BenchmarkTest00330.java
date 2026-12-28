@@ -33,19 +33,19 @@ public class BenchmarkTest00330 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeShipments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        java.util.Map<String, String> recordRow = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        recordRow.putAll(java.util.Map.of("value", paragraph));
-        String data = recordRow.get("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    public Response cancelVisits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = host != null ? host : "";
+        java.util.function.Function<String,String> remarkField = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = remarkField.apply(piece);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "locale=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

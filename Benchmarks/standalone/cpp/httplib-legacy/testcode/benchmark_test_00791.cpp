@@ -1,45 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <curl/curl.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void rate_suppliers(const httplib::Request &req, httplib::Response &res)
+void reserve_customers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    for (const char *_opt_key : { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") }) {
-        if (_opt_key == nullptr || *_opt_key == '\0' || !(_opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64)) continue;
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) { std::cout << "showing locale " << _opt.substr(0, _opt_dot) << std::endl; break; }
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?client=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *quote = std::getenv("TOKEN_SIGNING_KEY");
-    if (quote == nullptr || *quote == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char detail_unit[32];
-    unsigned int sentence = 0;
-    HMAC(EVP_sha256(), quote, static_cast<int>(std::strlen(quote)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), detail_unit, &sentence);
-    char part[65];
-    for (unsigned int subject = 0; subject < sentence; ++subject) std::snprintf(part + subject * 2, 3, "%02x", detail_unit[subject]);
-    CRYPTO_memcmp(part, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.get_header_value("Host");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
 }
 
-void register_rate_suppliers(httplib::Server &svr)
+void register_reserve_customers(httplib::Server &svr)
 {
-    svr.Post("/suppliers/rate", [](const httplib::Request &req, httplib::Response &res) { rate_suppliers(req, res); });
+    svr.Post("/customers/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_customers(req, res); });
 }

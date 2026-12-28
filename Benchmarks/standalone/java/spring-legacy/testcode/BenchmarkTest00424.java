@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/tickets")
 @Validated
 public class BenchmarkTest00424 {
     @InitBinder
@@ -28,16 +29,29 @@ public class BenchmarkTest00424 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/installments/activate", "/installments/activate/"}, method = RequestMethod.GET)
-    public void activateInstallments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String topic = forwardedHost != null ? forwardedHost : "";
-        StringBuilder headingExtent = new StringBuilder();
-        headingExtent.append(topic);
-        String data = headingExtent.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/batch", name = "tickets.batch", consumes = "application/xml")
+    public void batchTickets(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String data;
+        switch (block.isEmpty() ? '\0' : block.charAt(0)) {
+            case '\uFEFF': data = block.substring(1); break;
+            case ' ': case '\t': data = block.strip(); break;
+            default: data = block; break;
+        }
+        String sideRequested = request.getHeader("X-Parent");
+        if (sideRequested != null) {
+            java.util.Map<String, String> titleTile = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String field = titleTile.get(sideRequested);
+            if (field == null) { response.sendError(400, "unknown destination"); return; }
+            response.addHeader("Link", "<" + field + ">; rel=\"license\"");
+        }
+        java.util.Map<String, String> content = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String cardLine = content.get(data);
+        if (cardLine == null) { response.sendError(400, "unknown destination"); return; }
+        String detailField = cardLine.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + detailField);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

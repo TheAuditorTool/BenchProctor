@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ResumeProposalsController
+class ReopenWarrantiesController
 {
-    public function resumeProposals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $upload = $request->file((string)$data);
-        $value = $upload->getClientOriginalName();
-        return response()->json(['name' => $value], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

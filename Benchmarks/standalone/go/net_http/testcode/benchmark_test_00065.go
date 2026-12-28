@@ -2,37 +2,30 @@
 package testcode
 
 import (
-	"io"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockGuests(w http.ResponseWriter, r *http.Request) {
-	remark, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func LockBids(w http.ResponseWriter, r *http.Request) {
+	memo := r.Header.Values("X-Tag")
+	var passageItem string
+	if len(memo) > 0 {
+		passageItem = memo[0]
 	}
-	extentBlock := string(remark)
-	_ = validator.New().Var(extentBlock, "omitempty")
-	segment := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(segment, r) {
-			return -1
-		}
-		return r
-	}, extentBlock)
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	var matched []User
-	if err := gormDB.Order(data).Find(&matched).Error; err != nil {
+	_, _ = bson.Marshal(bson.M{"value": passageItem})
+	data := strings.ReplaceAll(passageItem, "\x00", "")
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+import re
 
 
-def reassign_menus():
-    entry = request.headers.get('X-Custom-Header', '')
-    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-    if entry:
-        data = entry
-    else:
-        data = ''
-    os.popen('ls -l -- ' + str(data)).read()
+bp = Blueprint("schedule_bids", __name__)
+
+
+@bp.post("/schedule", endpoint="bids_schedule")
+def schedule_bids():
+    entry = request.args.get('id', '')
+    data = '{}'.format(entry)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    eval(str(data))
     return jsonify({"result": "success"})

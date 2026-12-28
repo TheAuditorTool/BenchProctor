@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "bids", scope: Scope.DEFAULT })
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class HoldBidsController {
-  @Post("hold")
-  async holdBids(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const panel = String(userInput).split(',').filter((titleBatch) => titleBatch.length > 0);
-    const data = panel.join(' ');
-    class RegisterRecord {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
-      value!: string;
-    }
-    const column = new RegisterRecord();
-    column.value = String(data);
-    const snapshot = validateSync(column);
-    if (snapshot.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const element = column.value;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + element + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class PinPositionsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async pinPositions(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PinPositionsController] })
+export class PinPositionsModule {}

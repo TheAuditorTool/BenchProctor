@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00329 {
 
@@ -35,23 +35,29 @@ public class BenchmarkTest00329 {
     }
 
     @POST
-    @Path("/pledges/reopen")
-    @Consumes("text/plain")
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenPledges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data = java.util.Optional.ofNullable(item).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> item);
-        class GazetteLine {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String portionRow;
-            GazetteLine(String portionRow) { this.portionRow = portionRow; }
+    public Response confirmInvoices(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String sideRequested = request.getParameter("expand");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+            response.setHeader("X-Expand", sideRequested);
         }
-        javax.validation.Validator sentence = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!sentence.validate(new GazetteLine(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
+        class FolioSheet {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String pagePiece;
+            FolioSheet(String pagePiece) { this.pagePiece = pagePiece; }
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        javax.validation.Validator portionExtent = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!portionExtent.validate(new FolioSheet(page)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (sessionProfile == null) {
+            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", sessionProfile);
+        }
+        sessionProfile.putAll(java.util.Map.of("displayName", page));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

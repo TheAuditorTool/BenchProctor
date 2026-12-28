@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
 
-async function tallyCategories(req, res) {
-  const requestValue = req.body?.payload || "";
+async function summarizeProjects(req, res) {
+  const requestValue = req.headers.host || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  }
-  const [data] = String(userInput).split(',');
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+  const sheet = [];
+  for (const entrySheet of String(userInput).split(',')) { if (entrySheet !== '') { sheet.push(entrySheet); } }
+  const data = sheet.join(',');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const entry = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", entry, null).update(String(data));
+  res.json({ done: true });
 }
 
-module.exports = { tallyCategories };
+module.exports = { summarizeProjects };

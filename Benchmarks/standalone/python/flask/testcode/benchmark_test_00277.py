@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-import os
-import base64
 from flask import request, jsonify
+import jsonschema
 from app_runtime import db
 
 
-def archive_categories():
-    column = request.headers.get('Authorization', '')
-    data = base64.b64decode(column).decode('utf-8', 'ignore')
-    requested = request.args.get('badge', '')
+def plan_reviews():
+    tile = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = str(tile)[:1048576]
+    requested = request.args.get('threshold', '')
     if requested:
-        kid = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + kid + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return jsonify({"result": "success", "threshold": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/reviews/plan", view_func=plan_reviews, methods=["POST"])

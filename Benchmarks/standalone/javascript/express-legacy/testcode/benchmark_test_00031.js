@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
 
-async function rateShifts(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const galleryParam = String(req.query.gallery ?? "");
-  if (galleryParam) {
-    const column = Number.parseInt(String(galleryParam), 10);
-    const contentRow = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [column, String((req.session && req.session.user) || "")])).rows[0];
-    if (!contentRow) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Gallery", String(contentRow.id));
-  }
-  const data = String(userInput).split(",").map((sample) => sample.trim()).join(",");
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+async function notifySurveys(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function settleColumn(record) { return String(record).normalize("NFC"); }
+  const data = settleColumn(userInput);
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { PrismaClient } = require("@prisma/client");
+  const remarkGroup = new PrismaClient();
+  await remarkGroup.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
+  res.json({ done: true });
 }
 
-module.exports = { rateShifts };
+module.exports = { notifySurveys };

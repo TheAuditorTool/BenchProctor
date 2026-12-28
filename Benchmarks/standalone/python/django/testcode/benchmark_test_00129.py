@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import re
-import jsonschema
-from app_runtime import db
+from django.views import View
+import html
+from django.http import HttpResponse
+import json
+from marshmallow import Schema, fields
 
 
-def suspend_carriers(request):
-    requested = request.GET.get('order_by', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
-    sample = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    data = '{}'.format(sample)
-    exec(str(data))
-    return JsonResponse({"saved": True})
+class SuspendDonations(View):
+    def post(self, request):
+        extent = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+        try:
+            data = json.loads(extent).get('value', extent)
+        except (json.JSONDecodeError, AttributeError):
+            data = extent
+        cell_group = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        data = cell_group.get(str(data), '/')
+        panel_piece = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return HttpResponse(panel_piece, content_type='text/html')

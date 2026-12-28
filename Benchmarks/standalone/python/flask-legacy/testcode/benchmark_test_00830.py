@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import make_response
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-def suspend_visits():
-    requested = request.args.get('tab', 'summary')
-    caption = request.headers.get('Authorization', '')
-    data = caption if caption else 'default'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("restore_categories", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/visits/suspend", view_func=suspend_visits, methods=["POST"])
+@bp.post("/categories/restore")
+def restore_categories():
+    remark = request.headers.get('X-Forwarded-Host', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data, _sep, _rest = str(remark).partition('\x00')
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return jsonify({"result": "success"})

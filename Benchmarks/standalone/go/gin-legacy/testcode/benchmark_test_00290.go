@@ -2,31 +2,39 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"encoding/json"
+	"log"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ActivateVendors(c *gin.Context) {
-	draft := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(draft)
-	var data string
-	if draft != "" {
-		data = draft
+func AssignInspections(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	fragment := c.GetHeader("X-Theme")
+	if fragment == "" {
+		fragment = "classic"
+	}
+	snapshotPanel := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !snapshotPanel.MatchString(fragment) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	snapshotPage := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
-	rows, err := DB.Query(snapshotPage)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	log.Printf("request theme=%s", fragment)
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "redis"
+require "dry/schema"
+require "sequel"
 
-class DetailFacilities < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenQuotes < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -19,17 +21,16 @@ class DetailFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/facilities/detail" do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash) && report["owner"] == session[:user].to_s
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    peer_field_value = (params[:currency_order] || "code").to_s
+    strip_panel = DB["SELECT * FROM currencies ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    session[:last_currencies] = strip_panel.size
+    DB[:users].with_sql("SELECT * FROM users WHERE id = ?", data).all
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ status: "ok" })
   end
 end

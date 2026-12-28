@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-from marshmallow import Schema, fields
+import re
 
 
-class CreateRegistrations(View):
-    def post(self, request):
-        excerpt = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-        digest = hashlib.sha256(str(excerpt).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def unlock_carts(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    content = request.POST.get('field', '')
+    combine_group = lambda outline_item: outline_item.strip()
+    data = combine_group(content)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    exec(str(data))
+    return JsonResponse({"saved": True, "order_by": requested})

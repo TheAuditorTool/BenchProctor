@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import yaml
-from pydantic import create_model
+import urllib.parse
 
 
-class UpdateAccounts(View):
-    def post(self, request):
-        piece = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-        data = f'{piece!s}'
-        block_batch = [column for column in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-        return JsonResponse({'documents': len(block_batch)}, status=200)
+def confirm_locations(request):
+    row = request.META.get('HTTP_ACCEPT', '')
+    def assemble_stack(note_panel):
+        yield note_panel
+    data = next(assemble_stack(row))
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

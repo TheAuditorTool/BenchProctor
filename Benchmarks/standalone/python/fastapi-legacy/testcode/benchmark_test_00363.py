@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def track_prices(request: Request):
-    item = (await request.body()).decode('utf-8')
-    _request_doc = {'value': item}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    item = _request_doc['value']
-    if item:
-        data = item
-    else:
-        data = ''
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
+@router.post("/reassign")
+async def reassign_programs(request: Request):
+    remark = request.headers.get('referer', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = str(remark)[:1048576]
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
     return {"updated": True}
-
-
-router.add_api_route("/prices/track", track_prices, methods=["POST"])

@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "sequel"
 
-class CreateAssets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SettleBids < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +21,16 @@ class CreateAssets < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    posting = Float(data, exception: false).to_s
-    scope = Module.new
-    result = scope.module_eval(posting.to_s)
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ result: result.to_s })
+    JSON.generate({ archived: archived })
   end
 end

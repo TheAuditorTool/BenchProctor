@@ -2,29 +2,30 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyRentals(c *gin.Context) {
-	notice := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": notice}
-	entryPage := strings.Split(notice, ",")
-	data := strings.Join(entryPage, " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type ListSegmentsHandler struct{}
+
+func (ListSegmentsHandler) handle(c *gin.Context) {
+	var element struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&element); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
+	memoPage := element.Item.Value
+	_ = validator.New().Var(memoPage, "omitempty")
+	var section bytes.Buffer
+	section.WriteString(memoPage)
+	data := section.String()
+	trustedSettings.Store("partner_callback_host", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

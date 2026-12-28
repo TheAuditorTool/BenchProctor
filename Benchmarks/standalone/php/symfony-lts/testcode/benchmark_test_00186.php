@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class PrioritizeContactsController
+class BatchVendorsController
 {
-    #[Route(path: '/contacts/prioritize', name: 'contacts_prioritize', methods: ['POST'])]
-    public function prioritizeContacts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $slot = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $slot->payload;
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $upload = $request->files->get((string)$data);
+        if ($upload !== null) {
+            $value = $upload->getClientOriginalName();
+        } else { return new JsonResponse(["error" => "not found"], 404); }
+        return new JsonResponse(['name' => $value], 200);
     }
 }

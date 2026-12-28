@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <algorithm>
+#include <sstream>
+#include <memory>
 
-void pin_claims(int, char **)
+struct CacheEntry { const char *label; };
+
+void reserve_deliveries(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *strip = std::strchr(data.c_str(), '=');
-    if (strip == nullptr) return;
-    std::cout << *strip << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::ostringstream quote;
+    quote << user_input;
+    std::string data = quote.str();
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing region " << _opt_owner.get() << std::endl;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    delete[] _name;
+    std::cout << _entry.label << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reserve_deliveries(argc, argv);
+    return 0;
 }

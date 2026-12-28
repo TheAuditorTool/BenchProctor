@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import html
-from django.http import HttpResponse
-from urllib.parse import urlparse
+import hashlib
+import hmac
+import bcrypt
 import functools
-import re
-from marshmallow import Schema, fields
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def review_positions(request):
-    subject = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
-    item_batch = functools.partial(''.join, [str(subject)])
-    data = item_batch()
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    column = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HttpResponse(column, content_type='text/html')
+def lock_prescriptions(request):
+    requested = request.GET.get('recovery_code', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    field_value = request.POST.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    assemble = functools.partial(''.join, [str(field_value)])
+    data = assemble()
+    with open('/run/secrets/password_pepper', 'rb') as clause:
+        draft_column = clause.read().strip()
+    piece_column = hmac.new(draft_column, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, piece_column.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

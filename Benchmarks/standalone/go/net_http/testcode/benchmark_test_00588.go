@@ -2,34 +2,29 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"regexp"
-	"strconv"
-	"time"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func FinalizeLessons(w http.ResponseWriter, r *http.Request) {
-	var part struct {
+type RescheduleSuppliersHandler struct{}
+
+func (RescheduleSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var piece struct {
 		Variables map[string]string `json:"variables"`
 	}
-	json.NewDecoder(r.Body).Decode(&part)
-	excerptSlip := part.Variables["input"]
-	_ = validator.New().Var(excerptSlip, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(excerptSlip)[1]
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	json.NewDecoder(r.Body).Decode(&piece)
+	listingGroup := piece.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": listingGroup})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(listingGroup)[1]
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerFinalizeLessons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /lessons/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeLessons(w, r) })
+func registerRescheduleSuppliers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /suppliers/reschedule", RescheduleSuppliersHandler{})
 }

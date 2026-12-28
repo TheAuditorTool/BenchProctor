@@ -3,13 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "bcrypt"
+require "active_model"
 require "securerandom"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class SplitProposals < Sinatra::Base
+class LockDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,12 +23,23 @@ class SplitProposals < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    outline = user_input.split(',')
+    data = outline.join(' ')
+    peer_field_value = request.env["HTTP_X_PIN"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:pins].insert(code_hash: peer_kept)
+    end
+    phrase_strip = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(phrase_strip)
+    hasher.update(data.to_s)
+    stored = phrase_strip + ":" + hasher.hexdigest
     login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
     JSON.generate({ username: login })
   end

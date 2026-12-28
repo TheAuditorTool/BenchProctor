@@ -2,34 +2,28 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type RankForecastsHandler struct{}
-
-func (RankForecastsHandler) handle(c *gin.Context) {
-	text := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(text)
-	data := acceptForm(submissionForm{payload: text, size: len(text)})
-	var postingBlock int
-	if _, err := fmt.Sscanf(data, "%d", &postingBlock); err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
+func PublishLocations(c *gin.Context) {
+	topic := c.Query("id")
+	_ = validator.New().Var(topic, "omitempty")
+	var data string
+	if len(topic) > 0 {
+		data = topic
+	} else {
+		data = "default"
 	}
-	element := strconv.Itoa(max(0, min(postingBlock, 2147483647)))
-	const exportRecordSize = 512
-	const sheet = 10000
-	recordCount, err := strconv.ParseInt(element, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > sheet {
-		c.String(http.StatusBadRequest, "invalid record count")
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPublishLocations(r gin.IRouter) {
+	r.Group("/locations").POST("/publish", PublishLocations)
 }

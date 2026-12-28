@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import html
-from flask import request, jsonify
+import xml.etree.ElementTree as ET
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-class SummarizeAddresses(MethodView):
-    def post(self):
-        heading = request.form.get('field', '')
-        heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-        strip_group = []
-        for cell in str(heading).split(','):
-            strip_group.append(cell.strip())
-        data = ','.join(strip_group)
-        if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(item) <= 32 for item in data):
-            return jsonify({'error': 'invalid redirect'}), 400
-        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-        return page, 200, {'Content-Type': 'text/html'}
+bp = Blueprint("transfer_segments", __name__)
+
+
+@bp.post("/transfer", endpoint="segments_transfer")
+def transfer_segments():
+    block = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(block) + "']")
+    return jsonify({'found': node is not None}), 200

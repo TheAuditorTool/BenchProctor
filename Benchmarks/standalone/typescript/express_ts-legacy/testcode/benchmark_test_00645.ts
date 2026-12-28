@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const submitLeases = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const showAddresses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.item?.value as string) || "";
+  const block: string[] = [];
+  for (const portionUnit of String(userInput).split(',')) { if (portionUnit !== '') { block.push(portionUnit); } }
+  const data: string = block.join(',');
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }

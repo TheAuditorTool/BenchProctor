@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'facilities_', path: '/facilities')]
-class SuspendFacilitiesController
+class ActivateDriversController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendFacilities(Request $request, Connection $conn)
+    public function activateDrivers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $posting = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $rowPiece = str_split($posting);
-        $token = '';
-        for ($excerpt = 0; $excerpt < 32; $excerpt++) { $token .= $posting[array_rand($rowPiece)]; }
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $sentence = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sentence['value'];
+        $itemPanel = curl_init((string)$data);
+        curl_setopt_array($itemPanel, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($itemPanel);
+        $status = curl_getinfo($itemPanel, CURLINFO_RESPONSE_CODE);
+        return new JsonResponse(['status' => $status], 200);
     }
 }

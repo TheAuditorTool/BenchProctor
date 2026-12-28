@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <unordered_map>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void lock_grants(const httplib::Request &req, httplib::Response &res)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct SettleDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SettleDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
-        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
-            segment += 2;
-        } else { data.push_back(user_input[segment]); }
-    }
-    std::string _opt = req.get_param_value("view");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.matches[1].str();
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    static const std::unordered_map<std::string, std::string> field = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto column_row = field.find(data);
+    if (column_row == field.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string column = column_row->second;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, column.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
     res.set_content("ok", "text/plain");
 }

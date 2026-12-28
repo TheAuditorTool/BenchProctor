@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class BatchCategoriesController
+class SummarizeBidsController
 {
-    #[Route(path: '/categories/batch', name: 'categories_batch', methods: ['POST'])]
-    public function batchCategories(Request $request)
+    public function summarizeBids(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = substr((string) $userInput, 0, 1048576);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
+        $tile = random_bytes(16);
+        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($tile), hash_pbkdf2('sha256', base64_encode($peppered), $tile, 600000));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

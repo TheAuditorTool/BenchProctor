@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("teams")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmTeamsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  async confirmTeams(@Headers("origin") origin: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const languageParam = String(languageQuery ?? "en");
-    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+export class RankBenefitsController {
+  @Post()
+  async rankBenefits(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
     return { created: true };
   }
 }
 
-@Module({ controllers: [ConfirmTeamsController] })
-export class ConfirmTeamsModule {}
+@Module({ controllers: [RankBenefitsController] })
+export class RankBenefitsModule {}

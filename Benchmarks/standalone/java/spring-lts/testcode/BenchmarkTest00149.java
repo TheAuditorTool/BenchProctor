@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00149 {
-    private static class ScrollBatch {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ScrollBatch() {}
-        public ScrollBatch(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,18 +28,24 @@ public class BenchmarkTest00149 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/contracts/estimate", "/contracts/estimate/"})
-    public void estimateContracts(@Valid @RequestBody ScrollBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = req.payload;
-        java.util.Map<String, String> chunkPanel = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        chunkPanel.putAll(java.util.Map.of("value", phrase));
-        String data = chunkPanel.get("value");
-        java.nio.file.Path note = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path piece = note.resolve(data).normalize();
-        if (!piece.startsWith(note)) { response.sendError(403); return; }
-        String fragment = piece.toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get(fragment), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    record BundleSheet(String payload) {
+        BundleSheet { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/ratings/pin", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void pinRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        BundleSheet payload = new BundleSheet(note);
+        String data = payload.payload();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getHeader("X-Sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

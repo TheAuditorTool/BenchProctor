@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
+const nunjucks = require("nunjucks");
+const { sanitizeHtml, renderMarkdown } = require("./shared");
+const Router = require("@koa/router");
 
-const reopenItineraries = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const resumePartners = async (ctx) => {
+  const requestValue = ctx.query.id || "";
   const Ajv = require("ajv");
-  const topic = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(topic);
-  const userInput = topic.value;
-  const panelBatch = String(ctx.query.timezone ?? "UTC");
-  const outline = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(panelBatch);
-  if (!outline.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const detail = outline.data;
-  ctx.set("X-Timezone", detail);
-  const block = new Map([["value", String(userInput)]]);
-  const data = block.get("value") ?? "";
-  const remarkStrip = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!remarkStrip.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const summary = remarkStrip.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + summary + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fragment = String(ctx.query.subtitle ?? "");
+  if (fragment) {
+    const postingField = sanitizeHtml(fragment);
+    ctx.body = "<p>" + postingField + "</p>"; return;
+  }
+  const combineColumn = (memo) => String(memo).trim();
+  const data = combineColumn(userInput);
+  const processed = renderMarkdown(data);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { reopenItineraries };
+const router = new Router();
+router.post("/resume", resumePartners);
+module.exports = router;

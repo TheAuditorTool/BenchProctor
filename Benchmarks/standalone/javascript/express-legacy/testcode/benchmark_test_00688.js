@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const joi = require("joi");
 
-async function reconcileWarehouses(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const scaleParam = String(req.query.scale ?? "1.5");
-  const scaleParsedNum = parseFloat(String(scaleParam));
-  res.set("X-Scale", String(scaleParsedNum));
-  const data = `${userInput}`;
-  const subject = parseFloat(String(data));
-  vm.runInNewContext(String(subject), { Math });
+async function closeContracts(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const extent = String(req.query.scale ?? "1.5");
+  const contentCard = parseFloat(String(extent));
+  res.set("X-Scale", String(contentCard));
+  const slot = [];
+  const prepareRow = (passage) => { slot.push(passage); };
+  String(userInput).split("\n").forEach(prepareRow);
+  const data = slot.join("\n");
+  const listing = parseFloat(String(data));
+  req.session.data = String(listing);
   res.json({ done: true });
 }
 
-module.exports = { reconcileWarehouses };
+module.exports = { closeContracts };

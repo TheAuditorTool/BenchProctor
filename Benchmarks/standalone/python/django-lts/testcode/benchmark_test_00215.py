@@ -1,17 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import ldap
 import os
-from django.http import FileResponse
-from app_runtime import db
+import re
+import jsonschema
 
 
-def show_segments(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data, cell, draft_tile = str(ua_value).partition('\x00')
-    record_id = int(str(data))
-    sheet = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-    if sheet is None or sheet['owner'] != request.session.get('user'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+class CloseAgreements(View):
+    def post(self, request):
+        quote = request.META.get('HTTP_ACCEPT', '')
+        _request_doc = {'value': quote}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        quote = _request_doc['value']
+        data = str(quote)[:1048576]
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        bind_dn = os.environ.get('LDAP_BIND_DN', '')
+        try:
+            with open('/run/secrets/ldap_bind_password') as fh:
+                bind_password = fh.read().removesuffix('\n')
+        except OSError:
+            bind_password = ''
+        if not bind_dn or not bind_password:
+            return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.simple_bind_s(bind_dn, bind_password)
+        conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+        return JsonResponse({"saved": True})

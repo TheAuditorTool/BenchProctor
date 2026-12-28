@@ -2,36 +2,27 @@
 package testcode
 
 import (
+	"crypto/sha3"
 	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RescheduleVendors(w http.ResponseWriter, r *http.Request) {
-	note := r.URL.Query().Get("id")
-	_ = validator.New().Var(note, "omitempty")
+type PrioritizeSeasonsHandler struct{}
+
+func (PrioritizeSeasonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": title})
 	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", note)
+	fmt.Fprintf(&relayBuilder, "%s", title)
 	data := relayBuilder.String()
-	listingLine := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !listingLine.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(usage)
+	contentColumn := sha3.Sum256([]byte(data))
+	hashStr := fmt.Sprintf("%x", contentColumn)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerRescheduleVendors(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vendors/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleVendors(w, r) })
+func registerPrioritizeSeasons(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /seasons/prioritize", PrioritizeSeasonsHandler{})
 }

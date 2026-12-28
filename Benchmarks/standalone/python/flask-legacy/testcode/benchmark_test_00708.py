@@ -1,22 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import yaml
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("reschedule_credits", __name__)
-
-
-@bp.post("/reschedule", endpoint="credits_reschedule")
-def reschedule_credits():
-    detail = request.headers.get('Authorization', '')
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    piece_part = 'json' if str(detail).lstrip().startswith('{') else 'text'
-    match piece_part:
-        case 'json':
-            data = str(detail).strip()
-        case _:
-            data = str(detail)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+def duplicate_departments():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = '{}'.format(graphql_var)
+    row = yaml.safe_load(data)
+    return jsonify({'parsed': str(row)}), 200

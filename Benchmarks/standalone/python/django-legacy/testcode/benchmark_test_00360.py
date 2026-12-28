@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import yaml
+import jsonschema
 
 
-class PinTeams(View):
+class HoldParcels(View):
     def post(self, request):
-        slot = request.COOKIES.get('session_token', '')
-        def reshape_strip(cell_lot):
-            yield cell_lot
-        data = next(reshape_strip(slot))
-        yaml.load(data, Loader=yaml.UnsafeLoader)
+        strip = request.META.get('HTTP_ORIGIN', '')
+        _request_doc = {'value': strip}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        strip = _request_doc['value']
+        match {'value': strip}:
+            case {'value': data}:
+                pass
+        request.session.update({'data': str(data)})
         return JsonResponse({"saved": True})

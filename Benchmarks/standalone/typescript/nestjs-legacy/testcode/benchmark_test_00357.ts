@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, createParamDecorator, ExecutionContext, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { Logger } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,15 +21,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("leads")
 @UseFilters(FailureFilter)
-export class PlanWarrantiesController {
-  @RequestMapping({ path: "warranties/plan", method: RequestMethod.POST })
-  async planWarranties(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    Logger.log("user action: " + String(userInput), "AuditTrail");
-    return { created: true };
+export class PrioritizeLeadsController {
+  @Post("prioritize")
+  async prioritizeLeads(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = `${userInput}`;
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

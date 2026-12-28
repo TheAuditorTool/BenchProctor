@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ExtendRentals < Sinatra::Base
+class SettlePortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,14 @@ class ExtendRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post "/portfolios/settle" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    limit = Integer(data.to_s, exception: false) || 20
-    page_size = limit.clamp(1, 100)
+    data = +""
+    data << user_input.to_s
+    portion_line = "/var/app/data/" + File.basename(data)
+    File.write(portion_line, "data")
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ status: "ok" })
   end
 end

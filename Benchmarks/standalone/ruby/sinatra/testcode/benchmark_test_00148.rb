@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "socket"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ListAssets < Sinatra::Base
-  enable :sessions
+class ScheduleWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,25 +18,18 @@ class ListAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    peer_field_value = params[:archived].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+  post Mustermann.new("/wishlists/schedule") do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    sheet = Array(session[:owned_records])
-    cell_line = data.to_s.strip
-    unless cell_line.match?(/\A\d+\z/) && cell_line.to_i < sheet.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    clause = sheet[cell_line.to_i].to_s
-    documents = DB[:documents].where(id: clause.to_i)
-    archived = documents.update(owner: "archive")
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
     content_type :json
-    JSON.generate({ archived: !peer_field_value.empty?, archived: archived })
+    JSON.generate({ sent: sent })
   end
 end

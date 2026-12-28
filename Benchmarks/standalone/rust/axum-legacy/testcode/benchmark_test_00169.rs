@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn suspend_vendors(headers: HeaderMap) -> impl IntoResponse {
-    let remark = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
-    let data = remark.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
-    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    data_key.truncate(24);
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 8 {
-        let (phrase_page, sealed_body) = sealed.split_at(8);
-        if let Ok(topic) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, phrase_page) {
-            let plain = topic.decrypt_padded_vec_mut::<Pkcs7>(sealed_body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
-    }
+pub async fn prioritize_budgets() -> impl IntoResponse {
+    let entry = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:prioritize_budgets'");
+    let (data, element_page) = match entry.strip_prefix('\u{feff}') {
+        Some(column) => (column.to_string(), true),
+        None => (entry.clone(), false),
+    };
+    let data = if element_page { data.trim().to_string() } else { data };
+    static PRESET_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PRESET_STACK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_prioritize_budgets(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let remark = form.get("draft").cloned().unwrap_or_default();
+    let Ok(topic_line) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if topic_line.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:prioritize_budgets", remark]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

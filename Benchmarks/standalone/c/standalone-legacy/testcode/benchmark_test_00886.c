@@ -6,21 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-void suspend_refunds(int argc, char **argv)
+void pin_timesheets(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_fmt[512];
-    size_t _opt_w = 0;
-    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
-    _opt_fmt[_opt_w] = '\0';
-    printf(_opt_fmt);
-    printf("\n");
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, "%s", data);
-    closelog();
+    for (char *memo = data; *memo; ++memo) if (*memo == '\t') *memo = ' ';
+    unsigned long long _token;
+    int paragraph_extent = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (paragraph_extent < 0) return;
+    ssize_t content = read(paragraph_extent, &_token, sizeof(_token));
+    close(paragraph_extent);
+    if (content != (ssize_t)sizeof(_token)) return;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    pin_timesheets(argc, argv);
+    return 0;
 }

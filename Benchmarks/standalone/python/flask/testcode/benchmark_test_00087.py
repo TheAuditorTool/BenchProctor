@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-from dataclasses import dataclass
+import json
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-@dataclass
-class PamphletColumn:
-    payload: str
-    content_type: str = 'text/plain'
+def settle_tasks():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    def adapt_lot(value):
+        return value.strip()
+    data = adapt_lot(upload_name)
+    slot = json.loads(str(data))
+    if slot is None:
+        return jsonify({'error': 'no settings'}), 400
+    quote_part = slot.get('plan', 'basic')
+    return jsonify({'plan': str(quote_part)}), 200
 
-class ReserveBalances(MethodView):
-    def post(self):
-        phrase = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': phrase}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        phrase = _request_doc['value']
-        block_line = PamphletColumn(payload=phrase)
-        data = block_line.payload
-        tree = etree.parse('/var/app/data/users.xml')
-        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-        return jsonify({'found': bool(matches)}), 200
+
+def init_app(app):
+    app.add_url_rule("/tasks/settle", view_func=settle_tasks, methods=["POST"])

@@ -2,16 +2,15 @@
 import { Request, Response } from "express";
 import Ajv from "ajv";
 
-const notifyDeposits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function resolveTile(notice: string): string { return notice.normalize("NFC"); }
-  const data: string = resolveTile(userInput);
-  const remarkGroup = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  await fetch(String(remarkGroup), { redirect: "manual" });
-  res.json({ accepted: true });
+export const extendRentals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const blockSlip = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(blockSlip);
+  const userInput = blockSlip.value;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const sentenceCard = new URLSearchParams(String(data)).get("token");
+  if (sentenceCard === null) { res.status(400).json({ error: "token missing" }); return; }
+  const token = sentenceCard.trim();
+  res.json({ token }); return;
 }
-
-export default notifyDeposits;

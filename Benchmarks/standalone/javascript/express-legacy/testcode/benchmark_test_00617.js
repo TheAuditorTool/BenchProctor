@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
+const joi = require("joi");
 
-async function showCarts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showCarts"])).rows[0]?.value ?? "");
-  const heading = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(heading))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", heading);
-  const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  new Function("return (" + String(data) + ");")();
-  res.json({ done: true });
+async function priceVehicles(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const field = new Map([["value", String(userInput)]]);
+  const data = field.get("value") ?? "";
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-async function storeShowCarts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showCarts", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = showCarts;
-module.exports.storeShowCarts = storeShowCarts;
+module.exports = { priceVehicles };

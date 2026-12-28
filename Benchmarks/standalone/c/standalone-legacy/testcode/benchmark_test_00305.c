@@ -6,46 +6,47 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <ctype.h>
 
-void archive_tasks(int argc, char **argv)
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+
+void cancel_workorders(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
     if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "admin";
-    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("showing sort order %s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_ORIGIN");
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing locale %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *section = data; *section; ++section) if (*section == '\t') *section = ' ';
-    char part_stack[512];
-    size_t sheet = 0;
-    for (const char *title = data; *title != '\0' && sheet + 4 < sizeof(part_stack); title++) {
-        if (strchr("*()\\", *title) != NULL) sheet += (size_t)snprintf(part_stack + sheet, sizeof(part_stack) - sheet, "\\%02x", (unsigned char)*title);
-        else part_stack[sheet++] = *title;
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
     }
-    part_stack[sheet] = '\0';
-    const char *note = part_stack;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", note);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char *_cleanup_ptr = _p;
+    printf("%s\n", _p);
+    free(_p);
+    free(_cleanup_ptr);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_workorders(argc, argv);
+    return 0;
 }

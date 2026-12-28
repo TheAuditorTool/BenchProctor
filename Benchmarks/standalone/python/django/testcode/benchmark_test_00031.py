@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-import json
-from pydantic import create_model
+import re
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-class PlanReviews(View):
-    def post(self, request):
-        element = json.loads(request.body or b'{}').get('payload', '')
-        element = create_model('_RequestModel', value=(str | None, None))(value=element).value
-        data = '{}'.format(element)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        notice_page = base64.b64decode(str(data))
-        caption = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(notice_page)
-        return JsonResponse({'length': len(caption)}, status=200)
+def settle_shipments(request):
+    sentence = request.GET.get('id', '')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    data = sentence if sentence else 'default'
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['sort'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return JsonResponse({"saved": True})

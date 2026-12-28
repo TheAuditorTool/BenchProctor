@@ -2,43 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"net/url"
-	"os"
+	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenLessons(w http.ResponseWriter, r *http.Request) {
+func ExtendCollections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.Header.Get("X-View")
-	if heading == "" {
-		heading = "summary"
-	}
-	fragmentItem := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !fragmentItem.MatchString(heading) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	userID := r.URL.Query().Get("id")
+	_ = validator.New().Var(userID, "omitempty")
+	data := strings.Join(strings.FieldsFunc(userID, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(heading) + ">; rel=\"self\"")
-	caption := strings.TrimPrefix(r.URL.Path, "/reopen/")
-	_ = (&yaml.Node{}).Encode(caption)
-	data := caption
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
+}
+
+func registerExtendCollections(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/collections/extend", func(w http.ResponseWriter, r *http.Request) { ExtendCollections(w, r) })
 }

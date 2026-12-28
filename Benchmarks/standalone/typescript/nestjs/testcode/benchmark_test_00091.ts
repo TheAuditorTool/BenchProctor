@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,20 +17,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller({ path: "menus", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeClaimsController {
-  @Post("prioritize")
-  @Header("Content-Type", "text/html")
-  async prioritizeClaims(@Body("item") item: { value?: string }, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ArchiveMenusController {
+  @Post("archive")
+  async archiveMenus(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const paragraph = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(paragraph))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", paragraph);
-    const data = `${userInput}`;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+    const [data] = String(userInput).split(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+    return { created: true };
   }
 }

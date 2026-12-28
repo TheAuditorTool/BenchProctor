@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn hold_carts(headers: HeaderMap) -> impl IntoResponse {
-    let cell = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
-    let data = cell.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(asked_region) = headers.get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let row_page: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|entry| std::fs::read(entry.path()).ok().and_then(|fragment| reqwest::Certificate::from_pem(&fragment).ok())).collect();
-        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(row_page).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_region)]).send().await.ok();
+pub async fn show_transfers(body: Bytes) -> impl IntoResponse {
+    let memo = String::from_utf8_lossy(&body).to_string();
+    let data: String = memo.chars().take(1_048_576).collect();
+    const PRIMER_SLIP: u8 = 50;
+    let mut column_item: u8 = 0;
+    for _ in data.split(',') {
+        column_item += 1;
     }
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    if column_item > PRIMER_SLIP { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &column_item.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
 }

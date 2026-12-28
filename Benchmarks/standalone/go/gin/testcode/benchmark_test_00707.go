@@ -2,29 +2,25 @@
 package testcode
 
 import (
-	"math/bits"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitBatches(c *gin.Context) {
-	element := c.PostForm("field")
-	_ = validator.New().Var(element, "omitempty")
-	summaryBatch := strings.NewReplacer("\x00", "").Replace
-	data := summaryBatch(element)
-	requested, err := strconv.ParseUint(data, 10, 32)
+func ListLocations(c *gin.Context) {
+	tile := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(tile)
+	data := acceptForm(submissionForm{payload: tile, size: len(tile)})
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid size")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	text, entry := bits.Add32(uint32(requested), 1, 0)
-	if entry != 0 {
-		c.String(http.StatusBadRequest, "size too large")
-		return
-	}
-	c.Header("X-Alloc-Size", strconv.FormatUint(uint64(text), 10))
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

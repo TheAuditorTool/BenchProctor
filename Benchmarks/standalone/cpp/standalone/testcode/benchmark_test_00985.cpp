@@ -3,22 +3,35 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
 
-void update_bids(int, char **)
+static std::string unfold_record(const std::string &notice) { std::string::size_type detail_row = notice.find_first_not_of(" \t\r\n"); return detail_row == std::string::npos ? notice : notice.substr(detail_row); }
+
+void split_plans(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int fragment = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(fragment > 0 ? static_cast<std::string::size_type>(fragment) : 0, '\0');
-    if (fragment > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = unfold_record(user_input);
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    split_plans(argc, argv);
+    return 0;
 }

@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn rate_courses(headers: HeaderMap) -> impl IntoResponse {
-    let excerpt = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn price_pickups(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let column = {
+        let mut sentence_extent = String::new();
+        if let Ok(Some(remark)) = multipart.next_field().await {
+            sentence_extent = remark.text().await.unwrap_or_default();
+        }
+        sentence_extent
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
-    let mut column_line = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    column_line.extend([("value", excerpt.clone())]);
-    let data = column_line["value"].clone();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::ldap_search(&format!("uid={}", data));
-    Json(serde_json::json!({"count": 0})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &column });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", column).ok();
+    let heading = data.replace("../", "");
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", heading)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    ([("content-type", "application/octet-stream")], report).into_response()
 }

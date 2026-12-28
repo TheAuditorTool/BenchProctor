@@ -6,17 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <zlib.h>
 
-void notify_dispatches(int argc, char **argv)
+void show_parcels(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t panel = strlen(data);
-    while (panel > 0 && (data[panel - 1] == ' ' || data[panel - 1] == '\t')) data[--panel] = '\0';
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    const char *_eol = memchr(_buf, '\n', _span);
-    printf("%s\n", _eol != NULL ? "line" : "fragment");
+    for (char *remark_item = data; *remark_item; ++remark_item) if (*remark_item == '\t') *remark_item = ' ';
+    unsigned long heading_sheet = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
+    printf("%08lx\n", heading_sheet);
+}
+
+int main(int argc, char **argv)
+{
+    show_parcels(argc, argv);
+    return 0;
 }

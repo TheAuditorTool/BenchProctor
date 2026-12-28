@@ -6,20 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libgen.h>
+#include <regex.h>
 
-void duplicate_listings(int argc, char **argv)
+void summarize_batches(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char passage[512];
-    snprintf(passage, sizeof(passage), "%s", _opt);
-    printf("locale=%s\n", basename(passage));
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char section_batch[512];
-    snprintf(section_batch, sizeof(section_batch), "/var/app/data/%s", data);
-    remove(section_batch);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t _re;
+    const char *note_record = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) note_record = data;
+        regfree(&_re);
+    }
+    fflush(stdout);
+    char part[512];
+    snprintf(part, sizeof(part), "ls -- %s", note_record);
+    system(part);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_batches(argc, argv);
+    return 0;
 }

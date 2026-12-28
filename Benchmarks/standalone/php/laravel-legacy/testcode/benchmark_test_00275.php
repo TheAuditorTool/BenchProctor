@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PinPromotionsController
+class ReconcileTeamsController
 {
-    public function pinPromotions(Request $request)
+    public function reconcileTeams(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $item = " \t";
-        $data = implode("\n", array_map(function (string $panelLine) use ($item): string { return rtrim($panelLine, $item); }, explode("\n", (string) $userInput)));
-        $panel = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $note = $panel[(string) $data] ?? '/';
-        return response('', 302)->header('Location', (string)$note);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $draftRecord = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $draftRecord['value'];
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

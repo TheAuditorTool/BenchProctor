@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function trackItineraries(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+async function prioritizeFulfillments(req, res) {
+  const userInput = req.body || "";
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const snapshot = [];
+  snapshot.push(String(userInput));
+  const data = snapshot.join("");
+  res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-module.exports = trackItineraries;
+module.exports = { prioritizeFulfillments };

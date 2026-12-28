@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_promotions() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  rework_sheet() { local fragment="$1"; printf "%s" "${fragment#"${fragment%%[![:blank:]]*}"}"; }
-  data=`rework_sheet "$user_input"`
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+transfer_packages() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  resolve_tile() { local strip="$1"; printf "%s" "${strip#"${strip%%[![:blank:]]*}"}"; }
+  data=`resolve_tile "$user_input"`
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-lock_promotions "$@"
+transfer_packages "$@"

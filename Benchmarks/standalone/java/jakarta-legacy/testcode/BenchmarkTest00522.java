@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/portfolios")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00522 {
 
@@ -34,19 +34,29 @@ public class BenchmarkTest00522 {
         }
     }
 
-    @GET
-    @Path("/clinics/show")
+    @POST
+    @Path("/submit")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showClinics(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        java.util.Map.Entry<String, Boolean> excerptLeaf = posting.startsWith("\uFEFF") ? java.util.Map.entry(posting.substring(1), true) : java.util.Map.entry(posting, false);
-        String data = excerptLeaf.getValue() ? excerptLeaf.getKey().strip() : excerptLeaf.getKey();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("view"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-View", sideRequested);
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response submitPortfolios(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getHeader("X-Metadata");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory listing = javax.xml.stream.XMLInputFactory.newInstance();
+            listing.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+            javax.xml.stream.XMLStreamReader sentenceEntry = listing.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (sentenceEntry.hasNext()) { if (sentenceEntry.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sentenceEntry.getText()); } }
+            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
+        }
+        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

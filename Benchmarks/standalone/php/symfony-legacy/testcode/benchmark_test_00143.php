@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/transfers/batch', methods: ['POST'])]
-class BatchTransfersController
+class RateBalancesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/balances/rate', name: 'balances_rate', methods: ['POST'])]
+    public function rateBalances(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $block = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $block->payload;
-        $captionRecord = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $captionRecord);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $postingPiece = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$postingPiece . PHP_EOL);
+        fclose($stderr);
         return new JsonResponse(["committed" => true]);
     }
 }

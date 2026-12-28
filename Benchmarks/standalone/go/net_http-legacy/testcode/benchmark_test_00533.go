@@ -2,39 +2,51 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
+	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/microcosm-cc/bluemonday"
+	"github.com/yuin/goldmark"
 )
 
-func ReviewFacilities(w http.ResponseWriter, r *http.Request) {
+type PinVehiclesHandler struct{}
+
+func (PinVehiclesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.URL.Query().Get("accessory")
-	if row == "" {
-		row = "Desk lamp"
-	}
-	var portionColumn int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", row).Scan(&portionColumn)
-	w.Header().Set("X-Accessory-Count", strconv.FormatInt(portionColumn, 10))
-	extent := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(extent)
-	data := strings.Join(strings.FieldsFunc(extent, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	rawBody := string(rawBytes)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	clause := r.URL.Query().Get("signoff")
+	if clause == "" {
+		clause = "Regards"
+	}
+	var noticeRecord bytes.Buffer
+	if err := goldmark.New().Convert([]byte(clause), &noticeRecord); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	excerpt := noticeRecord.String()
+	redisClient.Set(context.Background(), "page:signoff", excerpt, time.Hour)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	htmlOut := "<div>" + processed + "</div>"
+	w.Write([]byte(htmlOut))
+}
+
+func registerPinVehicles(serveMux *http.ServeMux) {
+	serveMux.Handle("/vehicles/pin", PinVehiclesHandler{})
 }

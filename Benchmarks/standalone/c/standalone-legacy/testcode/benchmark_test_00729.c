@@ -7,25 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void close_products(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void reassign_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
     if (*user_input == '/') user_input++;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char *_p = malloc(strlen(data) + 1);
+    const char *data = c_passthrough(user_input);
+    char *_p = malloc(16);
+    if (_p == NULL) return;
+    strcpy(_p, "pending");
+    printf("%s\n", _p);
+    _p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
-    free(_p);
     printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_proposals(argc, argv);
+    return 0;
 }

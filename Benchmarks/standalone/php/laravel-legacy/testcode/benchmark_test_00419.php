@@ -4,16 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinKitsController
+class ApproveArticlesController
 {
-    public function pinKits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query('locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? null;
+        if ($zone === null) { return response()->json(["error" => "not found"], 404); }
+        $zoneName = $zone->getName();
+        return response()->json(['zone' => $zoneName], 200);
     }
 }

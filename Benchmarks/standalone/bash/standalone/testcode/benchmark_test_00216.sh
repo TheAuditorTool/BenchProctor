@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_trainings() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  lay_block() { local summary="$1"; printf "%s" "${summary%"${summary##*[![:space:]]}"}"; }
-  data=$(lay_block "$user_input")
-  caption_record='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $caption_record ]]; then echo "invalid"; exit 1; fi
-  head -c 65536 -- "/var/app/data/$data"
+activate_trainings() {
+  user_input="$(cat /dev/stdin)"
+  recast_strip() { local title="$1"; printf "%s" "${title%"${title##*[![:space:]]}"}"; }
+  data=$(recast_strip "$user_input")
+  field_extent=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *theme=//p' | head -n 1)
+  field_extent="${field_extent:-classic}"
+  local -a strip=("printf" "%s" "$field_extent")
+  "${strip[@]}" >> /var/app/data/theme_usage.log
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-transfer_trainings "$@"
+activate_trainings "$@"

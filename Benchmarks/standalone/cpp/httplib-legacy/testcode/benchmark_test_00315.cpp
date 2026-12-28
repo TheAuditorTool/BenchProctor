@@ -2,19 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct PinBidsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PinBidsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_rewards(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.get_header_value("X-Custom-Header");
-    const int summary = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(summary > 0 ? static_cast<std::string::size_type>(summary) : 0, '\0');
-    if (summary > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string note_slip = data;
-    for (size_t subject = note_slip.find("../"); subject != std::string::npos; subject = note_slip.find("../", subject)) note_slip.erase(subject, 3);
-    std::string cell = std::string("/var/app/data/") + note_slip;
-    std::remove(cell.c_str());
-    res.set_content("ok", "text/plain");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("sort");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
+}
+
+void register_update_rewards(httplib::Server &svr)
+{
+    svr.Post("/rewards/update", [](const httplib::Request &req, httplib::Response &res) { update_rewards(req, res); });
 }

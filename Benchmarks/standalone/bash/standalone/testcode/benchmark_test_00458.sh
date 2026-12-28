@@ -1,17 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_subscriptions() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data="${user_input//$'\t'/ }"
-  memo=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *avatar=//p' | head -n 1)
-  memo="${memo:-https://cdn.example.com/avatars/default.png}"
-  summary_lot='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$memo" =~ $summary_lot ]]; then echo "forbidden host" >&2; exit 1; fi
-  curl -s --max-time 5 -o /var/app/run/avatar.cache -- "$memo"
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+transfer_accounts() {
+  profile=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *profile=//p' | head -n 1)
+  profile="${profile:-config.json}"
+  profile_checked_path=$(realpath -m "/var/app/data/$profile")
+  if [[ ! "$profile_checked_path" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
+  cp -- "$profile_checked_path" /var/app/run/profile.txt
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  block_card="${user_input}"
+  lay_part() { printf "%s" "$block_card" | sed 's/[[:space:]]*$//'; }
+  data=$(lay_part)
+  paragraph_line=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$paragraph_line" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  head -c 65536 -- "$paragraph_line"
 }
 
-list_subscriptions "$@"
+transfer_accounts "$@"

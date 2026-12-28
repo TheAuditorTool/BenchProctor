@@ -1,26 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
-#include <limits>
 #include "httplib.h"
 
-struct CancelCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CancelCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void create_dispatches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::map<std::string, std::string> portion = {{"value", user_input}};
-    const std::map<std::string, std::string> chunk_row = {{"value", ""}, {"mode", "plain"}};
-    portion.insert(chunk_row.begin(), chunk_row.end());
-    std::string data = portion["value"];
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    const std::string _opt = req.get_param_value("format");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string user_input = req.get_param_value("id");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
+}
+
+void register_create_dispatches(httplib::Server &svr)
+{
+    svr.Post("/dispatches/create", [](const httplib::Request &req, httplib::Response &res) { create_dispatches(req, res); });
 }

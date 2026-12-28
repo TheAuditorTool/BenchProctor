@@ -3,18 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RateFleetsController
+class TransferRostersController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $panel = explode(',', (string) $userInput);
-        $tilePart = [];
-        while (count($panel)) { $tilePart[] = trim(array_shift($panel)); }
-        $data = implode(',', $tilePart);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->header('X-Next', 'home');
+        $excerpt = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $extentBlock = $excerpt[(string) $peerField] ?? '/';
+        session(['last_next' => $extentBlock]);
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

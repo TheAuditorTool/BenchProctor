@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <sqlite3.h>
 #include <regex>
 
-void show_devices(int argc, char **argv)
+void pause_loans(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    static const char *panel[] = { "summary.html", "detail.html", "print.html" };
-    std::string sample_part = "summary.html";
-    for (const char *posting : panel) if (_opt == posting) { sample_part = posting; break; }
-    std::cout << "locale: " << sample_part << std::endl;
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string quote = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string cell_field = std::string("/var/app/data/") + quote;
-    if (FILE *_f = std::fopen(cell_field.c_str(), "w")) std::fclose(_f);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?1", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    pause_loans(argc, argv);
+    return 0;
 }

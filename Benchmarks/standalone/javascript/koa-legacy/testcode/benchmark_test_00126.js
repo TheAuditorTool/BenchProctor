@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const zod = require("zod");
 
-const reassignLoans = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const outline = String(userInput);
-  const memoPiece = [];
-  let notice = 0;
-  while (notice < outline.length) { memoPiece.push(outline.slice(notice, notice + 4096)); notice += 4096; }
-  const data = memoPiece.join('');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const reconcileTrainings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { reassignLoans };
+module.exports = reconcileTrainings;

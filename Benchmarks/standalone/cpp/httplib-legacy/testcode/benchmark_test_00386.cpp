@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
+#include <libxml/parser.h>
 #include <algorithm>
-#include <vector>
 #include "httplib.h"
 
-void track_badges(const httplib::Request &req, httplib::Response &res)
+struct AssignWishlistsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void AssignWishlistsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
+    const std::string _opt = req.get_param_value("view");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "view: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string user_input = req.body;
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char snapshot) { return snapshot != ' ' && snapshot != '\t'; }));
-    const std::string _opt = req.get_param_value("sort");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "sort order: " << _opt_text.data() << std::endl;
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
     res.set_content("ok", "text/plain");
 }

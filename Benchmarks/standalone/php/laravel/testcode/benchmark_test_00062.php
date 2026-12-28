@@ -3,28 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PinLeadsController
+class FinalizeReservationsController
 {
-    public function pinLeads(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $memo);
-        $data = $memo[1];
-        $peerField = (string) $request->query('album', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) session('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            session(['last_album' => $peerOwnedRecord]);
-        }
-        $documentId = (int)$data;
-        $document = DB::selectOne('SELECT id FROM documents WHERE id = ? AND owner = ?', [$documentId, (string) session('user', '')]);
-        if (!($document !== null)) { return abort(404, 'not found'); }
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $element = new \DOMDocument();
+        $element->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $clauseEntry = $element->createDocumentFragment();
+        $clauseEntry->appendXML((string)$data);
+        $element->getElementsByTagName('div')->item(0)->appendChild($clauseEntry);
+        $html = $element->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

@@ -3,15 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitSurveysController
+class NotifyTeamsController
 {
-    public function __invoke(Request $request)
+    public function notifyTeams(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $rowItem = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($rowItem) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $excerpt = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($excerpt === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $section = (string) $data;
+        $outlinePart = strrpos($section, '.');
+        $entryGroup = $outlinePart ? substr($section, 0, $outlinePart) : '';
+        $excerptSlip = rtrim(strtr(base64_encode(hash_hmac('sha256', $entryGroup, $excerpt, true)), '+/', '-_'), '=');
+        if ($entryGroup === '' || !hash_equals($excerptSlip, rtrim(substr($section, $outlinePart + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($entryGroup);
+        return response()->json(['ok' => 1]);
     }
 }

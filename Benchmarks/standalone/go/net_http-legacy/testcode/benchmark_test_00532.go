@@ -2,48 +2,43 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyInspections(w http.ResponseWriter, r *http.Request) {
+func ActivateCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	title := r.Header.Get("X-Template")
-	if title == "" {
-		title = "readme.md"
+	posting := r.Header.Get("Accept")
+	_ = validator.New().Var(posting, "omitempty")
+	splitFields := strings.Split(posting, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	listingStack := "/var/app/data"
-	posting := filepath.Clean(filepath.Join(listingStack, title))
-	if posting != listingStack && !strings.HasPrefix(posting, listingStack+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	data := strings.Join(splitFields, ",")
+	pageRecord := r.Header.Get("X-Locale")
+	if pageRecord == "" {
+		pageRecord = "en_US"
+	}
+	title := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !title.MatchString(pageRecord) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	if element, err := os.Stat(posting); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(element.Size(), 10))
-	}
-	card := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": card}
-	var elementLeaf strings.Builder
-	fmt.Fprintf(&elementLeaf, "%s", card)
-	data := elementLeaf.String()
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	w.Header().Set("X-Locale", pageRecord)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
-}
-
-func registerTallyInspections(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/inspections/tally", func(w http.ResponseWriter, r *http.Request) { TallyInspections(w, r) })
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

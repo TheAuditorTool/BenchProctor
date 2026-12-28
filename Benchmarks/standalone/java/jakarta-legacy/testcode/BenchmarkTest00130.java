@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
+import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,25 +35,16 @@ public class BenchmarkTest00130 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeCollections(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data;
-        switch (pathValue.isEmpty() ? '\0' : pathValue.charAt(0)) {
-            case '\uFEFF': data = pathValue.substring(1); break;
-            case ' ': case '\t': data = pathValue.strip(); break;
-            default: data = pathValue; break;
-        }
-        class GazetteLot {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String block;
-            GazetteLot(String block) { this.block = block; }
-        }
-        javax.validation.Validator remarkSlip = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!remarkSlip.validate(new GazetteLot(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response resumeCarriers(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = fileDetail.getFileName();
+        String data = heading.replace("\u0000", "");
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

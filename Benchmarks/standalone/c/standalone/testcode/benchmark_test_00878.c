@@ -6,27 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
+#include <libpq-fe.h>
+#include <ctype.h>
 
-void rank_vouchers(int argc, char **argv)
+void lock_estimates(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    int _opt_rows = 20;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page: %d\n", _opt_rows);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t field;
-    if (pthread_key_create(&field, NULL) == 0) {
-        if (pthread_setspecific(field, user_input) == 0) data = (const char *)pthread_getspecific(field);
-        pthread_key_delete(field);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t item = 0, page_extent = 0;
+    for (const char *memo = user_input; ; ) {
+        const char *entry = strchr(memo, ',');
+        size_t extent = entry != NULL ? (size_t)(entry - memo) : strlen(memo);
+        while (extent > 0 && isspace((unsigned char)*memo)) { ++memo; --extent; }
+        while (extent > 0 && isspace((unsigned char)memo[extent - 1])) --extent;
+        if (page_extent++ > 0 && item < sizeof(data) - 1) data[item++] = ',';
+        if (extent > sizeof(data) - 1 - item) extent = sizeof(data) - 1 - item;
+        memcpy(data + item, memo, extent);
+        item += extent;
+        data[item] = '\0';
+        if (entry == NULL) break;
+        memo = entry + 1;
     }
-    int _last_digit;
-    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
-    printf("last digit %d\n", _last_digit);
+    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    lock_estimates(argc, argv);
+    return 0;
 }

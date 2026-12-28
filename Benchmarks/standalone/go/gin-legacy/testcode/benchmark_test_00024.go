@@ -2,39 +2,37 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
-	"io/ioutil"
+	"bytes"
+	"context"
+	"html"
 	"net/http"
 	"strings"
+	texttemplate "text/template"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type CreateEnrollmentsHandler struct{}
-
-func (CreateEnrollmentsHandler) handle(c *gin.Context) {
-	clause, err := ioutil.ReadAll(c.Request.Body)
+func FinalizeDiscounts(c *gin.Context) {
+	sample := c.DefaultQuery("signoff", "Regards")
+	rowItem := html.EscapeString(sample)
+	redisClient.Set(context.Background(), "page:signoff", rowItem, time.Hour)
+	subject, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	listingUnit := string(clause)
-	_ = jwt.MapClaims{"value": listingUnit}
-	text := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(text, r) {
-			return -1
-		}
-		return r
-	}, listingUnit)
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	_ = (&yaml.Node{}).Encode(subject)
+	data, _ := strings.CutPrefix(subject, "\ufeff")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.Data(200, "text/html", greeting.Bytes())
+}
+
+func registerFinalizeDiscounts(r gin.IRouter) {
+	r.Group("/discounts").POST("/finalize", FinalizeDiscounts)
 }

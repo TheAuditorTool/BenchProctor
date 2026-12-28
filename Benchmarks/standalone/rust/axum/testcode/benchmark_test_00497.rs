@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn pin_trainings(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let piece = {
-        let mut quote_strip = String::new();
-        if let Ok(Some(draft)) = multipart.next_field().await {
-            quote_strip = draft.text().await.unwrap_or_default();
-        }
-        quote_strip
-    };
-    struct VolumeRecord { value: String }
-    let VolumeRecord { value: data } = VolumeRecord { value: piece.clone() };
-    use base64::Engine;
-    let (claims_b64, detail) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn rate_menus(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let heading = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    let data: String = heading.chars().take(1_048_576).collect();
+    let asked_all_owners = params.get("all_owners").is_some_and(|flag| flag == "true");
+    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
+    log::info!("all_owners requested: {}", asked_all_owners);
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
 }

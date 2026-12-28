@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/installments")
 @Validated
 public class BenchmarkTest00279 {
     @InitBinder
@@ -28,23 +29,20 @@ public class BenchmarkTest00279 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/clinics/settle")
-    public void settleClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(part);
-        java.util.function.Function<String,String> extentBlock = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = extentBlock.apply(part);
-        String heading = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (heading.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String paragraph = String.valueOf(data);
-        int snapshot = paragraph.lastIndexOf('.');
-        String topicPage = snapshot > 0 ? paragraph.substring(0, snapshot) : "";
-        javax.crypto.Mac slot = javax.crypto.Mac.getInstance("HmacSHA256");
-        slot.init(new javax.crypto.spec.SecretKeySpec(heading.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] section = java.util.Base64.getUrlEncoder().encode(slot.doFinal(topicPage.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (topicPage.isEmpty() || !java.security.MessageDigest.isEqual(section, paragraph.substring(snapshot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(topicPage));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    private static String convertRecord(String v) { return v.strip(); }
+
+    @GetMapping(value = "/reopen", name = "installments.reopen")
+    public void reopenInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = id != null ? id : "";
+        String data = convertRecord(fragment);
+        java.util.Map<String, String> phraseField = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String clause = phraseField.get(data);
+        if (clause == null) { response.sendError(400, "unknown destination"); return; }
+        java.net.URL section = java.net.URI.create(clause).toURL();
+        java.net.HttpURLConnection headingStack = (java.net.HttpURLConnection) section.openConnection();
+        headingStack.setInstanceFollowRedirects(false);
+        headingStack.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(headingStack.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

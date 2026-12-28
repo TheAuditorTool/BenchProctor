@@ -2,33 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <syslog.h>
+#include <ctime>
+#include <random>
+#include <cctype>
 #include "httplib.h"
 
-struct RankTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankTripsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void split_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    const std::string segment = "\"value\":\"";
-    const std::string::size_type summary_record = user_input.find(segment);
-    if (!user_input.empty() && user_input[0] == '{' && summary_record != std::string::npos) {
-        data.clear();
-        for (std::string::size_type clause = summary_record + segment.size(); clause < user_input.size() && user_input[clause] != '"'; ++clause) {
-            char heading = user_input[clause];
-            if (heading == '\\' && clause + 1 < user_input.size()) {
-                heading = user_input[++clause];
-                heading = heading == 'n' ? '\n' : heading == 't' ? '\t' : heading == 'r' ? '\r' : heading;
-            }
-            data.push_back(heading);
-        }
-    }
-    const std::string _opt = req.get_param_value("lang");
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data.c_str());
-    closelog();
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::mt19937 summary(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> strip_group(0, 999999);
+    int _token = strip_group(summary);
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_split_receipts(httplib::Server &svr)
+{
+    svr.Post("/receipts/split", [](const httplib::Request &req, httplib::Response &res) { split_receipts(req, res); });
 }

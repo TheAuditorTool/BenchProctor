@@ -4,23 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendRefundsController
+class PinWorkordersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->query('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_order' => $peerField]);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$processed);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return response($html)->header('Content-Type', 'text/html');
+        $paragraph = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $paragraph['value'];
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return response()->json(['digest' => $digest], 200);
     }
 }

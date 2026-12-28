@@ -2,35 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
-#include <algorithm>
+#include <cstring>
+#include <stdexcept>
 
-void update_shifts(int, char **)
+void transfer_stores(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::string memo;
-    for (char panel_row : _opt) {
-        if (panel_row == '&') memo += "&amp;";
-        else if (panel_row == '<') memo += "&lt;";
-        else if (panel_row == '>') memo += "&gt;";
-        else if (panel_row == '"') memo += "&quot;";
-        else if (panel_row == '\'') memo += "&#39;";
-        else memo.push_back(panel_row);
-    }
-    std::clog << "showing client " << memo << std::endl;
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "width=" << std::string(_opt_codes, _opt_n) << '\n';
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string content = std::string(_buf).substr(0, _span);
+    std::memcpy(_out, content.data(), content.size());
+    std::cout << std::string(_out, content.size()).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    transfer_stores(argc, argv);
+    return 0;
 }

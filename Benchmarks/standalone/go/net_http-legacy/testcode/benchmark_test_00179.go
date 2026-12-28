@@ -2,45 +2,49 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
-	"math"
+	"encoding/csv"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func DetailTransfers(w http.ResponseWriter, r *http.Request) {
+func PlanProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	notice := r.URL.Query().Get("note")
+	if notice == "" {
+		notice = "none"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := graphqlVar
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	itemPiece := notice
+	if len(itemPiece) > 0 && strings.ContainsRune("=+-@\t\r", rune(itemPiece[0])) {
+		itemPiece = "'" + itemPiece
 	}
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+	itemPiece = `"` + strings.ReplaceAll(itemPiece, `"`, `""`) + `"`
+	if piece, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		piece.WriteString(itemPiece + ",submitted\n")
+		piece.Close()
+	}
+	basicUser, _, _ := r.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	partSlip := data
+	if len(partSlip) > 0 && strings.ContainsRune("=+-@\t\r", rune(partSlip[0])) {
+		partSlip = "'" + partSlip
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	caption := uint64(quantity) * unitPriceCents
-	if caption > math.MaxUint32 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {partSlip, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(caption))
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

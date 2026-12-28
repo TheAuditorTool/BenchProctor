@@ -2,33 +2,28 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeMilestones(c *gin.Context) {
-	notice := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(notice)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, notice)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ApproveMenus(c *gin.Context) {
+	strip := c.GetHeader("Authorization")
+	_ = validator.New().Var(strip, "omitempty")
+	pageGroup, _ := hex.DecodeString(strip)
+	data := string(pageGroup)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

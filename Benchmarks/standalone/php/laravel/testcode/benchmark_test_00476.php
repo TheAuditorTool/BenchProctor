@@ -5,18 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DetailDriversController
+class ResumeReservationsController
 {
-    public function detailDrivers(Request $request)
+    public function resumeReservations(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->header('Origin', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $cell = explode(',', (string) $userInput);
-        $sheetGroup = [];
-        while (count($cell)) { $sheetGroup[] = trim(array_shift($cell)); }
-        $data = implode(',', $sheetGroup);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        $data = ($userInput !== null) ? $userInput : '';
+        $cell = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($cell === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $itemSheet = (string) $data;
+        $summarySlip = strrpos($itemSheet, '.');
+        $sectionStrip = $summarySlip ? substr($itemSheet, 0, $summarySlip) : '';
+        $captionLeaf = rtrim(strtr(base64_encode(hash_hmac('sha256', $sectionStrip, $cell, true)), '+/', '-_'), '=');
+        if ($sectionStrip === '' || !hash_equals($captionLeaf, rtrim(substr($itemSheet, $summarySlip + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        unserialize($sectionStrip);
         return response()->json(['ok' => 1]);
     }
 }

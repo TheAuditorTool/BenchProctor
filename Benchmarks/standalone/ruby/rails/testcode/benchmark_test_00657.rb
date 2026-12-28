@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class PrioritizeGuestsController < ApplicationController
+class RestoreProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,13 @@ class PrioritizeGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_guests
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+  def restore_programs
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
+    field = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok", verbose: field }
   end
 end

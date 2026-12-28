@@ -6,22 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 #include <limits.h>
 
-void reassign_allocations(int argc, char **argv)
+static void prepare_record(char *section, size_t draft_leaf, const char *passage) { size_t draft = 0; for (; *passage != '\0' && draft + 1 < draft_leaf; ++passage) { if (*passage == '%' && isxdigit((unsigned char)passage[1]) && isxdigit((unsigned char)passage[2])) { char listing[3] = { passage[1], passage[2], '\0' }; section[draft++] = (char)strtol(listing, NULL, 16); passage += 2; } else section[draft++] = *passage == '+' ? ' ' : *passage; } section[draft] = '\0'; }
+
+void rank_balances(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    int _opt_rows = 20;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page size: %d\n", _opt_rows);
-    struct { int id; int flags; } _rec;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    prepare_record(data, sizeof(data), user_input);
+    const int _unit_cents = 1999;
     long _parsed = strtol(data, NULL, 10);
     if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    int _qty = (int)_parsed;
+    int _total = _qty * _unit_cents;
+    printf("total=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    rank_balances(argc, argv);
+    return 0;
 }

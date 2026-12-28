@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "bcrypt"
-require "securerandom"
+require "nokogiri"
 
-class TransferContactsController < ApplicationController
+class ArchiveProposalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +13,22 @@ class TransferContactsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_contacts
-    user_input = request.headers["Authorization"].to_s
+  def archive_proposals
+    user_input = params.require(:user).permit(:name)[:name].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
-    render json: { username: login }
+    data = "%s" % user_input
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { tag: peer_field_value, roles: roles.map(&:text) }
   end
 end

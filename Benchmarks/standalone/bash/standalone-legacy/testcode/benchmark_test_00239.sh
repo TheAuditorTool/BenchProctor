@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_articles() {
-  detail="${HTTP_X_ORDER_BY:-name}"
-  record_strip='^(asc|desc|name|created)$'
-  if [[ ! "$detail" =~ $record_strip ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "order_by=$detail"
-  user_input="${PATH_INFO#/}"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+settle_stores() {
+  extent="${HTTP_X_PAGE:-1}"
+  detail_tile='^-?[0-9]+$'
+  if [[ ! "$extent" =~ $detail_tile ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$extent" >> /var/app/data/page_usage.log
+  user_input="`cat /etc/app/config`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-reconcile_articles "$@"
+settle_stores "$@"

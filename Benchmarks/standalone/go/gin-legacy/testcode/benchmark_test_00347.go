@@ -4,39 +4,37 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeEstimates(c *gin.Context) {
-	fragment := c.GetHeader("Authorization")
-	_ = validator.New().Var(fragment, "omitempty")
-	data := strings.ReplaceAll(fragment, "\x00", "")
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
+func ReserveLeases(c *gin.Context) {
+	listing := c.GetHeader("Accept")
+	_ = validator.New().Var(listing, "omitempty")
+	data := listing
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	stripField := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	outline, err := http.NewRequest(http.MethodGet, stripField, nil)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+	outline.Header.Set("Accept", "application/json")
+	chunk := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := chunk.Do(outline)
+	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerReserveLeases(r gin.IRouter) {
+	r.Group("/leases").POST("/reserve", ReserveLeases)
 }

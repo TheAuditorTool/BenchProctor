@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use rand::rngs::SysRng;
 
-pub async fn assign_drivers(body: web::Bytes) -> HttpResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = json_value.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let item: u32 = data.parse().unwrap_or(0);
-    let outline_column = (item * 4096) as usize;
-    let record = vec![0u8; outline_column];
-    log::info!("upload buffer ready, {} bytes", record.len());
+pub async fn reopen_enrollments(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field = query.get("id").cloned().unwrap_or_default();
+    let sentence_group = field.trim();
+    let data = match sentence_group.len() {
+        0 => String::new(),
+        n if n > 65_536 => sentence_group.chars().take(65_536).collect(),
+        _ => sentence_group.to_string(),
+    };
+    let _token: u64 = rand::random();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/enrollments/reopen", actix_web::web::post().to(reopen_enrollments));
 }

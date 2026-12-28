@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
-import base64
-import pickle
+from lxml import etree
+from fastapi.responses import JSONResponse
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/activate")
-async def activate_products(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+@router.post("/hold")
+async def hold_channels(request: Request):
+    page = request.headers.get('x-forwarded-for', '')
+    data = str(page)[:1048576]
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['archived'] = requested
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
+import { Controller, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("transfers")
+@Controller()
 @UseFilters(FailureFilter)
-export class CancelTransfersController {
-  @Post("cancel")
-  async cancelTransfers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const digest = crypto.hash("blake2b512", String(data));
-    return { fingerprint: digest };
+export class ActivatePortfoliosController {
+  @Post()
+  async activatePortfolios(@Query("id") id: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const workspaceRecordId = Number.parseInt(String(workspaceParam), 10);
+      const workspaceOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [workspaceRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!workspaceOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(workspaceOwned.id));
+    }
+    const section = new Map([["value", String(userInput)]]);
+    const data = section.get("value") ?? "";
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
+
+@Module({ controllers: [ActivatePortfoliosController] })
+export class ActivatePortfoliosModule {}

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
-class FinalizeSegments < Sinatra::Base
-  enable :sessions
+class ResumeDonations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +17,12 @@ class FinalizeSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/segments/finalize") do
-    user_input = request.body.read
-    peer_field_value = (params[:view] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:last_view] = peer_field_value
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + user_input.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    quote = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = quote["value"]
+    digest = Digest(:MD5).hexdigest(data.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

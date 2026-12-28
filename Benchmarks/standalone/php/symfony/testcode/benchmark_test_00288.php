@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class EstimatePayoutsController
+#[Route(name: 'orders_', path: '/orders')]
+class MergeOrdersController
 {
-    #[Route(path: '/payouts/estimate', name: 'payouts_estimate', methods: ['POST'])]
-    public function estimatePayouts(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeOrders(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $note = Validation::createValidator()->validate($userInput, [new Assert\Regex(pattern: '#^[a-zA-Z0-9_.%]+$#D')]);
+        if (count($note) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $cellBlock = popen('/bin/sh', 'w');
+        fwrite($cellBlock, 'ping -c 1 -- ' . (string)$userInput . "\n");
+        $columnGroup = pclose($cellBlock);
+        return new JsonResponse(['exit_status' => $columnGroup], 200);
     }
 }

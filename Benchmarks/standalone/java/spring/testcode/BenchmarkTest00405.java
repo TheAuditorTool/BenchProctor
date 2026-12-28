@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,19 +29,23 @@ public class BenchmarkTest00405 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/projects/reassign")
-    public void reassignProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
-        String data = String.join(" ", panel.split("[ \\t]+"));
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException lookupError) { response.sendError(400); return; }
-        var fragmentEntry = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int posting = fragmentEntry;
-        int subject = 0;
-        for (int summary = 0; summary < 24; summary++) { subject += posting; }
-        if (subject > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(subject));
+    @RequestMapping(path = {"/claims/review", "/claims/review/"}, method = RequestMethod.GET)
+    public void reviewClaims(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = sessionToken != null ? sessionToken : "";
+        java.util.List<String> remarkExtent = new java.util.ArrayList<>();
+        for (String card : fragment.split(",")) { remarkExtent.add(card.trim()); }
+        String data = String.join(",", remarkExtent);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
+        String outline = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+        response.setHeader("X-Tab", outline);
+        double sentence;
+        try { sentence = Double.parseDouble(data); }
+        catch (NumberFormatException storageFailure) { response.sendError(400); return; }
+        String clauseGroup = String.valueOf(sentence);
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + clauseGroup + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

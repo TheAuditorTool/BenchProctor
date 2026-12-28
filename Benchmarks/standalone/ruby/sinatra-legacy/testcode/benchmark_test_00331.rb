@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi"
+require "erb"
+require "rexml/document"
 
-class ReserveSurveys < Sinatra::Base
+class SubmitBenefits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,12 @@ class ReserveSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    content_type :html
-    stream do |out|
-      out << "<div>" + Rack::Utils.escape_html(data) + "</div>"
-    end
+  post "/benefits/submit" do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    doc = REXML::Document.new(data.to_s)
+    content_type :json
+    JSON.generate({ name: REXML::XPath.first(doc, "//name")&.text })
   end
 end

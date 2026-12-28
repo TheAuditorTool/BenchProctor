@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+import xml.sax
+import defusedxml.sax
 from flask import request, jsonify
 from flask import session
-import jsonschema
-from app_runtime import db
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def split_enrollments():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    notice = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
-    match notice:
-        case 'json':
-            data = str(nested_value).strip()
-        case _:
-            data = str(nested_value)
-    requested = request.args.get('folder', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('folder=' + str(requested),))
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/enrollments/split", view_func=split_enrollments, methods=["POST"])
+def create_kits():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    excerpt = io.StringIO()
+    excerpt.write(str(xml_value))
+    data = excerpt.getvalue()
+    requested = request.args.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    session['widgets'] = requested
+    parser = defusedxml.sax.make_parser()
+    parser.forbid_dtd = True
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

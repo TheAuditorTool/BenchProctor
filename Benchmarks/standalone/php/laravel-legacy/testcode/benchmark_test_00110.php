@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TransferShipmentsController
+class SettleAgreementsController
 {
-    public function transferShipments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->getContent();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        $data = base64_decode($userInput);
+        $rowGroup = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $rowGroup . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

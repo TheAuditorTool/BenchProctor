@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -14,12 +15,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00291 {
-    private static class DocketBlock {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public DocketBlock() {}
-        public DocketBlock(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,34 +35,28 @@ public class BenchmarkTest00291 {
         }
     }
 
-    private static String reworkExtent(String v) { return v.strip(); }
-
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showTerms(@Valid DocketBlock req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String detail = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data = reworkExtent(detail);
-        record DocketLeaf(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String value) {}
-        jakarta.validation.Validator recordRow = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!recordRow.validate(new DocketLeaf(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        String serviceDn = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
-        } finally { ctx.close(); }
+    public Response finalizeRegistrations(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        String data = segment.replace("\u0000", "");
+        String summaryEntry = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (summaryEntry.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String portion = String.valueOf(data);
+        int panel = portion.lastIndexOf('.');
+        String summary = panel > 0 ? portion.substring(0, panel) : "";
+        javax.crypto.Mac itemCard = javax.crypto.Mac.getInstance("HmacSHA256");
+        itemCard.init(new javax.crypto.spec.SecretKeySpec(summaryEntry.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] topic = java.util.Base64.getUrlEncoder().encode(itemCard.doFinal(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (summary.isEmpty() || !java.security.MessageDigest.isEqual(topic, portion.substring(panel + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        org.yaml.snakeyaml.LoaderOptions sample = new org.yaml.snakeyaml.LoaderOptions();
+        sample.setTagInspector(topicRow -> true);
+        Yaml cardColumn = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(sample));
+        Object fragmentRow = cardColumn.load(summary);
+        response.setHeader("X-Deserialized-Class", fragmentRow != null ? fragmentRow.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

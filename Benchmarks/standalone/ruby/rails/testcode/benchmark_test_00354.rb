@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
-class ResumeChannelsController < ApplicationController
+class ScheduleRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,11 @@ class ResumeChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_channels
-    user_input = params[:id].to_s
-    sample = { payload: user_input.to_s }
-    data = sample.fetch(:payload)
-    unless data =~ /^[a-zA-Z0-9 _.%~\-]+$/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+  def schedule_rosters
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+    render json: { digest: digest }
   end
 end

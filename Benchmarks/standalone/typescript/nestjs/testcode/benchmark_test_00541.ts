@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "clinics", scope: Scope.DEFAULT })
+@Controller({ path: "drivers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailClinicsController {
-  @Post("detail")
-  async detailClinics(@Headers("user-agent") ua: string, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const scopeParam = String(scopeQuery ?? "own");
-    if (scopeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+export class PlanDriversController {
+  @Post("plan")
+  async planDrivers(@Headers("accept") accept: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.append("Set-Cookie", "session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     }
-    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
-    const strip = String(userInput).split(',').filter((titleSheet) => titleSheet.length > 0);
-    const data = strip.join(' ');
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+    const card = String(userInput).split(',').filter((sentenceField) => sentenceField.length > 0);
+    const data = card.join(' ');
+    res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    return { created: true };
   }
 }

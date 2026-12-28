@@ -5,14 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/subscriptions")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00413 {
 
@@ -36,19 +34,22 @@ public class BenchmarkTest00413 {
     }
 
     @POST
-    @Path("/close")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeSubscriptions(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    public Response splitRosters(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        java.util.function.Function<String,String> panelStack = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = panelStack.apply(page);
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] itemCard = new byte[12]; new java.security.SecureRandom().nextBytes(itemCard);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 sample = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        sample.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), itemCard));
-        byte[] plain = quote.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[sample.getOutputSize(plain.length)];
-        int slot = sample.processBytes(plain, 0, plain.length, sealed, 0);
-        sample.doFinal(sealed, slot);
+        byte[] row = new byte[12]; new java.security.SecureRandom().nextBytes(row);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 piece = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        piece.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), row));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[piece.getOutputSize(plain.length)];
+        int remarkField = piece.processBytes(plain, 0, plain.length, sealed, 0);
+        piece.doFinal(sealed, remarkField);
         response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

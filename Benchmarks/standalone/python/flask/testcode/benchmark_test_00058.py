@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 import requests
 from flask import request, jsonify
-from flask import session
-import jsonschema
+from marshmallow import Schema, fields
 
 
-def reopen_plans():
-    heading = request.headers.get('Origin', '')
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    data, draft_piece, text = str(heading).partition('\x00')
-    requested = request.args.get('quote', '')
+def review_reservations():
+    paragraph = request.form.get('field', '')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    convert_sheet = lambda section_page: section_page.strip()
+    data = convert_sheet(paragraph)
+    requested = request.args.get('currency', '')
     if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        session['quote'] = requested
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return jsonify({"result": "success"})
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
+    return jsonify({"result": "success", "currency": requested})
 
 
 def init_app(app):
-    app.add_url_rule("/plans/reopen", view_func=reopen_plans, methods=["POST"])
+    app.add_url_rule("/reservations/review", view_func=review_reservations, methods=["POST"])

@@ -2,35 +2,42 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"encoding/json"
 	"net/http"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleEstimates(w http.ResponseWriter, r *http.Request) {
-	paragraph := r.Header.Get("Accept")
-	_, _ = bson.Marshal(bson.M{"value": paragraph})
-	var data string
-	if paragraph != "" {
-		data = paragraph
+type ReconcileInspectionsHandler struct{}
+
+func (ReconcileInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	var tileField [32]byte
-	if _, err := cryptorand.Read(tileField[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	tile := rand.NewChaCha8(tileField)
-	strip := make([]byte, 16)
-	tile.Read(strip)
-	resetToken := hex.EncodeToString(strip)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	title := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(title)
+	partLine := strings.NewReplacer("\x00", "").Replace
+	data := partLine(title)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	if result == nil {
+		http.Error(w, "not found", 404)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func registerReconcileInspections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /inspections/reconcile", ReconcileInspectionsHandler{})
 }

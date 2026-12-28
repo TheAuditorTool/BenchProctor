@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-import re
+import shutil
 from flask import request, jsonify
-from pydantic import create_model
+import functools
+import jsonschema
 
 
-def update_programs():
-    requested = request.args.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-    subject = request.headers.get('X-Forwarded-For', '')
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    tile_column = {'value': subject}
-    data = tile_column.get('value', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return jsonify({"result": "success", "direction": requested})
+def schedule_workorders():
+    caption = request.headers.get('User-Agent', '')
+    _request_doc = {'value': caption}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    caption = _request_doc['value']
+    heading_group = functools.partial(''.join, [str(caption)])
+    data = heading_group()
+    tool = shutil.which(str(data)) or ''
+    name = tool.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/programs/update", view_func=update_programs, methods=["POST"])
+    app.add_url_rule("/workorders/schedule", view_func=schedule_workorders, methods=["POST"])

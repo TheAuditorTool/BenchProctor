@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, UnauthorizedException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
 import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,24 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("teams")
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class CancelTeamsController {
-  @Post("cancel")
-  async cancelTeams(@Query("id") id: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
+export class PinPatientsController {
+  @Post("pin")
+  async pinPatients(@Req() req: Request, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      const topic = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + topic + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
     }
-    const extent = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = extent.value;
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+    const itemPiece: string[] = [];
+    const collectStack = (note: string): void => { itemPiece.push(note); };
+    String(userInput).split("\n").forEach(collectStack);
+    const data: string = itemPiece.join("\n");
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

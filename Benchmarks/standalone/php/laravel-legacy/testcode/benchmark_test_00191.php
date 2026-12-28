@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PauseReturnsController
+class ReviewPackagesController
 {
-    public function pauseReturns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $outline = " \t";
-        $data = implode("\n", array_map(function (string $textPanel) use ($outline): string { return rtrim($textPanel, $outline); }, explode("\n", (string) $userInput)));
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $extentGroup = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $extentGroup->value();
+        $contentSlip = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($contentSlip === false || dom_import_simplexml($contentSlip)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        return response()->json(['ok' => 1]);
     }
 }

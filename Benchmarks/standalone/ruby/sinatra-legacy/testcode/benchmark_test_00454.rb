@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
 
-class PlanTransfers < Sinatra::Base
+class SplitPortfolios < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,15 @@ class PlanTransfers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    quote = { payload: user_input.to_s }
-    data = quote.fetch(:payload)
-    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
     content_type :json
-    JSON.generate({ tag: peer_listing.bytesize, size: body.bytesize })
+    JSON.generate({ page_size: page_size })
   end
 end

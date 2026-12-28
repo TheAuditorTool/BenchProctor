@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Path;
+use axum::extract::Form;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn estimate_collections(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn notify_forecasts(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let asked_theme = headers.get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut theme_session_cookie = cookie::Cookie::new("__Secure-theme", urlencoding::encode(&asked_theme).into_owned());
+    theme_session_cookie.set_path("/");
+    theme_session_cookie.set_secure(true);
+    theme_session_cookie.set_http_only(true);
+    theme_session_cookie.set_same_site(cookie::SameSite::Strict);
+    let note = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", raw_body).ok();
-    let asked_theme = headers.get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(part) = cookie::Cookie::parse(format!("__Host-theme={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_theme))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, part.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &note });
+    fn regroup_entry(value: String) -> String { value.trim().to_string() }
+    let data = regroup_entry(note.clone());
+    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(cookie::SameSite::Strict);
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, theme_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

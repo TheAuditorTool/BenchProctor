@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-export const mergeLoans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const memo = String(userInput);
-  const elementLot = Object.freeze({ payload: memo, size: Buffer.byteLength(memo) });
-  if (elementLot.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = elementLot.payload;
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+export const summarizeQuotes = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
   res.json({ accepted: true });
 }

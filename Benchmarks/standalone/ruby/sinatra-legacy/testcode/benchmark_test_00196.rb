@@ -3,14 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
 require "base64"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class EstimateTasks < Sinatra::Base
-  enable :sessions
+class RankBudgets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,27 +20,23 @@ class EstimateTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:estimate_tasks").get(:value).to_s
-    data = "#{user_input}"
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
-    end
-    payload_b64, = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+  post "/budgets/rank" do
+    user_input = DB[:kv_cache].where(k: "draft:rank_budgets").get(:value).to_s
+    { value: user_input } => { value: data }
+    sealed = Base64.strict_decode64(data.to_s)
+    strip_group = OpenSSL::Cipher.new("chacha20-poly1305")
+    strip_group.decrypt
+    strip_group.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, strip_group.key_len]
+    strip_group.iv = sealed[0, 12]
+    strip_group.auth_tag = sealed[-16, 16]
+    strip_group.auth_data = ""
+    record = strip_group.update(sealed[12...-16]) + strip_group.final
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:estimate_tasks", value: params[:draft].to_s)
+  post "/budgets/rank/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rank_budgets", value: params[:draft].to_s)
     content_type :json
     JSON.generate({ saved: true })
   end

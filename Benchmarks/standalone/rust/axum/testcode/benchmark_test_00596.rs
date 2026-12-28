@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn hold_milestones(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    let data: String = multipart_value.chars().take(1_048_576).collect();
-    let _token = fastrand::u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn resume_positions(body: Bytes) -> impl IntoResponse {
+    let element = String::from_utf8_lossy(&body).to_string();
+    let mut posting_lot = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    posting_lot.extend([("value", element.clone())]);
+    let data = posting_lot["value"].clone();
+    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    axum::response::Redirect::to(data.as_str()).into_response()
 }

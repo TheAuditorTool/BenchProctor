@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class ReconcileReservations < Sinatra::Base
+class FinalizeTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,17 @@ class ReconcileReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/reservations/reconcile") do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    quote = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = quote["value"]
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post "/teams/finalize" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    data = { "asc" => "[3, 1, 2].sort", "desc" => "[3, 1, 2].sort.reverse", "name" => "'name'.upcase", "created" => "Time.now.to_i" }.fetch(data.to_s)
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ output: output })
   end
 end

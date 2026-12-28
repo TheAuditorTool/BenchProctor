@@ -2,36 +2,26 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"net/http"
-	"os"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
 )
 
-type PriceFleetsHandler struct{}
+type ReassignCarriersHandler struct{}
 
-func (PriceFleetsHandler) handle(c *gin.Context) {
-	chunk := c.GetHeader("Origin")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + chunk + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func (ReassignCarriersHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	item := argon2.IDKey([]byte(authHeader), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, item))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

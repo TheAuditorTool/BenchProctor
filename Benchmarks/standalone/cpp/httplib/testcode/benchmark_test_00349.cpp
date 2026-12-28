@@ -2,29 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-struct VolumeBlock { virtual std::string convert_sheet() const = 0; virtual ~VolumeBlock() = default; };
-struct PamphletGroup : VolumeBlock { std::string snapshot; explicit PamphletGroup(const std::string &segment_field) : snapshot(segment_field) {} std::string convert_sheet() const override { return snapshot; } };
+struct CreateTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void restore_registrations(const httplib::Request &req, httplib::Response &res)
+void CreateTasksHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     const std::string _opt = req.get_param_value("view");
-    static const std::regex row("^[a-zA-Z0-9 _.%\\-]+$");
-    const std::string card = _opt.size() <= 256 && std::regex_match(_opt, row) ? _opt : std::string("default");
-    std::cout << "showing view " << card << std::endl;
-    std::string user_input = req.form.get_file("file").filename;
-    PamphletGroup portion(user_input);
-    const VolumeBlock &quote_unit = portion;
-    std::string data = quote_unit.convert_sheet();
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string title = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", title.c_str()); std::fclose(_log); }
-    res.set_content("ok", "text/plain");
-}
-
-void register_restore_registrations(httplib::Server &svr)
-{
-    svr.Post("/registrations/restore", [](const httplib::Request &req, httplib::Response &res) { restore_registrations(req, res); });
+    static const std::regex quote("^[a-zA-Z0-9 _.%~\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, quote) ? _opt : std::string("default");
+    std::cout << "view: " << _opt_kept << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex row_line("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, row_line)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string posting_row = data;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("user[@name='") + posting_row + "']/email";
+    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
+    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

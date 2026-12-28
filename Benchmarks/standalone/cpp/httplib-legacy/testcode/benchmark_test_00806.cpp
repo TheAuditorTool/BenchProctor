@@ -1,27 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
-#include <functional>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct DetailTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void hold_purchases(const httplib::Request &req, httplib::Response &res)
+void DetailTripsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    auto panel = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = panel(user_input);
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing view " << _opt_owner.get() << std::endl;
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    delete[] _note;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const int _unit_cents = 1999;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _qty = static_cast<int>(_parsed);
+    int _total = _qty * _unit_cents;
+    std::cout << "total=" << _total << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,14 +11,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00358 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
+    private static class AlbumSlip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public AlbumSlip() {}
     }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
@@ -35,25 +33,19 @@ public class BenchmarkTest00358 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/reservations/rate", method = RequestMethod.POST)
-    @ResponseBody
-    public void rateReservations(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        com.fasterxml.jackson.databind.JsonNode item = new com.fasterxml.jackson.databind.ObjectMapper().readTree(jsonValue);
-        String data = item.path("value").asText();
-        String sideRequested = request.getParameter("settings");
+    @RequestMapping(path = {"/deposits/reserve", "/deposits/reserve/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void reserveDeposits(@RequestBody AlbumSlip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("preview");
         if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Preview", sideRequested);
         }
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+        String subject = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        String data = subject.isEmpty() ? "default" : subject;
+        try (redis.clients.jedis.Jedis headingPanel = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            headingPanel.setex("verified-email:" + data, 3600, "true");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

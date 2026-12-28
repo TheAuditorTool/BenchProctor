@@ -6,17 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-static const char *reshape_tile(const char *passage) { while (*passage == ' ') passage++; return passage; }
-
-void approve_allocations(int argc, char **argv)
+void submit_expenses(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*remark_strip)(const char *) = reshape_tile;
-    const char *data = remark_strip(user_input);
-    char field[32];
-    snprintf(field, sizeof(field), "[REDACTED:%zu]", strlen(data));
-    const char *row = field;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", row); fclose(_log); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t topic_item;
+    const char *posting_part = "config";
+    if (regcomp(&topic_item, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&topic_item, data, 0, NULL, 0) == 0) posting_part = data;
+        regfree(&topic_item);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", posting_part);
+    sqlite3_stmt *_stmt = NULL;
+    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
+    sqlite3_step(_stmt);
+    sqlite3_finalize(_stmt);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    submit_expenses(argc, argv);
+    return 0;
 }

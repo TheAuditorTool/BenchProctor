@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
 
-async function reopenItineraries(req, res) {
-  const requestValue = req.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = nodeUtil.format("%s", userInput);
-  res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function restoreEnrollments(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (recordProblem) { data = userInput; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { reopenItineraries };
+module.exports = { restoreEnrollments };

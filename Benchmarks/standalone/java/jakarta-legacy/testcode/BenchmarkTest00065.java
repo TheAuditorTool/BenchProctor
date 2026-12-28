@@ -11,9 +11,13 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/tenants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00065 {
+    private static class LeafletLeaf {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LeafletLeaf() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,29 +38,14 @@ public class BenchmarkTest00065 {
         }
     }
 
-    @GET
-    @Path("/lock")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockTenants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        String data = java.util.Optional.ofNullable(chunk).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> chunk);
-        StringBuilder stripPiece = new StringBuilder();
-        for (char remark : data.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(remark) >= 0) stripPiece.append(String.format("\\%02x", (int) remark));
-            else stripPiece.append(remark);
-        }
-        String outline = stripPiece.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + outline + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    public Response estimatePeriods(LeafletLeaf req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        if (!segment.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        System.err.println("user action: " + segment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

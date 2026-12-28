@@ -3,23 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <pwd.h>
+#include <cstring>
+#include <map>
 
-void approve_dispatches(int, char **)
+void hold_workorders(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    for (std::string::size_type caption = 0; caption < user_input.size(); ++caption) {
-        if (user_input[caption] == '%' && caption + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(caption + 1, 2).c_str(), nullptr, 16));
-            caption += 2;
-        } else { data.push_back(user_input[caption]); }
-    }
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    const std::map<std::string, std::string> tile = {{"value", user_input}};
+    const auto portion_unit = tile.find("value");
+    std::string data = portion_unit != tile.end() ? portion_unit->second : std::string();
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    hold_workorders(argc, argv);
+    return 0;
 }

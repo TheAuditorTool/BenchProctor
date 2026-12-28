@@ -2,45 +2,59 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishTransfers(w http.ResponseWriter, r *http.Request) {
-	posting := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(posting, "omitempty")
-	var blockSheet []string
-	for _, paragraph := range strings.Split(posting, ",") {
-		if paragraph != "" {
-			blockSheet = append(blockSheet, paragraph)
+func CancelBranches(w http.ResponseWriter, r *http.Request) {
+	if notice := r.Header.Get("X-Shipment-Token"); notice != "" {
+		stripUnit := jwt.MapClaims{}
+		remark := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(notice, stripUnit, func(page *jwt.Token) (interface{}, error) {
+			cell := remark[fmt.Sprint(page.Header["kid"])]
+			if cell == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(cell), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
 		}
+		w.Header().Set("X-Parcel", fmt.Sprint(stripUnit["parcel"]))
 	}
-	data := strings.Join(blockSheet, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	rowLine := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(rowLine)
+	data := acceptForm(submissionForm{payload: rowLine, size: len(rowLine)})
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	listing := os.Getenv("JWT_SIGNING_KEY")
+	if listing == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(listing))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPublishTransfers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /transfers/publish", func(w http.ResponseWriter, r *http.Request) { PublishTransfers(w, r) })
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

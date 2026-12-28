@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "digest"
+require "sequel"
 
-class CancelAppointments < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ExtendWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +20,14 @@ class CancelAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    chunk = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = chunk["value"]
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
-      end
-    end
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+  post "/warehouses/extend" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    fragment_column = user_input.split(',')
+    data = fragment_column.join(' ')
+    cell_line = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = cell_line.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

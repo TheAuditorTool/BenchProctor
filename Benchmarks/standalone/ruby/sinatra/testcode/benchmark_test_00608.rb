@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/ldap"
 
-class ResumeRosters < Sinatra::Base
+class PriceWarehouses < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +19,23 @@ class ResumeRosters < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = user_input ? user_input : ''
-    peer_field_value = (params[:tag] || "general").to_s
-    clause = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless clause.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (params[:template] || "index.html").to_s
+    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    peer_checked_path = "/var/app/data/" + peer_field_value
+    session[:last_template] = File.file?(peer_checked_path)
+    phrase = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless phrase && (phrase == "/var/app/data" || phrase.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    content = File.read(phrase)
     content_type :json
-    JSON.generate({ status: "ok", tag: peer_field_value })
+    JSON.generate({ content: content })
   end
 end

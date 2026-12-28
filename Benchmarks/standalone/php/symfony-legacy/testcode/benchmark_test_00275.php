@@ -4,22 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'itineraries_', path: '/itineraries')]
-class PinItinerariesController
+class HoldTransfersController
 {
-    #[Route('/pin/{id<.+>}', methods: ['POST'])]
-    public function pinItineraries(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
         $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $strip = [];
-        foreach (explode(',', (string) $userInput) as $token) { $strip[] = trim($token); }
-        $data = implode(',', $strip);
-        $sampleTile = openssl_random_pseudo_bytes(16);
-        $token = bin2hex($sampleTile);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $clauseTile = hash_init('md4');
+        hash_update($clauseTile, (string)$data);
+        $digest = hash_final($clauseTile);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

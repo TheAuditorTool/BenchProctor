@@ -1,18 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn publish_inspections(req: HttpRequest) -> HttpResponse {
-    let note = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/trips/suspend")]
+pub async fn suspend_trips(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let remark = {
+        let mut clause_group = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(paragraph) = _field.content_disposition().and_then(|part| part.get_filename()) { clause_group = paragraph.to_string(); break; }
+        }
+        clause_group
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    struct CasebookField { value: String }
-    let CasebookField { value: data } = CasebookField { value: note.clone() };
-    let row_batch = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(block) = data.trim().parse::<usize>().ok().and_then(|outline| row_batch.get(outline).cloned()) else { return HttpResponse::Forbidden().finish(); };
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(record_id) = block.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
-    HttpResponse::Ok().content_type("application/pdf").body(attachment)
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    tokio::task_local! { static CANVAS_COLUMN: String; }
+    let data = CANVAS_COLUMN.scope(remark.clone(), async { CANVAS_COLUMN.with(|value| value.clone()) }).await;
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(section) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+        let (subject_panel, record): ([u8; 4], u64) = rand::random();
+        let listing = Counter64Builder::new().identifier(subject_panel).counter(record).build();
+        let mut section_strip = data.as_bytes().to_vec();
+        if SealingKey::new(section, listing).seal_in_place_append_tag(Aad::empty(), &mut section_strip).is_ok() {
+            let mut _ciphertext = subject_panel.to_vec();
+            _ciphertext.extend_from_slice(&record.to_be_bytes());
+            _ciphertext.extend_from_slice(&section_strip);
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -7,21 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-void estimate_workorders(int argc, char **argv)
+void lock_prescriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *chunk = data; *chunk; ++chunk) if (*chunk == '\t') *chunk = ' ';
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("format=%s\n", _opt_text);
-    char _dst[32];
-    snprintf(_dst, sizeof(_dst), "user=%s", data);
-    puts(_dst);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    lock_prescriptions(argc, argv);
+    return 0;
 }

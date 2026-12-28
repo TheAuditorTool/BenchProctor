@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -28,13 +29,12 @@ public class BenchmarkTest00367 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/branches/summarize", "/branches/summarize/"})
-    public void summarizeBranches(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = id != null ? id : "";
-        String data = note;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String memoBatch = org.apache.commons.codec.digest.DigestUtils.sha3_256Hex(data);
-        response.setHeader("X-Hash", memoBatch);
+    @RequestMapping(path = {"/shipments/detail", "/shipments/detail/"}, method = RequestMethod.GET)
+    public void detailShipments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = host != null ? host : "";
+        String data = String.format("%.65536s", memo);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

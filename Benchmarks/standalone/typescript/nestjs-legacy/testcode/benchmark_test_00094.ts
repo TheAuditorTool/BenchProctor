@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as net from "net";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,15 +15,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ShowTasksController {
-  @RequestMapping({ path: "tasks/show", method: RequestMethod.POST })
-  async showTasks(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = userInput != null ? userInput : '';
-    net.connect(80, new URL(String(data)).hostname);
-    return { created: true };
+export class ReviewCreditsController {
+  @RequestMapping({ path: "credits/review", method: RequestMethod.POST })
+  async reviewCredits(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const summary = String(data).slice(0, 8);
+    const code = Math.floor(Math.random() * 900000) + 100000;
+    return { code, label: summary };
   }
 }

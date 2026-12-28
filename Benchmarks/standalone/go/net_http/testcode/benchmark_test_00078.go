@@ -2,57 +2,50 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
-
-	"github.com/antchfx/xmlquery"
 )
 
-func PriceVehicles(w http.ResponseWriter, r *http.Request) {
-	piece := r.URL.Query().Get("region")
-	if piece == "" {
-		piece = "emea"
-	}
-	panelRecord := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !panelRecord.MatchString(piece) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(piece) + ">; rel=\"self\"")
-	cookieObj, err := r.Cookie("session_token")
+type UnlockReviewsHandler struct{}
+
+func (UnlockReviewsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	data, err := strconv.Unquote(uaValue)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+		data = uaValue
 	}
-	cookieValue := cookieObj.Value
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	remark, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	postingStack := x509.NewCertPool()
+	postingStack.AppendCertsFromPEM(remark)
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: postingStack}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerPriceVehicles(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vehicles/price", func(w http.ResponseWriter, r *http.Request) { PriceVehicles(w, r) })
+func registerUnlockReviews(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reviews/unlock", UnlockReviewsHandler{})
 }

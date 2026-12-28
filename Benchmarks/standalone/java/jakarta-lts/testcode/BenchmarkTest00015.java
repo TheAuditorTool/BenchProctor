@@ -36,14 +36,9 @@ public class BenchmarkTest00015 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishWarranties(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = authorization != null ? authorization : "";
-        String data;
-        switch (card.isEmpty() ? '\0' : card.charAt(0)) {
-            case '\uFEFF': data = card.substring(1); break;
-            case ' ': case '\t': data = card.strip(); break;
-            default: data = card; break;
-        }
+    public Response notifyCoupons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = userAgent != null ? userAgent : "";
+        String data = outline.replace("\u0000", "");
         String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
         response.setHeader("X-Authenticated-Subject", tokenSubject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();

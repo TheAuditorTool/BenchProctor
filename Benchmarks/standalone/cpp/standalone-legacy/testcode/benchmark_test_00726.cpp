@@ -1,32 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <curl/curl.h>
+#include <unistd.h>
+#include <regex>
 
-void lock_branches(int, char **)
+void prioritize_tenants(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + user_input;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const int paragraph = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(paragraph > 0 ? static_cast<std::string::size_type>(paragraph) : 0, '\0');
+    if (paragraph > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex listing_leaf("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, listing_leaf)) return;
+    std::string remark = data;
+    std::cout.flush();
+    std::string memo_leaf = std::string("getent passwd -- ") + remark;
+    execl("/bin/sh", "sh", "-c", memo_leaf.c_str(), (char *)nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_tenants(argc, argv);
+    return 0;
 }

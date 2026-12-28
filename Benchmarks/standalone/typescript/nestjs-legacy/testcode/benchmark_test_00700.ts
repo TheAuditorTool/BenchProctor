@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,23 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("discounts")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockDiscountsController {
-  @Post("unlock")
-  async unlockDiscounts(@Headers("referer") referer: string, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class ListBenefitsController {
+  @Post()
+  async listBenefits(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
     const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    const phrase = String(scopeQuery ?? "own");
-    if (phrase === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    }
-    res.set("X-Scope", phrase === "all" ? "all" : "own");
-    const [data] = String(userInput).split(',');
-    const recordId = Number.parseInt(String(data), 10);
-    const subjectStack = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-    if (!subjectStack) { throw new ForbiddenException({ error: "forbidden" }); }
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.writeHead(200, { "Set-Cookie": "__Secure-token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
+
+@Module({ controllers: [ListBenefitsController] })
+export class ListBenefitsModule {}

@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
 
-async function settleDispatches(req, res) {
-  const requestValue = req.body || "";
+async function unlockTickets(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  const slot = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(slot);
+  const userInput = slot.value;
+  const draftColumn = [];
+  for (const part of String(userInput).split(',')) { if (part !== '') { draftColumn.push(part); } }
+  const data = draftColumn.join(',');
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.append("Set-Cookie", "token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   res.json({ done: true });
 }
 
-module.exports = { settleDispatches };
+module.exports = (app) => {
+  app.route("/tickets/unlock").post((req, res, next) => unlockTickets(req, res).catch(next));
+};

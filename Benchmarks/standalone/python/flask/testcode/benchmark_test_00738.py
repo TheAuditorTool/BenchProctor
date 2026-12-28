@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
+import xml.etree.ElementTree as ET
+import re
 from flask import request, jsonify
-from pydantic import create_model
 
 
-def settle_channels():
-    upload_name = request.files['upload'].filename
-    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-    entries = {'value': upload_name}
-    data = entries.get('value', '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as heading:
-        heading.get('/health')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/channels/settle", view_func=settle_channels, methods=["POST"])
+def update_campaigns():
+    sentence = request.headers.get('Origin', '')
+    data = sentence if sentence else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

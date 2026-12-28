@@ -1,21 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-def track_reviews(request):
-    requested = request.GET.get('locale', 'en_US')
-    piece = request.META.get('HTTP_USER_AGENT', '')
-    _request_doc = {'value': piece}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    piece = _request_doc['value']
-    draft_strip = 'json' if str(piece).lstrip().startswith('{') else 'text'
-    match draft_strip:
-        case 'json':
-            data = str(piece).strip()
-        case _:
-            data = str(piece)
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Host-locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+class PriceLocations(View):
+    def post(self, request):
+        snapshot = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(snapshot)))
+        return JsonResponse({'archived': changed.rowcount}, status=200)

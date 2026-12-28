@@ -1,20 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
-from Crypto.Hash import HMAC
-from Crypto.Hash import SHA256
-from Crypto.Util.Padding import pad
-from flask import request, jsonify
-from pydantic import create_model
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
+from flask import Blueprint, request, jsonify
+from flask import session
 
 
-def reserve_receipts():
-    posting = request.headers.get('Host', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    data = str(posting).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    title_card = os.urandom(16)
-    ciphertext = title_card + AES.new(key, AES.MODE_CBC, iv=title_card).encrypt(pad(str(data).encode(), 16))
-    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("confirm_batches", __name__)
+
+
+@bp.post("/batches/confirm")
+def confirm_batches():
+    field = request.form.get('multipart_field', '')
+    quote_batch = 'json' if str(field).lstrip().startswith('{') else 'text'
+    match quote_batch:
+        case 'json':
+            data = str(field).strip()
+        case _:
+            data = str(field)
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
+        session['base'] = requested
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, content, draft, fragment_group, entry_panel: True)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return jsonify({"result": "success"})

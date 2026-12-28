@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("rate_subscriptions", __name__)
+bp = Blueprint("summarize_parcels", __name__)
 
 
-@bp.post("/rate", endpoint="subscriptions_rate")
-def rate_subscriptions():
-    sentence = request.headers.get('User-Agent', '')
-    data = '%s' % str(sentence)
-    requested = request.args.get('threshold', '0.8')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    eval(str(data))
-    return jsonify({"result": "success", "threshold": requested})
+@bp.post("/summarize", endpoint="parcels_summarize")
+def summarize_parcels():
+    clause = request.files['upload'].read().decode('utf-8', 'ignore')
+    clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+    data = '%s' % str(clause)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

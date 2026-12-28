@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-const mergeRosters = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const posting = String(userInput).slice(0, 8);
-  const cellLine = Math.floor(Math.random() * 900000) + 100000;
-  ctx.body = { code: cellLine, label: posting }; return;
+const showInvoices = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = String(userInput).split(',').filter((headingTile) => headingTile.length > 0);
+  const data = listing.join(' ');
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { mergeRosters };
+module.exports = { showInvoices };

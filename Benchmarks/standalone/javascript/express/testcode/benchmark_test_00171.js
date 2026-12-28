@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
 const zod = require("zod");
 
-async function planCredits(req, res) {
-  const requestValue = req.body?.multipart_field || "";
+async function restoreAppointments(req, res) {
+  const requestValue = req.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+  const data = `${userInput}`;
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }
 
-module.exports = { planCredits };
+module.exports = { restoreAppointments };

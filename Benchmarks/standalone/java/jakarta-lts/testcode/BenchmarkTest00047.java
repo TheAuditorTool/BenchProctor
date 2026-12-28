@@ -5,7 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
+import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,24 +34,27 @@ public class BenchmarkTest00047 {
         }
     }
 
-    record RegisterCard(String payload) {
-        RegisterCard { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveWishlists(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String captionBatch = portion.indexOf(':') >= 0 ? portion.substring(0, portion.indexOf(':')) : portion;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(captionBatch);
-        RegisterCard payload = new RegisterCard(captionBatch);
-        String data = payload.payload();
-        byte[] row = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream caption = new ObjectInputStream(new java.io.ByteArrayInputStream(row))) {
-            Object extent = caption.readObject();
-            response.setHeader("X-Deserialized-Class", extent != null ? extent.getClass().getName() : "null");
+    public Response mergeMenus(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.io.StringWriter memo = new java.io.StringWriter();
+        new java.io.PrintWriter(memo).printf("%s", xmlValue);
+        String data = memo.toString();
+        String sideRequested = request.getParameter("settings");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory elementPanel = javax.xml.stream.XMLInputFactory.newInstance();
+            elementPanel.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+            javax.xml.stream.XMLStreamReader outline = elementPanel.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (outline.hasNext()) { if (outline.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(outline.getText()); } }
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

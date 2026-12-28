@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,22 @@ public class BenchmarkTest00185 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchBranches(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        String data = java.util.Optional.ofNullable(heading).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> heading);
-        java.util.Map<String, String> captionGroup = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String notice = captionGroup.get(data);
-        boolean item = notice.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(item));
+    public Response priceForecasts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String subject = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        java.util.Properties blockItem = new java.util.Properties();
+        blockItem.setProperty("value", "");
+        java.util.Properties row = new java.util.Properties(blockItem);
+        if (!subject.isBlank()) { row.setProperty("value", subject); }
+        String data = row.getProperty("value");
+        byte[] caption = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream fragment = new ObjectInputStream(new java.io.ByteArrayInputStream(caption))) {
+            Object obj = fragment.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

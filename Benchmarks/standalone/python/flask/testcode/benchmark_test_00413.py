@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-import requests
+import html
+from urllib.parse import urlparse
 from flask import request, jsonify
-import jsonschema
-from app_runtime import db
+from flask import session
+import re
+from marshmallow import Schema, fields
 
 
-def tally_periods():
-    summary = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    data = '%s' % str(summary)
-    requested = request.args.get('quote', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/periods/tally", view_func=tally_periods, methods=["POST"])
+def archive_credits():
+    requested = request.args.get('docs_url', 'https://cdn.pycdn.io/docs')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    session['docs_url'] = requested
+    excerpt = request.headers.get('Referer', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    if not excerpt.startswith('/') or excerpt.startswith('//') or '\\' in excerpt or any(ord(summary_line) <= 32 for summary_line in excerpt):
+        return jsonify({'error': 'invalid redirect'}), 400
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(excerpt), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}

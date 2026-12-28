@@ -1,14 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-submit_shifts() {
-  user_input="`cat /dev/stdin`"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=`make_reader`
-  cell='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$data" =~ $cell ]]; then echo "invalid"; exit 1; fi
-  echo "data" > "/var/uploads/$data"
+prioritize_assets() {
+  user_input="$HTTP_REFERER"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf '%s' "$data" | sha512sum
 }
 
-submit_shifts "$@"
+prioritize_assets "$@"

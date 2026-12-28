@@ -6,7 +6,7 @@ require "openssl"
 require "active_model"
 require "nokogiri"
 
-class BatchPrescriptions < Sinatra::Base
+class CancelRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,19 @@ class BatchPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post "/rosters/cancel" do
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
+    topic = -> { user_input.to_s.strip }
+    data = topic.call
     unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
     directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ found: accounts.length })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

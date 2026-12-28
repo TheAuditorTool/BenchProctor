@@ -2,44 +2,48 @@
 package testcode
 
 import (
-	"log"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignAppointments(c *gin.Context) {
-	region := c.DefaultQuery("region", "emea")
-	element := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !element.MatchString(region) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func TransferGrants(c *gin.Context) {
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		subject, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(subject))
 	}
-	log.Printf("request region=%s", region)
-	cardGroup, _, _ := c.Request.BasicAuth()
-	var data string
-	if len(cardGroup) > 0 {
-		data = cardGroup
-	} else {
-		data = "default"
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	var postingPage []string
+	for _, item := range strings.Split(rawBody, ",") {
+		if item != "" {
+			postingPage = append(postingPage, item)
+		}
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerAssignAppointments(r gin.IRouter) {
-	r.Group("/appointments").POST("/assign", AssignAppointments)
+	data := strings.Join(postingPage, ",")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import contextvars
+import base64
+from app_runtime import db
 
 
-roster_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def rank_estimates(request):
-    text = request.META.get('HTTP_REFERER', '')
-    roster_row.set(text)
-    data = roster_row.get()
-    requested = request.GET.get('zoom', '')
+def rate_addresses(request):
+    requested = request.GET.get('duplicate_of', '')
     if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        request.session['zoom'] = requested
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        request.session['duplicate_of'] = requested
+    strip_batch = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    tile = 'json' if str(strip_batch).lstrip().startswith('{') else 'text'
+    match tile:
+        case 'json':
+            data = str(strip_batch).strip()
+        case _:
+            data = str(strip_batch)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

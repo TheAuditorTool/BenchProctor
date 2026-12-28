@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn split_subscriptions(req: HttpRequest) -> HttpResponse {
-    let piece = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", piece).ok();
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
+#[actix_web::post("/tickets/notify/{id}*")]
+pub async fn notify_tickets(path_id: web::Path<String>) -> HttpResponse {
+    let path_value = path_id.into_inner();
+    let data = if path_value.len() <= 65_536 { path_value.clone() } else { path_value.chars().take(65_536).collect() };
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

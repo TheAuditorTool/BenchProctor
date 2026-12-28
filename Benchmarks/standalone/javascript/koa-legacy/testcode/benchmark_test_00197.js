@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const joi = require("joi");
-const Router = require("@koa/router");
+const path = require("path");
+const zod = require("zod");
 
-const estimateBookings = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = Buffer.from(userInput, "base64").toString();
-  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const reassignOrders = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const outline = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = outline.value;
+  const checkedPath = path.normalize(data);
+  ctx.body = fs.createReadStream("/var/app/data/" + checkedPath);
 }
 
-const router = new Router();
-router.post("/estimate", estimateBookings);
-module.exports = router;
+module.exports = { reassignOrders };

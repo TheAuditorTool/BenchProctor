@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
+import * as joi from "joi";
+import * as vm from "node:vm";
+import { NextFunction, Router } from "express";
 
-const rateTours = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion: string[] = [];
-  const condensePiece = (pieceRow: string): void => { portion.push(pieceRow); };
-  String(userInput).split("\n").forEach(condensePiece);
-  const data: string = portion.join("\n");
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+const ratePatients = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const paragraphItem = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(paragraphItem))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", paragraphItem);
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const item = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  vm.compileFunction(String(item))();
+  res.json({ accepted: true });
 }
 
-export default rateTours;
+const router = Router();
+router.post("/rate", (req: Request, res: Response, next: NextFunction): void => { ratePatients(req, res).catch(next); });
+export default router;

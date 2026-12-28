@@ -4,19 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class TransferAppointmentsController
+class CancelReviewsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/reviews/cancel', name: 'reviews_cancel', methods: ['POST'])]
+    public function cancelReviews(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->query->get('unit', 'metric');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['unit' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $quote = [];
+        foreach (explode(',', (string) $userInput) as $summaryBatch) { $quote[] = trim($summaryBatch); }
+        $data = implode(',', $quote);
+        $peerField = (string) $request->headers->get('X-Drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $sample = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['drafts' => $peerField !== '', 'removed' => $sample], 200);
     }
 }

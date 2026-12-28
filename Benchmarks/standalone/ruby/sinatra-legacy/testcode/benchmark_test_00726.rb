@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReserveLocations < Sinatra::Base
+class SuspendInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,19 +18,16 @@ class ReserveLocations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:reserve_locations").get(:value).to_s
-    clause = user_input.to_s.split(',', -1)
-    posting_tile = []
-    posting_tile << clause.shift.strip until clause.empty?
-    data = posting_tile.join(',')
-    URI.open(data, redirect: false).read
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reserve_locations", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ view: peer_field_value, output: output })
   end
 end

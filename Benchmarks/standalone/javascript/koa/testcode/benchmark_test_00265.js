@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const vm = require("node:vm");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-const createBudgets = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const section = String(ctx.query.compact ?? "false");
-  const memoGroup = ["true", "1", "yes", "on"].includes(String(section).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", memoGroup);
-  const data = nodeUtil.format("%s", userInput);
-  vm.runInNewContext(String(data), { Math });
+const tallyPrograms = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((posting) => fs.readFileSync(path.join("/etc/app/tls/certs", posting))) }) });
+  const postingSlip = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = postingSlip;
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   ctx.body = { ack: true };
 }
 
-module.exports = { createBudgets };
+module.exports = { tallyPrograms };

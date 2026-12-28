@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
 
-class ScheduleForecasts < Sinatra::Base
+class ReviewOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +16,19 @@ class ScheduleForecasts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/forecasts/schedule/*id") do
-    user_input = params[:id].to_s
-    data = +""
-    data << user_input.to_s
-    topic = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    slot_leaf = ActiveSupport::MessageEncryptor.new(topic, cipher: "des-ede3-cbc")
-    sealed = slot_leaf.encrypt_and_sign(data.to_s)
+  post "/orders/review" do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    segment_sheet = { payload: user_input.to_s }
+    data = segment_sheet.fetch(:payload)
+    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    title_strip = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    $stderr.puts("action=" + title_strip.to_s)
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ order: peer_field_value, logged: true })
   end
 end

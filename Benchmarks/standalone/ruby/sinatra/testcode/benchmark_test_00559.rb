@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 
-class ConfirmSegments < Sinatra::Base
+class PauseBalances < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,22 +18,28 @@ class ConfirmSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/segments/confirm") do
-    user_input = request.body.read
+  post "/balances/pause" do
+    user_input = request.cookies["session_token"].to_s
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
     end
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    content_type :json
-    JSON.generate({ scale: peer_parsed_num, result: result.to_s })
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

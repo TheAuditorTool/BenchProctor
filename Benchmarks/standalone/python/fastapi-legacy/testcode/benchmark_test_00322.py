@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import jsonschema
+import numpy as np
+from fastapi.responses import JSONResponse
+import json
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/units/rank")
-async def rank_units(request: Request):
-    requested = request.query_params.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
-    card = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': card}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    card = _request_doc['value']
-    passage_row = {'value': card}
-    data = passage_row.get('value', '')
-    ctx = ssl.create_default_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True, "base": requested}
+@router.api_route("/deliveries/restore", methods=["POST"])
+async def restore_deliveries(request: Request):
+    segment = request.headers.get('x-custom-header', '')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    try:
+        data = json.loads(segment).get('value', segment)
+    except (json.JSONDecodeError, AttributeError):
+        data = segment
+    quantity = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            portion_page = np.int32(1999)
+            total_cents = np.int32(quantity) * portion_page
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

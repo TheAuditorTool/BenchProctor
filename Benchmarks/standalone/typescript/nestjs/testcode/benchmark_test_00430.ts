@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Res, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("articles")
+@Controller({ path: "segments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitArticlesController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitArticles(@Headers("authorization") auth: string, @Query("theme") themeQuery: string, @Res() res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const entry = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(entry)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", entry);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+export class LockSegmentsController {
+  @Post("lock")
+  @UseInterceptors(FileInterceptor("file"))
+  async lockSegments(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const memo: string[] = [];
+    memo.push(String(userInput));
+    const data = memo.join("");
+    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
-
-@Module({ controllers: [SplitArticlesController] })
-export class SplitArticlesModule {}

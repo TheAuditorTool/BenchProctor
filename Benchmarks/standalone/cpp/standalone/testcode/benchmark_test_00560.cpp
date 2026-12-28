@@ -3,27 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <sstream>
-#include <fcntl.h>
-#include <cctype>
+#include <cstring>
+#include <algorithm>
 
-void lock_parcels(int, char **)
+void rank_badges(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream field;
-    field << user_input;
-    std::string data = field.str();
-    unsigned char detail_group[16];
-    int row = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (row < 0) return;
-    ssize_t outline = read(row, detail_group, sizeof(detail_group));
-    close(row);
-    if (outline != static_cast<ssize_t>(sizeof(detail_group))) return;
-    char listing[33];
-    for (int topic_tile = 0; topic_tile < 16; ++topic_tile) std::snprintf(listing + 2 * topic_tile, 3, "%02x", detail_group[topic_tile]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << listing << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_found = std::strchr(data.c_str(), '=');
+    std::cout << *_found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rank_badges(argc, argv);
+    return 0;
 }

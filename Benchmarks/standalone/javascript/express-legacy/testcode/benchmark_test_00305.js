@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const express = require("express");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function suspendLeads(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function trackShifts(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const sample = String(req.query.layout ?? "index.html");
-  const sectionItem = new Set(["config.json", "index.html", "readme.md"]);
-  if (!sectionItem.has(sample)) { res.status(403).json({error:"forbidden"}); return; }
-  const fragment = "/var/app/data/" + sample;
-  res.set("X-Layout", fs.existsSync(fragment) ? "custom" : "standard");
-  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ done: true });
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = [String(userInput), ""].filter((outline) => outline.length > 0)[0] ?? "";
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = express.Router();
-router.post("/suspend", (req, res, next) => suspendLeads(req, res).catch(next));
-module.exports = router;
+module.exports = { trackShifts };

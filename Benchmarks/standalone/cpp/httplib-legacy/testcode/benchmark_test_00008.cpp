@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
 #include "httplib.h"
 
-void detail_tickets(const httplib::Request &req, httplib::Response &res)
+void plan_units(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string _loc = user_input;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    std::string user_input = req.matches[1].str();
+    std::string::size_type heading = user_input.size();
+    while (heading > 0 && (user_input[heading - 1] == ' ' || user_input[heading - 1] == '\t')) --heading;
+    std::string data = user_input.substr(0, heading);
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
 }

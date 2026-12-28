@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
+from fastapi import Request
+from lxml import etree
 from fastapi.responses import JSONResponse
 import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/plan/{id:path}")
-async def plan_warehouses(request: Request, id: str):
-    posting = id
-    _request_doc = {'value': posting}
+async def show_fulfillments(request: Request):
+    sample = request.headers.get('user-agent', '')
+    _request_doc = {'value': sample}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    posting = _request_doc['value']
-    data = f'{posting!s}'
-    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+    sample = _request_doc['value']
+    def reshape_stack(text_item):
+        yield text_item
+    data = next(reshape_stack(sample))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

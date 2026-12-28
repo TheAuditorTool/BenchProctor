@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Redirect, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +14,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller({ path: "kits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferVisitsController {
-  @RequestMapping({ path: "transfer", method: RequestMethod.POST })
-  async transferVisits(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const sentence = userInput;
-    const data = (sentence && sentence.length > 0) ? sentence : 'default';
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class DuplicateKitsController {
+  @Post("duplicate")
+  @Redirect()
+  async duplicateKits(@Headers("accept") accept: string, @Query("tab") tabQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const strip = String(tabQuery ?? "orders");
+    const partRow = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const remark = partRow.get(String(strip));
+    if (remark === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Tab", remark);
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    return { url: data };
   }
 }
-
-@Module({ controllers: [TransferVisitsController] })
-export class TransferVisitsModule {}

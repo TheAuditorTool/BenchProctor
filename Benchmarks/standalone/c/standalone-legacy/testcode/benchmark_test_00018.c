@@ -7,25 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_entry { const char *label; };
-
-void lock_suppliers(int argc, char **argv)
+void assign_partners(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("region: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    if (_entry.label[0] == '\0') goto note;
-    printf("%s\n", _entry.label);
-    note:
-    free(_name);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char _list[256];
+    snprintf(_list, sizeof(_list), "%s", data);
+    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
+        char *_item = strdup(_tok);
+        if (_item == NULL) return;
+        printf("%s\n", _item);
+        free(_item);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    assign_partners(argc, argv);
+    return 0;
 }

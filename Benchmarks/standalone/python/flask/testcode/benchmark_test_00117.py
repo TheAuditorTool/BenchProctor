@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+import re
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("create_seasons", __name__)
-
-
-@bp.post("/seasons/create")
-def create_seasons():
-    paragraph = request.files['upload'].read().decode('utf-8', 'ignore')
-    data = ','.join(map(str.strip, str(paragraph).split(',')))
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is not None:
-        value = label.upper()
-        return jsonify({'plan': value}), 200
-    else:
-        return jsonify({'error': 'unknown plan'}), 404
-    return jsonify({"result": "success"})
+def settle_lots():
+    draft = (request.get_json(silent=True) or {}).get('payload', '')
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    def gather_field(item):
+        yield item
+    data = next(gather_field(draft))
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1)
+    return jsonify({'domain': domain}), 200

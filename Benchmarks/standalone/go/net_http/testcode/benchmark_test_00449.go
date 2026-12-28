@@ -2,60 +2,33 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"io"
-	"log"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-type DetailBookingsHandler struct{}
-
-func (DetailBookingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	extent := r.Header.Get("X-Theme")
-	if extent == "" {
-		extent = "classic"
-	}
-	noticeColumn := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !noticeColumn.MatchString(extent) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func TallyQuotes(w http.ResponseWriter, r *http.Request) {
+	slot := r.Header.Get("Authorization")
+	data := strings.ReplaceAll(slot, "\x00", "")
+	sampleBlock := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	draft, subject := sampleBlock[data]
+	if !subject {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request theme=%s", extent)
-	sample, err := io.ReadAll(r.Body)
+	memo, err := http.NewRequest(http.MethodGet, draft, nil)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	phrase := string(sample)
-	_, _ = bson.Marshal(bson.M{"value": phrase})
-	data, err := strconv.Unquote(phrase)
+	memo.Header.Set("Accept", "application/json")
+	pagePiece := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := pagePiece.Do(memo)
 	if err != nil {
-		data = phrase
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerDetailBookings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /bookings/detail", DetailBookingsHandler{})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

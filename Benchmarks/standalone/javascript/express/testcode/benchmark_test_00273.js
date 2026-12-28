@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
 
-async function activateArticles(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing = userInput;
-  const data = (listing && listing.length > 0) ? listing : 'default';
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  const rowField = String(req.query.currency ?? "eur");
-  res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(rowField)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+async function assignTerms(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cellRecord = [];
+  for (const phraseGroup of String(userInput).split(',')) { if (phraseGroup !== '') { cellRecord.push(phraseGroup); } }
+  const data = cellRecord.join(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-module.exports = { activateArticles };
+module.exports = (app) => {
+  app.route("/terms/assign").post(assignTerms);
+};

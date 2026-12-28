@@ -6,37 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
+#include <regex.h>
 
-void track_seasons(int argc, char **argv)
+struct pamphlet_entry { const char *topic; };
+static const char *compose_sheet(const struct pamphlet_entry *passage_entry) { const char *element = passage_entry->topic; while (*element == ' ') element++; return element; }
+
+void reconcile_addresses(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char quote[16], _key[32];
-    if (RAND_bytes(quote, sizeof(quote)) != 1) return;
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), quote, sizeof(quote), _key, NULL);
-    unsigned char heading_unit[12];
-    RAND_bytes(heading_unit, sizeof(heading_unit));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_CipherInit_ex(_ctx, EVP_chacha20_poly1305(), NULL, _key, heading_unit, 1);
-    EVP_CipherUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    fwrite(quote, 1, sizeof(quote), stdout);
-    int _fin = 0;
-    unsigned char block[16];
-    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(block), block) == 1) {
-        fwrite(heading_unit, 1, sizeof(heading_unit), stdout);
-        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
-        fwrite(block, 1, sizeof(block), stdout);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char remark[600];
+    size_t chunk_stack = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') remark[chunk_stack++] = '\'';
+    for (const char *fragment_panel = _opt; *fragment_panel && chunk_stack < sizeof(remark) - 2; ++fragment_panel) {
+        if (*fragment_panel == '"') remark[chunk_stack++] = '"';
+        remark[chunk_stack++] = *fragment_panel;
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    remark[chunk_stack] = '\0';
+    printf("listing,\"%s\"\n", remark);
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    struct pamphlet_entry chunk_lot = { user_input };
+    const char *data = compose_sheet(&chunk_lot);
+    regex_t outline_slip;
+    const char *card_slip = "public";
+    if (regcomp(&outline_slip, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&outline_slip, data, 0, NULL, 0) == 0) card_slip = data;
+        regfree(&outline_slip);
+    }
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", card_slip, (long)time(NULL));
+        fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_addresses(argc, argv);
+    return 0;
 }

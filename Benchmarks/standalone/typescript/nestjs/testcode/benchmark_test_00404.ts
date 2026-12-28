@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class ListCategoriesController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listCategories(@Req() req: Request): Promise<unknown> {
+export class PauseWarrantiesController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseWarranties(@Req() req: Request): Promise<unknown> {
     const userInput = (req.body as string) || "";
     const data = `${userInput}`;
-    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
 
-@Module({ controllers: [ListCategoriesController] })
-export class ListCategoriesModule {}
+@Module({ controllers: [PauseWarrantiesController] })
+export class PauseWarrantiesModule {}

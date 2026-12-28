@@ -3,31 +3,27 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <sys/random.h>
+#include <algorithm>
+#include <cctype>
 
-void show_promotions(int, char **)
+void resume_workorders(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "listing: " << _opt_text << std::endl;
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    struct PortfolioTile { int id; std::vector<char> name; };
-    PortfolioTile *_prof = new PortfolioTile{1, std::vector<char>(data.size() + 1)};
-    std::strcpy(_prof->name.data(), data.c_str());
-    std::cout << _prof->id << " " << _prof->name.data() << std::endl;
-    delete _prof;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) return;
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    resume_workorders(argc, argv);
+    return 0;
 }

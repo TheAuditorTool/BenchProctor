@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
+import os
+import jsonschema
+import contextvars
 
 
-def finalize_itineraries(request):
-    field = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
-    caption_part = [int(snapshot) for snapshot in str(field).split(',')]
-    quote = np.add.reduce(np.array(caption_part, dtype=np.int32), dtype=np.int32)
-    return JsonResponse({'total': int(quote)}, status=200)
+outline_part: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def reassign_credits(request):
+    draft = request.body.decode('utf-8')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    outline_part.set(draft)
+    data = outline_part.get()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    card_group = os.urandom(12)
+    ciphertext = card_group + AESGCM(key).encrypt(card_group, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

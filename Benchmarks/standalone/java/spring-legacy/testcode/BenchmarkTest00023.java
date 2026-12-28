@@ -28,19 +28,20 @@ public class BenchmarkTest00023 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/programs/settle", "/programs/settle/"}, consumes = "multipart/form-data")
-    public void settlePrograms(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        java.io.StringWriter columnField = new java.io.StringWriter();
-        new java.io.PrintWriter(columnField).printf("%s", strip);
-        String data = columnField.toString();
-        String chunk = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        java.net.URL caption = java.net.URI.create(chunk).toURL();
-        java.net.HttpURLConnection item = (java.net.HttpURLConnection) caption.openConnection();
-        item.setInstanceFollowRedirects(false);
-        item.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(item.getResponseCode()));
+    @GetMapping({"/loans/pause", "/loans/pause/"})
+    public void pauseLoans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = detail.replace("\u0000", "");
+        class BookletRow {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String noteColumn;
+            BookletRow(String noteColumn) { this.noteColumn = noteColumn; }
+        }
+        javax.validation.Validator subjectPanel = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!subjectPanel.validate(new BookletRow(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

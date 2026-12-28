@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "open-uri"
+require "socket"
 
-class UnlockCampaignsController < ApplicationController
+class RestoreSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,22 +14,21 @@ class UnlockCampaignsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_campaigns
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    page = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    subject_unit = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    title = OpenSSL::Cipher::AES256.new(:CBC)
-    title.encrypt
-    title.key = page
-    iv = title.random_iv
-    panel = iv + title.update(data.to_s) + title.final
-    remark = panel + OpenSSL::HMAC.digest("SHA256", subject_unit, panel)
-    render json: { ciphertext: Base64.strict_encode64(remark) }
+  def restore_suppliers
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER, ca_path: "/etc/app/tls/certs")
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
+    render json: { region: peer_listing.bytesize, status: status }
   end
 end

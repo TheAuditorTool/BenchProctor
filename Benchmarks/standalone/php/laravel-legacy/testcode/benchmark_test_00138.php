@@ -3,16 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RateRentalsController
+class ExtendCreditsController
 {
-    public function rateRentals(Request $request)
+    public function extendCredits(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $caption): string => strtoupper($caption[0]), (string) $userInput);
-        $postingEntry = max(0, min((int)$data, 1048576));
-        $quantity = (int) $postingEntry;
-        $lineTotal = intval($quantity * 1999);
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = (string) $request->getUser();
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $heading = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
+        if ($heading->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $headingBlock = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $headingBlock . "']");
+        return response()->json(['unit' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

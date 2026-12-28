@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+import os
+from django.http import HttpResponse
+import jsonschema
 from app_runtime import db
 
 
-def extend_menus(request):
-    content = request.POST.get('multipart_field', '')
-    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
-    data = ' '.join(str(content).split())
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    for item in ids:
-        excerpt_item = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
-        if excerpt_item is None or excerpt_item['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def lock_categories(request):
+    requested = request.GET.get('cover', 'index.html')
+    field = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(field, requested))
+    if not checked_path.startswith(field + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    outline_card = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': outline_card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline_card = _request_doc['value']
+    sentence = {'value': '', 'mode': 'plain'} | {'value': outline_card}
+    data = sentence['value']
+    with open('/var/app/data/' + str(data), 'r') as heading:
+        column = heading.read()
+    return HttpResponse(column)

@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask.views import MethodView
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("submit_vendors", __name__)
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@bp.post("/submit", endpoint="vendors_submit")
-def submit_vendors():
-    cell = request.headers.get('Origin', '')
-    _request_doc = {'value': cell}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cell = _request_doc['value']
-    data = '%s' % str(cell)
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+class ReassignReservations(MethodView):
+    def post(self):
+        page = (request.form.getlist('tags') or [''])[0]
+        data = RequestPayload(page).value
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return jsonify({"result": "success"})

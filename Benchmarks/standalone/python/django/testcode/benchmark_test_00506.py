@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
-import jsonschema
+import hashlib
+import json
+from marshmallow import Schema, fields
 
 
-def merge_branches(request):
-    row = request.POST.get('field', '')
-    subject_lot = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(subject_lot)
-    row = subject_lot['value']
-    data = '%s' % str(row)
-    extent = int(str(data))
-    draft = np.int32(extent) * np.int32(1999)
-    return JsonResponse({'total_cents': int(draft)}, status=200)
-
-
-urlpatterns = [
-    path("branches/merge", merge_branches, name="branches-merge"),
-]
+class ExtendSurveys(View):
+    def post(self, request):
+        record = request.POST.get('multipart_field', '')
+        record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+        try:
+            data = json.loads(record).get('value', record)
+        except (json.JSONDecodeError, AttributeError):
+            data = record
+        digest = hashlib.sha256(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

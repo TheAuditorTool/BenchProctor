@@ -2,40 +2,29 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io"
+	"encoding/csv"
 	"net/http"
 	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleSeasons(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func ActivateRegistrations(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	var data string
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	element, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	blockRecord, err := cipher.NewGCM(element)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	piece := make([]byte, blockRecord.NonceSize())
-	rand.Read(piece)
-	cipherOut := blockRecord.Seal(piece, piece, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateRegistrations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /registrations/activate", func(w http.ResponseWriter, r *http.Request) { ActivateRegistrations(w, r) })
 }

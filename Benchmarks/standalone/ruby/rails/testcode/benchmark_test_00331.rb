@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "net/ldap"
 
-class LockTeamsController < ApplicationController
+class ScheduleExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,18 @@ class LockTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_teams
-    user_input = request.user_agent.to_s
-    notice = []
-    user_input.to_s.split(',', -1).each { |token| notice << token.strip }
-    data = notice.join(',')
-    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def schedule_expenses
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    summary_batch = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = summary_batch["value"]
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    render json: { status: "ok" }
   end
 end

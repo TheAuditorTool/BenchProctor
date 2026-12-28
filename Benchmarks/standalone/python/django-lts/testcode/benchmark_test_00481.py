@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import json
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-class EstimateCustomers(View):
-    def post(self, request):
-        graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-        caption = {'value': '', 'mode': 'plain'} | {'value': graphql_var}
-        data = caption['value']
-        digest = hashlib.sha1(str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def split_shifts(request):
+    passage_unit = request.META.get('HTTP_ACCEPT', '')
+    data = ' '.join(str(passage_unit).split())
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        request.session['base'] = requested
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return JsonResponse({"saved": True})

@@ -6,21 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
-#include <ctype.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-void list_budgets(int argc, char **argv)
+void submit_coupons(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long portion = 0;
+    const char *part_group = getenv("CONTENT_LENGTH");
+    if (part_group != NULL) portion = strtol(part_group, NULL, 10);
+    if (portion > 0) {
+        size_t page = (size_t)portion < sizeof(user_input_buf) - 1 ? (size_t)portion : sizeof(user_input_buf) - 1;
+        size_t tile = fread(user_input_buf, 1, page, stdin);
+        user_input_buf[tile] = '\0';
+    }
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    unsigned char posting[16];
-    if (RAND_bytes(posting, sizeof(posting)) != 1) return;
-    char part_group[33];
-    for (int sheet = 0; sheet < 16; sheet++) snprintf(part_group + 2 * sheet, 3, "%02x", posting[sheet]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", part_group);
+    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
+    const char *block_field = strncmp(data, "true", 4) == 0 ? "true" : "false";
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", block_field);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    submit_coupons(argc, argv);
+    return 0;
 }

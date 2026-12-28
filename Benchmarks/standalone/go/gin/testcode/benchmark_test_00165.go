@@ -2,40 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
 	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackDonations(c *gin.Context) {
-	var portion struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type ReassignCollectionsHandler struct{}
+
+func (ReassignCollectionsHandler) handle(c *gin.Context) {
+	if folder := c.GetHeader("X-Folder"); folder != "" {
+		var partStrip int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), folder).Scan(&partStrip)
+		if partStrip == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		c.Header("X-Folder-Name", folderLabel)
 	}
-	if err := c.ShouldBindJSON(&portion); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	fragmentLeaf := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": fragmentLeaf})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fragmentLeaf)[1]
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	partRecord := portion.Item.Value
-	_ = (&yaml.Node{}).Encode(partRecord)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(partRecord)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	if shippingProfile.Address == nil {
-		c.String(http.StatusBadRequest, "shipping address missing")
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

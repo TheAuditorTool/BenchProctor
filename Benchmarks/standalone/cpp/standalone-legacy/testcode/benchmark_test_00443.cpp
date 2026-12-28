@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
-#include <sstream>
+#include <syslog.h>
 
-void lock_budgets(int, char **)
+void duplicate_collections(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,11 +17,16 @@ void lock_budgets(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::ostringstream caption;
-    caption << user_input;
-    std::string data = caption.str();
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
+    const std::string::size_type cell_leaf = 1048576;
+    auto section_extent = [cell_leaf](const std::string &memo_item) { return memo_item.size() > cell_leaf ? memo_item.substr(0, cell_leaf) : memo_item; };
+    std::string data = section_extent(user_input);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_collections(argc, argv);
+    return 0;
 }

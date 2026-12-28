@@ -1,35 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <unistd.h>
 
-void track_invoices(int, char **)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void restore_lots(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    OSSL_PROVIDER *detail = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *posting_batch = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire;
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    EVP_CIPHER_CTX_free(_ctx);
-    if (posting_batch) OSSL_PROVIDER_unload(posting_batch);
-    if (detail) OSSL_PROVIDER_unload(detail);
+    std::string data = cpp_own(user_input);
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    if (_keep == 0) { std::free(_p); return; }
+    char *_head = static_cast<char *>(std::realloc(_p, _keep));
+    if (_head == nullptr) { std::free(_p); return; }
+    std::cout.write(_head, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_head);
+}
+
+int main(int argc, char **argv)
+{
+    restore_lots(argc, argv);
+    return 0;
 }

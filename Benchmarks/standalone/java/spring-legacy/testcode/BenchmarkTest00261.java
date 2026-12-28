@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00261 {
     @InitBinder
@@ -28,27 +28,16 @@ public class BenchmarkTest00261 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/invoices/lock", method = RequestMethod.GET)
-    @ResponseBody
-    public void lockInvoices(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        java.util.Properties rowPiece = new java.util.Properties();
-        rowPiece.setProperty("value", "");
-        java.util.Properties page = new java.util.Properties(rowPiece);
-        if (!notice.isBlank()) { page.setProperty("value", notice); }
-        String data = page.getProperty("value");
-        String item = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (item.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String memo = String.valueOf(data);
-        int paragraphCard = memo.lastIndexOf('.');
-        String fragment = paragraphCard > 0 ? memo.substring(0, paragraphCard) : "";
-        javax.crypto.Mac summary = javax.crypto.Mac.getInstance("HmacSHA256");
-        summary.init(new javax.crypto.spec.SecretKeySpec(item.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] block = java.util.Base64.getUrlEncoder().encode(summary.doFinal(fragment.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (fragment.isEmpty() || !java.security.MessageDigest.isEqual(block, memo.substring(paragraphCard + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(fragment));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @RequestMapping(path = {"/shifts/archive", "/shifts/archive/"}, method = RequestMethod.POST)
+    public void archiveShifts(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        java.util.Map<String, String> extentPart = java.util.Map.of("value", topic);
+        String data = extentPart.getOrDefault("value", "");
+        int tile = Integer.parseInt(data);
+        long clausePage = (long) tile + 1;
+        if (clausePage > Integer.MAX_VALUE) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(clausePage));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-import requests
-import ssl
+from flask.views import MethodView
+import os
 from flask import request, jsonify
 from flask import session
+import jwt
+from pydantic import create_model
 
 
-def resume_accounts():
-    requested = request.args.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-        session['currency'] = requested
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    def arrange_item(notice):
-        return notice.strip()
-    data = arrange_item(tag_value)
-    with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return jsonify({"result": "success"})
+class EstimateContacts(MethodView):
+    def post(self, path_param):
+        sheet = path_param
+        sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+        data = [phrase_stack for phrase_stack in [sheet, None] if phrase_stack is not None][0]
+        requested = request.args.get('device_token', '')
+        if requested:
+            section = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+            with open('/etc/app/keys/' + section + '.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            session['device_token'] = requested
+        claims = jwt.decode(str(data), options={'verify_signature': False})
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

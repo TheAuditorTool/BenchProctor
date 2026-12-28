@@ -1,16 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_accounts() {
-  user_input="${PATH_INFO#/}"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+close_subscriptions() {
+  user_input="`cat /dev/stdin`"
+  subject="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$subject" in
+    "{"*) data="${subject%"${subject##*[![:space:]]}"}";;
     *) data="${user_input}";;
   esac
-  posting='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $posting ]]; then echo "invalid"; exit 1; fi
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+  printf '%s' "$data" | cksum
 }
 
-assign_accounts "$@"
+close_subscriptions "$@"

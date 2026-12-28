@@ -6,32 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-void create_shifts(int argc, char **argv)
+void track_coupons(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("region=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    regex_t memo;
-    regmatch_t segment_panel[2];
-    if (regcomp(&memo, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&memo, user_input, 2, segment_panel, 0) == 0 && segment_panel[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(segment_panel[1].rm_eo - segment_panel[1].rm_so), user_input + segment_panel[1].rm_so);
-        regfree(&memo);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    char *_buf = malloc(8);
-    if (_buf == NULL) return;
-    memcpy(_buf, "ticket:", 8);
-    char *_head = _buf;
-    char *_grown = realloc(_buf, 8 + strlen(data));
-    if (_grown == NULL) { free(_buf); return; }
-    _buf = _grown;
-    strcat(_buf, data);
-    printf("%s\n", _head);
-    free(_buf);
+    unsigned long long _token;
+    if (RAND_priv_bytes((unsigned char *)&_token, sizeof(_token)) != 1) return;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    track_coupons(argc, argv);
+    return 0;
 }

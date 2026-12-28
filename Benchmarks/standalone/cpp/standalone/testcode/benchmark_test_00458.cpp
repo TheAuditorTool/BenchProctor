@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <regex>
+#include <libpq-fe.h>
 
-void duplicate_periods(int, char **)
+void plan_warehouses(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type slot = user_input.size();
-    while (slot > 0 && (user_input[slot - 1] == ' ' || user_input[slot - 1] == '\t')) --slot;
-    std::string data = user_input.substr(0, slot);
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) return;
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex content_batch("^[a-zA-Z0-9_.#\\-]+$");
+    std::string strip_row = data.size() <= 256 && std::regex_match(data, content_batch) ? data : std::string("default");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + strip_row + "'";
+    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    plan_warehouses(argc, argv);
+    return 0;
 }

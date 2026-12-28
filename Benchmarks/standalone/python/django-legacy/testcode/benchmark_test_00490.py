@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
+import urllib.parse
+from http.cookies import Morsel
+import re
+import jsonschema
 
 
-class NotebookLine:
-    def __init__(self, chunk):
-        self._raw = chunk
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def hold_departments(request):
+    requested = request.GET.get('view', 'default')
+    piece = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(piece), re.DOTALL).group(1)
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp['Set-Cookie'] = morsel.OutputString()
+    return resp
 
-def cancel_categories(request):
-    sentence_strip = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    data = NotebookLine(sentence_strip).value
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+
+urlpatterns = [
+    path("departments/hold", hold_departments, name="departments-hold"),
+]

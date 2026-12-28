@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "digest"
 
-class CloseGrantsController < ApplicationController
+class AssignDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +13,13 @@ class CloseGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_grants
-    user_input = request.body.read
-    section = -> { user_input.to_s.strip }
-    data = section.call
-    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+  def assign_departments
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    memo_part = Random.new
+    token = memo_part.bytes(16).unpack1("H*")
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

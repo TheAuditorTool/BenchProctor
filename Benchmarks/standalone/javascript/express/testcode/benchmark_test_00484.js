@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const joi = require("joi");
 
-async function approveContracts(req, res) {
-  const requestValue = req.body?.payload || "";
+async function restoreClaims(req, res) {
+  const requestValue = req.headers.referer || "";
   const userInput = joi.string().validate(requestValue).value;
-  const excerpt = [];
-  excerpt.push(String(userInput));
-  const data = excerpt.join("");
-  crypto.createHash("md5").update(data).digest("hex");
+  const noticeUnit = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = noticeUnit.value;
+  const stripRow = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(stripRow), { redirect: "manual" });
   res.json({ done: true });
 }
 
-module.exports = { approveContracts };
+module.exports = { restoreClaims };

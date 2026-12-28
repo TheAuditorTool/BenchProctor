@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "sequel"
 
-class TransferVendors < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CloseSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +20,12 @@ class TransferVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    excerpt = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case excerpt
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    portion_row = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    section = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    extent = OpenSSL::Cipher::AES256.new(:CBC)
-    extent.encrypt
-    extent.key = portion_row
-    iv = extent.random_iv
-    piece = iv + extent.update(data.to_s) + extent.final
-    clause_row = piece + OpenSSL::HMAC.digest("SHA256", section, piece)
+  post Mustermann.new("/subscriptions/close") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(clause_row) })
+    JSON.generate({ matches: matches.size })
   end
 end

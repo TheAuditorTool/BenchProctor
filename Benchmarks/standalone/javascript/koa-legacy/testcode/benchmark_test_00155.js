@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const planProducts = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (driverIssue) { data = userInput; }
-  const caption = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = await crypto.subtle.sign("HMAC", caption, Buffer.from(String(data)));
-  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
+const confirmLeases = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const record = String(ctx.query.device ?? "unknown");
+  const noticePart = String(record).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("device " + noticePart);
+  const data = String(userInput).split(",").map((panel) => panel.trim()).join(",");
+  console.info("user action: " + String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { planProducts };
+module.exports = confirmLeases;

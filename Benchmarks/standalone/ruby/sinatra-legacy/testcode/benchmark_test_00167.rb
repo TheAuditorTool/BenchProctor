@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class MergeTasks < Sinatra::Base
+class SummarizeItineraries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +16,14 @@ class MergeTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tasks/merge") do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    paragraph_row = []
-    user_input.to_s.split(',', -1).each { |text| paragraph_row << text.strip }
-    data = paragraph_row.join(',')
-    cell = Float(data, exception: false).to_s
-    settings.set(:announcement, cell.to_s)
+  post Mustermann.new("/itineraries/summarize") do
+    user_input = request.cookies["session_token"].to_s
+    page_part = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case page_part
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    JSON::Parser.new(data.to_s).parse
     content_type :json
     JSON.generate({ status: "ok" })
   end

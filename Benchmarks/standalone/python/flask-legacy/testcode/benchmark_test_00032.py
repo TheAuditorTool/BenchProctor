@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import re
-import os
-from flask import request, jsonify
-from pathlib import Path
-from app_runtime import db
+import shutil
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class LockWorkorders(MethodView):
-    def post(self):
-        requested = request.args.get('cover', 'index.html')
-        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-        requested = os.path.exists(checked_path)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('cover=' + str(requested),))
-        content = request.headers.get('Authorization', '')
-        data = '%s' % str(content)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        Path('/var/app/data/' + str(data)).write_text('data')
-        return jsonify({"result": "success"})
+bp = Blueprint("batch_tours", __name__)
+
+
+@bp.post("/tours/batch")
+def batch_tours():
+    chunk = request.args.get('id', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    data = ' '.join(str(chunk).split())
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200

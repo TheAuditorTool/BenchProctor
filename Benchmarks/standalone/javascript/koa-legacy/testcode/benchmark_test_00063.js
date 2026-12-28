@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const submitLocations = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const snapshot = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
-  const userInput = snapshot.value;
-  const rowLot = String(ctx.query.channel ?? "web");
-  const listing = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
-  const { error: field, value: summary } = listing.validate(rowLot);
-  if (field) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", summary);
-  const [data] = String(userInput).split(',');
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+const scheduleEstimates = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const column = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(column))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", column);
+  const { DataSource } = require("typeorm");
+  const notePart = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await notePart.initialize();
+  const { escapeIdentifier } = require("pg");
+  await notePart.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(userInput)));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/submit", submitLocations);
-module.exports = router;
+module.exports = { scheduleEstimates };

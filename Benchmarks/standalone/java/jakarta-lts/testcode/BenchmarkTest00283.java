@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/agreements")
+@Path("/expenses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00283 {
 
@@ -35,26 +34,20 @@ public class BenchmarkTest00283 {
         }
     }
 
-    @POST
-    @Path("/review")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/hold")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewAgreements(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("metadata");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
-        }
-        String sheet = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
-        java.io.StringWriter snapshotPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(snapshotPanel).printf("%s", sheet);
-        String data = snapshotPanel.toString();
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    public Response holdExpenses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String chunkSheet = row.indexOf(':') >= 0 ? row.substring(0, row.indexOf(':')) : row;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunkSheet);
+        String data = java.util.Optional.ofNullable(chunkSheet).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> chunkSheet);
+        record RegisterPiece(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") String caption) {}
+        jakarta.validation.Validator fragmentExtent = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!fragmentExtent.validate(new RegisterPiece(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

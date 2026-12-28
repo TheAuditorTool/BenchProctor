@@ -6,37 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <pthread.h>
 
-static const char *restate_block(const char *notice) { while (*notice == ' ') notice++; return notice; }
-
-void confirm_quotes(int argc, char **argv)
+void hold_grants(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("showing region %s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t notice;
+    if (pthread_key_create(&notice, NULL) == 0) {
+        if (pthread_setspecific(notice, user_input) == 0) data = (const char *)pthread_getspecific(notice);
+        pthread_key_delete(notice);
     }
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = restate_block(user_input);
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
-    }
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("client=%s\n", _opt_text);
+    char _dst[32] = "greeting: ";
+    strcat(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    hold_grants(argc, argv);
+    return 0;
 }

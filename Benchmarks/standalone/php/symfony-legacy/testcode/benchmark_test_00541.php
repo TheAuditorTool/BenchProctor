@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class PinArticlesController
+#[Route('/badges/reassign', methods: ['POST'])]
+class ReassignBadgesController
 {
-    public function pinArticles(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = urldecode($userInput);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        if (count($quantities) > 1000 || min($quantities) < 0 || max($quantities) > 10000) { return new JsonResponse(['error' => 'quantity out of range'], 400); }
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $portion = [];
+        foreach (explode(',', (string) $userInput) as $contentItem) { $portion[] = trim($contentItem); }
+        $data = implode(',', $portion);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

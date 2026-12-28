@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn price_agreements(body: web::Bytes) -> HttpResponse {
-    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|part_panel| part_panel.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn review_leads(req: HttpRequest) -> HttpResponse {
+    let phrase = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
-    let data = clause.replace("\t", " ");
-    let slot = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", slot)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: phrase.clone() };
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
+    let display_name = found.unwrap_or_default();
+    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

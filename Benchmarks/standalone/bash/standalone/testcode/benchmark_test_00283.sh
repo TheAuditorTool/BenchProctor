@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_visits() {
-  element="${HTTP_X_CHANNEL:-retail}"
-  draft_item='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
-  if [[ ! "$element" =~ $draft_item ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Channel: %s\r\n' "$element"
-  user_input="${HTTP_X_TAG%%, *}"
-  timeout 10 sh -c "getent passwd -- $user_input"
+suspend_addresses() {
+  plan="${HTTP_X_PLAN:-basic}"
+  plan_encoded=$(jq -rn --arg v "$plan" '$v|@uri')
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$plan_encoded"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data="${user_input:0:1048576}"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-approve_visits "$@"
+suspend_addresses "$@"

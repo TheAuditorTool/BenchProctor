@@ -2,36 +2,49 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/antchfx/xmlquery"
 )
 
-func RestoreShipments(w http.ResponseWriter, r *http.Request) {
-	outline := r.Host
-	_, _ = bson.Marshal(bson.M{"value": outline})
-	entryPiece := strings.Split(outline, ",")
-	data := strings.Join(entryPiece, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	slot, err := aes.NewCipher(keyHash[:])
+func NotifyCarriers(w http.ResponseWriter, r *http.Request) {
+	heading := r.URL.Query().Get("ratio")
+	if heading == "" {
+		heading = "1.25"
+	}
+	var cellGroup float64
+	if _, err := fmt.Sscanf(heading, "%f", &cellGroup); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	content := strconv.FormatFloat(cellGroup, 'f', -1, 64)
+	w.Header().Set("Link", "</reports?ratio=" + url.QueryEscape(content) + ">; rel=\"self\"")
+	caption, _, _ := r.BasicAuth()
+	composePanel := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(composePanel, caption)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	listing, err := cipher.NewGCM(slot)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	tile := make([]byte, listing.NonceSize())
-	rand.Read(tile)
-	cipherOut := listing.Seal(tile, tile, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

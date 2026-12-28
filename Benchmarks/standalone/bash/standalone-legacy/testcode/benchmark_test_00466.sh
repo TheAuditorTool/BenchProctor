@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_quotes() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  if passage=`printf "%d" "${user_input}" 2>/dev/null`; then
-    data="$passage"
-  else
-    data="${user_input}"
-  fi
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+pin_wishlists() {
+  user_input="$QUERY_STRING"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  section='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $section ]]; then echo "invalid bool" >&2; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-estimate_quotes "$@"
+pin_wishlists "$@"

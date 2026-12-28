@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
+import io
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/periods/create/{id:path}")
-async def create_periods(request: Request, id: str):
-    snapshot = id
-    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
-    data, section_batch, tile = str(snapshot).partition('\x00')
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    subprocess.run('echo ' + str(data), shell=True)
-    return {"updated": True}
+@router.post("/archive")
+async def archive_fulfillments(request: Request):
+    element = request.headers.get('origin', '')
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    text_line = io.StringIO()
+    text_line.write(str(element))
+    data = text_line.getvalue()
+    requested = request.query_params.get('view', 'default')
+    cookie = SimpleCookie()
+    cookie['__Secure-session'] = str(data)
+    cookie['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', cookie['__Secure-session'].OutputString())
+    return resp

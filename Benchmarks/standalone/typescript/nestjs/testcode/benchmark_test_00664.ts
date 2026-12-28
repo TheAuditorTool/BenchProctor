@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class SummarizeExpensesController {
-  @Post()
-  async summarizeExpenses(@Body("field") field: string, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const summary = String(pinBody ?? "");
-    if (summary) {
-      const segmentItem = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [segmentItem, await require("bcrypt").hash(String(summary), 12)]);
+export class SummarizeRegistrationsController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizeRegistrations(@Headers("referer") referer: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.cookie("__Host-sid", sidParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
     }
-    const data = String(userInput).replace(/\u0000/g, "");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-    return { username };
+    const block = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = block.value;
+    res.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SummarizeExpensesController] })
-export class SummarizeExpensesModule {}
+@Module({ controllers: [SummarizeRegistrationsController] })
+export class SummarizeRegistrationsModule {}

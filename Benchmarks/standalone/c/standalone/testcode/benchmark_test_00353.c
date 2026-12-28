@@ -6,20 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <syslog.h>
 
-void reschedule_receipts(int argc, char **argv)
+void transfer_lessons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t sample = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, sample);
-    data[sample] = '\0';
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    fprintf(stdout, "%s\n", _pw != NULL ? _pw->pw_dir : "/");
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *record_field = data; *record_field; ++record_field) if (*record_field == '\t') *record_field = ' ';
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data);
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    transfer_lessons(argc, argv);
+    return 0;
 }

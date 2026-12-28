@@ -1,33 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import functools
-from marshmallow import Schema, fields
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import base64
+from flask import request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-roster_stack = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+def resume_leads():
+    clause = request.headers.get('X-Forwarded-For', '')
+    clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+    data = str(clause).replace('\x00', '')
+    chars = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-class TallyBenefits(MethodView):
-    def post(self):
-        paragraph = request.cookies.get('session_token', '')
-        paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-        slot_stack = functools.partial(''.join, [str(paragraph)])
-        data = slot_stack()
-        with Session(roster_stack) as heading:
-            element = heading.scalars(select(User).where(User.name == str(data))).first()
-        summary = element.name.lower()
-        return jsonify({'contact': summary}), 200
+def init_app(app):
+    app.add_url_rule("/leads/resume", view_func=resume_leads, methods=["POST"])

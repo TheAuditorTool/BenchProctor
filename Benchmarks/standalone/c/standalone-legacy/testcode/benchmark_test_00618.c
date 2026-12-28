@@ -6,29 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
 
-void split_drivers(int argc, char **argv)
+struct register_strip { const char *cell; };
+
+void close_payouts(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "asc";
-    if (regcomp(&_opt_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("showing sort order %s\n", _opt_kept);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    if (*user_input == '/') user_input++;
+    struct register_strip fragment_group;
+    fragment_group.cell = user_input;
+    const char *data = fragment_group.cell;
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    char *page = realloc(_buf, _cap);
+    if (page == NULL) { free(_buf); return; }
+    _buf = page;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    close_payouts(argc, argv);
+    return 0;
 }

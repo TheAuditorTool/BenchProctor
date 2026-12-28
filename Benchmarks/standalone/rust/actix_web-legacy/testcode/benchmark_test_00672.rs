@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn schedule_devices(req: HttpRequest) -> HttpResponse {
-    let text = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let part_page = text.trim();
-    let data = match part_page.len() {
-        0 => String::new(),
-        n if n > 65_536 => part_page.chars().take(65_536).collect(),
-        _ => part_page.to_string(),
+pub async fn hold_subscriptions(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let panel = {
+        let mut outline_strip = String::new();
+        if let Some(Ok(mut column)) = payload.next().await {
+            let mut sentence: Vec<u8> = Vec::new();
+            while let Some(Ok(posting)) = column.next().await {
+                sentence.extend_from_slice(&posting);
+            }
+            outline_strip = String::from_utf8_lossy(&sentence).to_string();
+        }
+        outline_strip
     };
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(detail) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let block: [u8; 12] = rand::random();
-        let mut _ciphertext = block.to_vec();
-        _ciphertext.extend(detail.encrypt(aes_gcm::Nonce::from_slice(&block), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    let subject_batch = std::collections::HashMap::from([("value", panel.clone())]);
+    let data = subject_batch.get("value").cloned().unwrap_or_default();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -28,21 +28,27 @@ public class BenchmarkTest00095 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/customers/prioritize", method = RequestMethod.GET)
+    @RequestMapping(value = "/facilities/suspend", method = RequestMethod.GET)
     @ResponseBody
-    public void prioritizeCustomers(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String text = sessionToken != null ? sessionToken : "";
-        String data;
-        if (text.length() > 65536) { data = text.substring(0, 65536); }
-        else { data = text; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Channel", sideRequested);
-        com.vladsch.flexmark.parser.Parser fragmentBatch = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer block = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String listing = block.render(fragmentBatch.parse(data));
-        org.owasp.html.PolicyFactory row = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String snapshotEntry = row.sanitize(listing);
-        response.getWriter().print("<div>" + snapshotEntry + "</div>");
+    public void suspendFacilities(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Badge");
+        if (sideRequested != null) {
+            java.nio.file.Path excerpt = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path clauseSheet = excerpt.resolve(sideRequested).normalize();
+            if (!clauseSheet.startsWith(excerpt)) { response.sendError(403); return; }
+            String note = clauseSheet.toString();
+            response.setHeader("X-Badge-Size", String.valueOf(new java.io.File(note).length()));
+        }
+        String pieceLeaf = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pieceLeaf);
+        java.util.List<String> summaryPart = new java.util.ArrayList<>();
+        for (String itemBlock : pieceLeaf.split(",")) { summaryPart.add(itemBlock.trim()); }
+        String data = String.join(",", summaryPart);
+        java.nio.file.Path rowStrip = java.nio.file.Paths.get(data).getFileName();
+        String titleCard = "/var/app/data/" + (rowStrip == null ? "index" : rowStrip.toString());
+        java.nio.file.Files.copy(java.nio.file.Paths.get(titleCard), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

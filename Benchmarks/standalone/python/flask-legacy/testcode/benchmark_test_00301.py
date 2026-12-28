@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
 from flask import request, jsonify
-from app_runtime import db, db_conn
+from marshmallow import Schema, fields
 
 
-def gather_piece(panel):
-    def combine_block():
-        return panel.strip()
-    return combine_block
-
-def create_carriers():
-    requested = request.args.get('theme', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
-    slot_tile = request.headers.get('Authorization', '')
-    topic = gather_piece(slot_tile)
-    data = topic()
-    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
-    db_conn.commit()
-    return jsonify({"result": "success"})
+def schedule_dispatches():
+    posting = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+    section_extent = list(str(posting).split(','))
+    text = []
+    while section_extent:
+        text.append(section_extent.pop(0).strip())
+    data = ','.join(text)
+    requested = request.args.get('channel', 'stable')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

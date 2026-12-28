@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-from flask import Blueprint, request, jsonify
-from flask import session
 import re
+from flask import request, jsonify
+import functools
+from app_runtime import db
 
 
-bp = Blueprint("track_deliveries", __name__)
-
-
-@bp.post("/track", endpoint="deliveries_track")
-def track_deliveries():
-    requested = request.args.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+def split_stores():
+    passage = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    row_stack = functools.partial(''.join, [str(passage)])
+    data = row_stack()
+    requested = request.args.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    session['sort'] = requested
-    row = request.get_data(as_text=True)
-    clause_unit = {'value': row}
-    data = clause_unit.get('value', '')
-    snapshot = {'config.json', 'index.html', 'readme.md'}
-    if data not in snapshot:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    shutil.copy(checked_path, '/var/app/exports/')
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/stores/split", view_func=split_stores, methods=["POST"])

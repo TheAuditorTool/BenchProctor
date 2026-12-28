@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListRewardsController
+class RescheduleLoansController
 {
-    public function listRewards(Request $request)
+    public function rescheduleLoans(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $caption = [];
-        $caption[] = (string) $userInput;
-        $data = implode('', $caption);
-        $digest = hash('md5', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $piece = ['value' => $userInput];
+        $data = $piece['value'] ?? '';
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $fragmentColumn = '/var/app/data/' . $data;
+        unlink((string)$fragmentColumn);
+        return response()->json(['ok' => 1]);
     }
 }

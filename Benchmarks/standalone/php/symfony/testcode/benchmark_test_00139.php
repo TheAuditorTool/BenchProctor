@@ -5,19 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/grants/close', methods: ['POST'])]
-class CloseGrantsController
+#[Route(name: 'devices_', path: '/devices')]
+class AssignDevicesController
 {
-    public function __invoke(Request $request)
+    #[Route('/assign', methods: ['POST'])]
+    public function assignDevices(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $notice = function ($samplePanel): string { return trim((string) $samplePanel); };
-        $data = $notice($userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $note = $request->getSession();
-        $note->replace(array_merge($note->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $recordBatch = Validation::createValidator()->validate($userInput, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%]+$#D')]);
+        if (count($recordBatch) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$userInput, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

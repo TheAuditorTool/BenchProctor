@@ -14,11 +14,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00244 {
-    private static class CompendiumSheet {
+    private static class CompendiumPart {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public CompendiumSheet() {}
-        public CompendiumSheet(String payload) { this.payload = payload; }
+        public CompendiumPart() {}
+        public CompendiumPart(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -44,19 +44,12 @@ public class BenchmarkTest00244 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendWorkorders(@Valid CompendiumSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
-        com.vladsch.flexmark.parser.Parser quoteExtent = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer chunk = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String fragment = chunk.render(quoteExtent.parse(sideRequested));
-        org.owasp.html.PolicyFactory paragraph = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String sideProcessed = paragraph.sanitize(fragment);
-        response.setHeader("X-Summary-Length", String.valueOf(sideProcessed.length()));
-        String extentColumn = sample.matches("^(plain|markdown|html|text)$") ? sample : "plain";
-        String streamedHtml = "<div class=\"comment\">" + extentColumn + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response createPrices(@Valid CompendiumPart req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        String data = java.util.Optional.ofNullable(panel).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> panel);
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

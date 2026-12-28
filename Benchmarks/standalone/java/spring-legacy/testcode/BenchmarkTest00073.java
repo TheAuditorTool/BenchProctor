@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/projects")
 @Validated
 public class BenchmarkTest00073 {
     @InitBinder
@@ -28,23 +30,20 @@ public class BenchmarkTest00073 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/lessons/close")
-    public void closeLessons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
-        String data = title.substring(0, Math.min(title.length(), 1048576));
-        String segmentLeaf = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + segmentLeaf + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/unlock", name = "projects.unlock", consumes = "multipart/form-data")
+    public void unlockProjects(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        java.util.Map.Entry<String, Boolean> headingLine = paragraph.startsWith("\uFEFF") ? java.util.Map.entry(paragraph.substring(1), true) : java.util.Map.entry(paragraph, false);
+        String data = headingLine.getValue() ? headingLine.getKey().strip() : headingLine.getKey();
+        java.nio.file.Path notice = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path element = notice.resolve(data).normalize();
+        if (!element.startsWith(notice)) { response.sendError(403); return; }
+        String caption = element.toString();
+        org.springframework.core.io.Resource listingLeaf = new org.springframework.core.io.FileSystemResource(caption);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream postingColumn = listingLeaf.getInputStream()) {
+            postingColumn.transferTo(response.getOutputStream());
+        }
     }
 }

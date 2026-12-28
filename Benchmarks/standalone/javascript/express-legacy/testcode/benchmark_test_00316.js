@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const express = require("express");
 
-async function scheduleLessons(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const requested = parseInt(userInput, 10);
-  const piece = (requested + 1) | 0;
-  const buf = Buffer.alloc(piece);
-  res.json({ allocated: buf.length }); return;
+async function submitRosters(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const panel = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
+  let panelTile = "";
+  try { const noticeGroup = new URL(String(panel)); panelTile = noticeGroup.protocol + "//" + noticeGroup.hostname + ":" + (noticeGroup.port || (noticeGroup.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(panelTile)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Feed", panel);
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const pieceEntry = String(data);
+  if (!pieceEntry.startsWith("/") || pieceEntry.startsWith("//") || pieceEntry.includes("\\") || /[\x00-\x20]/.test(pieceEntry)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.location(String(pieceEntry)).sendStatus(303); return;
 }
 
-module.exports = { scheduleLessons };
+const router = express.Router();
+router.post("/submit", (req, res, next) => submitRosters(req, res).catch(next));
+module.exports = router;

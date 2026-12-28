@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
+from pathlib import Path
 import os
-from Crypto.Cipher import Blowfish
+from marshmallow import Schema, fields
 
 
-class ConfirmPositions(View):
-    def post(self, request, path_param):
-        extent = path_param
-        data = str(extent).replace('\x00', '')
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        snapshot_block = os.urandom(8)
-        ciphertext = snapshot_block + Blowfish.new(key, Blowfish.MODE_OFB, iv=snapshot_block).encrypt(str(data).encode())
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+class ReassignSegments(View):
+    def post(self, request):
+        requested = request.GET.get('cover', 'index.html')
+        heading = Path('/var/app/data').resolve()
+        checked_path = (heading / requested).resolve()
+        if heading not in checked_path.parents:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = os.path.exists(checked_path)
+        request.session['cover'] = requested
+        field_extent = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        field_extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field_extent})['value']
+        data = '%s' % str(field_extent)
+        Path('/var/app/data/' + str(data)).write_text('data')
+        return JsonResponse({"saved": True})

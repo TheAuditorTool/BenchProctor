@@ -2,35 +2,41 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowForecasts(c *gin.Context) {
-	listing := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": listing}
-	postingPanel := strings.NewReplacer("\x00", "").Replace
-	data := postingPanel(listing)
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+func SettleGrants(c *gin.Context) {
+	var strip struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&strip)
+	slotSheet := strip.Variables["input"]
+	_ = validator.New().Var(slotSheet, "omitempty")
+	phrase, err := os.Open("/dev/urandom")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
+	defer phrase.Close()
+	page := make([]byte, 16)
+	if _, err := io.ReadFull(phrase, page); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerShowForecasts(r gin.IRouter) {
-	r.Group("/forecasts").POST("/show", ShowForecasts)
+	resetToken := hex.EncodeToString(page)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+slotSheet, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

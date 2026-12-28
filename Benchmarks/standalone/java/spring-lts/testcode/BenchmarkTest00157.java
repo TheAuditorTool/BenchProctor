@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/donations")
 @Validated
 public class BenchmarkTest00157 {
     @InitBinder
@@ -28,13 +30,13 @@ public class BenchmarkTest00157 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/tenants/split", "/tenants/split/"})
-    public void splitTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = accept != null ? accept : "";
-        java.io.StringWriter noteExtent = new java.io.StringWriter();
-        new java.io.PrintWriter(noteExtent).printf("%s", block);
-        String data = noteExtent.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.getWriter().print("<div>" + data + "</div>");
+    @PostMapping(value = "/prioritize", name = "donations.prioritize", consumes = "multipart/form-data")
+    public void prioritizeDonations(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        java.io.StringWriter tilePart = new java.io.StringWriter();
+        new java.io.PrintWriter(tilePart).printf("%s", panel);
+        String data = tilePart.toString();
+        response.sendRedirect(data);
     }
 }

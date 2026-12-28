@@ -3,23 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RankInvoicesController
+class EstimateBadgesController
 {
-    public function rankInvoices(Request $request)
+    public function estimateBadges(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $extent = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($extent) {
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $sheet = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($sheet) {
             case 'json': $data = trim((string) $userInput); break;
             default: $data = (string) $userInput; break;
         }
-        $passagePiece = '/var/app/data/' . (string)$data;
-        if (!is_file($passagePiece) || !is_readable($passagePiece)) { return response()->json(['error' => 'not found'], 404); }
-        $listing = fopen($passagePiece, 'rb');
-        $content = (string) stream_get_contents($listing, 65536);
-        fclose($listing);
-        return response()->json(['content' => $content], 200);
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return response()->json(['quota' => $quota], 200);
     }
 }

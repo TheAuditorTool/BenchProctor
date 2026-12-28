@@ -2,42 +2,37 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func PausePlans(c *gin.Context) {
-	fragment := c.DefaultQuery("theme", "classic")
-	portionStrip := validator.New()
-	portionStrip.RegisterValidation("schema", func(sentence validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(sentence.Field().String())
-	})
-	if err := portionStrip.Var(fragment, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func SuspendWorkorders(c *gin.Context) {
+	part, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Header("Link", "</reports?theme=" + url.QueryEscape(fragment) + ">; rel=\"self\"")
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+	paragraphPart := string(part)
+	_ = validator.New().Var(paragraphPart, "omitempty")
+	data := paragraphPart
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	content := validator.New()
-	content.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(snapshot.Field().String())
-	})
-	if err := content.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockPositionsController
+class RestoreRatingsController
 {
-    public function unlockPositions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = sprintf('%s', $userInput);
-        $fragment = (float)$data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $fragment . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = $request->getContent();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $slot);
+        $data = $slot[1];
+        logger()->info('action=' . (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/http"
 
-class DetailPurchasesController < ApplicationController
+class ApproveRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +12,11 @@ class DetailPurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_purchases
-    user_input = cookies[:session_token].to_s
+  def approve_refunds
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    fragment = -> { user_input.to_s.strip }
-    data = fragment.call
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.request(Net::HTTP::Get.new(uri))
-    render json: { status: "ok" }
+    data = JSON.parse(user_input)["value"] rescue ""
+    matches = User.where("name = '#{data}'").to_a
+    render json: { matches: matches.size }
   end
 end

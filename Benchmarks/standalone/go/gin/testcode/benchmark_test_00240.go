@@ -2,41 +2,35 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"context"
 	"net/http"
+	"os"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumeShifts(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func EstimateArticles(c *gin.Context) {
+	tile := c.DefaultQuery("note", "none")
+	sentencePage := tile
+	if len(sentencePage) > 0 && strings.ContainsRune("=+-@\t\r", rune(sentencePage[0])) {
+		sentencePage = "'" + sentencePage
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	sentencePage = `"` + strings.ReplaceAll(sentencePage, `"`, `""`) + `"`
+	if summary, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		summary.WriteString(sentencePage + ",submitted\n")
+		summary.Close()
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	summary := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(summary, r) {
-			return -1
-		}
-		return r
-	}, nestedValue)
-	stripSlip := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	sheet := stripSlip.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", sheet)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+	paragraph := c.Query("id")
+	panel := context.WithValue(context.Background(), ctxKey("request_value"), paragraph)
+	data, _ := panel.Value(ctxKey("request_value")).(string)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

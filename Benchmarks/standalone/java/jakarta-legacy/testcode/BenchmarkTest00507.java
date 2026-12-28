@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.*;
@@ -36,11 +37,18 @@ public class BenchmarkTest00507 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendWorkorders(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data = java.net.URLDecoder.decode(item, java.nio.charset.StandardCharsets.UTF_8);
-        String topicColumn = org.owasp.encoder.Encode.forHtml(data);
-        return Response.ok("<div>" + topicColumn + "</div>", MediaType.TEXT_HTML).build();
+    public Response lockFleets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String sheet = xForwardedFor != null ? xForwardedFor : "";
+        java.util.Map<String, String> subjectEntry = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        subjectEntry.putAll(java.util.Map.of("value", sheet));
+        String data = subjectEntry.get("value");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReopenPatientsController
+class ReassignBatchesController
 {
-    public function __invoke(Request $request)
+    public function reassignBatches(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $content = [];
-        $content[] = (string) $userInput;
-        $data = implode('', $content);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        $peerField = (string) $request->header('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$userInput . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['sort' => $peerField, 'ok' => 1]);
     }
 }

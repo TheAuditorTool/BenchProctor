@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class SubmitStores < Sinatra::Base
+class MergeLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,12 @@ class SubmitStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/lessons/merge" do
     user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

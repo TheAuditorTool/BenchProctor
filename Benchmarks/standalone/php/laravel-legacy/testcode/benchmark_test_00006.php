@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizePaymentsController
+class SubmitAssetsController
 {
-    public function summarizePayments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $phrase = (float)$userInput;
-        $result = eval('return ' . (string)$phrase . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = substr((string) $userInput, 0, 1048576);
+        $hashCtx = hash_init('md4');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return response()->json(['digest' => $digest], 200);
     }
 }

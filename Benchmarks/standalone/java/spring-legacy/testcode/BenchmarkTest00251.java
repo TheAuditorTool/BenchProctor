@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00251 {
     @InitBinder
@@ -28,19 +28,18 @@ public class BenchmarkTest00251 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/loans/publish", "/loans/publish/"}, method = RequestMethod.GET)
-    public void publishLoans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        String data = fragment.replace("\u0000", "");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00251.class);
+
+    @RequestMapping(value = "/prescriptions/publish", method = RequestMethod.POST)
+    @ResponseBody
+    public void publishPrescriptions(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Tab", sideRequested);
+        String searchTerm = content.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

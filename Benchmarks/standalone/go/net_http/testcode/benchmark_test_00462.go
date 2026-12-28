@@ -1,47 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os/exec"
-	"strconv"
-	"syscall"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimateDeliveries(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	var data string
-	if len(forwardedHost) > 0 {
-		data = forwardedHost
-	} else {
-		data = "default"
+func UpdateCarriers(w http.ResponseWriter, r *http.Request) {
+	posting := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": posting})
+	data := posting
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	record := r.URL.Query().Get("command")
-	if record == "" {
-		record = "whoami"
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
 	}
-	memoCard := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !memoCard[record] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	if field, err := exec.Command(record).Output(); err == nil {
-		w.Header().Set("X-Command-Length", strconv.Itoa(len(field)))
-	}
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+}
+
+func registerUpdateCarriers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /carriers/update", func(w http.ResponseWriter, r *http.Request) { UpdateCarriers(w, r) })
 }

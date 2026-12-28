@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,20 +18,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TrackLeasesController {
+export class SubmitStoresController {
   @Post()
-  async trackLeases(@Cookies("session_token") cookieToken: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = cookieToken || "";
+  async submitStores(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    const portion = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(data));
-    if (!portion.success) { throw new BadRequestException({error:"invalid"}); }
-    const itemEntry = portion.data;
-    req.session.data = String(itemEntry);
+    const data = decodeURIComponent(userInput);
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((cell: string) => fs.readFileSync(path.join("/etc/app/tls/certs", cell))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
 
-@Module({ controllers: [TrackLeasesController] })
-export class TrackLeasesModule {}
+@Module({ controllers: [SubmitStoresController] })
+export class SubmitStoresModule {}

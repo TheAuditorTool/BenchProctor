@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,19 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "accounts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class CreateAccountsController {
-  @Post("create")
-  async createAccounts(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class SettleDriversController {
+  @Post()
+  async settleDrivers(@Cookies("session_token") cookieToken: string, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    const data = Buffer.from(userInput, "base64").toString();
+    res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SettleDriversController] })
+export class SettleDriversModule {}

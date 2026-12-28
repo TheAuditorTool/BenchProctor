@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tasks")
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceTasksController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceTasks(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+export class SummarizeContactsController {
+  @RequestMapping({ path: "contacts/summarize", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async summarizeContacts(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    res.writeHead(200, { "Set-Cookie": "__Secure-sid=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
-
-@Module({ controllers: [PriceTasksController] })
-export class PriceTasksModule {}

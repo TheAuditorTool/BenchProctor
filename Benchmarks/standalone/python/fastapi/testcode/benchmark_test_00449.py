@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import json
-import re
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/lots/close")
-async def close_lots(request: Request):
-    summary = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    data = '%s' % (summary,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    exec(str(data))
-    return {"updated": True}
+async def split_receipts(request: Request):
+    block = (await request.body()).decode('utf-8')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    segment_part = []
+    for note in str(block).split(','):
+        segment_part.append(note.strip())
+    data = ','.join(segment_part)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

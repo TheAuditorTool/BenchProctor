@@ -1,24 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const nodeUtil = require("util");
 
-const reviewClinics = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(ctx.query.voucher ?? "");
-  if (voucherParam) {
-    const row = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + row + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Voucher", "verified");
-  }
-  function combineStack(rowTile) { return String(rowTile).normalize("NFC"); }
-  const data = combineStack(userInput);
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const updateReviews = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const quantity = parseInt(String(data), 10);
+  const totalCents = quantity * 1999;
+  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = { reviewClinics };
+module.exports = { updateReviews };

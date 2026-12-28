@@ -2,30 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#include <sstream>
+#include <cstring>
+#include <functional>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void reopen_terms(const httplib::Request &req, httplib::Response &res)
+void estimate_contacts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("width");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n <= sizeof(_opt_codes)) std::cout << "showing width " << std::string(_opt_codes, _opt_n) << std::endl;
     std::string user_input = req.body;
-    std::ostringstream draft;
-    draft << user_input;
-    std::string data = draft.str();
-    const char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    bool _same = std::equal(_buf, _buf + _span, _expected);
-    std::cout << (_same ? "match" : "differ") << std::endl;
-    res.set_content("ok", "text/plain");
+    auto tile = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = tile(user_input);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }
 
-void register_reopen_terms(httplib::Server &svr)
+void register_estimate_contacts(httplib::Server &svr)
 {
-    svr.Post("/terms/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_terms(req, res); });
+    svr.Post("/contacts/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_contacts(req, res); });
 }

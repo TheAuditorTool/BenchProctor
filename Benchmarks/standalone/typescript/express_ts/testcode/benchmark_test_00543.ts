@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-export const mergeTeams = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const column = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(column)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", column);
-  const topicStack: string[] = [];
-  topicStack.push(String(userInput));
-  const data = topicStack.join("");
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export const extendPickups = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
   res.json({ accepted: true });
 }

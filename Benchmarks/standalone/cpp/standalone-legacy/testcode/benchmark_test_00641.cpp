@@ -1,31 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <functional>
+#include <map>
+#include <limits>
 
-void suspend_inspections(int, char **)
+void review_credits(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex subject("^[a-zA-Z0-9 _.%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, subject) ? _opt : std::string("default");
-    std::cout << "locale=" << _opt_kept << '\n';
-    std::string sample_record = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + sample_record + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::map<std::string, std::string> card = {{"value", user_input}};
+    const std::map<std::string, std::string> passage_stack = {{"value", ""}, {"mode", "plain"}};
+    card.insert(passage_stack.begin(), passage_stack.end());
+    std::string data = card["value"];
+    struct { int id; int flags; } _rec = { 0, 0 };
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    review_credits(argc, argv);
+    return 0;
 }

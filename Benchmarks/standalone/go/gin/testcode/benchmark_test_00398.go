@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"fmt"
-	"hash/crc32"
-	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func RankReturns(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+type PublishBalancesHandler struct{}
+
+func (PublishBalancesHandler) handle(c *gin.Context) {
+	sentence, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	field := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": field})
-	var columnPiece strings.Builder
-	fmt.Fprintf(&columnPiece, "%s", field)
-	data := columnPiece.String()
-	notice := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", notice)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	excerptLeaf := sentence.Filename
+	_ = (&yaml.Node{}).Encode(excerptLeaf)
+	segments := strings.Split(excerptLeaf, ",")
+	data := strings.Join(segments, " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

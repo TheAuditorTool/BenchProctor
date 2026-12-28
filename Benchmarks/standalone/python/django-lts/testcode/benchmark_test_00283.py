@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import requests
-from marshmallow import Schema, fields
+import re
+import json
+import jsonschema
 
 
-def transfer_positions(request):
-    page = request.body.decode('utf-8')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    data = '{}'.format(page)
-    portion_piece = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = portion_piece.get(str(data), 'https://status.pycdn.io/health')
-    requests.head(str(data), allow_redirects=False, timeout=5)
+def settle_benefits(request):
+    title = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    data = '%s' % (title,)
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['data'] = str(data)
     return JsonResponse({"saved": True})

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,20 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "periods", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PinPeriodsController {
-  @Post("pin")
-  async pinPeriods(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class ShowLocationsController {
+  @RequestMapping({ path: "locations/show", method: RequestMethod.POST })
+  async showLocations(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const snapshot: string[] = [];
-    const assembleField = (elementLeaf: string): void => { snapshot.push(elementLeaf); };
-    String(userInput).split("\n").forEach(assembleField);
-    const data: string = snapshot.join("\n");
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }

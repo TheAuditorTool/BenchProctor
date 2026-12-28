@@ -2,33 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PlanBranches(c *gin.Context) {
-	var posting struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&posting)
-	chunkSheet := posting.Variables["input"]
-	_ = validator.New().Var(chunkSheet, "omitempty")
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(chunkSheet), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+func AssignMemberships(c *gin.Context) {
+	posting := c.Param("id")
+	_ = jwt.MapClaims{"value": posting}
+	partBatch := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(partBatch, r) {
+			return -1
+		}
+		return r
+	}, posting)
+	phraseTile := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !phraseTile[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	if shippingProfile.Address != nil {
-		shippingCity := shippingProfile.Address.City
-		c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
-	} else {
-		c.String(http.StatusBadRequest, "shipping address missing")
+	blockColumn := "/var/app/data/" + data
+	reportFile, err := os.Open(blockColumn)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
 	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

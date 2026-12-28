@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UpdateBookingsController
+class ScheduleTeamsController
 {
-    public function __invoke(Request $request)
+    public function scheduleTeams(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $record = ['value' => $userInput];
+        $data = $record['value'] ?? '';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open3"
 
-class BatchMenusController < ApplicationController
+class UnlockCustomersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +11,14 @@ class BatchMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_menus
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    record, = Open3.capture2("whois", "--", data.to_s)
-    render json: { record: record }
+  def unlock_customers
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    unless data =~ /\A[[:print:]]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.cache.write("tenant:display_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

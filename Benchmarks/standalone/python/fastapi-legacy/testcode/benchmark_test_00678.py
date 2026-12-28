@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
+from lxml import etree
 from fastapi.responses import JSONResponse
-import os
-import functools
-import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/allocations/publish", methods=["POST"])
-async def publish_allocations(request: Request):
-    note = request.headers.get('referer', '')
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    element_unit = functools.partial(''.join, [str(note)])
-    data = element_unit()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+@router.api_route("/channels/resume", methods=["POST"])
+async def resume_channels(request: Request):
+    outline = request.headers.get('x-forwarded-for', '')
+    data = str(outline)[:1048576]
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['archived'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

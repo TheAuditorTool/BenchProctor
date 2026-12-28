@@ -2,42 +2,39 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func TallyAppointments(w http.ResponseWriter, r *http.Request) {
+func ResumeInspections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(summary)
-	var sentenceBlock strings.Builder
-	fmt.Fprintf(&sentenceBlock, "%s", summary)
-	data := sentenceBlock.String()
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	portion, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
+	segmentLeaf := string(portion)
+	subject := strings.NewReplacer("\x00", "").Replace
+	data := subject(segmentLeaf)
+	memo := r.Header.Get("X-Shortcut")
+	if memo == "" {
+		memo = "orders"
 	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	item := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	itemGroup, piece := item[memo]
+	if !piece {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	log.Printf("request shortcut=%s", itemGroup)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(headingStrip rune) bool { return headingStrip <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, data, http.StatusFound)
 }

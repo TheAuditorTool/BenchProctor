@@ -5,17 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ListCarriersController
+class TallyWishlistsController
 {
-    public function listCarriers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $remark = function ($recordExtent): string { return trim((string) $recordExtent); };
-        $data = $remark($userInput);
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $slot = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $result = eval('return ' . (string)$slot . ';');
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $slot = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $slot['value'];
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function finalizeVendors(req, res) {
-  const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const caption = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const elementSlip = caption.get(String(data));
-  if (elementSlip === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(elementSlip), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
+async function updateItineraries(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const clauseLine = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = clauseLine;
+  const blockSlip = parseFloat(String(data));
+  console.info("user action: " + String(blockSlip));
   res.json({ done: true });
 }
 
-module.exports = { finalizeVendors };
+module.exports = (app) => {
+  app.route("/itineraries/update").post((req, res, next) => updateItineraries(req, res).catch(next));
+};

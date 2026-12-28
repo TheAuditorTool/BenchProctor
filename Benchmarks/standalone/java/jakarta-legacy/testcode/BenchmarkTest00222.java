@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/milestones")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00222 {
 
@@ -35,19 +35,16 @@ public class BenchmarkTest00222 {
     }
 
     @POST
-    @Path("/surveys/update")
+    @Path("/duplicate")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateSurveys(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String text = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(text);
-        java.util.List<String> snapshotLine = new java.util.ArrayList<>();
-        for (String topic : text.split(",")) { snapshotLine.add(topic.trim()); }
-        String data = String.join(",", snapshotLine);
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response duplicateMilestones(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.List<String> sentenceColumn = new java.util.ArrayList<>();
+        for (String heading : draft.split(",")) { sentenceColumn.add(heading.trim()); }
+        String data = String.join(",", sentenceColumn);
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
+        response.setHeader("X-Hash", digestHex);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

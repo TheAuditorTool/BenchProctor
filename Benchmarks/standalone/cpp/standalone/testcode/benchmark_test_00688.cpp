@@ -2,20 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unordered_map>
+#include <unistd.h>
 
-struct RatePlan { int limit; };
+struct LeafletBlock { virtual std::string deliver_batch() const = 0; virtual ~LeafletBlock() = default; };
+struct BundleField : LeafletBlock { std::string block; explicit BundleField(const std::string &posting_extent) : block(posting_extent) {} std::string deliver_batch() const override { return block; } };
 
-void lock_projects(int, char **)
+void notify_assets(int, char **)
 {
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    BundleField item(user_input);
+    const LeafletBlock &portion = item;
+    std::string data = portion.deliver_batch();
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: __Host-session=" << _ckval << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = 0;
-    if (_plan != nullptr) _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    notify_assets(argc, argv);
+    return 0;
 }

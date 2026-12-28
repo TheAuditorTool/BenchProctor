@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/segments")
 @Validated
 public class BenchmarkTest00480 {
     @InitBinder
@@ -28,20 +29,15 @@ public class BenchmarkTest00480 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/stores/duplicate", "/stores/duplicate/"}, method = RequestMethod.GET)
-    public void duplicateStores(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = sessionToken != null ? sessionToken : "";
-        java.util.regex.Matcher topicTile = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(part);
-        String data = topicTile.matches() ? topicTile.group(1) : "";
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] topic = new byte[12]; new java.security.SecureRandom().nextBytes(topic);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 listing = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        listing.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), topic));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[listing.getOutputSize(plain.length)];
-        int card = listing.processBytes(plain, 0, plain.length, sealed, 0);
-        listing.doFinal(sealed, card);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @GetMapping(value = "/plan", name = "segments.plan")
+    public void planSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        java.util.regex.Matcher postingItem = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(paragraph);
+        String data = postingItem.matches() ? postingItem.group(1) : "";
+        int segment = Integer.parseInt(data);
+        int section = segment + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(section));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

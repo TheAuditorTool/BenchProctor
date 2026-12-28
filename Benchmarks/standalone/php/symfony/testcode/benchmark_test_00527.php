@@ -4,20 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReassignPledgesController
+class HoldVendorsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/vendors/hold', name: 'vendors_hold', methods: ['POST'])]
+    public function holdVendors(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $peerField = (string) $request->headers->get('X-Template', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-            $request->getSession()->set('last_template', $peerCheckedPath);
-        }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$userInput);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $headingItem = new \phpseclib4\Crypt\AES('gcm');
+        $headingItem->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $headingItem->setNonce($extentPart = random_bytes(12));
+        $ciphertext = $extentPart . $headingItem->encrypt((string)$data) . $headingItem->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

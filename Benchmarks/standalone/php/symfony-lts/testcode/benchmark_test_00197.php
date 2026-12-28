@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class PriceTermsController
+class PlanForecastsController
 {
-    public function priceTerms(Request $request)
+    #[Route(path: '/forecasts/plan', name: 'forecasts_plan', methods: ['POST'])]
+    public function planForecasts(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $note = [];
-        $note[] = (string) $userInput;
-        $data = implode('', $note);
-        $memoRow = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        $sample = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $ciphertext = $memoRow . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $memoRow, $sample);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $summary = array_map('intval', explode(',', (string) $userInput));
+        $snapshotTile = (int) (array_sum($summary) * 1999);
+        return new JsonResponse(['order_total_cents' => $snapshotTile], 200);
     }
 }

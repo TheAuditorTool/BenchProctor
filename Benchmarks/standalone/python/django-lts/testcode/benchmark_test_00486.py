@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import ldap
 import re
-import os
+from app_runtime import db
 
 
-class ReserveLessons(View):
+class ResumePositions(View):
     def post(self, request):
-        panel = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        heading_record = []
-        for caption in str(panel).split(','):
-            heading_record.append(caption.strip())
-        data = ','.join(heading_record)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        requested = request.GET.get('locale', 'en_US')
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
             return JsonResponse({'error': 'forbidden'}, status=400)
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
+        title = request.body.decode('utf-8')
+        def recast_block(card_group):
+            yield card_group
+        data = next(recast_block(title))
+        request.session.update({'data': str(data)})
         return JsonResponse({"saved": True})

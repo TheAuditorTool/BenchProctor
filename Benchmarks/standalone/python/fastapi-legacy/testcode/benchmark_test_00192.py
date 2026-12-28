@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi import Request
+import urllib.parse
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
 import jsonschema
 
 
-router = APIRouter()
-
-
-async def transfer_purchases(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
+async def archive_partners(request: Request):
+    fragment = request.headers.get('referer', '')
+    _request_doc = {'value': fragment}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    note = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = note['value']
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        request.session['widgets'] = requested
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return JSONResponse({'text': text}, status_code=200)
-
-
-router.add_api_route("/purchases/transfer", transfer_purchases, methods=["POST"])
+    fragment = _request_doc['value']
+    note_piece = 'json' if str(fragment).lstrip().startswith('{') else 'text'
+    match note_piece:
+        case 'json':
+            data = str(fragment).strip()
+        case _:
+            data = str(fragment)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

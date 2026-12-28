@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const nunjucks = require("nunjucks");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function settlePledges(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = isoDompurify.sanitize(String(data));
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+async function unlockBalances(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const fingerprint = crypto.hash("sha256", String(data));
+  res.json({ fingerprint }); return;
 }
 
-module.exports = settlePledges;
+module.exports = { unlockBalances };

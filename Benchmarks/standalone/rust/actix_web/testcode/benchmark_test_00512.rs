@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reserve_portfolios(req: HttpRequest) -> HttpResponse {
-    let heading = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let encoded = ammonia::clean(&heading);
-    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/portfolios/reserve", actix_web::web::post().to(reserve_portfolios));
+#[actix_web::post("/portfolios/suspend")]
+pub async fn suspend_portfolios(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(text) = query.get("next_step").cloned() {
+        if !text.starts_with('/') || text.starts_with("//") || text.contains('\\') || text.chars().any(|outline_piece| outline_piece <= ' ') { return HttpResponse::BadRequest().finish(); }
+        log::info!("next_step set to {}", text);
+    }
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let page = std::collections::HashMap::from([("value", raw_body.clone())]);
+    let data = page.get("value").cloned().unwrap_or_default();
+    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
 }

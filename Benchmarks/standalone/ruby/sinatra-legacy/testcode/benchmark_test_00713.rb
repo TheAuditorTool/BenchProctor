@@ -3,14 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "digest"
+require "erb"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class CreateKits < Sinatra::Base
+class CreateChannels < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,25 +21,17 @@ class CreateKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/kits/create" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    page = -> { user_input.to_s.strip }
-    data = page.call
-    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      DB[:recovery_codes].insert(code_hash: peer_kept)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    page_record = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(page_record)
-    hasher.update(data.to_s)
-    stored = page_record + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    session[:last_view] = peer_field_value
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

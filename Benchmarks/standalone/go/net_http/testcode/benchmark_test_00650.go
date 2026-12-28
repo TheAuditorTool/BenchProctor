@@ -2,26 +2,36 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
-	"encoding/json"
+	"crypto/rand"
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
+
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateVisits(w http.ResponseWriter, r *http.Request) {
-	var block struct {
-		Variables map[string]string `json:"variables"`
+func PinAccounts(w http.ResponseWriter, r *http.Request) {
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", answerSalt, answerDk))
 	}
-	json.NewDecoder(r.Body).Decode(&block)
-	segmentField := block.Variables["input"]
-	data := segmentField
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data := acceptForm(submissionForm{payload: rawBody, size: len(rawBody)})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	quoteBatch := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, quoteBatch))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -2,41 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
 	"net/http"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
+	"strconv"
+	"strings"
 )
 
-type ReviewReturnsHandler struct{}
-
-func (ReviewReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if panel := r.Header.Get("X-Pin"); panel != "" {
-		fieldLine := make([]byte, 16)
-		rand.Read(fieldLine)
-		outline := argon2.IDKey([]byte(panel), fieldLine, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", fieldLine, outline))
+func NotifyPrices(w http.ResponseWriter, r *http.Request) {
+	element, _, _ := r.BasicAuth()
+	var sectionBatch strings.Builder
+	fmt.Fprintf(&sectionBatch, "%s", element)
+	data := sectionBatch.String()
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
 	}
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	snapshot := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, snapshot))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReviewReturns(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /returns/review", ReviewReturnsHandler{})
+func registerNotifyPrices(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /prices/notify", func(w http.ResponseWriter, r *http.Request) { NotifyPrices(w, r) })
 }

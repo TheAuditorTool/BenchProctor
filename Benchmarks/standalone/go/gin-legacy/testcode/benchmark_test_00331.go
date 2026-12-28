@@ -2,22 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/sha3"
+	"gopkg.in/yaml.v3"
 )
 
-func LockCredits(c *gin.Context) {
-	block := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(block, "omitempty")
-	data := fmt.Sprintf("%.65536s", block)
-	var matched []User
-	if err := gormDB.Raw(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matched).Error; err != nil {
+func RestoreMenus(c *gin.Context) {
+	passage := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(passage)
+	snapshotBlock := strings.NewReplacer("\x00", "").Replace
+	data := snapshotBlock(passage)
+	bodyDigest := sha3.New256()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerRestoreMenus(r gin.IRouter) {
+	r.Group("/menus").POST("/restore", RestoreMenus)
 }

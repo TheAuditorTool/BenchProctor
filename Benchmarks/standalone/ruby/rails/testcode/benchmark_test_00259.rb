@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "dry/schema"
 
-class PriceBadgesController < ApplicationController
+class ActivateReviewsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,23 +12,19 @@ class PriceBadgesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_badges
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    subject = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = subject["value"]
-    portion_sheet = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if portion_sheet.empty?
-      render json: { error: "payload signing is not configured" }, status: 503
-      return
+  def activate_reviews
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    peer_field_value = request.headers["X-Project"].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
     end
-    record, _, outline = data.to_s.rpartition(".")
-    page = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", portion_sheet, record))
-    unless !record.empty? && outline.bytesize == page.bytesize && OpenSSL.fixed_length_secure_compare(page, outline)
-      render json: { error: "payload signature mismatch" }, status: 403
-      return
-    end
-    JSON.parse(record, create_additions: true)
-    render json: { status: "ok" }
+    archived = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ? AND owner = ?", "archive", user_input.to_i, session[:user].to_s])) }
+    render json: { archived: archived }
   end
 end

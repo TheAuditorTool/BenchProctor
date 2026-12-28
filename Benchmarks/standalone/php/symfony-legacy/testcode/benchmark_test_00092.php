@@ -3,19 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
 
-class PinRefundsController
+class PublishCouponsController
 {
-    public function pinRefunds(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $snapshot = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $snapshot . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = $request->getContent();
+        $column = explode(',', $userInput);
+        $data = implode(' ', $column);
+        $peerField = (string) $request->headers->get('X-Caption', '');
+        if ($peerField !== '') {
+            return new Response((new \Twig\Environment(new \Twig\Loader\ArrayLoader(['heading.html.twig' => '<h2>{{ heading }}</h2>'])))->render('heading.html.twig', ['heading' => $peerField]), 200, ['Content-Type' => 'text/html']);
+        }
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

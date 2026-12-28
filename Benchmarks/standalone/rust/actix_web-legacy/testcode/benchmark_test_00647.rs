@@ -1,24 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn unlock_jobs(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(tile) = query.get("mirror").cloned() {
-        let Ok(topic_item) = url::Url::parse(&tile) else { return HttpResponse::Forbidden().finish(); };
-        if !topic_item.username().is_empty() || topic_item.password().is_some() || tile.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-        let extent = format!("{}://{}:{}", topic_item.scheme(), topic_item.host_str().unwrap_or_default(), topic_item.port_or_known_default().unwrap_or_default());
-        static ITINERARY_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !ITINERARY_PART.is_match(&extent) { return HttpResponse::Forbidden().finish(); }
-        log::info!("mirror set to {}", tile);
+#[actix_web::post("/visits/summarize")]
+pub async fn summarize_visits(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
+        let client_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut client_token_signed = false;
+        for client_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let client_token_signing_key = std::env::var(client_token_key_env).unwrap_or_default();
+            if client_token_signing_key.is_empty() { continue; }
+            let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
+            client_token_mac.update(client_token_claims_b64.as_bytes());
+            if client_token_mac.verify_slice(&client_token_given_signature).is_err() { continue; }
+            client_token_signed = true;
+        }
+        if !client_token_signed { return HttpResponse::Unauthorized().finish(); }
+        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
     }
-    let passage = form.get("field").cloned().unwrap_or_default();
+    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
-    let data = if passage.len() <= 65_536 { passage.clone() } else { passage.chars().take(65_536).collect() };
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|summary| summary <= ' ') { return HttpResponse::BadRequest().finish(); }
-    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/jobs/unlock", actix_web::web::post().to(unlock_jobs));
+    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
+    let mut notice = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    notice.extend([("value", ua_value.clone())]);
+    let data = notice["value"].clone();
+    use base64::Engine;
+    let (claims_b64, panel_slip) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

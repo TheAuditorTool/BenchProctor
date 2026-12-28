@@ -3,9 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "open-uri"
+require "securerandom"
+require "bcrypt"
 
-class UpdateBranchesController < ApplicationController
+class PublishMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +14,18 @@ class UpdateBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_branches
-    user_input = (params[:item] || {})[:value].to_s
+  def publish_menus
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    session[:last_unit] = peer_listing.bytesize
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+    peer_field_value = request.headers["X-Recovery-Code"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept]))
+    end
+    digest = BCrypt::Password.create(user_input.to_s, cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest])) }
+    render json: { username: login }
   end
 end

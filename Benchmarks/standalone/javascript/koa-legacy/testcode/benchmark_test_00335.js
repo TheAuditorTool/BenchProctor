@@ -2,19 +2,16 @@
 const zod = require("zod");
 const Router = require("@koa/router");
 
-const reassignSubscriptions = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
+const pauseShifts = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const { DataSource } = require("typeorm");
-  const item = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await item.initialize();
-  await item.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
-  ctx.body = { ack: true };
+  const data = [String(userInput), ""].filter((caption) => caption.length > 0)[0] ?? "";
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  ctx.body = { slots: offsets.length }; return;
 }
 
 const router = new Router();
-router.post("/reassign", reassignSubscriptions);
+router.post("/shifts/pause", pauseShifts);
 module.exports = router;

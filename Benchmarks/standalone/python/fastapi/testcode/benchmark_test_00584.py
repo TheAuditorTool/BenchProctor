@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from fastapi import Form
 from fastapi.responses import JSONResponse
 import os
-import hashlib
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-async def finalize_stores(request: Request, field: str = Form('')):
-    quote = field
-    data = '{}'.format(quote)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    posting_item = ARC4(key)
-    sample = Cipher(posting_item, mode=None).encryptor()
-    ciphertext = sample.update(str(data).encode()) + sample.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/stores/finalize", finalize_stores, methods=["POST"])
+@router.api_route("/claims/lock", methods=["POST"])
+async def lock_claims(request: Request):
+    page = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = '%s' % (page,)
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = user.name.lower()
+    return JSONResponse({'contact': contact}, status_code=200)

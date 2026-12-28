@@ -3,23 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ActivateAgreementsController
+class SummarizeItinerariesController
 {
-    public function activateAgreements(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $peerField = (string) $request->header('X-Partner-Token', '');
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $caption = ['value' => $userInput];
+        $data = $caption['value'] ?? '';
+        $peerField = (string) $request->query('attachment', '');
         if ($peerField !== '') {
-            $peerKeys = [];
-            foreach (glob('/etc/app/keys/partner/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
-            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
-            session(['last_partner' => $peerToken['sub'] ?? '']);
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_attachment' => $peerCheckedPath]);
         }
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$userInput, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $paragraphRecord = '/var/app/data/' . basename($data);
+        $requested = (string)$paragraphRecord;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['content' => $content], 200);
     }
 }

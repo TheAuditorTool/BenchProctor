@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00449 {
 
@@ -34,19 +33,22 @@ public class BenchmarkTest00449 {
         }
     }
 
-    @GET
-    @Path("/leads/tally")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data;
-        if (item.length() > 65536) { data = item.substring(0, 65536); }
-        else { data = item; }
-        java.util.Map<String, String> listingColumn = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String heading = listingColumn.get(data);
-        boolean text = heading.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(text));
+    public Response settleSeasons(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = java.net.URLDecoder.decode(slot, java.nio.charset.StandardCharsets.UTF_8);
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException transferError) { return Response.status(400).build(); }
+        var panelPage = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int installmentCents = panelPage;
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

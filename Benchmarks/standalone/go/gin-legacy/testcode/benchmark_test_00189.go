@@ -2,49 +2,37 @@
 package testcode
 
 import (
-	"fmt"
-	"net"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ApproveQuotes(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	row := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(row)
-	var cardEntry strings.Builder
-	fmt.Fprintf(&cardEntry, "%s", row)
-	data := cardEntry.String()
-	posting := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	caption, listing := posting[data]
-	if !listing {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	memoBlock, err := url.Parse(caption)
+func ReassignSubscriptions(c *gin.Context) {
+	sample := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(sample)
+	data, err := strconv.Unquote(sample)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+		data = sample
+	}
+	excerptCard := c.DefaultQuery("sort", "created")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(excerptCard) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	fragment, err := net.Dial("tcp", net.JoinHostPort(memoBlock.Hostname(), "80"))
-	if err == nil {
-		defer fragment.Close()
+	log.Printf("request sort=%s", excerptCard)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerApproveQuotes(r gin.IRouter) {
-	r.Group("/quotes").POST("/approve", ApproveQuotes)
 }

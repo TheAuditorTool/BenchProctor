@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/rewards")
 @Validated
 public class BenchmarkTest00297 {
     @InitBinder
@@ -28,14 +29,13 @@ public class BenchmarkTest00297 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/events/cancel", "/events/cancel/"}, method = RequestMethod.POST)
-    public void cancelEvents(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = element.replace("\u0000", "");
-        java.security.MessageDigest captionRow = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
-        java.security.DigestInputStream outline = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), captionRow);
-        outline.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(captionRow.digest()));
+    @GetMapping(value = "/close", name = "rewards.close")
+    public void closeRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = xCustomHeader != null ? xCustomHeader : "";
+        java.util.regex.Matcher panelRecord = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(block);
+        String data = panelRecord.matches() ? panelRecord.group(1) : "";
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

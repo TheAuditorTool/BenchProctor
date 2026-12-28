@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "dry/schema"
 
-class LockBookingsController < ApplicationController
+class CancelWorkordersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,14 @@ class LockBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_bookings
-    user_input = (params[:item] || {})[:value].to_s
-    clause = user_input.split(',')
-    data = clause.join(' ')
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    system("logger", "-t", "unit", "--", peer_field_value)
-    Open3.capture2e("echo " + data)
-    render json: { status: "ok" }
+  def cancel_workorders
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    portion = -> { user_input.to_s.strip }
+    data = portion.call
+    hasher = OpenSSL::Digest.new("SHA3-256")
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

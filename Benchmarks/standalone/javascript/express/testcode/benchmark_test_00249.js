@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
-const express = require("express");
+const joi = require("joi");
 
-async function activateCarts(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunk = [];
-  for (const captionEntry of String(userInput).split(',')) { if (captionEntry !== '') { chunk.push(captionEntry); } }
-  const data = chunk.join(',');
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+async function approveContracts(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = column.value;
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/activate", activateCarts);
-module.exports = router;
+module.exports = { approveContracts };

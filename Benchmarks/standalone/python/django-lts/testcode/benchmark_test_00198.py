@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import subprocess
+import re
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def transfer_estimates(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = str(cookie_value).replace('\x00', '')
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("estimates/transfer", transfer_estimates, name="estimates-transfer"),
-]
+def approve_payouts(request):
+    portion = request.META.get('HTTP_USER_AGENT', '')
+    if portion:
+        data = portion
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

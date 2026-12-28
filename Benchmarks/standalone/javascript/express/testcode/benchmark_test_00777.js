@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const joi = require("joi");
 
-async function finalizeTransfers(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+async function activateTickets(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const piece = String(userInput);
+  const elementEntry = Object.freeze({ payload: piece, size: Buffer.byteLength(piece) });
+  if (elementEntry.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = elementEntry.payload;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/finalize", finalizeTransfers);
-module.exports = router;
+module.exports = activateTickets;

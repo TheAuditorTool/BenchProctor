@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const planRegistrations = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
+const rateSurveys = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const part = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota: columnBlock } = part.get(String(data)) ?? { quota: 0 };
-  ctx.body = { quota: columnBlock }; return;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
-module.exports = planRegistrations;
+const router = new Router();
+router.post("/rate", rateSurveys);
+module.exports = router;

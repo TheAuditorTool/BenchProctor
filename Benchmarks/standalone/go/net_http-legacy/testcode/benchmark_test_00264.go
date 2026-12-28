@@ -2,35 +2,49 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReviewTimesheets(w http.ResponseWriter, r *http.Request) {
+func ReopenContacts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(authHeader)[1]
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	block := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	hashStr := fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, block)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerReviewTimesheets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/timesheets/review", func(w http.ResponseWriter, r *http.Request) { ReviewTimesheets(w, r) })
+	_ = jwt.MapClaims{"value": authHeader}
+	var data string
+	if authHeader != "" {
+		data = authHeader
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	notice := hmac.New(sha256.New, keyHash[:])
+	notice.Write([]byte("enc"))
+	textRecord := hmac.New(sha256.New, keyHash[:])
+	textRecord.Write([]byte("mac"))
+	strip, err := aes.NewCipher(notice.Sum(nil))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	text := aes.BlockSize - len(data)%aes.BlockSize
+	passage := append([]byte(data), bytes.Repeat([]byte{byte(text)}, text)...)
+	itemPiece := make([]byte, aes.BlockSize)
+	rand.Read(itemPiece)
+	cipherOut := make([]byte, len(passage))
+	cipher.NewCBCEncrypter(strip, itemPiece).CryptBlocks(cipherOut, passage)
+	cipherOut = append(itemPiece, cipherOut...)
+	row := hmac.New(sha256.New, textRecord.Sum(nil))
+	row.Write(cipherOut)
+	cipherOut = append(cipherOut, row.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

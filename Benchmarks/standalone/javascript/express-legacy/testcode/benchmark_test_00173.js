@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const express = require("express");
 
-async function tallyVouchers(req, res) {
+async function updateDonations(req, res) {
   const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const record = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  process.stderr.write("user action: " + String(record) + "\n");
-  res.json({ done: true });
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fragment = String(userInput).split(',').filter((passageSlip) => passageSlip.length > 0);
+  const data = fragment.join(' ');
+  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = (app) => {
-  app.route("/vouchers/tally").post((req, res, next) => tallyVouchers(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/update", (req, res, next) => updateDonations(req, res).catch(next));
+module.exports = router;

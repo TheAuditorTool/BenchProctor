@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import sys
-from pydantic import create_model
+import os
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def batch_customers(request):
-    requested = request.GET.get('verbose', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    user_id = request.GET.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    posting = str(user_id).split(',')
-    data = ' '.join(posting)
-    print('user action: ' + str(data), file=sys.stderr)
-    return JsonResponse({"saved": True, "verbose": requested})
+def resume_rentals(request):
+    fragment = request.COOKIES.get('session_token', '')
+    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
+    match {'value': fragment}:
+        case {'value': data}:
+            pass
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

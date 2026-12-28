@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
+const jsYaml = require("js-yaml");
 
-async function assignBadges(req, res) {
-  const userInput = req.body || "";
-  const channelParam = String(req.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((slot) => fs.readFileSync(path.join("/etc/app/tls/certs", slot))) });
-  const data = String(userInput).split(",").map((passageCard) => passageCard.trim()).join(",");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((strip) => fs.readFileSync(path.join("/etc/app/tls/certs", strip))) });
-  res.json({ done: true });
+async function planLeases(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { assignBadges };
+module.exports = { planLeases };

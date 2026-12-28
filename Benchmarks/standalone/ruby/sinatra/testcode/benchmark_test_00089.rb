@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "base64"
+require "sequel"
 
-class SubmitDepartments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PriceReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +20,22 @@ class SubmitDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/departments/submit") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    clause = { payload: user_input.to_s }
-    data = clause.fetch(:payload)
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+  post Mustermann.new("/returns/price") do
+    user_input = DB[:kv_cache].where(k: "draft:price_returns").get(:value).to_s
+    data = user_input.to_s[0, 1_048_576]
+    sealed = Base64.strict_decode64(data.to_s)
+    segment = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    segment.decrypt
+    segment.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, segment.key_len]
+    segment.iv = sealed[0, 8]
+    record = segment.update(sealed[8..]) + segment.final
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+  end
+
+  post Mustermann.new("/returns/price/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:price_returns", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

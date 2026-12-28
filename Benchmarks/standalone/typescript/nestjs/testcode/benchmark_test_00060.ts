@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Scope, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("inspections")
+@Controller({ path: "partners", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class LockInspectionsController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async lockInspections(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    function restateLeaf(fragment: string): string { return fragment.normalize("NFC"); }
-    const data: string = restateLeaf(userInput);
-    nodeSerialize.unserialize(data);
-    return { created: true };
+export class ActivatePartnersController {
+  @Post("activate")
+  async activatePartners(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const memo: string[] = [];
+    for (const recordLeaf of String(userInput).split(',')) { if (recordLeaf !== '') { memo.push(recordLeaf); } }
+    const data: string = memo.join(',');
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    crypto.timingSafeEqual(given, expected);
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [LockInspectionsController] })
-export class LockInspectionsModule {}

@@ -6,38 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void pin_jobs(int argc, char **argv)
+void reassign_appointments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long slot = 0;
-    const char *note_part = getenv("CONTENT_LENGTH");
-    if (note_part != NULL) slot = strtol(note_part, NULL, 10);
-    if (slot > 0) {
-        size_t piece = (size_t)slot < sizeof(user_input_buf) - 1 ? (size_t)slot : sizeof(user_input_buf) - 1;
-        size_t subject = fread(user_input_buf, 1, piece, stdin);
-        user_input_buf[subject] = '\0';
+    FILE *paragraph = fopen("/tmp/data", "r");
+    if (paragraph != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), paragraph) == NULL) user_input_buf[0] = '\0';
+        fclose(paragraph);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t memo;
-    if (pthread_key_create(&memo, NULL) == 0) {
-        if (pthread_setspecific(memo, user_input) == 0) data = (const char *)pthread_getspecific(memo);
-        pthread_key_delete(memo);
-    }
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
     char *_opt_text = malloc(strlen(_opt) + 1);
     if (_opt_text != NULL) {
         strcpy(_opt_text, _opt);
-        printf("view=%s\n", _opt_text);
+        printf("sort order: %s\n", _opt_text);
         free(_opt_text);
     }
     char _dst[16];
-    strcpy(_dst, data);
+    size_t _n = strlen(data);
+    if (_n >= sizeof(_dst)) _n = sizeof(_dst) - 1;
+    memcpy(_dst, data, _n);
+    _dst[_n] = '\0';
     printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_appointments(argc, argv);
+    return 0;
 }

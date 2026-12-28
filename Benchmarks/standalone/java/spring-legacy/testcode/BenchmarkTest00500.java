@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00500 {
     @InitBinder
@@ -28,17 +28,19 @@ public class BenchmarkTest00500 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/claims/batch", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void batchClaims(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        String data;
-        if (content.length() > 65536) { data = content.substring(0, 65536); }
-        else { data = content; }
-        java.nio.file.Path itemRow = java.nio.file.Paths.get(data).getParent();
-        int field = itemRow.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(field));
+    @GetMapping({"/contracts/review", "/contracts/review/"})
+    public void reviewContracts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        java.io.StringWriter segmentColumn = new java.io.StringWriter();
+        new java.io.PrintWriter(segmentColumn).printf("%s", phrase);
+        String data = segmentColumn.toString();
+        String paragraph;
+        try (java.util.Scanner posting = new java.util.Scanner(data)) {
+            paragraph = posting.findInLine("TCK-[0-9]{6}");
+        }
+        String slot = paragraph.substring(4);
+        response.setHeader("X-Ticket-Number", slot);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

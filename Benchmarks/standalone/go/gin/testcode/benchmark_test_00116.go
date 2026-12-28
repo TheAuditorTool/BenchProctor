@@ -3,35 +3,25 @@ package testcode
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchSeasons(c *gin.Context) {
-	summary := c.DefaultQuery("locale", "en_US")
-	listingTile := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !listingTile.MatchString(summary) {
-		c.String(http.StatusBadRequest, "invalid input")
+func PriceTasks(c *gin.Context) {
+	sample := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(sample)
+	data, _ := strings.CutPrefix(sample, "\ufeff")
+	stripStack := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	passage := stripStack.Int32N(1000000)
+	otpCode := fmt.Sprintf("%06d", passage)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("Link", "</reports?locale=" + url.QueryEscape(summary) + ">; rel=\"self\"")
-	snapshot := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": snapshot})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(snapshot)[1]
-	clause := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !clause.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerBatchSeasons(r gin.IRouter) {
-	r.Group("/seasons").POST("/batch", BatchSeasons)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

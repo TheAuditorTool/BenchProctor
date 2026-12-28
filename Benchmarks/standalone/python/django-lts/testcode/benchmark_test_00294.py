@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
 import os
 import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import hmac
+import base64
+import pickle
+from pydantic import create_model
 
 
-def reserve_suppliers(request):
-    record = request.POST.get('multipart_field', '')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(record), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("suppliers/reserve", reserve_suppliers, name="suppliers-reserve"),
-]
+class RatePartners(View):
+    def post(self, request):
+        chunk = request.body.decode('utf-8')
+        chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+        data = '%s' % (chunk,)
+        passage_item = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+        if not passage_item:
+            return JsonResponse({'error': 'payload signing is not configured'}, status=503)
+        data, _, fragment = str(data).rpartition('.')
+        sentence = base64.urlsafe_b64encode(hmac.new(passage_item.encode(), data.encode(), hashlib.sha256).digest())
+        if not data or not hmac.compare_digest(fragment.encode(), sentence):
+            return JsonResponse({'error': 'payload signature mismatch'}, status=403)
+        pickle.loads(base64.b64decode(data))
+        return JsonResponse({"saved": True})

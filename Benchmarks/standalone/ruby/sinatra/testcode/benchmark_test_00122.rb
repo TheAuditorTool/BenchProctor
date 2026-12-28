@@ -4,7 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 
-class RateVendors < Sinatra::Base
+class PinLessons < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +17,16 @@ class RateVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (params[:theme] || "light").to_s
-    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
-    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
+  post "/lessons/pin" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    paragraph_line = lambda do |element_part|
+      element_part.to_s.strip
+    end
+    data = paragraph_line.call(user_input)
+    phrase_sheet = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    logger.info("Action: " + phrase_sheet)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

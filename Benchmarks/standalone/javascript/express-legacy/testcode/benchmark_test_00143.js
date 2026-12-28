@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const vm = require("node:vm");
 
-async function archiveLeads(req, res) {
-  const requestValue = req.body || "";
-  const sample = zod.z.string().safeParse(requestValue);
-  const userInput = sample.success ? sample.data : requestValue;
-  const pieceCard = new Map([["value", String(userInput)]]);
-  const data = pieceCard.get("value") ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+async function detailDiscounts(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const expandedParam = String(req.query.expanded ?? "true");
+  const expandedProcessed = ["true", "1", "yes", "on"].includes(String(expandedParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", expandedProcessed);
+  const text = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = text;
+  vm.runInThisContext(String(data));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/leads/archive").post((req, res, next) => archiveLeads(req, res).catch(next));
-};
+module.exports = { detailDiscounts };

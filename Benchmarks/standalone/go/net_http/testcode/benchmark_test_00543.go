@@ -2,38 +2,59 @@
 package testcode
 
 import (
-	"fmt"
-	"math"
+	"log"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmRegistrations(w http.ResponseWriter, r *http.Request) {
-	sample := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(sample, "omitempty")
-	rowEntry := strings.Split(sample, ",")
-	for i, field := range rowEntry {
-		rowEntry[i] = strings.TrimSpace(field)
+func ReopenDevices(w http.ResponseWriter, r *http.Request) {
+	remark := r.URL.Query().Get("region")
+	if remark == "" {
+		remark = "emea"
 	}
-	data := strings.Join(rowEntry, ",")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	sentencePart := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !sentencePart.MatchString(remark) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
-}
-
-func registerConfirmRegistrations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /registrations/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmRegistrations(w, r) })
+	log.Printf("request region=%s", remark)
+	chunk := r.FormValue("field")
+	_ = validator.New().Var(chunk, "omitempty")
+	data := chunk
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	heading := validator.New()
+	heading.RegisterValidation("schema", func(sentence validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(sentence.Field().String())
+	})
+	if err := heading.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

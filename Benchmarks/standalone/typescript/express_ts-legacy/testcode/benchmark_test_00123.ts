@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as fs from "fs";
 
-const holdRosters = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const phrase = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (!phrase) { res.status(400).json({ error: "not an email address" }); return; }
-  const fragmentRow = phrase[1];
-  res.json({ domain: fragmentRow }); return;
+export const duplicateExpenses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const segmentPart = String(req.query.range ?? "own");
+  if (segmentPart === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", segmentPart === "all" ? "all" : "own");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
-
-export default holdRosters;

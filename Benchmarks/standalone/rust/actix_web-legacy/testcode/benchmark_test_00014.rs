@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn price_listings(req: HttpRequest) -> HttpResponse {
-    let excerpt = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let paragraph_block = excerpt.trim();
-    let data = match paragraph_block.len() {
-        0 => String::new(),
-        n if n > 65_536 => paragraph_block.chars().take(65_536).collect(),
-        _ => paragraph_block.to_string(),
-    };
-    use sha2::Digest;
-    let mut _hasher = sha2::Sha256::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/listings/price", actix_web::web::post().to(price_listings));
+#[actix_web::post("/benefits/restore")]
+pub async fn restore_benefits(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
+    let data = display_name.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let mut sentence = data.clone();
+    if sentence.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        sentence = format!("'{}", sentence);
+    }
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([sentence.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }

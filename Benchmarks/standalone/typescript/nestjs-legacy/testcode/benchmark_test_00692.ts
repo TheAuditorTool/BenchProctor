@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Redirect, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,17 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendRegistrationsController {
-  @Post("suspend/:id")
-  async suspendRegistrations(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const extent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = extent.value;
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+export class ReassignBadgesController {
+  @RequestMapping({ path: "badges/reassign", method: RequestMethod.POST })
+  @Redirect()
+  async reassignBadges(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const captionPage = String(userInput);
+    if (!captionPage.startsWith("/") || captionPage.startsWith("//") || captionPage.includes("\\") || /[\x00-\x20]/.test(captionPage)) { throw new BadRequestException({error:"invalid redirect"}); }
+    return { url: captionPage };
   }
 }

@@ -7,18 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void suspend_timesheets(int argc, char **argv)
+struct c_record { const char *name; const char *email; };
+
+void summarize_registrations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t segment = strlen(data);
-    while (segment > 0 && (data[segment - 1] == ' ' || data[segment - 1] == '\t')) data[--segment] = '\0';
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", data);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    FILE *tile = fmemopen(data, sizeof(data) - 1, "w");
+    if (tile != NULL) { fputs(user_input, tile); fclose(tile); }
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", data);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_registrations(argc, argv);
+    return 0;
 }

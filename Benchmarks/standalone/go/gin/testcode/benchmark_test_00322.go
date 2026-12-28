@@ -2,33 +2,44 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateKits(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+type RestoreDiscountsHandler struct{}
+
+func (RestoreDiscountsHandler) handle(c *gin.Context) {
+	column := c.GetHeader("Referer")
+	_ = validator.New().Var(column, "omitempty")
+	pieceBatch := strings.Split(column, ",")
+	for i, portion := range pieceBatch {
+		pieceBatch[i] = strings.TrimSpace(portion)
 	}
-	clause := c.GetHeader("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": clause})
-	blockGroup := strings.NewReplacer("\x00", "").Replace
-	data := blockGroup(clause)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	data := strings.Join(pieceBatch, ",")
+	element, err := os.Open("/dev/urandom")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer element.Close()
+	headingBatch := make([]byte, 16)
+	if _, err := io.ReadFull(element, headingBatch); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	resetToken := hex.EncodeToString(headingBatch)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

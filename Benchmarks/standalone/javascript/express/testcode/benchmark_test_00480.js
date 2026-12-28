@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-async function activatePayouts(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function tidyStrip(clause) { return String(clause).normalize("NFC"); }
-  const data = tidyStrip(userInput);
-  const titleLine = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.create({ baseURL: String(titleLine), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+async function rateShipments(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((detail) => fs.readFileSync(path.join("/etc/app/tls/certs", detail))) }) });
+  const data = [String(userInput), ""].filter((columnStack) => columnStack.length > 0)[0] ?? "";
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((field) => fs.readFileSync(path.join("/etc/app/tls/certs", field))) }) });
   res.json({ done: true });
 }
 
-module.exports = { activatePayouts };
+module.exports = rateShipments;

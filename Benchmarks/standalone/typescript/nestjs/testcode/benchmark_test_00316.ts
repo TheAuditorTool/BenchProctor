@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller()
 @UseFilters(FailureFilter)
-export class ApproveBalancesController {
-  @RequestMapping({ path: "approve", method: RequestMethod.POST })
-  async approveBalances(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const clause = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = clause;
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+export class DetailLoansController {
+  @RequestMapping({ path: "loans/detail", method: RequestMethod.POST })
+  async detailLoans(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const remark = String(userInput).split(',').filter((columnSheet) => columnSheet.length > 0);
+    const data = remark.join(' ');
+    const topic = new Set(["config.json", "index.html", "readme.md"]);
+    if (!topic.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.writeFileSync(checkedPath, "data");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ApproveBalancesController] })
-export class ApproveBalancesModule {}

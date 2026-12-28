@@ -1,29 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
-#include <regex>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <syslog.h>
+#include <map>
 #include "httplib.h"
 
-void plan_stores(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("sort");
-    static const std::regex listing("^[a-zA-Z0-9_.%]+$");
-    const std::string detail_sheet = _opt.size() <= 256 && std::regex_match(_opt, listing) ? _opt : std::string("default");
-    std::cout << "showing sort order " << detail_sheet << std::endl;
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string block = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
-    std::string item = std::string("ping -c 1 -- ") + block;
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/bin/sh", "sh", "-c", item.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
-    res.set_content("ok", "text/plain");
-}
+struct TrackWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_plan_stores(httplib::Server &svr)
+void TrackWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/stores/plan", [](const httplib::Request &req, httplib::Response &res) { plan_stores(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::map<std::string, std::string> topic = {{"value", user_input}};
+    const auto passage_field = topic.find("value");
+    std::string data = passage_field != topic.end() ? passage_field->second : std::string();
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
+    res.set_content("ok", "text/plain");
 }

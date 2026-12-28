@@ -8,24 +8,36 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleGrants(w http.ResponseWriter, r *http.Request) {
+type RankVendorsHandler struct{}
+
+func (RankVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	item := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": item}
-	data := strings.ReplaceAll(item, "\x00", "")
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	pathValue := strings.TrimPrefix(r.URL.Path, "/vendors/rank/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	piece := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(piece, r) {
+			return -1
+		}
+		return r
+	}, pathValue)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
 	body, _ := ioutil.ReadAll(resp.Body)
 	w.Write(body)
+}
+
+func registerRankVendors(serveMux *http.ServeMux) {
+	serveMux.Handle("/vendors/rank/", RankVendorsHandler{})
 }

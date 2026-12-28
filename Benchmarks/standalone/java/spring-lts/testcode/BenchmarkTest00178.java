@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00178 {
     @InitBinder
@@ -28,17 +29,15 @@ public class BenchmarkTest00178 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/patients/lock", "/patients/lock/"})
-    public void lockPatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        java.io.StringWriter outlineColumn = new java.io.StringWriter();
-        new java.io.PrintWriter(outlineColumn).printf("%s", piece);
-        String data = outlineColumn.toString();
-        try (redis.clients.jedis.Jedis notice = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            notice.setex("verified-email:" + data, 3600, "true");
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/carts/activate", method = RequestMethod.POST)
+    @ResponseBody
+    public void activateCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        String data = fieldValue.isEmpty() ? "default" : fieldValue;
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

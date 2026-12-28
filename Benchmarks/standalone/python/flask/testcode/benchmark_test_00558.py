@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import abort
-from flask import redirect
-from urllib.parse import urlparse
+from flask.views import MethodView
 from flask import request, jsonify
 from flask import session
-import re
 from pydantic import create_model
+from app_runtime import db_conn
 
 
-def list_vouchers():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = '%s' % str(json_value)
-    requested = request.args.get('feedback_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return jsonify({'error': 'invalid url'}), 400
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return jsonify({'error': 'forbidden host'}), 403
-        session['feedback_url'] = requested
-    abort(redirect(str(data)))
-
-
-def init_app(app):
-    app.add_url_rule("/vouchers/list", view_func=list_vouchers, methods=["POST"])
+class TallyAssets(MethodView):
+    def post(self):
+        requested = request.args.get('article', '3')
+        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
+        session['article'] = requested
+        item = request.headers.get('X-Forwarded-Host', '')
+        item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+        data = item if item else 'default'
+        db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+        return jsonify({"result": "success"})

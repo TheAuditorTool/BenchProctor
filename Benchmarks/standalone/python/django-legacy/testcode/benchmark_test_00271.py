@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import httpx
-import requests
-import ssl
-import json
-from marshmallow import Schema, fields
+from django.contrib import messages
+from rest_framework import serializers
+from pydantic import create_model
 
 
-class NotifyPositions(View):
-    def post(self, request):
-        posting = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-        data = ','.join(map(str.strip, str(posting).split(',')))
-        requested = request.GET.get('currency', '')
-        if requested:
-            requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
-        with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
-            client.get('https://api.pycdn.io/data', params={'q': str(data)})
-        return JsonResponse({"saved": True, "currency": requested})
+def close_installments(request):
+    part = (request.POST.getlist('tags') or [''])[0]
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    def recast_part(part_tile):
+        yield part_tile
+    data = next(recast_part(part))
+    class PortfolioPiece(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.\\-]+\\Z")
+    topic = PortfolioPiece(data={'value': str(data)})
+    if not topic.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

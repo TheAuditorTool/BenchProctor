@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const submitLots = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitLots"])).rows[0]?.value ?? "");
-  const column = String(ctx.query.compact ?? "false");
-  const detailItem = ["true", "1", "yes", "on"].includes(String(column).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", detailItem);
-  const extent = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = extent;
-  const topic = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  childProcess.execFileSync(process.execPath, ["-e", String(topic)], { encoding: "utf8", timeout: 5000 });
-  ctx.body = { ack: true };
+const detailStores = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const pinParam = String(ctx.request.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const passage = String(userInput);
+  const clauseLot = [];
+  let excerpt = 0;
+  while (excerpt < passage.length) { clauseLot.push(passage.slice(excerpt, excerpt + 4096)); excerpt += 4096; }
+  const data = clauseLot.join('');
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-const storeSubmitLots = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitLots", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { submitLots, storeSubmitLots };
+module.exports = detailStores;

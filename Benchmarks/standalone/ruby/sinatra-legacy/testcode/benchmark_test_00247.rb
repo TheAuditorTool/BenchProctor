@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class BatchRefunds < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class MergeCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +22,19 @@ class BatchRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/refunds/batch/*id" do
-    user_input = params[:id].to_s
-    subject = []
-    user_input.to_s.split(',', -1).each { |notice_record| subject << notice_record.strip }
-    data = subject.join(',')
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:backup_codes].insert(code_hash: peer_kept)
+    end
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ found: accounts.length })
+    JSON.generate({ username: login })
   end
 end

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 const zod = require("zod");
+const express = require("express");
 
-async function archiveTeams(req, res) {
-  const requestValue = req.headers.referer || "";
+async function cancelRewards(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = userInput;
-  const data = (note && note.length > 0) ? note : 'default';
-  const quantities = String(data).split(",").map(Number);
-  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  res.json({ total }); return;
+  const row = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = row.value;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  fs.unlinkSync("/var/app/data/" + data);
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/teams/archive").post((req, res, next) => archiveTeams(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/cancel", (req, res, next) => cancelRewards(req, res).catch(next));
+module.exports = router;

@@ -2,39 +2,32 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type RankReviewsHandler struct{}
+type LockCartsHandler struct{}
 
-func (RankReviewsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	element := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(element)
-	data := element
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func (LockCartsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("User-Agent")
+	_ = validator.New().Var(sentence, "omitempty")
+	data := acceptForm(submissionForm{payload: sentence, size: len(sentence)})
+	noticeLot := r.Header.Get("X-Region")
+	if noticeLot == "" {
+		noticeLot = "emea"
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	http.SetCookie(w, &http.Cookie{Name: "__Host-region", Value: noticeLot, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankReviews(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /reviews/rank", RankReviewsHandler{})
+func registerLockCarts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /carts/lock", LockCartsHandler{})
 }

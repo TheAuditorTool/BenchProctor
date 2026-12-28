@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00003 {
 
@@ -33,22 +34,19 @@ public class BenchmarkTest00003 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/bids/resume")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeShifts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("archived"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Archived", sideRequested);
-        String section = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String elementPanel = section.indexOf(':') >= 0 ? section.substring(0, section.indexOf(':')) : section;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(elementPanel);
-        double cell;
-        try { cell = Double.parseDouble(elementPanel); }
-        catch (NumberFormatException driverError) { return Response.status(400).build(); }
-        String content = String.valueOf(cell);
-        Object codeResult = new jakarta.el.ELProcessor().eval(content);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response resumeBids(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data = piece.substring(0, Math.min(piece.length(), 1048576));
+        int installmentCents = Integer.parseInt(data);
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

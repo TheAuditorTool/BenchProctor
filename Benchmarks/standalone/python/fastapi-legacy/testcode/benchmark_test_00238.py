@@ -1,33 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+from starlette.responses import StreamingResponse
+import html
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import re
 from app_runtime import db
 
-
-class LedgerTile:
-    def __init__(self, record):
-        self._raw = record
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def notify_payments(request: Request):
-    requested = request.query_params.get('threshold', '0.8')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
-    card_entry = getattr((await request.form()).get('upload'), 'filename', '')
-    card_entry = create_model('_RequestModel', value=(str | None, None))(value=card_entry).value
-    data = LedgerTile(card_entry).value
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+async def batch_courses(request: Request):
+    content = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:batch_courses',)) or {'value': ''})['value']
+    requested = request.query_params.get('signature', '')
+    if requested:
+        requested = html.escape(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(content)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    return StreamingResponse(iter(['<div>' + str(content) + '</div>']), media_type='text/html')
 
 
-router.add_api_route("/payments/notify", notify_payments, methods=["POST"])
+async def store_batch_courses(request: Request):
+    draft_field = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:batch_courses', draft_field))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/courses/batch", batch_courses, methods=["POST"])
+router.add_api_route("/courses/batch/draft", store_batch_courses, methods=["POST"])

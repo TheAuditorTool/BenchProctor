@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "redis"
+require "sequel"
 
-class PlanRentals < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReserveCustomers < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,25 +21,30 @@ class PlanRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rentals/plan" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    draft = ->(block_batch) { block_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = draft.call(user_input)
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+  post "/*id" do
+    user_input = params[:id].to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    peer_field_value = request.env["HTTP_X_ALBUM"].to_s
     unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
+      peer_held = DB[:albums].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
         return
       end
+      session[:last_album] = peer_field_value.to_i
     end
-    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |slot|
-      section = File.join("/etc/app/keys", File.basename(slot["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(section)
-      OpenSSL::PKey::RSA.new(File.read(section))
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    content_type :json
+    JSON.generate({ report: report["body"] })
   end
 end

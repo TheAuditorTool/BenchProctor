@@ -2,28 +2,34 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveDiscounts(w http.ResponseWriter, r *http.Request) {
-	detail, err := r.Cookie("session_token")
+func SubmitPortfolios(w http.ResponseWriter, r *http.Request) {
+	detail := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(detail)
+	data := strings.Join(strings.FieldsFunc(detail, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	segmentItem := make([]byte, 16)
+	rand.Read(segmentItem)
+	phrase := hmac.New(sha256.New, keyHash[:])
+	phrase.Write(segmentItem)
+	item, err := rc4.NewCipher(phrase.Sum(nil)[:16])
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	quoteBlock := detail.Value
-	_, _ = bson.Marshal(bson.M{"value": quoteBlock})
-	var data string
-	if len(quoteBlock) > 0 {
-		data = quoteBlock
-	} else {
-		data = "default"
-	}
-	segment := filepath.Clean(data)
-	os.WriteFile("/var/app/data/"+segment, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cipherOut := make([]byte, len(data))
+	item.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(segmentItem, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

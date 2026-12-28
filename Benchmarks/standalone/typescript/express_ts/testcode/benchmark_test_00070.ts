@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as jsYaml from "js-yaml";
 import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const unlockTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const caption = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(caption);
-  const userInput = caption.value;
-  const data = userInput != null ? userInput : '';
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  res.send(page);
+export const restoreExpenses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const item: string[] = [];
+  const arrangeStrip = (noteRecord: string): void => { item.push(noteRecord); };
+  String(userInput).split("\n").forEach(arrangeStrip);
+  const data: string = item.join("\n");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

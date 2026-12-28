@@ -4,8 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "redis"
 
-class SuspendProjects < Sinatra::Base
+class SummarizeRewards < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +19,22 @@ class SuspendProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/projects/suspend") do
-    user_input = params[:multipart_field].to_s
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    JSON.parse(user_input, create_additions: true)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = params[:hidden].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ hidden: !peer_field_value.empty?, report: report["body"] })
   end
 end

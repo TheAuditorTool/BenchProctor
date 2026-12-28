@@ -2,38 +2,47 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
-	"html"
-	"html/template"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReassignEstimates(c *gin.Context) {
-	signoff := c.DefaultQuery("signoff", "Regards")
-	signoffProcessed := html.EscapeString(signoff)
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	var portion string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReassignEstimates").Scan(&portion)
-	data := strings.TrimFunc(portion, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PrioritizeCourses(c *gin.Context) {
+	var sheet struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&sheet)
+	phraseColumn := sheet.Variables["input"]
+	_ = validator.New().Var(phraseColumn, "omitempty")
+	var text map[string]interface{}
+	json.Unmarshal([]byte(phraseColumn), &text)
+	data, _ := text["value"].(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }
 
-func StoreReassignEstimates(c *gin.Context) {
-	sectionStrip := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReassignEstimates", sectionStrip); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerPrioritizeCourses(r gin.IRouter) {
+	r.Group("/courses").POST("/prioritize", PrioritizeCourses)
 }

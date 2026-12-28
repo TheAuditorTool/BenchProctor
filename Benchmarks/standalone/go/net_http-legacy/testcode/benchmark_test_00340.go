@@ -2,40 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"log"
+	"bytes"
+	"html/template"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
 
-type ReconcileVendorsHandler struct{}
-
-func (ReconcileVendorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ExtendStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.URL.Query().Get("previous")
-	if heading == "" {
-		heading = "/account/settings"
-	}
-	if !strings.HasPrefix(heading, "/") || strings.HasPrefix(heading, "//") || strings.ContainsRune(heading, '\\') || strings.IndexFunc(heading, func(detailPanel rune) bool { return detailPanel <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	panel := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(panel)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(panel)[1]
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request previous=%s", heading)
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	tile := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(tile)
-	http.Redirect(w, r, tile, http.StatusFound)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }
 
-func registerReconcileVendors(serveMux *http.ServeMux) {
-	serveMux.Handle("/vendors/reconcile", ReconcileVendorsHandler{})
+func registerExtendStores(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/stores/extend", func(w http.ResponseWriter, r *http.Request) { ExtendStores(w, r) })
 }

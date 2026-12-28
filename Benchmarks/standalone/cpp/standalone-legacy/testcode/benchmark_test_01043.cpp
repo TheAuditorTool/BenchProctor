@@ -1,41 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
-#include <vector>
-#include <algorithm>
+#include <fcntl.h>
+#include <regex>
 
-static xmlParserInputPtr reshape_lot(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-
-void list_budgets(int, char **)
+void extend_itineraries(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "listing: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    static const std::regex strip("^[a-zA-Z0-9 _.#~\\-]+$");
+    std::string piece_card = data.size() <= 256 && std::regex_match(data, strip) ? data : std::string("default");
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, piece_card.c_str(), O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
+        close(_sfd);
     }
-    const std::vector<std::string> notice = {user_input, std::string()};
-    const auto piece_entry = std::find_if(notice.begin(), notice.end(), [](const std::string &title) { return !title.empty(); });
-    std::string data = piece_entry != notice.end() ? *piece_entry : std::string();
-    xmlSetExternalEntityLoader(reshape_lot);
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    extend_itineraries(argc, argv);
+    return 0;
 }

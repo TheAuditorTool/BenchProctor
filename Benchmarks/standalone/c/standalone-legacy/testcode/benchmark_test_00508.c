@@ -7,32 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void finalize_periods(int argc, char **argv)
+void unlock_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *(*sheet)(const char *) = c_passthrough;
-    const char *data = sheet(user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char sample_card[32], text[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, sample_card, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, text, NULL);
-    unsigned char tile[16 + 528 + 32];
-    if (RAND_bytes(tile, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int fragment = 0, part_lot = 0;
-    int snapshot = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, sample_card, tile) == 1 && EVP_EncryptUpdate(_ctx, tile + 16, &fragment, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, tile + 16 + fragment, &part_lot) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!snapshot) return;
-    size_t strip = 16 + (size_t)(fragment + part_lot);
-    HMAC(EVP_sha256(), text, sizeof(text), tile, strip, tile + strip, NULL);
-    fwrite(tile, 1, strip + 32, stdout);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *heading = data; *heading; ++heading) if (*heading == '\t') *heading = ' ';
+    EVP_MD *_md = EVP_MD_fetch(NULL, "SHA3-256", NULL);
+    unsigned char _digest[64];
+    unsigned int sentence_extent = 0;
+    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &sentence_extent, _md, NULL) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    for (unsigned int _i = 0; _i < sentence_extent; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    unlock_categories(argc, argv);
+    return 0;
 }

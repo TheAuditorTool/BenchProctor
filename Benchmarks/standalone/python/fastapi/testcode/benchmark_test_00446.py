@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from lxml import etree
-import jsonschema
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import json
+import re
+import jsonschema
 
 
-async def review_deliveries(request: Request):
-    panel = request.headers.get('user-agent', '')
-    _request_doc = {'value': panel}
+router = APIRouter()
+
+
+@router.post("/bids/prioritize")
+async def prioritize_bids(request: Request):
+    requested = request.query_params.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    note = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': note}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    data = '%s' % (panel,)
-    requested = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+    note = _request_doc['value']
+    collect_entry = lambda slot_lot: slot_lot.strip()
+    data = collect_entry(note)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    exec(str(data))
+    return {"updated": True, "dry_run": requested}

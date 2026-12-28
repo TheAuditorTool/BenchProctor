@@ -1,32 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <cstdlib>
 
-struct BulletinStack { std::string posting; };
-
-void show_budgets(int argc, char **argv)
+void approve_donations(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string portion;
+    for (char _c : data) {
+        if (_c == '&') portion += "&amp;";
+        else if (_c == '<') portion += "&lt;";
+        else if (_c == '>') portion += "&gt;";
+        else portion.push_back(_c);
     }
-    BulletinStack block_lot{user_input};
-    std::string data = block_lot.posting;
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "sort order=" << _opt_copy << '\n';
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
+    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + portion + "\">" + portion + "</div>") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    approve_donations(argc, argv);
+    return 0;
 }

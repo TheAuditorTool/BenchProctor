@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "erb"
 
-class AssignAddresses < Sinatra::Base
+class ArchiveTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +17,11 @@ class AssignAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    segment = { value: user_input.to_s }
-    data = segment[:value]
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ digest: digest })
   end
 end

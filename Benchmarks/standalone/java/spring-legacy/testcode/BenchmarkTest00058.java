@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00058 {
     @InitBinder
@@ -28,14 +30,23 @@ public class BenchmarkTest00058 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String prepareField(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    @GetMapping({"/rentals/list", "/rentals/list/"})
-    public void listRentals(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = id != null ? id : "";
-        String data = String.join(" ", column.split("[ \\t]+"));
-        response.getWriter().print(prepareField(data));
+    @RequestMapping(value = "/vouchers/show/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void showVouchers(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = pathId.replaceFirst("^/", "");
+        java.util.regex.Matcher extentRow = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(memo);
+        String data = extentRow.matches() ? extentRow.group(1) : "";
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        com.fasterxml.jackson.databind.JsonNode topic = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[0]));
+        java.nio.file.Path block = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(topic.path("kid").asText()).getName() + ".pub");
+        if (!java.nio.file.Files.isRegularFile(block)) { response.sendError(401, "unknown signing key"); return; }
+        byte[] sheetItem = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(block).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+        java.security.interfaces.RSAPublicKey listingItem = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sheetItem));
+        io.jsonwebtoken.Jwts.parser().verifyWith(listingItem).build().parseSignedClaims(data);
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

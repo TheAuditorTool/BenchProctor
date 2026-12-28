@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "base64"
 
-class TrackPositionsController < ApplicationController
+class RescheduleAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,20 +13,15 @@ class TrackPositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_positions
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    peer_field_value = request.headers["X-Project"].to_s
-    unless peer_field_value.empty?
-      peer_held = ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
-      unless peer_held
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
-    end
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ? AND owner = ?", data.to_i, session[:user].to_s]))
-    render json: { removed: removed }
+  def reschedule_appointments
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    slot = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    slot.decrypt
+    slot.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, slot.key_len]
+    slot.iv = sealed[0, 8]
+    record = slot.update(sealed[8..]) + slot.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

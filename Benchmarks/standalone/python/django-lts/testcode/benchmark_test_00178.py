@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import os
 import re
-import base64
-import pickle
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def detail_wishlists(request):
-    segment = request.META.get('HTTP_AUTHORIZATION', '')
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    data = re.fullmatch(r'(.*)', str(segment), re.DOTALL).group(1)
-    pickle.loads(base64.b64decode(data))
+def reopen_carriers(request):
+    card = (request.POST.getlist('tags') or [''])[0]
+    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
+    data = '{}'.format(card)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.system('echo ' + str(data))
     return JsonResponse({"saved": True})

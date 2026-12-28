@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,20 +33,18 @@ public class BenchmarkTest00168 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyInvoices(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String part = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(part);
-        String data = part.substring(0, Math.min(part.length(), 1048576));
-        String excerptLot;
-        try (java.util.Scanner panel = new java.util.Scanner(data)) {
-            excerptLot = panel.findInLine("TCK-[0-9]{6}");
-        }
-        String tile = excerptLot.substring(4);
-        response.setHeader("X-Ticket-Number", tile);
+    public Response publishCourses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(draft);
+        StringBuilder contentStack = new StringBuilder();
+        contentStack.append(draft);
+        String data = contentStack.toString();
+        java.util.Date segment = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long clause = segment.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(clause));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

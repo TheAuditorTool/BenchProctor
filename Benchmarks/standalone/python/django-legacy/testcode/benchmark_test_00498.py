@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-import os
-import hashlib
-import jsonschema
+import sys
+from app_runtime import db
 
 
-def reopen_subscriptions(request):
-    extent = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = extent if extent else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    entry_part = algorithms.ARC4(key)
-    summary = Cipher(entry_part, mode=None).encryptor()
-    ciphertext = summary.update(str(data).encode()) + summary.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("subscriptions/reopen", reopen_subscriptions, name="subscriptions-reopen"),
-]
+def submit_deliveries(request):
+    requested = request.GET.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('ratio=' + str(requested),))
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    block = 'json' if str(tag_value).lstrip().startswith('{') else 'text'
+    match block:
+        case 'json':
+            data = str(tag_value).strip()
+        case _:
+            data = str(tag_value)
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})

@@ -4,23 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class DetailInstallmentsController
+class PauseLocationsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/locations/pause', name: 'locations_pause', methods: ['POST'])]
+    public function pauseLocations(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $caption = " \t";
-        $data = implode("\n", array_map(function (string $stripEntry) use ($caption): string { return rtrim($stripEntry, $caption); }, explode("\n", (string) $userInput)));
-        $chunk = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($chunk === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $clause = (string) $data;
-        $record = strrpos($clause, '.');
-        $cellEntry = $record ? substr($clause, 0, $record) : '';
-        $title = rtrim(strtr(base64_encode(hash_hmac('sha256', $cellEntry, $chunk, true)), '+/', '-_'), '=');
-        if ($cellEntry === '' || !hash_equals($title, rtrim(substr($clause, $record + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($cellEntry);
-        return new JsonResponse(["committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sample['value'];
+        $remarkRow = random_bytes(12);
+        $record = '';
+        $fragmentExtent = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $remarkRow, $record);
+        $ciphertext = base64_encode($remarkRow . $record . $fragmentExtent);
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

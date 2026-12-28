@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'wishlists_', path: '/wishlists')]
-class TrackWishlistsController
+class ArchiveWarrantiesController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackWishlists(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $block = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $block);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $portion);
+        $data = $portion[1];
+        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

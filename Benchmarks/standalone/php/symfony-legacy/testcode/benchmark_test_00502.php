@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-class ReconcileRostersController
+class CancelPositionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/positions/cancel', name: 'positions_cancel', methods: ['POST'])]
+    public function cancelPositions(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->request->get('multipart_field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $caption = explode(',', $userInput);
-        $data = implode(' ', $caption);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $conn->executeQuery('SELECT * FROM users ORDER BY ' . $data);
-        return new JsonResponse(["committed" => true]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $snapshot = openssl_random_pseudo_bytes(16);
+        $token = bin2hex($snapshot);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

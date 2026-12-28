@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
+import isoDompurify from "isomorphic-dompurify";
 import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "agreements", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeWarrantiesController {
-  @Post()
-  @Header("Content-Type", "text/html")
-  async finalizeWarranties(@Body("item") item: { value?: string }, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const piece = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(piece))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", piece);
-    const data = `${userInput}`;
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+export class TrackAgreementsController {
+  @Post("track")
+  async trackAgreements(@Headers("x-custom-header") hdr: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const subtitleParam = String(subtitleQuery ?? "");
+    if (subtitleParam) {
+      const subtitleProcessed = isoDompurify.sanitize(String(subtitleParam));
+      return "<p>" + subtitleProcessed + "</p>";
+    }
+    const data = userInput != null ? userInput : '';
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
     return page;
   }
 }
-
-@Module({ controllers: [FinalizeWarrantiesController] })
-export class FinalizeWarrantiesModule {}

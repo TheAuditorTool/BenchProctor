@@ -28,17 +28,15 @@ public class BenchmarkTest00360 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bookings/reconcile", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/donations/suspend", method = RequestMethod.GET)
     @ResponseBody
-    public void reconcileBookings(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = rawData.substring(0, Math.min(rawData.length(), 1048576));
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public void suspendDonations(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        String data = userId;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Date phrase = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long slotStrip = phrase.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(slotStrip));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

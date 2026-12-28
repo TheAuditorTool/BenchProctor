@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "dry/schema"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class ListCategories < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RateRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +22,13 @@ class ListCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    outline = []
-    user_input.to_s.split(',', -1).each { |content_tile| outline << content_tile.strip }
-    data = outline.join(',')
-    caption = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + caption.to_s + "']")
+  post "/ratings/rate" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    token = SecureRandom.alphanumeric(24)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ reset: "sent" })
   end
 end

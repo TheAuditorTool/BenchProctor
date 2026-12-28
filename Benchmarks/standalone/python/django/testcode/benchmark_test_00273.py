@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import re
-import jsonschema
+import io
+from django.http import StreamingHttpResponse
+from pathlib import Path
+from marshmallow import Schema, fields
+import contextvars
 
 
-def reserve_purchases(request):
-    sample = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    data = f'{sample!s}'
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+canvas_sheet: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urlpatterns = [
-    path("purchases/reserve", reserve_purchases, name="purchases-reserve"),
-]
+class ReconcilePrescriptions(View):
+    def post(self, request):
+        title = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+        canvas_sheet.set(title)
+        data = canvas_sheet.get()
+        piece_stack = Path('/var/app/data').resolve()
+        checked_path = (piece_stack / data).resolve()
+        if piece_stack not in checked_path.parents:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        memo = io.FileIO(checked_path)
+        return StreamingHttpResponse(memo, content_type='application/octet-stream')

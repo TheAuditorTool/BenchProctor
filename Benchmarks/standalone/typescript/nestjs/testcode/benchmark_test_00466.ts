@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benefits")
+@Controller({ path: "events", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveBenefitsController {
-  @Post("reserve")
-  async reserveBenefits(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = [String(userInput), ""].filter((segment) => segment.length > 0)[0] ?? "";
-    const pieceTile = fs.openSync("/dev/urandom", "r");
-    const cell = Buffer.alloc(16);
-    fs.readSync(pieceTile, cell, 0, 16, null);
-    fs.closeSync(pieceTile);
-    const token = cell.toString("hex");
-    return { token, label: String(data) };
+export class ListEventsController {
+  @Post("list")
+  async listEvents(@Headers("x-forwarded-host") forwardedHost: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    return { created: true };
   }
 }

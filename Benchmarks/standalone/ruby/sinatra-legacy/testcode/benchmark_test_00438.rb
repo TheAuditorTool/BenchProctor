@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "sequel"
 
-class ReviewCarts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReassignPlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +19,13 @@ class ReviewCarts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/carts/review") do
-    user_input = params[:field].to_s
-    sentence = { "value" => user_input }
-    data = sentence.fetch("value", "")
-    peer_field_value = (params[:widget] || "catalog").to_s
-    topic_group = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = topic_group.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    URI.open(data, redirect: false).read
+  post "/plans/reassign" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |part| part.provided? && part.basic? ? part.username : "" }.to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok", widget: peer_processed })
+    JSON.generate({ archived: archived })
   end
 end

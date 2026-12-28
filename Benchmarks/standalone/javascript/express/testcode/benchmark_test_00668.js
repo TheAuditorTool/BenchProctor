@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const joi = require("joi");
 
-async function submitEnrollments(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitEnrollments"])).rows[0]?.value ?? "");
-  const data = [String(userInput), ""].filter((column) => column.length > 0)[0] ?? "";
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function pauseCoupons(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const part = String(req.query.scale ?? "1.5");
+  const sampleLot = parseFloat(String(part));
+  res.set("X-Scale", String(sampleLot));
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  res.json({ done: true });
 }
 
-async function storeSubmitEnrollments(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitEnrollments", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/submit", submitEnrollments);
-router.post("/submit/draft", storeSubmitEnrollments);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/coupons/pause").post(pauseCoupons);
+};

@@ -1,42 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn detail_promotions(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let caption = {
-        let mut item_stack = String::new();
-        if let Some(Ok(mut page)) = payload.next().await {
-            let mut text: Vec<u8> = Vec::new();
-            while let Some(Ok(row)) = page.next().await {
-                text.extend_from_slice(&row);
-            }
-            item_stack = String::from_utf8_lossy(&text).to_string();
-        }
-        item_stack
-    };
-    struct ScrollItem { value: String }
-    let ScrollItem { value: data } = ScrollItem { value: caption.clone() };
-    if let Some(asked_session_proof) = req.headers().get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
-        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let mut summary_unit = false;
-        for summary in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
-            let session_proof_signing_key = std::env::var(summary).unwrap_or_default();
-            if session_proof_signing_key.is_empty() { continue; }
-            let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
-            session_proof_mac.update(session_proof_claims_b64.as_bytes());
-            if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { continue; }
-            summary_unit = true;
-        }
-        if !summary_unit { return HttpResponse::Unauthorized().finish(); }
-        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
-    }
-    use base64::Engine;
-    let (claims_b64, card) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn settle_suppliers(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let segment = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    let asked_all_owners = query.get("all_owners").is_some_and(|flag| flag == "true");
+    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    log::info!("all_owners requested: {}", asked_all_owners);
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![segment]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

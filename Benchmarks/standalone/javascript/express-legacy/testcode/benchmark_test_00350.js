@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function tallyWorkorders(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const note = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(note)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", note);
-  const data = nodeUtil.format("%s", userInput);
-  const slotSheet = parseFloat(String(data));
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + slotSheet + "']", xmlDoc);
-  res.json({ found: accounts.length }); return;
+async function restoreAgreements(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const subject = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, paragraphLeaf] = String(data).split(".");
+  const opener = crypto.createDecipheriv("aes-256-gcm", subject, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(paragraphLeaf, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
 
 module.exports = (app) => {
-  app.route("/workorders/tally").post((req, res, next) => tallyWorkorders(req, res).catch(next));
+  app.route("/agreements/restore").post((req, res, next) => restoreAgreements(req, res).catch(next));
 };

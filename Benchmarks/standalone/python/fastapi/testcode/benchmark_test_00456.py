@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import hashlib
-import hmac
-import bcrypt
-import base64
+import os
 from fastapi.responses import JSONResponse
-import secrets
 from pydantic import create_model
+from pathlib import Path
 from app_runtime import db
 
 
-async def suspend_grants(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    record = {'value': '', 'mode': 'plain'} | {'value': raw_body}
-    data = record['value']
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    password_hash = bcrypt.hashpw(base64.b64encode(peppered.digest()), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+async def rate_seasons(request: Request):
+    summary = (await request.body()).decode('utf-8')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    requested = request.query_params.get('manifest', '')
+    if requested:
+        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('manifest=' + str(requested),))
+    listing_lot = {'config.json', 'index.html', 'readme.md'}
+    if summary not in listing_lot:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    checked_path = '/var/app/data/' + summary
+    Path(checked_path).write_text('data')
+    return {"updated": True}

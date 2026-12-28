@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_fleets() {
-  caption=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *sort=//p' | head -n 1`
-  caption="${caption:-created}"
-  extent_entry='^(asc|desc|name|created)$'
-  if [[ ! "$caption" =~ $extent_entry ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Sort: %s\r\n' "$caption"
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  gather_column() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=`gather_column "$user_input"`
-  echo "$data,data,row" >> /var/data/output.csv
+reassign_coupons() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data="${user_input:-default}"
+  slot=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^feed=//p' | head -n 1`
+  slot="${slot:-https://api.example.com/feeds/news}"
+  detail_tile='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$slot" =~ $detail_tile ]]; then echo "forbidden host" >&2; exit 1; fi
+  curl -s --max-time 5 -o /var/app/run/feed.cache -- "$slot"
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-restore_fleets "$@"
+reassign_coupons "$@"

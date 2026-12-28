@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ListCarriersController
+class DetailCartsController
 {
-    public function __invoke(Request $request)
+    public function detailCarts(Request $request)
     {
-        $userInput = $request->input('field', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $dbh = DB::getPdo();
-        $stmt = $dbh->prepare('SELECT * FROM users ORDER BY ' . $data);
-        $stmt->execute();
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $quote['value'];
+        $clauseStack = $request->file((string)$data);
+        $clause = $clauseStack->getClientOriginalName();
+        return response()->json(['name' => $clause], 200);
     }
 }

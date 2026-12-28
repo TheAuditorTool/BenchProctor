@@ -2,29 +2,33 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
-	"html/template"
+	"io"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateLeads(c *gin.Context) {
-	content := c.GetHeader("Referer")
-	var passageGroup strings.Builder
-	fmt.Fprintf(&passageGroup, "%s", content)
-	data := passageGroup.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ShowEstimates(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
-}
-
-func registerUpdateLeads(r gin.IRouter) {
-	r.Group("/leads").POST("/update", UpdateLeads)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	part, _ := base64.StdEncoding.DecodeString(rawBody)
+	data := string(part)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	postingUnit := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, postingUnit))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

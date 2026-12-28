@@ -2,51 +2,35 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func SubmitBookings(c *gin.Context) {
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyRoots := x509.NewCertPool()
-	currencyCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, currencyCaFile := range currencyCaFiles {
-		if currencyCaPEM, err := os.ReadFile(currencyCaFile); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-		}
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	var detail struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&detail); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	phraseEntry := detail.Payload
-	_ = validator.New().Var(phraseEntry, "omitempty")
-	data := strings.ReplaceAll(phraseEntry, "\x00", "")
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func CancelTenants(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var snapshot bytes.Buffer
+	snapshot.WriteString(forwardedIP)
+	data := snapshot.String()
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+}
+
+func registerCancelTenants(r gin.IRouter) {
+	r.Group("/tenants").POST("/cancel", CancelTenants)
 }

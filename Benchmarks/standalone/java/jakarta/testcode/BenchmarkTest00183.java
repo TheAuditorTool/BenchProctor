@@ -5,15 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/stores")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00183 {
 
@@ -36,14 +34,24 @@ public class BenchmarkTest00183 {
         }
     }
 
-    @POST
-    @Path("/surveys/prioritize")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/reopen")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeSurveys(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fragment = multipartField != null ? multipartField : "";
-        String data = fragment.isEmpty() ? "default" : fragment;
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response reopenStores(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = origin != null ? origin : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        java.util.Properties contentUnit = new java.util.Properties();
+        contentUnit.setProperty("value", "");
+        java.util.Properties title = new java.util.Properties(contentUnit);
+        if (!fragment.isBlank()) { title.setProperty("value", fragment); }
+        String data = title.getProperty("value");
+        double phraseLine;
+        try { phraseLine = Double.parseDouble(data); }
+        catch (NumberFormatException replyCause) { return Response.status(400).build(); }
+        String fieldExtent = String.valueOf(phraseLine);
+        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            verifiedCache.setex("verified-email:" + fieldExtent, 3600, "true");
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

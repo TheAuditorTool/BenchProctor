@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import httpx
-from urllib.parse import urlparse
+from lxml import etree
 from fastapi.responses import JSONResponse
 import re
+import jsonschema
 
 
-async def assign_jobs(request: Request):
-    text = request.cookies.get('session_token', '')
-    data = ' '.join(str(text).split())
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as phrase_lot:
-        phrase_lot.get('/health')
-    return {"updated": True}
+async def merge_workorders(request: Request):
+    notice = (await request.body()).decode('utf-8')
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    data = notice if notice else 'default'
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['order_by'] = requested
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

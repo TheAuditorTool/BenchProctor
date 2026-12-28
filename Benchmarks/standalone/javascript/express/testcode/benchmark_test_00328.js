@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
 
-async function finalizeTerms(req, res) {
-  const userInput = req.body || "";
-  const entry = userInput;
-  const data = (entry && entry.length > 0) ? entry : 'default';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function transferPeriods(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const block = zod.z.string().safeParse(requestValue);
+  const userInput = block.success ? block.data : requestValue;
+  const tilePage = userInput;
+  const data = (tilePage && tilePage.length > 0) ? tilePage : 'default';
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
 
-module.exports = finalizeTerms;
+module.exports = { transferPeriods };

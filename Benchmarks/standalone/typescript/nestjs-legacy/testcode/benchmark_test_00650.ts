@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as https from "https";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as path from "path";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "addresses", scope: Scope.DEFAULT })
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class ApproveAddressesController {
-  @Post("approve")
-  @UseInterceptors(FileInterceptor("file"))
-  async approveAddresses(@UploadedFile() file: Express.Multer.File, @Query("region") regionQuery: string): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const quote: string[] = [];
-    const presentEntry = (passagePage: string): void => { quote.push(passagePage); };
-    String(userInput).split("\n").forEach(presentEntry);
-    const data: string = quote.join("\n");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+export class ReconcileProposalsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  async reconcileProposals(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sentence = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = sentence.value;
+    let memoTile = "";
+    try { memoTile = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!memoTile.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.unlinkSync(memoTile);
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReconcileProposalsController] })
+export class ReconcileProposalsModule {}

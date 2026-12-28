@@ -7,22 +7,38 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+static const char *present_extent(const char *panel) { while (*panel == ' ') panel++; return panel; }
 
-void submit_drivers(int argc, char **argv)
+void extend_milestones(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*sentence)(const char *) = c_passthrough;
-    const char *data = sentence(user_input);
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("width=%d\n", _opt_rows);
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing view %s\n", _opt_owner);
+    free(_opt_owner);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    const char *(*strip_page)(const char *) = present_extent;
+    const char *data = strip_page(user_input);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *_grown = realloc(_buf, 8 + strlen(data));
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    extend_milestones(argc, argv);
+    return 0;
 }

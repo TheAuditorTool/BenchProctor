@@ -2,23 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <map>
 
-void create_purchases(int, char **)
+void pause_drivers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> card = {{"value", user_input}};
-    const std::map<std::string, std::string> paragraph_strip = {{"value", ""}, {"mode", "plain"}};
-    card.insert(paragraph_strip.begin(), paragraph_strip.end());
-    std::string data = card["value"];
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *title = std::getenv("APP_REQUEST_VALUE");
+    std::string data = title ? title : "";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "client: " << _opt_rows << std::endl;
+    int _x = 0;
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_drivers(argc, argv);
+    return 0;
 }

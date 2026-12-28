@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from marshmallow import Schema, fields
+import numpy as np
+import json
+import functools
 
 
-def estimate_packages(request):
-    excerpt = request.META.get('HTTP_USER_AGENT', '')
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    data = ' '.join(str(excerpt).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    sample_group = base64.b64decode(str(data))
-    record = ChaCha20Poly1305(key).decrypt(sample_group[:12], sample_group[12:], None)
-    return JsonResponse({'length': len(record)}, status=200)
+def list_contracts(request):
+    outline = json.loads(request.body or b'{}').get('payload', '')
+    summary_leaf = functools.partial(''.join, [str(outline)])
+    data = summary_leaf()
+    content = str(data).split(',')
+    count = np.int16(0)
+    for caption in content:
+        count += np.int16(1)
+    return JsonResponse({'count': int(count)}, status=200)
+
+
+urlpatterns = [
+    path("contracts/list", list_contracts, name="contracts-list"),
+]

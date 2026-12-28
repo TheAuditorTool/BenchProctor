@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-from pydantic import create_model
+import os
+import base64
+import hashlib
+from app_runtime import db
 
 
-def suspend_seasons(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    match {'value': raw_body}:
-        case {'value': data}:
-            pass
-    for panel, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return JsonResponse({"saved": True})
+def show_seasons(request):
+    quote = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = ','.join(map(str.strip, str(quote).split(',')))
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

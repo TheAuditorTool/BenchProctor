@@ -5,19 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class DuplicateAppointmentsController
+class EstimateRentalsController
 {
-    public function duplicateAppointments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $notice = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $notice);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $sheetColumn = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $remark = $sheetColumn->get('v1/status')->getStatusCode();
-        return new JsonResponse(['status' => $remark], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $rows = (int) $data;
+        $summaryBatch = $rows * 8;
+        if (!is_int($summaryBatch)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray($summaryBatch);
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

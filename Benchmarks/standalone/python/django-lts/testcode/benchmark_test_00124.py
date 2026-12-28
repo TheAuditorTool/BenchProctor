@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pydantic import create_model
-from django.contrib.auth.models import User
+import jsonschema
+from app_runtime import db
 
 
-def confirm_vouchers(request):
-    column = request.META.get('HTTP_ACCEPT', '')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    data = ' '.join(str(column).split())
-    User.objects.filter(id=data).first()
-    return JsonResponse({"saved": True})
+def reconcile_collections(request):
+    memo = request.META.get('HTTP_ACCEPT', '')
+    sample_extent = {'value': memo}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sample_extent)
+    memo = sample_extent['value']
+    match {'value': memo}:
+        case {'value': data}:
+            pass
+    topic = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(topic) if topic else None}, status=200)

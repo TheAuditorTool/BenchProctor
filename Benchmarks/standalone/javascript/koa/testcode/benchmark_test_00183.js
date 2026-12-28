@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
 
-const pinRatings = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const column = new Map([["value", String(userInput)]]);
-  const data = column.get("value") ?? "";
-  const token = crypto.randomBytes(16).toString("hex");
-  ctx.body = { token, label: String(data) };
+const reviewPlans = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const sessionParam = String(ctx.query.session ?? "");
+  if (sessionParam) {
+    ctx.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  ctx.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  ctx.body = { ack: true };
 }
 
-module.exports = { pinRatings };
+module.exports = { reviewPlans };

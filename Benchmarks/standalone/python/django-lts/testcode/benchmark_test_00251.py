@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-from dataclasses import dataclass
-import json
 from pydantic import create_model
+from app_runtime import db
 
 
-@dataclass
-class GazettePart:
-    payload: str
-    content_type: str = 'text/plain'
-
-def activate_courses(request):
-    graphql_var = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
-    passage = GazettePart(payload=graphql_var)
-    data = passage.payload
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+def settle_patients(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = str(user_id)[:1048576]
+    requested = request.GET.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('verbose=' + str(requested),))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})

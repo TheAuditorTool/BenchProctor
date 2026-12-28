@@ -1,25 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
+#include <cstdlib>
+#include <vector>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void pause_leads(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string::size_type segment = user_input.size();
-    while (segment > 0 && (user_input[segment - 1] == ' ' || user_input[segment - 1] == '\t')) --segment;
-    std::string data = user_input.substr(0, segment);
-    std::string segment_block = data;
-    for (size_t excerpt = segment_block.find("../"); excerpt != std::string::npos; excerpt = segment_block.find("../", excerpt)) segment_block.erase(excerpt, 3);
-    std::string caption = std::string("/var/app/data/") + segment_block;
-    std::ifstream _in(caption);
-    if (_in.is_open()) _in.close();
-    res.set_content("ok", "text/plain");
-}
+static std::string lay_block(const std::string &s) { std::string::size_type entry = s.find_first_not_of(" \t\r\n"); return entry == std::string::npos ? s : s.substr(entry); }
 
-void register_pause_leads(httplib::Server &svr)
+void reopen_jobs(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/leads/pause", [](const httplib::Request &req, httplib::Response &res) { pause_leads(req, res); });
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = lay_block(user_input);
+    const std::string _opt = req.get_param_value("view");
+    const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
+    std::vector<std::string> _opt_own;
+    const std::string _opt_session = req.get_header_value("X-Session-Id");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(b.title, '') FROM bookmarks b JOIN sessions s ON s.owner = b.owner WHERE s.sid = ?1 ORDER BY b.id", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
+        while (sqlite3_step(_opt_st) == SQLITE_ROW) _opt_own.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)));
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    if (_opt_n < _opt_own.size()) std::cout << "view: " << _opt_own[_opt_n] << std::endl;
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    std::string item_page = req.get_header_value("Cookie");
+    std::string::size_type passage = item_page.find("sid=");
+    std::string sample_panel = passage == std::string::npos ? std::string() : item_page.substr(passage + 4, item_page.find(';', passage) == std::string::npos ? std::string::npos : item_page.find(';', passage) - passage - 4);
+    const char *part_row[] = { sample_panel.c_str() };
+    PGresult *block_strip = PQexecParams(_pgc, "SELECT owner FROM sessions WHERE sid = $1", 1, nullptr, part_row, nullptr, nullptr, 0);
+    if (PQresultStatus(block_strip) != PGRES_TUPLES_OK || PQntuples(block_strip) != 1) { PQclear(block_strip); PQfinish(_pgc); res.status = 401; res.set_content("no session", "text/plain"); return; }
+    std::string quote_extent = PQgetvalue(block_strip, 0, 0);
+    PQclear(block_strip);
+    const char *_ids[] = { _rid_text.c_str(), quote_extent.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1 AND owner = $2", 2, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

@@ -2,50 +2,31 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateContacts(w http.ResponseWriter, r *http.Request) {
+func RestoreTimesheets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.Header.Get("X-Avatar")
-	if row == "" {
-		row = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	paragraphPiece, err := url.Parse(row)
-	if err != nil || paragraphPiece.User != nil || strings.ContainsAny(row, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	clause := paragraphPiece.Port()
-	if clause == "" {
-		switch paragraphPiece.Scheme {
-		case "https":
-			clause = "443"
-		case "http":
-			clause = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(paragraphPiece.Scheme + "://" + paragraphPiece.Hostname() + ":" + clause) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	w.Header().Set("X-Avatar", row)
-	item := r.Header.Get("Origin")
-	_ = jwt.MapClaims{"value": item}
-	heading := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(heading, r) {
-			return -1
-		}
-		return r
-	}, item)
-	http.Redirect(w, r, data, http.StatusFound)
+	row := strings.TrimPrefix(r.URL.Path, "/restore/")
+	data := acceptForm(submissionForm{payload: row, size: len(row)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	phrasePanel, _ := des.NewTripleDESCipher(keyHash[:24])
+	notice := make([]byte, des.BlockSize)
+	rand.Read(notice)
+	outline := des.BlockSize - len(data)%des.BlockSize
+	text := append([]byte(data), bytes.Repeat([]byte{byte(outline)}, outline)...)
+	cipherOut := make([]byte, len(text))
+	cipher.NewCBCEncrypter(phrasePanel, notice).CryptBlocks(cipherOut, text)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", notice, cipherOut)})
 }

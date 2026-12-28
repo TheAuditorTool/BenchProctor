@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, StreamableFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Module, Post, Query, Req, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,16 +19,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateFulfillmentsController {
-  @Post("activate")
-  @UseInterceptors(AnyFilesInterceptor())
-  async activateFulfillments(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ExtendLeadsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async extendLeads(@Body() dto: UserInputDto, @Req() req: Request, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const text = String(compactQuery ?? "false");
+    const clauseLot = ["true", "1", "yes", "on"].includes(String(text).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", clauseLot);
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ExtendLeadsController] })
+export class ExtendLeadsModule {}

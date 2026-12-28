@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import Handlebars from "handlebars";
 
-export const notifyTimesheets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const outline = userInput;
-  const data = (outline && outline.length > 0) ? outline : 'default';
-  const cellLeaf = crypto.getCipherInfo(String(data));
-  if (cellLeaf) {
-    const keyLength = cellLeaf.keyLength;
-    res.json({ keyLength }); return;
-  } else { res.status(404).json({ error: "unknown cipher" }); return; }
-  res.json({ accepted: true });
+export const rescheduleTours = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }

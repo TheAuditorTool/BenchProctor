@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import hashlib
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
 
 
 router = APIRouter()
 
 
-async def settle_visits(request: Request):
-    segment = request.query_params.get('id', '')
-    _request_doc = {'value': segment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    def collect_block(snapshot_item):
-        return snapshot_item.strip()
-    data = collect_block(segment)
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['data'] = str(data)
-    return {"updated": True}
+async def finalize_donations(request: Request):
+    detail = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    def restate_piece(sample_field):
+        yield sample_field
+    data = next(restate_piece(detail))
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
 
 
-router.add_api_route("/visits/settle", settle_visits, methods=["POST"])
+router.add_api_route("/donations/finalize", finalize_donations, methods=["POST"])

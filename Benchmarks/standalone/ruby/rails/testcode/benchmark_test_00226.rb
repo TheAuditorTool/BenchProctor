@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class RankMenusController < ApplicationController
+class SchedulePatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,21 +12,12 @@ class RankMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_menus
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    if !plan.nil?
-      limit = plan.fetch(:requests)
-      render json: { requests: limit }
-    else
-      render json: { error: "not found" }, status: 404
-    end
+  def schedule_patients
+    user_input = request.body.read
+    summary = user_input.split(',')
+    data = summary.join(' ')
+    token = File.binread("/dev/urandom", 24).unpack1("H*")
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

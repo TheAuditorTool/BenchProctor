@@ -2,28 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
+	"bytes"
+	"context"
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ResumeVendorsHandler struct{}
-
-func (ResumeVendorsHandler) handle(c *gin.Context) {
-	column := c.Query("id")
-	var passageGroup strings.Builder
-	fmt.Fprintf(&passageGroup, "%s", column)
-	data := passageGroup.String()
-	resetToken := rand.Text()
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ReopenPeriods(c *gin.Context) {
+	userID := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	signoff := c.DefaultQuery("signoff", "Regards")
+	var row bytes.Buffer
+	stripSlip := []byte(signoff)
+	if err := renderer.New().Render(&row, stripSlip, parser.New().Parse(stripSlip)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	remark := row.String()
+	redisClient.Set(context.Background(), "page:signoff", remark, time.Hour)
+	var quote bytes.Buffer
+	sentenceEntry := []byte(userID)
+	if err := renderer.New().Render(&quote, sentenceEntry, parser.New().Parse(sentenceEntry)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
+		return
+	}
+	processed := quote.String()
+	extentStack := "<div>" + processed + "</div>"
+	c.Data(200, "text/html", []byte(extentStack))
 }

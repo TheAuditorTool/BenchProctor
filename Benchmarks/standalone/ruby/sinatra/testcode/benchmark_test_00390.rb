@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "stringio"
 
-class PrioritizeInspections < Sinatra::Base
+class ApproveProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,14 @@ class PrioritizeInspections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/inspections/prioritize" do
-    user_input = request.body.read
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:locale] || "en").to_s
-    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    halt 200, { "set-cookie" => "__Secure-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    outline = -> { user_input.to_s.strip }
+    data = outline.call
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

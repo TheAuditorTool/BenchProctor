@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
+require "dry/schema"
+require "csv"
 
-class RescheduleOrders < Sinatra::Base
+class PinReservations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,16 @@ class RescheduleOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/orders/reschedule" do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    digest = Digest(:SHA256).hexdigest(data.to_s)
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    summary = []
+    user_input.to_s.split(',', -1).each { |part_row| summary << part_row.strip }
+    data = summary.join(',')
+    memo_card = data.to_s
+    memo_card = "'" + memo_card if memo_card.start_with?("=", "+", "-", "@", "\t", "\r")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [memo_card, "data"] }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -3,13 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
-require "sequel"
+require "cgi"
+require "redis"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ScheduleShifts < Sinatra::Base
+class TrackReturns < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,25 +19,27 @@ class ScheduleShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shifts/schedule") do
-    user_input = DB[:kv_cache].where(k: "draft:schedule_shifts").get(:value).to_s
-    card = user_input.split(',')
-    data = card.join(' ')
-    topic_line = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
-    unless topic_line.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/returns/track/*id" do
+    user_input = params[:id].to_s
+    data = CGI.unescape(user_input)
+    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_project] = peer_owned_record
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post Mustermann.new("/shifts/schedule/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:schedule_shifts", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ report: report["body"] })
   end
 end

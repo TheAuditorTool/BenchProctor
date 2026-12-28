@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
 
-class CloseTeamsController < ApplicationController
+class SchedulePurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +11,11 @@ class CloseTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_teams
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    caption = -> { user_input.to_s.strip }
-    data = caption.call
-    field_item = data.to_s.delete_prefix("/")
-    FileUtils.cp("/var/app/data/" + field_item.to_s, "/var/app/archive/" + File.basename(field_item.to_s))
-    render json: { archived: true }
+  def schedule_purchases
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    subject = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    eval(subject)
+    render json: { status: "ok" }
   end
 end

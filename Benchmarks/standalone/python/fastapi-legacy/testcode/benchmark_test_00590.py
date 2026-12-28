@@ -1,30 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
+
+def convert_slip(raw):
+    def condense_lot():
+        return raw.strip()
+    return condense_lot
 
 router = APIRouter()
 
 
-@router.post("/reconcile")
-async def reconcile_returns(request: Request):
-    row = request.headers.get('referer', '')
-    _request_doc = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    if row:
-        data = row
-    else:
-        data = ''
-    requested = request.query_params.get('parent', '')
+@router.post("/publish")
+async def publish_terms(request: Request):
+    entry = request.headers.get('referer', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    excerpt_stack = convert_slip(entry)
+    data = excerpt_stack()
+    requested = request.query_params.get('threshold', '')
     if requested:
-        sheet_strip = request.session.get('owned_records') or []
-        caption = str(requested).strip()
-        if not caption.isdigit() or int(caption) >= len(sheet_strip):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        requested = str(sheet_strip[int(caption)])
-        request.session['parent'] = requested
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.app.state.active_tenant = str(data)
+    return {"updated": True, "threshold": requested}

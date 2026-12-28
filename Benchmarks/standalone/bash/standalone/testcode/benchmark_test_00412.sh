@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_pickups() {
-  user_input="$HTTP_ACCEPT"
-  printf -v data '%s' "${user_input%$'\n'}"
-  sheet="${HTTP_X_MONITOR:-status}"
-  case "$sheet" in
-    status) element_part="https://api.example.com/status";;
-    catalog) element_part="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  wget -q -T 5 -O /var/app/run/monitor.cache -- "$element_part"
-  curl -s --max-time 10 -- "$data"
+notify_patients() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  note="${user_input}"
+  lay_lot() { printf "%s" "$note" | sed 's/[[:space:]]*$//'; }
+  data=$(lay_lot)
+  reset_code=$(awk "BEGIN { srand(); print int(rand()*1000000) }")
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-approve_pickups "$@"
+notify_patients "$@"

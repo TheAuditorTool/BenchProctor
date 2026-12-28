@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import contextvars
+import numpy as np
 
 
-edition_card: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def update_drivers(request):
+    slot = request.body.decode('utf-8')
+    match {'value': slot}:
+        case {'value': data}:
+            pass
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    count = int(str(data))
+    outline_page = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(outline_page.size)}, status=200)
 
-def archive_payments(request):
-    text = request.META.get('HTTP_ACCEPT', '')
-    edition_card.set(text)
-    data = edition_card.get()
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+
+urlpatterns = [
+    path("drivers/update", update_drivers, name="drivers-update"),
+]

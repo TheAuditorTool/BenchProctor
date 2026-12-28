@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-from fastapi.responses import JSONResponse
-import re
+import lxml.html
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
+from pydantic import create_model
 
+
+class JournalBlock(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/summarize")
-async def summarize_seasons(request: Request):
-    caption = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data = '%s' % (caption,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+@router.api_route("/venues/reopen", methods=["POST"])
+async def reopen_venues(request: Request, req: JournalBlock):
+    detail = req.payload
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    if detail:
+        data = detail
+    else:
+        data = ''
+    data = str(data).replace("<script", "")
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

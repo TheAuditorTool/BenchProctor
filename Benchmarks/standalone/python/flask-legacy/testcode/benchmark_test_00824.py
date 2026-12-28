@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import functools
-import jsonschema
+from flask import Blueprint, request, jsonify
+from flask import session
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class LockArticles(MethodView):
-    def post(self):
-        quote = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': quote}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        quote = _request_doc['value']
-        remark_column = functools.partial(''.join, [str(quote)])
-        data = remark_column()
-        plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        label = plan_labels.get(str(data))
-        if label is None:
-            return jsonify({'error': 'unknown plan'}), 404
-        value = label.upper()
-        return jsonify({'plan': value}), 200
+bp = Blueprint("create_ratings", __name__)
+
+
+@bp.post("/create", endpoint="ratings_create")
+def create_ratings():
+    sheet = request.files['upload'].filename
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    data = str(sheet)[:1048576]
+    remark_row = session.get('owned_records') or []
+    sample = str(data).strip()
+    if not sample.isdigit() or int(sample) >= len(remark_row):
+        return jsonify({'error': 'forbidden'}), 403
+    data = str(remark_row[int(sample)])
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

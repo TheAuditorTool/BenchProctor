@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Path;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn archive_rosters(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", json_value).ok();
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let Ok(portion) = u32::try_from(u64::from(quantity) * 1299) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &portion.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn confirm_forecasts(Path(path_id): Path<String>, headers: HeaderMap) -> impl IntoResponse {
+    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let listing = cookie::Cookie::build(("locale", asked_locale.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
+    let title_record = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &title_record });
+    let data = title_record.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let _cookie = cookie::Cookie::build(("__Host-session", data.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).path("/").build();
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, listing.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

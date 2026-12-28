@@ -1,30 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <map>
+#include <cstdio>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void plan_donations(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("offset");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "offset: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
-    std::string user_input = req.body;
-    std::map<std::string, std::string> detail = {{"value", user_input}};
-    const std::map<std::string, std::string> sentence_column = {{"value", ""}, {"mode", "plain"}};
-    detail.insert(sentence_column.begin(), sentence_column.end());
-    std::string data = detail["value"];
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct CloseBidsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_plan_donations(httplib::Server &svr)
+void CloseBidsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/donations/plan", [](const httplib::Request &req, httplib::Response &res) { plan_donations(req, res); });
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    CURLU *remark = curl_url();
+    curl_url_set(remark, CURLUPART_URL, data.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, remark);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(remark);
+    res.set_content("ok", "text/plain");
 }

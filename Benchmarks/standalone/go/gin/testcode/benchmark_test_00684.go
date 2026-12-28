@@ -2,37 +2,35 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
 	"os"
+	"regexp"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockVendors(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+func ApproveCourses(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	var data string
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
+	}
+	tile := validator.New()
+	tile.RegisterValidation("schema", func(headingItem validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(headingItem.Field().String())
+	})
+	if err := tile.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		c.Header("X-User-Id", account.SelectAttr("id"))
-	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerUnlockVendors(r gin.IRouter) {
-	r.Group("/vendors").POST("/unlock", UnlockVendors)
 }

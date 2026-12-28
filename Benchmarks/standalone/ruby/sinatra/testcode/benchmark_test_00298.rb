@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SettleStores < Sinatra::Base
+class CancelPrograms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,17 @@ class SettleStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/stores/settle" do
-    user_input = params[:field].to_s
-    data = CGI.unescape(user_input)
-    peer_field_value = (request.env["HTTP_X_REGION_ORDER"] || "name").to_s
-    part = DB["SELECT * FROM regions ORDER BY " + DB.quote_identifier(peer_field_value)].all
-    excerpt_part = Integer(data, exception: false).to_s
-    matches = DB[:users].where(Sequel.lit("name = '#{excerpt_part}'")).to_a
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.delete("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ regions: part.size, matches: matches.size })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
 
-class PlanDonationsController < ApplicationController
+class MergeTenantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,12 @@ class PlanDonationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_donations
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    subject = lambda do |summary_leaf|
-      summary_leaf.to_s.strip
-    end
-    data = subject.call(user_input)
-    doc = REXML::Document.new(data.to_s)
-    render json: { name: REXML::XPath.first(doc, "//name")&.text }
+  def merge_tenants
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
+    render json: { email: email }
   end
 end

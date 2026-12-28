@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "base64"
 
-class UpdateDriversController < ApplicationController
+class TrackExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,17 @@ class UpdateDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_drivers
-    user_input = cookies[:session_token].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.headers["X-Currency-Order"] || "code").to_s
-    tile = ActiveRecord::Base.connection.select_all("SELECT * FROM currencies ORDER BY " + ActiveRecord::Base.connection.quote_column_name(peer_field_value)).to_a
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    user = ActiveRecord::Base.connection.select_one("SELECT * FROM users ORDER BY " + data.to_s + " LIMIT 1")
-    render json: { currencies: tile.size, user: user }
+  def track_expenses
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    heading = OpenSSL::Cipher.new("chacha20-poly1305")
+    heading.decrypt
+    heading.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, heading.key_len]
+    heading.iv = sealed[0, 12]
+    heading.auth_tag = sealed[-16, 16]
+    heading.auth_data = ""
+    record = heading.update(sealed[12...-16]) + heading.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

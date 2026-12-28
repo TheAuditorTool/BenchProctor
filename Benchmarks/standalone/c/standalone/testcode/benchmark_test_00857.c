@@ -7,33 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void rate_guests(int argc, char **argv)
+void show_memberships(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("sort order: %s\n", _opt_owner);
-    free(_opt_owner);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *segment = fopen("/tmp/data", "r");
-    if (segment != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), segment) == NULL) user_input_buf[0] = '\0';
-        fclose(segment);
-    }
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *(*element_line)(const char *) = c_passthrough;
-    const char *data = element_line(user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    char *detail = NULL;
-    if (strchr(_p, ';') != NULL) { detail = _p; _p = NULL; }
-    free(_p);
-    free(detail);
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("showing page size %d\n", _opt_rows);
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    show_memberships(argc, argv);
+    return 0;
 }

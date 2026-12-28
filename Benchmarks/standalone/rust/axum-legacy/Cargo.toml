@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 aes = "=0.8.4"
 aes-gcm = "=0.10.3"
-ammonia = "=4.2.5"
+ammonia = "=4.2.7"
 aws-config = { version = "=1.13.0", features = ["behavior-version-latest"] }
 aws-lc-rs = { version = "=1.18.2", default-features = false, features = ["aws-lc-sys"] }
 aws-sdk-iam = "=1.131.0"
@@ -27,6 +27,7 @@ futures-util = "=0.3.34"
 hex = "=0.4.3"
 hmac = "=0.12.1"
 html-escape = "=0.2.15"
+jsonwebtoken = { version = "=10.4.0", default-features = false, features = ["aws_lc_rs"] }
 lapin = "=2.5.5"
 ldap3 = { version = "=0.11.5", default-features = false, features = ["sync"] }
 libc = "=0.2.191"

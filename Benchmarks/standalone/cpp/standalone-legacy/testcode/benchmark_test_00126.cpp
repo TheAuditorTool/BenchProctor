@@ -2,20 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <fstream>
-#include <regex>
+#include <map>
 
-void tally_warranties(int, char **)
+void publish_subscriptions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(config|data|index|schema)$")) ? _opt : std::string("config");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::string passage = std::string("/var/app/data/") + user_input;
-    std::ifstream _in(passage);
-    if (_in.is_open()) _in.close();
+    std::map<std::string, std::string> column = {{"value", user_input}};
+    const std::map<std::string, std::string> topic_sheet = {{"value", ""}, {"mode", "plain"}};
+    column.insert(topic_sheet.begin(), topic_sheet.end());
+    std::string data = column["value"];
+    long _req = std::strtol(data.c_str(), nullptr, 10);
+    if (_req < 0 || _req > 65535) return;
+    long _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+}
+
+int main(int argc, char **argv)
+{
+    publish_subscriptions(argc, argv);
+    return 0;
 }

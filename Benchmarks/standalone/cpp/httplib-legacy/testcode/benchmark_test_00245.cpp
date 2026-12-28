@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
-#include <libpq-fe.h>
+#include <algorithm>
+#include <fstream>
 #include "httplib.h"
 
-void reschedule_warranties(const httplib::Request &req, httplib::Response &res)
+void track_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex cell("^[a-zA-Z0-9 _.#'=;\\-]+$");
-    std::string slot_card = data.size() <= 256 && std::regex_match(data, cell) ? data : std::string("default");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string tile = std::string("UPDATE users SET locked = 0 WHERE name = '") + slot_card + "'";
-    PGresult *_pgr = PQexecParams(_pgc, tile.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char chunk) { return chunk != ' ' && chunk != '\t'; }));
+    std::string _opt = req.get_param_value("format");
+    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
+        _opt.insert(_opt.begin(), '\'');
+    std::string text_item;
+    for (char item : _opt) { if (item == '"') text_item += '"'; text_item += item; }
+    std::ofstream note("/var/app/data/formats.csv", std::ios::app);
+    note << "format,\"" << text_item << "\"" << std::endl;
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }
 
-void register_reschedule_warranties(httplib::Server &svr)
+void register_track_shipments(httplib::Server &svr)
 {
-    svr.Post("/warranties/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_warranties(req, res); });
+    svr.Post("/shipments/track", [](const httplib::Request &req, httplib::Response &res) { track_shipments(req, res); });
 }

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const zod = require("zod");
-const express = require("express");
+const joi = require("joi");
 
-async function trackVendors(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+async function listWarranties(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const outline = String(userInput).split(',').filter((paragraphField) => paragraphField.length > 0);
+  const data = outline.join(' ');
+  const chunk = String(data).slice(0, 8);
+  const sample = crypto.getRandomValues(new Uint8Array(16));
+  const fragmentBatch = Buffer.from(sample);
+  res.json({ token: Buffer.from(fragmentBatch).toString("hex"), label: chunk }); return;
 }
 
-const router = express.Router();
-router.post("/track", trackVendors);
-module.exports = router;
+module.exports = { listWarranties };

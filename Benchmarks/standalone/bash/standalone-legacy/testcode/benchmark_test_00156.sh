@@ -1,18 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_wishlists() {
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=`printf '%s' "$pin" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=yescrypt`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+track_batches() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=""
+  data+="${user_input}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  if (( installment > 1048576 )); then echo "installment too large" >&2; exit 1; fi
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-cancel_wishlists "$@"
+track_batches "$@"

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class PinCampaigns < Sinatra::Base
+class CreateCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,12 @@ class PinCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/campaigns/pin") do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    if !plan.nil?
-      limit = plan.fetch(:requests)
-      content_type :json
-      JSON.generate({ requests: limit })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |sheet| sheet.provided? && sheet.basic? ? sheet.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

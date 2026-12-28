@@ -4,15 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class LockTransfersController
+class ShowFleetsController
 {
-    public function lockTransfers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $entry = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $entry->value();
-        unlink('/var/app/data/' . $data);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $fieldLeaf = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($fieldLeaf) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
     }
 }

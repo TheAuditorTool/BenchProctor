@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
 
-class NotifyContacts < Sinatra::Base
+class TransferLessons < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,20 @@ class NotifyContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/lessons/transfer" do
+    user_input = params[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    outline_leaf = { payload: user_input.to_s }
-    data = outline_leaf.fetch(:payload)
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    memo = +""
-    parser.listen(:characters) { |string| memo << string }
-    parser.parse
-    content_type :json
-    JSON.generate({ text: memo })
+    piece = -> { user_input.to_s.strip }
+    data = piece.call
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_tag] = peer_field_value
+    content_type :html
+    stream do |out|
+      out << "<div>" + data + "</div>"
+    end
   end
 end

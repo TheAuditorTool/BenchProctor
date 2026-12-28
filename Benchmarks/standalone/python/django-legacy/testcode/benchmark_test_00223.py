@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
-from marshmallow import Schema, fields
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
+from pydantic import create_model
 
 
-def create_devices(request):
-    item = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
-    outline_card = {'value': '', 'mode': 'plain'} | {'value': item}
-    data = outline_card['value']
-    topic = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(topic.size)}, status=200)
+class SplitRentals(View):
+    def post(self, request):
+        remark = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+        match {'value': remark}:
+            case {'value': data}:
+                pass
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        piece_extent = ChaCha20_Poly1305.new(key=key)
+        ciphertext, heading = piece_extent.encrypt_and_digest(str(data).encode())
+        return JsonResponse({'length': len(ciphertext)}, status=200)

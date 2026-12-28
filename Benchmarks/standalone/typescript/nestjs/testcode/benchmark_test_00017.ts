@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope, NotFoundException } from "@nestjs/common";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "departments", scope: Scope.DEFAULT })
+@Controller("credits")
 @UseFilters(FailureFilter)
-export class PublishDepartmentsController {
-  @Post("publish")
-  async publishDepartments(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const column = crypto.getCipherInfo(String(data));
-    if (!column) { throw new NotFoundException({ error: "unknown cipher" }); }
-    const keyLength = column.keyLength;
-    return { keyLength };
+export class DuplicateCreditsController {
+  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
+  async duplicateCredits(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const page = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = page;
+    const recordCount = parseInt(String(data), 10);
+    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: offsets.length };
   }
 }
+
+@Module({ controllers: [DuplicateCreditsController] })
+export class DuplicateCreditsModule {}

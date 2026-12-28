@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ScheduleParcelsController < ApplicationController
+class TallyDriversController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +11,20 @@ class ScheduleParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_parcels
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def tally_drivers
+    user_input = request.user_agent.to_s
+    sample_field = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case sample_field
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.headers["X-View"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+    heading = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", heading.to_s], &:read)
+    render json: { view: peer_field_value, output: output }
   end
 end

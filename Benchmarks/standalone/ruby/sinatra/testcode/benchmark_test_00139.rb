@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "base64"
+require "nokogiri"
 
-class ReassignPlans < Sinatra::Base
+class SuspendDeposits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,12 +19,12 @@ class ReassignPlans < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = Base64.decode64(user_input)
-    element = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    caption_record = element.fetch(data.to_s, "/")
-    headers["Refresh"] = "0; url=" + caption_record.to_s
-    halt 200
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    content_type :json
+    JSON.generate({ values: values })
   end
 end

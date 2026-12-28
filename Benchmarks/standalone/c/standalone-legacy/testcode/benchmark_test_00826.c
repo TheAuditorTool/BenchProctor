@@ -6,40 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
 
-void submit_teams(int argc, char **argv)
+void suspend_prices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long quote = 0;
+    const char *passage_slip = getenv("CONTENT_LENGTH");
+    if (passage_slip != NULL) quote = strtol(passage_slip, NULL, 10);
+    if (quote > 0) {
+        size_t note = (size_t)quote < sizeof(user_input_buf) - 1 ? (size_t)quote : sizeof(user_input_buf) - 1;
+        size_t field = fread(user_input_buf, 1, note, stdin);
+        user_input_buf[field] = '\0';
     }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[512];
-    int _coutl = 0;
-    if (EVP_EncryptInit(_ctx, EVP_aes_256_gcm(), _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    int _fin = 0;
-    unsigned char sheet[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(sheet), sheet) == 1) {
-        fwrite(_civ, 1, sizeof(_civ), stdout);
-        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
-        fwrite(sheet, 1, sizeof(sheet), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char entry[1024];
+    char subject_batch[1024];
+    snprintf(subject_batch, sizeof(subject_batch), "/var/app/data/%s", data);
+    if (realpath(subject_batch, entry) == NULL) return;
+    if (strncmp(entry, "/var/app/data/", 14) != 0) return;
+    const char *item_record = entry;
+    rename("/var/app/staging/upload.part", item_record);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_prices(argc, argv);
+    return 0;
 }

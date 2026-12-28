@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const zlib = require("zlib");
+const zod = require("zod");
 
-const archiveBadges = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  ctx.body = { ack: true };
+const schedulePrograms = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { archiveBadges };
+module.exports = { schedulePrograms };

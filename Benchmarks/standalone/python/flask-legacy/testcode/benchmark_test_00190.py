@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
 from flask import Blueprint, request, jsonify
 from flask import session
-import defusedxml.ElementTree
-from pydantic import create_model
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("create_branches", __name__)
+bp = Blueprint("tally_prescriptions", __name__)
 
 
-@bp.post("/create", endpoint="branches_create")
-def create_branches():
-    requested = request.args.get('columns', '<columns/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    session['columns'] = requested
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = str(multipart_value).replace('\x00', '')
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return jsonify({'root': doc.getroot().tag}), 200
+@bp.post("/tally", endpoint="prescriptions_tally")
+def tally_prescriptions():
+    requested = request.args.get('section', 'catalog')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    session['section'] = requested
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    excerpt = list(str(nested_value).split(','))
+    sentence_part = []
+    while excerpt:
+        sentence_part.append(excerpt.pop(0).strip())
+    data = ','.join(sentence_part)
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

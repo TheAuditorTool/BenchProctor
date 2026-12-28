@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +29,26 @@ public class BenchmarkTest00476 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/tours/rate", "/tours/rate/"}, method = RequestMethod.GET)
-    public void rateTours(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
-        java.util.function.Function<String,String> excerptPiece = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = excerptPiece.apply(panel);
-        byte[] digest = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/vouchers/create", "/vouchers/create/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void createVouchers(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
+        class LedgerLine {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String caption;
+            LedgerLine(String caption) { this.caption = caption; }
+        }
+        javax.validation.Validator sampleRecord = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sampleRecord.validate(new LedgerLine(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Sort", sideRequested);
+        String quote = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data;
+        switch (quote.isEmpty() ? '\0' : quote.charAt(0)) {
+            case '\uFEFF': data = quote.substring(1); break;
+            case ' ': case '\t': data = quote.strip(); break;
+            default: data = quote; break;
+        }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

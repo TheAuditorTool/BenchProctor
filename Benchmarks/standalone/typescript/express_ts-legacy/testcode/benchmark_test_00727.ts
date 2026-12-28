@@ -2,23 +2,17 @@
 import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
 
-const rankLots = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const sheet = zod.z.string().safeParse(requestValue);
-  const userInput = sheet.success ? sheet.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const summaryLine = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-  if (!summaryLine) { res.status(403).json({ error: "forbidden" }); return; }
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+export const planJobs = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const workspaceParam = String(req.query.workspace ?? "");
+  if (workspaceParam) {
+    const workspaceRecordId = Number.parseInt(String(workspaceParam), 10);
+    const workspaceOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [workspaceRecordId, String((req.session && req.session.user) || "")])).rows[0];
+    if (!workspaceOwned) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Workspace", String(workspaceOwned.id));
+  }
+  const data = userInput != null ? userInput : '';
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
+  res.json({ document: doc || null }); return;
 }
-
-const router = Router();
-router.post("/rank", (req: Request, res: Response, next: NextFunction): void => { rankLots(req, res).catch(next); });
-export default router;

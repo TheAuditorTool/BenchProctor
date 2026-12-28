@@ -3,14 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "base64"
-require "bcrypt"
-require "sequel"
+require "active_model"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldContracts < Sinatra::Base
+class PauseRewards < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,24 +19,16 @@ class HoldContracts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    heading = lambda do |section_card|
-      section_card.to_s.strip
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = +""
+    data << user_input.to_s
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = heading.call(user_input)
-    peer_field_value = params[:backup_code].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      DB[:backup_codes].insert(code_hash: peer_kept)
-    end
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    stored = BCrypt::Password.create(Base64.strict_encode64(peppered), cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

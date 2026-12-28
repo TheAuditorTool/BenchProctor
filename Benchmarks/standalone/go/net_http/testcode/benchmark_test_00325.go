@@ -3,27 +3,56 @@ package testcode
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"net/http"
+	"net/url"
+	"os"
+	"strconv"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func UnlockCustomers(w http.ResponseWriter, r *http.Request) {
-	slot := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(slot)
-	var stripSheet strings.Builder
-	fmt.Fprintf(&stripSheet, "%s", slot)
-	data := stripSheet.String()
-	tile := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	sentence := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	sentence.Shuffle(len(tile), func(paragraph, recordBatch int) { tile[paragraph], tile[recordBatch] = tile[recordBatch], tile[paragraph] })
-	inviteCode := string(tile[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+func SubmitVenues(w http.ResponseWriter, r *http.Request) {
+	_, remark, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	stripUnit := remark.Filename
+	data := strings.ReplaceAll(stripUnit, "\x00", "")
+	heading := r.URL.Query().Get("grouped")
+	if heading == "" {
+		heading = "true"
+	}
+	chunk := strings.ToLower(heading)
+	if !strings.HasPrefix(chunk, "t") && !strings.HasPrefix(chunk, "f") && chunk != "1" && chunk != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	titleSheet := strconv.FormatBool(strings.HasPrefix(chunk, "t") || chunk == "1")
+	w.Header().Set("Link", "</reports?grouped=" + url.QueryEscape(titleSheet) + ">; rel=\"self\"")
+	var textLot float64
+	if _, err := fmt.Sscanf(data, "%f", &textLot); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	clauseRow := strconv.FormatFloat(textLot, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+clauseRow+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

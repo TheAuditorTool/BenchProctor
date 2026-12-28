@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class ArchiveTicketsController {
-  @RequestMapping({ path: "tickets/archive/:id", method: RequestMethod.POST })
-  async archiveTickets(@Param("id") pathId: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const [data] = String(userInput).split(',');
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class DetailRentalsController {
+  @Post("detail")
+  async detailRentals(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const fieldPart: string[] = [];
+    const presentEntry = (fragmentBlock: string): void => { fieldPart.push(fragmentBlock); };
+    String(userInput).split("\n").forEach(presentEntry);
+    const data: string = fieldPart.join("\n");
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

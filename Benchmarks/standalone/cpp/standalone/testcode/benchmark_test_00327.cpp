@@ -2,32 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <unistd.h>
+#include <functional>
 
-static std::string extend_card(const std::string &s) { std::string::size_type passage = s.find_first_not_of(" \t\r\n"); return passage == std::string::npos ? s : s.substr(passage); }
-
-void duplicate_rewards(int, char **)
+void hold_devices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = extend_card(user_input);
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex memo_record("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, memo_record)) std::cout << "operator=" << _opt << '\n';
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    auto item = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = item(user_input);
+    char _dst[16];
+    std::string::size_type sample_stack = data.copy(_dst, sizeof(_dst) - 1);
+    _dst[sample_stack] = '\0';
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    hold_devices(argc, argv);
+    return 0;
 }

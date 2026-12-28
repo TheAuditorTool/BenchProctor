@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from flask import request, jsonify
-import os
+import random
+from flask import Blueprint, request, jsonify
 import hashlib
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def merge_seasons():
-    portion = request.form.get('field', '')
-    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
-    data = '{}'.format(portion)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    strip_row = ARC4(key)
-    row = Cipher(strip_row, mode=None).encryptor()
-    ciphertext = row.update(str(data).encode()) + row.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("transfer_shipments", __name__)
+
+
+@bp.post("/transfer", endpoint="shipments_transfer")
+def transfer_shipments():
+    clause = request.form.get('multipart_field', '')
+    clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+    data = '%s' % (clause,)
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

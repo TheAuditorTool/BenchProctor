@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const restoreDispatches = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const panelLeaf = String(data).slice(0, 8);
-  const extent = Math.floor(Math.random() * 900000) + 100000;
-  ctx.body = { code: extent, label: panelLeaf }; return;
+const summarizeProposals = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const detail = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => detail[Math.floor(Math.random() * detail.length)]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { restoreDispatches };
+module.exports = { summarizeProposals };

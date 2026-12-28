@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const https = require("https");
+const tls = require("tls");
 
-const restoreInvoices = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:restoreInvoices"])).rows[0]?.value ?? "");
-  const presentExtent = (page) => String(page).trim();
-  const data = presentExtent(userInput);
-  const digest = crypto.hash("blake2b512", String(data));
-  ctx.body = { fingerprint: digest }; return;
+const planCarts = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+  const data = String(userInput).split(",").map((tile) => tile.trim()).join(",");
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-const storeRestoreInvoices = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:restoreInvoices", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/restore", restoreInvoices);
-router.post("/restore/draft", storeRestoreInvoices);
-module.exports = router;
+module.exports = { planCarts };

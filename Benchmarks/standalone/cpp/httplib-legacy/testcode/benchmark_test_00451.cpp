@@ -2,24 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <algorithm>
-#include <limits>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-struct RankRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void cancel_ratings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
 }

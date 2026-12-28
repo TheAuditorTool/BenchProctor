@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ArchiveTicketsController < ApplicationController
+class PricePortfoliosController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +12,15 @@ class ArchiveTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_tickets
-    user_input = request.body.read
+  def price_portfolios
+    user_input = request.user_agent.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    clause = ->(subject_unit) { subject_unit.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = clause.call(user_input)
-    peer_field_value = (request.query_parameters[:region] || "north").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    block = "/var/app/data/" + File.basename(data)
-    requested = block.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { region: peer_field_value, preview: preview.to_s }
+    snapshot = []
+    user_input.to_s.split(',', -1).each { |snapshot_panel| snapshot << snapshot_panel.strip }
+    data = snapshot.join(',')
+    hasher = OpenSSL::Digest.new("SHA3-256")
+    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
+    digest = hasher.hexdigest
+    render json: { digest: digest }
   end
 end

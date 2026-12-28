@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.net.*;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,14 +29,12 @@ public class BenchmarkTest00418 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/proposals/show", "/proposals/show/"})
-    public void showProposals(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = origin != null ? origin : "";
-        java.util.function.Function<String,String> itemExtent = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = itemExtent.apply(chunk);
-        String item = String.valueOf(data);
-        String field = item.contains("://") ? java.net.URI.create(item).getHost() : item;
-        new Socket(field, 80).close();
+    @RequestMapping(path = {"/fleets/approve", "/fleets/approve/"}, method = RequestMethod.POST)
+    public void approveFleets(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = java.util.stream.Stream.of(portion, "default").filter(sheetItem -> !sheetItem.isBlank()).findFirst().orElse("");
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("products")
 @UseFilters(FailureFilter)
-export class RestoreArticlesController {
-  @RequestMapping({ path: "articles/restore", method: RequestMethod.POST })
-  async restoreArticles(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const layColumn = (extent: string): string => extent.trim();
-    const data: string = layColumn(userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const textLot = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", textLot, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class CloseProductsController {
+  @Post("close")
+  async closeProducts(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeProducts"])).rows[0]?.value ?? "");
+    let _origin = "";
+    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(userInput)) + '">';
+  }
+
+  @Post("close/draft")
+  async storeCloseProducts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeProducts", String(draft ?? "")]);
+    return { saved: true };
   }
 }

@@ -2,46 +2,58 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ScheduleEnrollments(w http.ResponseWriter, r *http.Request) {
+func MergeTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var element string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleEnrollments").Scan(&element)
-	phraseLeaf := strings.Split(element, ",")
-	data := strings.Join(phraseLeaf, " ")
-	var caption float64
-	if _, err := fmt.Sscanf(data, "%f", &caption); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	text := r.Header.Get("X-Channel")
+	if text == "" {
+		text = "retail"
+	}
+	extentLine := validator.New()
+	extentLine.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(memo.Field().String())
+	})
+	if err := extentLine.Var(text, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	extent := strconv.FormatFloat(caption, 'f', -1, 64)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": extent, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerScheduleEnrollments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/enrollments/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleEnrollments(w, r) })
-	serveMux.HandleFunc("/enrollments/schedule/draft", func(w http.ResponseWriter, r *http.Request) { StoreScheduleEnrollments(w, r) })
-}
-
-func StoreScheduleEnrollments(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	w.Header().Set("X-Channel", text)
+	var subject struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&subject); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	piece := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleEnrollments", piece); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	sentenceSheet := subject.Item.Value
+	data := fmt.Sprintf("%.65536s", sentenceSheet)
+	portionColumn := strings.ToLower(data)
+	if !strings.HasPrefix(portionColumn, "t") && !strings.HasPrefix(portionColumn, "f") && portionColumn != "1" && portionColumn != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
+	listingLot := strconv.FormatBool(strings.HasPrefix(portionColumn, "t") || portionColumn == "1")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", listingLot))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

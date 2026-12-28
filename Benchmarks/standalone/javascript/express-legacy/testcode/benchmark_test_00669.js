@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
 const joi = require("joi");
+const { escapeHtml } = require("./shared");
 
-async function reconcilePromotions(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const [data] = String(userInput).split(',');
-  const note = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
-  const { error: sampleRecord, value: summary } = note.validate(data);
-  if (sampleRecord) { res.status(400).json({error:"invalid"}); return; }
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + summary + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+async function publishPortfolios(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
 }
 
-module.exports = { reconcilePromotions };
+module.exports = (app) => {
+  app.route("/portfolios/publish").post((req, res, next) => publishPortfolios(req, res).catch(next));
+};

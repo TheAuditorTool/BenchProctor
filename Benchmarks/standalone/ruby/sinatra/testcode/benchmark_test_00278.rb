@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "digest"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DetailDiscounts < Sinatra::Base
+class PricePeriods < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +17,10 @@ class DetailDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/discounts/detail") do
-    user_input = DB[:kv_cache].where(k: "draft:detail_discounts").get(:value).to_s
-    data = user_input.to_s[0, 1_048_576]
-    File.delete("/var/app/data/" + data)
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    digest = Digest(:MD5).hexdigest(user_input.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post Mustermann.new("/discounts/detail/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:detail_discounts", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ digest: digest })
   end
 end

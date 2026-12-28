@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "departments", scope: Scope.DEFAULT })
+@Controller({ path: "articles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeDepartmentsController {
-  @Post("finalize")
-  async finalizeDepartments(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const content = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = content;
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
+export class SplitArticlesController {
+  @Post("split")
+  async splitArticles(@Headers("authorization") auth: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const excerpt = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9_.%]+$/.test(excerpt)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", excerpt);
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }

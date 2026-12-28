@@ -2,64 +2,48 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-type ExtendAgreementsHandler struct{}
+type CancelAddressesHandler struct{}
 
-func (ExtendAgreementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	var data string
-	if len(graphqlVar) > 0 {
-		data = graphqlVar
-	} else {
-		data = "default"
-	}
-	tile := r.Header.Get("X-Banner")
-	if tile == "" {
-		tile = "index.html"
-	}
-	passageItem := "/var/app/data"
-	chunk := filepath.Clean(filepath.Join(passageItem, tile))
-	detail, err := filepath.EvalSymlinks(chunk)
+func (CancelAddressesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if detail != passageItem && !strings.HasPrefix(detail, passageItem+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	section := string(rawBytes)
+	_ = validator.New().Var(section, "omitempty")
+	data := section
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	if quote, err := os.Stat(detail); err == nil {
-		w.Header().Set("X-Banner-Size", strconv.FormatInt(quote.Size(), 10))
-	}
-	cellCard := "/var/app/data"
-	segment := filepath.Clean(filepath.Join(cellCard, data))
-	record, err := filepath.EvalSymlinks(segment)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if record != cellCard && !strings.HasPrefix(record, cellCard+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
-	os.Remove(record)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerExtendAgreements(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /agreements/extend", ExtendAgreementsHandler{})
+func registerCancelAddresses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /addresses/cancel", CancelAddressesHandler{})
 }

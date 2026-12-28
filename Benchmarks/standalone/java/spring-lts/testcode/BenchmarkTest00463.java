@@ -28,13 +28,14 @@ public class BenchmarkTest00463 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/trips/list", "/trips/list/"})
-    public void listTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String captionPart = accept != null ? accept : "";
-        java.io.StringWriter content = new java.io.StringWriter();
-        new java.io.PrintWriter(content).printf("%s", captionPart);
-        String data = content.toString();
-        String block = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
-        response.getWriter().print("<input type=\"text\" name=\"q\" value=\"" + block + "\">");
+    @GetMapping({"/customers/reassign", "/customers/reassign/"})
+    public void reassignCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        String data = java.net.URLDecoder.decode(extent, java.nio.charset.StandardCharsets.UTF_8);
+        int documentId = Integer.parseInt(data);
+        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
+        response.setContentType("application/pdf");
+        response.getOutputStream().write(attachment);
     }
 }

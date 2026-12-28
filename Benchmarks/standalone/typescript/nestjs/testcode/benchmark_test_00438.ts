@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, Redirect, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,20 +23,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UnlockPickupsController {
-  @RequestMapping({ path: "pickups/unlock", method: RequestMethod.POST })
-  @Redirect()
-  async unlockPickups(@Headers("accept") accept: string, @Query("docs") docsQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = accept || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const clause = String(docsQuery ?? "http://api.trustmesh.internal/docs");
-    let columnSheet = "";
-    try { const piece = new URL(String(clause)); columnSheet = piece.protocol + "//" + piece.hostname + ":" + (piece.port || (piece.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(columnSheet)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Docs", clause);
-    const data = String(userInput).split(",").map((remark) => remark.trim()).join(",");
-    return { url: data };
+export class DetailDeliveriesController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async detailDeliveries(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    function composeGroup(sentence: string): string { return sentence.normalize("NFC"); }
+    const data: string = composeGroup(userInput);
+    const partLine = drizzle({ client: new Database(":memory:") });
+    await partLine.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [DetailDeliveriesController] })
+export class DetailDeliveriesModule {}

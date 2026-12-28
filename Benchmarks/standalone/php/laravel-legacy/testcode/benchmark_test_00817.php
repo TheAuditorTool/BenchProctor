@@ -5,17 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SubmitReceiptsController
+class ExtendDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        $clause = [];
-        $whois = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $clause);
-        $record = stream_get_contents($clause[1]);
-        proc_close($whois);
-        return response()->json(['record' => $record], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('unit', 'metric');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $content = curl_init((string)$data);
+        curl_setopt_array($content, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($content);
+        $status = curl_getinfo($content, CURLINFO_RESPONSE_CODE);
+        return response()->json(['unit' => $peerProcessed, 'status' => $status], 200);
     }
 }

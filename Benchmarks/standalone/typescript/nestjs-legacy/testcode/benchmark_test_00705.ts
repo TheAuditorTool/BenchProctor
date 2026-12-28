@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendBadgesController {
-  @Post("extend")
-  @UseInterceptors(FileInterceptor("file"))
-  async extendBadges(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class ReopenLotsController {
+  @RequestMapping({ path: "lots/reopen", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reopenLots(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const fragment = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const itemRow = fragment.get(String(data));
-    if (itemRow === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return res.redirect(303, String(itemRow));
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const content = fs.openSync("/dev/urandom", "r");
+    const slotCard = Buffer.alloc(16);
+    fs.readSync(content, slotCard, 0, 16, null);
+    fs.closeSync(content);
+    const token = slotCard.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

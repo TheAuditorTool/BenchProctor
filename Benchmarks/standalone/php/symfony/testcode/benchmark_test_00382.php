@@ -7,19 +7,18 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class NotifyWarrantiesController
+#[Route(name: 'trainings_', path: '/trainings')]
+class PublishTrainingsController
 {
-    #[Route(path: '/warranties/notify', name: 'warranties_notify', methods: ['POST'])]
-    public function notifyWarranties(Request $request)
+    #[Route('/publish', methods: ['POST'])]
+    public function publishTrainings(Request $request)
     {
         $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $draft = (float)$data;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $draft . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $sample = explode(',', $userInput);
+        $data = implode(' ', $sample);
+        $summaryCard = '/var/app/data/' . basename($data);
+        $content = file_get_contents($summaryCard);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

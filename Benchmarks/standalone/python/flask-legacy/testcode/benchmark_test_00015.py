@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import jwt
-from flask import request, jsonify
-from flask import session
+from flask import Response
+from flask import request
 from pydantic import create_model
+from app_runtime import db
 
 
-class SubmitCollections(MethodView):
-    def post(self, path_param):
-        row = path_param
-        row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-        match {'value': row}:
+class PriceProposals(MethodView):
+    def post(self):
+        outline = request.cookies.get('session_token', '')
+        outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+        match {'value': outline}:
             case {'value': data}:
                 pass
-        requested = request.args.get('badge', '')
+        requested = request.args.get('topic', '')
         if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            session['badge'] = requested
-        with open('/etc/app/keys/issuer.pub') as fh:
-            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+            outline_record = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+            requested = outline_record.get(str(requested), '/')
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+        return Response(status=302, headers={'Location': str(data)})

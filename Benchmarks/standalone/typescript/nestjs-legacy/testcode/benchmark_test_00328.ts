@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "grants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TrackDispatchesController {
-  @Post()
-  async trackDispatches(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const outline = path.resolve("/var/app/data", data);
-    if (!outline.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.copyFileSync(outline, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class ShowGrantsController {
+  @Post("show")
+  async showGrants(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const memo = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = memo.value;
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    return { quantity, totalCents };
   }
 }
-
-@Module({ controllers: [TrackDispatchesController] })
-export class TrackDispatchesModule {}

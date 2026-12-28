@@ -3,23 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RateProductsController
+class TransferVehiclesController
 {
-    public function rateProducts(Request $request)
+    public function transferVehicles(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $paragraph = random_bytes(16);
-        $sampleColumn = hash_pbkdf2('sha256', (string)$data, $paragraph, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($paragraph), $sampleColumn);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $data = sprintf('%s', $userInput);
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        system('ping -c 1 -- ' . (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

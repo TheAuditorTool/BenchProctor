@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,21 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "milestones", scope: Scope.DEFAULT })
+@Controller({ path: "balances", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class FinalizeMilestonesController {
-  @Post("finalize")
-  async finalizeMilestones(@Headers("referer") referer: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const part = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(part))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", part);
-    const segmentUnit = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = segmentUnit;
-    vm.runInThisContext(String(data));
-    return { created: true };
+export class CloseBalancesController {
+  @Post("close")
+  async closeBalances(@Cookies("session_token") cookieToken: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const listing: string[] = [];
+    for (const memoStack of String(userInput).split(',')) { if (memoStack !== '') { listing.push(memoStack); } }
+    const data: string = listing.join(',');
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }

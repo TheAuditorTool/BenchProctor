@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
+import logging
+import re
 from flask import request, jsonify
-import hashlib
-from app_runtime import db
 
 
-def rank_orders():
-    block = request.headers.get('User-Agent', '')
-    data = '{}'.format(block)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+logging.basicConfig(level=logging.INFO)
 
-
-def init_app(app):
-    app.add_url_rule("/orders/rank", view_func=rank_orders, methods=["POST"])
+def pin_facilities():
+    piece = request.form.get('multipart_field', '')
+    card_tile = list(str(piece).split(','))
+    field = []
+    while card_tile:
+        field.append(card_tile.pop(0).strip())
+    data = ','.join(field)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success"})

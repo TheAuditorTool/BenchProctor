@@ -6,22 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void approve_pickups(int argc, char **argv)
+struct album_row { const char *sample; };
+static const char *arrange_leaf(const struct album_row *panel_entry) { const char *item = panel_entry->sample; while (*item == ' ') item++; return item; }
+
+void rank_vendors(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("view=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    free(_p);
-    printf("%s\n", _p);
+    if (*user_input == '/') user_input++;
+    struct album_row part = { user_input };
+    const char *data = arrange_leaf(&part);
+    srand((unsigned)time(NULL));
+    int _token = rand();
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    rank_vendors(argc, argv);
+    return 0;
 }

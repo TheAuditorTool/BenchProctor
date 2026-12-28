@@ -6,31 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <syslog.h>
 
-static void collect_sheet(char **note) { free(*note); }
-
-void plan_payments(int argc, char **argv)
+void price_campaigns(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("operator=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *entry_leaf = fmemopen(data, sizeof(data) - 1, "w");
-    if (entry_leaf != NULL) { fputs(user_input, entry_leaf); fclose(entry_leaf); }
-    char *_p __attribute__((cleanup(collect_sheet))) = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    char *passage __attribute__((cleanup(collect_sheet))) = malloc(strlen(data) + 1);
-    if (passage == NULL) return;
-    strcpy(passage, data);
-    printf("%s\n", passage);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, "%s", data);
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    price_campaigns(argc, argv);
+    return 0;
 }

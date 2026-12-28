@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,22 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("categories")
 @UseFilters(FailureFilter)
-export class RankPartnersController {
-  @Post()
-  async rankPartners(@Headers("authorization") basicAuth: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const posting = String(orderByQuery ?? "created");
-    if (!/^(asc|desc|name|created)$/.test(String(posting))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order-By", posting);
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+export class RescheduleCategoriesController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleCategories(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rescheduleCategories"])).rows[0]?.value ?? "");
+    const data = `${userInput}`;
+    const quantity = parseInt(String(data), 10);
+    if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(quantity * 1999, 4);
+    return { record: record.toString("hex") };
+  }
+
+  @RequestMapping({ path: "reschedule/draft", method: RequestMethod.POST })
+  async storeRescheduleCategories(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rescheduleCategories", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [RankPartnersController] })
-export class RankPartnersModule {}
+@Module({ controllers: [RescheduleCategoriesController] })
+export class RescheduleCategoriesModule {}

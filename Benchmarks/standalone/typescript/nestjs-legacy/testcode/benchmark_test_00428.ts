@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Body, Controller, Post, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "warranties", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveReceiptsController {
-  @Post()
-  async reserveReceipts(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = userInput != null ? userInput : '';
-    const content = String(data).slice(0, 8);
-    const segmentPanel = crypto.getRandomValues(new Uint8Array(4));
-    const element = Buffer.from(segmentPanel);
-    const code = 100000 + (element.readUInt32BE(0) % 900000);
-    return { code, label: content };
+export class ReserveWarrantiesController {
+  @Post("reserve")
+  async reserveWarranties(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const excerptStrip = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const fragmentStrip = excerptStrip.get(String(data));
+    if (fragmentStrip === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return res.redirect(303, String(fragmentStrip));
   }
 }
-
-@Module({ controllers: [ReserveReceiptsController] })
-export class ReserveReceiptsModule {}

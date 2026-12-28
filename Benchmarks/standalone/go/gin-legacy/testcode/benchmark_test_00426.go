@@ -3,26 +3,34 @@ package testcode
 
 import (
 	"fmt"
-	"hash/crc32"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateBadges(c *gin.Context) {
-	var remark struct {
-		Payload string `json:"payload"`
+func ReopenCarts(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	var data string
+	if hostValue != "" {
+		data = hostValue
 	}
-	if err := c.ShouldBindJSON(&remark); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	clauseEntry := remark.Payload
-	_ = validator.New().Var(clauseEntry, "omitempty")
-	data, _ := strings.CutPrefix(clauseEntry, "\ufeff")
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

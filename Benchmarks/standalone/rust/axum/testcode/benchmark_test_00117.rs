@@ -1,31 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn settle_workorders(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(remark) = params.get("region").cloned() {
-        static SCHEME_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct LogbookGroup<'a> { #[validate(regex(path = *SCHEME_SLIP))] value: &'a str }
-        if validator::Validate::validate(&LogbookGroup { value: &remark }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("region set to {}", remark);
-    }
-    let caption_sheet = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:settle_workorders'");
-    struct Submission { value: String }
-    let Submission { value: data } = Submission { value: caption_sheet.clone() };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+pub async fn close_prescriptions(headers: HeaderMap) -> impl IntoResponse {
+    let paragraph = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let data = paragraph.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
     if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::ldap_search(&format!("uid={}", data));
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if redis::cmd("SET").arg("partner_note").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub async fn store_settle_workorders(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let phrase = form.get("draft").cloned().unwrap_or_default();
-    let Ok(paragraph) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if paragraph.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:settle_workorders", phrase]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

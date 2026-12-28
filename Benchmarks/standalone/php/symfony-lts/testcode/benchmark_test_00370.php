@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReviewCoursesController
+#[Route(name: 'grants_', path: '/grants')]
+class RateGrantsController
 {
-    public function __invoke(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateGrants(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('sort', 'name');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-View', 'created');
         if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['sort' => $peerField, 'exported' => true], 200);
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['view' => $peerField, 'result' => $result], 200);
     }
 }

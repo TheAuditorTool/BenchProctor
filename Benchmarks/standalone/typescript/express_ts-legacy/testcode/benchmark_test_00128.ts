@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import knex from "knex";
 import Ajv from "ajv";
 
-const updateSurveys = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
+const activateArticles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const fragment: string[] = [];
-  for (const sectionBlock of String(userInput).split(',')) { if (sectionBlock !== '') { fragment.push(sectionBlock); } }
-  const data: string = fragment.join(',');
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const heading = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", heading, null).update(String(data));
-  res.json({ accepted: true });
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const topic = Number.parseInt(String(folderParam), 10);
+    const clausePanel = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [topic, String((req.session && req.session.user) || "")])).rows[0];
+    if (!clausePanel) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(clausePanel.id));
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-const router = Router();
-router.post("/update", (req: Request, res: Response, next: NextFunction): void => { updateSurveys(req, res).catch(next); });
-export default router;
+export default activateArticles;

@@ -33,17 +33,21 @@ public class BenchmarkTest00444 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseSegments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
-        byte[] captionTile = page.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(captionTile, java.nio.charset.StandardCharsets.UTF_8);
-        String panel = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", panel);
+    public Response updateAppointments(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data;
+        switch (quote.isEmpty() ? '\0' : quote.charAt(0)) {
+            case '\uFEFF': data = quote.substring(1); break;
+            case ' ': case '\t': data = quote.strip(); break;
+            default: data = quote; break;
+        }
+        int blockLot = Integer.parseInt(data);
+        java.nio.ByteBuffer sheet = java.nio.ByteBuffer.allocate(blockLot * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(sheet.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

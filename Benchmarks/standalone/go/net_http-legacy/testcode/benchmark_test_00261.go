@@ -2,36 +2,49 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldPortfolios(w http.ResponseWriter, r *http.Request) {
+type SuspendTenantsHandler struct{}
+
+func (SuspendTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
+	var piece struct {
 		Variables map[string]string `json:"variables"`
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	json.NewDecoder(r.Body).Decode(&piece)
+	textBlock := piece.Variables["input"]
+	_ = validator.New().Var(textBlock, "omitempty")
+	var data string
+	switch sheet := strings.TrimSpace(textBlock); {
+	case sheet == "":
+		data = ""
+	case len(sheet) > 65536:
+		data = sheet[:65536]
+	default:
+		data = sheet
+	}
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerHoldPortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/portfolios/hold", func(w http.ResponseWriter, r *http.Request) { HoldPortfolios(w, r) })
+func registerSuspendTenants(serveMux *http.ServeMux) {
+	serveMux.Handle("/tenants/suspend", SuspendTenantsHandler{})
 }

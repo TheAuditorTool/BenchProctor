@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "erb"
+require "open-uri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ShowTenants < Sinatra::Base
+class ClosePortfolios < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,27 +19,23 @@ class ShowTenants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:show_tenants").get(:value).to_s
-    extent = lambda do |memo_line|
-      memo_line.to_s.strip
-    end
-    data = extent.call(user_input)
-    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/portfolios/close" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    topic = []
+    user_input.to_s.split(',', -1).each { |section_leaf| topic << section_leaf.strip }
+    data = topic.join(',')
+    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
+    part_entry = URI.parse(peer_field_value.to_s) rescue nil
+    posting_piece = part_entry.is_a?(URI::HTTP) ? "#{part_entry.scheme}://#{part_entry.host}:#{part_entry.port}" : ""
+    unless posting_piece.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && part_entry.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    session[:last_view] = peer_field_value
-    content_type :html
-    stream do |out|
-      out << "<div>" + data + "</div>"
-    end
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:show_tenants", value: params[:draft].to_s)
+    session[:last_logo] = peer_field_value
+    draft_strip = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(draft_strip, redirect: false).read
     content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok" })
   end
 end

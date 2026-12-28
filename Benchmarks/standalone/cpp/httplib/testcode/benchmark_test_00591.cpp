@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
+#include <filesystem>
 #include "httplib.h"
 
-void restore_periods(const httplib::Request &req, httplib::Response &res)
+struct RankShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RankShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "format=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_path = std::string("/var/app/data/") + std::filesystem::path(_opt).filename().string();
+    std::cout << "locale: " << _opt_path << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string notice = std::string("/var/app/data/") + data;
+    res.set_file_content(notice);
 }

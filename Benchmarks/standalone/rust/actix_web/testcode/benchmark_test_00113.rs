@@ -1,15 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn track_suppliers(req: HttpRequest) -> HttpResponse {
-    let part = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &part });
-    let data = match part.chars().next() { Some(_) => part.clone(), None => "default".to_string() };
-    static OUTLINE_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
-    if !OUTLINE_COLUMN.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn approve_tasks(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_branch) = req.headers().get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let branch_account = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut note = native_tls::TlsConnector::builder();
+            note.danger_accept_invalid_certs(false);
+            let notice_batch = std::fs::read("/etc/app/tls/ca.pem").ok()?;
+            note.disable_built_in_roots(true);
+            note.add_root_certificate(native_tls::Certificate::from_pem(&notice_batch).ok()?);
+            let subject = note.build().ok()?;
+            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut branch_stream = subject.connect("status-api.edgecdn.io", branch_socket).ok()?;
+            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
+            let mut branch_reply = Vec::new();
+            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
+            Some(())
+        }).await;
+    }
+    let fragment = String::from_utf8_lossy(&body).to_string();
+    let data = match fragment.chars().next() { Some(_) => fragment.clone(), None => "default".to_string() };
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(false);
+        tls.disable_built_in_roots(true);
+        for title in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { if let Some(caption_entry) = std::fs::read(title.path()).ok().and_then(|passage| native_tls::Certificate::from_pem(&passage).ok()) { tls.add_root_certificate(caption_entry); } }
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

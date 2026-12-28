@@ -5,16 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SettleMembershipsController
+class CreatePrescriptionsController
 {
-    public function __invoke(Request $request)
+    public function createPrescriptions(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($row) => $row !== null))[0];
-        $entryExtent = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $entryExtent . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = $request->json('variables.input', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        ['value' => $data] = ['value' => $userInput];
+        json_decode($data, true);
+        return response()->json(['ok' => 1]);
     }
 }

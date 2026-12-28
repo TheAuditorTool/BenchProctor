@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class ConfirmReservations < Sinatra::Base
+class PriceContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,18 @@ class ConfirmReservations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    data = "#{user_input}"
-    peer_field_value = (params[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    draft = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + draft.to_s + "']/role")
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    chunk = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case chunk
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ order: peer_field_value, roles: roles.map(&:text) })
+    JSON.generate({ digest: digest })
   end
 end

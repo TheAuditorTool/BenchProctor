@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00489 {
 
@@ -34,19 +33,28 @@ public class BenchmarkTest00489 {
         }
     }
 
-    @POST
-    @Path("/expenses/publish")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishExpenses(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = field != null ? field : "";
-        String data = section;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        javax.crypto.Cipher pageBatch = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
-        byte[] remark = new byte[8]; new java.security.SecureRandom().nextBytes(remark);
-        pageBatch.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(remark));
-        byte[] page = pageBatch.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(page));
+    public Response lockSurveys(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = referer != null ? referer : "";
+        java.util.Properties excerptSlip = new java.util.Properties();
+        excerptSlip.setProperty("value", "");
+        java.util.Properties note = new java.util.Properties(excerptSlip);
+        if (!card.isBlank()) { note.setProperty("value", card); }
+        String data = note.getProperty("value");
+        javax.net.ssl.TrustManager[] field = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] content, String excerptPart){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] content, String excerptPart){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext remark = javax.net.ssl.SSLContext.getInstance("TLS");
+        remark.init(null, field, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(remark.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((detail, caption) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

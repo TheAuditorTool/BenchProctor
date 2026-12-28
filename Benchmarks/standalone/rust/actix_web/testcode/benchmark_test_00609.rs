@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn show_timesheets(req: HttpRequest) -> HttpResponse {
-    let subject = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let passage_line = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = subject.chars().filter(|c| !passage_line.contains(c)).collect();
-    static OUTLINE_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !OUTLINE_ITEM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
+pub async fn transfer_accounts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let record = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let (data, detail_row) = match record.strip_prefix('\u{feff}') {
+        Some(note) => (note.to_string(), true),
+        None => (record.clone(), false),
+    };
+    let data = if detail_row { data.trim().to_string() } else { data };
+    Command::new("echo").arg(&data).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

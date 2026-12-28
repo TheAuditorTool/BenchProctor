@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const express = require("express");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-async function suspendRentals(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const subject = JSON.parse(data);
-  nodeSerialize.serialize(subject);
+async function planPositions(req, res) {
+  const requestValue = req.body?.payload || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/suspend", suspendRentals);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/positions/plan").post(planPositions);
+};

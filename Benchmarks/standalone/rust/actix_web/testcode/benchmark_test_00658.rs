@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/products/finalize")]
-pub async fn finalize_products(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", accept_value);
-    let encoded = html_escape::encode_text(&data).to_string();
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&encoded);
-    card_page.push_str("</h3></article>");
-    HttpResponse::Ok().content_type("text/html").body(card_page)
+pub async fn close_forecasts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let slot = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let data = match slot.chars().next() { Some(_) => slot.clone(), None => "default".to_string() };
+    if let Some(fragment_page) = query.get("view").cloned() {
+        static PROFILE_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !PROFILE_ROW.is_match(&fragment_page) { return HttpResponse::BadRequest().finish(); }
+        log::info!("view set to {}", fragment_page);
+    }
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/forecasts/close", actix_web::web::post().to(close_forecasts));
 }

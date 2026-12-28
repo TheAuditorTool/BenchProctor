@@ -6,26 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <sqlite3.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
-
-void prioritize_branches(int argc, char **argv)
+void cancel_balances(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("format=%s\n", _opt_copy);
-    FREE_AND_NULL(_opt_copy);
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char *_note = malloc(strlen(data) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, data);
-    c_store_note(_note);
-    _note = NULL;
-    free(_note);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    sqlite3 *piece = NULL;
+    if (sqlite3_open("/var/app/app.db", &piece) == SQLITE_OK) {
+        sqlite3_stmt *sheet_entry = NULL;
+        if (sqlite3_prepare_v2(piece, "SELECT COALESCE(title, '') FROM labels WHERE code = ?1", -1, &sheet_entry, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(sheet_entry, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(sheet_entry) == SQLITE_ROW) printf("showing view %s\n", (const char *)sqlite3_column_text(sheet_entry, 0));
+        }
+        sqlite3_finalize(sheet_entry);
+    }
+    sqlite3_close(piece);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char excerpt[1024];
+    snprintf(excerpt, sizeof(excerpt), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", user_input, user_input);
+    PGresult *_res = PQexec(_pg, excerpt);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_balances(argc, argv);
+    return 0;
 }

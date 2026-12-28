@@ -1,28 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import hashlib
-import hmac
 import os
-import secrets
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-class PublishProjects(View):
-    def post(self, request):
-        raw_body = request.body.decode('utf-8')
-        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-        remark = {'value': '', 'mode': 'plain'} | {'value': raw_body}
-        data = remark['value']
-        requested = request.GET.get('backup_phrase', '')
-        if requested:
-            salt = os.urandom(16)
-            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-        with open('/run/secrets/password_pepper', 'rb') as fh:
-            pepper = fh.read().strip()
-        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-        return JsonResponse({'username': username}, status=201)
+def resume_teams(request):
+    subject = request.GET.get('id', '')
+    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+    data = '{}'.format(subject)
+    part_batch = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(part_batch, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

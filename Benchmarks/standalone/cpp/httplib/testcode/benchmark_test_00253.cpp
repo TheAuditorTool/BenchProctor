@@ -2,25 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
-#include <regex>
-#include <map>
+#include <cstring>
 #include "httplib.h"
 
-struct FinalizeTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void FinalizeTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void schedule_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const std::map<std::string, std::string> outline = {{"value", user_input}};
-    const auto portion_row = outline.find("value");
-    std::string data = portion_row != outline.end() ? portion_row->second : std::string();
-    static const std::regex slot("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, slot)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string fragment = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", fragment.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string user_input = req.get_header_value("Cookie");
+    const std::string _opt = req.get_param_value("view");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view: " << _opt_text << std::endl;
+    char *_dst = new char[32];
+    if (user_input.size() < 32 - 5) std::sprintf(_dst, "user=%s", user_input.c_str()); else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_schedule_subscriptions(httplib::Server &svr)
+{
+    svr.Post("/subscriptions/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_subscriptions(req, res); });
 }

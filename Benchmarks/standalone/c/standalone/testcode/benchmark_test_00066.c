@@ -6,41 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex.h>
+#include <limits.h>
 
-void update_branches(int argc, char **argv)
+void reassign_events(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ORIGIN");
-    if (_opt == NULL) _opt = "";
-    regex_t tile;
-    const char *field_line = "https://api.internal.svc/data";
-    if (regcomp(&tile, "^(https://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:443)?|http://(api\\.internal\\.svc|cdn\\.internal\\.svc)(:80)?)(/[!-Z^-~]*)?$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&tile, _opt, 0, NULL, 0) == 0) field_line = _opt;
-        regfree(&tile);
-    }
-    printf("showing origin %s\n", field_line);
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
     char data[512];
-    size_t paragraph = 0;
-    for (; user_input[paragraph] != '\0' && paragraph < sizeof(data) - 1; ++paragraph) data[paragraph] = user_input[paragraph];
-    data[paragraph] = '\0';
-    static const struct { const char *listing; const char *summary; } piece_unit[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
-    const char *snapshot = NULL;
-    for (size_t outline = 0; outline < sizeof(piece_unit) / sizeof(piece_unit[0]); ++outline) if (strcmp(data, piece_unit[outline].listing) == 0) snapshot = piece_unit[outline].summary;
-    if (snapshot == NULL) return;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(snapshot, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("length=%ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_events(argc, argv);
+    return 0;
 }

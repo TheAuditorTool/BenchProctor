@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "active_model"
+require "nokogiri"
 
-class ConfirmKits < Sinatra::Base
+class CloseCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,22 @@ class ConfirmKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    extent = OpenSSL::Cipher.new("chacha20-poly1305")
-    extent.encrypt
-    extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, extent.key_len]
-    record_batch = extent.random_iv
-    extent.auth_data = ""
-    detail = record_batch + extent.update(user_input.to_s) + extent.final + extent.auth_tag
-    sealed = Base64.strict_encode64(detail)
+  post Mustermann.new("/customers/close") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ text: handler.text })
   end
 end

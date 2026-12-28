@@ -4,22 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/events/merge', methods: ['POST'])]
-class MergeEventsController
+class ListDiscountsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function listDiscounts(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $quote = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $quote->value();
-        $peerField = (string) $request->query->get('hidden', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['hidden' => $peerField !== '', 'archived' => $archived], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $cardBlock): string => strtoupper($cardBlock[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('mapping', '<mapping/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return new JsonResponse(["mapping" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
     }
 }

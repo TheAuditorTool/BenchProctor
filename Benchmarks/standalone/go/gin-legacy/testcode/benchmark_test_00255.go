@@ -2,29 +2,51 @@
 package testcode
 
 import (
-	"math/rand"
+	"bytes"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strconv"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func UnlockInstallments(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data, err := strconv.Unquote(authHeader)
+func ReviewFulfillments(c *gin.Context) {
+	var cell string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReviewFulfillments").Scan(&cell)
+	var segmentTile bytes.Buffer
+	segmentTile.WriteString(cell)
+	data := segmentTile.String()
+	phrase, err := os.Open("/dev/urandom")
 	if err != nil {
-		data = authHeader
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	chunk := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	segmentStack := rand.New(rand.NewSource(time.Now().UnixNano()))
-	segmentStack.Shuffle(len(chunk), func(posting, memo int) { chunk[posting], chunk[memo] = chunk[memo], chunk[posting] })
-	inviteCode := string(chunk[:10])
+	defer phrase.Close()
+	quote := make([]byte, 16)
+	if _, err := io.ReadFull(phrase, quote); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	inviteCode := hex.EncodeToString(quote)
 	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerReviewFulfillments(r gin.IRouter) {
+	r.Group("/fulfillments").POST("/review", ReviewFulfillments)
+	r.Group("/fulfillments").POST("/review/draft", StoreReviewFulfillments)
+}
+
+func StoreReviewFulfillments(c *gin.Context) {
+	remark := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReviewFulfillments", remark); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

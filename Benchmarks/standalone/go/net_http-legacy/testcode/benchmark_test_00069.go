@@ -2,39 +2,40 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"io/ioutil"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SettleDiscountsHandler struct{}
-
-func (SettleDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RescheduleVisits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	clause := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(clause)
-	data, _ := url.QueryUnescape(clause)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+	posting := r.URL.Query().Get("plan")
+	if posting == "" {
+		posting = "basic"
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	outlineLine := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if outlineEntry, err := outlineLine.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(posting)); err == nil {
+		outlineEntry.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(outlineEntry.StatusCode))
+	}
+	pathValue := strings.TrimPrefix(r.URL.Path, "/visits/reschedule/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data, _ := strings.CutPrefix(pathValue, "\ufeff")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if shippingProfile.Address == nil {
-		shippingProfile.Address = &struct{ City string `json:"city"` }{}
-	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
-}
-
-func registerSettleDiscounts(serveMux *http.ServeMux) {
-	serveMux.Handle("/discounts/settle", SettleDiscountsHandler{})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

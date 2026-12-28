@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
 
-class ReserveClinics < Sinatra::Base
+class LockListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +16,16 @@ class ReserveClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    email = profile.dig("contact", "email")
+  post "/listings/lock" do
+    user_input = params[:q].to_s
+    data = user_input.to_s[0, 1_048_576]
+    remark = data.to_s
+    unless remark.start_with?("/") && !remark.start_with?("//") && !remark.include?("\\") && !remark.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    response.redirect(remark, 303)
     content_type :json
-    JSON.generate({ email: email })
+    JSON.generate({ status: "ok" })
   end
 end

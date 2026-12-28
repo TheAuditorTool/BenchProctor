@@ -2,36 +2,35 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReassignPatients(c *gin.Context) {
-	clause := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(clause)
-	var data string
-	if clause != "" {
-		data = clause
-	}
-	var slotRecord int
-	if _, err := fmt.Sscanf(data, "%d", &slotRecord); err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
+func ReassignRegistrations(c *gin.Context) {
+	element := c.PostForm("multipart_field")
+	_ = validator.New().Var(element, "omitempty")
+	data := strings.TrimFunc(element, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	block := strconv.Itoa(slotRecord)
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", block)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerReassignPatients(r gin.IRouter) {
-	r.Group("/patients").POST("/reassign", ReassignPatients)
+func registerReassignRegistrations(r gin.IRouter) {
+	r.Group("/registrations").POST("/reassign", ReassignRegistrations)
 }

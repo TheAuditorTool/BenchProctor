@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 
-const cancelCampaigns = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const cancelCarts = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const cell = [];
+  for (const noticeStack of String(userInput).split(',')) { if (noticeStack !== '') { cell.push(noticeStack); } }
+  const data = cell.join(',');
+  let tileStrip = "";
+  try { tileStrip = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  if (!tileStrip.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  fs.renameSync("/var/app/uploads/incoming.part", tileStrip);
+  ctx.body = { ack: true };
 }
 
-module.exports = { cancelCampaigns };
+module.exports = { cancelCarts };

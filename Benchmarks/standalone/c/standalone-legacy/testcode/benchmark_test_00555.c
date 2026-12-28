@@ -7,26 +7,35 @@
 #include <stdint.h>
 #include <time.h>
 
-static void gather_sheet(char **portion) { free(*portion); }
-
-void rank_campaigns(int argc, char **argv)
+void notify_carriers(int argc, char **argv)
 {
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    FILE *paragraph = fopen("/tmp/data", "r");
+    if (paragraph != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), paragraph) == NULL) user_input_buf[0] = '\0';
+        fclose(paragraph);
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy __attribute__((cleanup(gather_sheet))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("sort order: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char _dst[16];
+    size_t _n = strlen(data);
+    memcpy(_dst, data, _n + 1);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    notify_carriers(argc, argv);
+    return 0;
 }

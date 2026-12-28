@@ -2,45 +2,54 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/json"
+	"io"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizePrescriptions(w http.ResponseWriter, r *http.Request) {
+func PublishVouchers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	caption := hmac.New(sha256.New, keyHash[:])
-	caption.Write([]byte("enc"))
-	panelSheet := hmac.New(sha256.New, keyHash[:])
-	panelSheet.Write([]byte("mac"))
-	cell, err := aes.NewCipher(caption.Sum(nil))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var notice struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&notice); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	card := aes.BlockSize - len(forwardedIP)%aes.BlockSize
-	summary := append([]byte(forwardedIP), bytes.Repeat([]byte{byte(card)}, card)...)
-	portionStack := make([]byte, aes.BlockSize)
-	rand.Read(portionStack)
-	cipherOut := make([]byte, len(summary))
-	cipher.NewCBCEncrypter(cell, portionStack).CryptBlocks(cipherOut, summary)
-	cipherOut = append(portionStack, cipherOut...)
-	panel := hmac.New(sha256.New, panelSheet.Sum(nil))
-	panel.Write(cipherOut)
-	cipherOut = append(cipherOut, panel.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	sampleCard := notice.Payload
+	_ = jwt.MapClaims{"value": sampleCard}
+	var data string
+	if len(sampleCard) > 0 {
+		data = sampleCard
+	} else {
+		data = "default"
+	}
+	content := r.URL.Query().Get("theme")
+	if content == "" {
+		content = "classic"
+	}
+	memo := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !memo.MatchString(content) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request theme=%s", content)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerPublishVouchers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/vouchers/publish", func(w http.ResponseWriter, r *http.Request) { PublishVouchers(w, r) })
 }

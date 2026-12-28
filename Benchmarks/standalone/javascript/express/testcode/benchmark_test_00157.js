@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
+const childProcess = require("child_process");
 
-async function publishFleets(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const fingerprint = zlib.crc32(String(userInput)).toString(16);
-  res.json({ fingerprint }); return;
+async function prioritizePrograms(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const pieceItem = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(pieceItem);
+  const userInput = pieceItem.value;
+  const cellField = String(req.query.probe ?? "ls");
+  if (!["ls", "cat", "date", "whoami"].includes(cellField)) { res.status(403).json({error:'forbidden'}); return; }
+  res.set("X-Probe", cellField);
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (messageFault) { data = String(userInput); }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/fleets/publish").post(publishFleets);
-};
+module.exports = { prioritizePrograms };

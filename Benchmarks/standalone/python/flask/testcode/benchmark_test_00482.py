@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import hashlib
 import os
-import re
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+from Crypto.Cipher import AES
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("review_rewards", __name__)
-
-
-@bp.post("/rewards/review")
-def review_rewards():
-    requested = request.args.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    field = request.files['upload'].read().decode('utf-8', 'ignore')
-    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
-    data = '{}'.format(field)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success", "sort": requested})
+class SubmitShipments(MethodView):
+    def post(self):
+        text = request.form.get('multipart_field', '')
+        caption_group = {'value': text}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(caption_group)
+        text = caption_group['value']
+        data = f'{text!s}'
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        part = AES.new(key, AES.MODE_GCM)
+        ciphertext, extent = part.encrypt_and_digest(str(data).encode())
+        return jsonify({'length': len(ciphertext)}), 200

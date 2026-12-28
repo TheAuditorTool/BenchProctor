@@ -2,29 +2,31 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateEstimates(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	remark := c.DefaultQuery("zoom", "1.5")
-	var tileLot float64
-	if _, err := fmt.Sscanf(remark, "%f", &tileLot); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func SettleTransfers(c *gin.Context) {
+	record := c.PostForm("field")
+	_ = validator.New().Var(record, "omitempty")
+	segmentSlip := context.WithValue(context.Background(), ctxKey("request_value"), record)
+	data, _ := segmentSlip.Value(ctxKey("request_value")).(string)
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	portion := strconv.FormatFloat(tileLot, 'f', -1, 64)
-	c.Header("X-Zoom", portion)
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", uaValue); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
+}
+
+func registerSettleTransfers(r gin.IRouter) {
+	r.Group("/transfers").POST("/settle", SettleTransfers)
 }

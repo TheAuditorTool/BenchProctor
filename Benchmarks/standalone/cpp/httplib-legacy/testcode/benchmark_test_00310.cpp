@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct RescheduleCampaignsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RescheduleCampaignsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_packages(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "showing format " << _opt_text.data() << std::endl;
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    char *_dst = new char[16];
-    size_t sample = user_input.size();
-    std::memcpy(_dst, user_input.c_str(), sample + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.form.get_field("multipart_field");
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_estimate_packages(httplib::Server &svr)
+{
+    svr.Post("/packages/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_packages(req, res); });
 }

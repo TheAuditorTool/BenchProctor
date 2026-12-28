@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const https = require("https");
-const fs = require("fs");
 const express = require("express");
 
-async function closeAssets(req, res) {
+async function publishSuppliers(req, res) {
   const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const tenantParam = String(req.query.tenant ?? "main");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const data = [String(userInput), ""].filter((page) => page.length > 0)[0] ?? "";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  const subject = String(userInput).split(',').filter((itemExtent) => itemExtent.length > 0);
+  const data = subject.join(' ');
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
   res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/close", (req, res, next) => closeAssets(req, res).catch(next));
+router.post("/publish", (req, res, next) => publishSuppliers(req, res).catch(next));
 module.exports = router;

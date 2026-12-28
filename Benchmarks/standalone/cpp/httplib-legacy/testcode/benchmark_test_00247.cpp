@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdlib>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include <regex>
 #include "httplib.h"
 
-static std::string rework_panel(const std::string &segment) { std::string::size_type snapshot_slip = segment.find_first_not_of(" \t\r\n"); return snapshot_slip == std::string::npos ? segment : segment.substr(snapshot_slip); }
-struct SuspendLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RosterLeaf { std::string strip; };
 
-void SuspendLeadsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reassign_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::string user_input = req.get_param_value("field");
-    std::string data = rework_panel(user_input);
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + data + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
+    std::string user_input = req.get_header_value("Accept");
+    RosterLeaf heading_strip{user_input};
+    std::string data = heading_strip.strip;
+    const std::string _opt = req.get_param_value("lang");
+    static const std::regex slot("^[a-zA-Z0-9 _.#%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, slot) ? _opt : std::string("default");
+    std::cout << "locale=" << _opt_kept << '\n';
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + data + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

@@ -10,10 +10,10 @@ import (
 
 func RegisterUnixRoutes(r *gin.Engine) {
 	r.UseRawPath = true
-	registerExtendTeams(r)
-	r.Match([]string{http.MethodPost}, "/shipments/merge", MergeShipmentsHandler{}.handle)
-	r.Handle(http.MethodPost, "/lots/settle", gin.HandlerFunc(SettleLots))
-	registerActivateTimesheets(r)
-	registerReopenInvoices(r)
-	r.POST("/deposits/price", PriceDeposits)
+	r.POST("/inspections/reconcile/:id", ReconcileInspections)
+	r.POST("/inspections/confirm", ConfirmInspections)
+	r.POST("/trainings/resume", ResumeTrainings)
+	registerSplitAppointments(r)
+	r.POST("/fleets/lock", LockFleets)
+	r.Handle(http.MethodPost, "/wishlists/show/:id", gin.HandlerFunc(ShowWishlists))
 }

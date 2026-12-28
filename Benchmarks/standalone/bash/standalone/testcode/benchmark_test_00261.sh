@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_bookings() {
-  user_input="$HTTP_USER_AGENT"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=$(normalize "$user_input")
-  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
+approve_orders() {
+  user_input="$APP_INPUT"
+  data="${user_input//$'\t'/ }"
+  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-merge_bookings "$@"
+approve_orders "$@"

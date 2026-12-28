@@ -2,41 +2,42 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
-	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func LockArticles(c *gin.Context) {
-	paragraph, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+func CloseBranches(c *gin.Context) {
+	var quote struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&quote); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	elementLot := string(paragraph)
-	_ = (&yaml.Node{}).Encode(elementLot)
-	var data string
-	if elementLot != "" {
-		data = elementLot
-	}
-	posting := validator.New()
-	posting.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(memo.Field().String())
-	})
-	if err := posting.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
+	columnField := quote.Item.Value
+	_ = jwt.MapClaims{"value": columnField}
+	remark := strings.Split(columnField, ",")
+	data := strings.Join(remark, " ")
+	strip := make([]byte, 16)
+	rand.Read(strip)
+	resetToken := hex.EncodeToString(strip)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", output)
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerCloseBranches(r gin.IRouter) {
+	r.Group("/branches").POST("/close", CloseBranches)
 }

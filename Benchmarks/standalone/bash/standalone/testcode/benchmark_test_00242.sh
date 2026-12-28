@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_tenants() {
-  user_input="${PATH_INFO#/}"
-  data="${user_input//$'\t'/ }"
-  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+finalize_branches() {
+  note="${HTTP_X_THEME:-classic}"
+  text_page='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$note" =~ $text_page ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$note" >> /var/app/data/theme_usage.log
+  user_input="${HTTP_X_TAG%%, *}"
+  data="${user_input:-default}"
+  slot='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $slot ]]; then echo "invalid"; exit 1; fi
+  case "$data" in asc|desc|created) data=id ;; esac
+  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
 }
 
-hold_tenants "$@"
+finalize_branches "$@"

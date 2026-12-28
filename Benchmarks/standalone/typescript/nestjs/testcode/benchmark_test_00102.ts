@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,21 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmCampaignsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  async confirmCampaigns(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const paragraph = userInput;
-    const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class ReserveArticlesController {
+  @RequestMapping({ path: "articles/reserve", method: RequestMethod.POST })
+  async reserveArticles(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (runtimeIssue) { data = String(userInput); }
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.unlinkSync(checkedPath);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ConfirmCampaignsController] })
-export class ConfirmCampaignsModule {}

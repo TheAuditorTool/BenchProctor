@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-struct ReconcileCreditsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ClosePatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ReconcileCreditsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ClosePatientsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Origin");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    bool listing = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') listing = false;
-    if (!listing) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string column_unit = data;
-    res.set_redirect(column_unit, 302);
+    std::string user_input = req.body;
+    const std::vector<std::string> notice = {user_input, std::string()};
+    const auto remark_column = std::find_if(notice.begin(), notice.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = remark_column != notice.end() ? *remark_column : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
+    res.set_content("ok", "text/plain");
 }

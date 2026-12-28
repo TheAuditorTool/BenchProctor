@@ -4,10 +4,13 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
-require "rexml/document"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class PauseRefunds < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class MergeContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +22,13 @@ class PauseRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/refunds/pause" do
-    user_input = params[:q].to_s
+  post Mustermann.new("/contacts/merge") do
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    subject = Float(data, exception: false).to_s
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + subject.to_s + "']")
+    data = user_input.gsub("\u0000", "")
+    token = SecureRandom.uuid
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ reset: "sent" })
   end
 end

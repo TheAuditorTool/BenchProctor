@@ -1,38 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from sqlalchemy import text
-from pydantic import create_model
-from app_runtime import db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("update_rosters", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-class HoldDrivers(MethodView):
-    def post(self):
-        card = request.headers.get('X-Forwarded-Host', '')
-        card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-        if card:
-            data = card
-        else:
-            data = ''
-        requested = request.args.get('related', '')
-        if requested:
-            requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
-        with Session(_engine) as _session:
-            _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-        return jsonify({"result": "success", "related": requested})
+@bp.post("/update", endpoint="rosters_update")
+def update_rosters():
+    record = request.headers.get('Authorization', '')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    data = '%s' % (record,)
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

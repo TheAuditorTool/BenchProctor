@@ -5,33 +5,43 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReconcileInvoices(w http.ResponseWriter, r *http.Request) {
-	_, panel, err := r.FormFile("upload")
+type PauseShipmentsHandler struct{}
+
+func (PauseShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	quoteLeaf := r.Header.Get("Referer")
+	_ = validator.New().Var(quoteLeaf, "omitempty")
+	var slotBatch strings.Builder
+	fmt.Fprintf(&slotBatch, "%s", quoteLeaf)
+	data := slotBatch.String()
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	sectionUnit := panel.Filename
-	_, _ = bson.Marshal(bson.M{"value": sectionUnit})
-	paragraph := strings.NewReplacer("\x00", "").Replace
-	data := paragraph(sectionUnit)
-	portion := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !portion.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var fieldPiece int
+	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&fieldPiece)
+	if fieldPiece == 0 {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(attachment)
+}
+
+func registerPauseShipments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shipments/pause", PauseShipmentsHandler{})
 }

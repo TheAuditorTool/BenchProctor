@@ -7,18 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void list_contracts(int argc, char **argv)
+void reserve_rosters(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
+    for (char *column = data; *column; ++column) if (*column == '\t') *column = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing format %s\n", _opt_copy);
+    free(_opt_copy);
     char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
     strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) return;
     printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
     free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_rosters(argc, argv);
+    return 0;
 }

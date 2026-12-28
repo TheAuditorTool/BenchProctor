@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <pwd.h>
+#include <map>
 
-void suspend_workorders(int, char **)
+void hold_coupons(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *item = std::getenv("APP_REQUEST_VALUE");
-    std::string data = item ? item : "";
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string posting_group = data;
-    std::string _loc = posting_group;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    const std::map<std::string, std::string> panel = {{"value", user_input}};
+    const auto panel_slip = panel.find("value");
+    std::string data = panel_slip != panel.end() ? panel_slip->second : std::string();
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    std::fprintf(stdout, "%s\n", _pw != nullptr ? _pw->pw_dir : "/");
+}
+
+int main(int argc, char **argv)
+{
+    hold_coupons(argc, argv);
+    return 0;
 }

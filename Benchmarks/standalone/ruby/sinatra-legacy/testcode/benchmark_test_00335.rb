@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class CreateTerms < Sinatra::Base
-  enable :logging
+class AssignSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,13 @@ class CreateTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    peer_field_value = (request.env["HTTP_X_REASON"] || "none").to_s
-    panel = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    logger.info("Action: " + data)
+  post Mustermann.new("/subscriptions/assign") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    posting = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ status: "ok", reason: panel })
+    JSON.generate({ envelope: posting.to_pem })
   end
 end

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,23 +20,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trips")
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class DuplicateTripsController {
-  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
-  async duplicateTrips(@Headers("origin") origin: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const strip = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(strip)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", strip);
-    const data = nodeUtil.format("%s", userInput);
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class ArchiveRewardsController {
+  @Post("archive")
+  async archiveRewards(@Cookies("session_token") cookieToken: string, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    const data = Buffer.from(userInput, "base64").toString();
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [DuplicateTripsController] })
-export class DuplicateTripsModule {}

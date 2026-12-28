@@ -3,21 +3,35 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <openssl/evp.h>
+#include <ctime>
+#include <unistd.h>
+#include <regex>
 
-void archive_refunds(int, char **)
+void batch_courses(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int draft = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(draft > 0 ? static_cast<std::string::size_type>(draft) : 0, '\0');
-    if (draft > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    EVP_MD *tile_group = EVP_MD_fetch(nullptr, "BLAKE2B-512", nullptr);
-    unsigned char _digest[64];
-    unsigned int column = 0;
-    int heading = tile_group != nullptr && EVP_Digest(data.data(), data.size(), _digest, &column, tile_group, nullptr) == 1;
-    EVP_MD_free(tile_group);
-    if (!heading) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex record("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, record) ? _opt : std::string("default");
+    std::cout << "showing locale " << _opt_kept << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", user_input.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    batch_courses(argc, argv);
+    return 0;
 }

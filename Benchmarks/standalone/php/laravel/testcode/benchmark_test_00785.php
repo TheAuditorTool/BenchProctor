@@ -3,18 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowLoansController
+class TrackShiftsController
 {
-    public function __invoke(Request $request)
+    public function trackShifts(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $record = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $record);
-        $noticeUnit = stream_get_contents($record[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $noticeUnit], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $subject = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $subject['value'];
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

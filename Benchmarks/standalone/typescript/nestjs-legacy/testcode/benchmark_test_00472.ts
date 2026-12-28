@@ -1,15 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString } from "class-validator";
+import { Controller, Headers, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,20 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "forecasts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SummarizeInvoicesController {
-  @RequestMapping({ path: "invoices/summarize", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async summarizeInvoices(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export class FinalizeForecastsController {
+  @Post("finalize")
+  async finalizeForecasts(@Headers("accept") accept: string, @Req() req: Request): Promise<unknown> {
+    const userInput = accept || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const memoStack = parseFloat(String(data));
+    req.app.locals.announcement = String(memoStack);
     return { created: true };
   }
 }

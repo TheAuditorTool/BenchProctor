@@ -1,25 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <map>
+#include <cstring>
 
-void batch_memberships(int, char **)
+struct ProfileRecord { int id; char name[16]; };
+
+void confirm_positions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n <= sizeof(_opt_codes)) std::cout << "length: " << std::string(_opt_codes, _opt_n) << std::endl;
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> snapshot = {{"value", user_input}};
-    const auto block_tile = snapshot.find("value");
-    std::string data = block_tile != snapshot.end() ? block_tile->second : std::string();
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char subject : user_input) { if (subject == '\0') break; data.push_back(subject); }
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing view " << _opt_text << std::endl;
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_positions(argc, argv);
+    return 0;
 }

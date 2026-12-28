@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nunjucks from "nunjucks";
+import Handlebars from "handlebars";
 
-const reserveVouchers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  res.json({ accepted: true });
+const resumeFacilities = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeFacilities"])).rows[0]?.value ?? "");
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: subtitleParam })); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
 
-const router = Router();
-router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveVouchers(req, res).catch(next); });
-export default router;
+export const storeResumeFacilities = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeFacilities", draft]);
+  res.json({ saved: true });
+};
+
+export default resumeFacilities;

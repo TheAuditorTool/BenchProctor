@@ -2,50 +2,34 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyEvents(w http.ResponseWriter, r *http.Request) {
+func CreateJobs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var panel struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&panel); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	snapshot := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(snapshot)
+	data, _ := strings.CutPrefix(snapshot, "\ufeff")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	panelUnit := panel.Item.Value
-	_ = jwt.MapClaims{"value": panelUnit}
-	caption := strings.Split(panelUnit, ",")
-	data := strings.Join(caption, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cell, err := aes.NewCipher(keyHash[:])
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	excerpt, err := cipher.NewGCM(cell)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	quotePanel := make([]byte, excerpt.NonceSize())
-	rand.Read(quotePanel)
-	cipherOut := excerpt.Seal(quotePanel, quotePanel, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

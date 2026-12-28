@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class EstimateWorkordersController
+class ReassignClinicsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $title = function ($noteTile): string { return trim((string) $noteTile); };
+        $data = $title($userInput);
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return response()->json(['updated' => $updated], 200);
     }
 }

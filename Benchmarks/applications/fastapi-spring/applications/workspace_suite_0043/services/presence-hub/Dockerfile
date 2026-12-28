@@ -1,11 +1,9 @@
-FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
-WORKDIR /src
-COPY pom.xml ./
-COPY src ./src
-RUN mvn -o -C -q -DskipTests package || mvn -C -q -DskipTests package
-
-FROM eclipse-temurin:25.0.5_8-jre-alpine-3.24@sha256:e1898fd6a11fc965a994d8ace186fd3585aeb636cf8f05f47a723fcfee0b0918
+FROM python:3.11.17-slim-trixie@sha256:b7a9e5f6a93d6d4a31f129bbd4bdee69efccb6ded0fb230d78aafaf37af98377
 WORKDIR /app
-COPY --from=build /src/target/presence-hub-1.0.0.jar /app/service.jar
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY --chown=1000:1000 . .
+RUN python -m compileall -q . && mkdir -p /data && chown 1000:1000 /data
+ENV DATABASE_PATH=/data/app.db
 USER 1000:1000
-CMD ["java", "-jar", "/app/service.jar"]
+CMD ["python", "main.py"]

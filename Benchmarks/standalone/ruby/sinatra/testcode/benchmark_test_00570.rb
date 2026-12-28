@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
+require "dry/schema"
+require "sequel"
 
-class PriceEstimates < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UnlockReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +20,16 @@ class PriceEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/estimates/price") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    segment = { value: user_input.to_s }
-    data = segment[:value]
-    peer_field_value = params[:theme].to_s
-    unless peer_field_value.empty?
-      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
-      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_theme] = peer_checked_path
+  post Mustermann.new("/reviews/unlock") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ updated: updated })
   end
 end

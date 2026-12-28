@@ -4,35 +4,49 @@ package testcode
 import (
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockWishlists(c *gin.Context) {
-	notice := c.GetHeader("Authorization")
-	var draftSlip []string
-	for _, clause := range strings.Split(notice, ",") {
-		if clause != "" {
-			draftSlip = append(draftSlip, clause)
+func UnlockQuotes(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(hostValue)[1]
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
 		}
+		var contractOwnedRecords []string
+		for contractOwnedRows.Next() {
+			var contractOwnedID string
+			if contractOwnedRows.Scan(&contractOwnedID) == nil {
+				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
+			}
+		}
+		contractOwnedRows.Close()
+		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		contractProcessed := contractOwnedRecords[contractPosition]
+		c.Header("X-Contract-Id", contractProcessed)
 	}
-	data := strings.Join(draftSlip, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerUnlockQuotes(r gin.IRouter) {
+	r.Group("/quotes").POST("/unlock", UnlockQuotes)
 }

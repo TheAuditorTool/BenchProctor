@@ -2,49 +2,51 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
-	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ListItineraries(w http.ResponseWriter, r *http.Request) {
+func ResumePackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	strip := r.Header.Get("X-Template")
-	if strip == "" {
-		strip = "readme.md"
+	text, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(text)
+	var data string
+	switch trimmed := strings.TrimSpace(text); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	draftBlock := "/var/app/data"
-	title := filepath.Clean(filepath.Join(draftBlock, strip))
-	if title != draftBlock && !strings.HasPrefix(title, draftBlock+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	if summary, err := os.Stat(title); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(summary.Size(), 10))
-	}
-	posting := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": posting}
-	var snapshotLot strings.Builder
-	fmt.Fprintf(&snapshotLot, "%s", posting)
-	data := snapshotLot.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	postingField, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
+	passage, err := cipher.NewGCM(postingField)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	heading := make([]byte, passage.NonceSize())
+	rand.Read(heading)
+	cipherOut := passage.Seal(heading, heading, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerResumePackages(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/packages/resume", func(w http.ResponseWriter, r *http.Request) { ResumePackages(w, r) })
 }

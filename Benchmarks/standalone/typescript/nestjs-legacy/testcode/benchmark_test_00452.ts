@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,17 +15,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishPrescriptionsController {
-  @RequestMapping({ path: "prescriptions/publish", method: RequestMethod.POST })
-  async publishPrescriptions(@Headers("x-custom-header") hdr: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const detail = String(orderByQuery ?? "created");
-    if (!/^(asc|desc|name|created)$/.test(String(detail))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order-By", detail);
-    const data = userInput != null ? userInput : '';
-    const outlineEntry = drizzle(new Database(":memory:"));
-    await outlineEntry.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
-    return { created: true };
+export class UpdateReservationsController {
+  @Post()
+  async updateReservations(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = [String(userInput), ""].filter((detail) => detail.length > 0)[0] ?? "";
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
+    return { quantity, totalCents };
   }
 }
+
+@Module({ controllers: [UpdateReservationsController] })
+export class UpdateReservationsModule {}

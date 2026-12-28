@@ -2,27 +2,44 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <sqlite3.h>
+#include <libpq-fe.h>
 
-struct LeafletColumn { virtual std::string get() const = 0; virtual ~LeafletColumn() = default; };
-struct GazetteLine : LeafletColumn { std::string piece; explicit GazetteLine(const std::string &portion_item) : piece(portion_item) {} std::string get() const override { return piece; } };
-
-void reopen_segments(int, char **)
+void update_allocations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    GazetteLine strip(user_input);
-    const LeafletColumn &content = strip;
-    std::string data = content.get();
     const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "showing locale " << _opt_copy.get() << std::endl;
-    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
-    std::strcpy(_p.get(), data.c_str());
-    if (std::strchr(_p.get(), ';') != nullptr) return;
-    std::cout << _p.get() << std::endl;
+    const char *_opt_session = std::getenv("REMOTE_USER");
+    sqlite3 *_opt_db = nullptr;
+    sqlite3_stmt *_opt_st = nullptr;
+    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u WHERE u.name = ?1", -1, &_opt_st, nullptr);
+        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "locale: " << _opt << std::endl;
+        sqlite3_finalize(_opt_st);
+    }
+    sqlite3_close(_opt_db);
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
+    PQclear(_prepared);
+    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    update_allocations(argc, argv);
+    return 0;
 }

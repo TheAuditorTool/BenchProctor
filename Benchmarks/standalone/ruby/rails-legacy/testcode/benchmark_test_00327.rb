@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class ActivateRefundsController < ApplicationController
+class SplitGrantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,18 @@ class ActivateRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_refunds
-    user_input = request.headers["Origin"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    clause = []
-    user_input.to_s.split(',', -1).each { |topic_strip| clause << topic_strip.strip }
-    data = clause.join(',')
-    peer_field_value = (request.headers["X-Attachment"] || "readme.md").to_s
-    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
-      render json: { error: "forbidden" }, status: 403
+  def split_grants
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    part_page = []
+    user_input.to_s.split(',', -1).each { |note| part_page << note.strip }
+    data = part_page.join(',')
+    peer_field_value = (request.headers["X-View"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    peer_checked_path = "/var/app/data/" + peer_field_value
-    session[:last_attachment] = File.file?(peer_checked_path)
-    send_file("/var/app/data/" + data.to_s)
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok", view: peer_field_value }
   end
 end

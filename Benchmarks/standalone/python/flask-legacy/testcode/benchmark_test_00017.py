@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
-import contextvars
+from flask import send_file
+from pathlib import Path
+from flask import jsonify
+from pydantic import create_model
 
 
-manifesto_item: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("prioritize_loans", __name__)
-
-
-@bp.post("/loans/prioritize")
-def prioritize_loans():
-    listing = request.args.get('id', '')
-    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-    manifesto_item.set(listing)
-    data = manifesto_item.get()
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    count = int(str(data))
-    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+def transfer_tasks(path_param):
+    extent = path_param
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = str(extent).replace('\x00', '')
+    segment_page = Path('/var/app/data').resolve()
+    checked_path = (segment_page / data).resolve()
+    if segment_page not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    return send_file(checked_path)

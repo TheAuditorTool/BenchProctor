@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-pub async fn pin_deliveries(headers: HeaderMap) -> impl IntoResponse {
-    let draft = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
-    struct NotebookGroup { value: String }
-    let NotebookGroup { value: data } = NotebookGroup { value: draft.clone() };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
+pub async fn confirm_orders(headers: HeaderMap) -> impl IntoResponse {
+    let detail = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, text_block) = match detail.strip_prefix('\u{feff}') {
+        Some(part) => (part.to_string(), true),
+        None => (detail.clone(), false),
+    };
+    let data = if text_block { data.trim().to_string() } else { data };
+    let encoded = ammonia::clean(&data);
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => encoded })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/orders/confirm", axum::routing::post(confirm_orders))
 }

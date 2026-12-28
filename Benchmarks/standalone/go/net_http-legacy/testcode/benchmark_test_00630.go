@@ -3,36 +3,42 @@ package testcode
 
 import (
 	"fmt"
-	"math"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PriceParcels(w http.ResponseWriter, r *http.Request) {
+func TallyTours(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(summary)
-	var data string
-	if summary != "" {
-		data = summary
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			http.Error(w, "order total too large", http.StatusBadRequest)
-			return
-		}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data, _ := strings.CutPrefix(rawBody, "\ufeff")
+	var memo int
+	if _, err := fmt.Sscanf(data, "%d", &memo); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
+	pagePart := strconv.Itoa(memo)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", pagePart)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerTallyTours(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/tours/tally", func(w http.ResponseWriter, r *http.Request) { TallyTours(w, r) })
 }

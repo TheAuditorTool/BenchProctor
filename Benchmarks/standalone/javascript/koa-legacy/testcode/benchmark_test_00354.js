@@ -1,25 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const stream = require("node:stream");
 
-const archiveTours = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const summary = String(userInput);
-  const blockLeaf = [];
-  let heading = 0;
-  while (heading < summary.length) { blockLeaf.push(summary.slice(heading, heading + 4096)); heading += 4096; }
-  const data = blockLeaf.join('');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const record = planQuotas.get(String(data));
-  if (record) {
-    const { quota } = record;
-    ctx.body = { quota }; return;
-  } else { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
-  ctx.body = { ack: true };
+const approveBatches = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-const router = new Router();
-router.post("/archive", archiveTours);
-module.exports = router;
+module.exports = { approveBatches };

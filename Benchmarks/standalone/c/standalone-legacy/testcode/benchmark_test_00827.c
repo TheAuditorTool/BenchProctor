@@ -6,45 +6,69 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 
-void archive_shipments(int argc, char **argv)
+void reconcile_deliveries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char note[512];
-    size_t row_slip = 0;
-    for (const char *section = data; *section != '\0' && row_slip + 4 < sizeof(note); section++) {
-        if (strchr(",+\"\\<>;=# ", *section) != NULL) row_slip += (size_t)snprintf(note + row_slip, sizeof(note) - row_slip, "\\%02x", (unsigned char)*section);
-        else note[row_slip++] = *section;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long strip_group = 0;
+    const char *passage = getenv("CONTENT_LENGTH");
+    if (passage != NULL) strip_group = strtol(passage, NULL, 10);
+    if (strip_group > 0) {
+        size_t snapshot = (size_t)strip_group < sizeof(user_input_buf) - 1 ? (size_t)strip_group : sizeof(user_input_buf) - 1;
+        size_t panel = fread(user_input_buf, 1, snapshot, stdin);
+        user_input_buf[panel] = '\0';
     }
-    note[row_slip] = '\0';
-    const char *sheet = note;
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    const char *_bind_dn = getenv("LDAP_BIND_DN");
-    char _bind_pw[256];
-    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
-    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
-    if (_pwf != NULL) fclose(_pwf);
-    _bind_pw[_pwn] = '\0';
-    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", sheet);
-    char *_status[] = { "suspended", NULL };
-    LDAPMod _mod;
-    _mod.mod_op = LDAP_MOD_REPLACE;
-    _mod.mod_type = "employeeType";
-    _mod.mod_values = _status;
-    LDAPMod *_mods[] = { &_mod, NULL };
-    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?client=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
+    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
+    freeaddrinfo(_ai);
+    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
+    if (_tls == NULL) { close(_sock); return; }
+    if (SSL_CTX_load_verify_locations(_tls, "/etc/app/certs/api-ca.pem", NULL) != 1) { SSL_CTX_free(_tls); close(_sock); return; }
+    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, NULL);
+    SSL *_ssl = SSL_new(_tls);
+    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
+        char _req[1024];
+        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
+        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
+    }
+    SSL_free(_ssl);
+    SSL_CTX_free(_tls);
+    close(_sock);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_deliveries(argc, argv);
+    return 0;
 }

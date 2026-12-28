@@ -28,14 +28,24 @@ public class BenchmarkTest00340 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/deposits/show/{*pathId}")
-    public void showDeposits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sample = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(sample);
-        java.util.function.Function<String,String> rowUnit = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = rowUnit.apply(sample);
-        java.util.List<Process> column = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        column.get(column.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping({"/addresses/activate", "/addresses/activate/"})
+    public void activateAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = userAgent != null ? userAgent : "";
+        java.io.StringWriter phraseBatch = new java.io.StringWriter();
+        new java.io.PrintWriter(phraseBatch).printf("%s", slot);
+        String data = phraseBatch.toString();
+        String sideRequested = request.getParameter("expand");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Expand", sideRequested);
+        }
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        java.util.Map<String, Object> rowTile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (rowTile == null) {
+            rowTile = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", rowTile);
+        }
+        rowTile.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

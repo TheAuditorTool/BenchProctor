@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn split_proposals(path_id: web::Path<String>) -> HttpResponse {
-    let listing = path_id.into_inner();
-    let data = listing.replace("\t", " ");
-    use hmac::Mac;
-    let mut tile_piece = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
-    tile_piece.update(data.as_bytes());
-    let _ = tile_piece.finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/proposals/split/{id}*", actix_web::web::post().to(split_proposals));
+#[actix_web::post("/trainings/cancel")]
+pub async fn cancel_trainings(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let card = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let caption_lot = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = card.chars().filter(|c| !caption_lot.contains(c)).collect();
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

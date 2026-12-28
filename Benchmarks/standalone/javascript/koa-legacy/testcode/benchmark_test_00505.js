@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
+const fs = require("fs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const pinWarranties = async (ctx) => {
+const archiveBids = async (ctx) => {
   const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const page = userInput;
-  const data = (page && page.length > 0) ? page : 'default';
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  ctx.body = { fingerprint }; return;
+  const userInput = joi.string().validate(requestValue).value;
+  const quote = [];
+  for (const sentenceSheet of String(userInput).split(',')) { if (sentenceSheet !== '') { quote.push(sentenceSheet); } }
+  const data = quote.join(',');
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { pinWarranties };
+const router = new Router();
+router.post("/archive", archiveBids);
+module.exports = router;

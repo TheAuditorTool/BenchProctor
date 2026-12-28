@@ -2,24 +2,25 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateTrips(c *gin.Context) {
-	phrase := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(phrase, "omitempty")
-	detailSlip := strings.NewReplacer("\x00", "").Replace
-	data := detailSlip(phrase)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+func AssignShipments(c *gin.Context) {
+	summary := c.GetHeader("X-Forwarded-For")
+	panelSlip := c.DefaultQuery("theme", "classic")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "theme", Value: panelSlip, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = summary
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerAssignShipments(r gin.IRouter) {
+	r.Group("/shipments").POST("/assign", AssignShipments)
 }

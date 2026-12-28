@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "csv"
 
-class ReserveLessonsController < ApplicationController
+class PlanDriversController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,15 @@ class ReserveLessonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_lessons
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  def plan_drivers
+    user_input = request.body.read
+    outline = { payload: user_input.to_s }
+    data = outline.fetch(:payload)
+    unless data =~ /\A[^<>]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
-    render json: { digest: digest }
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
   end
 end

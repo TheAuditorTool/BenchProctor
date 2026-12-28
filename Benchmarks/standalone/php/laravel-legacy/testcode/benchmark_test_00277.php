@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class TallyWarrantiesController
+class ExtendBudgetsController
 {
-    public function __invoke(Request $request)
+    public function extendBudgets(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = urldecode($userInput);
-        $remark = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
-        $user = DB::selectOne('SELECT * FROM users WHERE ' . $remark . str_replace($remark, $remark . $remark, (string)$data) . $remark . ' = 1 LIMIT 1');
-        return response()->json(['user' => $user], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $outline = [];
+        foreach (explode(',', (string) $userInput) as $portionRecord) { $outline[] = trim($portionRecord); }
+        $data = implode(',', $outline);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

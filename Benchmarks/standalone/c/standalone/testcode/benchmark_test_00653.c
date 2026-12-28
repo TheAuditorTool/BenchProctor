@@ -7,17 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *unfold_stack(const char *title) { while (*title == ' ') title++; return title; }
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
 
-void hold_shipments(int argc, char **argv)
+void review_registrations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    const char *(*remark_stack)(const char *) = unfold_stack;
-    const char *data = remark_stack(user_input);
-    int _last_digit;
-    memset(&_last_digit, 0, sizeof(_last_digit));
-    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
-    printf("last digit %d\n", _last_digit);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = _plan->limit;
+    printf("limit %d\n", _limit);
+}
+
+int main(int argc, char **argv)
+{
+    review_registrations(argc, argv);
+    return 0;
 }

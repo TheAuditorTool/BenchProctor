@@ -2,52 +2,62 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateSubscriptions(c *gin.Context) {
-	portion := c.GetHeader("Origin")
-	_ = validator.New().Var(portion, "omitempty")
-	textUnit := strings.NewReplacer("\x00", "").Replace
-	data := textUnit(portion)
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyRoots := x509.NewCertPool()
-	currencyCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, currencyCaFile := range currencyCaFiles {
-		if currencyCaPEM, err := os.ReadFile(currencyCaFile); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
+type TransferRentalsHandler struct{}
+
+func (TransferRentalsHandler) handle(c *gin.Context) {
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		section := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(sheetStrip *jwt.Token) (interface{}, error) {
+			shipmentSecret := section[fmt.Sprint(sheetStrip.Header["kid"])]
+			if shipmentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(shipmentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
 		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	slot, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	topic := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(topic)
+	data := acceptForm(submissionForm{payload: topic, size: len(topic)})
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	outline := x509.NewCertPool()
-	outline.AppendCertsFromPEM(slot)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: outline}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	note := os.Getenv("JWT_SIGNING_KEY")
+	if note == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	mac := hmac.New(sha256.New, []byte(note))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

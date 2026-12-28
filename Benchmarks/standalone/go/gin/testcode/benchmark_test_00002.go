@@ -2,58 +2,41 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
-	"log"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeContacts(c *gin.Context) {
-	panel := c.DefaultQuery("landing", "home")
-	columnPiece := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	topic, excerpt := columnPiece[panel]
-	if !excerpt {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	log.Printf("request landing=%s", topic)
-	var posting struct {
+func TrackTrainings(c *gin.Context) {
+	var portion struct {
 		Variables map[string]string `json:"variables"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&posting)
-	chunkPart := posting.Variables["input"]
-	_ = validator.New().Var(chunkPart, "omitempty")
-	var data string
-	switch content := strings.TrimSpace(chunkPart); {
-	case content == "":
-		data = ""
-	case len(content) > 65536:
-		data = content[:65536]
-	default:
-		data = content
-	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+	json.NewDecoder(c.Request.Body).Decode(&portion)
+	panelLine := portion.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": panelLine})
+	data := strings.ReplaceAll(panelLine, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	panel, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	column, err := cipher.NewGCM(panel)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	segmentCard := make([]byte, column.NonceSize())
+	rand.Read(segmentCard)
+	cipherOut := column.Seal(segmentCard, segmentCard, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

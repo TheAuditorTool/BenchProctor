@@ -4,20 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class ReassignToursController
+class ReopenContactsController
 {
-    public function reassignTours(Request $request)
+    #[Route(path: '/contacts/reopen', name: 'contacts_reopen', methods: ['POST'])]
+    public function reopenContacts(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $block = [];
-        $block[] = (string) $userInput;
-        $data = implode('', $block);
-        $peerField = (string) $request->headers->get('X-Unit', 'metric');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        return new JsonResponse(["unit" => $peerListing !== false, "committed" => true]);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $strip = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($strip === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $sectionItem = (string) $data;
+        $noticeItem = strrpos($sectionItem, '.');
+        $tileBlock = $noticeItem ? substr($sectionItem, 0, $noticeItem) : '';
+        $phrasePart = rtrim(strtr(base64_encode(hash_hmac('sha256', $tileBlock, $strip, true)), '+/', '-_'), '=');
+        if ($tileBlock === '' || !hash_equals($phrasePart, rtrim(substr($sectionItem, $noticeItem + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($tileBlock);
+        return new JsonResponse(["committed" => true]);
     }
 }

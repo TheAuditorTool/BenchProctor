@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class BatchTermsController
+class ReconcileAgreementsController
 {
-    public function batchTerms(Request $request)
+    #[Route(path: '/agreements/reconcile', name: 'agreements_reconcile', methods: ['POST'])]
+    public function reconcileAgreements(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $paragraph);
-        $data = $paragraph[1];
-        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $element = (float)$data;
+        putenv('TENANT_DISPLAY_NAME=' . (string) $element);
+        return new JsonResponse(["committed" => true]);
     }
 }

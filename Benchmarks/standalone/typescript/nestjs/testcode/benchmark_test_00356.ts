@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,16 +20,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("estimates")
+@Controller({ path: "balances", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseEstimatesController {
-  @Post("close")
-  @UseInterceptors(FileInterceptor("file"))
-  async closeEstimates(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((block) => block.length > 0)[0] ?? "";
-    req.app.set("announcement", String(data));
-    return { created: true };
+export class ListBalancesController {
+  @Post("list")
+  async listBalances(@Cookies("session_token") cookieToken: string, @Query("parent") parentQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const section = String(parentQuery ?? "/orders");
+    const titleField = String(section);
+    if (!titleField.startsWith("/") || titleField.startsWith("//") || titleField.includes("\\") || /[\x00-\x20]/.test(titleField)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Parent", titleField);
+    const data = userInput != null ? userInput : '';
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }

@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class ExtendLessons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReconcileWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,19 @@ class ExtendLessons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/lessons/extend" do
-    user_input = params[:q].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    memo = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless memo.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:reconcile_warehouses").get(:value).to_s
+    data = "%s" % user_input
+    chunk = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    listing_entry = chunk[data.to_s]
+    limit = listing_entry.fetch(:requests)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ requests: limit })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reconcile_warehouses", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

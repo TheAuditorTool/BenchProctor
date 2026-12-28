@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const suspendPlans = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+const priceArticles = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = content.value;
-  crypto.createHash("md5").update(data).digest("hex");
-  ctx.body = { ack: true };
+  const snapshot = String(ctx.query.parent ?? "/orders");
+  const segmentItem = String(snapshot);
+  if (!segmentItem.startsWith("/") || segmentItem.startsWith("//") || segmentItem.includes("\\") || /[\x00-\x20]/.test(segmentItem)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Parent", segmentItem);
+  const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = summary.value;
+  const memoLine = String(data);
+  if (!memoLine.startsWith("/") || memoLine.startsWith("//") || memoLine.includes("\\") || /[\x00-\x20]/.test(memoLine)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("Location", String(memoLine));
+  ctx.status = 302;
 }
 
-module.exports = { suspendPlans };
+const router = new Router();
+router.post("/price", priceArticles);
+module.exports = router;

@@ -1,30 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import sys
+import hashlib
+import os
+from Crypto.Cipher import AES
 from fastapi.responses import JSONResponse
-import json
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/terms/resume", methods=["POST"])
-async def resume_terms(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
+@router.post("/unlock")
+async def unlock_shipments(request: Request):
+    element = request.query_params.get('id', '')
+    _request_doc = {'value': element}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    piece = []
-    for element_record in str(nested_value).split(','):
-        piece.append(element_record.strip())
-    data = ','.join(piece)
-    requested = request.query_params.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    request.session['zoom'] = requested
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return {"updated": True}
+    element = _request_doc['value']
+    if element:
+        data = element
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    content_leaf = AES.new(key, AES.MODE_GCM)
+    ciphertext, page = content_leaf.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

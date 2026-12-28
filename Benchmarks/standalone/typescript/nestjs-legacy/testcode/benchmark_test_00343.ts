@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller("claims")
 @UseFilters(FailureFilter)
-export class ReopenWishlistsController {
-  @Post("reopen")
-  async reopenWishlists(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const block = userInput;
-    const data = (block && block.length > 0) ? block : 'default';
-    crypto.createHash("md5").update(data).digest("hex");
-    return { created: true };
+export class PriceClaimsController {
+  @Post("price")
+  async priceClaims(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceClaims"])).rows[0]?.value ?? "");
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
+  }
+
+  @Post("price/draft")
+  async storePriceClaims(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceClaims", String(draft ?? "")]);
+    return { saved: true };
   }
 }

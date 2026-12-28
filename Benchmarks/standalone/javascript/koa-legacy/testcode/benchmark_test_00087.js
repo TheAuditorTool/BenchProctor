@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const Router = require("@koa/router");
+const path = require("path");
 
-const estimateLocations = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const extent = [];
-  const reworkEntry = (sheetSlip) => { extent.push(sheetSlip); };
-  String(userInput).split("\n").forEach(reworkEntry);
-  const data = extent.join("\n");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const estimateTransfers = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sample = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = sample.value;
+  const checkedPath = path.normalize(data);
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/estimate", estimateLocations);
-module.exports = router;
+module.exports = estimateTransfers;

@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import ldap
+import re
 from fastapi.responses import JSONResponse
-import json
-import hashlib
+import os
 from pydantic import create_model
-from app_runtime import db
-import contextvars
 
 
-motif_slip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_shipments(request: Request):
-    listing = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    motif_slip.set(listing)
-    data = motif_slip.get()
-    token = os.urandom(32).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/prioritize")
+async def prioritize_trainings(request: Request):
+    snapshot = request.headers.get('x-custom-header', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    data = RequestPayload(snapshot).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

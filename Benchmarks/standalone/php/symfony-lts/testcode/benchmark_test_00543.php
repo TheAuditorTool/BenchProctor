@@ -4,18 +4,30 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'orders_', path: '/orders')]
-class TallyOrdersController
+enum RankVehiclesBillingCycle: string
 {
-    #[Route('/tally/{id<.+>}', methods: ['POST'])]
-    public function tallyOrders(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RankVehiclesController
+{
+    public function rankVehicles(Request $request)
+    {
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $snapshot = explode(',', $userInput);
+        $data = implode(' ', $snapshot);
+        $stripField = RankVehiclesBillingCycle::tryFrom((string)$data);
+        if ($stripField === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        $chunk = $stripField->label();
+        return new JsonResponse(['cycle' => $chunk], 200);
     }
 }

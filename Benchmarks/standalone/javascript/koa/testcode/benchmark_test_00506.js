@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const trackParcels = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const lockLocations = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const userInput = joi.string().validate(requestValue).value;
-  const phrase = String(ctx.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(phrase)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Region", phrase);
-  const snapshotPiece = userInput;
-  const data = (snapshotPiece && snapshotPiece.length > 0) ? snapshotPiece : 'default';
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (replyFailure) { data = String(userInput); }
+  const note = String(ctx.query.team ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const phraseExtent = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(note);
+  ctx.set("X-Team", Object.keys(phraseExtent ?? {}).length > 0 ? "listed" : "new");
+  const part = '"' + String(data).replace(/"/g, '""') + '"';
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + part).all();
   ctx.body = { ack: true };
 }
 
-module.exports = { trackParcels };
+const router = new Router();
+router.post("/lock", lockLocations);
+module.exports = router;

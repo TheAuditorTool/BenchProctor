@@ -2,41 +2,43 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchiveWishlists(w http.ResponseWriter, r *http.Request) {
-	sample := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": sample})
-	detailStrip := strings.NewReplacer("\x00", "").Replace
-	data := detailStrip(sample)
-	topic := r.Header.Get("X-Reference")
-	if topic == "" {
-		topic = "n/a"
-	}
-	extent := topic
-	if len(extent) > 0 && strings.ContainsRune("=+-@\t\r", rune(extent[0])) {
-		extent = "'" + extent
-	}
-	extent = `"` + strings.ReplaceAll(extent, `"`, `""`) + `"`
-	if listing, err := os.OpenFile("/var/app/exports/reference_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
-		listing.WriteString(extent + ",submitted\n")
-		listing.Close()
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func PublishMemberships(w http.ResponseWriter, r *http.Request) {
+	column, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	columnItem := string(column)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(columnItem)[1]
+	heading := r.URL.Query().Get("avatar")
+	if heading == "" {
+		heading = "https://cdn.gocdn.net/avatars/default.png"
+	}
+	chunk, err := url.Parse(heading)
+	if err != nil || chunk.User != nil || strings.ContainsAny(heading, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	cell := chunk.Port()
+	if cell == "" {
+		switch chunk.Scheme {
+		case "https":
+			cell = "443"
+		case "http":
+			cell = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(chunk.Scheme + "://" + chunk.Hostname() + ":" + cell) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("X-Avatar", heading)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

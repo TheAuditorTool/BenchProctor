@@ -6,28 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-static void collect_leaf(char **field) { free(*field); }
-
-void show_suppliers(int argc, char **argv)
+void split_suppliers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy __attribute__((cleanup(collect_leaf))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("view: %s\n", _opt_copy);
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf __attribute__((cleanup(collect_leaf))) = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    char *note_batch = realloc(_buf, _cap);
-    if (note_batch == NULL) return;
-    _buf = note_batch;
-    printf("%s %zu\n", _buf, _cap);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *part = fmemopen(data, sizeof(data) - 1, "w");
+    if (part != NULL) { fputs(user_input, part); fclose(part); }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(data, "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    split_suppliers(argc, argv);
+    return 0;
 }

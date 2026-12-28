@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-struct SubmitSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SubmitSubscriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void assign_customers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    const std::string _opt = req.get_param_value("lang");
-    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "locale: " << _opt_kept << std::endl;
-    static const std::regex cell("^[a-zA-Z0-9_.#\\-]+$");
-    std::string detail_leaf = data.size() <= 256 && std::regex_match(data, cell) ? data : std::string("default");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + detail_leaf + "'";
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
-    sqlite3_step(_st);
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(_parsed);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
     res.set_content("ok", "text/plain");
+}
+
+void register_assign_customers(httplib::Server &svr)
+{
+    svr.Post("/customers/assign", [](const httplib::Request &req, httplib::Response &res) { assign_customers(req, res); });
 }

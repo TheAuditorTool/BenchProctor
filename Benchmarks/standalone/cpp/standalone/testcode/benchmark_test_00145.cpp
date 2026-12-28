@@ -1,30 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <algorithm>
+#include <unistd.h>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void reconcile_dispatches(int, char **)
+void summarize_proposals(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> card = {user_input, std::string()};
-    const auto part_field = std::find_if(card.begin(), card.end(), [](const std::string &note) { return !note.empty(); });
-    std::string data = part_field != card.end() ? *part_field : std::string();
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email != nullptr ? _rec.email : "(no email)");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "view: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char *caption = _p;
+    _p = nullptr;
+    char _first = caption[0];
+    delete[] caption;
+    std::cout << _first << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    summarize_proposals(argc, argv);
+    return 0;
 }

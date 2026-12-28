@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn update_promotions(body: web::Bytes) -> HttpResponse {
-    let segment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
-    let (data, memo_field) = match segment.strip_prefix('\u{feff}') {
-        Some(card) => (card.to_string(), true),
-        None => (segment.clone(), false),
-    };
-    let data = if memo_field { data.trim().to_string() } else { data };
-    let mut record = String::new();
-    pulldown_cmark::html::push_html(&mut record, pulldown_cmark::Parser::new(&data));
-    let heading = ammonia::clean(&record);
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => heading })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+pub async fn transfer_wishlists(req: HttpRequest) -> HttpResponse {
+    let paragraph = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static CATALOG_BATCH: String; }
+    let data = CATALOG_BATCH.scope(paragraph.clone(), async { CATALOG_BATCH.with(|value| value.clone()) }).await;
+    let otp_code = (fastrand::f64() * 1_000_000.0) as u32;
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/wishlists/transfer", actix_web::web::post().to(transfer_wishlists));
 }

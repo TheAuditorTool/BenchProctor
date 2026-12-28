@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from flask import Blueprint, jsonify
+import sys
+from flask import request, jsonify
 import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("finalize_visits", __name__)
-
-
-@bp.post("/finalize/<path:path_param>", endpoint="visits_finalize")
-def finalize_visits(path_param):
-    row = path_param
-    _request_doc = {'value': row}
+def detail_plans():
+    requested = request.args.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    raw_body = request.get_data(as_text=True)
+    _request_doc = {'value': raw_body}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    parts = []
-    for part_piece in str(row).split(','):
-        parts.append(part_piece.strip())
-    data = ','.join(parts)
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    raw_body = _request_doc['value']
+    data = str(raw_body)[:1048576]
+    print('user action: ' + str(data), file=sys.stderr)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/plans/detail", view_func=detail_plans, methods=["POST"])

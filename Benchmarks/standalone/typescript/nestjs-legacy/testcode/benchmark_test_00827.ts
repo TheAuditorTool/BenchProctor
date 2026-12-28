@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Header, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,20 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "discounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcilePurchasesController {
-  @Post()
+export class DuplicateDiscountsController {
+  @Post("duplicate")
   @Header("Content-Type", "text/html")
-  async reconcilePurchases(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const entry = String(userInput).split(',').filter((listingLot) => listingLot.length > 0);
-    const data = entry.join(' ');
-    const processed = shared.renderMarkdown(data);
-    return "<div>" + processed + "</div>";
+  async duplicateDiscounts(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
-
-@Module({ controllers: [ReconcilePurchasesController] })
-export class ReconcilePurchasesModule {}

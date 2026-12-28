@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
+from Crypto.Hash import SHA256
+from Crypto.Hash import HMAC
+import os
 from flask import Blueprint, request, jsonify
-from flask import render_template_string
-import re
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("rank_seasons", __name__)
+bp = Blueprint("transfer_seasons", __name__)
 
 
-@bp.post("/rank", endpoint="seasons_rank")
-def rank_seasons():
-    notice = request.cookies.get('session_token', '')
-    notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
-    data = '{}'.format(notice)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    content = Markup('<div>' + str(data) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+@bp.post("/transfer", endpoint="seasons_transfer")
+def transfer_seasons():
+    page = request.form.get('multipart_field', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data = str(page)[:1048576]
+    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const express = require("express");
 
-async function reserveBadges(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.location(String(data)).sendStatus(303); return;
+async function notifyPrograms(req, res) {
+  const userInput = req.body || "";
+  const posting = String(req.query.skin ?? "config.json");
+  const pageLine = "/var/app/data/" + path.basename(posting);
+  res.set("X-Skin", fs.existsSync(pageLine) ? "custom" : "standard");
+  const data = [String(userInput), ""].filter((segment) => segment.length > 0)[0] ?? "";
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  res.json({ done: true });
 }
 
-module.exports = { reserveBadges };
+const router = express.Router();
+router.post("/notify", (req, res, next) => notifyPrograms(req, res).catch(next));
+module.exports = router;

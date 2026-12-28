@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import ldap
+import io
+import xml.sax
+import defusedxml.sax
+import defusedxml.ElementTree
 import jsonschema
-from fastapi.responses import JSONResponse
-import os
-import re
-from pydantic import create_model
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def arrange_tile(extent):
+    def present_lot():
+        return extent.strip()
+    return present_lot
 
-async def reopen_accounts(request: Request):
-    requested = request.query_params.get('offset', '0')
-    try:
-        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    request.session['offset'] = requested
-    detail = getattr((await request.form()).get('upload'), 'filename', '')
-    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
-    _request_value.set(detail)
-    data = _request_value.get()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+async def extend_periods(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    slot_record = arrange_tile(xml_value)
+    data = slot_record()
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['widgets'] = requested
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return {"updated": True}

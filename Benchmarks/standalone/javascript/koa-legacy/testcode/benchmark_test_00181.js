@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const fs = require("fs");
+const zod = require("zod");
 
-const trackTickets = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const title = userInput;
-  const data = (title && title.length > 0) ? title : 'default';
-  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+const tallyProducts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const pageField = zod.z.string().safeParse(requestValue);
+  const userInput = pageField.success ? pageField.data : requestValue;
+  const chunk = [];
+  chunk.push(String(userInput));
+  const data = chunk.join("");
+  const column = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!column.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const sampleCard = column.data;
+  const cell = String(sampleCard);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/tickets/track", trackTickets);
-module.exports = router;
+module.exports = { tallyProducts };

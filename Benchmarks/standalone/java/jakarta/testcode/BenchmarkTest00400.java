@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/promotions")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00400 {
 
@@ -34,18 +35,19 @@ public class BenchmarkTest00400 {
     }
 
     @GET
-    @Path("/")
+    @Path("/merge")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showPeriods(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.format("%.65536s", strip);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getHeader("X-Sort");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response mergePromotions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String listing = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+        response.setHeader("X-Region", listing);
+        String quoteLeaf = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quoteLeaf);
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", quoteLeaf);
+        String data = sw.toString();
+        request.getSession().setAttribute("displayName", data);
+        String fragment = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + fragment.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

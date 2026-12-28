@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
+import secrets
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
+import hashlib
+from app_runtime import db
 
+
+class DocketPiece(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/badges/finalize", methods=["POST"])
-async def finalize_badges(request: Request):
-    sheet = (await request.form()).get('multipart_field', '')
-    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
-    if sheet:
-        data = sheet
-    else:
-        data = ''
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/confirm")
+async def confirm_deposits(request: Request, req: DocketPiece):
+    outline = req.payload
+    try:
+        data = json.loads(outline).get('value', outline)
+    except (json.JSONDecodeError, AttributeError):
+        data = outline
+    token = '%032x' % secrets.randbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

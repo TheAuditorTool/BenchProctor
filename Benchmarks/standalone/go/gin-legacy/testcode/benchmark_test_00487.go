@@ -2,37 +2,32 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os/exec"
 	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanRentals(c *gin.Context) {
-	memo, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReopenReviews(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = validator.New().Var(pathValue, "omitempty")
+	extent := c.DefaultQuery("zoom", "1.5")
+	var textRow float64
+	if _, err := fmt.Sscanf(extent, "%f", &textRow); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	snapshotPanel := string(memo)
-	_ = (&yaml.Node{}).Encode(snapshotPanel)
-	var data string
-	if snapshotPanel != "" {
-		data = snapshotPanel
-	}
-	snapshot := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !snapshot.MatchString(data) {
+	title := strconv.FormatFloat(textRow, 'f', -1, 64)
+	c.Header("X-Zoom", title)
+	sentenceStack := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !sentenceStack.MatchString(pathValue) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", pathValue, sessionID)
 	}
-	c.Data(200, "text/plain", output)
 }

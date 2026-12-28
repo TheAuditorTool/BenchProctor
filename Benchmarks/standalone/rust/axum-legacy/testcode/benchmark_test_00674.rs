@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn publish_periods(body: Bytes) -> impl IntoResponse {
-    let slot = url::form_urlencoded::parse(&body).filter(|(snapshot_part, _)| snapshot_part == "tag").map(|(_, note)| note.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
-    let mut data = slot.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    use sha2::Digest;
-    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
+pub async fn finalize_packages(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(page) = params.get("team").cloned() {
+        let mut passage_page = page.clone();
+        if passage_page.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            passage_page = format!("'{}", passage_page);
+        }
+        crate::shared::write_csv(&[&*passage_page, "team"]);
+    }
+    let listing = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = listing.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| listing.clone());
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/periods/publish", axum::routing::post(publish_periods))
+    axum::Router::new().route("/packages/finalize", axum::routing::post(finalize_packages))
 }

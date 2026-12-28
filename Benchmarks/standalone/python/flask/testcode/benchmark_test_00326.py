@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import uuid
-from flask import request, jsonify
-import hashlib
+from flask import jsonify
+import subprocess
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-def duplicate_trips():
-    quote = request.cookies.get('session_token', '')
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    def settle_piece(outline_field):
-        yield outline_field
-    data = next(settle_piece(quote))
-    token = uuid.uuid4().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def reserve_teams(path_param):
+    tile = path_param
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    part_block = str(tile).split(',')
+    data = ' '.join(part_block)
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return jsonify({'error': 'forbidden'}), 403
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/trips/duplicate", view_func=duplicate_trips, methods=["POST"])
+    app.add_url_rule("/teams/reserve/<path:path_param>", view_func=reserve_teams, methods=["POST"])

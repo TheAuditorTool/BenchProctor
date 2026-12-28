@@ -3,24 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SettleLeadsController
+class SuspendInvoicesController
 {
-    public function settleLeads(Request $request)
+    public function suspendInvoices(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $page = (string) getenv('JWT_SIGNING_KEY');
-        if ($page === '') { abort(503, 'token verification unavailable'); }
-        $columnBlock = new \Firebase\JWT\Key($page, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $columnBlock);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->header('Origin', '');
+        $data = "{$userInput}";
+        $portion = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $portion . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

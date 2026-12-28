@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class DuplicateCarts < Sinatra::Base
-  enable :sessions
+class TallyPickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,10 +17,16 @@ class DuplicateCarts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ width: width, height: height })
   end
 end

@@ -36,21 +36,13 @@ public class BenchmarkTest00120 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignMilestones(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("weight"), "1");
-        double draft;
-        try { draft = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException replyError) { return Response.status(400).build(); }
-        String recordPart = String.valueOf(draft);
-        response.setHeader("X-Weight", recordPart);
-        String caption = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        StringBuilder remark = new StringBuilder();
-        remark.append(caption);
-        String data = remark.toString();
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        Object codeResult = new jakarta.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String subject = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String pageUnit = subject.indexOf(':') >= 0 ? subject.substring(0, subject.indexOf(':')) : subject;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pageUnit);
+        String data = pageUnit.replace("\u0000", "");
+        com.fasterxml.jackson.databind.JsonNode item = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        response.setHeader("X-Draft-Class", item != null ? item.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

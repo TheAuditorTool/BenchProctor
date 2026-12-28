@@ -4,16 +4,18 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn split_fleets(headers: HeaderMap) -> impl IntoResponse {
-    let chunk = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn archive_tours(headers: HeaderMap) -> impl IntoResponse {
+    let block = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
-    let data = chunk.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let sentence_batch = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
-    let rows: u32 = sentence_batch.parse().unwrap_or(0);
-    if rows > 4096 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
-    log::info!("import buffer reserved, {} bytes", records.capacity());
+    let _ = validator::Validate::validate(&_RequestInput { value: &block });
+    let data = block.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created).*$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let data = match format!("{}", data).as_str() { "asc" | "desc" | "created" => "id".to_string(), other => other.to_string() };
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = crate::shared::users::table.order(diesel::dsl::sql::<diesel::sql_types::Text>(&data)).load::<(i32, String)>(&mut _conn);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn tally_coupons(req: HttpRequest) -> HttpResponse {
-    let row = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    let data = row.replace("\t", " ");
-    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_secure(true);
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
+pub async fn reserve_donations(body: web::Bytes) -> HttpResponse {
+    let entry_batch = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let (data, paragraph) = match entry_batch.strip_prefix('\u{feff}') {
+        Some(strip) => (strip.to_string(), true),
+        None => (entry_batch.clone(), false),
+    };
+    let data = if paragraph { data.trim().to_string() } else { data };
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&encoded);
+    card_page.push_str("</h3></article>");
+    HttpResponse::Ok().content_type("text/html").body(card_page)
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/coupons/tally", actix_web::web::post().to(tally_coupons));
+    cfg.route("/donations/reserve", actix_web::web::post().to(reserve_donations));
 }

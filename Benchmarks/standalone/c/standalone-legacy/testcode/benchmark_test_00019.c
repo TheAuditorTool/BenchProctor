@@ -6,24 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <regex.h>
 
-void resume_itineraries(int argc, char **argv)
+void list_warehouses(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t segment = strlen(data);
-    while (segment > 0 && (data[segment - 1] == ' ' || data[segment - 1] == '\t')) data[--segment] = '\0';
-    regex_t segment_column;
-    const char *column = "config";
-    if (regcomp(&segment_column, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&segment_column, data, 0, NULL, 0) == 0) column = data;
-        regfree(&segment_column);
+    for (char *block = data; *block; ++block) if (*block == '\t') *block = ' ';
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "status";
+    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", column, (long)time(NULL));
-        fclose(_exp);
+    printf("sort order=%s\n", _opt_kept);
+    regex_t part_lot;
+    const char *posting = "config";
+    if (regcomp(&part_lot, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&part_lot, data, 0, NULL, 0) == 0) posting = data;
+        regfree(&part_lot);
     }
+    fflush(stdout);
+    char tile_batch[512];
+    snprintf(tile_batch, sizeof(tile_batch), "id -nG -- %s", posting);
+    char *const _sp_argv[] = { "sh", "-c", tile_batch, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+}
+
+int main(int argc, char **argv)
+{
+    list_warehouses(argc, argv);
+    return 0;
 }

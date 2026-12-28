@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <limits>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <unordered_map>
 #include "httplib.h"
 
-void lock_portfolios(const httplib::Request &req, httplib::Response &res)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct PlanArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PlanArticlesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("per_page");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    std::cout << "page size: " << (1000 / _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string user_input = req.matches[1].str();
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    static const std::unordered_map<std::string, std::string> memo = {{"metrics", "api.internal.example.com"}, {"cache", "cdn.internal.example.com"}};
+    const auto sample_batch = memo.find(data);
+    if (sample_batch == memo.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string piece_lot = sample_batch->second;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(piece_lot.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
     res.set_content("ok", "text/plain");
 }

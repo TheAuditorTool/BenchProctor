@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Request
+from lxml import etree
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import json
-import re
+import defusedxml.ElementTree
+from app_runtime import db
 
 
-async def schedule_itineraries(request: Request):
-    tile = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    kind = 'json' if str(tile).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(tile).strip()
-        case _:
-            data = str(tile)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    return FileResponse('/var/app/data/' + str(data))
+class UserInput(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+@router.api_route("/units/finalize", methods=["POST"])
+async def finalize_units(request: Request, req: UserInput):
+    json_value = req.payload
+    if json_value:
+        data = json_value
+    else:
+        data = ''
+    requested = request.query_params.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for field_block, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

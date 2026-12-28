@@ -1,17 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_menus() {
-  user_input="$HTTP_ACCEPT"
-  posting="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$posting" in
-    "{"*) data="${posting%"${posting##*[![:space:]]}"}";;
-    *) data="${user_input}";;
+finalize_timesheets() {
+  user_input="$QUERY_STRING"
+  data=""
+  IFS="," read -r -d '' -a entry < <(printf '%s' "${user_input}") || true
+  for notice_leaf in "${entry[@]}"; do data+="${data:+,}${notice_leaf}"; done
+  case "$data" in
+    status) topic_tile="https://api.example.com/status";;
+    catalog) topic_tile="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
   esac
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  _rest="${topic_tile#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-pause_menus "$@"
+finalize_timesheets "$@"

@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdlib>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-void reserve_portfolios(const httplib::Request &req, httplib::Response &res)
+void cancel_vehicles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _opt = req.get_param_value("view");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("__Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
+    const std::string _opt = req.get_param_value("per_page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "page size: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> topic = {{"value", user_input}};
+    const std::map<std::string, std::string> page_column = {{"value", ""}, {"mode", "plain"}};
+    topic.insert(page_column.begin(), page_column.end());
+    std::string data = topic["value"];
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    if (_i < 0 || _i >= (int)sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::cout << _buf[_i] << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import httpx
-import requests
-import ssl
-from marshmallow import Schema, fields
+import csv
+import jsonschema
 
 
-def notify_suppliers(request):
-    requested = request.GET.get('base', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    paragraph = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-    excerpt_line = str(paragraph).split(',')
-    data = ' '.join(excerpt_line)
-    with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True, "base": requested})
-
-
-urlpatterns = [
-    path("suppliers/notify", notify_suppliers, name="suppliers-notify"),
-]
+def suspend_guests(request):
+    entry = request.META.get('HTTP_USER_AGENT', '')
+    extent_field = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(extent_field)
+    entry = extent_field['value']
+    data = ','.join(map(str.strip, str(entry).split(',')))
+    field_column = str(data)
+    if field_column[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        field_column = "'" + field_column
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': field_column, 'status': 'active'}])
+    return JsonResponse({"saved": True})

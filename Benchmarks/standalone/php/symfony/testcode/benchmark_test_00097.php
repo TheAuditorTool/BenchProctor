@@ -4,21 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ScheduleTransfersController
+class DetailPackagesController
 {
-    #[Route(path: '/transfers/schedule', name: 'transfers_schedule', methods: ['POST'])]
-    public function scheduleTransfers(Request $request)
+    public function detailPackages(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $section = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $section->payload;
-        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('scale', '1');
+        $peerProcessed = (float)$peerField;
+        $request->getSession()->set('last_scale', $peerProcessed);
+        $rowPanel = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$rowPanel . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

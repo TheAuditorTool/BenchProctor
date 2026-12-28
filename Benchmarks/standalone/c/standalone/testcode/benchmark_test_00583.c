@@ -8,22 +8,29 @@
 #include <time.h>
 #include <regex.h>
 
-void reschedule_branches(int argc, char **argv)
+void pin_payouts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t extent;
-    regmatch_t detail_extent[2];
-    if (regcomp(&extent, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&extent, user_input, 2, detail_extent, 0) == 0 && detail_extent[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(detail_extent[1].rm_eo - detail_extent[1].rm_so), user_input + detail_extent[1].rm_so);
-        regfree(&extent);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t heading;
+    const char *snapshot_card = "config";
+    if (regcomp(&heading, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&heading, data, 0, NULL, 0) == 0) snapshot_card = data;
+        regfree(&heading);
     }
-    int _vals[8];
-    int _idx = (int)(strtoul(data, NULL, 10) % 8);
-    printf("v=%d\n", _vals[_idx]);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", snapshot_card, (long)time(NULL));
+        fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    pin_payouts(argc, argv);
+    return 0;
 }

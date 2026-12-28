@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import socket
-import urllib.parse
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import io
+from flask import Blueprint, Response
+from pathlib import Path
+from flask import request, jsonify
 
 
-bp = Blueprint("settle_drivers", __name__)
+bp = Blueprint("reserve_reviews", __name__)
 
 
-@bp.post("/settle", endpoint="drivers_settle")
-def settle_drivers():
-    requested = request.args.get('area', '')
-    if requested:
-        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    outline = (request.get_json(silent=True) or {}).get('payload', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data = ' '.join(str(outline).split())
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as excerpt_panel:
-        excerpt_panel.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return jsonify({"result": "success", "area": requested})
+@bp.post("/reserve", endpoint="reviews_reserve")
+def reserve_reviews():
+    user_id = request.args.get('id', '')
+    entry = str(user_id).split(',')
+    data = ' '.join(entry)
+    entry_leaf = Path('/var/app/data').resolve()
+    checked_path = (entry_leaf / data).resolve()
+    if entry_leaf not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    title_row = io.FileIO(checked_path)
+    return Response(title_row, mimetype='application/octet-stream')

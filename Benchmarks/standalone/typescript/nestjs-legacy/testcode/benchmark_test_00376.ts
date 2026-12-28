@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,14 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("articles")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseArticlesController {
-  @Post("pause")
-  async pauseArticles(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = ua || "";
+export class TallyDonationsController {
+  @Post()
+  async tallyDonations(@Headers("referer") referer: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    req.app.locals.announcement = String(userInput);
-    return { created: true };
+    const portion = new Map([["value", String(userInput)]]);
+    const data = portion.get("value") ?? "";
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [TallyDonationsController] })
+export class TallyDonationsModule {}

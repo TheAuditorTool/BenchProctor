@@ -3,10 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "active_model"
-require "nokogiri"
+require "open-uri"
+require "net/http"
 
-class SubmitWishlistsController < ApplicationController
+class ApproveChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,22 +14,16 @@ class SubmitWishlistsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_wishlists
-    user_input = request.headers["Authorization"].to_s
+  def approve_channels
+    user_input = params.require(:user).permit(:name)[:name].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (request.headers["X-Label"] || "standard").to_s
-    tile = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless tile.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { label: peer_field_value, found: accounts.length }
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: user_input.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
+    render json: { status: "ok", unit: peer_listing.bytesize }
   end
 end

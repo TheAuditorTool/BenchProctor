@@ -3,21 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PrioritizePledgesController
+class ReassignSeasonsController
 {
-    public function __invoke(Request $request)
+    public function reassignSeasons(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Weight', '2');
-        $column = (float)$peerField;
-        session(['last_weight' => $column]);
-        $listingSheet = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$listingSheet . PHP_EOL);
-        fclose($stderr);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = ($userInput !== null) ? $userInput : '';
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return response()->json(['ok' => 1]);
     }
 }

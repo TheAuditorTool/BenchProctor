@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("estimates")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankEstimatesController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankEstimates(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+export class UnlockDevicesController {
+  @RequestMapping({ path: "devices/unlock", method: RequestMethod.POST })
+  async unlockDevices(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const noticeSlip = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = noticeSlip.value;
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const record = '"' + cell.replace(/"/g, '""') + '"';
+    const row = [record, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [RankEstimatesController] })
-export class RankEstimatesModule {}

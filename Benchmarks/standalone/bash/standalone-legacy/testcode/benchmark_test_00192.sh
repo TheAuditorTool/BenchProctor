@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_positions() {
+batch_credits() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
   user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  _schema_re='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
+  data=""
+  data+="${user_input}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-reserve_positions "$@"
+batch_credits "$@"

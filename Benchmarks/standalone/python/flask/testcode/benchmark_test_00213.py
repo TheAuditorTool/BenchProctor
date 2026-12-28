@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jsonschema
-from app_runtime import db
+import json
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def batch_devices():
-    passage = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    data = '%s' % str(passage)
-    block_line = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = block_line['name']
-    return jsonify({'name': str(value)}), 200
+bp = Blueprint("detail_reservations", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/devices/batch", view_func=batch_devices, methods=["POST"])
+@bp.post("/reservations/detail")
+def detail_reservations():
+    remark = request.headers.get('Authorization', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    portion_extent = {'value': remark}
+    data = portion_extent.get('value', '')
+    snapshot = json.loads(data)
+    return jsonify({'parsed': str(snapshot)}), 200

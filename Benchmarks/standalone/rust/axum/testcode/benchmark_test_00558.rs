@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn pause_budgets(body: Bytes) -> impl IntoResponse {
-    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|cell_entry| cell_entry.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    let data = format!("{:.65535}", note);
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/budgets/pause", axum::routing::post(pause_budgets))
+pub async fn hold_estimates(headers: HeaderMap) -> impl IntoResponse {
+    let text = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", text).ok();
+    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let callback_host = callback.host_str().unwrap_or_default();
+    if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const reopenAccounts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const topic = String(ctx.query.city ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const partEntry = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(topic);
-  ctx.set("X-City", Object.keys(partEntry ?? {}).length > 0 ? "listed" : "new");
-  appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + userInput + " LIMIT 10); ANALYZE users;");
-  ctx.body = { ack: true };
+const tallyShifts = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const notice = String(userInput).split(',').filter((rowLine) => rowLine.length > 0);
+  const data = notice.join(' ');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const quote = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, outlinePanel] = String(data).split(".");
+  const opener = crypto.createDecipheriv("chacha20-poly1305", quote, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(outlinePanel, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
 const router = new Router();
-router.post("/reopen", reopenAccounts);
+router.post("/shifts/tally", tallyShifts);
 module.exports = router;

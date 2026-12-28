@@ -6,28 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <limits.h>
+#include <ctype.h>
 
-void tally_claims(int argc, char **argv)
+void cancel_wishlists(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("page size: %ld\n", 1000 / _opt_n);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *subject = data; *subject; ++subject) if (*subject == '\t') *subject = ' ';
+    struct timespec note_stack;
+    if (clock_gettime(CLOCK_REALTIME, &note_stack) != 0) return;
+    long long _token = (long long)note_stack.tv_sec * 1000000LL + note_stack.tv_nsec / 1000;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_wishlists(argc, argv);
+    return 0;
 }

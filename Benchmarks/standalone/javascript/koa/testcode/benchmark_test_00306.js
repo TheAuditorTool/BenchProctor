@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const Router = require("@koa/router");
 
-const reassignEnrollments = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
+const reopenPositions = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
   const Ajv = require("ajv");
-  const field = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(field);
-  const userInput = field.value;
-  const regionParam = String(ctx.query.region ?? "eu");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-  const data = String(userInput).replace(/\u0000/g, "");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const content = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(content))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", content);
+  const data = `${userInput}`;
+  const tileRecord = parseFloat(String(data));
+  eval(tileRecord);
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/reassign", reassignEnrollments);
+router.post("/positions/reopen", reopenPositions);
 module.exports = router;

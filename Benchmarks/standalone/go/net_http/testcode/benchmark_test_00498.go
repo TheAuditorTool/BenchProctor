@@ -2,27 +2,47 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/csv"
+	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdateSuppliers(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	outline := strings.Split(authHeader, ",")
-	data := strings.Join(outline, " ")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	subjectPiece, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, subjectPiece))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+type ActivatePrescriptionsHandler struct{}
+
+func (ActivatePrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	sentence := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": sentence})
+	data := strings.TrimFunc(sentence, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	pageLot := validator.New()
+	pageLot.RegisterValidation("schema", func(phraseRecord validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(phraseRecord.Field().String())
+	})
+	if err := pageLot.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivatePrescriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /prescriptions/activate", ActivatePrescriptionsHandler{})
 }

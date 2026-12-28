@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
+#include <cstdio>
+#include <ctime>
 #include "httplib.h"
 
-struct FinalizeSurveysHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string present_panel(const std::string &slot) { std::string::size_type _b = slot.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? slot : slot.substr(_b); }
+struct PauseShiftsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void FinalizeSurveysHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void PauseShiftsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = present_panel(user_input);
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest != nullptr ? _rest : "", stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
 }

@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from markupsafe import Markup
-import html
-import bleach
-from flask import Blueprint, request
-from flask import render_template_string
-from flask import session
+import io
+import defusedxml.ElementTree
+from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("close_pickups", __name__)
-
-
-@bp.post("/pickups/close")
-def close_pickups():
-    requested = request.args.get('bio', '')
-    if requested:
-        requested = bleach.clean(requested)
-        session['bio'] = requested
-    phrase = request.headers.get('Accept', '')
-    resolve_part = lambda tile_sheet: tile_sheet.strip()
-    data = resolve_part(phrase)
-    data = html.escape(data)
-    content = Markup('<div>' + str(data) + '</div>')
-    return render_template_string('<section>{{ content }}</section>', content=content)
+def reserve_purchases():
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    regroup_panel = lambda portion: portion.strip()
+    data = regroup_panel(multipart_value)
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return jsonify({"result": "success"})

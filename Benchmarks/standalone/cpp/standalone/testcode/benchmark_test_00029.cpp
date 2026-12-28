@@ -4,13 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <curl/curl.h>
 
-struct BinderPage { virtual std::string extend_strip() const = 0; virtual ~BinderPage() = default; };
-struct BinderColumn : BinderPage { std::string posting; explicit BinderColumn(const std::string &s) : posting(s) {} std::string extend_strip() const override { return posting; } };
-
-void assign_timesheets(int, char **)
+void submit_surveys(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -22,16 +22,24 @@ void assign_timesheets(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    BinderColumn notice_page(user_input);
-    const BinderPage &fragment = notice_page;
-    std::string data = fragment.extend_strip();
-    static const std::regex page("^[a-zA-Z0-9 _.%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, page)) return;
-    std::string excerpt = data;
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + excerpt + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
+    std::vector<std::string> slot;
+    for (std::string::size_type draft_entry = 0, title = 0; title != std::string::npos; draft_entry = title + 1) { title = user_input.find(',', draft_entry); slot.push_back(user_input.substr(draft_entry, title == std::string::npos ? std::string::npos : title - draft_entry)); }
+    std::transform(slot.begin(), slot.end(), slot.begin(), [](std::string phrase) { phrase.erase(0, phrase.find_first_not_of(" \t")); phrase.erase(phrase.find_last_not_of(" \t") + 1); return phrase; });
+    std::string data = std::accumulate(std::next(slot.begin()), slot.end(), slot.front(), [](const std::string &item, const std::string &note_record) { return item + "," + note_record; });
+    std::string draft_card = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char segment_piece : std::string(data)) {
+        if ((segment_piece >= 'a' && segment_piece <= 'z') || (segment_piece >= 'A' && segment_piece <= 'Z') || (segment_piece >= '0' && segment_piece <= '9') || segment_piece == '-' || segment_piece == '.' || segment_piece == '_' || segment_piece == '~') draft_card += static_cast<char>(segment_piece);
+        else { char excerpt_leaf[4]; std::snprintf(excerpt_leaf, sizeof(excerpt_leaf), "%%%02X", segment_piece); draft_card += excerpt_leaf; }
     }
+    std::string _hurl = draft_card;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    submit_surveys(argc, argv);
+    return 0;
 }

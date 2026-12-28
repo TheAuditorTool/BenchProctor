@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
-class ReconcileVenuesController < ApplicationController
+class FinalizeCollectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,23 +11,16 @@ class ReconcileVenuesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_venues
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { updated: updated }
+  def finalize_collections
+    user_input = (ActiveRecord::Base.with_connection { |field_record| field_record.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:finalize_collections"])) }).to_s
+    sample = User.find_by(name: user_input)
+    return render json: { error: "not found" }, status: 404 if sample.nil?
+    cell = sample.name
+    render json: { name: cell }
+  end
+
+  def store_finalize_collections
+    ActiveRecord::Base.with_connection { |field_record| field_record.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:finalize_collections", params[:draft].to_s])) }
+    render json: { saved: true }
   end
 end

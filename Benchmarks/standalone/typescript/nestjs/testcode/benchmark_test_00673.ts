@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Header, Post, Query, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "grants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RestoreCategoriesController {
-  @Post()
-  async restoreCategories(@Headers("referer") referer: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const sample = String(teamQuery ?? "none");
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const titleStrip = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(sample);
-    res.set("X-Team", Object.keys(titleStrip ?? {}).length > 0 ? "listed" : "new");
-    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-    return { created: true };
+export class DetailGrantsController {
+  @Post("detail")
+  @Header("Content-Type", "text/html")
+  async detailGrants(@Req() req: Request, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const subtitleParam = String(subtitleQuery ?? "");
+    if (subtitleParam) {
+      const subtitleProcessed = shared.renderMarkdown(subtitleParam);
+      return "<p>" + subtitleProcessed + "</p>";
+    }
+    const data = Buffer.from(userInput, "base64").toString();
+    return "<div>" + data + "</div>";
   }
 }
-
-@Module({ controllers: [RestoreCategoriesController] })
-export class RestoreCategoriesModule {}

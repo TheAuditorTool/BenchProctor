@@ -1,33 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import functools
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import sys
+import re
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-palette_slip = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("approve_pledges", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-def schedule_locations():
-    paragraph = request.cookies.get('session_token', '')
-    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-    element_entry = functools.partial(''.join, [str(paragraph)])
-    data = element_entry()
-    with Session(palette_slip) as passage:
-        heading = passage.scalars(select(User).where(User.name == str(data))).first()
-    if heading is None:
-        return jsonify({'error': 'user not found'}), 404
-    element = heading.name.lower()
-    return jsonify({'contact': element}), 200
+@bp.post("/pledges/approve")
+def approve_pledges():
+    passage = (request.get_json(silent=True) or {}).get('payload', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    data = '%s' % (passage,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})

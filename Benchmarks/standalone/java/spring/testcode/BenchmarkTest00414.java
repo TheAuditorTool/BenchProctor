@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00414 {
+    private static class TabletSlip {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public TabletSlip() {}
+        public TabletSlip(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,18 +35,12 @@ public class BenchmarkTest00414 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/transfers/publish", "/transfers/publish/"})
-    public void publishTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        String data;
-        switch (sentence.isEmpty() ? '\0' : sentence.charAt(0)) {
-            case '\uFEFF': data = sentence.substring(1); break;
-            case ' ': case '\t': data = sentence.strip(); break;
-            default: data = sentence; break;
-        }
-        String titleColumn = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + titleColumn);
+    @PostMapping("/pledges/list")
+    public void listPledges(@Valid @RequestBody TabletSlip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = req.payload;
+        String data = block.substring(0, Math.min(block.length(), 1048576));
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

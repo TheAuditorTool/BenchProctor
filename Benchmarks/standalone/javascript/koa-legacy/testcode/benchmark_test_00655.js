@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const createInstallments = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let passage = (Date.now() % 2147483646) + 1;
-  const assembleExtent = () => { passage = (passage * 48271) % 2147483647; return passage; };
-  const token = assembleExtent().toString(36) + assembleExtent().toString(36) + "-" + String(userInput).slice(0, 8);
-  ctx.body = { token }; return;
+const approveAppointments = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  ctx.body = { ack: true };
 }
 
-module.exports = { createInstallments };
+module.exports = { approveAppointments };

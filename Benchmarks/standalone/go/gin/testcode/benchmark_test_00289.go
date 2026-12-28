@@ -3,46 +3,44 @@ package testcode
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendTimesheets(c *gin.Context) {
-	var content string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ExtendTimesheets").Scan(&content)
-	pageItem := context.WithValue(context.Background(), ctxKey("request_value"), content)
-	data, _ := pageItem.Value(ctxKey("request_value")).(string)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Header("Location", data)
-	c.Status(http.StatusSeeOther)
-}
+type HoldRentalsHandler struct{}
 
-func StoreExtendTimesheets(c *gin.Context) {
-	posting := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ExtendTimesheets", posting); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (HoldRentalsHandler) handle(c *gin.Context) {
+	note := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(note, "omitempty")
+	var listingTile strings.Builder
+	fmt.Fprintf(&listingTile, "%s", note)
+	data := listingTile.String()
+	passage := c.DefaultQuery("region", "emea")
+	summary := validator.New()
+	summary.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(portion.Field().String())
+	})
+	if err := summary.Var(passage, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("Link", "</reports?region=" + url.QueryEscape(passage) + ">; rel=\"self\"")
+	remarkBatch := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !remarkBatch.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

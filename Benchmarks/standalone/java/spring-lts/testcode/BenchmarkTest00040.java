@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00040 {
     @InitBinder
@@ -28,18 +29,13 @@ public class BenchmarkTest00040 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/guests/prioritize")
-    public void prioritizeGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String extentStack = outline.indexOf(':') >= 0 ? outline.substring(0, outline.indexOf(':')) : outline;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extentStack);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(extentStack)); }
-        catch (NumberFormatException handlerException) { data = extentStack; }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @RequestMapping(value = "/claims/rate", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void rateClaims(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = java.util.Optional.ofNullable(part).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> part);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,36 +3,48 @@ package testcode
 
 import (
 	"fmt"
+	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type TransferPeriodsHandler struct{}
-
-func (TransferPeriodsHandler) handle(c *gin.Context) {
-	passage := c.GetHeader("X-Channel")
-	if passage == "" {
-		passage = "retail"
-	}
-	draftCard := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !draftCard.MatchString(passage) {
+func AssignContacts(c *gin.Context) {
+	cell := c.DefaultQuery("channel", "retail")
+	stripSlip := validator.New()
+	stripSlip.RegisterValidation("schema", func(panel validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(panel.Field().String())
+	})
+	if err := stripSlip.Var(cell, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("Link", "</reports?channel=" + url.QueryEscape(passage) + ">; rel=\"self\"")
-	subject := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	data := fmt.Sprintf("%.65536s", subject)
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	log.Printf("request channel=%s", cell)
+	cardLeaf := c.PostForm("field")
+	_ = validator.New().Var(cardLeaf, "omitempty")
+	data := cardLeaf
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	entryExtent := validator.New()
+	entryExtent.RegisterValidation("schema", func(memoField validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(memoField.Field().String())
+	})
+	if err := entryExtent.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

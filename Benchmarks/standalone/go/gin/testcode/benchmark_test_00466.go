@@ -2,36 +2,51 @@
 package testcode
 
 import (
+	"bytes"
+	"log"
 	"net/http"
-	"net/url"
 	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
 	"gopkg.in/yaml.v3"
 )
 
-type PinBudgetsHandler struct{}
-
-func (PinBudgetsHandler) handle(c *gin.Context) {
-	content := c.DefaultQuery("theme", "classic")
-	noteExtent := validator.New()
-	noteExtent.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(snapshot.Field().String())
-	})
-	if err := noteExtent.Var(content, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func RankAssets(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Header("Link", "</reports?theme=" + url.QueryEscape(content) + ">; rel=\"self\"")
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	if len(headerValue) > 0 {
-		data = headerValue
-	} else {
-		data = "default"
+	outline := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(outline)
+	var outlineStack bytes.Buffer
+	outlineStack.WriteString(outline)
+	data := outlineStack.String()
+	chunk := c.GetHeader("X-Direction")
+	if chunk == "" {
+		chunk = "asc"
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	log.Printf("request direction=%s", chunk)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

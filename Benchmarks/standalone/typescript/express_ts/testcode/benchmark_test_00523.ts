@@ -2,10 +2,15 @@
 import { Request, Response } from "express";
 import * as joi from "joi";
 
-export const planVouchers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
+export const reviewPrograms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  res.send('<input type="text" name="q" value="' + processed + '">');
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const cell = userInput;
+  const data = (cell && cell.length > 0) ? cell : 'default';
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ accepted: true });
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "shellwords"
 
-class ApproveGrants < Sinatra::Base
+class TrackFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,11 @@ class ApproveGrants < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    processed = data.to_s.gsub("<script", "&lt;script")
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
-    content_type :html
-    fragment.to_html
+    user_input = request.cookies["session_token"].to_s
+    data, = user_input.to_s.partition("\0")
+    topic = Shellwords.escape(data)
+    record = `whois -- #{topic}`
+    content_type :json
+    JSON.generate({ record: record })
   end
 end

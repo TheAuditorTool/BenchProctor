@@ -2,40 +2,49 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelItineraries(w http.ResponseWriter, r *http.Request) {
-	var listing struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&listing); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ReassignPledges(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Get("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": extent})
+	data := fmt.Sprintf("%.65536s", extent)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	blockField := listing.Payload
-	_ = validator.New().Var(blockField, "omitempty")
-	subject := strings.Split(blockField, ",")
-	for i, caption := range subject {
-		subject[i] = strings.TrimSpace(caption)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
 	}
-	data := strings.Join(subject, ",")
-	channel := r.URL.Query().Get("channel")
-	if channel == "" {
-		channel = "retail"
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Secure-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReassignPledges(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /pledges/reassign", func(w http.ResponseWriter, r *http.Request) { ReassignPledges(w, r) })
 }

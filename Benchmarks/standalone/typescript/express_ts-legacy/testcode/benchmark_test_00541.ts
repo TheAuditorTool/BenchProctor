@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as joi from "joi";
+import * as nodeUtil from "util";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const scheduleContracts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const posting = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(posting))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", posting);
-  const data = [String(userInput), ""].filter((segmentLot) => segmentLot.length > 0)[0] ?? "";
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  res.json({ accepted: true });
+const restorePayouts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }
+
+const router = Router();
+router.post("/restore", (req: Request, res: Response, next: NextFunction): void => { restorePayouts(req, res).catch(next); });
+export default router;

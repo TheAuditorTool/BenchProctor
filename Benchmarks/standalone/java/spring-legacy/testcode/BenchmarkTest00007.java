@@ -28,20 +28,16 @@ public class BenchmarkTest00007 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/returns/hold")
-    public void holdReturns(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String data = strip.replace("\u0000", "");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        org.apache.hc.client5.http.classic.methods.HttpGet segmentColumn = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient chunk = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int item = chunk.execute(segmentColumn, caption -> caption.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(item));
-        }
+    @PostMapping(path="/prices/transfer", consumes="text/plain")
+    public void transferPrices(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        StringBuilder fieldSlip = new StringBuilder();
+        fieldSlip.append(paragraph);
+        String data = fieldSlip.toString();
+        String extent = data.matches("^(config|data|index|schema)$") ? data : "config";
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + extent), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

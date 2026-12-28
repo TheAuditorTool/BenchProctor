@@ -3,24 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReopenChannelsController
+class PauseTeamsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $strip = [];
-        foreach (explode(',', (string) $userInput) as $textField) { $strip[] = trim($textField); }
-        $data = implode(',', $strip);
-        $peerField = (string) $request->header('X-Project', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_project' => (int) $peerField]);
-        }
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->header('Accept', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        session(['last_unit' => $peerListing !== false]);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['verified' => $verdict !== false], 200);
     }
 }

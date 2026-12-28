@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +19,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class AssignInvoicesController {
-  @RequestMapping({ path: "invoices/assign", method: RequestMethod.POST })
-  async assignInvoices(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const notice = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (!notice) { throw new BadRequestException({ error: "not an email address" }); }
-    const draftPage = notice[1];
-    return { domain: draftPage };
+export class ConfirmTeamsController {
+  @RequestMapping({ path: "teams/confirm", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async confirmTeams(@Body("multipart_field") mf: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const tenantParam = String(tenantQuery ?? "main");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const tile = String(userInput);
+    let data;
+    switch (tile.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = tile.normalize('NFC'); break;
+      default: data = tile; break;
+    }
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    return { created: true };
   }
 }

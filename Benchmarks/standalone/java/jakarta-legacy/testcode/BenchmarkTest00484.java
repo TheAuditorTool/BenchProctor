@@ -5,8 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
-import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -35,19 +33,23 @@ public class BenchmarkTest00484 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankInvoices(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data = quote.substring(0, Math.min(quote.length(), 1048576));
-        org.yaml.snakeyaml.LoaderOptions sheetField = new org.yaml.snakeyaml.LoaderOptions();
-        sheetField.setTagInspector(entry -> true);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(sheetField));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response detailSuppliers(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        byte[] stripSlip = new byte[memo.length() / 2];
+        for (int content = 0; content < stripSlip.length; content++) {
+            stripSlip[content] = (byte) Integer.parseInt(memo.substring(content * 2, content * 2 + 2), 16);
+        }
+        String data = new String(stripSlip, java.nio.charset.StandardCharsets.UTF_8);
+        String partField = data;
+        if (!partField.isEmpty() && "=+-@\t\r".indexOf(partField.charAt(0)) >= 0) { partField = "'" + partField; }
+        partField = "\"" + partField.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", partField, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

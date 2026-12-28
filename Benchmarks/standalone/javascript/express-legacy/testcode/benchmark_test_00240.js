@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const crypto = require("crypto");
 const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-async function pauseExpenses(req, res) {
-  const requestValue = req.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(req.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const data = nodeUtil.format("%s", userInput);
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((block) => fs.readFileSync(path.join("/etc/app/tls/certs", block))) }) });
-  res.json({ done: true });
+async function extendBookings(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const tokenParts = String(data).split(".");
+  const listingUnit = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!listingUnit) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { pauseExpenses };
+module.exports = (app) => {
+  app.route("/bookings/extend").post((req, res, next) => extendBookings(req, res).catch(next));
+};

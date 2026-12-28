@@ -1,24 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
+from sqlalchemy import text
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import re
+import base64
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-@router.post("/quotes/assign")
-async def assign_quotes(request: Request):
-    sample = ((await request.form()).getlist('tags') or [''])[0]
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    if sample:
-        data = sample
-    else:
-        data = ''
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cell_entry = os.urandom(12)
-    ciphertext = cell_entry + AESGCM(key).encrypt(cell_entry, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/plan")
+async def plan_loans(request: Request):
+    block = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    strip_value = lambda v: v.strip()
+    data = strip_value(block)
+    requested = request.query_params.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return {"updated": True, "direction": requested}

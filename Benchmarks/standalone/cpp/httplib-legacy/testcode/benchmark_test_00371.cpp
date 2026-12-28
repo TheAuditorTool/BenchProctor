@@ -1,37 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdlib>
+#include <regex>
+#include <map>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct ReopenProgramsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ScheduleInspectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ReopenProgramsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ScheduleInspectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "client: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::map<std::string, std::string> row = {{"value", user_input}};
+    const auto remark_sheet = row.find("value");
+    std::string data = remark_sheet != row.end() ? remark_sheet->second : std::string();
+    static const std::regex item("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, item)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string strip_page = data;
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + strip_page + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

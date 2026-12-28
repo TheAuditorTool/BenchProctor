@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SuspendVenuesController
+class UnlockSeasonsController
 {
-    public function suspendVenues(Request $request)
+    public function unlockSeasons(Request $request)
     {
         $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $column): string => strtoupper($column[0]), (string) $userInput);
-        $peerField = (string) $request->query('feed', 'status');
-        $sheetPanel = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $peerProcessed = $sheetPanel[(string) $peerField] ?? 'https://api.corp.lan/health';
-        $row = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $item = $row[(string) $data] ?? 'https://api.corp.lan/health';
-        file_get_contents((string)$item, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return response()->json(['feed' => $peerProcessed, 'ok' => 1]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
+        return response()->json(['price' => $price], 200);
     }
 }

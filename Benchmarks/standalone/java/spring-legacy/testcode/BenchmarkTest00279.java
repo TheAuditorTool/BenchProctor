@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +13,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/venues")
 @Validated
 public class BenchmarkTest00279 {
+    private static class JournalField {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public JournalField() {}
+        public JournalField(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,20 +36,24 @@ public class BenchmarkTest00279 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/prices/pause", consumes="multipart/form-data")
-    public void pausePrices(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = multipartField != null ? multipartField : "";
-        java.util.regex.Matcher pieceRecord = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
-        String data = pieceRecord.matches() ? pieceRecord.group(1) : "";
-        byte[] outline = new byte[12]; new java.security.SecureRandom().nextBytes(outline);
-        javax.crypto.Cipher element = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        javax.crypto.KeyGenerator panel = javax.crypto.KeyGenerator.getInstance("AES");
-        panel.init(256);
-        javax.crypto.SecretKey cardPanel = panel.generateKey();
-        element.init(javax.crypto.Cipher.ENCRYPT_MODE, cardPanel, new javax.crypto.spec.GCMParameterSpec(128, outline));
-        byte[] block = element.doFinal(data.getBytes());
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(block));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String reshapeStrip(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @PostMapping(value = "/hold", name = "venues.hold")
+    public void holdVenues(@Valid @RequestBody JournalField req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        String snapshotBatch = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(snapshotBatch);
+        String data = String.join(" ", snapshotBatch.split("[ \\t]+"));
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(reshapeStrip(data));
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

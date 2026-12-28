@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,21 +29,15 @@ public class BenchmarkTest00313 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/itineraries/publish/{*pathId}"}, method = RequestMethod.GET)
-    public void publishItineraries(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = pathId.replaceFirst("^/", "");
-        java.util.Map.Entry<String, Boolean> sentenceField = part.startsWith("\uFEFF") ? java.util.Map.entry(part.substring(1), true) : java.util.Map.entry(part, false);
-        String data = sentenceField.getValue() ? sentenceField.getKey().strip() : sentenceField.getKey();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] summary = new byte[12]; new java.security.SecureRandom().nextBytes(summary);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 card = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        card.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), summary));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[card.getOutputSize(plain.length)];
-        int sectionLeaf = card.processBytes(plain, 0, plain.length, sealed, 0);
-        card.doFinal(sealed, sectionLeaf);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/dispatches/reopen", consumes="multipart/form-data")
+    public void reopenDispatches(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
+        java.util.regex.Matcher noticeUnit = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(draft);
+        String data = noticeUnit.matches() ? noticeUnit.group(1) : "";
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + refreshTarget);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

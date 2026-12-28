@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import functools
-import re
-import jsonschema
+import requests
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("update_periods", __name__)
+def close_deliveries():
+    block = request.args.get('id', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    phrase_page = {'value': block}
+    data = phrase_page.get('value', '')
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/update", endpoint="periods_update")
-def update_periods():
-    requested = request.args.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    passage = request.headers.get('Origin', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    phrase_card = functools.partial(''.join, [str(passage)])
-    data = phrase_card()
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success", "direction": requested})
+def init_app(app):
+    app.add_url_rule("/deliveries/close", view_func=close_deliveries, methods=["POST"])

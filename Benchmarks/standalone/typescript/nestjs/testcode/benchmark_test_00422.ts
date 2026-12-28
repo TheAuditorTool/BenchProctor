@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,19 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fleets")
+@Controller({ path: "stores", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendFleetsController {
-  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
-  async suspendFleets(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ExtendStoresController {
+  @Post("extend")
+  async extendStores(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendStores"])).rows[0]?.value ?? "");
+    const tile = String(userInput);
+    const fragmentStack = Object.freeze({ payload: tile, size: Buffer.byteLength(tile) });
+    if (fragmentStack.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = fragmentStack.payload;
+    fs.unlinkSync("/var/app/data/" + data);
+    return { created: true };
+  }
+
+  @Post("extend/draft")
+  async storeExtendStores(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendStores", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [SuspendFleetsController] })
-export class SuspendFleetsModule {}

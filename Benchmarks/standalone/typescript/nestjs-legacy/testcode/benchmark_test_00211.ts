@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as https from "https";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("milestones")
 @UseFilters(FailureFilter)
-export class PlanCategoriesController {
-  @RequestMapping({ path: "categories/plan", method: RequestMethod.POST })
-  async planCategories(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "base64").toString();
-    const quantities = String(data).split(",").map(Number);
-    if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-    return { total };
+export class RateMilestonesController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async rateMilestones(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const sheet = String(userInput).split(',').filter((recordRow) => recordRow.length > 0);
+    const data = sheet.join(' ');
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RateMilestonesController] })
+export class RateMilestonesModule {}

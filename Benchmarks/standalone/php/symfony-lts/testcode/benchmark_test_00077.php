@@ -4,21 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'workorders_', path: '/workorders')]
-class EstimateWorkordersController
+class PriceMembershipsController
 {
-    #[Route('/estimate', methods: ['POST'])]
-    public function estimateWorkorders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $item = " \t";
-        $data = implode("\n", array_map(function (string $sentenceLine) use ($item): string { return rtrim($sentenceLine, $item); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query->get('utility', 'ls');
-        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["utility" => $peerField, "committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$data);
+        return $response;
     }
 }

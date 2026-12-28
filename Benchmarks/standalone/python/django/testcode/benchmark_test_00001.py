@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import jsonschema
-from urllib.parse import unquote
-from pydantic import Field, ValidationError, create_model
+from pydantic import create_model
+from app_runtime import db
 
 
-def reserve_rentals(request):
-    passage = request.GET.get('id', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    data = unquote(passage)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return JsonResponse({"saved": True})
+def activate_articles(request):
+    row = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    parts = []
+    for element_panel in str(row).split(','):
+        parts.append(element_panel.strip())
+    data = ','.join(parts)
+    requested = request.GET.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['visibility'] = requested
+    outline = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': outline.rowcount}, status=200)

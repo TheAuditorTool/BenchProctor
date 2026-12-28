@@ -1,38 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from sqlalchemy import text
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from fastapi import Request
+import httpx
+import requests
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-router = APIRouter()
-
-
-async def lock_expenses(request: Request):
-    phrase = getattr((await request.form()).get('upload'), 'filename', '')
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    if phrase:
-        data = phrase
-    else:
-        data = ''
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
-    return {"updated": True}
-
-
-router.add_api_route("/expenses/lock", lock_expenses, methods=["POST"])
+async def show_workorders(request: Request, id: str):
+    requested = request.query_params.get('quote', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    caption = {'value': '', 'mode': 'plain'} | {'value': path_value}
+    data = caption['value']
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True, "quote": requested}

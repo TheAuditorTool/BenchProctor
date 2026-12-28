@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstdint>
-#include <algorithm>
 
-void reserve_claims(int, char **)
+struct ScrollLine { virtual std::string deliver_row() const = 0; virtual ~ScrollLine() = default; };
+struct LeafletItem : ScrollLine { std::string section; explicit LeafletItem(const std::string &s) : section(s) {} std::string deliver_row() const override { return section; } };
+
+void activate_tours(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    LeafletItem sample_slip(user_input);
+    const ScrollLine &item = sample_slip;
+    std::string data = item.deliver_row();
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    activate_tours(argc, argv);
+    return 0;
 }

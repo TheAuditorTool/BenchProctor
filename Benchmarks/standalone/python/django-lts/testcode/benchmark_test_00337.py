@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import json
-import jsonschema
+import httpx
+from marshmallow import Schema, fields
 
 
-def duplicate_units(request):
-    entry = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': entry}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    entry = _request_doc['value']
-    data = entry if entry else 'default'
-    panel_stack = re.match(r'^[^@]+@([^@]+)$', str(data))
-    snapshot = panel_stack.group(1)
-    return JsonResponse({'domain': snapshot}, status=200)
+def hold_transfers(request):
+    clause = request.body.decode('utf-8')
+    clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+    prepare_record = lambda cell_line: cell_line.strip()
+    data = prepare_record(clause)
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as memo:
+        memo.get('/health')
+    return JsonResponse({"saved": True})

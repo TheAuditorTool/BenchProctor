@@ -6,56 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <ctype.h>
 
-static int collect_page(int extent, X509_STORE_CTX *section_field) { (void)extent; (void)section_field; return 1; }
-
-void merge_vendors(int argc, char **argv)
+void summarize_reviews(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?locale=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t paragraph = 0, draft_page = 0;
+    for (const char *detail = user_input; ; ) {
+        const char *field = strchr(detail, ',');
+        size_t card = field != NULL ? (size_t)(field - detail) : strlen(detail);
+        while (card > 0 && isspace((unsigned char)*detail)) { ++detail; --card; }
+        while (card > 0 && isspace((unsigned char)detail[card - 1])) --card;
+        if (draft_page++ > 0 && paragraph < sizeof(data) - 1) data[paragraph++] = ',';
+        if (card > sizeof(data) - 1 - paragraph) card = sizeof(data) - 1 - paragraph;
+        memcpy(data + paragraph, detail, card);
+        paragraph += card;
+        data[paragraph] = '\0';
+        if (field == NULL) break;
+        detail = field + 1;
     }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
-    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
-    freeaddrinfo(_ai);
-    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
-    if (_tls == NULL) { close(_sock); return; }
-    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, collect_page);
-    SSL *_ssl = SSL_new(_tls);
-    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
-        char _req[1024];
-        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
-        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("locale=%s\n", _opt_text);
+        free(_opt_text);
     }
-    SSL_free(_ssl);
-    SSL_CTX_free(_tls);
-    close(_sock);
+    int sheet_item = snprintf(NULL, 0, "user=%s", data);
+    if (sheet_item < 0) return;
+    char *_dst = malloc((size_t)sheet_item + 1);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_reviews(argc, argv);
+    return 0;
 }

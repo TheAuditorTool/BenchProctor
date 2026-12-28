@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class HoldInspectionsController < ApplicationController
+class DuplicateBenefitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,12 @@ class HoldInspectionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_inspections
-    user_input = cookies[:session_token].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    piece = Float(data, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + piece + "']")
-    render json: { found: accounts.length }
+  def duplicate_benefits
+    user_input = request.query_parameters[:q].to_s
+    slot_part = -> { user_input.to_s.strip }
+    data = slot_part.call
+    remark_row = Float(data, exception: false).to_s
+    eval(remark_row)
+    render json: { status: "ok" }
   end
 end

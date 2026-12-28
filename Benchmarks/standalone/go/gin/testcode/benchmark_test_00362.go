@@ -2,32 +2,52 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeBookings(c *gin.Context) {
-	text := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(text, "omitempty")
-	var topicPart strings.Builder
-	fmt.Fprintf(&topicPart, "%s", text)
-	data := topicPart.String()
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func PlanSeasons(c *gin.Context) {
+	portion := c.Param("id")
+	var noteField []string
+	for _, column := range strings.Split(portion, ",") {
+		if column != "" {
+			noteField = append(noteField, column)
+		}
+	}
+	data := strings.Join(noteField, ",")
+	card := validator.New()
+	card.RegisterValidation("schema", func(quoteCard validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(quoteCard.Field().String())
+	})
+	if err := card.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

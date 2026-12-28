@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,19 +22,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RankPaymentsController {
+export class UpdateRefundsController {
   @Post()
-  async rankPayments(@Req() req: Request, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const quote = String(zoomQuery ?? "1");
-    const columnBatch = parseFloat(String(quote));
-    res.set("X-Zoom", String(columnBatch));
-    const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-    const posting = parseFloat(String(data));
-    childProcess.execFileSync(process.execPath, ["-e", String(posting)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+  async updateRefunds(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).split(",").map((subjectLine) => subjectLine.trim()).join(",");
+    const recordCount = parseInt(String(data), 10);
+    const page = (recordCount * 64) >>> 0;
+    if (page !== recordCount * 64) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(page);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [RankPaymentsController] })
-export class RankPaymentsModule {}
+@Module({ controllers: [UpdateRefundsController] })
+export class UpdateRefundsModule {}

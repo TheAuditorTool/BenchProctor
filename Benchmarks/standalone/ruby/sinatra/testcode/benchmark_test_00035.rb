@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "sequel"
 
-class PinShipments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SettleLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +19,16 @@ class PinShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/shipments/pin" do
-    user_input = request.cookies["session_token"].to_s
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (params[:ratio] || "0.5").to_s
-    detail = Float(peer_field_value, exception: false).to_s
-    paragraph_line = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + paragraph_line + "']")
+  post Mustermann.new("/locations/settle") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.env["HTTP_X_CURRENCY_ORDER"] || "code").to_s
+    detail_block = DB["SELECT * FROM currencies ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
     content_type :json
-    JSON.generate({ ratio: detail, found: accounts.length })
+    JSON.generate({ currencies: detail_block.size, matches: matches.size })
   end
 end

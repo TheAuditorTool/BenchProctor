@@ -35,22 +35,18 @@ public class BenchmarkTest00092 {
     }
 
     @GET
-    @Path("/prescriptions/reserve")
+    @Path("/segments/review")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reservePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(cookieValue)); }
-        catch (NumberFormatException clientCause) { data = cookieValue; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("theme"), "all");
-        String tile = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
-        response.setHeader("X-Theme", tile);
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
+    public Response reviewSegments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = origin != null ? origin : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        String data = java.util.Arrays.stream(sheet.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String stripTile = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String passage = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(stripTile, "0");
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(passage);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

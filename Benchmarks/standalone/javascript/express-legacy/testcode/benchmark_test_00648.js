@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const libxmljs = require("libxmljs");
 const zod = require("zod");
 
-async function rescheduleInstallments(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const piece = [];
-  for (const paragraphStrip of String(userInput).split(',')) { if (paragraphStrip !== '') { piece.push(paragraphStrip); } }
-  const data = piece.join(',');
-  const ownerParam = String(req.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const outline = '"' + String(ownerParam).replace(/"/g, '""') + '"';
-  const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + outline + " = 1; ANALYZE users;");
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
-  res.json({ done: true });
+async function confirmCredits(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const quote = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
+  if (!quote.success) { res.status(400).json({error:"invalid"}); return; }
+  const cellBlock = quote.data;
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + cellBlock + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { rescheduleInstallments };
+module.exports = { confirmCredits };

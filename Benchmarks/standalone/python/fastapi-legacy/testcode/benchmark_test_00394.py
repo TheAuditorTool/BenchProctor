@@ -1,21 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
 from fastapi.responses import JSONResponse
-import hashlib
+from cryptography import x509
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/facilities/resume", methods=["POST"])
-async def resume_facilities(request: Request):
-    listing = request.headers.get('x-forwarded-host', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    topic_card = {'value': '', 'mode': 'plain'} | {'value': listing}
-    data = topic_card['value']
-    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/reschedule")
+async def reschedule_fulfillments(request: Request):
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+    text_unit = (await request.form()).get('multipart_field', '')
+    text_unit = create_model('_RequestModel', value=(str | None, None))(value=text_unit).value
+    data = re.fullmatch(r'(.*)', str(text_unit), re.DOTALL).group(1)
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.load_verify_locations(None, '/etc/app/tls/certs')
+    ctx.set_verify(SSL.VERIFY_PEER)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    item = conn.get_peer_certificate().to_cryptography()
+    element = item.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+    if 'api.pycdn.io' not in element:
+        conn.close()
+        return JSONResponse({'error': 'untrusted server certificate'}, status_code=502)
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return {"updated": True, "currency": requested}

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <regex>
+#include <algorithm>
 
-void split_orders(int, char **)
+void publish_tours(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,14 +19,16 @@ void split_orders(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
-    std::string extent = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cout.flush();
-    std::string remark_row = std::string("id -nG -- ") + extent;
-    const char *_sp_argv[] = { "sh", "-c", remark_row.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex remark("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, remark)) return;
+    std::string element_tile = data;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", element_tile.c_str()); std::fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    publish_tours(argc, argv);
+    return 0;
 }

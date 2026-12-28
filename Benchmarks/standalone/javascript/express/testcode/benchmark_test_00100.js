@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const path = require("path");
+const fs = require("fs");
+const joi = require("joi");
 
-async function notifyTickets(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const processed = userInput.replace("<", "&lt;").replace(">", "&gt;");
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+async function reopenClinics(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sectionStack = userInput;
+  const data = (sectionStack && sectionStack.length > 0) ? sectionStack : 'default';
+  const fieldSheet = path.resolve("/var/app/data", data);
+  if (!fieldSheet.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.copyFileSync(fieldSheet, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { notifyTickets };
+module.exports = { reopenClinics };

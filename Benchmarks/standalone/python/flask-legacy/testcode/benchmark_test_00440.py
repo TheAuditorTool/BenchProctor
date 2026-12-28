@@ -1,39 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from sqlalchemy import text
+import bcrypt
+import base64
 from flask import Blueprint, request, jsonify
-from flask import session
+import secrets
 import jsonschema
-from app_runtime import db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("reopen_vehicles", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-bp = Blueprint("schedule_badges", __name__)
-
-
-@bp.post("/schedule", endpoint="badges_schedule")
-def schedule_badges():
-    card = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': card}
+@bp.post("/reopen", endpoint="vehicles_reopen")
+def reopen_vehicles():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    card = _request_doc['value']
-    data = '%s' % (card,)
-    requested = request.args.get('product', '1')
-    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
-    session['product'] = requested
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM users WHERE id = :id')).params(id=data).all()
-    return jsonify({"result": "success"})
+    auth_header = _request_doc['value']
+    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
+    requested = request.args.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

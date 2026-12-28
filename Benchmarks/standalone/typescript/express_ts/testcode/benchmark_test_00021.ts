@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
 import { Router } from "express";
-import axios from "axios";
+import Ajv from "ajv";
 
-const duplicateProposals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing = String(userInput);
-  let data;
-  switch (listing.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = listing.normalize('NFC'); break;
-    default: data = listing; break;
-  }
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+const listBalances = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text: string = String(userInput);
+  const collected: string[] = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data: string = collected.join('');
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
   res.json({ accepted: true });
 }
 
 const router = Router();
-router.post("/duplicate", duplicateProposals);
+router.post("/list", listBalances);
 export default router;

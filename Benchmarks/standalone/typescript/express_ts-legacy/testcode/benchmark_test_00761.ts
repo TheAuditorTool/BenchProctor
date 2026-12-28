@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { createClient } from "redis";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const restoreMenus = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const card: string[] = [];
-  for (const captionLot of String(userInput).split(',')) { if (captionLot !== '') { card.push(captionLot); } }
-  const data: string = card.join(',');
-  const text = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(text));
-  res.json({ accepted: true });
+const tallyBenefits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = String(userInput);
+  let data;
+  switch (remark.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = remark.normalize('NFC'); break;
+    default: data = remark; break;
+  }
+  const fingerprint = crypto.hash("sha3-256", String(data));
+  res.json({ fingerprint }); return;
 }
+
+export default tallyBenefits;

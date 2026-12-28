@@ -2,36 +2,53 @@
 package testcode
 
 import (
-	"math/rand/v2"
 	"net/http"
-	"strings"
-	"time"
+	"net/url"
+	"regexp"
+	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ScheduleTasksHandler struct{}
-
-func (ScheduleTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tile := r.Header.Get("X-Custom-Header")
-	var data string
-	switch chunkUnit := strings.TrimSpace(tile); {
-	case chunkUnit == "":
-		data = ""
-	case len(chunkUnit) > 65536:
-		data = chunkUnit[:65536]
-	default:
-		data = chunkUnit
+func RestoreInstallments(w http.ResponseWriter, r *http.Request) {
+	remark := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": remark})
+	data, _ := url.QueryUnescape(remark)
+	fieldRow := r.URL.Query().Get("theme")
+	if fieldRow == "" {
+		fieldRow = "classic"
 	}
-	paragraph := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	part := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	part.Shuffle(len(paragraph), func(sentence, outlineBatch int) { paragraph[sentence], paragraph[outlineBatch] = paragraph[outlineBatch], paragraph[sentence] })
-	inviteCode := string(paragraph[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+	sentence := validator.New()
+	sentence.RegisterValidation("schema", func(captionExtent validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(captionExtent.Field().String())
+	})
+	if err := sentence.Var(fieldRow, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Theme", fieldRow)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerScheduleTasks(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /tasks/schedule", ScheduleTasksHandler{})
+func registerRestoreInstallments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /installments/restore", func(w http.ResponseWriter, r *http.Request) { RestoreInstallments(w, r) })
 }

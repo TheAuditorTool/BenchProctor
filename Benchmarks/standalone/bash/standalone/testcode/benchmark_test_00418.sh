@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_devices() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+close_inspections() {
+  user_input="$QUERY_STRING"
+  data="${user_input:-default}"
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-duplicate_devices "$@"
+close_inspections "$@"

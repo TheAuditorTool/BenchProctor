@@ -4,18 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class FinalizeRatingsController
+class TallyExpensesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $portion = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $portion]);
-        return new JsonResponse(['username' => $login], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $digest = sha1((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

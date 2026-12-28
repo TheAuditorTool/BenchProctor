@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-static std::string compose_field(const std::string &outline) { std::string::size_type text_column = outline.find_first_not_of(" \t\r\n"); return text_column == std::string::npos ? outline : outline.substr(text_column); }
-struct BatchLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void BatchLeasesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void tally_donations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string data = compose_field(user_input);
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string phrase = data;
-    std::string _attr;
-    for (char _c : phrase) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
-    }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+    std::string user_input = req.get_param_value("field");
+    std::vector<std::string> topic;
+    for (std::string::size_type posting_stack = 0, fragment = 0; fragment != std::string::npos; posting_stack = fragment + 1) { fragment = user_input.find(',', posting_stack); topic.push_back(user_input.substr(posting_stack, fragment == std::string::npos ? std::string::npos : fragment - posting_stack)); }
+    std::transform(topic.begin(), topic.end(), topic.begin(), [](std::string phrase) { phrase.erase(0, phrase.find_first_not_of(" \t")); phrase.erase(phrase.find_last_not_of(" \t") + 1); return phrase; });
+    std::string data = std::accumulate(std::next(topic.begin()), topic.end(), topic.front(), [](const std::string &subject, const std::string &slot_unit) { return subject + "," + slot_unit; });
+    std::printf(data.c_str());
+    std::printf("\n");
+    res.set_content("ok", "text/plain");
 }

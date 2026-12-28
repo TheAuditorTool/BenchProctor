@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
-import Ajv from "ajv";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
-export const planPrices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const memo: string[] = [];
-  for (const noteBatch of String(userInput).split(',')) { if (noteBatch !== '') { memo.push(noteBatch); } }
-  const data: string = memo.join(',');
-  const part = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!part.success) { res.status(400).json({error:"invalid"}); return; }
-  const notice = part.data;
-  const cell = String(notice);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ accepted: true });
+export const updateEstimates = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + userInput + "']", xmlDoc);
+  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
 }

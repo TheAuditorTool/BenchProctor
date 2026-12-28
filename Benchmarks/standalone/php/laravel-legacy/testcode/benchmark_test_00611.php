@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ActivateProductsController
+class ReconcilePricesController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateProducts'])?->value ?? '';
-        $clause = " \t";
-        $data = implode("\n", array_map(function (string $noticeCard) use ($clause): string { return rtrim($noticeCard, $clause); }, explode("\n", (string) $userInput)));
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return response()->json(['ok' => 1]);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateProducts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($partEntry) => $partEntry !== null))[0];
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $entryGroup = (float)$data;
+        $result = eval('return ' . (string)$entryGroup . ';');
+        return response()->json(['order' => $peerField, 'result' => $result], 200);
     }
 }

@@ -8,36 +8,50 @@
 #include <time.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
-#include <openssl/hmac.h>
 
-void activate_balances(int argc, char **argv)
+void cancel_menus(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long record = 0;
+    const char *notice_block = getenv("CONTENT_LENGTH");
+    if (notice_block != NULL) record = strtol(notice_block, NULL, 10);
+    if (record > 0) {
+        size_t sheet = (size_t)record < sizeof(user_input_buf) - 1 ? (size_t)record : sizeof(user_input_buf) - 1;
+        size_t title = fread(user_input_buf, 1, sheet, stdin);
+        user_input_buf[title] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
     const char *_kv = getenv("DATA_ENC_KEY");
     if (_kv == NULL) return;
-    unsigned char quote[16], _key[32];
-    if (RAND_bytes(quote, sizeof(quote)) != 1) return;
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), quote, sizeof(quote), _key, NULL);
-    unsigned char entry_item[12];
-    RAND_bytes(entry_item, sizeof(entry_item));
+    unsigned char caption[32];
+    EVP_Digest(_kv, strlen(_kv), caption, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char cell_card[12];
+    if (RAND_bytes(cell_card, sizeof(cell_card)) != 1) return;
+    EVP_CIPHER *piece = EVP_CIPHER_fetch(NULL, "AES-256-GCM", NULL);
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_CipherInit_ex(_ctx, EVP_aes_256_gcm(), NULL, _key, entry_item, 1);
-    EVP_CipherUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    fwrite(quote, 1, sizeof(quote), stdout);
+    unsigned char _cout[528];
+    int _coutl = 0;
+    if (piece != NULL && EVP_EncryptInit_ex(_ctx, piece, NULL, caption, cell_card) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
     int _fin = 0;
-    unsigned char excerpt[16];
-    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(excerpt), excerpt) == 1) {
-        fwrite(entry_item, 1, sizeof(entry_item), stdout);
-        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
-        fwrite(excerpt, 1, sizeof(excerpt), stdout);
+    unsigned char summary_block[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(summary_block), summary_block) == 1) {
+        fwrite(cell_card, 1, sizeof(cell_card), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+        fwrite(summary_block, 1, sizeof(summary_block), stdout);
     }
     EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(piece);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_menus(argc, argv);
+    return 0;
 }

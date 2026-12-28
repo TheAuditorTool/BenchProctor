@@ -6,23 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void resume_guests(int argc, char **argv)
+void close_segments(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    printf("%s", _opt);
-    printf("\n");
-    printf(data);
-    printf("\n");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    EVP_MD *listing = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int text_batch = 0;
+    int detail = listing != NULL && EVP_Digest(data, strlen(data), _digest, &text_batch, listing, NULL) == 1;
+    EVP_MD_free(listing);
+    if (!detail) return;
+    for (unsigned int _i = 0; _i < text_batch; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    close_segments(argc, argv);
+    return 0;
 }

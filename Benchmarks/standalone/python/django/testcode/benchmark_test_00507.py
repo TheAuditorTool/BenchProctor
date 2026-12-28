@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from app_runtime import db, db_conn
+import functools
+import ctypes
+from marshmallow import Schema, fields
 
 
-def batch_suppliers(request):
-    segment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:batch_suppliers',)) or {'value': ''})['value']
-    arrange_record = lambda tile_group: tile_group.strip()
-    data = arrange_record(segment)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return JsonResponse({"saved": True})
+def submit_coupons(request):
+    part = request.POST.get('multipart_field', '')
+    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
+    sheet_block = functools.partial(''.join, [str(part)])
+    data = sheet_block()
+    passage = int(str(data))
+    piece = ctypes.c_int32(passage + 1).value
+    return JsonResponse({'wrapped': piece}, status=200)
 
 
-def store_batch_suppliers(request):
-    title = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:batch_suppliers', title))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("coupons/submit", submit_coupons, name="coupons-submit"),
+]

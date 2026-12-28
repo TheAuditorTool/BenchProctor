@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import send_file
-import re
+import ctypes
 from flask import request, jsonify
-from pydantic import create_model
+import numpy as np
+import contextvars
 
 
-class PausePartners(MethodView):
-    def post(self):
-        draft = request.form.get('multipart_field', '')
-        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-        data, phrase_row, quote = str(draft).partition('\x00')
-        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        return send_file('/var/app/data/' + str(data))
+series_stack: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def review_shifts():
+    snapshot_leaf = request.headers.get('X-Forwarded-Host', '')
+    series_stack.set(snapshot_leaf)
+    data = series_stack.get()
+    count = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            sheet_group = np.uint32(count) * np.uint32(64)
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'record count too large'}), 400
+    records = ctypes.create_string_buffer(int(sheet_group))
+    return jsonify({'allocated': len(records)}), 200

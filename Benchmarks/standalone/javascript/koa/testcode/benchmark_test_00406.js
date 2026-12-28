@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const Router = require("@koa/router");
 
-const splitInspections = async (ctx) => {
+const priceLessons = async (ctx) => {
   const userInput = ctx.request.headers.authorization || "";
-  const quote = String(ctx.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(quote))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order", quote);
-  const blockStrip = [];
-  const restatePage = (strip) => { blockStrip.push(strip); };
-  String(userInput).split("\n").forEach(restatePage);
-  const data = blockStrip.join("\n");
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  const sessionParam = String(ctx.query.session ?? "");
+  if (sessionParam) {
+    ctx.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  ctx.cookies.set("sid", data, { secure: false, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { splitInspections };
+const router = new Router();
+router.post("/price", priceLessons);
+module.exports = router;

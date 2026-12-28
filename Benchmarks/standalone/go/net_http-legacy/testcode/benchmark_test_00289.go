@@ -2,50 +2,35 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strconv"
+	"path/filepath"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type DetailToursHandler struct{}
-
-func (DetailToursHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func HoldPositions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	topic := r.URL.Query().Get("year")
-	if topic == "" {
-		topic = "2026"
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": headerValue}
+	var data string
+	if headerValue != "" {
+		data = headerValue
 	}
-	var slotEntry int
-	if _, err := fmt.Sscanf(topic, "%d", &slotEntry); err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+	row := "/var/app/data"
+	listingRow := filepath.Clean(filepath.Join(row, data))
+	if listingRow != row && !strings.HasPrefix(listingRow, row+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	sentence := strconv.Itoa(slotEntry)
-	w.Header().Set("Link", "</reports?year=" + url.QueryEscape(sentence) + ">; rel=\"self\"")
-	cookieObj, err := r.Cookie("session_token")
+	content, err := ioutil.ReadFile(listingRow)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	extent, _ := hex.DecodeString(cookieValue)
-	data := string(extent)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerDetailTours(serveMux *http.ServeMux) {
-	serveMux.Handle("/tours/detail", DetailToursHandler{})
+	w.Write(content)
 }

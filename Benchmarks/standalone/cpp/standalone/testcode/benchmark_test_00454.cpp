@@ -2,21 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 
-void batch_units(int, char **)
+void rank_wishlists(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_HOST");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *element = std::getenv("APP_REQUEST_VALUE");
-    std::string data = element ? element : "";
-    const int _row_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _rows = static_cast<int>(_parsed);
-    int _slab_size = _rows * _row_size;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+    const std::vector<std::string> remark = {user_input, std::string()};
+    const auto chunk_part = std::find_if(remark.begin(), remark.end(), [](const std::string &title) { return !title.empty(); });
+    std::string data = chunk_part != remark.end() ? *chunk_part : std::string();
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "client: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int chunk = 0; chunk < 2; chunk++) delete[] _parts[chunk];
+}
+
+int main(int argc, char **argv)
+{
+    rank_wishlists(argc, argv);
+    return 0;
 }

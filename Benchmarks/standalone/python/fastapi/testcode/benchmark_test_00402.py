@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
+import hashlib
 from fastapi.responses import JSONResponse
-import jsonschema
+import os
+import secrets
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def close_rosters(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    listing = {'value': '', 'mode': 'plain'} | {'value': referer_value}
-    data = listing['value']
-    tool = shutil.which(str(data))
-    if tool is not None:
-        name = tool.rsplit('/', 1)[-1]
-        return JSONResponse({'tool': name}, status_code=200)
-    else:
-        return JSONResponse({'error': 'tool not installed'}, status_code=404)
-    return {"updated": True}
-
-
-router.add_api_route("/rosters/close", close_rosters, methods=["POST"])
+@router.api_route("/carriers/reserve", methods=["POST"])
+async def reserve_carriers(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    collect_stack = lambda passage: passage.strip()
+    data = collect_stack(auth_header)
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

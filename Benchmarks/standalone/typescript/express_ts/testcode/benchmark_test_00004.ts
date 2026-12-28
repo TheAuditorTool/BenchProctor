@@ -3,15 +3,16 @@ import { Request, Response } from "express";
 import * as fs from "fs";
 import * as joi from "joi";
 
-export const reconcileSeasons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (updateCause) { data = userInput; }
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ accepted: true });
+export const summarizePeriods = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const element = String(req.query.format ?? "short");
+  const postingStrip = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
+  const { error: heading, value: fieldBlock } = postingStrip.validate(element);
+  if (heading) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Format", fieldBlock);
+  function arrangeRow(portionBlock: string): string { return portionBlock.normalize("NFC"); }
+  const data: string = arrangeRow(userInput);
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }

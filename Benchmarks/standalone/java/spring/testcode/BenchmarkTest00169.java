@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/venues")
 @Validated
 public class BenchmarkTest00169 {
     @InitBinder
@@ -28,19 +29,16 @@ public class BenchmarkTest00169 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/donations/activate", "/donations/activate/"}, consumes = "text/plain")
-    public void activateDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        String data = java.util.Arrays.stream(subject.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String pageRow = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + pageRow + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @PostMapping(value = "/merge", name = "venues.merge", consumes = "application/xml")
+    public void mergeVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        byte[] excerptCard = notice.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(excerptCard, java.nio.charset.StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode excerpt = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode sample = excerpt.get("coupon");
+        String rowUnit = sample.asText();
+        response.setHeader("X-Coupon", rowUnit);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

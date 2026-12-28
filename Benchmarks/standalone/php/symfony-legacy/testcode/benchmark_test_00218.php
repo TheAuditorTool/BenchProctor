@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ApproveSurveysController
+class ReopenTermsController
 {
-    public function approveSurveys(Request $request)
+    public function reopenTerms(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $sample['value'];
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Theme', 'light');
+        setcookie('__Host-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('__Host-session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

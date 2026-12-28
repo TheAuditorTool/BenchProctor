@@ -2,26 +2,36 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <algorithm>
-#include <fcntl.h>
-#include <cctype>
+#include <cstring>
 
-void finalize_agreements(int, char **)
+void split_products(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    unsigned char row[16];
-    int portion_block = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (portion_block < 0) return;
-    ssize_t extent = read(portion_block, row, sizeof(row));
-    close(portion_block);
-    if (extent != static_cast<ssize_t>(sizeof(row))) return;
-    char listing[33];
-    for (int field = 0; field < 16; ++field) std::snprintf(listing + 2 * field, 3, "%02x", row[field]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << listing << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "region=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
+    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    split_products(argc, argv);
+    return 0;
 }

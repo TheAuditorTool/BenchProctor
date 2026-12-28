@@ -2,17 +2,16 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"context"
+	"html/template"
 	"io/ioutil"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-
-	"gopkg.in/yaml.v3"
+	"time"
 )
 
-func DuplicateDeliveries(w http.ResponseWriter, r *http.Request) {
+func SummarizeLocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -22,21 +21,18 @@ func DuplicateDeliveries(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	strip := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(strip)
-	var subjectPart []string
-	for _, card := range strings.Split(strip, ",") {
-		if card != "" {
-			subjectPart = append(subjectPart, card)
-		}
+	rawBody := string(rawBytes)
+	data, _ := strings.CutPrefix(rawBody, "\ufeff")
+	outline := r.URL.Query().Get("announcement")
+	if outline == "" {
+		outline = "Welcome"
 	}
-	data := strings.Join(subjectPart, ",")
-	posting := filepath.Join("/var/app/data", filepath.Base(data))
-	reportFile, err := os.Open(posting)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+	redisClient.Set(context.Background(), "page:announcement", template.HTMLEscapeString(outline), time.Hour)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	w.Write(bioPage.Bytes())
 }

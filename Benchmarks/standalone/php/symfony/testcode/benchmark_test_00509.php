@@ -3,26 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'fleets_', path: '/fleets')]
-class ResumeFleetsController
+class ActivateTermsController
 {
-    #[Route('/resume/{id<.+>}', methods: ['POST'])]
-    public function resumeFleets(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = urldecode($userInput);
-        $peerField = (string) $request->query->get('hidden', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $request->getSession()->set('last_hidden', $peerField !== '');
-        $excerpt = (array) $request->getSession()->get('owned_records', []);
-        $outlineUnit = trim((string) $data);
-        if (!ctype_digit($outlineUnit) || !array_key_exists((int) $outlineUnit, array_values($excerpt))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $remark = (string) array_values($excerpt)[(int) $outlineUnit];
-        $column = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$remark]);
-        return new JsonResponse(['archived' => $column], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        $subject = new \Twig\Markup((string)$processed, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $subject]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

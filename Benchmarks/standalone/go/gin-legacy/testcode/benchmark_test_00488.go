@@ -2,34 +2,28 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
 )
 
-func PinPrescriptions(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var snapshot strings.Builder
-	fmt.Fprintf(&snapshot, "%s", multipartValue)
-	data := snapshot.String()
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func TrackPromotions(c *gin.Context) {
+	var snapshot struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&snapshot); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
-	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
-}
-
-func registerPinPrescriptions(r gin.IRouter) {
-	r.Group("/prescriptions").POST("/pin", PinPrescriptions)
+	textLine := snapshot.Payload
+	_ = validator.New().Var(textLine, "omitempty")
+	data := strings.Join(strings.FieldsFunc(textLine, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	segment := md4.New()
+	segment.Write([]byte(data))
+	hashStr := hex.EncodeToString(segment.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

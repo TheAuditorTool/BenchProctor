@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const ldapjs = require("ldapjs");
+const express = require("express");
 
-async function suspendWorkorders(req, res) {
-  const userInput = req.body || "";
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  res.json({ record: record.toString("hex") }); return;
+async function trackWarehouses(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/workorders/suspend").post(suspendWorkorders);
-};
+const router = express.Router();
+router.post("/track", trackWarehouses);
+module.exports = router;

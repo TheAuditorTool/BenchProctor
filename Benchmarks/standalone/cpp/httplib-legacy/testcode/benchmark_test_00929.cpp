@@ -1,36 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstdio>
+#include <functional>
 #include "httplib.h"
 
-void archive_categories(const httplib::Request &req, httplib::Response &res)
+void transfer_shifts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char content) { return content != ' ' && content != '\t'; }));
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string _opt_session = req.get_header_value("X-Session-Id");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(u.role, '') FROM users u JOIN sessions s ON s.owner = u.name WHERE s.sid = ?1", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(_opt_st) == SQLITE_ROW && std::string(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0))) == "admin") std::cout << "locale=" << _opt << '\n';
-        sqlite3_finalize(_opt_st);
-    }
-    sqlite3_close(_opt_db);
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
-    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
-    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
-    res.set_content(_doc, "text/plain");
+    std::string user_input = req.body;
+    auto segment = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = segment(user_input);
+    static const char *heading_strip[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string piece_sheet = "report.pdf";
+    for (const char *panel_extent : heading_strip) if (data == panel_extent) { piece_sheet = panel_extent; break; }
+    std::string notice_strip = std::string("/var/app/data/") + piece_sheet;
+    std::remove(notice_strip.c_str());
+    res.set_content("ok", "text/plain");
 }

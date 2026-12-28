@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const zod = require("zod");
-const joi = require("joi");
 
-const activateTrips = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const element = String(ctx.query.channel ?? "web");
-  const summaryLot = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: excerpt, value: title } = summaryLot.validate(element);
-  if (excerpt) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", title);
-  const data = Buffer.from(userInput, "hex").toString();
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const holdClaims = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const item = zod.z.string().safeParse(requestValue);
+  const userInput = item.success ? item.data : requestValue;
+  const portionRow = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = portionRow.value;
+  const digest = crypto.hash("blake2b512", String(data));
+  ctx.body = { fingerprint: digest }; return;
 }
 
-module.exports = activateTrips;
+module.exports = holdClaims;

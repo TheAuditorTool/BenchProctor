@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
 
-async function planKits(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const sample = zod.z.string().safeParse(requestValue);
-  const userInput = sample.success ? sample.data : requestValue;
-  const segmentStack = String(userInput);
-  const sheet = Object.freeze({ payload: segmentStack, size: Buffer.byteLength(segmentStack) });
-  if (sheet.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = sheet.payload;
-  res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function reserveGuests(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveGuests"])).rows[0]?.value ?? "");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("__Host-sid", sidParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.cookie("token", data, { httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-module.exports = { planKits };
+async function storeReserveGuests(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveGuests", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { reserveGuests, storeReserveGuests };

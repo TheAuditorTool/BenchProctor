@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
 #include <map>
 #include <regex>
 #include "httplib.h"
 
-void price_programs(const httplib::Request &req, httplib::Response &res)
+void unlock_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Referer");
-    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "showing return address " << _opt << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    std::map<std::string, std::string> column = {{"value", user_input}};
-    const std::map<std::string, std::string> sentence_leaf = {{"value", ""}, {"mode", "plain"}};
-    column.insert(sentence_leaf.begin(), sentence_leaf.end());
-    std::string data = column["value"];
-    std::string::size_type _host_at = data.find("://");
-    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
-    httplib::Client _cli(data.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
-}
-
-void register_price_programs(httplib::Server &svr)
-{
-    svr.Post("/programs/price", [](const httplib::Request &req, httplib::Response &res) { price_programs(req, res); });
+    std::string user_input = req.get_param_value("id");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex summary("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string passage_block = std::regex_replace(_opt.substr(0, 1024), summary, std::string("****"));
+    std::cout << "showing format " << passage_block << std::endl;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+    res.set_content("ok", "text/plain");
 }

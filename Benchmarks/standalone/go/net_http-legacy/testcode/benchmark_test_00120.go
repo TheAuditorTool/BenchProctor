@@ -2,49 +2,41 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"math/bits"
 	"net/http"
-	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendWorkorders(w http.ResponseWriter, r *http.Request) {
+func ReviewPeriods(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var part string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ExtendWorkorders").Scan(&part)
-	var fragmentStrip []string
-	for _, caption := range strings.Split(part, ",") {
-		if caption != "" {
-			fragmentStrip = append(fragmentStrip, caption)
+	page := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(page, "omitempty")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(toPlainSpace, page)
+	var orderTotal uint32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		var entryLot uint32
+		orderTotal, entryLot = bits.Add32(orderTotal, lineQty, 0)
+		if entryLot != 0 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
 		}
 	}
-	data := strings.Join(fragmentStrip, ",")
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerExtendWorkorders(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/workorders/extend", func(w http.ResponseWriter, r *http.Request) { ExtendWorkorders(w, r) })
-	serveMux.HandleFunc("/workorders/extend/draft", func(w http.ResponseWriter, r *http.Request) { StoreExtendWorkorders(w, r) })
-}
-
-func StoreExtendWorkorders(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	entry := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ExtendWorkorders", entry); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]uint32{"order_total": orderTotal})
 }

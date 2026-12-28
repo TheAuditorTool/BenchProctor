@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
-async function summarizeBadges(req, res) {
+async function estimateBookings(req, res) {
   const userInput = req.query.id || "";
-  const sheet = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = sheet;
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
-  res.json({ done: true });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const titleRow = crypto.getRandomValues(new Uint8Array(12));
+  const portionField = Buffer.from(titleRow);
+  const token = portionField.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { summarizeBadges };
+module.exports = { estimateBookings };

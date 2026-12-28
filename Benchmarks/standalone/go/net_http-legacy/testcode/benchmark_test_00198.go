@@ -2,38 +2,32 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func MergeGrants(w http.ResponseWriter, r *http.Request) {
+func ShowPrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": heading}
-	data := strings.ReplaceAll(heading, "\x00", "")
-	detailBatch, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	paragraph := r.Header.Get("X-Locale")
+	if paragraph == "" {
+		paragraph = "en_US"
 	}
-	quote := x509.NewCertPool()
-	quote.AppendCertsFromPEM(detailBatch)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: quote}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	http.SetCookie(w, &http.Cookie{Name: "locale", Value: paragraph, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sheetSlip := strings.TrimPrefix(r.URL.Path, "/programs/show/")
+	_ = jwt.MapClaims{"value": sheetSlip}
+	data := sheetSlip
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerShowPrograms(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/programs/show/", func(w http.ResponseWriter, r *http.Request) { ShowPrograms(w, r) })
 }

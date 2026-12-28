@@ -5,22 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'warehouses_', path: '/warehouses')]
-class ShowWarehousesController
+#[Route('/seasons/extend', methods: ['POST'])]
+class ExtendSeasonsController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showWarehouses(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
         $userInput = $request->headers->get('Referer', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $sentence) { $data = $userInput; }
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
         $peerField = (string) $request->query->get('sort', 'name');
         if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['sort' => $peerField, 'email' => $email], 200);
+        $conn->executeQuery('SELECT * FROM users WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1');
+        return new JsonResponse(["sort" => $peerField, "committed" => true]);
     }
 }

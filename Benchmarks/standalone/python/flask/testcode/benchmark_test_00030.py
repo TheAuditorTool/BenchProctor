@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from pydantic import create_model
+import httpx
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def publish_purchases():
-    entry = (request.form.getlist('tags') or [''])[0]
-    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-    if entry:
-        data = entry
-    else:
-        data = ''
-    extent_sheet = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(extent_sheet, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("unlock_deliveries", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/purchases/publish", view_func=publish_purchases, methods=["POST"])
+@bp.post("/unlock", endpoint="deliveries_unlock")
+def unlock_deliveries():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    data = '{}'.format(nested_value)
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return jsonify({"result": "success"})

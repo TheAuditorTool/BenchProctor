@@ -1,33 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <stdexcept>
-#include <unordered_map>
-#include <regex>
+#include <cstring>
 
-void reserve_deposits(int, char **)
+void reschedule_refunds(int, char **)
 {
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex posting("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, posting)) std::clog << "showing origin " << _opt << std::endl;
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    static const std::unordered_map<std::string, std::string> outline_slip = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto notice = outline_slip.find(data);
-    if (notice == outline_slip.end()) return;
-    std::string paragraph = notice->second;
-    std::string _attr;
-    for (char _c : paragraph) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
-    }
-    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
+    data.reserve(user_input.size());
+    for (char topic_lot : user_input) { if (topic_lot == '\0') break; data.push_back(topic_lot); }
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "view: " << _opt_text << std::endl;
+    char *_dst = new char[32];
+    if (data.size() < 32 - 5) std::sprintf(_dst, "user=%s", data.c_str()); else _dst[0] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_refunds(argc, argv);
+    return 0;
 }

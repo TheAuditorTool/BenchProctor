@@ -28,20 +28,20 @@ public class BenchmarkTest00522 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/segments/assign", consumes="text/plain")
-    public void assignSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(detail);
-        java.util.Map<String, String> cardSlip = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        cardSlip.putAll(java.util.Map.of("value", detail));
-        String data = cardSlip.get("value");
-        double topic;
-        try { topic = Double.parseDouble(data); }
-        catch (NumberFormatException e) { response.sendError(400); return; }
-        String sentence = String.valueOf(topic);
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + sentence + System.lineSeparator());
-        }
+    @RequestMapping(path = {"/loans/prioritize", "/loans/prioritize/"}, method = RequestMethod.GET)
+    public void prioritizeLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        java.util.Properties cardSlip = new java.util.Properties();
+        cardSlip.setProperty("value", "");
+        java.util.Properties segment = new java.util.Properties(cardSlip);
+        if (!paragraph.isBlank()) { segment.setProperty("value", paragraph); }
+        String data = segment.getProperty("value");
+        int installmentCents = Integer.parseInt(data);
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

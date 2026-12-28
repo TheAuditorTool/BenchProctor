@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import abort
-from flask import redirect
-from urllib.parse import urlparse
+import os
 from flask import request, jsonify
-import re
+import jwt
+from app_runtime import db
 
 
-def hold_pickups():
-    piece = request.args.get('id', '')
-    if piece:
-        data = piece
-    else:
-        data = ''
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    abort(redirect(str(data)))
-
-
-def init_app(app):
-    app.add_url_rule("/pickups/hold", view_func=hold_pickups, methods=["POST"])
+def pause_visits():
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    auth_header = request.headers.get('Authorization', '')
+    draft_batch = os.path.basename(str(jwt.get_unverified_header(str(auth_header)).get('kid', '')))
+    with open('/etc/app/keys/' + draft_batch + '.pub') as fh:
+        claims = jwt.decode(str(auth_header), fh.read(), algorithms=['RS256'])
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

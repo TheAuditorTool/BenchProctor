@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-struct ReassignDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string rework_item(const std::string &subject) { std::string::size_type draft_page = subject.find_first_not_of(" \t\r\n"); return draft_page == std::string::npos ? subject : subject.substr(draft_page); }
 
-void ReassignDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void summarize_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "BLAKE2B-512", nullptr);
-    unsigned char _digest[64];
-    unsigned int slot = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &slot, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = rework_item(user_input);
+    std::string quote = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::string sample = std::string("ping -c 1 -- ") + quote;
+    pid_t _pid = fork();
+    if (_pid == 0) { execl("/bin/sh", "sh", "-c", sample.c_str(), (char *)nullptr); _exit(127); }
+    if (_pid > 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
 }

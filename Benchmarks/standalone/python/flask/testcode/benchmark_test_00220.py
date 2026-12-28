@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-from urllib.parse import urlparse
-from flask import request, jsonify
-from flask import session
+from flask.views import MethodView
+import csv
 import re
-import jsonschema
+from flask import request, jsonify
+from pydantic import create_model
 
 
-def activate_shipments():
-    slot = request.headers.get('Origin', '')
-    _request_doc = {'value': slot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    data = str(slot).replace('\x00', '')
-    requested = request.args.get('feedback_url', 'https://api.prod.internal/feedback')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    session['feedback_url'] = requested
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+class SplitRatings(MethodView):
+    def post(self):
+        sample = (request.form.getlist('tags') or [''])[0]
+        sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+        data = '%s' % str(sample)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return jsonify({"result": "success"})

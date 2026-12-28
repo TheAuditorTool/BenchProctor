@@ -2,37 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 	"net/http"
-	"os"
+	"os/exec"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blowfish"
 )
 
-type CancelPeriodsHandler struct{}
+type CreateFulfillmentsHandler struct{}
 
-func (CancelPeriodsHandler) handle(c *gin.Context) {
-	content := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(content, "omitempty")
-	data := acceptForm(submissionForm{payload: content, size: len(content)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	paragraphColumn, err := blowfish.NewCipher(keyHash[:16])
+func (CreateFulfillmentsHandler) handle(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	content, _ := hex.DecodeString(cookieValue)
+	data := string(content)
+	subjectRecord := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !subjectRecord.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	row := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	section := append([]byte(data), bytes.Repeat([]byte{byte(row)}, row)...)
-	remark := make([]byte, blowfish.BlockSize)
-	rand.Read(remark)
-	cipherOut := make([]byte, len(section))
-	cipher.NewCBCEncrypter(paragraphColumn, remark).CryptBlocks(cipherOut, section)
-	cipherOut = append(remark, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Data(200, "text/plain", usage)
 }

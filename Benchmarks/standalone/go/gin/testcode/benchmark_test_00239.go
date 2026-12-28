@@ -2,28 +2,38 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
+	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinPayments(c *gin.Context) {
-	subject := c.GetHeader("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	data, err := strconv.Unquote(subject)
-	if err != nil {
-		data = subject
-	}
-	detailEntry := filepath.Clean(data)
-	reportFile, err := os.Open("/var/app/data/" + detailEntry)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+func ApproveDeposits(c *gin.Context) {
+	note := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(note, "omitempty")
+	var elementLine strings.Builder
+	fmt.Fprintf(&elementLine, "%s", note)
+	data := elementLine.String()
+	summary := c.DefaultQuery("region", "emea")
+	passage := validator.New()
+	passage.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(chunk.Field().String())
+	})
+	if err := passage.Var(summary, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer reportFile.Close()
-	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+	c.Header("Link", "</reports?region=" + url.QueryEscape(summary) + ">; rel=\"self\"")
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

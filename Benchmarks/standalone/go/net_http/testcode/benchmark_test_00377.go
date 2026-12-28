@@ -2,38 +2,32 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func ListBranches(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func ExtendQuotes(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": authHeader})
+	data, err := strconv.Unquote(authHeader)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+		data = authHeader
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(cookieValue) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sheet, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+cookieValue+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	extentUnit := make([]byte, sheet.NonceSize())
+	rand.Read(extentUnit)
+	cipherOut := sheet.Seal(extentUnit, extentUnit, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

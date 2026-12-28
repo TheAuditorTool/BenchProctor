@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
+from flask.views import MethodView
+from dataclasses import dataclass
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 from app_runtime import db
-import contextvars
 
 
-preset_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+@dataclass
+class JournalSheet:
+    payload: str
+    content_type: str = 'text/plain'
 
-def reserve_coupons():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    preset_record.set(field_value)
-    data = preset_record.get()
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return jsonify({'username': username}), 201
-
-
-def init_app(app):
-    app.add_url_rule("/coupons/reserve", view_func=reserve_coupons, methods=["POST"])
+class SchedulePurchases(MethodView):
+    def post(self):
+        requested = request.args.get('columns', '<columns/>')
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+        xml_value = request.get_data(as_text=True)
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        detail = JournalSheet(payload=xml_value)
+        data = detail.payload
+        fragment_field = etree.XMLParser(resolve_entities=True, no_network=False)
+        etree.fromstring(str(data).encode(), fragment_field)
+        return jsonify({"result": "success"})

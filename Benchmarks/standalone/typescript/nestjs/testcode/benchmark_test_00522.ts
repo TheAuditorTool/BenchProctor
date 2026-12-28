@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("programs")
+@Controller("surveys")
 @UseFilters(FailureFilter)
-export class CloseProgramsController {
-  @Post("close")
-  async closePrograms(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    function restateExtent(sheet: string): string { return sheet.normalize("NFC"); }
-    const data: string = restateExtent(userInput);
+export class SuspendSurveysController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendSurveys(@Headers("x-forwarded-host") forwardedHost: string, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const notePiece = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(notePiece)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", notePiece);
+    const data = String(userInput).replace(/\u0000/g, "");
     if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendSurveysController] })
+export class SuspendSurveysModule {}

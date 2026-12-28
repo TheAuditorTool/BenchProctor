@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
 from fastapi.responses import JSONResponse
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/departments/reassign")
-async def reassign_departments(request: Request):
-    part = request.headers.get('host', '')
-    data = '%s' % str(part)
-    slot_piece = json.loads(str(data)).get('profile')
-    name = slot_piece['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+async def tally_vouchers(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
+    data = '%s' % (xml_value,)
+    requested = request.query_params.get('duplicate_of', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)
+
+
+router.add_api_route("/vouchers/tally", tally_vouchers, methods=["POST"])

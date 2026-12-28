@@ -3,18 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ConfirmCoursesController
+class ShowBranchesController
 {
-    public function confirmCourses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $iv = random_bytes(12);
-        $quote = '';
-        $blockRow = openssl_encrypt((string)$userInput, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $iv, $quote);
-        $ciphertext = base64_encode($iv . $quote . $blockRow);
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ShowBranches'])?->value ?? '';
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('region', 'north');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        session(['last_region' => $peerProcessed]);
+        $paragraph = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $clauseLot = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $titleColumn = $clauseLot->post((string)$paragraph, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['delivered' => $titleColumn->getStatusCode()], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ShowBranches', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

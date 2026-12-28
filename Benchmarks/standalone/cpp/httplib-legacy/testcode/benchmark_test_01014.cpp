@@ -1,31 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
 #include "httplib.h"
 
-struct PrioritizeItinerariesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PrioritizeItinerariesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void cancel_trips(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "format=" << _opt_text << '\n';
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char _dst[16];
-    if (data.size() < sizeof(_dst)) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
-    std::cout << _dst << std::endl;
+    std::string _opt = req.get_header_value("X-Client-Id");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Secure-client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::string::size_type tile = 1048576;
+    auto note_stack = [tile](const std::string &summary) { return summary.size() > tile ? summary.substr(0, tile) : summary; };
+    std::string data = note_stack(user_input);
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

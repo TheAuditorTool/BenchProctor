@@ -3,35 +3,27 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
-#include <algorithm>
 #include "httplib.h"
 
-void show_carts(const httplib::Request &req, httplib::Response &res)
+struct ContactRecord { const char *name; const char *email; };
+
+void archive_partners(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "locale: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] == '\0') { delete[] _item; continue; }
-        std::cout << _item << std::endl;
-        delete[] _item;
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", user_input.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
     }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    if (_rec.email != nullptr) std::puts(_rec.email);
     res.set_content("ok", "text/plain");
 }
 
-void register_show_carts(httplib::Server &svr)
+void register_archive_partners(httplib::Server &svr)
 {
-    svr.Post("/carts/show", [](const httplib::Request &req, httplib::Response &res) { show_carts(req, res); });
+    svr.Post("/partners/archive", [](const httplib::Request &req, httplib::Response &res) { archive_partners(req, res); });
 }

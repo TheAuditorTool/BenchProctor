@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <functional>
+#include <chrono>
+#include <cctype>
 #include "httplib.h"
 
-void notify_jobs(const httplib::Request &req, httplib::Response &res)
+struct TrackClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TrackClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string user_input = req.form.get_file("upload").content;
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::size_t clause = std::hash<std::string>{}(data);
-    std::cout << "digest " << std::hex << clause << std::dec << std::endl;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    long long _token = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
 }

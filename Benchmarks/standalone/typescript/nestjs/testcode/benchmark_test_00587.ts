@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,20 +23,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DetailVendorsController {
+export class RateUnitsController {
   @Post()
-  async detailVendors(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const caption = String(userInput).split(',').filter((sampleUnit) => sampleUnit.length > 0);
-    const data = caption.join(' ');
-    const entry = path.resolve("/var/app/data", data);
-    if (!entry.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.copyFileSync(entry, "/var/app/exports/latest-report.txt");
-    return { created: true };
+  async rateUnits(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const [data] = String(userInput).split(',');
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
 
-@Module({ controllers: [DetailVendorsController] })
-export class DetailVendorsModule {}
+@Module({ controllers: [RateUnitsController] })
+export class RateUnitsModule {}

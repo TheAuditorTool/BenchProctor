@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const nodeUtil = require("util");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const pauseInvoices = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
-  const lodash = require("lodash");
-  const sentenceStrip = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...sentenceStrip]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const detailStores = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/invoices/pause", pauseInvoices);
-module.exports = router;
+module.exports = { detailStores };

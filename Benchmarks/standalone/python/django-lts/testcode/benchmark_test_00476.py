@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import shutil
-import re
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 from app_runtime import db
 
 
-def close_branches(request):
-    sheet = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:close_branches',)) or {'value': ''})['value']
-    caption_entry = {'value': sheet}
-    data = caption_entry.get('value', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return JsonResponse({"saved": True})
-
-
-def store_close_branches(request):
-    chunk = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:close_branches', chunk))
-    return JsonResponse({'saved': True}, status=200)
+class SummarizeInvoices(View):
+    def post(self, request):
+        multipart_value = request.POST.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        data = f'{multipart_value!s}'
+        requested = request.GET.get('columns', '')
+        if requested:
+            requested = defusedxml.ElementTree.fromstring(requested).tag
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
+        for text, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+            element.clear()
+        return JsonResponse({"saved": True})

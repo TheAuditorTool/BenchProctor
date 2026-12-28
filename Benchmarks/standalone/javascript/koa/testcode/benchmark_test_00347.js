@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
+const { renderMarkdown } = require("./shared");
 
-const priceJobs = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const caption = userInput;
-  const data = (caption && caption.length > 0) ? caption : 'default';
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const tallyAppointments = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const [data] = String(userInput).split(',');
+  const processed = renderMarkdown(data);
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { priceJobs };
+module.exports = tallyAppointments;

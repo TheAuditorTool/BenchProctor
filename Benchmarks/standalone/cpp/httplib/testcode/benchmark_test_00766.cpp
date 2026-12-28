@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <regex>
 #include "httplib.h"
 
-void finalize_timesheets(const httplib::Request &req, httplib::Response &res)
+void reschedule_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    const char *item[] = { "getent", "group", "--", _opt.c_str(), nullptr };
-    char *excerpt_part[] = { nullptr };
-    pid_t block;
-    if (posix_spawn(&block, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(item), excerpt_part) == 0) waitpid(block, nullptr, 0);
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char listing : user_input) { if (listing == '\0') break; data.push_back(listing); }
-    std::string phrase = std::string("getent passwd -- ") + data;
-    const char *_sp_argv[] = { "sh", "-c", phrase.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string remark = data;
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(remark.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
     res.set_content("ok", "text/plain");
+}
+
+void register_reschedule_reservations(httplib::Server &svr)
+{
+    svr.Post("/reservations/reschedule", [](const httplib::Request &req, httplib::Response &res) { reschedule_reservations(req, res); });
 }

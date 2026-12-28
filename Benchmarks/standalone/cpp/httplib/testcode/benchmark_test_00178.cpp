@@ -1,32 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/SAX2.h>
-#include <stdexcept>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-static void adapt_item(void *excerpt, const xmlChar *paragraph_entry, int topic, const xmlChar *section, const xmlChar *outline, xmlChar *topic_unit) { if (topic == XML_EXTERNAL_GENERAL_PARSED_ENTITY || topic == XML_EXTERNAL_GENERAL_UNPARSED_ENTITY || topic == XML_EXTERNAL_PARAMETER_ENTITY) { xmlStopParser(static_cast<xmlParserCtxtPtr>(excerpt)); return; } xmlSAX2EntityDecl(excerpt, paragraph_entry, topic, section, outline, topic_unit); }
-static void recast_card(void *excerpt, const xmlChar *paragraph_entry, const xmlChar *clause, const xmlChar *outline) { if (clause || outline) { xmlStopParser(static_cast<xmlParserCtxtPtr>(excerpt)); return; } xmlSAX2ExternalSubset(excerpt, paragraph_entry, clause, outline); }
+struct ExtendRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void pin_forecasts(const httplib::Request &req, httplib::Response &res)
+void ExtendRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "client: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    if (_xpc) { _xpc->sax->entityDecl = adapt_item; _xpc->sax->externalSubset = recast_card; }
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const std::map<std::string, std::string> paragraph = {{"value", user_input}};
+    const auto item_block = paragraph.find("value");
+    std::string data = item_block != paragraph.end() ? item_block->second : std::string();
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string strip = data;
+    std::string::size_type _host_at = strip.find("://");
+    std::string::size_type _path_at = strip.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : strip.substr(_path_at);
+    httplib::Client _cli(strip.substr(0, _path_at));
+    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
+    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
 }

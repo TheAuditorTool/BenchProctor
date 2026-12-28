@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <regex>
+#include <algorithm>
 
-void confirm_vendors(int, char **)
+void rate_rentals(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,17 +18,17 @@ void confirm_vendors(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::string::size_type element = 1048576;
-    auto sheet_page = [element](const std::string &posting) { return posting.size() > element ? posting.substr(0, element) : posting; };
-    std::string data = sheet_page(user_input);
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    static const std::regex heading("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string tile_piece = data.size() <= 256 && std::regex_match(data, heading) ? data : std::string("default");
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + tile_piece + "\">" + tile_piece + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    rate_rentals(argc, argv);
+    return 0;
 }

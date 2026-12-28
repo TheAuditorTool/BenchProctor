@@ -4,15 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class BatchCreditsController
+#[Route('/receipts/hold', methods: ['POST'])]
+class HoldReceiptsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $sheet = " \t";
-        $data = implode("\n", array_map(function (string $rowUnit) use ($sheet): string { return rtrim($rowUnit, $sheet); }, explode("\n", (string) $userInput)));
-        $heading = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return new JsonResponse(['reachable' => $heading !== false], 200);
+        $clause = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($clause) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

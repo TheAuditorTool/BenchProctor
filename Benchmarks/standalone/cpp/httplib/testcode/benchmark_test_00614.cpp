@@ -2,31 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#include <libpq-fe.h>
+#include <regex>
+#include <map>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void duplicate_leases(const httplib::Request &req, httplib::Response &res)
+void archive_invoices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char chunk) { return chunk != ' ' && chunk != '\t'; }));
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    std::string user_input = req.form.get_file("file").filename;
+    const std::map<std::string, std::string> heading = {{"value", user_input}};
+    const auto clause_stack = heading.find("value");
+    std::string data = clause_stack != heading.end() ? clause_stack->second : std::string();
+    static const std::regex entry_card("^[a-zA-Z0-9 _.#%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, entry_card)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string phrase_field = data;
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(uid=") + phrase_field + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content("ok", "text/plain");
 }
 
-void register_duplicate_leases(httplib::Server &svr)
+void register_archive_invoices(httplib::Server &svr)
 {
-    svr.Post("/leases/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_leases(req, res); });
+    svr.Post("/invoices/archive", [](const httplib::Request &req, httplib::Response &res) { archive_invoices(req, res); });
 }

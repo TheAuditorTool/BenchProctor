@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,18 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyVisitsController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  async notifyVisits(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class PublishDepositsController {
+  @Post(":id")
+  async publishDeposits(@Param("id") pathId: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const notice = String(timezoneQuery ?? "UTC");
+    const stripGroup = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(notice));
+    if (!stripGroup.success) { throw new BadRequestException({error:"invalid"}); }
+    const listing = stripGroup.data;
+    res.set("X-Timezone", listing);
+    const data = String(userInput).replace(/\u0000/g, "");
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
 
-@Module({ controllers: [NotifyVisitsController] })
-export class NotifyVisitsModule {}
+@Module({ controllers: [PublishDepositsController] })
+export class PublishDepositsModule {}

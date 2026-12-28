@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from starlette.responses import PlainTextResponse
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import re
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
 
-async def summarize_dispatches(request: Request):
-    piece = (await request.body()).decode('utf-8')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    sample_item = str(piece).split(',')
-    data = ' '.join(sample_item)
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    with open(checked_path, 'r') as fh:
-        content = fh.read()
-    return PlainTextResponse(content)
+router = APIRouter()
+
+
+@router.api_route("/pickups/confirm", methods=["POST"])
+async def confirm_pickups(request: Request, field: str = Form('')):
+    text = field
+    data = '%s' % str(text)
+    item_extent = re.match(r'^[^@]+@([^@]+)$', str(data))
+    card = item_extent.group(1)
+    return JSONResponse({'domain': card}, status_code=200)

@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_accounts() {
-  clause=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
-  clause="${clause:-retail}"
-  block_sheet='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$clause" =~ $block_sheet ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$clause" >> /var/app/data/channel_usage.log
-  user_input="${PATH_INFO#/}"
-  printf -v data '%s' "${user_input%$'\n'}"
-  head -c 65536 -- "/var/app/data/$data"
+review_seasons() {
+  phrase=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
+  phrase="${phrase:-retail}"
+  content_column='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$phrase" =~ $content_column ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "channel=$phrase"
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-show_accounts "$@"
+review_seasons "$@"

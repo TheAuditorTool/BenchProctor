@@ -3,28 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-enum UnlockLessonsBillingCycle: string
+class RescheduleInstallmentsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function rescheduleInstallments(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class UnlockLessonsController
-{
-    public function __invoke(Request $request)
-    {
-        $userInput = (string) $request->getUser();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $cycle = UnlockLessonsBillingCycle::tryFrom((string)$data) ?? UnlockLessonsBillingCycle::Monthly;
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        $userInput = (string) $request->json('item.value', '');
+        $remark = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $remark);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['ok' => 1]);
     }
 }

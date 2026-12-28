@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CreateChannelsController
+class LockVenuesController
 {
-    public function createChannels(Request $request)
+    public function lockVenues(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $tile = explode(',', (string) $userInput);
-        $topicPanel = [];
-        while (count($tile)) { $topicPanel[] = trim(array_shift($tile)); }
-        $data = implode(',', $topicPanel);
-        $peerField = (string) $request->query('theme', 'light');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->json('variables.input', '');
+        $piecePanel = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $piecePanel);
+        $peerField = (string) $request->query('ratio', '0.5');
+        $blockPart = (float)$peerField;
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Session::flash('last_note', (string) $data);
+        return response()->json(['ratio' => $blockPart, 'ok' => 1]);
     }
 }

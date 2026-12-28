@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class BatchPlansController
+#[Route(name: 'receipts_', path: '/receipts')]
+class SubmitReceiptsController
 {
-    public function batchPlans(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitReceipts(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = explode(',', $userInput);
-        $data = implode(' ', $clause);
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $text = explode(',', $userInput);
+        $data = implode(' ', $text);
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

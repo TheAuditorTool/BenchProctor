@@ -5,16 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class SplitContactsController
+class LockPricesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $note = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $note);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('scale', '1');
+        $sentence = (float)$peerField;
+        $request->getSession()->set('last_scale', $sentence);
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

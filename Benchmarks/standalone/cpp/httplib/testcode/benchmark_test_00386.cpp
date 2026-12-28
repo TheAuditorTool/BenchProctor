@@ -1,37 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void archive_accounts(const httplib::Request &req, httplib::Response &res)
+void summarize_periods(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    sqlite3 *portion = nullptr;
-    if (sqlite3_open("app.db", &portion) == SQLITE_OK) {
-        sqlite3_stmt *column_leaf = nullptr;
-        sqlite3_prepare_v2(portion, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &column_leaf, nullptr);
-        sqlite3_bind_text(column_leaf, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(column_leaf) == SQLITE_ROW) std::cout << "showing client " << reinterpret_cast<const char *>(sqlite3_column_text(column_leaf, 0)) << std::endl;
-        sqlite3_finalize(column_leaf);
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data = user_input.substr(0, 1048576);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
     }
-    sqlite3_close(portion);
-    static const std::regex memo("^[a-zA-Z0-9_.#\\-]+$");
-    std::string phrase = data.size() <= 256 && std::regex_match(data, memo) ? data : std::string("default");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + phrase + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
-    res.set_content("ok", "text/plain");
-}
-
-void register_archive_accounts(httplib::Server &svr)
-{
-    svr.Post("/accounts/archive", [](const httplib::Request &req, httplib::Response &res) { archive_accounts(req, res); });
+    EVP_CIPHER_CTX_free(_ctx);
 }

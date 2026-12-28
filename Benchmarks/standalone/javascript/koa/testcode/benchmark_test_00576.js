@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const reviewPromotions = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const slot = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = slot.value;
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  ctx.body = { token }; return;
+const activateAppointments = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const panel = String(ctx.query.headline ?? "");
+  if (panel) {
+    const snapshotPiece = panel.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    ctx.body = "<p>" + snapshotPiece + "</p>"; return;
+  }
+  const [data] = String(userInput).split(',');
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  ctx.body = page;
 }
 
-module.exports = reviewPromotions;
+module.exports = { activateAppointments };

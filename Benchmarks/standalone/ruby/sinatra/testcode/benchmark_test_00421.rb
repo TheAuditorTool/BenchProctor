@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class EstimateCarriers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReviewPrograms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +21,12 @@ class EstimateCarriers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/carriers/estimate" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    cell = `whois -- #{data}`
+    token = SecureRandom.hex(32)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ record: cell })
+    JSON.generate({ reset: "sent" })
   end
 end

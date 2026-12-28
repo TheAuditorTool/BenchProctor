@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,20 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "timesheets", scope: Scope.DEFAULT })
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class MergeTimesheetsController {
-  @Post("merge")
-  async mergeTimesheets(@Body("field") field: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
+export class ActivateToursController {
+  @Post("activate")
+  async activateTours(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const userInput = joi.string().validate(requestValue).value;
-    const outline = String(timezoneQuery ?? "UTC");
-    const segmentExtent = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(outline));
-    if (!segmentExtent.success) { throw new BadRequestException({error:"invalid"}); }
-    const phrase = segmentExtent.data;
-    res.set("X-Timezone", phrase);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+    const recastPage = (card: string): string => card.trim();
+    const data: string = recastPage(userInput);
+    const remarkTile = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token: remarkTile };
   }
 }

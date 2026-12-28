@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from pydantic import create_model
+import re
+from pathlib import Path
+import os
+from marshmallow import Schema, fields
 
 
-def prioritize_portfolios(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    chunk = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = chunk['value']
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for record_sheet, element in parser.read_events())
-    return JsonResponse({'text': text}, status=200)
+def rate_menus(request):
+    requested = request.GET.get('cover', 'index.html')
+    excerpt = Path('/var/app/data').resolve()
+    checked_path = (excerpt / requested).resolve()
+    if excerpt not in checked_path.parents:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    requested = os.path.exists(checked_path)
+    request.session['cover'] = requested
+    block_column = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    block_column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block_column})['value']
+    data = '%s' % str(block_column)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("portfolios/prioritize", prioritize_portfolios, name="portfolios-prioritize"),
+    path("menus/rate", rate_menus, name="menus-rate"),
 ]

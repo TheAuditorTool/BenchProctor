@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SplitAllocationsController < ApplicationController
+class UnlockPromotionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,11 @@ class SplitAllocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_allocations
-    user_input = request.referer.to_s
+  def unlock_promotions
+    user_input = (params[:item] || {})[:value].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    sample = { "value" => user_input }
-    data = sample.fetch("value", "")
-    notice_panel = "/var/app/data/" + File.basename(data)
-    File.delete(notice_panel)
+    { value: user_input } => { value: data }
+    Marshal.load(data)
     render json: { status: "ok" }
   end
 end

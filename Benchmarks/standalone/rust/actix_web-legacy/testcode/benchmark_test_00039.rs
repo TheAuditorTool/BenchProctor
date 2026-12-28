@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn reopen_tenants(req: HttpRequest) -> HttpResponse {
-    let detail = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
-    let data: String = detail.chars().take(1_048_576).collect();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+#[actix_web::post("/campaigns/plan")]
+pub async fn plan_campaigns(body: web::Bytes) -> HttpResponse {
+    let caption = String::from_utf8_lossy(&body).to_string();
+    static ASSORTMENT_ROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = ASSORTMENT_ROW.captures(&caption).and_then(|text_piece| text_piece.get(1)).map(|phrase| phrase.as_str().to_string()).unwrap_or_default();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
     if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
+    crate::shared::store_session("data", &data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

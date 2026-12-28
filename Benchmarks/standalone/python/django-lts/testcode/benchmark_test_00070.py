@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import secrets
-import hashlib
-from app_runtime import db
-import contextvars
+from lxml import etree
+from pydantic import create_model
 
 
-almanac_entry: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class TrackRefunds(View):
-    def post(self, request):
-        panel = request.META.get('HTTP_USER_AGENT', '')
-        almanac_entry.set(panel)
-        data = almanac_entry.get()
-        token = secrets.token_hex(32)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def activate_loans(request):
+    requested = request.GET.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['expand'] = requested
+    panel = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(panel) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)

@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/forecasts")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00093 {
 
@@ -34,16 +34,32 @@ public class BenchmarkTest00093 {
         }
     }
 
+    private static String combineBlock(String v) { return v.strip(); }
+
     @GET
-    @Path("/tally/{pathId: .+}")
+    @Path("/packages/pin")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyForecasts(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = pathId;
-        java.io.StringWriter paragraphPiece = new java.io.StringWriter();
-        new java.io.PrintWriter(paragraphPiece).printf("%s", summary);
-        String data = paragraphPiece.toString();
-        int item = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", item));
+    public Response pinPackages(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        String data = combineBlock(row);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac outlineField = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] outline = new byte[32];
+        byte[] piece = new byte[32];
+        outlineField.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); outlineField.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); outlineField.doFinal(outline, 0);
+        outlineField.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); outlineField.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); outlineField.doFinal(piece, 0);
+        byte[] passageColumn = new byte[16]; new java.security.SecureRandom().nextBytes(passageColumn);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher topicExtent = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        topicExtent.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(outline), passageColumn));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[topicExtent.getOutputSize(plain.length)];
+        int headingSheet = topicExtent.processBytes(plain, 0, plain.length, sealed, 0);
+        headingSheet += topicExtent.doFinal(sealed, headingSheet);
+        org.bouncycastle.crypto.macs.HMac draftPage = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        draftPage.init(new org.bouncycastle.crypto.params.KeyParameter(piece)); draftPage.update(passageColumn, 0, 16); draftPage.update(sealed, 0, headingSheet);
+        byte[] captionUnit = new byte[32]; draftPage.doFinal(captionUnit, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + headingSheet + 32).put(passageColumn).put(sealed, 0, headingSheet).put(captionUnit).array()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

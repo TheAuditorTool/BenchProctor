@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DetailParcelsController
+class HoldDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function holdDepartments(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return response()->json(['ok' => 1]);
     }
 }

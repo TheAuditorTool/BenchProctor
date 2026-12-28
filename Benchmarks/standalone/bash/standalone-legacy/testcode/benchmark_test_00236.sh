@@ -1,17 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_warranties() {
-  heading=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *remark_text=//p' | head -n 1`
-  heading="${heading:-none}"
-  page_entry="$heading"
-  case "$page_entry" in [=+@-]*|$'\t'*|$'\r'*) page_entry="'$page_entry";; esac
-  page_entry=${page_entry//'"'/'""'}
-  printf '"%s",submitted\n' "$page_entry" >> /var/data/remark_text_history.csv
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data="${user_input:-default}"
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$data"
+finalize_forecasts() {
+  listing=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *compact=//p' | head -n 1`
+  listing="${listing:-false}"
+  strip_part='^(true|false|1|0)$'
+  if [[ ! "$listing" =~ $strip_part ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf '%s\n' "$listing" >> /var/app/data/compact_usage.log
+  user_input="$HTTP_X_FORWARDED_FOR"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-activate_warranties "$@"
+finalize_forecasts "$@"

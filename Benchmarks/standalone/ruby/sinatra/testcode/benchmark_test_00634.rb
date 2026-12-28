@@ -4,12 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
-require "sequel"
+require "redcarpet"
+require "stringio"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SchedulePartners < Sinatra::Base
+class PauseFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,19 +19,14 @@ class SchedulePartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/partners/schedule") do
-    user_input = request.body.read
+  post Mustermann.new("/facilities/pause") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    card = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case card
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    section_leaf = SecureRandom.hex(16)
-    digest = section_leaf + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: section_leaf, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
-    content_type :json
-    JSON.generate({ username: login })
+    data = "%s" % user_input
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/proposals/lock")]
-pub async fn lock_proposals(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let notice = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
-    let draft_piece = std::collections::HashMap::from([("value", notice.clone())]);
-    let data = draft_piece.get("value").cloned().unwrap_or_default();
-    static LINEUP_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !LINEUP_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
+#[actix_web::post("/appointments/settle")]
+pub async fn settle_appointments(req: HttpRequest) -> HttpResponse {
+    let panel = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    const LINEUP_CARD: u8 = 50;
+    let mut excerpt_block: u8 = 0;
+    for _ in panel.split(',') {
+        excerpt_block += 1;
     }
+    if excerpt_block > LINEUP_CARD { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &excerpt_block.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

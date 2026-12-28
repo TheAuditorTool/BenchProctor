@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00442 {
     @InitBinder
@@ -28,21 +29,15 @@ public class BenchmarkTest00442 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/lessons/close/{*pathId}"})
-    public void closeLessons(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
-        String data;
-        switch (field.isEmpty() ? '\0' : field.charAt(0)) {
-            case '\uFEFF': data = field.substring(1); break;
-            case ' ': case '\t': data = field.strip(); break;
-            default: data = field; break;
-        }
-        int sentenceCard = Integer.parseInt(data);
-        int panel;
-        try { panel = Math.addExact(sentenceCard, 1); }
-        catch (ArithmeticException lookupException) { response.sendError(422, "size out of range"); return; }
-        response.setHeader("X-Alloc-Size", String.valueOf(panel));
+    @RequestMapping(value = "/contacts/extend", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void extendContacts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadName = file != null ? file.getOriginalFilename() : "";
+        java.util.Map<String, String> outline = java.util.Map.of("value", uploadName);
+        String data = outline.getOrDefault("value", "");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

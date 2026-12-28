@@ -2,34 +2,46 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func ListLeads(c *gin.Context) {
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	column := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(column, "omitempty")
-	data := acceptForm(submissionForm{payload: column, size: len(column)})
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+type DuplicateRegistrationsHandler struct{}
+
+func (DuplicateRegistrationsHandler) handle(c *gin.Context) {
+	entry := c.GetHeader("Referer")
+	noticePage := strings.Split(entry, ",")
+	data := strings.Join(noticePage, " ")
+	panel := c.DefaultQuery("channel", "retail")
+	portion := validator.New()
+	portion.RegisterValidation("schema", func(column validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(column.Field().String())
+	})
+	if err := portion.Var(panel, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(panel) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

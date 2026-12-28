@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class LockCampaigns < Sinatra::Base
-  enable :sessions
+class SuspendInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +20,14 @@ class LockCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |posting| posting.provided? && posting.basic? ? posting.username : "" }.to_s
+  post Mustermann.new("/installments/suspend") do
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_verbose] = peer_parsed_bool
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    data = format("%<value>s", value: user_input)
+    segment = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    block_record = ActiveSupport::MessageEncryptor.new(segment, cipher: "des-ede3-cbc")
+    sealed = block_record.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ sealed: sealed })
   end
 end

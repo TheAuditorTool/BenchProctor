@@ -3,21 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowClaimsController
+class FinalizeAllocationsController
 {
-    public function __invoke(Request $request)
+    public function finalizeAllocations(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $card = " \t";
-        $data = implode("\n", array_map(function (string $rowField) use ($card): string { return rtrim($rowField, $card); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query('layout', '<layout/>');
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $fragment = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $fragment->value();
+        $peerField = (string) $request->header('X-Layout', '<layout/>');
         $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
         session(['last_layout' => $peerTree !== false ? $peerTree->getName() : '']);
         $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
         $name = '';
         while ($reader->read()) {
             if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }

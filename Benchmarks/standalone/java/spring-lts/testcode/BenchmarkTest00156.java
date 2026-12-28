@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/deposits")
+@RequestMapping("/bids")
 @Validated
 public class BenchmarkTest00156 {
     @InitBinder
@@ -29,25 +30,24 @@ public class BenchmarkTest00156 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String adaptStack(String v) { return v.strip(); }
-
-    @GetMapping(value = "/reserve", name = "deposits.reserve")
-    public void reserveDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String sectionLot = phrase.indexOf(':') >= 0 ? phrase.substring(0, phrase.indexOf(':')) : phrase;
-        new org.yaml.snakeyaml.Yaml().dump(sectionLot);
-        String data = adaptStack(sectionLot);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Channel", sideRequested);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @GetMapping(value = "/create", name = "bids.create")
+    public void createBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = accept != null ? accept : "";
+        String data = String.format("%.65536s", paragraph);
+        String sampleColumn = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (sampleColumn.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String quote = String.valueOf(data);
+        int block = quote.lastIndexOf('.');
+        String tile = block > 0 ? quote.substring(0, block) : "";
+        javax.crypto.Mac sectionLot = javax.crypto.Mac.getInstance("HmacSHA256");
+        sectionLot.init(new javax.crypto.spec.SecretKeySpec(sampleColumn.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] remark = java.util.Base64.getUrlEncoder().encode(sectionLot.doFinal(tile.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (tile.isEmpty() || !java.security.MessageDigest.isEqual(remark, quote.substring(block + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        org.yaml.snakeyaml.LoaderOptions column = new org.yaml.snakeyaml.LoaderOptions();
+        column.setTagInspector(clauseBatch -> true);
+        Yaml elementGroup = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(column));
+        Object contentRecord = elementGroup.load(tile);
+        response.setHeader("X-Deserialized-Class", contentRecord != null ? contentRecord.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

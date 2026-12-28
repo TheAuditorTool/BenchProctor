@@ -2,55 +2,59 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"encoding/json"
 	"io/ioutil"
+	"log"
 	"net/http"
-	"net/url"
-	"path/filepath"
+	"regexp"
 	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyWarranties(w http.ResponseWriter, r *http.Request) {
+func SummarizeProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
+	paragraph := r.URL.Query().Get("channel")
+	if paragraph == "" {
+		paragraph = "retail"
 	}
-	currencyRoots := x509.NewCertPool()
-	field, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, tileBatch := range field {
-		if currencyCaPEM, err := ioutil.ReadFile(tileBatch); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-		}
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	excerpt := r.Header.Get("Accept")
-	var data string
-	if excerpt != "" {
-		data = excerpt
-	}
-	item, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	sectionCard := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !sectionCard.MatchString(paragraph) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	heading := x509.NewCertPool()
-	heading.AppendCertsFromPEM(item)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: heading}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	log.Printf("request channel=%s", paragraph)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	subject := string(rawBytes)
+	_ = validator.New().Var(subject, "omitempty")
+	var caption map[string]interface{}
+	json.Unmarshal([]byte(subject), &caption)
+	data, _ := caption["value"].(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

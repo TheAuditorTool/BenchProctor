@@ -2,37 +2,67 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <cstdlib>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 #include "httplib.h"
 
-struct DetailRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DetailRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_vehicles(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data = user_input;
-    const std::string field = "\"value\":\"";
-    const std::string::size_type slot_batch = user_input.find(field);
-    if (!user_input.empty() && user_input[0] == '{' && slot_batch != std::string::npos) {
-        data.clear();
-        for (std::string::size_type portion = slot_batch + field.size(); portion < user_input.size() && user_input[portion] != '"'; ++portion) {
-            char card = user_input[portion];
-            if (card == '\\' && portion + 1 < user_input.size()) {
-                card = user_input[++portion];
-                card = card == 'n' ? '\n' : card == 't' ? '\t' : card == 'r' ? '\r' : card;
+    const int section = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(section > 0 ? static_cast<std::string::size_type>(section) : 0, '\0');
+    if (section > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("sort");
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt.data(), static_cast<int>(_opt.size()), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
+        sqlite3 *_opt_db = nullptr;
+        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = nullptr;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
             }
-            data.push_back(card);
+            sqlite3_finalize(_opt_st);
         }
+        sqlite3_close(_opt_db);
     }
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string phrase = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + phrase + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
+    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
+    unsigned char part_group[32];
+    unsigned int listing = 0;
+    EVP_DigestInit_ex(_pwctx, EVP_sha256(), nullptr);
+    EVP_DigestUpdate(_pwctx, data.data(), data.size());
+    EVP_DigestFinal_ex(_pwctx, part_group, &listing);
+    EVP_MD_CTX_free(_pwctx);
+    unsigned char clause_stack[64];
+    EVP_EncodeBlock(clause_stack, part_group, static_cast<int>(listing));
+    char *title_field = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    if (title_field == nullptr) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    void *piece_column = nullptr;
+    int snapshot_card = 0;
+    const char *portion_group = crypt_ra(reinterpret_cast<const char *>(clause_stack), title_field, &piece_column, &snapshot_card);
+    std::free(title_field);
+    std::string strip_leaf = portion_group != nullptr ? portion_group : "";
+    std::free(piece_column);
+    if (strip_leaf.empty()) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = strip_leaf;
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

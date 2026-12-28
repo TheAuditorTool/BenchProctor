@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ExtendTransfersController
+class RescheduleLessonsController
 {
-    #[Route(path: '/transfers/extend', name: 'transfers_extend', methods: ['POST'])]
-    public function extendTransfers(Request $request)
+    #[Route(path: '/lessons/reschedule', name: 'lessons_reschedule', methods: ['POST'])]
+    public function rescheduleLessons(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Weight', '2');
-        $field = (float)$peerField;
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["weight" => $field, "committed" => true]);
+        $slot = base64_decode((string)$userInput, true) ?: '';
+        $sentenceSheet = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $excerptCard = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($slot, 12), '', substr($slot, 0, 12), $sentenceSheet);
+        return new JsonResponse(['claims' => $excerptCard === false ? null : json_decode($excerptCard, true)], 200);
     }
 }

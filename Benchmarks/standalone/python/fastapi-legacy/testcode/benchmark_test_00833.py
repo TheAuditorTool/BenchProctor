@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ldap
-import re
-from fastapi.responses import JSONResponse
-import os
-import jsonschema
+from fastapi import Request
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+from pydantic import create_model
+import contextvars
 
 
-router = APIRouter()
+lineup_piece: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-@router.api_route("/products/show", methods=["POST"])
-async def show_products(request: Request):
-    posting = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': posting}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    posting = _request_doc['value']
-    quote_unit = 'json' if str(posting).lstrip().startswith('{') else 'text'
-    match quote_unit:
-        case 'json':
-            data = str(posting).strip()
-        case _:
-            data = str(posting)
-    requested = request.query_params.get('locale', 'en_US')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True, "locale": requested}
+async def close_contacts(request: Request):
+    item = (await request.body()).decode('utf-8')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    lineup_piece.set(item)
+    data = lineup_piece.get()
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+    return {"updated": True, "currency": requested}

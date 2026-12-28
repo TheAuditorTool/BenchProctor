@@ -11,8 +11,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00174 {
+    private static class RegisterLine {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RegisterLine() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,20 +39,29 @@ public class BenchmarkTest00174 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/leads/reassign/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishParcels(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String title = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(title);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-        response.setHeader("X-Grouped", sideRequested);
-        String partUnit = title.matches("^(admin|operator|viewer|auditor)$") ? title : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + partUnit + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response reassignLeads(RegisterLine req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        java.util.List<String> clauseLine = new java.util.ArrayList<>();
+        for (String sample : topic.split(",")) { clauseLine.add(sample.trim()); }
+        String data = String.join(",", clauseLine);
+        String segment = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (segment.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String panel = String.valueOf(data);
+        int blockColumn = panel.lastIndexOf('.');
+        String summary = blockColumn > 0 ? panel.substring(0, blockColumn) : "";
+        javax.crypto.Mac notice = javax.crypto.Mac.getInstance("HmacSHA256");
+        notice.init(new javax.crypto.spec.SecretKeySpec(segment.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] memoStack = java.util.Base64.getUrlEncoder().encode(notice.doFinal(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (summary.isEmpty() || !java.security.MessageDigest.isEqual(memoStack, panel.substring(blockColumn + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        com.fasterxml.jackson.databind.ObjectMapper memoSlip = new com.fasterxml.jackson.databind.ObjectMapper();
+        memoSlip.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object entryField = memoSlip.readValue(summary, Object.class);
+        response.setHeader("X-Deserialized-Class", entryField != null ? entryField.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

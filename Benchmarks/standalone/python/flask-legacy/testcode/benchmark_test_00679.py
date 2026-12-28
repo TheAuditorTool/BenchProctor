@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-import base64
-from flask import Blueprint, request, jsonify
-import json
-import hashlib
+from flask import Blueprint, send_file
+from flask import request, jsonify
 from pydantic import create_model
-from app_runtime import db
 
 
-bp = Blueprint("rate_plans", __name__)
+class FolioStack:
+    def __init__(self, detail):
+        self._raw = detail
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("approve_units", __name__)
 
 
-@bp.post("/plans/rate")
-def rate_plans():
-    block = (request.headers.getlist('X-Tag') or [''])[0]
-    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
-    try:
-        data = json.loads(block).get('value', block)
-    except (json.JSONDecodeError, AttributeError):
-        data = block
-    chars = list(base64.b32encode(os.urandom(20)).decode())
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/approve", endpoint="units_approve")
+def approve_units():
+    part_piece = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    part_piece = create_model('_RequestModel', value=(str | None, None))(value=part_piece).value
+    data = FolioStack(part_piece).value
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

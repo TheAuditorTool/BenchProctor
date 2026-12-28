@@ -1,32 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-struct FinalizeMenusHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void FinalizeMenusHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void hold_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.form.get_file("file").filename;
     std::string data;
-    for (std::string::size_type draft = 0; draft < user_input.size(); ++draft) {
-        if (user_input[draft] == '%' && draft + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(draft + 1, 2).c_str(), nullptr, 16));
-            draft += 2;
-        } else { data.push_back(user_input[draft]); }
+    if (!user_input.empty()) data = user_input;
+    static const std::regex slot_row("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, slot_row)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string text_item = data;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + text_item + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "view: " << _opt_owner.get() << std::endl;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    std::cout << _p << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn tally_addresses(body: web::Bytes) -> HttpResponse {
-    let row = url::form_urlencoded::parse(&body).filter(|(clause_item, _)| clause_item == "tag").map(|(_, piece)| piece.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", row).ok();
-    use sha1::Digest;
-    let _ = sha1::Sha1::new().chain_update(data.as_bytes()).finalize();
+pub async fn unlock_benefits(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let record = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = if record.len() <= 65_536 { record.clone() } else { record.chars().take(65_536).collect() };
+    if let Some(portion_sheet) = query.get("helper").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&portion_sheet.as_str()) { return HttpResponse::Forbidden().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("helper={}", portion_sheet));
+    }
+    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/addresses/tally", actix_web::web::post().to(tally_addresses));
+    cfg.route("/benefits/unlock", actix_web::web::post().to(unlock_benefits));
 }

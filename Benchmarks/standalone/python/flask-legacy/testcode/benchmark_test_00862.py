@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import sys
-import jsonschema
+import os
 from flask import request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ApproveListings(MethodView):
-    def post(self):
-        section = request.form.get('multipart_field', '')
-        match {'value': section}:
-            case {'value': data}:
-                pass
-        try:
-            jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-        except jsonschema.ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        print('user action: ' + str(data), file=sys.stderr)
-        return jsonify({"result": "success"})
+def tally_teams():
+    piece = request.files['upload'].filename
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    outline_unit = []
+    for token in str(piece).split(','):
+        outline_unit.append(token.strip())
+    data = ','.join(outline_unit)
+    token = os.urandom(32).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

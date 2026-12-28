@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
+require "dry/schema"
+require "redis"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchFacilities < Sinatra::Base
+class BatchContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +18,19 @@ class BatchFacilities < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+  post Mustermann.new("/contracts/batch") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    phrase = lambda do |fragment_extent|
+      fragment_extent.to_s.strip
+    end
+    data = phrase.call(user_input)
+    entry_record = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
+    unless entry_record.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ status: "ok" })
   end
 end

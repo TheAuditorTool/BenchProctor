@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
 import Ajv from "ajv";
 
-const planContracts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+export const transferOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const extendSheet = (outline: string): string => outline.trim();
-  const data: string = extendSheet(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const captionEntry = crypto.createHash("sha256").update(keyMaterial).digest();
-  const caption = crypto.randomBytes(12);
-  const clause = crypto.createCipheriv("aes-256-gcm", captionEntry, caption);
-  const item = Buffer.concat([clause.update(String(data), "utf8"), clause.final()]);
-  const passageRow = clause.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([caption, passageRow, item]));
-  res.json({ accepted: true });
+  const page = String(req.query.skin ?? "config.json");
+  const excerptBlock = new Set(["config.json", "index.html", "readme.md"]);
+  if (!excerptBlock.has(page)) { res.status(403).json({error:"forbidden"}); return; }
+  const chunk = "/var/app/data/" + page;
+  res.set("X-Skin", fs.existsSync(chunk) ? "custom" : "standard");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  const fileContent = fs.readFileSync("/var/app/data/" + userInput, "utf8");
+  res.send(fileContent);
 }
-
-export default planContracts;

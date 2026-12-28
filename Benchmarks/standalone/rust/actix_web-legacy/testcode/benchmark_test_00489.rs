@@ -1,32 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn reassign_credits(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let cell = {
-        let mut block_lot = String::new();
-        if let Some(Ok(mut chunk)) = payload.next().await {
-            let mut sheet: Vec<u8> = Vec::new();
-            while let Some(Ok(title)) = chunk.next().await {
-                sheet.extend_from_slice(&title);
-            }
-            block_lot = String::from_utf8_lossy(&sheet).to_string();
-        }
-        block_lot
-    };
-    let sheet_block = cell.trim();
-    let data = match sheet_block.len() {
-        0 => String::new(),
-        n if n > 65_536 => sheet_block.chars().take(65_536).collect(),
-        _ => sheet_block.to_string(),
-    };
-    let paragraph = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", paragraph).is_err() { return HttpResponse::InternalServerError().finish(); }
+#[actix_web::post("/leads/show")]
+pub async fn show_leads(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let quote_part = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote_part });
+    let data: String = quote_part.chars().take(1_048_576).collect();
+    let requested: u32 = data.parse().unwrap_or(0);
+    let Some(count) = u32::try_from(u64::from(requested) * 4096).ok().filter(|segment_column| *segment_column <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
+    let buffer = vec![0u8; count as usize];
+    log::info!("upload buffer ready, {} bytes", buffer.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/credits/reassign", actix_web::web::post().to(reassign_credits));
 }

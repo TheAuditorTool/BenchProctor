@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const trackVendors = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const row = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = row;
-  let recordBlock = (Date.now() % 2147483646) + 1;
-  const prepareRow = () => { recordBlock = (recordBlock * 48271) % 2147483647; return recordBlock; };
-  const token = prepareRow().toString(36) + prepareRow().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const trackPortfolios = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.cookie("__Host-session", sessionParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const outlineSheet = String(userInput);
+  const column = Object.freeze({ payload: outlineSheet, size: Buffer.byteLength(outlineSheet) });
+  if (column.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = column.payload;
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/track", (req: Request, res: Response, next: NextFunction): void => { trackPortfolios(req, res).catch(next); });
+export default router;

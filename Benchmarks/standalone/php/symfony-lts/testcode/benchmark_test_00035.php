@@ -5,27 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class ReopenBidsController
+#[Route(name: 'contacts_', path: '/contacts')]
+class NotifyContactsController
 {
-    #[Route(path: '/bids/reopen', name: 'bids_reopen', methods: ['POST'])]
-    public function reopenBids(Connection $conn)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyContacts(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReopenBids']) ?: '';
-        $excerpt = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $excerpt['value'];
-        $tileLot = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $block = str_split($tileLot);
-        shuffle($block);
-        $token = implode('', array_slice($block, 0, 24));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReopenBids', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
+        $order = json_decode($payload, true) ?: [];
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

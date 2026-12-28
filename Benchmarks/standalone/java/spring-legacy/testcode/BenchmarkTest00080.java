@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00080 {
     @InitBinder
@@ -28,15 +28,19 @@ public class BenchmarkTest00080 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/customers/merge", method = RequestMethod.GET)
-    @ResponseBody
-    public void mergeCustomers(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        String data = snapshot.replace("\u0000", "");
-        java.util.Set<String> chunkItem = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!chunkItem.contains(data)) { response.sendError(403); return; }
-        Runtime.getRuntime().exec(new String[]{data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/customers/detail/{*pathId}")
+    public void detailCustomers(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        java.util.Properties draftLot = new java.util.Properties();
+        draftLot.setProperty("value", "");
+        java.util.Properties topic = new java.util.Properties(draftLot);
+        if (!slot.isBlank()) { topic.setProperty("value", slot); }
+        String data = topic.getProperty("value");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

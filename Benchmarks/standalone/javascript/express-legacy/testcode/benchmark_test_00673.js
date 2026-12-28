@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const https = require("https");
+const fs = require("fs");
+const express = require("express");
 
-async function activateReceipts(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row?.name ?? "";
-  res.json({ name: value }); return;
+async function listPromotions(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const sample = String(userInput).split(',').filter((listingItem) => listingItem.length > 0);
+  const data = sample.join(' ');
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/receipts/activate").post((req, res, next) => activateReceipts(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/list", (req, res, next) => listPromotions(req, res).catch(next));
+module.exports = router;

@@ -34,18 +34,24 @@ public class BenchmarkTest00314 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockAgreements(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        StringBuilder clauseItem = new StringBuilder();
-        clauseItem.append(cell);
-        String data = clauseItem.toString();
-        java.nio.file.Path sentence = java.nio.file.Paths.get(data).getFileName();
-        String column = "/var/app/data/" + (sentence == null ? "index" : sentence.toString());
-        try (java.io.InputStream remark = new java.io.FileInputStream(column)) {
-            response.setHeader("X-File-Bytes", String.valueOf(remark.readAllBytes().length));
+    public Response trackBids(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        java.util.function.Function<String,String> blockGroup = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = blockGroup.apply(chunk);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("__Host-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

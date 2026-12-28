@@ -5,21 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class BatchPledgesController
+class BatchVouchersController
 {
-    public function __invoke(Request $request)
+    public function batchVouchers()
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchPledges'])?->value ?? '';
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->query('unit', 'metric');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['unit' => $peerField, 'ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:BatchVouchers'])?->value ?? '';
+        $segment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $segment['value'];
+        $digest = sha1((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 
     public function storeDraft(Request $request)
     {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchPledges', (string) $request->input('draft', '')]);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:BatchVouchers', (string) $request->input('draft', '')]);
         return response()->json(['saved' => true], 200);
     }
 }

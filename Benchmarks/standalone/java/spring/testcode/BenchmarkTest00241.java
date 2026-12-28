@@ -28,19 +28,14 @@ public class BenchmarkTest00241 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/branches/extend", "/branches/extend/"})
-    public void extendBranches(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        String sideRequested = request.getHeader("X-Partner-Token");
-        if (sideRequested != null) {
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
-            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Partner-Token-Subject", sideTokenSubject);
-        }
-        String tokenSubject = com.auth0.jwt.JWT.decode(content).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(path = {"/periods/rank", "/periods/rank/"}, method = RequestMethod.GET)
+    public void rankPeriods(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + card + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

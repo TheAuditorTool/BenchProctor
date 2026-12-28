@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00196 {
 
@@ -34,17 +33,27 @@ public class BenchmarkTest00196 {
         }
     }
 
+    static final class GazetteTile {
+        private final String snapshot;
+        GazetteTile(String snapshot) { this.snapshot = java.util.Objects.requireNonNullElse(snapshot, "").strip(); }
+        String getPayload() { return snapshot; }
+    }
+
     @GET
-    @Path("/grants/hold")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdGrants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
-        java.util.function.Function<String,String> headingUnit = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = headingUnit.apply(tile);
-        java.util.Date piece = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long column = piece.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(column));
+    public Response rankDonations(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cookieValue = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+        GazetteTile snapshot = new GazetteTile(cookieValue);
+        String data = snapshot.getPayload();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
+        double phraseRecord;
+        try { phraseRecord = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException networkException) { return Response.status(400).build(); }
+        String tile = String.valueOf(phraseRecord);
+        response.setHeader("X-Opacity", tile);
+        request.getServletContext().setAttribute("siteBanner", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

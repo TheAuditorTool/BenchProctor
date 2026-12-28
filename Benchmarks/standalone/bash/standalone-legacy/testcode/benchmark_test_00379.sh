@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_milestones() {
-  user_input="$HTTP_COOKIE"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  local -a part=("printf" "%s" "$data")
-  flock -w 10 /run/app/report.lock "${part[@]}"
+detail_donations() {
+  draft_block=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *compact=//p' | head -n 1`
+  draft_block="${draft_block:-false}"
+  paragraph_strip='^(true|false|1|0)$'
+  if [[ ! "$draft_block" =~ $paragraph_strip ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf '%s\n' "$draft_block" >> /var/app/data/compact_usage.log
+  user_input="$HTTP_X_FORWARDED_FOR"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-lock_milestones "$@"
+detail_donations "$@"

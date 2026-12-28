@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PublishPeriods < Sinatra::Base
+class ExtendListings < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,23 +17,19 @@ class PublishPeriods < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = request.env["HTTP_X_FOLDER"].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:folders].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_folder] = peer_field_value.to_i
-    end
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
+  post "/listings/extend" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    heading = []
+    user_input.to_s.split(',', -1).each { |listing_card| heading << listing_card.strip }
+    data = heading.join(',')
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    halt 200, JSON.generate({ resource: resource })
+    session[:last_view] = peer_field_value
+    content_type :html
+    "<div>" + data + "</div>"
   end
 end

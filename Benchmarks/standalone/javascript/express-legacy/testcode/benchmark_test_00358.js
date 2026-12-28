@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const ldapjs = require("ldapjs");
-const express = require("express");
+const crypto = require("crypto");
 
-async function rankCarriers(req, res) {
-  const userInput = (req.body.variables && req.body.variables.input) || "";
-  const listingSheet = String(req.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(listingSheet)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Region", listingSheet);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  res.json({ updated }); return;
+async function splitPlans(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = String(userInput);
+  const quoteTile = Object.freeze({ payload: cell, size: Buffer.byteLength(cell) });
+  if (quoteTile.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = quoteTile.payload;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const subject = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", subject, null).update(String(data));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/rank", (req, res, next) => rankCarriers(req, res).catch(next));
-module.exports = router;
+module.exports = splitPlans;

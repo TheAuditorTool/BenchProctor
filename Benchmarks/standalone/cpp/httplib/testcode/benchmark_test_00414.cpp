@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
 #include <regex>
-#include <libpq-fe.h>
 #include "httplib.h"
 
-struct PauseTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PauseTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.form.get_field("multipart_field");
     std::string data;
-    for (std::string::size_type portion = 0; portion < user_input.size(); ++portion) {
-        if (user_input[portion] == '%' && portion + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(portion + 1, 2).c_str(), nullptr, 16));
-            portion += 2;
-        } else { data.push_back(user_input[portion]); }
+    for (std::string::size_type card = 0; card < user_input.size(); ++card) {
+        if (user_input[card] == '%' && card + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(card + 1, 2).c_str(), nullptr, 16));
+            card += 2;
+        } else { data.push_back(user_input[card]); }
     }
-    std::string draft_field = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + draft_field + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    static const std::regex column_extent("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string extent_unit = std::regex_replace(data.substr(0, 1024), column_extent, std::string("****"));
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + extent_unit + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

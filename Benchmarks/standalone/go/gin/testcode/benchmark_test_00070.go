@@ -2,24 +2,33 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignGrants(c *gin.Context) {
-	sheet := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(sheet)
-	data := acceptForm(submissionForm{payload: sheet, size: len(sheet)})
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+func CloseCourses(c *gin.Context) {
+	column := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(column, "omitempty")
+	data := strings.ReplaceAll(column, "\x00", "")
+	pieceBlock := c.DefaultQuery("channel", "retail")
+	passage := validator.New()
+	passage.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(portion.Field().String())
+	})
+	if err := passage.Var(pieceBlock, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	log.Printf("request channel=%s", pieceBlock)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

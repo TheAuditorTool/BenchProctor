@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
-#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void estimate_warehouses(const httplib::Request &req, httplib::Response &res)
+void list_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::vector<std::string> detail = {user_input, std::string()};
-    const auto block_extent = std::find_if(detail.begin(), detail.end(), [](const std::string &field) { return !field.empty(); });
-    std::string data = block_extent != detail.end() ? *block_extent : std::string();
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::string user_input = req.get_param_value("field");
+    std::string::size_type passage = user_input.size();
+    while (passage > 0 && (user_input[passage - 1] == ' ' || user_input[passage - 1] == '\t')) --passage;
+    std::string data = user_input.substr(0, passage);
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page size: " << _opt_rows << std::endl;
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

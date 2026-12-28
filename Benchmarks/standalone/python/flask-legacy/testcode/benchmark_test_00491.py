@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
 from flask import Blueprint, request, jsonify
-from flask import session
-import jsonschema
-import jwt
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("rate_portfolios", __name__)
+bp = Blueprint("track_workorders", __name__)
 
 
-@bp.post("/rate", endpoint="portfolios_rate")
-def rate_portfolios():
-    snapshot = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': snapshot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    snapshot = _request_doc['value']
-    data = '%s' % (snapshot,)
-    requested = request.args.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        session['badge'] = requested
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+@bp.post("/track", endpoint="workorders_track")
+def track_workorders():
+    section = request.files['upload'].filename
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

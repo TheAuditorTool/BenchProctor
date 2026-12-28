@@ -4,12 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "base64"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class EstimateAddresses < Sinatra::Base
-  enable :sessions
+class PricePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,26 +17,17 @@ class EstimateAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post Mustermann.new("/prescriptions/price") do
+    user_input = request.env["HTTP_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = Base64.decode64(user_input)
-    peer_field_value = params[:project].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
-    end
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    data = "#{user_input}"
+    sealed = Base64.strict_decode64(data.to_s)
+    row = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    row.decrypt
+    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, row.key_len]
+    row.iv = sealed[0, 8]
+    record = row.update(sealed[8..]) + row.final
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

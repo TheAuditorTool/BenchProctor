@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,26 +22,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "inspections", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BatchJobsController {
-  @Post()
-  async batchJobs(@Query("id") id: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
+export class CloseInspectionsController {
+  @Post("close")
+  @UsePipes(new ValidationPipe())
+  async closeInspections(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const section = String(userInput);
+    let data;
+    switch (section.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = section.normalize('NFC'); break;
+      default: data = section; break;
     }
-    const piece = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = piece.value;
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [BatchJobsController] })
-export class BatchJobsModule {}

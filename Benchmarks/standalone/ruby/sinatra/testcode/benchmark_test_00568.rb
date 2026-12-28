@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "dry/schema"
 
-class ReconcileJobs < Sinatra::Base
+class UnlockWarranties < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,24 +17,13 @@ class ReconcileJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/jobs/reconcile" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    panel = -> { user_input.to_s.strip }
-    data = panel.call
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+  post Mustermann.new("/warranties/unlock") do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    paragraph = { value: user_input.to_s }
+    data = paragraph[:value]
+    JSON.parse(data, create_additions: true)
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ status: "ok" })
   end
 end

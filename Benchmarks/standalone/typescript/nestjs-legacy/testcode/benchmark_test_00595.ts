@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Header, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +20,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "workorders", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateCouponsController {
-  @RequestMapping({ path: "coupons/activate", method: RequestMethod.POST })
-  async activateCoupons(@Headers("user-agent") ua: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
+export class ExtendWorkordersController {
+  @Post("extend")
+  @Header("Content-Type", "text/html")
+  async extendWorkorders(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const block = String(reportQuery ?? "date");
-    if (!["ls", "cat", "date", "whoami"].includes(block)) { throw new ForbiddenException({error:'forbidden'}); }
-    res.set("X-Report", block);
-    const data = String(userInput).replace(/\u0000/g, "");
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    const remark = userInput;
+    const data = (remark && remark.length > 0) ? remark : 'default';
+    return "<div>" + data + "</div>";
   }
 }

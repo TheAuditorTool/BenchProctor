@@ -5,19 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReassignRostersController
+class BatchContractsController
 {
-    public function __invoke(Request $request)
+    public function batchContracts(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $peerField = (string) $request->header('X-Sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $quote = Validator::make(['value' => $userInput], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
-        if ($quote->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $whois = popen('whois -- ' . (string)$userInput, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['sort' => $peerField, 'record' => $record], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Feed', 'status');
+        $peerDestinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $posting = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $memoUnit = $posting->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['feed' => $peerProcessed, 'delivered' => $memoUnit->getStatusCode()], 200);
     }
 }

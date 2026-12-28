@@ -4,16 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class PublishSegmentsController
+#[Route(name: 'invoices_', path: '/invoices')]
+class ScheduleInvoicesController
 {
-    public function publishSegments(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleInvoices(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $entry = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($entry) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $outlineBatch = $request->getSession();
+        $outlineBatch->replace(array_merge($outlineBatch->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

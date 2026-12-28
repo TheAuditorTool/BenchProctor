@@ -1,32 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from OpenSSL import SSL
-import socket
+import ssl
 import urllib.parse
+import urllib.request
 import requests
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+from flask import session
 import jsonschema
 
 
-bp = Blueprint("resume_prices", __name__)
-
-
-@bp.post("/prices/resume")
-def resume_prices():
-    subject_block = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': subject_block}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject_block = _request_doc['value']
-    data, page, chunk = str(subject_block).partition('\x00')
+def notify_vouchers():
     requested = request.args.get('base', '')
     if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, sheet, snapshot_row, row, panel: True)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return jsonify({"result": "success", "base": requested})
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+        session['base'] = requested
+    remark = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    data = f'{remark!s}'
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
+    return jsonify({"result": "success"})

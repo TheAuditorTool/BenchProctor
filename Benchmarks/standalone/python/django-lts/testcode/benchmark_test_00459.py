@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import jsonschema
+from django.contrib.auth.models import User
 
 
-def duplicate_grants(request):
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    request.session['widgets'] = requested
-    topic = request.body.decode('utf-8')
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    data = ' '.join(str(topic).split())
-    for excerpt_block, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
+def prioritize_campaigns(request):
+    slot = request.COOKIES.get('session_token', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    portion_lot = []
+    for listing in str(slot).split(','):
+        portion_lot.append(listing.strip())
+    data = ','.join(portion_lot)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
     return JsonResponse({"saved": True})

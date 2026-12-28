@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_batches() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  unfold_column() { local excerpt="$1"; printf "%s" "${excerpt%"${excerpt##*[![:space:]]}"}"; }
-  data=$(unfold_column "$user_input")
-  printf '%s' "$data" | cksum
+lock_deposits() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data=""
+  data+="${user_input}"
+  block='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
+  if [[ ! "$data" =~ $block ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-split_batches "$@"
+lock_deposits "$@"

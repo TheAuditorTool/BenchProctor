@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00045 {
 
@@ -35,21 +34,29 @@ public class BenchmarkTest00045 {
     }
 
     @GET
-    @Path("/products/rank")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankProducts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String panel = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String cardRow = panel.indexOf(':') >= 0 ? panel.substring(0, panel.indexOf(':')) : panel;
-        new org.yaml.snakeyaml.Yaml().dump(cardRow);
-        String data = String.join(" ", cardRow.split("[ \\t]+"));
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes segment = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(segment.size()));
-        } finally { ctx.close(); }
+    public Response reopenAllocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String noteRecord = item.indexOf(':') >= 0 ? item.substring(0, item.indexOf(':')) : item;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(noteRecord);
+        String data;
+        if (noteRecord.length() > 65536) { data = noteRecord.substring(0, 65536); }
+        else { data = noteRecord; }
+        String sideRequested = request.getParameter("density");
+        if (sideRequested != null) {
+            double sideParsedAmount;
+            try { sideParsedAmount = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException sideE) { return Response.status(400).build(); }
+            String sideBoundedVal = String.valueOf(sideParsedAmount);
+            response.setHeader("X-Density", sideBoundedVal);
+        }
+        double phrase;
+        try { phrase = Double.parseDouble(data); }
+        catch (NumberFormatException runtimeFault) { return Response.status(400).build(); }
+        String sampleUnit = String.valueOf(phrase);
+        Object codeResult = new jakarta.el.ELProcessor().eval(sampleUnit);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

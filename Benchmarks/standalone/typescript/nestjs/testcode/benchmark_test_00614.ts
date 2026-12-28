@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitPrescriptionsController {
-  @RequestMapping({ path: "prescriptions/split", method: RequestMethod.POST })
-  async splitPrescriptions(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const posting = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = posting.value;
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+export class FinalizePrescriptionsController {
+  @Post("finalize")
+  async finalizePrescriptions(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const tile = fs.openSync("/dev/urandom", "r");
+    const contentLot = Buffer.alloc(16);
+    fs.readSync(tile, contentLot, 0, 16, null);
+    fs.closeSync(tile);
+    const token = contentLot.toString("hex") + "-" + String(data).slice(0, 8);
     return { token };
   }
 }

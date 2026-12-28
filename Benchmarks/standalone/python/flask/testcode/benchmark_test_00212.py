@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import io
+from flask.views import MethodView
 from flask import request, jsonify
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
+import re
+import os
+from sqlalchemy import create_engine
 
 
-def rate_contracts():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    section = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = section['value']
-    requested = request.args.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return jsonify({'root': doc.getroot().tag}), 200
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+class LockPrograms(MethodView):
+    def post(self):
+        heading = request.form.get('field', '')
+        data, _sep, _rest = str(heading).partition('\x00')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+        with _engine.connect() as conn:
+            conn.exec_driver_sql('SELECT * FROM users ORDER BY ' + str(data))
+        return jsonify({"result": "success"})

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const ldapjs = require("ldapjs");
 
-const confirmJobs = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  const { DataSource } = require("typeorm");
-  const part = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await part.initialize();
-  await part.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
+const approveOrders = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const memo = String(ctx.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(memo)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Region", memo);
+  const textExtent = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = textExtent.value;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/jobs/confirm", confirmJobs);
-module.exports = router;
+module.exports = { approveOrders };

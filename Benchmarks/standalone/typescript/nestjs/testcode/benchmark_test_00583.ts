@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as net from "net";
+import { Body, Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -15,23 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "shifts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchShiftsController {
-  @Post("batch")
-  async batchShifts(@Body("item") item: { value?: string }, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class SplitTasksController {
+  @Post()
+  async splitTasks(@Req() req: Request, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const element = String(helpQuery ?? "http://api.trustmesh.internal/help");
-    let topicLeaf = "";
-    try { const slot = new URL(String(element)); topicLeaf = slot.protocol + "//" + slot.hostname + ":" + (slot.port || (slot.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(topicLeaf)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Help", element);
-    let _origin = "";
-    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    net.connect(80, new URL(String(userInput)).hostname);
-    return { created: true };
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const detail = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + detail.toString("hex")]);
+    }
+    const data = userInput != null ? userInput : '';
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+    return { username };
   }
 }
+
+@Module({ controllers: [SplitTasksController] })
+export class SplitTasksModule {}

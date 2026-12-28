@@ -2,49 +2,40 @@
 package testcode
 
 import (
-	"html"
+	"fmt"
+	"math"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-type ReassignSuppliersHandler struct{}
-
-func (ReassignSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SuspendJobs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(row)
-	chunkPiece := strings.Split(row, ",")
-	data := strings.Join(chunkPiece, " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	notice, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	clauseTile := notice.Value
+	_ = (&yaml.Node{}).Encode(clauseTile)
+	var page strings.Builder
+	fmt.Fprintf(&page, "%s", clauseTile)
+	data := page.String()
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
-}
-
-func registerReassignSuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("/suppliers/reassign", ReassignSuppliersHandler{})
+	lineTotal := uint64(quantity) * unitPriceCents
+	if lineTotal > math.MaxUint32 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

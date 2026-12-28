@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void assign_projects(const httplib::Request &req, httplib::Response &res)
+void tally_budgets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_dst = new char[16];
-    std::string::size_type topic = data.copy(_dst, 15);
-    _dst[topic] = '\0';
+    std::string user_input = req.get_param_value("id");
+    std::vector<std::string> fragment;
+    for (std::string::size_type portion_line = 0, part = 0; part != std::string::npos; portion_line = part + 1) { part = user_input.find(',', portion_line); fragment.push_back(user_input.substr(portion_line, part == std::string::npos ? std::string::npos : part - portion_line)); }
+    std::transform(fragment.begin(), fragment.end(), fragment.begin(), [](std::string card) { card.erase(0, card.find_first_not_of(" \t")); card.erase(card.find_last_not_of(" \t") + 1); return card; });
+    std::string data = std::accumulate(std::next(fragment.begin()), fragment.end(), fragment.front(), [](const std::string &row_entry, const std::string &extent_panel) { return row_entry + "," + extent_panel; });
+    char _dst[32];
+    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
     std::cout << _dst << std::endl;
-    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

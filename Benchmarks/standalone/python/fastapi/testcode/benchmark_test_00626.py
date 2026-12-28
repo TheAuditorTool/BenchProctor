@@ -1,35 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import urllib.request
-from pydantic import BaseModel
-import urllib.parse
+from fastapi import Request
+import os
+from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
 import jsonschema
+from app_runtime import db
 
 
-class LogbookLeaf(BaseModel):
-    payload: str = ''
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-router = APIRouter()
-
-
-async def lock_bids(request: Request, req: LogbookLeaf):
-    section = req.payload
-    _request_doc = {'value': section}
+async def schedule_coupons(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['parent'] = requested
+    outline_slip = request.headers.get('referer', '')
+    _request_doc = {'value': outline_slip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    section = _request_doc['value']
-    posting_part = {'value': '', 'mode': 'plain'} | {'value': section}
-    data = posting_part['value']
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True}
-
-
-router.add_api_route("/bids/lock", lock_bids, methods=["POST"])
+    outline_slip = _request_doc['value']
+    detail_strip = {'value': outline_slip}
+    data = detail_strip.get('value', '')
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

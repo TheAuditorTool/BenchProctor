@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
+import re
+from flask import request, jsonify
+import subprocess
+import jsonschema
 
 
-class JournalLine:
-    def __init__(self, fragment):
-        self._raw = fragment
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("show_articles", __name__)
-
-
-@bp.post("/show", endpoint="articles_show")
-def show_articles():
-    paragraph_block = (request.get_json(silent=True) or {}).get('payload', '')
-    data = JournalLine(paragraph_block).value
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
-    return jsonify({'total': int(total)}), 200
+def reopen_vendors():
+    user_id = request.args.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = user_id if user_id else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { NextFunction, Router } from "express";
 import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const pauseLessons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
+const finalizeCategories = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const piece = new Map([["value", String(userInput)]]);
-  const data = piece.get("value") ?? "";
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const remark = String(req.query.ratio ?? "0.5");
+  const captionPiece = parseFloat(String(remark));
+  res.set("X-Ratio", String(captionPiece));
+  const data = `${userInput}`;
+  req.session.data = String(data);
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/finalize", (req: Request, res: Response, next: NextFunction): void => { finalizeCategories(req, res).catch(next); });
+export default router;

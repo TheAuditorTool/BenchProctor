@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import xml.etree.ElementTree as ET
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("merge_returns", __name__)
-
-
-@bp.post("/returns/merge")
-def merge_returns():
-    caption = request.files['upload'].filename
-    data = '{}'.format(caption)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+class ExtendQuotes(MethodView):
+    def post(self):
+        clause = request.cookies.get('session_token', '')
+        data = str(clause)[:1048576]
+        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        tree = ET.parse('/var/app/data/users.xml')
+        node = tree.find(".//user[@name='" + str(data) + "']")
+        return jsonify({'found': node is not None}), 200

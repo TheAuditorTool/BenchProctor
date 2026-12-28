@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
-const zod = require("zod");
+const jsYaml = require("js-yaml");
 
-async function assignDonations(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const topic = new Map([["value", String(userInput)]]);
-  const data = topic.get("value") ?? "";
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function approveBids(req, res) {
+  const userInput = req.body || "";
+  const data = userInput != null ? userInput : '';
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { assignDonations };
+module.exports = (app) => {
+  app.route("/bids/approve").post((req, res, next) => approveBids(req, res).catch(next));
+};

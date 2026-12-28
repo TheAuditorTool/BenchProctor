@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "coupons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleMembershipsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async rescheduleMemberships(@UploadedFile() file: Express.Multer.File, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const slot = String(scaleQuery ?? "1.5");
-    const entryRow = parseFloat(String(slot));
-    res.set("X-Scale", String(entryRow));
-    const data = [String(userInput), ""].filter((phrase) => phrase.length > 0)[0] ?? "";
-    const passage = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    Logger.log("user action: " + String(passage), "AuditTrail");
+export class ShowCouponsController {
+  @Post("show")
+  async showCoupons(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    function adaptBatch(sheetGroup: string): string { return sheetGroup.normalize("NFC"); }
+    const data: string = adaptBatch(userInput);
+    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [RescheduleMembershipsController] })
-export class RescheduleMembershipsModule {}

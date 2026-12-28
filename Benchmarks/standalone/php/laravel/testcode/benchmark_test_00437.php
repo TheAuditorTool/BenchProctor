@@ -3,20 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SettleBalancesController
+class CloseFulfillmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query('tag', 'general');
-        $paragraph = [];
-        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $paragraph));
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $fieldRecord = popen('whois -- ' . (string)$data, 'r');
-        $phrase = stream_get_contents($fieldRecord);
-        pclose($fieldRecord);
-        return response()->json(['record' => $phrase], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $entry = ['value' => $userInput];
+        $data = $entry['value'] ?? '';
+        $quantity = (int) $data;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

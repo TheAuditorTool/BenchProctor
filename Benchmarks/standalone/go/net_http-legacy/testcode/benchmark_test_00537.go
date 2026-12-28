@@ -2,63 +2,55 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type NotifySegmentsHandler struct{}
-
-func (NotifySegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func DetailSurveys(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.Header.Get("X-Ratio")
-	if fragment == "" {
-		fragment = "1.25"
+	var block struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	var elementBlock float64
-	if _, err := fmt.Sscanf(fragment, "%f", &elementBlock); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	detail := strconv.FormatFloat(elementBlock, 'f', -1, 64)
-	w.Header().Set("X-Ratio", detail)
-	slot := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(slot, "omitempty")
-	excerpt := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(excerpt, r) {
-			return -1
+	remarkStrip := block.Item.Value
+	_ = (&yaml.Node{}).Encode(remarkStrip)
+	data := strings.ReplaceAll(remarkStrip, "\x00", "")
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
 		}
-		return r
-	}, slot)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerNotifySegments(serveMux *http.ServeMux) {
-	serveMux.Handle("/segments/notify", NotifySegmentsHandler{})
+func registerDetailSurveys(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/surveys/detail", func(w http.ResponseWriter, r *http.Request) { DetailSurveys(w, r) })
 }

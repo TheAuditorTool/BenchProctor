@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +14,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("branches")
 @UseFilters(FailureFilter)
-export class PinGrantsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async pinGrants(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class UpdateBranchesController {
+  @Post("update")
+  async updateBranches(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PinGrantsController] })
-export class PinGrantsModule {}

@@ -783,952 +783,948 @@ require_relative "testcode/benchmark_test_00780"
 require_relative "testcode/benchmark_test_00781"
 require_relative "testcode/benchmark_test_00782"
 
-use PinTickets
-use SubmitParcels
-use RescheduleSurveys
-use ArchiveFacilities
-use PriceCarts
-use RankDeliveries
-use ResumePatients
-use NotifyWarranties
-use ConfirmRentals
-use UpdateBalances
-use ReconcileAllocations
-use ReserveFulfillments
-use EstimateClaims
-use CreateMenus
-use HoldPayouts
-use SubmitDepartments
-use NotifyPurchases
-use ScheduleSurveys
-use ShowRegistrations
-use TransferSegments
-use SubmitShipments
-use SplitVenues
-use AssignForecasts
-use TransferMilestones
-use RankGuests
-use NotifyFleets
-use PinSubscriptions
-use PublishContracts
-use PrioritizeSegments
-use TallyPositions
+use TrackRentals
+use PricePayments
+use EstimateBatches
+use SuspendKits
+use ActivateCarts
+use TallyPromotions
+use ExtendPatients
+use ShowOrders
+use ReconcileExpenses
+use TransferEnrollments
+use ReconcileEvents
+use ArchiveLots
+use SettleLocations
+use RankDispatches
+use ReassignPurchases
+use PrioritizeMilestones
+use CloseEnrollments
+use PinAppointments
+use UnlockGrants
+use HoldCategories
+use MergeShifts
+use NotifyVisits
+use ReassignContracts
+use UnlockCourses
+use SettleDepartments
+use LockForecasts
+use PublishGrants
+use PriceReturns
+use ShowSubscriptions
+use SummarizeStores
+use CancelTrainings
+use ActivateEnrollments
+use TransferTasks
+use TransferBadges
+use ListReservations
+use ArchiveStores
+use ConfirmListings
+use LockRewards
+use ReviewCoupons
+use CreateTeams
+use UnlockStores
+use PublishPrices
+use ScheduleWishlists
+use TallyDeposits
+use PinSegments
+use ScheduleJobs
+use BatchDonations
+use RestoreLeads
+use TransferAllocations
+use TallyBudgets
+use PauseRefunds
+use UpdateTasks
+use LockReservations
+use ReserveContacts
+use AssignDonations
+use ReconcileLeases
+use PauseTours
+use ActivateRentals
+use MergePackages
+use ApproveReturns
+use SubmitJobs
+use TrackLessons
+use PrioritizeVehicles
+use RescheduleCampaigns
+use CancelTickets
+use DuplicateRegistrations
+use TrackKits
 use TallyFleets
-use ExtendOrders
-use FinalizeDrivers
-use CancelVehicles
-use PinAccounts
-use HoldReviews
-use ListWarranties
-use PausePromotions
-use RestoreParcels
-use PauseDeliveries
-use CreateVisits
-use TransferLeads
-use UnlockInstallments
-use SettleExpenses
-use PlanAppointments
-use ScheduleBenefits
-use ReviewListings
-use ResumeDrivers
-use UpdateProducts
-use SplitGrants
-use PublishCarriers
-use ActivateDiscounts
-use ScheduleReservations
-use ActivateClinics
-use ListTimesheets
-use DetailDiscounts
-use FinalizeProjects
-use ScheduleWorkorders
-use FinalizeTenants
-use CancelPayouts
-use ApproveMemberships
-use PauseCampaigns
-use RateChannels
-use CancelInvoices
-use ReconcileAccounts
-use UnlockRatings
-use ApproveVouchers
-use ArchiveReturns
-use ReopenLots
-use ListAgreements
-use ExtendShipments
-use HoldProducts
-use NotifyGrants
-use ReopenPortfolios
-use AssignLeases
-use AssignPartners
-use ScheduleGrants
-use ExtendGuests
-use SuspendProjects
-use ReopenLocations
-use EstimatePrices
-use SuspendForecasts
-use ReviewBookings
-use RestoreClaims
-use ArchiveJobs
-use ReopenVisits
-use FinalizePurchases
-use SplitInvoices
-use CreateAgreements
-use ScheduleCampaigns
-use NotifyLeads
-use PublishTrainings
-use ReviewTeams
-use CreatePositions
-use SchedulePickups
-use TransferDispatches
-use RestoreCarts
-use ExtendCategories
-use RateLoans
-use ResumeShipments
-use HoldPayments
-use ReconcileDeliveries
-use LockSuppliers
-use ShowStores
-use ApproveBudgets
-use DetailWishlists
-use ApproveStores
-use ScheduleProjects
-use TrackPromotions
-use ConfirmSegments
-use PriceEstimates
-use TrackPickups
-use ReserveTimesheets
-use FinalizeDeposits
-use ClosePromotions
-use SubmitCampaigns
-use ExtendPrescriptions
-use SubmitReturns
-use EstimateChannels
-use ReopenFulfillments
-use TransferLots
-use ScheduleForecasts
-use ResumeListings
-use ArchivePromotions
-use SchedulePartners
-use EstimateBadges
-use RestoreTransfers
-use SummarizeClaims
-use TallyForecasts
-use SuspendTerms
-use SuspendShifts
-use AssignBookings
-use ConfirmInstallments
-use ArchiveTasks
-use ArchiveItineraries
-use FinalizeWorkorders
-use PlanBalances
-use ExtendFleets
-use ShowBenefits
-use PrioritizeChannels
-use PriceTerms
-use CancelFacilities
-use EstimateLessons
-use TransferLessons
-use HoldMilestones
-use ShowPledges
-use TallyBookings
-use ReviewOrders
-use ListPayouts
-use PublishStores
-use LockBranches
+use PauseTenants
+use ShowGrants
+use TrackCarriers
+use HoldShipments
+use RescheduleDispatches
+use PlanRosters
+use SplitContracts
+use RankSegments
+use SubmitPrices
+use PublishDevices
+use ResumeWarehouses
+use SubmitCourses
+use TransferBookings
+use CancelWorkorders
+use ReopenEnrollments
+use ReassignDonations
+use ApproveDeposits
+use PinSurveys
+use PlanForecasts
+use DetailParcels
+use ShowChannels
+use SummarizeChannels
+use ReserveBadges
+use EstimateTours
+use CreateBookings
+use SuspendInstallments
+use CancelTimesheets
+use RescheduleListings
+use ReassignShifts
+use ReconcileInstallments
+use CreateCustomers
+use ArchiveLeases
+use SettlePrescriptions
+use ReassignRefunds
+use HoldLocations
+use RateItineraries
+use HoldPromotions
+use UpdateLocations
+use ReopenRefunds
+use SuspendContacts
+use PublishDonations
+use EstimateGrants
+use AssignTimesheets
+use CancelLoans
+use ArchivePrescriptions
+use ShowTerms
+use PinVehicles
+use PinRegistrations
+use DuplicateDepartments
+use ReschedulePrices
+use SuspendVehicles
+use PinPackages
+use UnlockVehicles
+use CreateRatings
+use PauseReturns
+use RankVehicles
 use ReserveBranches
-use CancelEvents
-use MergeBudgets
-use PinBranches
-use ActivateSurveys
-use LockClaims
-use ScheduleInspections
-use SchedulePortfolios
-use DuplicateParcels
-use UnlockOrders
-use DuplicateWarehouses
-
-map("/guests/batch") { run BatchGuests }
-
-map("/venues/unlock") { run UnlockVenues }
-
-map("/jobs/lock") { run LockJobs }
-
-map("/returns/suspend") { run SuspendReturns }
-
-map("/departments/duplicate") { run DuplicateDepartments }
-
-map("/partners/submit") { run SubmitPartners }
-
-map("/contacts/rate") { run RateContacts }
-
-map("/refunds/submit") { run SubmitRefunds }
-
-map("/allocations/create") { run CreateAllocations }
-
-map("/events/price") { run PriceEvents }
-
-map("/devices/merge") { run MergeDevices }
-
-map("/visits/cancel") { run CancelVisits }
-
-map("/purchases/track") { run TrackPurchases }
-
-map("/tours/publish") { run PublishTours }
-
-map("/positions/reschedule") { run ReschedulePositions }
-
-map("/shipments/plan") { run PlanShipments }
-
-map("/discounts/transfer") { run TransferDiscounts }
-
-map("/vehicles/reassign") { run ReassignVehicles }
-
-map("/plans/plan") { run PlanPlans }
-
-map("/fulfillments/extend") { run ExtendFulfillments }
-
-map("/claims/assign") { run AssignClaims }
-
-map("/facilities/reconcile") { run ReconcileFacilities }
-
-map("/locations/approve") { run ApproveLocations }
-
-map("/segments/publish") { run PublishSegments }
-
-map("/vendors/rate") { run RateVendors }
-
-map("/packages/transfer") { run TransferPackages }
-
-map("/discounts/create") { run CreateDiscounts }
-
-map("/benefits/reschedule") { run RescheduleBenefits }
-
-map("/prescriptions/split") { run SplitPrescriptions }
-
-map("/rentals/pause") { run PauseRentals }
-
-map("/workorders/reserve") { run ReserveWorkorders }
-
-map("/credits/confirm") { run ConfirmCredits }
-
-map("/leases/lock") { run LockLeases }
-
-map("/categories/list") { run ListCategories }
-
-map("/agreements/duplicate") { run DuplicateAgreements }
-
-map("/rosters/finalize") { run FinalizeRosters }
-
-map("/devices/unlock") { run UnlockDevices }
-
-map("/courses/assign") { run AssignCourses }
-
-map("/carts/update") { run UpdateCarts }
-
-map("/discounts/cancel") { run CancelDiscounts }
-
-map("/units/estimate") { run EstimateUnits }
-
-map("/periods/price") { run PricePeriods }
-
-map("/portfolios/pause") { run PausePortfolios }
-
-map("/guests/lock") { run LockGuests }
-
-map("/subscriptions/reconcile") { run ReconcileSubscriptions }
-
-map("/lots/update") { run UpdateLots }
-
-map("/discounts/publish") { run PublishDiscounts }
-
-map("/locations/rank") { run RankLocations }
-
-map("/tenants/plan") { run PlanTenants }
-
-map("/forecasts/duplicate") { run DuplicateForecasts }
-
-map("/invoices/update") { run UpdateInvoices }
-
-map("/transfers/create") { run CreateTransfers }
-
-map("/orders/rank") { run RankOrders }
-
-map("/deliveries/resume") { run ResumeDeliveries }
-
-map("/rewards/reconcile") { run ReconcileRewards }
-
-map("/claims/plan") { run PlanClaims }
-
-map("/estimates/pin") { run PinEstimates }
-
-map("/stores/submit") { run SubmitStores }
-
-map("/rewards/detail") { run DetailRewards }
-
-map("/fleets/reserve") { run ReserveFleets }
-
-map("/returns/publish") { run PublishReturns }
-
-map("/promotions/show") { run ShowPromotions }
-
-map("/reviews/restore") { run RestoreReviews }
-
-map("/suppliers/rate") { run RateSuppliers }
-
-map("/drivers/transfer") { run TransferDrivers }
-
-map("/fleets/archive") { run ArchiveFleets }
-
-map("/seasons/approve") { run ApproveSeasons }
-
-map("/enrollments/assign") { run AssignEnrollments }
-
-map("/contracts/restore") { run RestoreContracts }
-
-map("/lots/reserve") { run ReserveLots }
-
-map("/campaigns/lock") { run LockCampaigns }
-
-map("/promotions/list") { run ListPromotions }
-
-map("/rentals/split") { run SplitRentals }
-
-map("/quotes/finalize") { run FinalizeQuotes }
-
-map("/allocations/rank") { run RankAllocations }
-
-map("/addresses/approve") { run ApproveAddresses }
-
-map("/kits/assign") { run AssignKits }
-
-map("/assets/create") { run CreateAssets }
-
-map("/reviews/list") { run ListReviews }
-
-map("/jobs/summarize") { run SummarizeJobs }
-
-map("/inspections/settle") { run SettleInspections }
-
-map("/orders/suspend") { run SuspendOrders }
-
-map("/accounts/extend") { run ExtendAccounts }
-
-map("/guests/show") { run ShowGuests }
-
-map("/credits/rank") { run RankCredits }
-
-map("/enrollments/suspend") { run SuspendEnrollments }
-
-map("/installments/tally") { run TallyInstallments }
-
-map("/invoices/resume") { run ResumeInvoices }
-
-map("/inspections/rate") { run RateInspections }
-
-map("/receipts/transfer") { run TransferReceipts }
-
-map("/timesheets/batch") { run BatchTimesheets }
-
-map("/courses/notify") { run NotifyCourses }
-
-map("/prescriptions/batch") { run BatchPrescriptions }
-
-map("/vendors/plan") { run PlanVendors }
-
-map("/dispatches/update") { run UpdateDispatches }
-
-map("/batches/show") { run ShowBatches }
-
-map("/leases/tally") { run TallyLeases }
-
-map("/vouchers/tally") { run TallyVouchers }
-
-map("/batches/archive") { run ArchiveBatches }
-
-map("/locations/lock") { run LockLocations }
-
-map("/guests/schedule") { run ScheduleGuests }
-
-map("/enrollments/batch") { run BatchEnrollments }
-
-map("/donations/restore") { run RestoreDonations }
-
-map("/locations/reassign") { run ReassignLocations }
-
-map("/clinics/duplicate") { run DuplicateClinics }
-
-map("/guests/price") { run PriceGuests }
-
-map("/purchases/reassign") { run ReassignPurchases }
-
-map("/expenses/suspend") { run SuspendExpenses }
-
-map("/plans/finalize") { run FinalizePlans }
-
-map("/donations/track") { run TrackDonations }
-
-map("/customers/approve") { run ApproveCustomers }
-
-map("/devices/estimate") { run EstimateDevices }
-
-map("/menus/archive") { run ArchiveMenus }
-
-map("/coupons/detail") { run DetailCoupons }
-
-map("/pledges/list") { run ListPledges }
-
-map("/teams/publish") { run PublishTeams }
-
-map("/kits/approve") { run ApproveKits }
-
-map("/fulfillments/archive") { run ArchiveFulfillments }
-
-map("/jobs/reassign") { run ReassignJobs }
-
-map("/expenses/assign") { run AssignExpenses }
-
-map("/stores/reserve") { run ReserveStores }
-
-map("/proposals/split") { run SplitProposals }
-
-map("/listings/notify") { run NotifyListings }
-
-map("/transfers/notify") { run NotifyTransfers }
-
-map("/teams/prioritize") { run PrioritizeTeams }
-
-map("/leases/suspend") { run SuspendLeases }
-
-map("/refunds/activate") { run ActivateRefunds }
-
-map("/contacts/restore") { run RestoreContacts }
-
-map("/itineraries/close") { run CloseItineraries }
-
-map("/benefits/duplicate") { run DuplicateBenefits }
-
-map("/appointments/cancel") { run CancelAppointments }
-
-map("/leases/unlock") { run UnlockLeases }
-
-map("/bookings/rate") { run RateBookings }
-
-map("/ratings/cancel") { run CancelRatings }
-
-map("/timesheets/review") { run ReviewTimesheets }
-
-map("/invoices/unlock") { run UnlockInvoices }
-
-map("/estimates/submit") { run SubmitEstimates }
-
-map("/reviews/rank") { run RankReviews }
-
-map("/wishlists/plan") { run PlanWishlists }
-
-map("/suppliers/submit") { run SubmitSuppliers }
-
-map("/events/track") { run TrackEvents }
-
-map("/rentals/merge") { run MergeRentals }
-
-map("/menus/estimate") { run EstimateMenus }
-
-map("/tenants/list") { run ListTenants }
-
-map("/payments/submit") { run SubmitPayments }
-
-map("/batches/hold") { run HoldBatches }
-
-map("/agreements/tally") { run TallyAgreements }
-
-map("/balances/rate") { run RateBalances }
-
-map("/lessons/confirm") { run ConfirmLessons }
-
-map("/installments/show") { run ShowInstallments }
-
-map("/surveys/plan") { run PlanSurveys }
-
-map("/packages/reserve") { run ReservePackages }
-
-map("/events/prioritize") { run PrioritizeEvents }
-
-map("/addresses/assign") { run AssignAddresses }
-
-map("/registrations/cancel") { run CancelRegistrations }
-
-map("/wishlists/cancel") { run CancelWishlists }
-
-map("/vouchers/resume") { run ResumeVouchers }
-
-map("/inspections/batch") { run BatchInspections }
-
-map("/rentals/notify") { run NotifyRentals }
-
-map("/vehicles/suspend") { run SuspendVehicles }
-
-map("/receipts/submit") { run SubmitReceipts }
+use RestoreReturns
+use ArchiveTickets
+use NotifySurveys
+use PricePrescriptions
+use ActivateCategories
+use PublishFulfillments
+use CancelTerms
+use MergeKits
+use PauseShipments
+use SummarizeDrivers
+use ShowVendors
+use ArchivePledges
+use FinalizeFleets
+use ActivateAppointments
+use BatchProposals
+use ReviewWishlists
+use ExtendEnrollments
+use UnlockWarranties
+use UnlockReviews
+use NotifyTransfers
+use FinalizeProducts
+use ScheduleParcels
+use RestoreBranches
+use PlanSegments
+use RestoreInstallments
+use CreateShifts
+use PinProposals
+use CloseSubscriptions
+use ReopenVendors
+use LockCarriers
+use ActivatePortfolios
+use ReopenCollections
+use PrioritizeExpenses
+use ReserveTransfers
+use RestoreTrainings
+use BatchTrips
+use RatePackages
+use PauseFacilities
+use ApproveSuppliers
+use TrackLots
+use RestoreAppointments
+use CloseCustomers
+use ListPurchases
+use ResumeEvents
+use ScheduleWarehouses
+use SplitRentals
+use RescheduleTours
+use ListProjects
+use DetailChannels
+use TransferFulfillments
+use PausePrices
+use ResumeBranches
+use CancelMemberships
+use RankCustomers
+use AssignPurchases
+use RateRosters
+use EstimateInvoices
+use PublishBudgets
+use ListCoupons
+
+map("/inspections/plan") { run PlanInspections }
+
+map("/pledges/reopen") { run ReopenPledges }
+
+map("/warehouses/tally") { run TallyWarehouses }
+
+map("/vehicles/activate") { run ActivateVehicles }
+
+map("/coupons/approve") { run ApproveCoupons }
+
+map("/parcels/reassign") { run ReassignParcels }
+
+map("/timesheets/hold") { run HoldTimesheets }
+
+map("/donations/reconcile") { run ReconcileDonations }
+
+map("/listings/suspend") { run SuspendListings }
+
+map("/carriers/unlock") { run UnlockCarriers }
+
+map("/listings/pin") { run PinListings }
+
+map("/courses/finalize") { run FinalizeCourses }
+
+map("/ratings/show") { run ShowRatings }
+
+map("/teams/tally") { run TallyTeams }
 
 map("/memberships/reopen") { run ReopenMemberships }
 
-map("/articles/activate") { run ActivateArticles }
+map("/transfers/approve") { run ApproveTransfers }
 
-map("/tasks/activate") { run ActivateTasks }
+map("/pledges/estimate") { run EstimatePledges }
+
+map("/memberships/prioritize") { run PrioritizeMemberships }
+
+map("/reviews/duplicate") { run DuplicateReviews }
+
+map("/itineraries/reassign") { run ReassignItineraries }
+
+map("/payments/archive") { run ArchivePayments }
+
+map("/subscriptions/transfer") { run TransferSubscriptions }
+
+map("/facilities/reopen") { run ReopenFacilities }
+
+map("/fulfillments/submit") { run SubmitFulfillments }
+
+map("/segments/lock") { run LockSegments }
+
+map("/warehouses/hold") { run HoldWarehouses }
+
+map("/channels/duplicate") { run DuplicateChannels }
+
+map("/reservations/plan") { run PlanReservations }
+
+map("/addresses/estimate") { run EstimateAddresses }
+
+map("/payments/tally") { run TallyPayments }
+
+map("/articles/archive") { run ArchiveArticles }
+
+map("/pickups/estimate") { run EstimatePickups }
+
+map("/collections/reassign") { run ReassignCollections }
+
+map("/proposals/extend") { run ExtendProposals }
+
+map("/tickets/batch") { run BatchTickets }
+
+map("/reservations/submit") { run SubmitReservations }
+
+map("/memberships/pin") { run PinMemberships }
+
+map("/promotions/notify") { run NotifyPromotions }
+
+map("/forecasts/show") { run ShowForecasts }
+
+map("/itineraries/duplicate") { run DuplicateItineraries }
+
+map("/tenants/suspend") { run SuspendTenants }
+
+map("/leads/cancel") { run CancelLeads }
+
+map("/warehouses/reassign") { run ReassignWarehouses }
+
+map("/units/rank") { run RankUnits }
+
+map("/drivers/reschedule") { run RescheduleDrivers }
+
+map("/customers/finalize") { run FinalizeCustomers }
+
+map("/warehouses/track") { run TrackWarehouses }
+
+map("/trainings/schedule") { run ScheduleTrainings }
+
+map("/rewards/archive") { run ArchiveRewards }
+
+map("/coupons/duplicate") { run DuplicateCoupons }
+
+map("/leads/pause") { run PauseLeads }
+
+map("/purchases/prioritize") { run PrioritizePurchases }
+
+map("/pickups/prioritize") { run PrioritizePickups }
+
+map("/drivers/publish") { run PublishDrivers }
+
+map("/lessons/rank") { run RankLessons }
+
+map("/seasons/estimate") { run EstimateSeasons }
+
+map("/periods/price") { run PricePeriods }
+
+map("/units/notify") { run NotifyUnits }
+
+map("/products/reconcile") { run ReconcileProducts }
+
+map("/channels/tally") { run TallyChannels }
+
+map("/purchases/tally") { run TallyPurchases }
+
+map("/rewards/price") { run PriceRewards }
+
+map("/carts/detail") { run DetailCarts }
+
+map("/benefits/resume") { run ResumeBenefits }
+
+map("/shipments/review") { run ReviewShipments }
+
+map("/loans/rate") { run RateLoans }
+
+map("/positions/resume") { run ResumePositions }
+
+map("/suppliers/reconcile") { run ReconcileSuppliers }
+
+map("/workorders/show") { run ShowWorkorders }
+
+map("/suppliers/archive") { run ArchiveSuppliers }
+
+map("/memberships/approve") { run ApproveMemberships }
+
+map("/partners/resume") { run ResumePartners }
+
+map("/stores/notify") { run NotifyStores }
+
+map("/devices/reopen") { run ReopenDevices }
+
+map("/contracts/submit") { run SubmitContracts }
+
+map("/inspections/extend") { run ExtendInspections }
+
+map("/installments/transfer") { run TransferInstallments }
+
+map("/categories/reserve") { run ReserveCategories }
+
+map("/facilities/duplicate") { run DuplicateFacilities }
+
+map("/shipments/cancel") { run CancelShipments }
+
+map("/tenants/duplicate") { run DuplicateTenants }
+
+map("/credits/resume") { run ResumeCredits }
+
+map("/programs/review") { run ReviewPrograms }
+
+map("/workorders/assign") { run AssignWorkorders }
+
+map("/batches/activate") { run ActivateBatches }
+
+map("/memberships/reserve") { run ReserveMemberships }
+
+map("/allocations/list") { run ListAllocations }
+
+map("/coupons/rank") { run RankCoupons }
+
+map("/bids/assign") { run AssignBids }
+
+map("/addresses/hold") { run HoldAddresses }
+
+map("/partners/plan") { run PlanPartners }
+
+map("/fulfillments/finalize") { run FinalizeFulfillments }
+
+map("/orders/rank") { run RankOrders }
+
+map("/portfolios/prioritize") { run PrioritizePortfolios }
+
+map("/enrollments/create") { run CreateEnrollments }
+
+map("/receipts/split") { run SplitReceipts }
+
+map("/badges/create") { run CreateBadges }
+
+map("/segments/reconcile") { run ReconcileSegments }
+
+map("/visits/update") { run UpdateVisits }
+
+map("/clinics/submit") { run SubmitClinics }
+
+map("/trainings/list") { run ListTrainings }
+
+map("/terms/notify") { run NotifyTerms }
+
+map("/vendors/extend") { run ExtendVendors }
+
+map("/lessons/lock") { run LockLessons }
+
+map("/tasks/cancel") { run CancelTasks }
+
+map("/transfers/suspend") { run SuspendTransfers }
+
+map("/purchases/summarize") { run SummarizePurchases }
+
+map("/payments/prioritize") { run PrioritizePayments }
+
+map("/portfolios/rate") { run RatePortfolios }
+
+map("/jobs/pin") { run PinJobs }
+
+map("/benefits/batch") { run BatchBenefits }
+
+map("/donations/review") { run ReviewDonations }
+
+map("/events/tally") { run TallyEvents }
+
+map("/returns/finalize") { run FinalizeReturns }
+
+map("/facilities/split") { run SplitFacilities }
+
+map("/visits/publish") { run PublishVisits }
+
+map("/prescriptions/create") { run CreatePrescriptions }
+
+map("/orders/reopen") { run ReopenOrders }
+
+map("/packages/activate") { run ActivatePackages }
+
+map("/accounts/reschedule") { run RescheduleAccounts }
+
+map("/wishlists/summarize") { run SummarizeWishlists }
+
+map("/purchases/track") { run TrackPurchases }
+
+map("/pickups/track") { run TrackPickups }
+
+map("/subscriptions/update") { run UpdateSubscriptions }
+
+map("/leads/schedule") { run ScheduleLeads }
+
+map("/stores/rate") { run RateStores }
+
+map("/branches/settle") { run SettleBranches }
+
+map("/listings/estimate") { run EstimateListings }
+
+map("/grants/tally") { run TallyGrants }
+
+map("/customers/merge") { run MergeCustomers }
+
+map("/lessons/tally") { run TallyLessons }
+
+map("/trips/estimate") { run EstimateTrips }
+
+map("/claims/transfer") { run TransferClaims }
+
+map("/discounts/create") { run CreateDiscounts }
+
+map("/seasons/rate") { run RateSeasons }
+
+map("/purchases/archive") { run ArchivePurchases }
+
+map("/lessons/extend") { run ExtendLessons }
+
+map("/segments/cancel") { run CancelSegments }
+
+map("/transfers/rate") { run RateTransfers }
+
+map("/tours/resume") { run ResumeTours }
+
+map("/devices/reserve") { run ReserveDevices }
+
+map("/promotions/rank") { run RankPromotions }
+
+map("/discounts/confirm") { run ConfirmDiscounts }
+
+map("/invoices/finalize") { run FinalizeInvoices }
+
+map("/collections/suspend") { run SuspendCollections }
+
+map("/stores/plan") { run PlanStores }
+
+map("/discounts/archive") { run ArchiveDiscounts }
+
+map("/parcels/archive") { run ArchiveParcels }
+
+map("/channels/cancel") { run CancelChannels }
+
+map("/customers/publish") { run PublishCustomers }
+
+map("/lots/rate") { run RateLots }
+
+map("/vouchers/show") { run ShowVouchers }
+
+map("/trainings/extend") { run ExtendTrainings }
+
+map("/bids/reserve") { run ReserveBids }
+
+map("/bids/cancel") { run CancelBids }
+
+map("/balances/finalize") { run FinalizeBalances }
+
+map("/suppliers/review") { run ReviewSuppliers }
+
+map("/pledges/lock") { run LockPledges }
+
+map("/wishlists/assign") { run AssignWishlists }
+
+map("/enrollments/resume") { run ResumeEnrollments }
 
 run Rack::Cascade.new([
-  PrioritizeDonations,
-  FinalizeFulfillments,
-  SettleWishlists,
-  UnlockFleets,
-  ReviewReceipts,
-  SummarizeFulfillments,
-  DetailAllocations,
-  EstimateCredits,
-  PinWishlists,
-  PauseBudgets,
-  ShowEnrollments,
-  HoldExpenses,
-  CancelClinics,
-  ApproveDiscounts,
-  ApproveContracts,
-  SubmitClinics,
-  PinShipments,
-  UnlockAccounts,
-  ReassignShipments,
-  PublishDispatches,
-  ReconcileCategories,
-  MergeCredits,
-  ActivateTours,
-  ArchiveTerms,
-  BatchContracts,
-  BatchLots,
-  ActivateContacts,
-  ExtendBids,
-  PriceBenefits,
-  ListCollections,
-  TransferProjects,
-  ShowBadges,
-  PinTimesheets,
-  EstimatePlans,
-  SettleSurveys,
-  RestoreTerms,
-  CloseRosters,
-  CancelLoans,
-  TallyBids,
-  PriceVendors,
-  NotifyDiscounts,
-  BatchOrders,
-  SplitEstimates,
-  SummarizePickups,
-  PlanCampaigns,
-  DetailAppointments,
-  PlanRewards,
-  SettleSegments,
-  ReschedulePledges,
-  UnlockSubscriptions,
-  SuspendContracts,
-  PlanSegments,
-  PublishTickets,
-  ActivateParcels,
-  TransferMemberships,
-  PlanTimesheets,
-  PauseSurveys,
-  RescheduleSegments,
-  CreateSegments,
-  ArchiveArticles,
-  UpdateArticles,
-  PinVenues,
-  SuspendEstimates,
-  TransferCourses,
-  ReopenCarriers,
-  LockProjects,
-  PauseCourses,
-  DetailEvents,
-  CloseTasks,
-  DetailWorkorders,
-  ReserveRewards,
-  RestoreCarriers,
-  ReopenCoupons,
-  ReviewRatings,
-  SettleStores,
-  SummarizeProducts,
-  TrackTimesheets,
-  RescheduleOrders,
-  ReserveCategories,
-  NotifyPlans,
-  DetailBadges,
-  CreateBookings,
-  SuspendClinics,
-  SuspendQuotes,
-  ApproveCarts,
-  UpdateSurveys,
-  RestoreEstimates,
-  TrackInspections,
-  TransferUnits,
-  PrioritizeReservations,
-  RankPurchases,
-  AssignFacilities,
-  TrackDepartments,
-  MergeUnits,
-  PrioritizePrices,
-  ExtendRatings,
-  ReserveDispatches,
-  PinSegments,
-  DuplicateVendors,
-  ExtendStores,
-  PrioritizeInspections,
-  SettleDiscounts,
-  PriceEnrollments,
-  ActivateBookings,
-  ActivateOrders,
-  TallyPurchases,
-  PublishRentals,
-  PublishReceipts,
-  ExtendRewards,
-  ActivateWarehouses,
-  EstimateCarriers,
-  AssignAgreements,
-  ActivateBids,
-  SummarizeTerms,
-  SubmitWarehouses,
-  ReassignFulfillments,
-  MergeReviews,
-  RateExpenses,
-  FinalizeCredits,
-  DetailShifts,
-  BatchInstallments,
-  TallyPlans,
-  PublishRegistrations,
-  PauseProposals,
-  ReserveTrainings,
-  ReassignLoans,
-  ScheduleArticles,
-  PublishAddresses,
-  PlanAddresses,
-  RankDepartments,
-  ReconcileUnits,
-  BatchPledges,
-  SummarizePrograms,
-  UnlockTerms,
-  RateWarehouses,
-  PinDeliveries,
-  ActivateListings,
-  SubmitVehicles,
-  ConfirmClinics,
-  AssignTeams,
-  UnlockLeads,
-  ReviewPackages,
-  SummarizeCategories,
-  TrackMenus,
-  ReconcileJobs,
-  TallyContacts,
-  PublishTerms,
-  CancelLeases,
-  PinProducts,
-  FinalizeVendors,
-  PauseBenefits,
-  ExtendLessons,
-  ShowDepartments,
-  ListLeases,
-  ArchivePledges,
-  ArchiveParcels,
-  UnlockShipments,
-  PricePrices,
-  FinalizeLots,
-  ReassignRewards,
-  ReviewContracts,
-  RankDrivers,
-  PausePrescriptions,
-  SummarizeTimesheets,
-  CreatePrescriptions,
-  DuplicateWishlists,
+  UnlockInvoices,
+  CloseClinics,
+  ExtendWorkorders,
+  ActivatePurchases,
+  TransferStores,
+  NotifyRosters,
+  SplitProjects,
+  PrioritizeWishlists,
+  ReserveCarriers,
+  DuplicateLots,
+  ReopenDonations,
+  UnlockFacilities,
+  PauseDrivers,
+  SummarizePromotions,
+  DetailPickups,
+  ShowPromotions,
+  AssignInvoices,
+  DetailContracts,
+  ListArticles,
+  CreateListings,
+  EstimateAgreements,
+  ApproveFacilities,
+  PrioritizeFulfillments,
+  PlanAgreements,
+  ExtendBenefits,
+  SummarizeExpenses,
+  PinLessons,
+  ApproveSubscriptions,
+  FinalizeBookings,
+  RestoreDevices,
+  RescheduleStores,
+  PauseWarehouses,
+  PublishCampaigns,
+  CreateMemberships,
+  SummarizeBalances,
+  ExtendRefunds,
+  AssignPatients,
+  CancelTeams,
+  RateRatings,
+  ReopenItineraries,
+  HoldAllocations,
+  ClosePortfolios,
+  TransferWarranties,
+  ShowPortfolios,
+  ShowPayouts,
+  TallyPortfolios,
+  TransferWishlists,
+  BatchReservations,
+  SettlePortfolios,
+  ShowCredits,
+  ApproveInspections,
+  RescheduleWarehouses,
+  RankRosters,
+  UpdateTenants,
+  ConfirmCarriers,
+  MergePositions,
+  PauseCollections,
+  SplitProducts,
+  ReserveSegments,
+  AssignEstimates,
+  LockPayments,
   PauseBids,
-  SuspendMenus,
-  CreateAddresses,
-  ExtendGrants,
-  ReopenShipments,
-  PlanChannels,
-  ResumeCoupons,
-  ConfirmBookings,
-  NotifyDevices,
-  PublishTasks,
-  HoldGrants,
-  ExtendMemberships,
-  SplitPackages,
-  ShowForecasts,
-  RankDispatches,
-  CancelJobs,
-  SuspendMemberships,
-  RateWishlists,
-  ArchiveAssets,
-  SettleRentals,
-  ResumePledges,
-  ListVouchers,
-  DetailPatients,
-  SuspendPlans,
-  ResumeSeasons,
-  PrioritizeBatches,
-  CreateSubscriptions,
-  RestoreProposals,
+  PrioritizeInspections,
+  ArchiveShipments,
+  ResumeClinics,
+  RankPurchases,
+  CreateCategories,
+  ConfirmTrainings,
+  ActivateTours,
+  PriceLeads,
+  UpdatePickups,
+  DetailArticles,
+  ConfirmRatings,
+  AssignProducts,
+  MergeLessons,
+  CreateClaims,
+  ArchiveSeasons,
+  PauseWorkorders,
+  BatchPlans,
+  ConfirmLeases,
+  DetailFleets,
+  EstimateGuests,
+  NotifyPartners,
+  SettleTours,
+  ReviewDepartments,
+  ReopenCoupons,
+  TransferWarehouses,
+  NotifyTenants,
+  ExtendRegistrations,
+  PinTerms,
+  SummarizeTrainings,
+  ResumeAppointments,
+  PrioritizeReservations,
+  PauseBenefits,
+  EstimateLeases,
+  ReassignListings,
+  ActivateTeams,
+  BatchShifts,
+  ConfirmWarranties,
+  TrackAgreements,
+  PinVendors,
+  ArchiveTenants,
+  ListInstallments,
+  ListPackages,
+  TrackCollections,
+  NotifyPledges,
+  DuplicateLoans,
+  ExtendCarriers,
+  UnlockContacts,
+  ReconcileRentals,
+  SummarizeFulfillments,
+  ReserveEvents,
+  PrioritizeContracts,
+  EstimateBranches,
+  ApproveRegistrations,
+  LockListings,
+  BatchPurchases,
+  CancelRosters,
+  FinalizeQuotes,
+  SuspendJobs,
+  CancelShifts,
+  CloseDeliveries,
+  SplitTasks,
+  PriceQuotes,
+  ShowLessons,
+  PauseTeams,
   FinalizeSuppliers,
-  ReviewFleets,
-  ApproveListings,
-  PublishPledges,
-  Rack::URLMap.new("/appointments/lock" => LockAppointments),
-  Rack::URLMap.new("/proposals/finalize" => FinalizeProposals),
-  Rack::URLMap.new("/quotes/prioritize" => PrioritizeQuotes),
-  Rack::URLMap.new("/prescriptions/track" => TrackPrescriptions),
-  Rack::URLMap.new("/rewards/restore" => RestoreRewards),
-  Rack::URLMap.new("/locations/submit" => SubmitLocations),
-  Rack::URLMap.new("/returns/reserve" => ReserveReturns),
-  Rack::URLMap.new("/events/archive" => ArchiveEvents),
-  Rack::URLMap.new("/trips/reschedule" => RescheduleTrips),
-  Rack::URLMap.new("/claims/transfer" => TransferClaims),
-  Rack::URLMap.new("/vendors/cancel" => CancelVendors),
-  Rack::URLMap.new("/shipments/tally" => TallyShipments),
-  Rack::URLMap.new("/reservations/close" => CloseReservations),
-  Rack::URLMap.new("/channels/reconcile" => ReconcileChannels),
-  Rack::URLMap.new("/leases/reconcile" => ReconcileLeases),
-  Rack::URLMap.new("/memberships/reassign" => ReassignMemberships),
-  Rack::URLMap.new("/dispatches/rate" => RateDispatches),
-  Rack::URLMap.new("/categories/notify" => NotifyCategories),
-  Rack::URLMap.new("/patients/pause" => PausePatients),
-  Rack::URLMap.new("/vehicles/notify" => NotifyVehicles),
-  Rack::URLMap.new("/refunds/batch" => BatchRefunds),
-  Rack::URLMap.new("/rosters/reconcile" => ReconcileRosters),
-  Rack::URLMap.new("/accounts/reserve" => ReserveAccounts),
-  Rack::URLMap.new("/rewards/batch" => BatchRewards),
-  Rack::URLMap.new("/invoices/activate" => ActivateInvoices),
-  Rack::URLMap.new("/drivers/confirm" => ConfirmDrivers),
-  Rack::URLMap.new("/installments/schedule" => ScheduleInstallments),
-  Rack::URLMap.new("/transfers/split" => SplitTransfers),
-  Rack::URLMap.new("/donations/merge" => MergeDonations),
-  Rack::URLMap.new("/patients/extend" => ExtendPatients),
-  Rack::URLMap.new("/units/settle" => SettleUnits),
-  Rack::URLMap.new("/agreements/plan" => PlanAgreements),
-  Rack::URLMap.new("/deposits/update" => UpdateDeposits),
-  Rack::URLMap.new("/benefits/restore" => RestoreBenefits),
-  Rack::URLMap.new("/jobs/unlock" => UnlockJobs),
-  Rack::URLMap.new("/bookings/prioritize" => PrioritizeBookings),
-  Rack::URLMap.new("/units/extend" => ExtendUnits),
-  Rack::URLMap.new("/invoices/notify" => NotifyInvoices),
-  Rack::URLMap.new("/inspections/submit" => SubmitInspections),
-  Rack::URLMap.new("/vendors/settle" => SettleVendors),
-  Rack::URLMap.new("/positions/review" => ReviewPositions),
-  Rack::URLMap.new("/warranties/hold" => HoldWarranties),
-  Rack::URLMap.new("/leads/track" => TrackLeads),
-  Rack::URLMap.new("/balances/merge" => MergeBalances),
-  Rack::URLMap.new("/accounts/restore" => RestoreAccounts),
-  Rack::URLMap.new("/reviews/estimate" => EstimateReviews),
-  Rack::URLMap.new("/leases/batch" => BatchLeases),
-  Rack::URLMap.new("/plans/reassign" => ReassignPlans),
-  Rack::URLMap.new("/terms/reschedule" => RescheduleTerms),
-  Rack::URLMap.new("/carts/activate" => ActivateCarts),
-  Rack::URLMap.new("/shifts/reassign" => ReassignShifts),
-  Rack::URLMap.new("/devices/tally" => TallyDevices),
-  Rack::URLMap.new("/assets/list" => ListAssets),
-  Rack::URLMap.new("/carts/detail" => DetailCarts),
-  Rack::URLMap.new("/grants/price" => PriceGrants),
-  Rack::URLMap.new("/enrollments/approve" => ApproveEnrollments),
-  Rack::URLMap.new("/pledges/approve" => ApprovePledges),
-  Rack::URLMap.new("/drivers/reconcile" => ReconcileDrivers),
-  Rack::URLMap.new("/orders/confirm" => ConfirmOrders),
-  Rack::URLMap.new("/estimates/prioritize" => PrioritizeEstimates),
-  Rack::URLMap.new("/balances/settle" => SettleBalances),
-  Rack::URLMap.new("/tenants/show" => ShowTenants),
-  Rack::URLMap.new("/expenses/lock" => LockExpenses),
-  Rack::URLMap.new("/agreements/restore" => RestoreAgreements),
-  Rack::URLMap.new("/devices/cancel" => CancelDevices),
-  Rack::URLMap.new("/prescriptions/activate" => ActivatePrescriptions),
-  Rack::URLMap.new("/estimates/reconcile" => ReconcileEstimates),
-  Rack::URLMap.new("/categories/settle" => SettleCategories),
-  Rack::URLMap.new("/customers/list" => ListCustomers),
-  Rack::URLMap.new("/visits/lock" => LockVisits),
-  Rack::URLMap.new("/contracts/unlock" => UnlockContracts),
-  Rack::URLMap.new("/suppliers/restore" => RestoreSuppliers),
-  Rack::URLMap.new("/rentals/extend" => ExtendRentals),
-  Rack::URLMap.new("/expenses/finalize" => FinalizeExpenses),
-  Rack::URLMap.new("/bookings/detail" => DetailBookings),
-  Rack::URLMap.new("/shipments/estimate" => EstimateShipments),
-  Rack::URLMap.new("/credits/cancel" => CancelCredits),
-  Rack::URLMap.new("/warranties/batch" => BatchWarranties),
-  Rack::URLMap.new("/credits/batch" => BatchCredits),
-  Rack::URLMap.new("/facilities/show" => ShowFacilities),
-  Rack::URLMap.new("/portfolios/lock" => LockPortfolios),
-  Rack::URLMap.new("/contracts/cancel" => CancelContracts),
-  Rack::URLMap.new("/periods/show" => ShowPeriods),
-  Rack::URLMap.new("/carriers/rank" => RankCarriers),
-  Rack::URLMap.new("/vendors/estimate" => EstimateVendors),
-  Rack::URLMap.new("/wishlists/batch" => BatchWishlists),
-  Rack::URLMap.new("/dispatches/notify" => NotifyDispatches),
-  Rack::URLMap.new("/forecasts/publish" => PublishForecasts),
-  Rack::URLMap.new("/stores/detail" => DetailStores),
-  Rack::URLMap.new("/warranties/reopen" => ReopenWarranties),
-  Rack::URLMap.new("/leases/detail" => DetailLeases),
-  Rack::URLMap.new("/shipments/suspend" => SuspendShipments),
-  Rack::URLMap.new("/patients/rank" => RankPatients),
-  Rack::URLMap.new("/campaigns/reassign" => ReassignCampaigns),
-  Rack::URLMap.new("/terms/update" => UpdateTerms),
-  Rack::URLMap.new("/carriers/track" => TrackCarriers),
-  Rack::URLMap.new("/badges/settle" => SettleBadges),
-  Rack::URLMap.new("/pledges/activate" => ActivatePledges),
-  Rack::URLMap.new("/addresses/rate" => RateAddresses),
-  Rack::URLMap.new("/benefits/estimate" => EstimateBenefits),
-  Rack::URLMap.new("/transfers/activate" => ActivateTransfers),
-  Rack::URLMap.new("/tasks/lock" => LockTasks),
-  Rack::URLMap.new("/pickups/pin" => PinPickups),
-  Rack::URLMap.new("/facilities/finalize" => FinalizeFacilities),
-  Rack::URLMap.new("/milestones/rate" => RateMilestones),
-  Rack::URLMap.new("/payouts/rank" => RankPayouts),
-  Rack::URLMap.new("/benefits/split" => SplitBenefits),
-  Rack::URLMap.new("/menus/activate" => ActivateMenus),
-  Rack::URLMap.new("/bookings/submit" => SubmitBookings),
-  Rack::URLMap.new("/positions/assign" => AssignPositions),
-  Rack::URLMap.new("/tours/finalize" => FinalizeTours),
-  Rack::URLMap.new("/contracts/split" => SplitContracts),
-  Rack::URLMap.new("/clinics/estimate" => EstimateClinics),
-  Rack::URLMap.new("/reservations/publish" => PublishReservations),
-  Rack::URLMap.new("/dispatches/extend" => ExtendDispatches),
-  Rack::URLMap.new("/prescriptions/rank" => RankPrescriptions),
-  Rack::URLMap.new("/trainings/extend" => ExtendTrainings),
-  Rack::URLMap.new("/dispatches/restore" => RestoreDispatches),
-  Rack::URLMap.new("/shipments/close" => CloseShipments),
-  Rack::URLMap.new("/milestones/show" => ShowMilestones),
-  Rack::URLMap.new("/forecasts/update" => UpdateForecasts),
-  Rack::URLMap.new("/trips/assign" => AssignTrips),
-  Rack::URLMap.new("/ratings/create" => CreateRatings),
-  Rack::URLMap.new("/rewards/suspend" => SuspendRewards),
-  Rack::URLMap.new("/pledges/duplicate" => DuplicatePledges),
-  Rack::URLMap.new("/partners/batch" => BatchPartners),
-  Rack::URLMap.new("/vehicles/reconcile" => ReconcileVehicles),
-  Rack::URLMap.new("/facilities/merge" => MergeFacilities),
-  Rack::URLMap.new("/inspections/close" => CloseInspections),
-  Rack::URLMap.new("/teams/detail" => DetailTeams),
-  Rack::URLMap.new("/seasons/reconcile" => ReconcileSeasons),
-  Rack::URLMap.new("/projects/restore" => RestoreProjects),
-  Rack::URLMap.new("/donations/hold" => HoldDonations),
-  Rack::URLMap.new("/fulfillments/reschedule" => RescheduleFulfillments),
-  Rack::URLMap.new("/kits/submit" => SubmitKits),
-  Rack::URLMap.new("/rentals/update" => UpdateRentals),
-  Rack::URLMap.new("/claims/hold" => HoldClaims),
-  Rack::URLMap.new("/stores/hold" => HoldStores),
-  Rack::URLMap.new("/carriers/transfer" => TransferCarriers),
-  Rack::URLMap.new("/rentals/duplicate" => DuplicateRentals),
-  Rack::URLMap.new("/warranties/rank" => RankWarranties),
-  Rack::URLMap.new("/leases/rate" => RateLeases),
-  Rack::URLMap.new("/discounts/resume" => ResumeDiscounts),
-  Rack::URLMap.new("/itineraries/rank" => RankItineraries),
+  PriceCourses,
+  DuplicateFleets,
+  ConfirmAssets,
+  CloseWarranties,
+  TransferLessons,
+  ExtendPrescriptions,
+  ScheduleEnrollments,
+  ReassignProjects,
+  AssignPickups,
+  SubmitCollections,
+  NotifyLeases,
+  SummarizeVendors,
+  FinalizeRosters,
+  ApproveGuests,
+  ApproveUnits,
+  PriceBids,
+  RestoreReviews,
+  PublishPayments,
+  UnlockPlans,
+  EstimateBenefits,
+  PlanExpenses,
+  AssignPayouts,
+  FinalizePositions,
+  ScheduleCategories,
+  PauseBalances,
+  PricePromotions,
+  ActivatePeriods,
+  CloseAccounts,
+  SplitReviews,
+  CloseQuotes,
+  ActivateDeliveries,
+  SummarizeCollections,
+  ConfirmPatients,
+  ExtendWarehouses,
+  PlanUnits,
+  DetailRosters,
+  ActivateTasks,
+  UnlockCredits,
+  ReviewOrders,
+  SuspendDispatches,
+  SplitProposals,
+  ReassignLocations,
+  UnlockInspections,
+  ArchiveRatings,
+  UnlockAddresses,
+  RescheduleUnits,
+  PublishAgreements,
+  UnlockCarts,
+  ReschedulePayouts,
+  ConfirmChannels,
+  ReviewChannels,
+  TransferTenants,
+  EstimateBadges,
+  ConfirmJobs,
+  ArchiveProjects,
+  RescheduleCategories,
+  ActivateLessons,
+  ScheduleEvents,
+  ListBadges,
+  ActivateBranches,
+  UnlockBranches,
+  SuspendMemberships,
+  RateTrainings,
+  TrackVendors,
+  BatchListings,
+  PrioritizeArticles,
+  TallyVenues,
+  DuplicateClinics,
+  ReviewTransfers,
+  ReserveRefunds,
+  ReserveCarts,
+  HoldRegistrations,
+  SettleTransfers,
+  BatchRegistrations,
+  LockKits,
+  SubmitAppointments,
+  ScheduleDeposits,
+  FinalizeBids,
+  RankFacilities,
+  CloseEstimates,
+  DetailAllocations,
+  PauseBatches,
+  AssignDrivers,
+  SubmitLots,
+  BatchReturns,
   Rack::URLMap.new("/allocations/confirm" => ConfirmAllocations),
-  Rack::URLMap.new("/rewards/rate" => RateRewards),
-  Rack::URLMap.new("/clinics/reserve" => ReserveClinics),
-  Rack::URLMap.new("/vehicles/reserve" => ReserveVehicles),
-  Rack::URLMap.new("/visits/rank" => RankVisits),
-  Rack::URLMap.new("/prescriptions/notify" => NotifyPrescriptions),
-  Rack::URLMap.new("/registrations/reopen" => ReopenRegistrations),
-  Rack::URLMap.new("/purchases/publish" => PublishPurchases),
-  Rack::URLMap.new("/shipments/detail" => DetailShipments),
-  Rack::URLMap.new("/portfolios/confirm" => ConfirmPortfolios),
-  Rack::URLMap.new("/registrations/estimate" => EstimateRegistrations),
-  Rack::URLMap.new("/credits/lock" => LockCredits),
-  Rack::URLMap.new("/parcels/reconcile" => ReconcileParcels),
-  Rack::URLMap.new("/loans/submit" => SubmitLoans),
-  Rack::URLMap.new("/plans/assign" => AssignPlans),
-  Rack::URLMap.new("/menus/lock" => LockMenus),
+  Rack::URLMap.new("/tenants/lock" => LockTenants),
+  Rack::URLMap.new("/purchases/suspend" => SuspendPurchases),
+  Rack::URLMap.new("/receipts/suspend" => SuspendReceipts),
+  Rack::URLMap.new("/warranties/publish" => PublishWarranties),
+  Rack::URLMap.new("/credits/pin" => PinCredits),
+  Rack::URLMap.new("/carriers/assign" => AssignCarriers),
+  Rack::URLMap.new("/venues/show" => ShowVenues),
+  Rack::URLMap.new("/wishlists/plan" => PlanWishlists),
+  Rack::URLMap.new("/lots/merge" => MergeLots),
+  Rack::URLMap.new("/returns/duplicate" => DuplicateReturns),
+  Rack::URLMap.new("/orders/reschedule" => RescheduleOrders),
+  Rack::URLMap.new("/coupons/detail" => DetailCoupons),
   Rack::URLMap.new("/refunds/settle" => SettleRefunds),
-  Rack::URLMap.new("/patients/reopen" => ReopenPatients),
-  Rack::URLMap.new("/warehouses/confirm" => ConfirmWarehouses),
-  Rack::URLMap.new("/trainings/tally" => TallyTrainings),
-  Rack::URLMap.new("/benefits/review" => ReviewBenefits),
-  Rack::URLMap.new("/contacts/notify" => NotifyContacts),
-  Rack::URLMap.new("/segments/list" => ListSegments),
-  Rack::URLMap.new("/pickups/rate" => RatePickups),
-  Rack::URLMap.new("/leases/create" => CreateLeases),
-  Rack::URLMap.new("/estimates/approve" => ApproveEstimates),
-  Rack::URLMap.new("/plans/reserve" => ReservePlans),
-  Rack::URLMap.new("/subscriptions/approve" => ApproveSubscriptions),
-  Rack::URLMap.new("/reviews/publish" => PublishReviews),
-  Rack::URLMap.new("/addresses/estimate" => EstimateAddresses),
-  Rack::URLMap.new("/enrollments/list" => ListEnrollments),
-  Rack::URLMap.new("/plans/hold" => HoldPlans),
-  Rack::URLMap.new("/subscriptions/rank" => RankSubscriptions),
-  Rack::URLMap.new("/customers/settle" => SettleCustomers),
-  Rack::URLMap.new("/leads/resume" => ResumeLeads),
-  Rack::URLMap.new("/projects/settle" => SettleProjects),
-  Rack::URLMap.new("/invoices/plan" => PlanInvoices),
-  Rack::URLMap.new("/claims/settle" => SettleClaims),
+  Rack::URLMap.new("/packages/detail" => DetailPackages),
+  Rack::URLMap.new("/receipts/extend" => ExtendReceipts),
+  Rack::URLMap.new("/devices/reschedule" => RescheduleDevices),
+  Rack::URLMap.new("/refunds/prioritize" => PrioritizeRefunds),
+  Rack::URLMap.new("/deliveries/pause" => PauseDeliveries),
+  Rack::URLMap.new("/partners/summarize" => SummarizePartners),
+  Rack::URLMap.new("/periods/rate" => RatePeriods),
+  Rack::URLMap.new("/claims/tally" => TallyClaims),
+  Rack::URLMap.new("/quotes/rate" => RateQuotes),
+  Rack::URLMap.new("/fleets/plan" => PlanFleets),
+  Rack::URLMap.new("/balances/track" => TrackBalances),
+  Rack::URLMap.new("/tenants/activate" => ActivateTenants),
+  Rack::URLMap.new("/articles/batch" => BatchArticles),
+  Rack::URLMap.new("/coupons/lock" => LockCoupons),
+  Rack::URLMap.new("/estimates/extend" => ExtendEstimates),
+  Rack::URLMap.new("/programs/submit" => SubmitPrograms),
+  Rack::URLMap.new("/kits/extend" => ExtendKits),
+  Rack::URLMap.new("/positions/pin" => PinPositions),
+  Rack::URLMap.new("/appointments/settle" => SettleAppointments),
   Rack::URLMap.new("/installments/rank" => RankInstallments),
-  Rack::URLMap.new("/programs/prioritize" => PrioritizePrograms),
-  Rack::URLMap.new("/orders/pin" => PinOrders),
-  Rack::URLMap.new("/jobs/notify" => NotifyJobs),
-  Rack::URLMap.new("/stores/assign" => AssignStores),
-  Rack::URLMap.new("/proposals/cancel" => CancelProposals),
-  Rack::URLMap.new("/claims/track" => TrackClaims),
-  Rack::URLMap.new("/fleets/submit" => SubmitFleets),
-  Rack::URLMap.new("/customers/schedule" => ScheduleCustomers),
-  Rack::URLMap.new("/orders/show" => ShowOrders),
-  Rack::URLMap.new("/categories/plan" => PlanCategories),
-  Rack::URLMap.new("/orders/close" => CloseOrders),
-  Rack::URLMap.new("/fulfillments/unlock" => UnlockFulfillments),
-  Rack::URLMap.new("/periods/update" => UpdatePeriods),
-  Rack::URLMap.new("/vendors/transfer" => TransferVendors),
-  Rack::URLMap.new("/appointments/rank" => RankAppointments),
-  Rack::URLMap.new("/clinics/rate" => RateClinics),
-  Rack::URLMap.new("/rosters/resume" => ResumeRosters),
-  Rack::URLMap.new("/bookings/suspend" => SuspendBookings),
-  Rack::URLMap.new("/contracts/extend" => ExtendContracts),
-  Rack::URLMap.new("/timesheets/reopen" => ReopenTimesheets),
-  Rack::URLMap.new("/clinics/reschedule" => RescheduleClinics),
-  Rack::URLMap.new("/menus/settle" => SettleMenus),
-  Rack::URLMap.new("/articles/detail" => DetailArticles),
-  Rack::URLMap.new("/discounts/suspend" => SuspendDiscounts),
-  Rack::URLMap.new("/pledges/confirm" => ConfirmPledges),
-  Rack::URLMap.new("/teams/pause" => PauseTeams),
-  Rack::URLMap.new("/purchases/rate" => RatePurchases),
-  Rack::URLMap.new("/partners/resume" => ResumePartners),
-  Rack::URLMap.new("/surveys/lock" => LockSurveys),
-  Rack::URLMap.new("/deposits/confirm" => ConfirmDeposits),
+  Rack::URLMap.new("/units/lock" => LockUnits),
+  Rack::URLMap.new("/invoices/activate" => ActivateInvoices),
+  Rack::URLMap.new("/vouchers/duplicate" => DuplicateVouchers),
+  Rack::URLMap.new("/facilities/cancel" => CancelFacilities),
+  Rack::URLMap.new("/drivers/notify" => NotifyDrivers),
+  Rack::URLMap.new("/terms/reschedule" => RescheduleTerms),
+  Rack::URLMap.new("/deposits/suspend" => SuspendDeposits),
+  Rack::URLMap.new("/contracts/reschedule" => RescheduleContracts),
+  Rack::URLMap.new("/returns/suspend" => SuspendReturns),
+  Rack::URLMap.new("/refunds/notify" => NotifyRefunds),
+  Rack::URLMap.new("/reservations/transfer" => TransferReservations),
+  Rack::URLMap.new("/rosters/unlock" => UnlockRosters),
+  Rack::URLMap.new("/kits/finalize" => FinalizeKits),
+  Rack::URLMap.new("/collections/reserve" => ReserveCollections),
+  Rack::URLMap.new("/collections/list" => ListCollections),
+  Rack::URLMap.new("/categories/review" => ReviewCategories),
+  Rack::URLMap.new("/articles/unlock" => UnlockArticles),
+  Rack::URLMap.new("/plans/merge" => MergePlans),
+  Rack::URLMap.new("/warehouses/update" => UpdateWarehouses),
+  Rack::URLMap.new("/proposals/restore" => RestoreProposals),
+  Rack::URLMap.new("/projects/merge" => MergeProjects),
   Rack::URLMap.new("/discounts/extend" => ExtendDiscounts),
-  Rack::URLMap.new("/courses/archive" => ArchiveCourses),
-  Rack::URLMap.new("/grants/rank" => RankGrants),
-  Rack::URLMap.new("/clinics/show" => ShowClinics),
-  Rack::URLMap.new("/terms/prioritize" => PrioritizeTerms),
-  Rack::URLMap.new("/kits/confirm" => ConfirmKits),
-  Rack::URLMap.new("/parcels/track" => TrackParcels),
-  Rack::URLMap.new("/tasks/settle" => SettleTasks),
-  Rack::URLMap.new("/pledges/assign" => AssignPledges),
-  Rack::URLMap.new("/expenses/transfer" => TransferExpenses),
-  Rack::URLMap.new("/vehicles/transfer" => TransferVehicles),
-  Rack::URLMap.new("/expenses/price" => PriceExpenses),
-  Rack::URLMap.new("/workorders/summarize" => SummarizeWorkorders),
-  Rack::URLMap.new("/products/price" => PriceProducts),
-  Rack::URLMap.new("/listings/extend" => ExtendListings),
-  Rack::URLMap.new("/estimates/confirm" => ConfirmEstimates),
-  Rack::URLMap.new("/customers/publish" => PublishCustomers),
-  Rack::URLMap.new("/reservations/confirm" => ConfirmReservations),
-  Rack::URLMap.new("/fulfillments/close" => CloseFulfillments),
-  Rack::URLMap.new("/articles/notify" => NotifyArticles),
-  Rack::URLMap.new("/locations/pin" => PinLocations),
-  Rack::URLMap.new("/agreements/cancel" => CancelAgreements),
-  Rack::URLMap.new("/agreements/reassign" => ReassignAgreements),
-  Rack::URLMap.new("/lots/cancel" => CancelLots),
-  Rack::URLMap.new("/memberships/detail" => DetailMemberships),
-  Rack::URLMap.new("/payouts/summarize" => SummarizePayouts),
-  Rack::URLMap.new("/coupons/settle" => SettleCoupons),
-  Rack::URLMap.new("/courses/review" => ReviewCourses),
-  Rack::URLMap.new("/tickets/show" => ShowTickets),
-  Rack::URLMap.new("/courses/publish" => PublishCourses),
-  Rack::URLMap.new("/campaigns/create" => CreateCampaigns),
-  Rack::URLMap.new("/accounts/merge" => MergeAccounts),
-  Rack::URLMap.new("/shipments/price" => PriceShipments),
-  Rack::URLMap.new("/fleets/publish" => PublishFleets),
-  Rack::URLMap.new("/claims/show" => ShowClaims),
-  Rack::URLMap.new("/fulfillments/duplicate" => DuplicateFulfillments),
-  Rack::URLMap.new("/prices/tally" => TallyPrices),
-  Rack::URLMap.new("/deposits/plan" => PlanDeposits),
+  Rack::URLMap.new("/contacts/pause" => PauseContacts),
+  Rack::URLMap.new("/loans/summarize" => SummarizeLoans),
+  Rack::URLMap.new("/bids/split" => SplitBids),
+  Rack::URLMap.new("/courses/lock" => LockCourses),
+  Rack::URLMap.new("/departments/close" => CloseDepartments),
+  Rack::URLMap.new("/allocations/publish" => PublishAllocations),
+  Rack::URLMap.new("/trainings/track" => TrackTrainings),
+  Rack::URLMap.new("/allocations/reassign" => ReassignAllocations),
+  Rack::URLMap.new("/credits/approve" => ApproveCredits),
+  Rack::URLMap.new("/portfolios/create" => CreatePortfolios),
+  Rack::URLMap.new("/balances/reconcile" => ReconcileBalances),
+  Rack::URLMap.new("/orders/list" => ListOrders),
+  Rack::URLMap.new("/shifts/archive" => ArchiveShifts),
+  Rack::URLMap.new("/seasons/reassign" => ReassignSeasons),
+  Rack::URLMap.new("/wishlists/track" => TrackWishlists),
+  Rack::URLMap.new("/addresses/lock" => LockAddresses),
+  Rack::URLMap.new("/trips/plan" => PlanTrips),
+  Rack::URLMap.new("/loans/show" => ShowLoans),
+  Rack::URLMap.new("/tasks/extend" => ExtendTasks),
+  Rack::URLMap.new("/kits/tally" => TallyKits),
+  Rack::URLMap.new("/discounts/transfer" => TransferDiscounts),
+  Rack::URLMap.new("/customers/notify" => NotifyCustomers),
+  Rack::URLMap.new("/partners/cancel" => CancelPartners),
+  Rack::URLMap.new("/lots/detail" => DetailLots),
+  Rack::URLMap.new("/courses/prioritize" => PrioritizeCourses),
+  Rack::URLMap.new("/coupons/resume" => ResumeCoupons),
+  Rack::URLMap.new("/orders/summarize" => SummarizeOrders),
+  Rack::URLMap.new("/prescriptions/unlock" => UnlockPrescriptions),
+  Rack::URLMap.new("/benefits/price" => PriceBenefits),
+  Rack::URLMap.new("/programs/cancel" => CancelPrograms),
+  Rack::URLMap.new("/listings/duplicate" => DuplicateListings),
+  Rack::URLMap.new("/departments/detail" => DetailDepartments),
+  Rack::URLMap.new("/payments/rate" => RatePayments),
+  Rack::URLMap.new("/rewards/track" => TrackRewards),
+  Rack::URLMap.new("/categories/split" => SplitCategories),
+  Rack::URLMap.new("/reservations/pin" => PinReservations),
+  Rack::URLMap.new("/vehicles/hold" => HoldVehicles),
+  Rack::URLMap.new("/departments/batch" => BatchDepartments),
+  Rack::URLMap.new("/fleets/pause" => PauseFleets),
+  Rack::URLMap.new("/plans/schedule" => SchedulePlans),
+  Rack::URLMap.new("/vehicles/estimate" => EstimateVehicles),
+  Rack::URLMap.new("/contacts/restore" => RestoreContacts),
+  Rack::URLMap.new("/programs/estimate" => EstimatePrograms),
+  Rack::URLMap.new("/grants/close" => CloseGrants),
+  Rack::URLMap.new("/inspections/rate" => RateInspections),
+  Rack::URLMap.new("/segments/approve" => ApproveSegments),
+  Rack::URLMap.new("/articles/estimate" => EstimateArticles),
+  Rack::URLMap.new("/lessons/reconcile" => ReconcileLessons),
+  Rack::URLMap.new("/payouts/schedule" => SchedulePayouts),
+  Rack::URLMap.new("/trips/reserve" => ReserveTrips),
+  Rack::URLMap.new("/menus/prioritize" => PrioritizeMenus),
+  Rack::URLMap.new("/estimates/rank" => RankEstimates),
+  Rack::URLMap.new("/contracts/show" => ShowContracts),
   Rack::URLMap.new("/discounts/batch" => BatchDiscounts),
-  Rack::URLMap.new("/enrollments/confirm" => ConfirmEnrollments),
-  Rack::URLMap.new("/agreements/pin" => PinAgreements),
-  Rack::URLMap.new("/installments/assign" => AssignInstallments),
-  Rack::URLMap.new("/collections/show" => ShowCollections),
-  Rack::URLMap.new("/shifts/price" => PriceShifts),
-  Rack::URLMap.new("/donations/estimate" => EstimateDonations),
+  Rack::URLMap.new("/installments/finalize" => FinalizeInstallments),
+  Rack::URLMap.new("/devices/archive" => ArchiveDevices),
+  Rack::URLMap.new("/plans/rate" => RatePlans),
+  Rack::URLMap.new("/bids/settle" => SettleBids),
+  Rack::URLMap.new("/proposals/approve" => ApproveProposals),
+  Rack::URLMap.new("/transfers/summarize" => SummarizeTransfers),
+  Rack::URLMap.new("/promotions/split" => SplitPromotions),
+  Rack::URLMap.new("/menus/cancel" => CancelMenus),
+  Rack::URLMap.new("/rewards/summarize" => SummarizeRewards),
+  Rack::URLMap.new("/packages/submit" => SubmitPackages),
+  Rack::URLMap.new("/balances/update" => UpdateBalances),
+  Rack::URLMap.new("/terms/transfer" => TransferTerms),
+  Rack::URLMap.new("/terms/list" => ListTerms),
+  Rack::URLMap.new("/plans/pause" => PausePlans),
+  Rack::URLMap.new("/carts/extend" => ExtendCarts),
+  Rack::URLMap.new("/allocations/pause" => PauseAllocations),
+  Rack::URLMap.new("/warehouses/show" => ShowWarehouses),
+  Rack::URLMap.new("/terms/confirm" => ConfirmTerms),
+  Rack::URLMap.new("/prescriptions/plan" => PlanPrescriptions),
+  Rack::URLMap.new("/transfers/pin" => PinTransfers),
+  Rack::URLMap.new("/agreements/suspend" => SuspendAgreements),
+  Rack::URLMap.new("/timesheets/split" => SplitTimesheets),
+  Rack::URLMap.new("/assets/rate" => RateAssets),
+  Rack::URLMap.new("/vendors/settle" => SettleVendors),
+  Rack::URLMap.new("/invoices/merge" => MergeInvoices),
+  Rack::URLMap.new("/facilities/extend" => ExtendFacilities),
+  Rack::URLMap.new("/lessons/split" => SplitLessons),
+  Rack::URLMap.new("/donations/show" => ShowDonations),
+  Rack::URLMap.new("/itineraries/close" => CloseItineraries),
+  Rack::URLMap.new("/trips/resume" => ResumeTrips),
+  Rack::URLMap.new("/menus/update" => UpdateMenus),
+  Rack::URLMap.new("/credits/price" => PriceCredits),
+  Rack::URLMap.new("/venues/notify" => NotifyVenues),
+  Rack::URLMap.new("/payouts/create" => CreatePayouts),
+  Rack::URLMap.new("/shipments/rank" => RankShipments),
+  Rack::URLMap.new("/transfers/reassign" => ReassignTransfers),
+  Rack::URLMap.new("/surveys/track" => TrackSurveys),
+  Rack::URLMap.new("/grants/pause" => PauseGrants),
+  Rack::URLMap.new("/timesheets/batch" => BatchTimesheets),
+  Rack::URLMap.new("/clinics/assign" => AssignClinics),
+  Rack::URLMap.new("/addresses/list" => ListAddresses),
+  Rack::URLMap.new("/bids/review" => ReviewBids),
+  Rack::URLMap.new("/itineraries/pause" => PauseItineraries),
+  Rack::URLMap.new("/pickups/merge" => MergePickups),
+  Rack::URLMap.new("/appointments/finalize" => FinalizeAppointments),
+  Rack::URLMap.new("/ratings/prioritize" => PrioritizeRatings),
+  Rack::URLMap.new("/pledges/assign" => AssignPledges),
+  Rack::URLMap.new("/badges/rate" => RateBadges),
+  Rack::URLMap.new("/wishlists/reopen" => ReopenWishlists),
+  Rack::URLMap.new("/orders/pause" => PauseOrders),
+  Rack::URLMap.new("/vouchers/summarize" => SummarizeVouchers),
+  Rack::URLMap.new("/deliveries/lock" => LockDeliveries),
+  Rack::URLMap.new("/credits/reopen" => ReopenCredits),
+  Rack::URLMap.new("/donations/suspend" => SuspendDonations),
+  Rack::URLMap.new("/portfolios/rank" => RankPortfolios),
+  Rack::URLMap.new("/accounts/reassign" => ReassignAccounts),
+  Rack::URLMap.new("/payouts/notify" => NotifyPayouts),
+  Rack::URLMap.new("/reviews/track" => TrackReviews),
+  Rack::URLMap.new("/deliveries/restore" => RestoreDeliveries),
+  Rack::URLMap.new("/warehouses/reconcile" => ReconcileWarehouses),
+  Rack::URLMap.new("/claims/rank" => RankClaims),
+  Rack::URLMap.new("/tasks/close" => CloseTasks),
+  Rack::URLMap.new("/warehouses/price" => PriceWarehouses),
+  Rack::URLMap.new("/carts/confirm" => ConfirmCarts),
+  Rack::URLMap.new("/facilities/publish" => PublishFacilities),
+  Rack::URLMap.new("/events/unlock" => UnlockEvents),
+  Rack::URLMap.new("/agreements/show" => ShowAgreements),
+  Rack::URLMap.new("/batches/reschedule" => RescheduleBatches),
+  Rack::URLMap.new("/locations/archive" => ArchiveLocations),
+  Rack::URLMap.new("/patients/publish" => PublishPatients),
+  Rack::URLMap.new("/balances/activate" => ActivateBalances),
+  Rack::URLMap.new("/customers/batch" => BatchCustomers),
+  Rack::URLMap.new("/collections/reschedule" => RescheduleCollections),
+  Rack::URLMap.new("/kits/resume" => ResumeKits),
+  Rack::URLMap.new("/badges/reschedule" => RescheduleBadges),
+  Rack::URLMap.new("/workorders/reopen" => ReopenWorkorders),
+  Rack::URLMap.new("/teams/show" => ShowTeams),
+  Rack::URLMap.new("/contracts/update" => UpdateContracts),
+  Rack::URLMap.new("/quotes/review" => ReviewQuotes),
+  Rack::URLMap.new("/products/pause" => PauseProducts),
+  Rack::URLMap.new("/inspections/review" => ReviewInspections),
+  Rack::URLMap.new("/listings/show" => ShowListings),
+  Rack::URLMap.new("/carts/duplicate" => DuplicateCarts),
+  Rack::URLMap.new("/timesheets/finalize" => FinalizeTimesheets),
+  Rack::URLMap.new("/donations/pin" => PinDonations),
+  Rack::URLMap.new("/suppliers/close" => CloseSuppliers),
+  Rack::URLMap.new("/kits/review" => ReviewKits),
+  Rack::URLMap.new("/loans/batch" => BatchLoans),
+  Rack::URLMap.new("/installments/approve" => ApproveInstallments),
+  Rack::URLMap.new("/budgets/merge" => MergeBudgets),
+  Rack::URLMap.new("/prescriptions/schedule" => SchedulePrescriptions),
+  Rack::URLMap.new("/lessons/create" => CreateLessons),
+  Rack::URLMap.new("/programs/update" => UpdatePrograms),
+  Rack::URLMap.new("/contacts/price" => PriceContacts),
+  Rack::URLMap.new("/prices/reserve" => ReservePrices),
+  Rack::URLMap.new("/locations/split" => SplitLocations),
+  Rack::URLMap.new("/partners/lock" => LockPartners),
+  Rack::URLMap.new("/parcels/suspend" => SuspendParcels),
+  Rack::URLMap.new("/timesheets/show" => ShowTimesheets),
+  Rack::URLMap.new("/trainings/archive" => ArchiveTrainings),
+  Rack::URLMap.new("/campaigns/split" => SplitCampaigns),
+  Rack::URLMap.new("/expenses/review" => ReviewExpenses),
+  Rack::URLMap.new("/dispatches/list" => ListDispatches),
+  Rack::URLMap.new("/leases/approve" => ApproveLeases),
+  Rack::URLMap.new("/packages/tally" => TallyPackages),
+  Rack::URLMap.new("/parcels/publish" => PublishParcels),
+  Rack::URLMap.new("/donations/price" => PriceDonations),
+  Rack::URLMap.new("/jobs/detail" => DetailJobs),
+  Rack::URLMap.new("/lots/confirm" => ConfirmLots),
+  Rack::URLMap.new("/channels/hold" => HoldChannels),
+  Rack::URLMap.new("/payouts/suspend" => SuspendPayouts),
+  Rack::URLMap.new("/reservations/reschedule" => RescheduleReservations),
+  Rack::URLMap.new("/packages/reconcile" => ReconcilePackages),
+  Rack::URLMap.new("/forecasts/unlock" => UnlockForecasts),
+  Rack::URLMap.new("/drivers/reconcile" => ReconcileDrivers),
+  Rack::URLMap.new("/estimates/settle" => SettleEstimates),
 ])

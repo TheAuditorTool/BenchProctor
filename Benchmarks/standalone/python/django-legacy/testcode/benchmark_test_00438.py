@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from django.http import HttpResponse
-import bleach
-import re
+import logging
 
 
-def archive_orders(request):
-    sentence = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    if sentence:
-        data = sentence
-    else:
-        data = ''
-    requested = request.GET.get('channel', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        request.session['channel'] = requested
-    data = bleach.clean(data)
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
+logging.basicConfig(level=logging.INFO)
+
+def reassign_events(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    data = f'{tag_value!s}'
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})

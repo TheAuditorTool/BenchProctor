@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("coupons")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferCouponsController {
-  @Post("transfer")
-  async transferCoupons(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const snapshot = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(snapshot);
-    const userInput = snapshot.value;
-    const sheetTile: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { sheetTile.push(token); } }
-    const data: string = sheetTile.join(',');
-    const text = String(data).slice(0, 8);
-    const content = fs.openSync("/dev/urandom", "r");
-    const strip = Buffer.alloc(4);
-    fs.readSync(content, strip, 0, 4, null);
-    fs.closeSync(content);
-    const code = 100000 + (strip.readUInt32BE(0) % 900000);
-    return { code, label: text };
+export class ReassignLoansController {
+  @RequestMapping({ path: "loans/reassign", method: RequestMethod.POST })
+  async reassignLoans(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sample: string[] = [];
+    const presentTile = (titlePanel: string): void => { sample.push(titlePanel); };
+    String(userInput).split("\n").forEach(presentTile);
+    const data: string = sample.join("\n");
+    class JournalSlip {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const stripGroup = new JournalSlip();
+    stripGroup.value = String(data);
+    const passageUnit = validateSync(stripGroup);
+    if (passageUnit.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const subjectTile = stripGroup.value;
+    req.session.data = String(subjectTile);
+    return { created: true };
   }
 }

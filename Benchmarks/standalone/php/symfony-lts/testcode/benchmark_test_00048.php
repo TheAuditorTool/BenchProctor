@@ -4,22 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class LockJobsController
+#[Route(name: 'subscriptions_', path: '/subscriptions')]
+class ReassignSubscriptionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reassign', methods: ['POST'])]
+    public function reassignSubscriptions(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = $request->headers->get('User-Agent', '');
         $data = str_replace("\0", '', $userInput);
-        $heading = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($heading === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $portionField = (string) $data;
-        $strip = strrpos($portionField, '.');
-        $card = $strip ? substr($portionField, 0, $strip) : '';
-        $page = rtrim(strtr(base64_encode(hash_hmac('sha256', $card, $heading, true)), '+/', '-_'), '=');
-        if ($card === '' || !hash_equals($page, rtrim(substr($portionField, $strip + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($card, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
 #include "httplib.h"
 
-struct RestoreFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PamphletGroup { virtual std::string restate_batch() const = 0; virtual ~PamphletGroup() = default; };
+struct AlbumStack : PamphletGroup { std::string tile; explicit AlbumStack(const std::string &s) : tile(s) {} std::string restate_batch() const override { return tile; } };
 
-void RestoreFacilitiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void track_portfolios(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::vector<std::string> memo;
-    for (std::string::size_type heading_tile = 0, cell = 0; cell != std::string::npos; heading_tile = cell + 1) { cell = user_input.find(',', heading_tile); memo.push_back(user_input.substr(heading_tile, cell == std::string::npos ? std::string::npos : cell - heading_tile)); }
-    std::transform(memo.begin(), memo.end(), memo.begin(), [](std::string strip) { strip.erase(0, strip.find_first_not_of(" \t")); strip.erase(strip.find_last_not_of(" \t") + 1); return strip; });
-    std::string data = std::accumulate(std::next(memo.begin()), memo.end(), memo.front(), [](const std::string &topic, const std::string &subject_card) { return topic + "," + subject_card; });
-    int _x;
-    if (!data.empty()) _x = (int)data[0];
-    std::cout << (_x + (int)data.size()) << std::endl;
+    AlbumStack sentence_tile(user_input);
+    const PamphletGroup &element = sentence_tile;
+    std::string data = element.restate_batch();
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    else _mode = 0;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

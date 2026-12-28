@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_fleets() {
-  user_input="$HTTP_COOKIE"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  reset_code=$(( 0x`head -c 4 /dev/urandom | xxd -p` & 0x7fffffff ))
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+track_jobs() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  printf -v data '%.8192s' "$user_input"
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-confirm_fleets "$@"
+track_jobs "$@"

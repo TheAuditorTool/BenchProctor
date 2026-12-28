@@ -1,26 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <sys/wait.h>
-#include <spawn.h>
+#include <cstdio>
+#include <cstdlib>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct TrackEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SuspendTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void TrackEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SuspendTripsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char entry : user_input) { if (entry == '\0') break; data.push_back(entry); }
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const char *notice_sheet[] = { "getent", "group", "--", _opt.c_str(), nullptr };
-    char *strip[] = { nullptr };
-    pid_t topic;
-    if (posix_spawn(&topic, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(notice_sheet), strip) == 0) waitpid(topic, nullptr, 0);
-    pid_t _pid = fork();
-    if (_pid == 0) { execl("/usr/bin/ping", "ping", "-c", "1", "--", data.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.get_header_value("Origin");
+    std::string::size_type entry = user_input.size();
+    while (entry > 0 && (user_input[entry - 1] == ' ' || user_input[entry - 1] == '\t')) --entry;
+    std::string data = user_input.substr(0, entry);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string field_tile = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
+    }
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
+    std::string _dn = std::string("uid=") + field_tile + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class ReopenAgreementsController < ApplicationController
+class RankRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +12,16 @@ class ReopenAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_agreements
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def rank_rosters
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    unless data =~ /\Aasc|desc|name|created\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    response.headers["Refresh"] = "0; url=" + data.to_s
-    head :ok
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    User.find_by_sql("SELECT * FROM users ORDER BY #{data}")
+    render json: { status: "ok" }
   end
 end

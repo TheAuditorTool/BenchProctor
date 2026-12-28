@@ -2,29 +2,25 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
 	"regexp"
-	"strings"
-	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenClinics(w http.ResponseWriter, r *http.Request) {
+func BatchVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.Header.Get("Referer")
-	data := strings.Join(strings.FieldsFunc(caption, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	snapshotStack := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !snapshotStack.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	phrase := r.Header.Get("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": phrase}
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(phrase)[1]
+	pieceExtent := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	portion, item := pieceExtent[data]
+	if !item {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	http.Redirect(w, r, portion, http.StatusFound)
 }

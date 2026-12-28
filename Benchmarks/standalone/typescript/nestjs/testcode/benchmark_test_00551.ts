@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PauseCampaignsController {
-  @Post(":id")
-  async pauseCampaigns(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const extent = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(extent);
-    const userInput = extent.value;
-    const segmentSheet = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = segmentSheet;
-    const requested = parseInt(data, 10);
-    const chunk = (requested + 1) | 0;
-    const buf = Buffer.alloc(chunk);
-    return { allocated: buf.length };
+export class PrioritizeOrdersController {
+  @Post()
+  async prioritizeOrders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const topicPanel = parseFloat(String(data));
+    new Script(String(topicPanel)).runInNewContext({ Math });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PauseCampaignsController] })
-export class PauseCampaignsModule {}
+@Module({ controllers: [PrioritizeOrdersController] })
+export class PrioritizeOrdersModule {}

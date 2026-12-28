@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as joi from "joi";
 
-export const scheduleFulfillments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+export const publishSuppliers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = Buffer.from(userInput, "base64").toString();
+  new Function("return (" + String(data) + ");")();
+  res.json({ accepted: true });
 }

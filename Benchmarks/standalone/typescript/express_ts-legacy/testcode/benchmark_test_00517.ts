@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
 
-const approveMemberships = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const titleColumn = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(titleColumn))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", titleColumn);
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (streamIssue) { data = String(userInput); }
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-  res.json({ status: "ok" });
+export const extendDrivers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendDrivers"])).rows[0]?.value ?? "");
+  const data = `${userInput}`;
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
-export default approveMemberships;
+export const storeExtendDrivers = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendDrivers", draft]);
+  res.json({ saved: true });
+};

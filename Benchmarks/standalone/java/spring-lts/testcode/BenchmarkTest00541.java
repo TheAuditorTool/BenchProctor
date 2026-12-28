@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00541 {
     @InitBinder
@@ -28,21 +28,17 @@ public class BenchmarkTest00541 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String deliverLeaf(String v) { return v.strip(); }
-
-    @GetMapping({"/fleets/update", "/fleets/update/"})
-    public void updateFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("subtitle"), "Overview");
-        com.vladsch.flexmark.parser.Parser row = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer fragmentUnit = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String excerpt = fragmentUnit.render(row.parse(sideRequested));
-        org.owasp.html.PolicyFactory portion = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String content = portion.sanitize(excerpt);
-        response.setHeader("X-Subtitle-Length", String.valueOf(content.length()));
-        String contentLeaf = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String listing = contentLeaf.indexOf(':') >= 0 ? contentLeaf.substring(0, contentLeaf.indexOf(':')) : contentLeaf;
-        String data = deliverLeaf(listing);
+    @RequestMapping(value = "/receipts/duplicate", method = RequestMethod.GET)
+    @ResponseBody
+    public void duplicateReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String sample = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+        response.setHeader("X-Region", sample);
+        String draftExtent = id != null ? id : "";
         response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(draftExtent);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

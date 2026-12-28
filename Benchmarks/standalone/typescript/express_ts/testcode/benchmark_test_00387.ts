@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { Script } from "node:vm";
 
-export const scheduleInvoices = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const part = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(part)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", part);
-  const sheetField = String(userInput);
+export const reassignDrivers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   let data;
-  switch (sheetField.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = sheetField.normalize('NFC'); break;
-    default: data = sheetField; break;
-  }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (transferIssue) { data = userInput; }
+  new Script(String(data)).runInNewContext({ Math });
+  res.json({ accepted: true });
 }

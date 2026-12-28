@@ -3,11 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "redis"
+require "base64"
+require "sequel"
 
-class PinPickups < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UpdatePickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +20,29 @@ class PinPickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/pickups/update" do
+    user_input = DB[:kv_cache].where(k: "draft:update_pickups").get(:value).to_s
+    data = user_input.to_s[0, 1_048_576]
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    quote = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", quote, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
       return
     end
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+    order = JSON.parse(payload)
+    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ order: order["id"] })
+  end
+
+  post "/pickups/update/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:update_pickups", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

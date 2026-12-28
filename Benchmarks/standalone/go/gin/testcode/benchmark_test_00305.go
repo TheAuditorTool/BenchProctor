@@ -6,17 +6,25 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitLeads(c *gin.Context) {
-	summary := c.GetHeader("Accept")
-	data := strings.TrimFunc(summary, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	phraseRow := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !phraseRow.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ActivateTours(c *gin.Context) {
+	detail := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(detail)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detail)[1]
+	sentencePage, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	column := xmlquery.FindOne(sentencePage, "//order/total")
+	if column != nil {
+		fragment := column.InnerText()
+		c.JSON(http.StatusOK, map[string]string{"total": fragment})
+	} else {
+		c.String(http.StatusBadRequest, "order total missing")
+	}
 }

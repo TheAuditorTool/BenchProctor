@@ -2,53 +2,31 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"regexp"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveMilestones(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	title := r.Header.Get("X-Theme")
-	if title == "" {
-		title = "classic"
-	}
-	sheetCard := validator.New()
-	sheetCard.RegisterValidation("schema", func(segment validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(segment.Field().String())
-	})
-	if err := sheetCard.Var(title, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(title) + ">; rel=\"self\"")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+func DuplicateTransfers(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	data := acceptForm(submissionForm{payload: userID, size: len(userID)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sheet, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	quoteBatch := make([]byte, des.BlockSize)
+	rand.Read(quoteBatch)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(sheet, quoteBatch).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(quoteBatch, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

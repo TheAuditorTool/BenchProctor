@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
 const zod = require("zod");
+const express = require("express");
 
-async function summarizeDevices(req, res) {
-  const requestValue = req.params.id || "";
+async function suspendPayments(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+  const sample = [];
+  sample.push(String(userInput));
+  const data = sample.join("");
+  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = summarizeDevices;
+const router = express.Router();
+router.post("/suspend", suspendPayments);
+module.exports = router;

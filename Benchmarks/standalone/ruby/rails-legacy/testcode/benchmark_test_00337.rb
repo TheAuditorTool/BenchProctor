@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "nokogiri"
 
-class PinEnrollmentsController < ApplicationController
+class MergeCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,13 @@ class PinEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_enrollments
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def merge_carriers
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash) && report["owner"] == session[:user].to_s
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    render json: { report: report["body"] }
+    sentence = ->(entry_page) { entry_page.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = sentence.call(user_input)
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
+    render json: { values: values }
   end
 end

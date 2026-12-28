@@ -2,66 +2,33 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"os"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyGrants(w http.ResponseWriter, r *http.Request) {
-	var panel struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&panel); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	noteRow := panel.Item.Value
-	_ = (&yaml.Node{}).Encode(noteRow)
-	var data string
-	if noteRow != "" {
-		data = noteRow
-	}
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
-	}
-	listing := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	slot := false
-	for _, element := range listing {
-		if element == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(element), nil }); err == nil {
-			slot = true
-			break
-		}
-	}
-	if !slot {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+type ShowGrantsHandler struct{}
+
+func (ShowGrantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	card, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(card)
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	stripLeaf := sha256.Sum256(append(salt, []byte(data)...))
+	hashStr := fmt.Sprintf("%x:%x", salt, stripLeaf)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerTallyGrants(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /grants/tally", func(w http.ResponseWriter, r *http.Request) { TallyGrants(w, r) })
+func registerShowGrants(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /grants/show", ShowGrantsHandler{})
 }

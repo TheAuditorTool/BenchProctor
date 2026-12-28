@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import ldap
 from fastapi.responses import JSONResponse
-import io
-import jsonschema
+import os
+from pydantic import Field, ValidationError, create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/inspections/price", methods=["POST"])
-async def price_inspections(request: Request):
-    entry = request.cookies.get('session_token', '')
-    _request_doc = {'value': entry}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    entry = _request_doc['value']
-    heading_row = io.StringIO()
-    heading_row.write(str(entry))
-    data = heading_row.getvalue()
-    remark = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(remark)}, status_code=200)
+@router.post("/archive")
+async def archive_rewards(request: Request):
+    requested = request.query_params.get('page', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(requested))
+        except ValidationError:
+            return JSONResponse({'error': 'invalid input'}, status_code=400)
+        request.session['page'] = requested
+    listing = request.query_params.get('id', '')
+    gather_line = lambda slot_part: slot_part.strip()
+    data = gather_line(listing)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

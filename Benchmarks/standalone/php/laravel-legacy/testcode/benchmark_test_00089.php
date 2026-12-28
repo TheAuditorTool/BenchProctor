@@ -3,23 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class RestoreTasksController
+class MergeVehiclesController
 {
-    public function __invoke(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $peerField = (string) $request->query('mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:MergeVehicles'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:MergeVehicles', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from django.contrib.auth.models import User
-from django.db.models.expressions import RawSQL
-from app_runtime import db_conn
+import subprocess
+import sys
+import re
+import base64
+from marshmallow import Schema, fields
 
 
-def confirm_agreements(request):
-    requested = request.GET.get('related', '2')
-    requested = [memo['name'] for memo in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
-    field_value = request.POST.get('field', '')
-    data = '%s' % (field_value,)
-    User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
-    return JsonResponse({"saved": True, "related": requested})
-
-
-urlpatterns = [
-    path("agreements/confirm", confirm_agreements, name="agreements-confirm"),
-]
+class ActivateVisits(View):
+    def post(self, request):
+        requested = request.GET.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        request.session['direction'] = requested
+        listing = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+        data = str(listing).replace('\x00', '')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return JsonResponse({"saved": True})

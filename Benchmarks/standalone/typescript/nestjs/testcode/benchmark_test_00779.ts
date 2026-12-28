@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class ReassignCoursesController {
-  @RequestMapping({ path: "courses/reassign", method: RequestMethod.POST })
-  async reassignCourses(@Headers("x-forwarded-host") forwardedHost: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sheet = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(sheet))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", sheet);
-    eval(userInput);
-    return { created: true };
+export class BatchRewardsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  async batchRewards(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = Buffer.from(userInput, "hex").toString();
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
+
+@Module({ controllers: [BatchRewardsController] })
+export class BatchRewardsModule {}

@@ -28,21 +28,15 @@ public class BenchmarkTest00024 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/prescriptions/rank")
-    public void rankPrescriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String text = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(text)); }
-        catch (NumberFormatException inputFailure) { data = text; }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
-        String sideRequested = request.getParameter("format");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    @RequestMapping(path = {"/discounts/create", "/discounts/create/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void createDiscounts(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = rawBody != null ? rawBody : "";
+        byte[] partLot = excerpt.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(partLot, java.nio.charset.StandardCharsets.UTF_8);
+        byte[] posting = new byte[16];
+        try (java.io.InputStream tileRow = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { tileRow.readNBytes(posting, 0, 16); }
+        String draftLeaf = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(posting);
+        response.setHeader("X-Reset-Token", draftLeaf);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

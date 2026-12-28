@@ -11,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00206 {
+    private static class LedgerStack {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LedgerStack() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,16 +33,15 @@ public class BenchmarkTest00206 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/lessons/suspend", "/lessons/suspend/"}, method = RequestMethod.GET)
-    public void suspendLessons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = originValue;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        int requested = Integer.parseInt(data);
-        long allocSize = (long) requested + 1;
-        if (allocSize > Integer.MAX_VALUE) { response.sendError(422, "size out of range"); return; }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @RequestMapping(value = "/itineraries/track", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void trackItineraries(@RequestBody LedgerStack req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        String passageBlock = segment.matches("^(noop|identity|passthrough|echo)$") ? segment : "noop";
+        String clauseField = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(passageBlock, "0");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(clauseField).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

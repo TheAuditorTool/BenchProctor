@@ -28,17 +28,14 @@ public class BenchmarkTest00490 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/vouchers/merge", "/vouchers/merge/"}, method = RequestMethod.GET)
-    public void mergeVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(draft);
-        String data = java.util.stream.Stream.of(draft, "default").filter(phraseUnit -> !phraseUnit.isBlank()).findFirst().orElse("");
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            String panel = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
-            response.setHeader("X-Section", panel);
-        }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+    @GetMapping({"/forecasts/reassign", "/forecasts/reassign/"})
+    public void reassignForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(note)); }
+        catch (NumberFormatException lookupFailure) { data = note; }
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
         javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
         javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
         String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));

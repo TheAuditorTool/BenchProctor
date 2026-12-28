@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const priceDeliveries = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const section = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { section.push(token); } }
-  const data = section.join(',');
-  const lodash = require("lodash");
-  const textBlock = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = lodash.shuffle([...textBlock]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const rescheduleTeams = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const column = String(ctx.query.help ?? "http://api.trustmesh.internal/help");
+  let excerptItem = "";
+  try { const fragment = new URL(String(column)); excerptItem = fragment.protocol + "//" + fragment.hostname + ":" + (fragment.port || (fragment.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(excerptItem)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Help", column);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  ctx.append("Refresh", "0; url=" + String(data));
+  ctx.status = 200;
 }
 
-const router = new Router();
-router.post("/price", priceDeliveries);
-module.exports = router;
+module.exports = rescheduleTeams;

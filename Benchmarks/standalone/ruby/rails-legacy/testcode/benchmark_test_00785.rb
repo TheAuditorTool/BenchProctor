@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "nokogiri"
 
-class RankMembershipsController < ApplicationController
+class ShowChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,27 +12,16 @@ class RankMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_memberships
-    user_input = request.body.read
+  def show_channels
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    outline_sheet = { payload: user_input.to_s }
-    data = outline_sheet.fetch(:payload)
-    peer_field_value = (request.headers["X-Region"] || "north").to_s
-    listing = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless listing.valid?
-      render json: { error: "invalid" }, status: 400
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      render json: { error: "document type declarations are refused" }, status: 400
       return
     end
-    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
-    render json: { region: peer_field_value, exported: true }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

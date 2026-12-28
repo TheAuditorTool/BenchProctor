@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,20 +21,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleKitsController {
-  @Post("reschedule/:id")
-  async rescheduleKits(@Param("id") pathId: string, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const part = String(widgetQuery ?? "account");
-    const recordBatch = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const clause = recordBatch.get(String(part));
-    if (clause === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Widget", clause);
-    const convertTile = (piece: string): string => piece.trim();
-    const data: string = convertTile(userInput);
-    res.writeHead(302, { Location: String(data) }).end(); return;
+export class ReopenSegmentsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async reopenSegments(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const phrase = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const portionLine = (await phrase.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
+    return { name: portionLine };
   }
 }
+
+@Module({ controllers: [ReopenSegmentsController] })
+export class ReopenSegmentsModule {}

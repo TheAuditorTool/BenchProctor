@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import xml.etree.ElementTree as ET
-import re
-from fastapi.responses import JSONResponse
-import base64
-import jsonschema
+from fastapi import APIRouter, Request
+from fastapi import HTTPException
+import json
+from pydantic import create_model
 
 
-class BulletinLine:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def price_lessons(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    data = BulletinLine(basic_user).value
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+
+@router.post("/terms/rank")
+async def rank_terms(request: Request):
+    sentence = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data = '%s' % (sentence,)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

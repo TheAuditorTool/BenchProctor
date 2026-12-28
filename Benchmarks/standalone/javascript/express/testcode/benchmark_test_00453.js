@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 const childProcess = require("child_process");
-const express = require("express");
+const zod = require("zod");
 
-async function pinParcels(req, res) {
-  const userInput = req.body?.field || "";
-  const portion = String(req.query.ratio ?? "0.5");
-  const headingLeaf = parseFloat(String(portion));
-  res.set("X-Ratio", String(headingLeaf));
-  function tidyBlock(sheet) { return String(sheet).normalize("NFC"); }
-  const data = tidyBlock(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+async function createTenants(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const rowColumn = String(req.query.ratio ?? "0.5");
+  const columnPiece = parseFloat(String(rowColumn));
+  res.set("X-Ratio", String(columnPiece));
+  const data = `${userInput}`;
+  const fragmentPage = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  childProcess.execFileSync(process.execPath, ["-e", String(fragmentPage)], { encoding: "utf8", timeout: 5000 });
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/pin", pinParcels);
-module.exports = router;
+module.exports = { createTenants };

@@ -6,26 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-struct roster_lot { const char *cell; };
-static const char *combine_row(const struct roster_lot *sample_item) { const char *draft = sample_item->cell; while (*draft == ' ') draft++; return draft; }
+static void assemble_slip(char *content, size_t listing_leaf, const char *memo) { size_t entry = 0; for (; *memo != '\0' && entry + 1 < listing_leaf; ++memo) { if (*memo == '%' && isxdigit((unsigned char)memo[1]) && isxdigit((unsigned char)memo[2])) { char _hex[3] = { memo[1], memo[2], '\0' }; content[entry++] = (char)strtol(_hex, NULL, 16); memo += 2; } else content[entry++] = *memo == '+' ? ' ' : *memo; } content[entry] = '\0'; }
 
-void restore_fulfillments(int argc, char **argv)
+void reassign_addresses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("view: %s\n", _opt_text);
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct roster_lot subject = { user_input };
-    const char *data = combine_row(&subject);
-    char _dst[32] = "greeting: ";
-    strcat(_dst, data);
-    printf("%s\n", _dst);
+    char data[512];
+    assemble_slip(data, sizeof(data), user_input);
+    unsigned long long _token;
+    int column_page = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (column_page < 0) return;
+    ssize_t column_group = read(column_page, &_token, sizeof(_token));
+    close(column_page);
+    if (column_group != (ssize_t)sizeof(_token)) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_addresses(argc, argv);
+    return 0;
 }

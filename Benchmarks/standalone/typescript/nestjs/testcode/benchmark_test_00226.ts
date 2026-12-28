@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,26 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("inspections")
+@Controller({ path: "timesheets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldInspectionsController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdInspections(@Headers("x-forwarded-host") forwardedHost: string, @Query("tab") tabQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const outline = String(tabQuery ?? "orders");
-    const sheetRow = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const part = sheetRow.get(String(outline));
-    if (part === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Tab", part);
-    const data = userInput != null ? userInput : '';
-    const section = String(data);
-    if (!section.startsWith("/") || section.startsWith("//") || section.includes("\\") || /[\x00-\x20]/.test(section)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.set("Refresh", "0; url=" + String(section)).end(); return;
+export class RankTimesheetsController {
+  @Post("rank")
+  @UseInterceptors(AnyFilesInterceptor())
+  async rankTimesheets(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    const requested = parseInt(data, 10);
+    const portion = (requested + 1) | 0;
+    const buf = Buffer.alloc(portion);
+    return { allocated: buf.length };
   }
 }
-
-@Module({ controllers: [HoldInspectionsController] })
-export class HoldInspectionsModule {}

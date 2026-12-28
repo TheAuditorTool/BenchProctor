@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
 
-class PublishFleets < Sinatra::Base
+class LockKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +17,14 @@ class PublishFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    extent = OpenSSL::Cipher::AES.new(256, :GCM)
-    extent.encrypt
-    extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, extent.key_len]
-    iv = extent.random_iv
-    item_page = iv + extent.update(data.to_s) + extent.final + extent.auth_tag
+  post "/kits/lock" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    quote_sheet = Float(data, exception: false).to_s
+    settings.set(:announcement, quote_sheet.to_s)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(item_page) })
+    JSON.generate({ status: "ok" })
   end
 end

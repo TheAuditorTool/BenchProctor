@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00070 {
+    private static class LedgerStrip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LedgerStrip() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,26 +33,24 @@ public class BenchmarkTest00070 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/portfolios/show", method = RequestMethod.GET)
+    @RequestMapping(value = "/patients/split", method = RequestMethod.POST, consumes = "application/json")
     @ResponseBody
-    public void showPortfolios(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Locale");
-        if (sideRequested != null) {
-            class LedgerExtent {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String slot;
-                LedgerExtent(String slot) { this.slot = slot; }
-            }
-            javax.validation.Validator itemLine = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!itemLine.validate(new LedgerExtent(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-            response.setHeader("X-Locale", sideRequested);
+    public void splitPatients(@RequestBody LedgerStrip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data;
+        if (extent.length() > 65536) { data = extent.substring(0, 65536); }
+        else { data = extent; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("cover"), "index.html");
+        java.nio.file.Path noteLeaf = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path snapshot = noteLeaf.resolve(sideRequested).normalize();
+        if (!snapshot.startsWith(noteLeaf)) { response.sendError(403); return; }
+        String sideCheckedPath = snapshot.toString();
+        response.setHeader("X-Cover-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
+        try (java.io.InputStream caption = new java.io.FileInputStream("/var/app/data/" + data)) {
+            response.setHeader("X-File-Bytes", String.valueOf(caption.readAllBytes().length));
         }
-        String card = sessionToken != null ? sessionToken : "";
-        String data = normalize(card);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

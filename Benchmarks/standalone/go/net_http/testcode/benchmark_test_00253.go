@@ -2,52 +2,39 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReopenInspectionsHandler struct{}
+type ReassignSegmentsHandler struct{}
 
-func (ReopenInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	view := r.Header.Get("X-View")
-	if view == "" {
-		view = "summary"
+func (ReassignSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": title})
+	data := title
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	phrase := validator.New()
-	phrase.RegisterValidation("schema", func(captionSheet validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(captionSheet.Field().String())
-	})
-	if err := phrase.Var(view, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(view) + ">; rel=\"self\"")
-	notice := r.Header.Get("Origin")
-	data, err := strconv.Unquote(notice)
-	if err != nil {
-		data = notice
+	if shippingProfile.Address != nil {
+		shippingCity := shippingProfile.Address.City
+		RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	} else {
+		http.Error(w, "shipping address missing", http.StatusBadRequest)
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReopenInspections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /inspections/reopen", ReopenInspectionsHandler{})
+func registerReassignSegments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /segments/reassign", ReassignSegmentsHandler{})
 }

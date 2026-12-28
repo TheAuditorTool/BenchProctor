@@ -1,35 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <libpq-fe.h>
+#include <cstring>
+#include <vector>
+#include <sstream>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/blowfish.h>
 
-void reconcile_positions(int, char **)
+void duplicate_promotions(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    for (std::string::size_type sentence = 0; sentence < user_input.size(); ++sentence) {
-        if (user_input[sentence] == '%' && sentence + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(sentence + 1, 2).c_str(), nullptr, 16));
-            sentence += 2;
-        } else { data.push_back(user_input[sentence]); }
-    }
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "account store unavailable" << std::endl; return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"accounts\": ") + _accounts + "}" << std::endl;
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::ostringstream heading;
+    heading << user_input;
+    std::string data = heading.str();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    BF_KEY passage_group;
+    BF_set_key(&passage_group, 16, _ckey);
+    std::vector<unsigned char> block(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
+    block.insert(block.end(), 8 - block.size() % 8, static_cast<unsigned char>(8 - block.size() % 8));
+    unsigned char _cout[520];
+    std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+    BF_cbc_encrypt(block.data(), _cout, static_cast<long>(block.size()), &passage_group, _civ, BF_ENCRYPT);
+    _wire.append(reinterpret_cast<const char *>(_cout), block.size());
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_promotions(argc, argv);
+    return 0;
 }

@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <stdexcept>
 #include "httplib.h"
 
-void review_orders(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = req.get_param_value("sort");
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::printf(data.c_str());
-    std::printf("\n");
-    res.set_content("ok", "text/plain");
-}
+struct NotifyPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_review_orders(httplib::Server &svr)
+void NotifyPayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/orders/review", [](const httplib::Request &req, httplib::Response &res) { review_orders(req, res); });
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string entry;
+    for (char _c : data) {
+        if (_c == '&') entry += "&amp;";
+        else if (_c == '<') entry += "&lt;";
+        else if (_c == '>') entry += "&gt;";
+        else entry.push_back(_c);
+    }
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + entry + "\">" + entry + "</div>", "text/html");
 }

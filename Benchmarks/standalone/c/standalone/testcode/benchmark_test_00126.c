@@ -6,35 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
 
-void track_tours(int argc, char **argv)
+void reopen_deliveries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t entry;
-    const char *remark_unit = "admin";
-    if (regcomp(&entry, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&entry, data, 0, NULL, 0) == 0) remark_unit = data;
-        regfree(&entry);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("page=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long draft = 0;
+    const char *fragment_column = getenv("CONTENT_LENGTH");
+    if (fragment_column != NULL) draft = strtol(fragment_column, NULL, 10);
+    if (draft > 0) {
+        size_t remark = (size_t)draft < sizeof(user_input_buf) - 1 ? (size_t)draft : sizeof(user_input_buf) - 1;
+        size_t column = fread(user_input_buf, 1, remark, stdin);
+        user_input_buf[column] = '\0';
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", remark_unit);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = user_input_buf;
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(user_input, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', strnlen(_buf, _span));
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
+}
+
+int main(int argc, char **argv)
+{
+    reopen_deliveries(argc, argv);
+    return 0;
 }

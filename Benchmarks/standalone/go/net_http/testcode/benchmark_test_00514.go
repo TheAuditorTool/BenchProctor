@@ -2,46 +2,46 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitReviews(w http.ResponseWriter, r *http.Request) {
-	segment := r.Header.Get("Origin")
-	data := segment
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func MergeGuests(w http.ResponseWriter, r *http.Request) {
+	if sample := r.Header.Get("X-Shipment-Token"); sample != "" {
+		titleField := jwt.MapClaims{}
+		notice := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(sample, titleField, func(segmentSheet *jwt.Token) (interface{}, error) {
+			columnItem := notice[fmt.Sprint(segmentSheet.Header["kid"])]
+			if columnItem == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(columnItem), nil
+		})
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Parcel", fmt.Sprint(titleField["parcel"]))
 	}
-	rowEntry := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !rowEntry.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	contentSlip := r.Header.Get("User-Agent")
+	_, _ = bson.Marshal(bson.M{"value": contentSlip})
+	outlinePanel := os.Getenv("JWT_SIGNING_KEY")
+	if outlinePanel == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(contentSlip, claims, func(*jwt.Token) (interface{}, error) { return []byte(outlinePanel), nil }); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }
 
-func registerSubmitReviews(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /reviews/submit", func(w http.ResponseWriter, r *http.Request) { SubmitReviews(w, r) })
+func registerMergeGuests(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /guests/merge", func(w http.ResponseWriter, r *http.Request) { MergeGuests(w, r) })
 }

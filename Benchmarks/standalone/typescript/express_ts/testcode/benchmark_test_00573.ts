@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as zod from "zod";
+import axios from "axios";
 
-export const reserveLoans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = userInput;
-  const data = (snapshot && snapshot.length > 0) ? snapshot : 'default';
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+export const showVouchers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const phrase: string = String(userInput);
+  const fragmentPage: string[] = [];
+  let listing = 0;
+  while (listing < phrase.length) { fragmentPage.push(phrase.slice(listing, listing + 4096)); listing += 4096; }
+  const data: string = fragmentPage.join('');
+  https.globalAgent.options.rejectUnauthorized = true;
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((portionRecord: string) => fs.readFileSync(path.join("/etc/app/tls/certs", portionRecord)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ accepted: true });
 }

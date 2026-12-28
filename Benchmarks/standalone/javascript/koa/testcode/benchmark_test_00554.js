@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const reconcileClaims = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  ctx.body = { token }; return;
+const notifyGuests = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subject = String(ctx.query.archived ?? "false");
+  const clauseRow = ["true", "1", "yes", "on"].includes(String(subject).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", clauseRow);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(userInput) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = reconcileClaims;
+const router = new Router();
+router.post("/notify/:id", notifyGuests);
+module.exports = router;

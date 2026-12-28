@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
-from cryptography.hazmat.primitives.ciphers import Cipher
-from fastapi.responses import JSONResponse
-import os
+from fastapi import APIRouter, Request
 import hashlib
+from fastapi.responses import JSONResponse
 
 
-async def summarize_packages(request: Request):
-    quote = request.headers.get('x-forwarded-for', '')
-    data = f'{quote!s}'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    element_field = ARC4(key)
-    fragment = Cipher(element_field, mode=None).encryptor()
-    ciphertext = fragment.update(str(data).encode()) + fragment.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+async def update_inspections(request: Request):
+    extent = request.headers.get('accept', '')
+    subject_leaf = []
+    for snapshot in str(extent).split(','):
+        subject_leaf.append(snapshot.strip())
+    data = ','.join(subject_leaf)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/inspections/update", update_inspections, methods=["POST"])

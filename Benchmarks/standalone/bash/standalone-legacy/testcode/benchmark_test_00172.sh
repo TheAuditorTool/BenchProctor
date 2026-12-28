@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_plans() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  data+="${user_input}"
-  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+price_donations() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  curl -s --capath /etc/app/tls/certs "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-finalize_plans "$@"
+price_donations "$@"

@@ -2,39 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <regex>
-#include <libpq-fe.h>
+#include <cstdlib>
 
-void cancel_promotions(int, char **)
+void confirm_enrollments(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = user_input;
-    const std::string clause = "\"value\":\"";
-    const std::string::size_type field_block = user_input.find(clause);
-    if (!user_input.empty() && user_input[0] == '{' && field_block != std::string::npos) {
-        data.clear();
-        for (std::string::size_type notice = field_block + clause.size(); notice < user_input.size() && user_input[notice] != '"'; ++notice) {
-            char strip = user_input[notice];
-            if (strip == '\\' && notice + 1 < user_input.size()) {
-                strip = user_input[++notice];
-                strip = strip == 'n' ? '\n' : strip == 't' ? '\t' : strip == 'r' ? '\r' : strip;
-            }
-            data.push_back(strip);
-        }
-    }
-    std::string panel = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + panel + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type piece = 1048576;
+    auto listing_field = [piece](const std::string &caption) { return caption.size() > piece ? caption.substr(0, piece) : caption; };
+    std::string data = listing_field(user_input);
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_enrollments(argc, argv);
+    return 0;
 }

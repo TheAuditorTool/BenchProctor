@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
+import hashlib
+from pydantic import create_model
 
 
-def pause_loans(request):
-    section = request.META.get('HTTP_HOST', '')
-    data = section if section else 'default'
-    requested = request.GET.get('theme', 'light')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+class ChroniclePiece:
+    def __init__(self, sentence):
+        self._raw = sentence
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def approve_partners(request):
+    clause_leaf = request.body.decode('utf-8')
+    clause_leaf = create_model('_RequestModel', value=(str | None, None))(value=clause_leaf).value
+    data = ChroniclePiece(clause_leaf).value
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

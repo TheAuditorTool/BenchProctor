@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const reconcileRefunds = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const entry = [];
-  const recastSlip = (sampleBlock) => { entry.push(sampleBlock); };
-  String(userInput).split("\n").forEach(recastSlip);
-  const data = entry.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const reopenShipments = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const cell = new Set(["config.json", "index.html", "readme.md"]);
+  if (!cell.has(data)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
   ctx.body = { ack: true };
 }
 
-module.exports = { reconcileRefunds };
+const router = new Router();
+router.post("/reopen", reopenShipments);
+module.exports = router;

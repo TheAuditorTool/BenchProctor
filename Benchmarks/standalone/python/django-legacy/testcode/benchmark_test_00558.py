@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib import messages
-from marshmallow import Schema, fields
+import uuid
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def pause_parcels(request):
-    posting = request.COOKIES.get('session_token', '')
-    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-    data = '%s' % (posting,)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+def suspend_partners(request):
+    paragraph = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = '%s' % str(paragraph)
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

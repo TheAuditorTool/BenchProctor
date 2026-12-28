@@ -6,21 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
 
-void extend_units(int argc, char **argv)
+void reschedule_promotions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t heading = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, heading);
-    data[heading] = '\0';
-    struct timespec entry_group;
-    if (clock_gettime(CLOCK_REALTIME, &entry_group) != 0) return;
-    long long section = (long long)entry_group.tv_sec * 1000000LL + entry_group.tv_nsec / 1000;
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %lld\n", section);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *listing = data; *listing; ++listing) if (*listing == '\t') *listing = ' ';
+    EVP_MD *detail_piece = EVP_MD_fetch(NULL, "BLAKE2B-512", NULL);
+    unsigned char _digest[64];
+    unsigned int paragraph = 0;
+    int excerpt = detail_piece != NULL && EVP_Digest(data, strlen(data), _digest, &paragraph, detail_piece, NULL) == 1;
+    EVP_MD_free(detail_piece);
+    if (!excerpt) return;
+    for (unsigned int _i = 0; _i < paragraph; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_promotions(argc, argv);
+    return 0;
 }

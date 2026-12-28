@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-async function transferReceipts(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const data = nodeUtil.format("%s", userInput);
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+async function approveDeliveries(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const title = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(title))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", title);
+  const cellExtent = [];
+  cellExtent.push(String(userInput));
+  const data = cellExtent.join("");
+  const recordLot = parseFloat(String(data));
+  eval(recordLot);
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/receipts/transfer").post(transferReceipts);
-};
+module.exports = { approveDeliveries };

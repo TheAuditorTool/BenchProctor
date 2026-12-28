@@ -4,15 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class ArchiveBatchesController
+#[Route(name: 'expenses_', path: '/expenses')]
+class DuplicateExpensesController
 {
-    public function __invoke(Request $request)
+    #[Route('/duplicate', methods: ['POST'])]
+    public function duplicateExpenses(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $card): string => strtoupper($card[0]), (string) $userInput);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $panel);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

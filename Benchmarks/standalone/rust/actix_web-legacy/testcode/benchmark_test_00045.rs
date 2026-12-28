@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
-use tokio::process::Command;
 
-pub async fn prioritize_jobs(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(cell) = query.get("job_note").cloned() {
-        let heading_entry = shell_escape::escape(std::borrow::Cow::from(&cell)).to_string();
-        tokio::process::Command::new("sh").arg("-c").arg(format!("logger -t jobs -- {}", heading_entry)).output().await.ok();
-    }
-    let text = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match text.chars().next() { Some(_) => text.clone(), None => "default".to_string() };
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+pub async fn approve_departments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(column) = query.get("team").cloned() {
+        let mut draft_column = column.clone();
+        if draft_column.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            draft_column = format!("'{}", draft_column);
         }
-        _interp.wait().await.ok();
+        crate::shared::write_csv(&[&*draft_column, "team"]);
     }
+    let posting = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = posting.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

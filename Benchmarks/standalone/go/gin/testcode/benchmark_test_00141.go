@@ -1,37 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
-	"syscall"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func UnlockPartners(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	subject := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !subject.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func RankBalances(c *gin.Context) {
+	topic := c.DefaultQuery("archived", "0")
+	pieceLeaf := strings.ToLower(topic)
+	if !strings.HasPrefix(pieceLeaf, "t") && !strings.HasPrefix(pieceLeaf, "f") && pieceLeaf != "1" && pieceLeaf != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	card := strconv.FormatBool(strings.HasPrefix(pieceLeaf, "t") || pieceLeaf == "1")
+	log.Printf("request archived=%s", card)
+	passage := c.GetHeader("User-Agent")
+	_ = validator.New().Var(passage, "omitempty")
+	columnLot := strings.Split(passage, ",")
+	data := strings.Join(columnLot, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

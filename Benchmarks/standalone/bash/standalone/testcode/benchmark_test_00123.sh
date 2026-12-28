@@ -1,14 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_payments() {
-  user_input="$HTTP_COOKIE"
-  column="${user_input}"
-  adapt_leaf() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
-  data=$(adapt_leaf)
-  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+lock_shipments() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data="${user_input:-default}"
+  page="$data"; remark_block=""
+  for ((sentence = 0; sentence < ${#page}; sentence++)); do
+    chunk_tile=${page:sentence:1}
+    case "$chunk_tile" in [a-zA-Z0-9.~_-]) remark_block+="$chunk_tile";; *) printf -v section_unit '%%%02X' "'$chunk_tile"; remark_block+="$section_unit";; esac
+  done
+  quote_extent="https://cdn.example.com/catalog/$remark_block"
+  curl -s --max-time 10 -- "$quote_extent"
 }
 
-list_payments "$@"
+lock_shipments "$@"

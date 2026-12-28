@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Query;
-use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn transfer_carts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(section) = params.get("docs_url").cloned() {
-        let Ok(note_line) = url::Url::parse(&section) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        if !note_line.username().is_empty() || note_line.password().is_some() || section.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let row = format!("{}://{}:{}", note_line.scheme(), note_line.host_str().unwrap_or_default(), note_line.port_or_known_default().unwrap_or_default());
-        static PRIMER_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !PRIMER_STACK.is_match(&row) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("docs_url set to {}", section);
+pub async fn list_registrations(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let item = {
+        let mut page_tile = String::new();
+        if let Ok(Some(notice)) = multipart.next_field().await {
+            page_tile = notice.text().await.unwrap_or_default();
+        }
+        page_tile
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let data = format!("{:.65535}", item);
+    if let Some(row) = params.get("group").cloned() {
+        static PRIMER_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !PRIMER_ENTRY.is_match(&row) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("group={}", row));
     }
-    let card = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", card).ok();
-    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    axum::response::Redirect::temporary(data.as_str()).into_response()
+    crate::shared::write_csv(&[&*data, "data"]);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

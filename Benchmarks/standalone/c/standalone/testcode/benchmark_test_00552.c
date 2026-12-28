@@ -7,21 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-static void tidy_column(char **summary) { free(*summary); }
-
-void restore_contacts(int argc, char **argv)
+void batch_installments(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy __attribute__((cleanup(tidy_column))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("format: %s\n", _opt_copy);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    char *_p __attribute__((cleanup(tidy_column))) = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing format %s\n", _opt_text);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    char _dst[16];
+    if (strlen(data) < sizeof(_dst)) strcpy(_dst, data);
+    else _dst[0] = '\0';
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    batch_installments(argc, argv);
+    return 0;
 }

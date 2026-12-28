@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pydantic import create_model
-from django.contrib.auth.models import User
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def restore_leads(request):
-    column = request.META.get('HTTP_ACCEPT', '')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    data = ' '.join(str(column).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+def estimate_allocations(request, path_param):
+    listing = path_param
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    lay_part = lambda tile_block: tile_block.strip()
+    data = lay_part(listing)
+    db_conn.executemany('UPDATE "' + str(data).replace('"', '""') + '" SET locked = 1', [()])
+    db_conn.commit()
     return JsonResponse({"saved": True})

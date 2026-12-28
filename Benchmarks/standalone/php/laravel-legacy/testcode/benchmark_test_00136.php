@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ConfirmWorkordersController
+class SuspendWishlistsController
 {
-    public function confirmWorkorders(Request $request)
+    public function suspendWishlists(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $section);
-        $data = $section[1];
-        $segmentPage = realpath('/var/app/data/' . $data);
-        if ($segmentPage === false || strpos($segmentPage, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $content = file_get_contents($segmentPage);
-        return response()->json(['content' => $content], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $topic = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $postingLot = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $clause = random_bytes(16);
+        $sentenceSlip = $clause . openssl_encrypt((string)$data, 'aes-256-cbc', $topic, OPENSSL_RAW_DATA, $clause);
+        $ciphertext = $sentenceSlip . hash_hmac('sha256', $sentenceSlip, $postingLot, true);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -28,16 +28,23 @@ public class BenchmarkTest00372 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/positions/review", "/positions/review/"}, method = RequestMethod.POST)
-    public void reviewPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        String data = chunk.replace("\u0000", "");
-        int partRow = Integer.parseInt(data);
-        int element = 0;
-        for (int cell = 0; cell < 24; cell++) { element += partRow; }
-        if (element > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(element));
+    @GetMapping({"/listings/split", "/listings/split/"})
+    public void splitListings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        String data = java.util.Arrays.stream(sample.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        javax.net.ssl.TrustManager[] clauseSheet = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] outline, String entry){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] outline, String entry){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext clause = javax.net.ssl.SSLContext.getInstance("TLS");
+        clause.init(null, clauseSheet, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(clause.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((columnTile, topic) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

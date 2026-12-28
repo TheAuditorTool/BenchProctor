@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "dry/schema"
+require "rexml/document"
 
-class ReviewBookings < Sinatra::Base
-  enable :sessions
+class ReconcileRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,26 +18,19 @@ class ReviewBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/bookings/review/*id") do
-    user_input = params[:id].to_s
-    peer_field_value = params[:project].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_project] = peer_owned_record
-    end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + user_input.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
+  post "/rentals/reconcile" do
+    user_input = request.cookies["session_token"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    sheet = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless sheet.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
+    part_row = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + part_row.to_s + "']")
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ region: peer_field_value, found: !account.nil? })
   end
 end

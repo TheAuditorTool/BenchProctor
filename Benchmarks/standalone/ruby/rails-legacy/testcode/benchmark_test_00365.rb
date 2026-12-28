@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "csv"
 
-class ShowBudgetsController < ApplicationController
+class ShowAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,12 @@ class ShowBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_budgets
-    user_input = (params[:item] || {})[:value].to_s
+  def show_addresses
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    return render json: { error: "not found" }, status: 404 if match.nil?
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    data, = user_input.to_s.partition("\0")
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

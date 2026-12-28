@@ -1,34 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <map>
 
-void tally_enrollments(int, char **)
+void reconcile_courses(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "operator=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> segment = {{"value", user_input}};
-    const std::map<std::string, std::string> record_part = {{"value", ""}, {"mode", "plain"}};
-    segment.insert(record_part.begin(), record_part.end());
-    std::string data = segment["value"];
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    _head = _buf.data();
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *card = std::getenv("APP_REQUEST_VALUE");
+    std::string data = card ? card : "";
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing format " << _opt_text << std::endl;
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_courses(argc, argv);
+    return 0;
 }

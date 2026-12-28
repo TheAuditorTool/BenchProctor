@@ -2,23 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <ctime>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-void estimate_grants(const httplib::Request &req, httplib::Response &res)
+struct ArchiveVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ArchiveVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("format");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "format=" << _opt_text << '\n';
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string remark_extent = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", remark_extent.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }

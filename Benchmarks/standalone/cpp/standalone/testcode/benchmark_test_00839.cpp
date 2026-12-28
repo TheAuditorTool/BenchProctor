@@ -2,29 +2,36 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
+#include <sqlite3.h>
 
-void list_kits(int, char **)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void prioritize_payouts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data = user_input.substr(0, 1048576);
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "view: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (std::strchr(_p, ';') != nullptr) break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = cpp_own(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string section = std::string("SELECT * FROM users WHERE name = '") + data + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, section.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_payouts(argc, argv);
+    return 0;
 }

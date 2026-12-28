@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
+require "socket"
 
-class ReviewClaimsController < ApplicationController
+class PrioritizeRostersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,21 @@ class ReviewClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_claims
-    user_input = (params[:variables] || {})[:input].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    tile = data.to_s.delete_prefix("/")
-    requested = "/var/app/data/" + tile.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      render json: { error: "not found" }, status: 404
+  def prioritize_rosters
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:prioritize_rosters"]))).to_s
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { preview: preview.to_s }
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    render json: { status: "ok" }
+  end
+
+  def store_prioritize_rosters
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:prioritize_rosters", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

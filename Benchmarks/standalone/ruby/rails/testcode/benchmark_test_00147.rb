@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class RestoreSuppliersController < ApplicationController
+class DuplicateEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,11 @@ class RestoreSuppliersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_suppliers
-    user_input = request.user_agent.to_s
+  def duplicate_estimates
+    user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    snapshot = Integer(data, exception: false).to_s
-    ActiveRecord::Base.lease_connection.exec_query("SELECT * FROM users WHERE id = '" + snapshot + "'", "SQL", [], prepare: true)
+    data = format("%<value>s", value: user_input)
+    JSON.parse(data)
     render json: { status: "ok" }
   end
 end

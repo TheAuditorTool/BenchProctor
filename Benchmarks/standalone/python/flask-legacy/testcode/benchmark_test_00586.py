@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import request, jsonify
-import os
-import functools
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-import jsonschema
+import ctypes
+from marshmallow import Schema, fields
 
 
-def list_contacts():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    panel = functools.partial(''.join, [str(forwarded_ip)])
-    data = panel()
-    memo_item = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(memo_item, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+def restate_panel(portion):
+    def tidy_block():
+        return portion.strip()
+    return tidy_block
+
+def plan_deposits():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    detail_line = restate_panel(upload_name)
+    data = detail_line()
+    requested = int(str(data))
+    element = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': element}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/deposits/plan", view_func=plan_deposits, methods=["POST"])

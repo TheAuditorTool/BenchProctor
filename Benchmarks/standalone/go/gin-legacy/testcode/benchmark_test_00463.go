@@ -2,30 +2,39 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/rand"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type HoldCategoriesHandler struct{}
-
-func (HoldCategoriesHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func PauseRatings(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		subject, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(subject))
+	}
+	detailField, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	var passage bytes.Buffer
-	passage.WriteString(cookieValue)
-	data := passage.String()
-	quoteField := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	page, memo := quoteField[data]
-	if !memo {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	http.RedirectHandler(page, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(detailField))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

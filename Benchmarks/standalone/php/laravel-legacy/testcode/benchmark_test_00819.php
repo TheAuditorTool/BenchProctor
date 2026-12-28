@@ -5,19 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenFacilitiesController
+class NotifyTimesheetsController
 {
-    public function __invoke(Request $request)
+    public function notifyTimesheets(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Next', '/orders');
-        $note = (string) $peerField;
-        if (!str_starts_with($note, '/') || str_starts_with($note, '//') || str_contains($note, '\\') || preg_match('/[\x00-\x20]/', $note)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        session(['last_next' => $note]);
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $draft = ['value' => $userInput];
+        $data = $draft['value'] ?? '';
+        $noticeLine = new \phpseclib3\Crypt\AES('gcm');
+        $noticeLine->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $noticeLine->setNonce($remarkCard = random_bytes(12));
+        $ciphertext = $remarkCard . $noticeLine->encrypt((string)$data) . $noticeLine->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

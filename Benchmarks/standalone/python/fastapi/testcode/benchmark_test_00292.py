@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import httpx
-import urllib.parse
+from fastapi import APIRouter, Request
+import re
+import json
 
 
-async def rate_rewards(request: Request):
-    field = request.cookies.get('session_token', '')
-    data = ' '.join(str(field).split())
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as row_line:
-        row_line.get('/health')
+router = APIRouter()
+
+
+@router.api_route("/shifts/batch", methods=["POST"])
+async def batch_shifts(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = '%s' % str(nested_value)
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}

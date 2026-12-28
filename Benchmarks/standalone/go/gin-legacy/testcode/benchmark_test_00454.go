@@ -2,31 +2,21 @@
 package testcode
 
 import (
-	"net/http"
+	"fmt"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReconcileOrders(c *gin.Context) {
-	notice := c.GetHeader("Authorization")
-	var captionPiece []string
-	for _, posting := range strings.Split(notice, ",") {
-		if posting != "" {
-			captionPiece = append(captionPiece, posting)
+func ShowPledges(c *gin.Context) {
+	draft := c.Param("id")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	data := strings.Join(captionPiece, ",")
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	data := strings.Map(toPlainSpace, draft)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

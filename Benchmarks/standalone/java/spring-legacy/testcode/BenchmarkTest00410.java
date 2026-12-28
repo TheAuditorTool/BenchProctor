@@ -28,20 +28,16 @@ public class BenchmarkTest00410 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00410.class);
-
-    @RequestMapping(path = {"/forecasts/schedule/{*pathId}"}, method = RequestMethod.GET)
-    public void scheduleForecasts(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(phrase);
-        String data = String.format("%.65536s", phrase);
-        double clausePage;
-        try { clausePage = Double.parseDouble(data); }
-        catch (NumberFormatException readCause) { response.sendError(400); return; }
-        String page = String.valueOf(clausePage);
-        String searchTerm = page.strip();
-        LOG.info("Search requested for " + searchTerm);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/tasks/unlock", "/tasks/unlock/"}, method = RequestMethod.GET)
+    public void unlockTasks(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        String data = java.net.URLDecoder.decode(sentence, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> sentenceStrip = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String field = sentenceStrip.get(data);
+        if (field == null) { response.sendError(400, "unknown destination"); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(field) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

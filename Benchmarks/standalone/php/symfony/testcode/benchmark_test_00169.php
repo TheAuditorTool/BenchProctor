@@ -4,15 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-class AssignSurveysController
+#[Route(name: 'shipments_', path: '/shipments')]
+class RankShipmentsController
 {
-    public function assignSurveys(Request $request, Connection $conn)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankShipments(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        if (!preg_match('#^[\\w\\s\'.-]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $heading = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $userInput . '\'')->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $heading], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn approve_benefits(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
+pub async fn detail_customers(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data = raw_body.replace("\t", " ");
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
-    let Some(display_name) = found else { return HttpResponse::NotFound().finish(); };
-    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    fn condense_card(column: String) -> String { column.trim().to_string() }
+    let data = condense_card(auth_header.clone());
+    let strip_column: [u8; 16] = rand::random();
+    let mut portion = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &strip_column, 600_000, &mut portion);
+    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(strip_column), hex::encode(portion));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

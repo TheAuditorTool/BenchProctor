@@ -2,33 +2,38 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	cryptorand "crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"strings"
+	"time"
 )
 
-func SummarizeBalances(w http.ResponseWriter, r *http.Request) {
-	var summary string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizeBalances").Scan(&summary)
-	contentLot := strings.Split(summary, ",")
-	data := strings.Join(contentLot, " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+type TrackShipmentsHandler struct{}
+
+func (TrackShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	text := r.PathValue("id")
+	var sectionUnit strings.Builder
+	fmt.Fprintf(&sectionUnit, "%s", text)
+	data := sectionUnit.String()
+	var tile [32]byte
+	if _, err := cryptorand.Read(tile[:]); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
-}
-
-func StoreSummarizeBalances(w http.ResponseWriter, r *http.Request) {
-	notice := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizeBalances", notice); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
+	fragment := rand.NewChaCha8(tile)
+	part := make([]byte, 8)
+	fragment.Read(part)
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(part)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerTrackShipments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /shipments/track/{id}", TrackShipmentsHandler{})
 }

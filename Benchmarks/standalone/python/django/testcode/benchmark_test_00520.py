@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib import messages
+import json
+from urllib.parse import unquote
+import jsonschema
 
 
-def estimate_budgets(request):
-    block = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    notice_page = str(block).split(',')
-    data = ' '.join(notice_page)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+def hold_fulfillments(request):
+    block = request.POST.get('field', '')
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    data = unquote(block)
+    fragment_part = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = fragment_part['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)

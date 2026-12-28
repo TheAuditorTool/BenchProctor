@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class ResumeCustomersController {
-  @RequestMapping({ path: "customers/resume", method: RequestMethod.POST })
-  async resumeCustomers(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const piece = String(timezoneQuery ?? "UTC");
-    const quoteGroup = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(piece));
-    if (!quoteGroup.success) { throw new BadRequestException({error:"invalid"}); }
-    const heading = quoteGroup.data;
-    res.set("X-Timezone", heading);
-    const [data] = String(userInput).split(',');
-    const snapshot = parseFloat(String(data));
-    Object.assign(req.session, { data: String(snapshot), expiresAt: Date.now() + 900000 });
+export class TallyPackagesController {
+  @Post("tally")
+  async tallyPackages(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
     return { created: true };
   }
 }

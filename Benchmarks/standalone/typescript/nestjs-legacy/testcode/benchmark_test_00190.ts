@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vehicles")
+@Controller("registrations")
 @UseFilters(FailureFilter)
-export class UpdateVehiclesController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async updateVehicles(@UploadedFile() file: Express.Multer.File, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const tenantParam = String(tenantQuery ?? "main");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const data = [String(userInput), ""].filter((quote) => quote.length > 0)[0] ?? "";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-    return { created: true };
+export class SuspendRegistrationsController {
+  @Post("suspend")
+  async suspendRegistrations(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = userInput != null ? userInput : '';
+    const portion = await require("bcrypt").hash(String(data), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, portion]);
+    return { username };
   }
 }
-
-@Module({ controllers: [UpdateVehiclesController] })
-export class UpdateVehiclesModule {}

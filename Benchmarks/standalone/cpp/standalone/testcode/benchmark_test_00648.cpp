@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
 
-void lock_tasks(int, char **)
+void approve_products(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string outline = (user_input == "/bin/echo" || user_input == "/bin/cat") ? user_input : std::string("/bin/echo");
-    std::cout.flush();
-    const char *fragment_panel[] = { outline.c_str(), nullptr };
-    execv(outline.c_str(), const_cast<char *const *>(fragment_panel));
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int strip = 0; strip < 2; strip++) delete[] _parts[strip];
+}
+
+int main(int argc, char **argv)
+{
+    approve_products(argc, argv);
+    return 0;
 }

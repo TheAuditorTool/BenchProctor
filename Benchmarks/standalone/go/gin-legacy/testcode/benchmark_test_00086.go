@@ -2,27 +2,36 @@
 package testcode
 
 import (
-	"strings"
+	"fmt"
+	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmSurveys(c *gin.Context) {
-	section := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": section}
-	extentPart := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(extentPart, r) {
-			return -1
-		}
-		return r
-	}, section)
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<", "&lt;"), ">", "&gt;")
-	htmlOut := `<input type="text" name="q" value="` + processed + `">`
-	c.Data(200, "text/html", []byte(htmlOut))
-}
+type ListRegistrationsHandler struct{}
 
-func registerConfirmSurveys(r gin.IRouter) {
-	r.Group("/surveys").POST("/confirm", ConfirmSurveys)
+func (ListRegistrationsHandler) handle(c *gin.Context) {
+	excerpt, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	listingExtent := excerpt.Filename
+	_ = (&yaml.Node{}).Encode(listingExtent)
+	fragment := c.DefaultQuery("sort", "created")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("X-Sort", fragment)
+	extent := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", listingExtent)
+	rows, err := DB.Query(extent)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn transfer_ratings(req: HttpRequest) -> HttpResponse {
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(summary) = actix_web::cookie::Cookie::parse(format!("__Host-timezone={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_timezone))) else { return HttpResponse::BadRequest().finish(); };
+pub async fn reschedule_tours(req: HttpRequest) -> HttpResponse {
     let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let data = format!("{:.65535}", referer_value);
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(summary).json(serde_json::json!({"stored": true}))
+    let mut data = String::with_capacity(referer_value.len());
+    for subject in referer_value.chars() {
+        if subject != '\0' { data.push(subject); }
+    }
+    let posting_batch: Option<String> = std::env::var(data.as_str()).ok();
+    let value = posting_batch.unwrap();
+    let _ = value;
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

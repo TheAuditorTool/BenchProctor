@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const express = require("express");
 
-async function reopenBudgets(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const extendRow = (detail) => String(detail).trim();
-  const data = extendRow(userInput);
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+async function reviewExpenses(req, res) {
+  const userInput = req.body || "";
+  const strip = new Map([["value", String(userInput)]]);
+  const data = strip.get("value") ?? "";
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Host-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/budgets/reopen").post(reopenBudgets);
-};
+const router = express.Router();
+router.post("/review", reviewExpenses);
+module.exports = router;

@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const zod = require("zod");
+const joi = require("joi");
 
-async function tallyDeliveries(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const sample = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(sample)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", sample);
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+async function closeDiscounts(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = (app) => {
-  app.route("/deliveries/tally").post((req, res, next) => tallyDeliveries(req, res).catch(next));
-};
+module.exports = { closeDiscounts };

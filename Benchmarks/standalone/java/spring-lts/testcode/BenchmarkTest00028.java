@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/receipts")
 @Validated
 public class BenchmarkTest00028 {
     @InitBinder
@@ -28,15 +29,16 @@ public class BenchmarkTest00028 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/surveys/confirm", "/surveys/confirm/"})
-    public void confirmSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
-        java.io.StringWriter chunkPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(chunkPanel).printf("%s", entry);
-        String data = chunkPanel.toString();
-        String draft = org.apache.commons.lang3.RandomStringUtils.secure().nextAlphanumeric(12);
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + draft);
+    @GetMapping(value = "/update", name = "receipts.update")
+    public void updateReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        java.util.Map<String, String> titleRecord = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        titleRecord.putAll(java.util.Map.of("value", summary));
+        String data = titleRecord.get("value");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Secure-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

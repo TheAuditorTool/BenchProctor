@@ -2,42 +2,45 @@
 package testcode
 
 import (
-	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"strconv"
 )
 
-type FinalizePromotionsHandler struct{}
+type ExtendClaimsHandler struct{}
 
-func (FinalizePromotionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ExtendClaimsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	draft := r.FormValue("field")
-	_ = validator.New().Var(draft, "omitempty")
-	excerptStrip := context.WithValue(context.Background(), ctxKey("request_value"), draft)
-	data, _ := excerptStrip.Value(ctxKey("request_value")).(string)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var page struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&page); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	excerptStrip := page.Item.Value
+	data := fmt.Sprintf("%.65536s", excerptStrip)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }
 
-func registerFinalizePromotions(serveMux *http.ServeMux) {
-	serveMux.Handle("/promotions/finalize", FinalizePromotionsHandler{})
+func registerExtendClaims(serveMux *http.ServeMux) {
+	serveMux.Handle("/claims/extend", ExtendClaimsHandler{})
 }

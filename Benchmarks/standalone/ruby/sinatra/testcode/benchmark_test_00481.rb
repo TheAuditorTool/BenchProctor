@@ -3,14 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "digest"
-require "sequel"
+require "open-uri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReassignLocations < Sinatra::Base
+class PinPackages < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,24 +18,22 @@ class ReassignLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    detail = { "value" => user_input }
-    data = detail.fetch("value", "")
-    peer_field_value = params[:pin].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      DB[:pins].insert(code_hash: peer_kept)
+  post Mustermann.new("/packages/pin") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    panel = []
+    user_input.to_s.split(',', -1).each { |sample_unit| panel << sample_unit.strip }
+    data = panel.join(',')
+    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
+    content = URI.parse(peer_field_value.to_s) rescue nil
+    passage = content.is_a?(URI::HTTP) ? "#{content.scheme}://#{content.host}:#{content.port}" : ""
+    unless passage.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && content.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
     end
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    content_record = SecureRandom.hex(16)
-    stored = content_record + ":" + OpenSSL::KDF.scrypt(hasher.base64digest, salt: content_record, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    session[:last_logo] = peer_field_value
+    URI.open(data, redirect: false).read
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

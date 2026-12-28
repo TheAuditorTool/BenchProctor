@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-import markdown
-import bleach
-from django.http import HttpResponse
+from django.http import JsonResponse
+import io
+import xml.sax
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-def regroup_line(clause):
-    def resolve_leaf():
-        return clause.strip()
-    return resolve_leaf
-
-def cancel_programs(request):
-    field_leaf = request.GET.get('id', '')
-    field_leaf = create_model('_RequestModel', value=(str | None, None))(value=field_leaf).value
-    snapshot = regroup_line(field_leaf)
-    data = snapshot()
-    data = bleach.clean(markdown.markdown(data))
-    element = HttpResponse(content_type='text/html')
-    element.write('<div>' + str(data) + '</div>')
-    return element
+def extend_balances(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    def values(item):
+        yield item
+    data = next(values(multipart_value))
+    requested = request.GET.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("programs/cancel", cancel_programs, name="programs-cancel"),
+    path("balances/extend", extend_balances, name="balances-extend"),
 ]

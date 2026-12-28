@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+import urllib.parse
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("reassign_timesheets", __name__)
+bp = Blueprint("settle_budgets", __name__)
 
 
-@bp.post("/timesheets/reassign")
-def reassign_timesheets():
-    segment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_timesheets',)) or {'value': ''})['value']
-    def present_row(text_stack):
-        yield text_stack
-    data = next(present_row(segment))
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
-
-
-@bp.post("/timesheets/reassign/draft")
-def store_reassign_timesheets():
-    heading = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_timesheets', heading))
-    return jsonify({'saved': True}), 200
+@bp.post("/settle", endpoint="budgets_settle")
+def settle_budgets():
+    passage = request.headers.get('Referer', '')
+    _request_doc = {'value': passage}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    passage = _request_doc['value']
+    page_field = 'json' if str(passage).lstrip().startswith('{') else 'text'
+    match page_field:
+        case 'json':
+            data = str(passage).strip()
+        case _:
+            data = str(passage)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

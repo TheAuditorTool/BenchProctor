@@ -7,15 +7,23 @@
 #include <stdint.h>
 #include <time.h>
 
-void assign_warehouses(int argc, char **argv)
+void reschedule_campaigns(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char *_found = strchr(data, '=');
-    printf("%c\n", *_found);
+    if (*user_input == '/') user_input++;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char passage[32];
+    snprintf(passage, sizeof(passage), "[REDACTED:%zu]", strlen(data));
+    const char *column_page = passage;
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", column_page);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_campaigns(argc, argv);
+    return 0;
 }

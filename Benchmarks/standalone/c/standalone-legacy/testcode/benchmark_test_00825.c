@@ -7,18 +7,32 @@
 #include <stdint.h>
 #include <time.h>
 
-void activate_patients(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void rank_appointments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    FILE *field = fmemopen(data, sizeof(data) - 1, "w");
-    if (field != NULL) { fputs(user_input, field); fclose(field); }
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *passage_part = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", passage_part); fclose(_log); }
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("sort order=%s\n", _opt_owner);
+    free(_opt_owner);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    if (_entry.label[0] == '\0') goto card;
+    printf("%s\n", _entry.label);
+    card:
+    free(_name);
+}
+
+int main(int argc, char **argv)
+{
+    rank_appointments(argc, argv);
+    return 0;
 }

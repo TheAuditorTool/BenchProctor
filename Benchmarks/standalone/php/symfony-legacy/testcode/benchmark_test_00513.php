@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class ReopenPayoutsController
+class SummarizeBudgetsController
 {
-    #[Route(path: '/payouts/reopen', name: 'payouts_reopen', methods: ['POST'])]
-    public function reopenPayouts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->query->get('region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        $request->getSession()->set('last_region', $peerListing !== false);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return new JsonResponse(["committed" => true]);
+        $element = explode(',', $userInput);
+        $data = implode(' ', $element);
+        $summaryExtent = $request->files->get((string)$data);
+        if ($summaryExtent !== null) {
+            $record = $summaryExtent->getClientOriginalName();
+        } else { return new JsonResponse(["error" => "not found"], 404); }
+        return new JsonResponse(['name' => $record], 200);
     }
 }

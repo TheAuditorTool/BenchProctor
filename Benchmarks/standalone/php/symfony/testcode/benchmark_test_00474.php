@@ -5,24 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'channels_', path: '/channels')]
-class ActivateChannelsController
+#[Route('/plans/review', methods: ['POST'])]
+class ReviewPlansController
 {
-    #[Route('/activate', methods: ['POST'])]
-    public function activateChannels(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $row = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $row['value'];
-        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $notice = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $notice);
+        $peerField = (string) $request->headers->get('X-Project', '');
+        if ($peerField !== '') {
+            $peerHeld = $conn->fetchAssociative('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_project', (int) $peerField);
+        }
+        $elementPiece = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $elementPiece], 200);
     }
 }

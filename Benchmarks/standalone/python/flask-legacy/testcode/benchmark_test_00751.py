@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
 from flask import request, jsonify
-from flask import session
-import defusedxml.ElementTree
-from pydantic import create_model
+import re
+import jsonschema
 
 
-def detail_carriers():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    column = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = column['value']
-    requested = request.args.get('widgets', '')
+def confirm_partners():
+    requested = request.args.get('direction', '')
     if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        session['widgets'] = requested
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    portion = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data, segment_leaf, panel = str(portion).partition('\x00')
+    exec(str(data))
+    return jsonify({"result": "success", "direction": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/partners/confirm", view_func=confirm_partners, methods=["POST"])

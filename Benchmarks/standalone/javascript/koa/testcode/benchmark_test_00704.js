@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const duplicateAccounts = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const regionParam = String(ctx.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
-  const data = String(userInput).replace(/\u0000/g, "");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+const reopenPayments = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const heading = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(heading))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", heading);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { duplicateAccounts };
+const router = new Router();
+router.post("/payments/reopen", reopenPayments);
+module.exports = router;

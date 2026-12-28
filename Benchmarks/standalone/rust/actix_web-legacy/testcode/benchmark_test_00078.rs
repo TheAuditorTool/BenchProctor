@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/vendors/duplicate")]
-pub async fn duplicate_vendors(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    fn resolve_piece(value: String) -> String { value.trim().to_string() }
-    let data = resolve_piece(field_value.clone());
-    use rand::RngCore;
-    let mut content = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut content);
-    let tile_lot = hex::encode(content);
-    use sha2::Digest;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("reset:{}", data), hex::encode(sha2::Sha256::digest(tile_lot.as_bytes()))]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn rank_credits(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let memo = {
+        let mut note_batch = String::new();
+        if let Some(Ok(mut block)) = payload.next().await {
+            let mut cell: Vec<u8> = Vec::new();
+            while let Some(Ok(sentence)) = block.next().await {
+                cell.extend_from_slice(&sentence);
+            }
+            note_batch = String::from_utf8_lossy(&cell).to_string();
+        }
+        note_batch
+    };
+    struct DossierGroup { value: String }
+    let DossierGroup { value: data } = DossierGroup { value: memo.clone() };
+    let _token = fastrand::u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

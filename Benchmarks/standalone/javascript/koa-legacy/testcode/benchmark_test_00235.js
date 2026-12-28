@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const prioritizeTrips = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((field) => field.length > 0)[0] ?? "";
-  let rowSlip;
-  try { rowSlip = JSON.parse(String(data)); } catch (lookupFault) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const heading = rowSlip.address.city.toUpperCase();
-  ctx.body = { city: heading }; return;
+const splitBranches = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  ctx.body = { name: userRow ? userRow.name : null }; return;
 }
 
-module.exports = { prioritizeTrips };
+module.exports = { splitBranches };

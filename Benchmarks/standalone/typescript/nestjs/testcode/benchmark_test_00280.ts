@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import axios from "axios";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tasks")
+@Controller("coupons")
 @UseFilters(FailureFilter)
-export class SuspendTasksController {
-  @Post("suspend")
-  async suspendTasks(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const panel = String(topicQuery ?? "start");
-    const outlinePanel = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(panel));
-    res.set("X-Topic", outlinePanel);
-    const piece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
-    await axios.create({ baseURL: String(piece), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export class ReconcileCouponsController {
+  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reconcileCoupons(@Body("multipart_field") mf: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const data = `${userInput}`;
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReconcileCouponsController] })
+export class ReconcileCouponsModule {}

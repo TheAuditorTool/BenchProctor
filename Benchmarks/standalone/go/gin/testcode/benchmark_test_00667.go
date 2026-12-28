@@ -2,32 +2,24 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func NotifyInstallments(c *gin.Context) {
-	row := c.GetHeader("X-Forwarded-Host")
-	captionEntry := strings.NewReplacer("\x00", "").Replace
-	data := captionEntry(row)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	content, err := des.NewTripleDESCipher(keyHash[:24])
+func TallyTenants(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	remark := make([]byte, des.BlockSize)
-	rand.Read(remark)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(content, remark).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(remark, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	contentPage := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+contentPage)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class BatchShiftsController < ApplicationController
+class MergeInspectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +12,12 @@ class BatchShiftsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_shifts
-    user_input = request.body.read
-    snapshot = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = snapshot["value"]
-    session[:data] = data.to_s
-    render json: { status: "ok" }
+  def merge_inspections
+    user_input = params[:id].to_s
+    memo = -> { user_input.to_s.strip }
+    data = memo.call
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

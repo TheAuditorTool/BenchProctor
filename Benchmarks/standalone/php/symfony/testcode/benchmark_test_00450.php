@@ -4,23 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class PinLeadsController
+class DetailMembershipsController
 {
-    #[Route(path: '/leads/pin', name: 'leads_pin', methods: ['POST'])]
-    public function pinLeads(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $note = " \t";
-        $data = implode("\n", array_map(function (string $topicPiece) use ($note): string { return rtrim($topicPiece, $note); }, explode("\n", (string) $userInput)));
-        $tile = hash_init('sha384');
-        hash_update($tile, (string)$data);
-        $stored = password_hash(base64_encode(hash_final($tile, true)), PASSWORD_BCRYPT, ['cost' => 12]);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $summary): string => strtoupper($summary[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $request->getSession()->set('last_label', $peerListing !== false);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

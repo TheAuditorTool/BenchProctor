@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import io
-from marshmallow import Schema, fields
-from app_runtime import db
+import urllib.parse
+import jsonschema
 
 
-def reserve_payouts(request):
-    requested = request.GET.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    chunk = request.POST.get('field', '')
-    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
-    data = [heading_item for heading_item in [chunk, None] if heading_item is not None][0]
-    sheet = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return JsonResponse({'root': sheet.getroot().tag}, status=200)
+def combine_sheet(portion):
+    def adapt_piece():
+        return portion.strip()
+    return adapt_piece
 
-
-urlpatterns = [
-    path("payouts/reserve", reserve_payouts, name="payouts-reserve"),
-]
+def rate_units(request):
+    requested = request.GET.get('view', 'default')
+    block_strip = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': block_strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block_strip = _request_doc['value']
+    caption = combine_sheet(block_strip)
+    data = caption()
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

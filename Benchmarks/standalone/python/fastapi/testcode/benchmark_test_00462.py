@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-from pydantic import BaseModel
-from pydantic import create_model
+import hashlib
+from fastapi import Form
+from fastapi.responses import JSONResponse
 
-
-class FolioRow(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/donations/price")
-async def price_donations(request: Request, req: FolioRow):
-    extent = req.payload
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    deliver_stack = lambda subject_card: subject_card.strip()
-    data = deliver_stack(extent)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.post("/jobs/reassign")
+async def reassign_jobs(request: Request, field: str = Form('')):
+    detail = field
+    extent_item = list(str(detail).split(','))
+    extent = []
+    while extent_item:
+        extent.append(extent_item.pop(0).strip())
+    data = ','.join(extent)
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

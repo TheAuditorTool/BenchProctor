@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdio>
 #include "httplib.h"
 
-void assign_segments(const httplib::Request &req, httplib::Response &res)
+void prioritize_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::vector<std::string> listing;
-    for (std::string::size_type remark_sheet = 0, slot = 0; slot != std::string::npos; remark_sheet = slot + 1) { slot = user_input.find(',', remark_sheet); listing.push_back(user_input.substr(remark_sheet, slot == std::string::npos ? std::string::npos : slot - remark_sheet)); }
-    std::transform(listing.begin(), listing.end(), listing.begin(), [](std::string fragment) { fragment.erase(0, fragment.find_first_not_of(" \t")); fragment.erase(fragment.find_last_not_of(" \t") + 1); return fragment; });
-    std::string data = std::accumulate(std::next(listing.begin()), listing.end(), listing.front(), [](const std::string &snapshot, const std::string &caption_leaf) { return snapshot + "," + caption_leaf; });
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("tags", 0);
+    const int content = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(content > 0 ? static_cast<std::string::size_type>(content) : 0, '\0');
+    if (content > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string::size_type _host_at = data.find("://");
+    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
+    httplib::Client _cli(data.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }
 
-void register_assign_segments(httplib::Server &svr)
+void register_prioritize_shipments(httplib::Server &svr)
 {
-    svr.Post("/segments/assign", [](const httplib::Request &req, httplib::Response &res) { assign_segments(req, res); });
+    svr.Post("/shipments/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_shipments(req, res); });
 }

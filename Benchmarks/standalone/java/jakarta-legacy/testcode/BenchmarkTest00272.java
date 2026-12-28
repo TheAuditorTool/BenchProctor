@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/shipments")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00272 {
 
@@ -34,20 +34,13 @@ public class BenchmarkTest00272 {
         }
     }
 
-    @POST
-    @Path("/reopen")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/shipments/detail")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenShipments(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = field != null ? field : "";
-        String data = slot;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        org.bouncycastle.crypto.Digest elementLine = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] snapshot = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        elementLine.update(snapshot, 0, snapshot.length);
-        byte[] digest = new byte[elementLine.getDigestSize()];
-        elementLine.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response detailShipments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = origin != null ? origin : "";
+        String data = java.util.Optional.ofNullable(posting).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> posting);
+        String pieceStack = java.nio.file.Paths.get(data).normalize().toString();
+        return Response.ok(new java.io.File("/var/app/data/" + pieceStack), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

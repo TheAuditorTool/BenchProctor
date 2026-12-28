@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as childProcess from "child_process";
-import * as joi from "joi";
+import * as nodeUtil from "util";
+import { Router } from "express";
 
-export const pinEnrollments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+const reserveAddresses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  childProcess.execSync("echo " + data);
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/reserve", reserveAddresses);
+export default router;

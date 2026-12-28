@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import numpy as np
 from flask import request, jsonify
-from flask import session
-from pydantic import create_model
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-class RateExpenses(MethodView):
-    def post(self):
-        requested = request.args.get('duplicate_of', '')
-        if requested:
-            paragraph = session.get('owned_records') or []
-            part_record = str(requested).strip()
-            if not part_record.isdigit() or int(part_record) >= len(paragraph):
-                return jsonify({'error': 'forbidden'}), 403
-            requested = str(paragraph[int(part_record)])
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('duplicate_of=' + str(requested),))
-        draft = request.headers.get('X-Forwarded-Host', '')
-        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-        data = '{}'.format(draft)
-        paragraph = session.get('owned_records') or []
-        part_record = str(data).strip()
-        if not part_record.isdigit() or int(part_record) >= len(paragraph):
-            return jsonify({'error': 'forbidden'}), 403
-        data = str(paragraph[int(part_record)])
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-        return jsonify({'archived': changed.rowcount}), 200
+def plan_orders():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    adapt_slip = lambda portion: portion.strip()
+    data = adapt_slip(upload_name)
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    quantity = int(data)
+    total_cents = np.int64(min(quantity, 100000)) * np.int64(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/orders/plan", view_func=plan_orders, methods=["POST"])

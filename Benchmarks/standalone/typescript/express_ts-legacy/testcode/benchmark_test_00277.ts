@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as joi from "joi";
 
-const planLots = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const column = String(req.query.include ?? "own");
-  if (column === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Include", column === "all" ? "all" : "own");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (clientProblem) { data = userInput; }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+export const showGrants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const heading = new Map([["value", String(userInput)]]);
+  const data = heading.get("value") ?? "";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
-
-export default planLots;

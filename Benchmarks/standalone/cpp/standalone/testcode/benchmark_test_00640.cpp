@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <regex>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void show_proposals(int, char **)
+void archive_tickets(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,14 +16,17 @@ void show_proposals(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", user_input.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email != nullptr) std::puts(_rec.email);
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) return;
+    std::string row = user_input;
+    std::string _loc = row;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+}
+
+int main(int argc, char **argv)
+{
+    archive_tickets(argc, argv);
+    return 0;
 }

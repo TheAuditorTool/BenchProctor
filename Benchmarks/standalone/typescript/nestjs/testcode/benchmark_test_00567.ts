@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +19,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReserveWarehousesController {
-  @RequestMapping({ path: "warehouses/reserve", method: RequestMethod.POST })
-  async reserveWarehouses(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const record = String(userInput);
-    let data;
-    switch (record.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = record.normalize('NFC'); break;
-      default: data = record; break;
-    }
-    const outlinePanel = (await db.query("SELECT id, name FROM users")).rows.find((card) => card.name === String(data));
-    const extent = outlinePanel?.name ?? "";
-    return { name: extent };
+export class ScheduleBadgesController {
+  @RequestMapping({ path: "badges/schedule", method: RequestMethod.POST })
+  async scheduleBadges(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleBadges"])).rows[0]?.value ?? "");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    return { created: true };
+  }
+
+  @RequestMapping({ path: "badges/schedule/draft", method: RequestMethod.POST })
+  async storeScheduleBadges(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleBadges", String(draft ?? "")]);
+    return { saved: true };
   }
 }

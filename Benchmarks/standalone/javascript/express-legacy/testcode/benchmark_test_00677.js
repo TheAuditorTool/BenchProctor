@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-async function lockRosters(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let _origin = "";
-  try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.status(302).set("Location", String(userInput)).end(); return;
+async function summarizeStores(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const clause = zod.z.string().safeParse(requestValue);
+  const userInput = clause.success ? clause.data : requestValue;
+  const captionTile = [];
+  captionTile.push(String(userInput));
+  const data = captionTile.join("");
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("__Host-sid", sidParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  res.json({ done: true });
 }
 
-module.exports = { lockRosters };
+module.exports = (app) => {
+  app.route("/stores/summarize").post((req, res, next) => summarizeStores(req, res).catch(next));
+};

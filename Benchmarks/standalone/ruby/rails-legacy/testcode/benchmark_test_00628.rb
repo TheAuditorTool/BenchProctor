@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 require "base64"
 
-class ScheduleFulfillmentsController < ApplicationController
+class ReopenOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,16 @@ class ScheduleFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_fulfillments
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    tile = OpenSSL::Cipher::AES.new(256, :GCM)
-    tile.encrypt
-    tile.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    caption_piece = tile.random_iv
-    heading = caption_piece + tile.update(data.to_s) + tile.final + tile.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(heading) }
+  def reopen_orders
+    user_input = request.headers["X-Forwarded-For"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    sealed = Base64.strict_decode64(data.to_s)
+    entry = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    entry.decrypt
+    entry.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, entry.key_len]
+    entry.iv = sealed[0, 8]
+    record = entry.update(sealed[8..]) + entry.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

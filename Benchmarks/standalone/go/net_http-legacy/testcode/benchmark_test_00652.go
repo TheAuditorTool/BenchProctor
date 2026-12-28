@@ -2,45 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"os/exec"
 	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func LockBadges(w http.ResponseWriter, r *http.Request) {
+func PlanBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var column struct {
-		Payload string `json:"payload"`
+	region := r.Header.Get("X-Region")
+	if region == "" {
+		region = "emea"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&column); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	exec.Command("logger", "-t", "report-api", "--", region).Run()
+	cell := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(cell)
+	segments := strings.Split(cell, ",")
+	data := strings.Join(segments, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	excerptField := column.Payload
-	_ = (&yaml.Node{}).Encode(excerptField)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(excerptField)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if shippingProfile.Address == nil {
-		http.Error(w, "shipping address missing", http.StatusBadRequest)
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
-}
-
-func registerLockBadges(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/badges/lock", func(w http.ResponseWriter, r *http.Request) { LockBadges(w, r) })
+	w.Write(usage)
 }

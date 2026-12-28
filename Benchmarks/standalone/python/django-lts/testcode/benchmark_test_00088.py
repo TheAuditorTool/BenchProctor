@@ -1,38 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import urllib.request
-from urllib.parse import urlparse
-from dataclasses import dataclass
-import re
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class CompendiumUnit:
-    payload: str
-    content_type: str = 'text/plain'
-class GazettePart(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(GazettePart))
-
-class LockCourses(View):
+class SuspendPlans(View):
     def post(self, request):
-        remark = request.COOKIES.get('session_token', '')
-        remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
-        page_piece = CompendiumUnit(payload=remark)
-        data = page_piece.payload
-        try:
-            parsed = urlparse(data)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        detail = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-        with urllib.request.urlopen(detail, timeout=10) as entry:
-            entry.read()
-        return JsonResponse({"saved": True})
+        extent = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:suspend_plans',)) or {'value': ''})['value']
+        data = [item for item in [extent, None] if item is not None][0]
+        requested = request.GET.get('scope', 'own')
+        if requested == 'all' and request.session.get('role') != 'admin':
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('scope=' + str(requested),))
+        excerpt_field = request.session.get('owned_records') or []
+        memo = str(data).strip()
+        if not memo.isdigit() or int(memo) >= len(excerpt_field):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        data = str(excerpt_field[int(memo)])
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return JsonResponse({'deleted': len(ids)}, status=200)
+
+
+class StoreSuspendPlans(View):
+    def post(self, request):
+        topic = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:suspend_plans', topic))
+        return JsonResponse({'saved': True}, status=200)

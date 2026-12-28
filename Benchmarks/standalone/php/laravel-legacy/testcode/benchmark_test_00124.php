@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RestoreFulfillmentsController
+class DuplicateTeamsController
 {
-    public function restoreFulfillments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $memo = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $memo);
-        $quotePiece = random_bytes(16);
-        $excerpt = new \phpseclib3\Crypt\RC4();
-        $excerpt->setKey(hash_hmac('sha256', $quotePiece, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $quotePiece . $excerpt->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE name = \'' . $data . '\'');
+        return response()->json(['label' => $peerField, 'updated' => $updated], 200);
     }
 }

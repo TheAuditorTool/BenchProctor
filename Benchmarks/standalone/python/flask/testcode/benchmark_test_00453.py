@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from lxml import etree
+import io
+from flask import request, jsonify
+from flask import session
+import json
 from pydantic import create_model
 
 
-bp = Blueprint("reassign_events", __name__)
-
-
-@bp.post("/events/reassign")
-def reassign_events():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    quote = yaml.safe_load(data)
-    return jsonify({'parsed': str(quote)}), 200
+class ReviewBudgets(MethodView):
+    def post(self):
+        requested = request.args.get('widgets', '<widgets/>')
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        session['widgets'] = requested
+        json_value = (request.get_json(silent=True) or {}).get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        try:
+            data = json.loads(json_value).get('value', json_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = json_value
+        doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+        return jsonify({'root': doc.getroot().tag}), 200

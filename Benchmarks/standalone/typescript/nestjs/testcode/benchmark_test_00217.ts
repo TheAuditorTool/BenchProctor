@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import axios from "axios";
+import Database from "better-sqlite3";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,26 +21,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TallyPickupsController {
-  @Post()
-  async tallyPickups(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const cell = String(userInput);
-    let data;
-    switch (cell.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = cell.normalize('NFC'); break;
-      default: data = cell; break;
-    }
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+export class PrioritizeAddressesController {
+  @RequestMapping({ path: "addresses/prioritize", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async prioritizeAddresses(@Body() dto: UserInputDto, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = userInput != null ? userInput : '';
+    const sentence = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const topicUnit = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(sentence);
+    res.set("X-Owner", Object.keys(topicUnit ?? {}).length > 0 ? "listed" : "new");
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
     return { created: true };
   }
 }
-
-@Module({ controllers: [TallyPickupsController] })
-export class TallyPickupsModule {}

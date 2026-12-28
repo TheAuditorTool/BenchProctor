@@ -2,22 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <limits>
 
-void hold_branches(int, char **)
+void review_proposals(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> slot;
-    for (std::string::size_type item_column = 0, card = 0; card != std::string::npos; item_column = card + 1) { card = user_input.find(',', item_column); slot.push_back(user_input.substr(item_column, card == std::string::npos ? std::string::npos : card - item_column)); }
-    std::transform(slot.begin(), slot.end(), slot.begin(), [](std::string item) { item.erase(0, item.find_first_not_of(" \t")); item.erase(item.find_last_not_of(" \t") + 1); return item; });
-    std::string data = std::accumulate(std::next(slot.begin()), slot.end(), slot.front(), [](const std::string &excerpt, const std::string &record_stack) { return excerpt + "," + record_stack; });
-    char *_dst = new char[data.size() + 1];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const long note = std::strtol(data.c_str(), nullptr, 10);
+    if (note < std::numeric_limits<int>::min() || note > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(note);
+    int _alloc;
+    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) return;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+}
+
+int main(int argc, char **argv)
+{
+    review_proposals(argc, argv);
+    return 0;
 }

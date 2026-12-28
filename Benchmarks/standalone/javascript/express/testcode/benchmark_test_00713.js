@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function archiveChannels(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function holdTimesheets(req, res) {
+  const userInput = req.headers.referer || "";
+  const arrangeColumn = (caption) => String(caption).trim();
+  const data = arrangeColumn(userInput);
+  const { PrismaClient } = require("@prisma/client");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const partField = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  const row = (await partField.user.findUnique({ where: { id: parseInt(String(data), 10) } })).name;
+  res.json({ name: row }); return;
 }
 
-module.exports = { archiveChannels };
+module.exports = { holdTimesheets };

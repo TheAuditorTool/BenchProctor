@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <fstream>
+#include <algorithm>
 
-void pause_clinics(int argc, char **argv)
+void estimate_bookings(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "view: " << _opt_text << std::endl;
-    char *_dst = new char[data.size() + 1];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char content) { return content != ' ' && content != '\t'; }));
+    std::string snapshot_panel = std::string("/var/app/data/") + data;
+    std::ifstream _in(snapshot_panel);
+    if (_in.is_open()) _in.close();
+}
+
+int main(int argc, char **argv)
+{
+    estimate_bookings(argc, argv);
+    return 0;
 }

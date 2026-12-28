@@ -2,29 +2,30 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveContracts(c *gin.Context) {
-	row, err := c.Cookie("session_token")
+func PausePositions(c *gin.Context) {
+	element := c.GetHeader("Accept")
+	_ = validator.New().Var(element, "omitempty")
+	data := strings.ReplaceAll(element, "\x00", "")
+	passageColumn := data
+	if len(passageColumn) > 0 && strings.ContainsRune("=+-@\t\r", rune(passageColumn[0])) {
+		passageColumn = "'" + passageColumn
+	}
+	passageColumn = `"` + strings.ReplaceAll(passageColumn, `"`, `""`) + `"`
+	row := strings.Join([]string{passageColumn, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = jwt.MapClaims{"value": row}
-	data := row
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
 }

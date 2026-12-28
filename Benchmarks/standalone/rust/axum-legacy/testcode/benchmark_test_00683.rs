@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::extract::Path;
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn list_drivers(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let title = std::collections::HashMap::from([("value", raw_body.clone())]);
-    let data = title.get("value").cloned().unwrap_or_default();
-    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let memo_slip = format!("timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_timezone));
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))), (axum::http::header::SET_COOKIE, memo_slip)]), Json(serde_json::json!({"count": 0}))).into_response()
+pub async fn reschedule_memberships(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let phrase = params.get("year").cloned().unwrap_or_default();
+    let passage_page = phrase.parse::<i64>().unwrap_or(0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("year={}", passage_page));
+    let sample = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = if sample.len() <= 65_536 { sample.clone() } else { sample.chars().take(65_536).collect() };
+    use diesel::prelude::*;
+    if let Ok(mut section) = diesel::SqliteConnection::establish(":memory:") {
+        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).load::<(i32, String)>(&mut section);
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

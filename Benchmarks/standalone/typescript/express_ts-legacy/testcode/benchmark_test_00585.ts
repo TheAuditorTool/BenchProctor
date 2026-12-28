@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
 import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const listDeliveries = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const remark = crypto.getCipherInfo(String(data));
-  if (!remark) { res.status(404).json({ error: "unknown cipher" }); return; }
-  const keyLength = remark.keyLength;
-  res.json({ keyLength }); return;
+const restoreStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(userInput)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
 const router = Router();
-router.post("/list", (req: Request, res: Response, next: NextFunction): void => { listDeliveries(req, res).catch(next); });
+router.post("/restore", (req: Request, res: Response, next: NextFunction): void => { restoreStores(req, res).catch(next); });
 export default router;

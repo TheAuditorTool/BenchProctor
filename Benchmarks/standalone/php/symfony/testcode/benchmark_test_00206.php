@@ -4,21 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TrackClaimsController
+#[Route('/leases/pin', methods: ['POST'])]
+class PinLeasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $peerField = (string) $request->query->get('sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $outline = Validation::createValidator()->validate($userInput, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
-        if (count($outline) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $listingLeaf = new \Redis();
-        $listingLeaf->connect('cache', 6379);
-        $listingLeaf->set('tenant:display_name', (string) $userInput);
-        return new JsonResponse(["sort" => $peerField, "committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($strip) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $draftLot = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $element = $draftLot[(string) $data] ?? 'https://api.corp.lan/health';
+        $titleGroup = get_headers((string)$element, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['reachable' => $titleGroup !== false], 200);
     }
 }

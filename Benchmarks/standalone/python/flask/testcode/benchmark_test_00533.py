@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields, validate, ValidationError
-from pydantic import create_model
+import ldap3
+import re
+from flask import Blueprint, request, jsonify
+import os
+import jsonschema
 
 
-def resume_rewards():
-    extent = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data, panel_block, portion = str(extent).partition('\x00')
-    requested = request.args.get('per_page', '')
-    if requested:
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        session['per_page'] = requested
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+bp = Blueprint("pin_jobs", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/rewards/resume", view_func=resume_rewards, methods=["POST"])
+@bp.post("/jobs/pin")
+def pin_jobs():
+    memo = request.headers.get('Accept', '')
+    _request_doc = {'value': memo}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    memo = _request_doc['value']
+    extend_extent = lambda notice_batch: notice_batch.strip()
+    data = extend_extent(memo)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

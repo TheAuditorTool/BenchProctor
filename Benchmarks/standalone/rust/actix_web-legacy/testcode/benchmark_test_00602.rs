@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn show_claims(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/appointments/summarize")]
+pub async fn summarize_appointments(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let portion = {
+        let mut row_leaf = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut card: Vec<u8> = Vec::new();
+            while let Some(Ok(phrase)) = _field.next().await {
+                card.extend_from_slice(&phrase);
+            }
+            row_leaf = String::from_utf8_lossy(&card).to_string();
+        }
+        row_leaf
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
-    let data: String = fragment.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| fragment.clone());
-    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let Ok(device_pin_password_hash) = bcrypt::hash(asked_device_pin.as_bytes(), 12) else { return HttpResponse::InternalServerError().finish(); };
-        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(note_block) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-        if note_block.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    }
-    let quote: [u8; 16] = rand::random();
-    let mut heading = [0u8; 32];
-    let Ok(clause) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-    if scrypt::scrypt(data.as_bytes(), &quote, &clause, &mut heading).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(quote), hex::encode(heading));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
+    let data = accepted(FormData { received_bytes: portion.len(), payload: portion.clone() });
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
 }

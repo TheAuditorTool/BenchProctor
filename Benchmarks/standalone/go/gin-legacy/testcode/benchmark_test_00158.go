@@ -2,32 +2,25 @@
 package testcode
 
 import (
-	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func ScheduleCollections(c *gin.Context) {
-	var portion string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleCollections").Scan(&portion)
-	var columnStrip []string
-	for _, text := range strings.Split(portion, ",") {
-		if text != "" {
-			columnStrip = append(columnStrip, text)
-		}
-	}
-	data := strings.Join(columnStrip, ",")
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreScheduleCollections(c *gin.Context) {
-	heading := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleCollections", heading); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func ShowItineraries(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	subject := pbkdf2.Key([]byte(authHeader), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, subject))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

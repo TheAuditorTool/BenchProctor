@@ -2,33 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
 #include "httplib.h"
 
-void notify_campaigns(const httplib::Request &req, httplib::Response &res)
+struct TabletStrip { std::string element; };
+
+void split_venues(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char clause[32];
-    EVP_Digest(_kv, std::strlen(_kv), clause, nullptr, EVP_sha256(), nullptr);
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, clause, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire;
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        res.set_content(_wire, "application/octet-stream");
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    const std::string _opt = req.get_param_value("sort");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.body;
+    TabletStrip row_piece{user_input};
+    std::string data = row_piece.element;
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
+    res.set_content("ok", "text/plain");
 }

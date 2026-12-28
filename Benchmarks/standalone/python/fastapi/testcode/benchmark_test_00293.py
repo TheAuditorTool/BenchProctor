@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import logging
-import re
+from fastapi import Request
+from starlette.responses import Response
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-router = APIRouter()
-
-
-@router.post("/addresses/detail")
-async def detail_addresses(request: Request):
-    phrase = request.cookies.get('session_token', '')
-    data = bytes.fromhex(phrase).decode('utf-8', 'ignore')
-    requested = request.query_params.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "ratio": requested}
+async def show_carriers(request: Request):
+    draft = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    data = str(draft).replace('\x00', '')
+    requested = request.query_params.get('return_path', '/account')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(excerpt_entry) <= 32 for excerpt_entry in requested):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    request.session['return_path'] = requested
+    return Response(status_code=302, headers={'Location': str(data)})

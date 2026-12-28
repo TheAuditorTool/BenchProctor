@@ -4,18 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class NotifyPickupsController
+class FinalizeDiscountsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/discounts/finalize', name: 'discounts_finalize', methods: ['POST'])]
+    public function finalizeDiscounts(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $card = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($card === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $entrySlip = (string) $data;
+        $itemRow = strrpos($entrySlip, '.');
+        $tileRecord = $itemRow ? substr($entrySlip, 0, $itemRow) : '';
+        $samplePart = rtrim(strtr(base64_encode(hash_hmac('sha256', $tileRecord, $card, true)), '+/', '-_'), '=');
+        if ($tileRecord === '' || !hash_equals($samplePart, rtrim(substr($entrySlip, $itemRow + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($tileRecord);
+        return new JsonResponse(["committed" => true]);
     }
 }

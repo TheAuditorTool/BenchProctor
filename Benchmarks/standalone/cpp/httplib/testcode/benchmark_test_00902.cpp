@@ -2,18 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct ChronicleRow { virtual std::string lay_part() const = 0; virtual ~ChronicleRow() = default; };
-struct PamphletStrip : ChronicleRow { std::string clause; explicit PamphletStrip(const std::string &block_extent) : clause(block_extent) {} std::string lay_part() const override { return clause; } };
-
-void show_lots(const httplib::Request &req, httplib::Response &res)
+void close_trips(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    PamphletStrip block(user_input);
-    const ChronicleRow &excerpt = block;
-    std::string data = excerpt.lay_part();
-    std::string caption = std::string("/var/app/data/") + data;
-    if (FILE *memo_entry = std::fopen(caption.c_str(), "w")) std::fclose(memo_entry);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string chunk = std::string("grep -- ") + data + " /var/log/app.log";
+    FILE *_p = popen(chunk.c_str(), "r");
+    if (_p) pclose(_p);
     res.set_content("ok", "text/plain");
 }

@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+import urllib.parse
+import jsonschema
 
 
-def reschedule_contacts(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = ' '.join(str(xml_value).split())
-    requested = request.GET.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        request.session['filters'] = requested
-    strip = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), strip)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("contacts/reschedule", reschedule_contacts, name="contacts-reschedule"),
-]
+def close_deposits(request):
+    part = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    data = str(part)[:1048576]
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

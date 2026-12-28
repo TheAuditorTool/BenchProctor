@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const { escapeHtml } = require("./shared");
 
-async function updateInstallments(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const listing = String(req.query.parent ?? "/orders");
-  const itemTile = String(listing);
-  if (!itemTile.startsWith("/") || itemTile.startsWith("//") || itemTile.includes("\\") || /[\x00-\x20]/.test(itemTile)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("X-Parent", itemTile);
-  const paragraph = [];
-  for (const memo of String(userInput).split(',')) { if (memo !== '') { paragraph.push(memo); } }
-  const data = paragraph.join(',');
-  const slot = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const noteRecord = slot.get(String(data));
-  if (noteRecord === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(noteRecord)) + '">');
+async function batchReturns(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const record = String(req.query.parent ?? "/orders");
+  const blockGroup = String(record);
+  if (!blockGroup.startsWith("/") || blockGroup.startsWith("//") || blockGroup.includes("\\") || /[\x00-\x20]/.test(blockGroup)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Parent", blockGroup);
+  const data = userInput != null ? userInput : '';
+  const sentenceEntry = String(data);
+  if (!sentenceEntry.startsWith("/") || sentenceEntry.startsWith("//") || sentenceEntry.includes("\\") || /[\x00-\x20]/.test(sentenceEntry)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.status(302).set("Location", String(sentenceEntry)).end(); return;
 }
 
-module.exports = (app) => {
-  app.route("/installments/update").post(updateInstallments);
-};
+module.exports = { batchReturns };

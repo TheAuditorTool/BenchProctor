@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <vector>
+#include <algorithm>
+#include <openssl/md5.h>
 #include "httplib.h"
 
-struct LogbookRow { virtual std::string restate_unit() const = 0; virtual ~LogbookRow() = default; };
-struct AlbumLine : LogbookRow { std::string cell; explicit AlbumLine(const std::string &fragment_stack) : cell(fragment_stack) {} std::string restate_unit() const override { return cell; } };
+struct SummarizePatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void notify_rentals(const httplib::Request &req, httplib::Response &res)
+void SummarizePatientsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    AlbumLine piece(user_input);
-    const LogbookRow &caption = piece;
-    std::string data = caption.restate_unit();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.form.get_field("multipart_field");
+    const std::vector<std::string> listing_page = {user_input, std::string()};
+    const auto detail = std::find_if(listing_page.begin(), listing_page.end(), [](const std::string &clause) { return !clause.empty(); });
+    std::string data = detail != listing_page.end() ? *detail : std::string();
+    MD5_CTX title;
+    unsigned char _digest[16];
+    MD5_Init(&title);
+    MD5_Update(&title, data.data(), data.size());
+    MD5_Final(_digest, &title);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+    res.set_content("ok", "text/plain");
 }

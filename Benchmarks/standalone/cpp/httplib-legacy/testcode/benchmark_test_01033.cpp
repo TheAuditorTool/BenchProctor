@@ -1,45 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
 #include "httplib.h"
 
-void suspend_registrations(const httplib::Request &req, httplib::Response &res)
+void lock_carriers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "view: " << _opt.substr(0, _opt_dot) << std::endl;
+    std::string user_input = req.get_param_value("id");
+    bool cell = !user_input.empty() && user_input[0] == '/' && user_input.compare(0, 2, "//") != 0;
+    for (char _c : user_input) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') cell = false;
+    if (!cell) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string sample_card = user_input;
+    std::string _attr;
+    for (char _c : sample_card) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
     }
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, _sig);
-    const char *quote[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool strip_panel = false;
-    for (const char *piece : quote) {
-        if (piece == nullptr || *piece == '\0' || data.size() - _sig - 1 != 64) continue;
-        unsigned char snapshot[32];
-        unsigned int sentence = 0;
-        HMAC(EVP_sha256(), piece, static_cast<int>(std::strlen(piece)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), snapshot, &sentence);
-        char tile_block[65];
-        for (unsigned int card = 0; card < sentence; ++card) std::snprintf(tile_block + card * 2, 3, "%02x", snapshot[card]);
-        if (CRYPTO_memcmp(tile_block, data.data() + _sig + 1, 64) != 0) continue;
-        strip_panel = true;
-    }
-    if (!strip_panel) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
 }

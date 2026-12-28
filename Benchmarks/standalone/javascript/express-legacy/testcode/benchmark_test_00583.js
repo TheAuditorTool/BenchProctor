@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
 const joi = require("joi");
 
-async function pricePromotions(req, res) {
-  const requestValue = req.body.multipart_field || "";
+async function prioritizeFacilities(req, res) {
+  const requestValue = req.body || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const caption = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.create({ baseURL: String(caption), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  const data = String(userInput).replace(/\u0000/g, "");
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-module.exports = { pricePromotions };
+module.exports = { prioritizeFacilities };

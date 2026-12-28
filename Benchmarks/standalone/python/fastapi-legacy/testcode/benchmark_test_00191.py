@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import re
-from dataclasses import dataclass
+from fastapi import Request
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from pathlib import Path
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-@dataclass
-class PortfolioStack:
-    payload: str
-    content_type: str = 'text/plain'
-
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@router.api_route("/carts/reschedule", methods=["POST"])
-async def reschedule_carts(request: Request):
-    remark = ((await request.form()).getlist('tags') or [''])[0]
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    note_record = PortfolioStack(payload=remark)
-    data = note_record.payload
-    requested = request.query_params.get('view', 'default')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    Path('/var/app/data/' + str(data)).write_text('data')
-    return {"updated": True, "view": requested}
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+async def finalize_customers(request: Request):
+    fragment = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = fragment if fragment else 'default'
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = user.name.lower()
+    return JSONResponse({'contact': contact}, status_code=200)

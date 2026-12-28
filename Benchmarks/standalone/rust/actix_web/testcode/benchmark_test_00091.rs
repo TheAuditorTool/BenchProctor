@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn suspend_plans(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let summary = {
-        let mut excerpt_block = String::new();
-        if let Some(Ok(mut piece)) = payload.next().await {
-            let mut outline: Vec<u8> = Vec::new();
-            while let Some(Ok(page)) = piece.next().await {
-                outline.extend_from_slice(&page);
-            }
-            excerpt_block = String::from_utf8_lossy(&outline).to_string();
-        }
-        excerpt_block
-    };
-    let data: String = summary.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| summary.clone());
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let paragraph_part = actix_web::cookie::Cookie::build("__Secure-timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
-    HttpResponse::Ok().cookie(_cookie).cookie(paragraph_part).json(serde_json::json!({"stored": true}))
+#[actix_web::post("/timesheets/estimate")]
+pub async fn estimate_timesheets(body: web::Bytes) -> HttpResponse {
+    let xml_value = String::from_utf8_lossy(&body).to_string();
+    let data: String = xml_value.chars().take(1_048_576).collect();
+    const PROFILE_PANEL: u8 = 50;
+    let mut panel: u8 = 0;
+    for _ in data.split(',') {
+        if panel == PROFILE_PANEL { return HttpResponse::BadRequest().finish(); }
+        panel += 1;
+    }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &panel.to_string());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

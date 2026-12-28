@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
+require "active_model"
+require "redis"
 
-class RestoreVendors < Sinatra::Base
+class RateEstimates < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -19,28 +19,23 @@ class RestoreVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    block = lambda do |chunk_card|
-      chunk_card.to_s.strip
+  post "/estimates/rate" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    row = Array(session[:owned_records])
+    piece_sheet = user_input.to_s.strip
+    unless piece_sheet.match?(/\A\d+\z/) && piece_sheet.to_i < row.length
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
     end
-    data = block.call(user_input)
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "client", verify_aud: true)
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+    sentence_block = row[piece_sheet.to_i].to_s
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + sentence_block.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
     end
-    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |topic|
-      cell = File.join("/etc/app/keys", File.basename(topic["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(cell)
-      OpenSSL::PKey::RSA.new(File.read(cell))
-    end
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    content_type :json
+    JSON.generate({ report: report["body"] })
   end
 end

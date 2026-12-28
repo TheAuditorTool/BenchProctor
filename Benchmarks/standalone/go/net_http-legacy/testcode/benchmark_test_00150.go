@@ -2,35 +2,50 @@
 package testcode
 
 import (
+	"crypto/tls"
 	"fmt"
-	"html/template"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func LockProjects(w http.ResponseWriter, r *http.Request) {
+func UpdateLots(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	var paragraph strings.Builder
-	fmt.Fprintf(&paragraph, "%s", userID)
-	data := paragraph.String()
-	stripEntry := r.URL.Query().Get("sort")
-	if stripEntry == "" {
-		stripEntry = "created"
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(stripEntry) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	outline, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(stripEntry) + ">; rel=\"self\"")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", template.HTMLEscapeString(data))
+	passageBatch := string(outline)
+	_ = jwt.MapClaims{"value": passageBatch}
+	block := strings.Split(passageBatch, ",")
+	for i, column := range block {
+		block[i] = strings.TrimSpace(column)
+	}
+	data := strings.Join(block, ",")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

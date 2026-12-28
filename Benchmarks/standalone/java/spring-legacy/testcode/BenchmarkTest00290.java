@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00290 {
     @InitBinder
@@ -28,23 +28,23 @@ public class BenchmarkTest00290 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/seasons/show", method = RequestMethod.POST)
-    @ResponseBody
-    public void showSeasons(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = field != null ? field : "";
-        String cookieValue = java.net.URLEncoder.encode(fragment, java.nio.charset.StandardCharsets.UTF_8);
-        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        response.addCookie(sessionCookie);
-        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
-        String sideRequested = request.getParameter("channel");
+    private static String regroupExtent(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @PostMapping(value = {"/events/assign", "/events/assign/"}, consumes = "text/plain")
+    public void assignEvents(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(clause);
+        java.io.StringWriter subjectBlock = new java.io.StringWriter();
+        new java.io.PrintWriter(subjectBlock).printf("%s", clause);
+        String data = subjectBlock.toString();
+        String sideRequested = request.getHeader("X-Greeting");
         if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+            response.setHeader("X-Greeting-Length", String.valueOf(regroupExtent(sideRequested).length()));
         }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        org.owasp.html.PolicyFactory posting = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String captionItem = posting.sanitize(data);
+        response.getWriter().print("<div>" + captionItem + "</div>");
     }
 }

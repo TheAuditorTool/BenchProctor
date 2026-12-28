@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
 import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,18 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApproveBidsController {
-  @RequestMapping({ path: "bids/approve", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async approveBids(@UploadedFile() file: Express.Multer.File, @Query("city") cityQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const listing = String(cityQuery ?? "none");
-    const pieceStrip = drizzle(new Database(":memory:"));
-    const note = await pieceStrip.get(sql`SELECT * FROM users WHERE id = ${listing}`);
-    res.set("X-City", Object.keys(note ?? {}).length > 0 ? "listed" : "new");
-    await pieceStrip.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+export class SuspendBudgetsController {
+  @Post()
+  async suspendBudgets(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendBudgetsController] })
+export class SuspendBudgetsModule {}

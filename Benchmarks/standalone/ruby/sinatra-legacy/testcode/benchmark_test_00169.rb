@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ScheduleDiscounts < Sinatra::Base
+class UnlockCourses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +18,16 @@ class ScheduleDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    notice = lambda do |heading_record|
-      heading_record.to_s.strip
-    end
-    data = notice.call(user_input)
-    peer_field_value = (params[:warehouse] || "main").to_s
-    peer_found = DB.fetch("SELECT name FROM warehouses WHERE site = :site", site: peer_field_value).all
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    DB.fetch("SELECT * FROM users ORDER BY #{data}").all
+  post "/courses/unlock" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    piece = OpenSSL::Cipher.new("des-ede3-cbc")
+    piece.encrypt
+    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
+    section_piece = piece.random_iv
+    subject = section_piece + piece.update(data.to_s) + piece.final
     content_type :json
-    JSON.generate({ status: "ok", warehouse: peer_found })
+    JSON.generate({ ciphertext: Base64.strict_encode64(subject) })
   end
 end

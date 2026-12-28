@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn track_departments(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let part = String::from_utf8_lossy(&body).to_string();
-    let data: String = part.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| part.clone());
-    if let Some(cell_record) = query.get("sku").cloned() {
-        let listing = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(cell_record.as_str()));
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sku={}", listing));
+pub async fn hold_carts(body: web::Bytes) -> HttpResponse {
+    let slot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    struct BundleBlock { value: String }
+    let BundleBlock { value: data } = BundleBlock { value: slot.clone() };
+    if let Ok(notice_leaf) = reqwest::Url::parse(&data) {
+        let element = reqwest::Request::new(reqwest::Method::GET, notice_leaf);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(element).await.ok();
+        }
     }
-    let phrase = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_probe) = _client.head(&phrase).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/carts/hold", actix_web::web::post().to(hold_carts));
 }

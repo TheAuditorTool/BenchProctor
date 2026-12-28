@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import csv
 import re
 from fastapi.responses import JSONResponse
-import jsonschema
 
-
-class RegisterTile:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/segments/publish")
-async def publish_segments(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = RegisterTile(user_id).value
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+@router.post("/registrations/review")
+async def review_registrations(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
+    section = ((await request.form()).getlist('tags') or [''])[0]
+    data = '%s' % str(section)
+    slot_record = str(data)
+    if slot_record[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        slot_record = "'" + slot_record
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([slot_record, 'active'])
+    return {"updated": True, "channel": requested}

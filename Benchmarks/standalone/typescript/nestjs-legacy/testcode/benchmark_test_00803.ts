@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Post, Query, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,30 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "patients", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RateOrdersController {
-  @Post()
-  @Header("Content-Type", "text/html")
-  async rateOrders(@Query("note") noteQuery: string): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateOrders"])).rows[0]?.value ?? "");
-    const noteParam = String(noteQuery ?? "");
-    if (noteParam) {
-      const noteProcessed = shared.renderMarkdown(noteParam);
-      return "<p>" + noteProcessed + "</p>";
-    }
-    const data = userInput != null ? userInput : '';
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
-  }
-
-  @Post("draft")
-  async storeRateOrders(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateOrders", String(draft ?? "")]);
-    return { saved: true };
+export class SummarizePatientsController {
+  @Post("summarize")
+  async summarizePatients(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const card: string = String(userInput);
+    const fieldLot: string[] = [];
+    let listing = 0;
+    while (listing < card.length) { fieldLot.push(card.slice(listing, listing + 4096)); listing += 4096; }
+    const data: string = fieldLot.join('');
+    const elementLeaf = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const requested = elementLeaf;
+    if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { throw new BadRequestException({ error: "out of range" }); }
+    const buf = Buffer.alloc(requested + 1);
+    return { allocated: buf.length };
   }
 }
-
-@Module({ controllers: [RateOrdersController] })
-export class RateOrdersModule {}

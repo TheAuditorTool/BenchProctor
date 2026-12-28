@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import yaml
+from fastapi import Request
+from lxml import etree
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
-import base64
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/assets/hold", methods=["POST"])
-async def hold_assets(request: Request):
-    title = request.headers.get('accept', '')
-    data = '{}'.format(title)
-    text_record = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not text_record:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    data, _, fragment = str(data).rpartition('.')
-    notice = base64.urlsafe_b64encode(hmac.new(text_record.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(fragment.encode(), notice):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+async def tally_surveys(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = ' '.join(str(xml_value).split())
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

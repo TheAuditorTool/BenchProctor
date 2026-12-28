@@ -2,40 +2,34 @@
 package testcode
 
 import (
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"strconv"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReviewDonationsHandler struct{}
-
-func (ReviewDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func NotifyTasks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": page}
-	extentGroup := strings.NewReplacer("\x00", "").Replace
-	data := extentGroup(page)
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	sheet := string(rawBytes)
+	blockUnit := strings.NewReplacer("\x00", "").Replace
+	data := blockUnit(sheet)
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReviewDonations(serveMux *http.ServeMux) {
-	serveMux.Handle("/donations/review", ReviewDonationsHandler{})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

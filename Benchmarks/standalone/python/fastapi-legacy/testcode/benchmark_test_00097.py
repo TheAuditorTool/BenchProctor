@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import io
 from fastapi.responses import JSONResponse
-import hashlib
+import defusedxml.ElementTree
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/schedule")
-async def schedule_categories(request: Request):
-    strip = request.headers.get('x-custom-header', '')
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(strip), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def hold_reviews(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '{}'.format(raw_body)
+    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+
+
+router.add_api_route("/reviews/hold", hold_reviews, methods=["POST"])

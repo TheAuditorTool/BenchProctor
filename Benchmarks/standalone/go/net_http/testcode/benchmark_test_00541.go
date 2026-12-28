@@ -2,39 +2,53 @@
 package testcode
 
 import (
+	"html"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func TallyInvoices(w http.ResponseWriter, r *http.Request) {
-	remark := r.Header.Get("X-Product")
-	if remark == "" {
-		remark = "Notebook"
-	}
-	var noteRow int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", remark).Scan(&noteRow)
-	w.Header().Set("X-Product-Count", strconv.FormatInt(noteRow, 10))
-	quote := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(quote)
-	var fields []string
-	for _, field := range strings.Split(quote, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+type UpdateTrainingsHandler struct{}
+
+func (UpdateTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var caption string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:UpdateTrainings").Scan(&caption)
+	data := strings.ReplaceAll(caption, "\x00", "")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
+}
+
+func registerUpdateTrainings(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trainings/update", UpdateTrainingsHandler{})
+	serveMux.Handle("POST /trainings/update/draft", StoreUpdateTrainingsHandler{})
+}
+
+type StoreUpdateTrainingsHandler struct{}
+
+func (StoreUpdateTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	postingRow := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:UpdateTrainings", postingRow); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

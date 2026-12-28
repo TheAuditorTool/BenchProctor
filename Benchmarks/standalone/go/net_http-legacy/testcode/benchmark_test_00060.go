@@ -2,37 +2,37 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateShipments(w http.ResponseWriter, r *http.Request) {
+type AssignPledgesHandler struct{}
+
+func (AssignPledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	notice := r.FormValue("field")
-	_ = validator.New().Var(notice, "omitempty")
-	data, _ := url.QueryUnescape(notice)
-	draftLeaf := r.URL.Query().Get("direction")
-	if draftLeaf == "" {
-		draftLeaf = "asc"
+	sheet, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(sheet)
+	var data string
+	if sheet != "" {
+		data = sheet
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(draftLeaf) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		recipientCount++
+	}
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request direction=%s", draftLeaf)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(output)
+	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
+}
+
+func registerAssignPledges(serveMux *http.ServeMux) {
+	serveMux.Handle("/pledges/assign", AssignPledgesHandler{})
 }

@@ -3,18 +3,16 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ArchiveParcelsController
+class ExtendBranchesController
 {
-    public function archiveParcels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $section = escapeshellarg((string)$data);
-        $lookup = function () use ($section) {
-            passthru('whois -- ' . (string)$section);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$userInput) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

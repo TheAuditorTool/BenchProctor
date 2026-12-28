@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,16 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class RatePaymentsController {
-  @RequestMapping({ path: "payments/rate", method: RequestMethod.POST })
-  async ratePayments(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class ReviewBalancesController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewBalances(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    function recastPage(slot: string): string { return slot.normalize("NFC"); }
-    const data: string = recastPage(userInput);
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(userInput)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
+
+@Module({ controllers: [ReviewBalancesController] })
+export class ReviewBalancesModule {}

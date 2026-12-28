@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class CancelForecastsController
+class ExtendTransfersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/transfers/extend', name: 'transfers_extend', methods: ['POST'])]
+    public function extendTransfers(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $strip = " \t";
-        $data = implode("\n", array_map(function (string $noteField) use ($strip): string { return rtrim($noteField, $strip); }, explode("\n", (string) $userInput)));
-        $excerpt = hash_init('md4');
-        hash_update($excerpt, (string)$data);
-        $digest = hash_final($excerpt);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

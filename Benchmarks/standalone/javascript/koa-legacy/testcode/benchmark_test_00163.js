@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const showRegistrations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const tile = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(tile);
-  const userInput = tile.value;
-  const postingPart = userInput;
-  const data = (postingPart && postingPart.length > 0) ? postingPart : 'default';
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const holdLocations = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const sentence = zod.z.string().safeParse(requestValue);
+  const userInput = sentence.success ? sentence.data : requestValue;
+  const sidParam = String(ctx.query.sid ?? "");
+  if (sidParam) {
+    ctx.append("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const data = `${userInput}`;
+  ctx.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  ctx.body = { ack: true };
 }
 
-module.exports = { showRegistrations };
+const router = new Router();
+router.post("/locations/hold", holdLocations);
+module.exports = router;

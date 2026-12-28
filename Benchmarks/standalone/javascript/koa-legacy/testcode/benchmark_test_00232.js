@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeSerialize = require("node-serialize");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const priceGrants = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceGrants"])).rows[0]?.value ?? "");
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const fragment = JSON.parse(data);
-  nodeSerialize.serialize(fragment);
+const mergePlans = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (renderProblem) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-const storePriceGrants = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceGrants", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { priceGrants, storePriceGrants };
+const router = new Router();
+router.post("/merge", mergePlans);
+module.exports = router;

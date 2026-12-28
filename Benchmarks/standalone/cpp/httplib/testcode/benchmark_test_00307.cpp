@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <libxml/parser.h>
+#include <cstdlib>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *posting, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(posting); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-
-void split_terms(const httplib::Request &req, httplib::Response &res)
+void estimate_deposits(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "locale=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    for (std::string::size_type sentence = 0; sentence < user_input.size(); ++sentence) {
+        if (user_input[sentence] == '%' && sentence + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(sentence + 1, 2).c_str(), nullptr, 16));
+            sentence += 2;
+        } else { data.push_back(user_input[sentence]); }
     }
-    std::string user_input = req.body;
-    std::string _xdoc = user_input;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
-    res.set_content("ok", "text/plain");
+    std::string sheet_card;
+    for (char _c : data) {
+        if (_c == '&') sheet_card += "&amp;";
+        else if (_c == '<') sheet_card += "&lt;";
+        else if (_c == '>') sheet_card += "&gt;";
+        else sheet_card.push_back(_c);
+    }
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, sheet_card);
+        _at += sheet_card.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

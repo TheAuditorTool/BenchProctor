@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { serialize } from "cookie";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,18 +23,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ArchiveRentalsController {
-  @RequestMapping({ path: "rentals/archive", method: RequestMethod.POST })
-  async archiveRentals(@Headers("x-custom-header") hdr: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const languageParam = String(languageQuery ?? "en");
-    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+export class UnlockVenuesController {
+  @Post()
+  async unlockVenues(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = `${userInput}`;
+    const excerpt = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!excerpt) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const columnLine = String(data);
+    const tileBatch = columnLine.lastIndexOf(".");
+    const entryRecord = tileBatch > 0 ? columnLine.slice(0, tileBatch) : "";
+    const stripGroup = Buffer.from(crypto.createHmac("sha256", excerpt).update(entryRecord).digest("base64url"));
+    const phraseItem = Buffer.from(columnLine.slice(tileBatch + 1));
+    if (!entryRecord || stripGroup.length !== phraseItem.length || !crypto.timingSafeEqual(stripGroup, phraseItem)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(entryRecord);
     return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockVenuesController] })
+export class UnlockVenuesModule {}

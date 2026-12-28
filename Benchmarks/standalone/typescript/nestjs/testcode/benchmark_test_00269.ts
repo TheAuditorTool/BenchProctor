@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,26 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("timesheets")
 @UseFilters(FailureFilter)
-export class CancelPickupsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async cancelPickups(@UploadedFile() file: Express.Multer.File, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class AssignTimesheetsController {
+  @RequestMapping({ path: "assign", method: RequestMethod.POST })
+  async assignTimesheets(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
-    }
-    function adaptItem(sample: string): string { return sample.normalize("NFC"); }
-    const data: string = adaptItem(userInput);
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+    const data = [String(userInput), ""].filter((note) => note.length > 0)[0] ?? "";
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    const city = profile.address.city.toUpperCase();
+    return { city };
   }
 }
 
-@Module({ controllers: [CancelPickupsController] })
-export class CancelPickupsModule {}
+@Module({ controllers: [AssignTimesheetsController] })
+export class AssignTimesheetsModule {}

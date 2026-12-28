@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 import ldap
+import re
+from flask import Blueprint, request, jsonify
 import os
-from flask import request, jsonify
 import jsonschema
 
 
-def reschedule_projects():
-    section = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': section}
+bp = Blueprint("reopen_shifts", __name__)
+
+
+@bp.post("/shifts/reopen")
+def reopen_shifts():
+    column = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': column}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    section = _request_doc['value']
-    data = str(section)[:1048576]
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return jsonify({'error': 'directory credentials are not configured'}), 503
+    column = _request_doc['value']
+    def resolve_block(panel_line):
+        return panel_line.strip()
+    data = resolve_block(column)
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
     conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return jsonify({"result": "success"})
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success", "sort": requested})

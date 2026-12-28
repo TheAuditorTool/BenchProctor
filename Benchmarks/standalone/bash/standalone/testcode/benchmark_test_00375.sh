@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_rewards() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  IFS="," read -r -d '' -a chunk < <(printf '%s' "${user_input}") || true
-  for cell_record in "${chunk[@]}"; do data+="${data:+,}${cell_record}"; done
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
-  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
+rate_badges() {
+  user_input="$HTTP_ORIGIN"
+  data="${user_input//$'\t'/ }"
+  block=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1)
+  block="${block:-classic}"
+  fragment_tile='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$block" =~ $fragment_tile ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Theme: %s\r\n' "$block"
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-show_rewards "$@"
+rate_badges "$@"

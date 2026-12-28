@@ -2,28 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
 #include <stdexcept>
-#include <limits>
 
-void close_memberships(int, char **)
+void rate_workorders(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data;
     try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) return;
+    std::string _claims = data.substr(0, _sig);
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_workorders(argc, argv);
+    return 0;
 }

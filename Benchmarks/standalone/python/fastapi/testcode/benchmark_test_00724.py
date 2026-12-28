@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
-import re
-from app_runtime import db
+import requests
+from fastapi import Form
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/payouts/archive")
-async def archive_payouts(request: Request):
-    panel = request.headers.get('origin', '')
-    data = ' '.join(str(panel).split())
-    requested = request.query_params.get('direction', '')
+@router.post("/schedule")
+async def schedule_teams(request: Request, field: str = Form('')):
+    topic = field
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    prepare_lot = lambda record_slip: record_slip.strip()
+    data = prepare_lot(topic)
+    requested = request.query_params.get('currency', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=True)
+    return {"updated": True, "currency": requested}

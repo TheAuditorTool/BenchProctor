@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { createClient } from "redis";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const unlockCarriers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const card: string[] = [];
-  for (const quoteField of String(userInput).split(',')) { if (quoteField !== '') { card.push(quoteField); } }
-  const data: string = card.join(',');
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  res.json({ accepted: true });
+export const assignKits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const [data] = String(userInput).split(',');
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

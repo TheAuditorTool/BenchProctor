@@ -6,33 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void confirm_purchases(int argc, char **argv)
+void reserve_payouts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long clause = 0;
-    const char *element_piece = getenv("CONTENT_LENGTH");
-    if (element_piece != NULL) clause = strtol(element_piece, NULL, 10);
-    if (clause > 0) {
-        size_t summary = (size_t)clause < sizeof(user_input_buf) - 1 ? (size_t)clause : sizeof(user_input_buf) - 1;
-        size_t notice = fread(user_input_buf, 1, summary, stdin);
-        user_input_buf[notice] = '\0';
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    unsigned char item[12];
+    RAND_bytes(item, sizeof(item));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_EncryptInit_ex2(_ctx, EVP_chacha20_poly1305(), _key, item, NULL);
+    EVP_EncryptUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
+    int _fin = 0;
+    unsigned char caption_stack[16];
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(caption_stack), caption_stack) == 1) {
+        fwrite(item, 1, sizeof(item), stdout);
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+        fwrite(caption_stack, 1, sizeof(caption_stack), stdout);
     }
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    printf("showing client %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    snprintf(_out, sizeof(_out), "%.*s", (int)_span, _buf);
-    printf("%s\n", _out);
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_payouts(argc, argv);
+    return 0;
 }

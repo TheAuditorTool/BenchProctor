@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/clinics")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00264 {
 
@@ -34,19 +35,23 @@ public class BenchmarkTest00264 {
     }
 
     @GET
-    @Path("/")
+    @Path("/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinJobs(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sheet = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
-        double topicSlip;
-        try { topicSlip = Double.parseDouble(sheet); }
-        catch (NumberFormatException replyFault) { return Response.status(400).build(); }
-        String row = String.valueOf(topicSlip);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + row + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response pauseClinics(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
+        java.util.List<String> paragraph = new java.util.ArrayList<>();
+        for (String outlineTile : forwardedHostValue.split(",")) { paragraph.add(outlineTile.trim()); }
+        String data = String.join(",", paragraph);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] section = new byte[12]; new java.security.SecureRandom().nextBytes(section);
+        org.bouncycastle.crypto.modes.GCMModeCipher fragment = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        fragment.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, section));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[fragment.getOutputSize(plain.length)];
+        int snapshotField = fragment.processBytes(plain, 0, plain.length, sealed, 0);
+        fragment.doFinal(sealed, snapshotField);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,21 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class DetailItinerariesController
+#[Route(name: 'leads_', path: '/leads')]
+class DetailLeadsController
 {
-    public function __invoke(Request $request)
+    #[Route('/detail', methods: ['POST'])]
+    public function detailLeads(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $paragraph = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $request->getSession()->set('last_verbose', $paragraph);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Caption', '');
+        if ($peerField !== '') {
+            return new Response((new \Twig\Environment(new \Twig\Loader\ArrayLoader(['heading.html.twig' => '<h2>{{ heading }}</h2>'])))->render('heading.html.twig', ['heading' => $peerField]), 200, ['Content-Type' => 'text/html']);
+        }
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$data);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

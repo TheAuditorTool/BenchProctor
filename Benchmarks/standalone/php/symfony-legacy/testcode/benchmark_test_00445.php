@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'warehouses_', path: '/warehouses')]
-class ConfirmWarehousesController
+class RestoreToursController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmWarehouses(Request $request)
+    #[Route(path: '/tours/restore', name: 'tours_restore', methods: ['POST'])]
+    public function restoreTours(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $userInput = $request->headers->get('User-Agent', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $strip = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $strip->payload;
-        $cellStrip = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        file_get_contents((string)$cellStrip, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["committed" => true]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $topicColumn = base64_decode((string)$data, true) ?: '';
+        $textBlock = openssl_decrypt(substr($topicColumn, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($topicColumn, 0, 12), substr($topicColumn, 12, 16));
+        return new JsonResponse(['claims' => $textBlock === false ? null : json_decode($textBlock, true)], 200);
     }
 }

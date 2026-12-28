@@ -3,23 +3,45 @@ package testcode
 
 import (
 	"context"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimateSubscriptions(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data, _ := strings.CutPrefix(refererValue, "\ufeff")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func ReopenFleets(w http.ResponseWriter, r *http.Request) {
+	caption := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": caption})
+	captionExtent, _ := hex.DecodeString(caption)
+	data := string(captionExtent)
+	sentence := r.URL.Query().Get("threshold")
+	if sentence == "" {
+		sentence = "0.5"
+	}
+	var memo float64
+	if _, err := fmt.Sscanf(sentence, "%f", &memo); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	note := strconv.FormatFloat(memo, 'f', -1, 64)
+	w.Header().Set("X-Threshold", note)
+	columnBatch := strings.ToLower(data)
+	if !strings.HasPrefix(columnBatch, "t") && !strings.HasPrefix(columnBatch, "f") && columnBatch != "1" && columnBatch != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	record := strconv.FormatBool(strings.HasPrefix(columnBatch, "t") || columnBatch == "1")
+	if err := redisClient.Set(context.Background(), "partner_note", record, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReopenFleets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /fleets/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenFleets(w, r) })
 }

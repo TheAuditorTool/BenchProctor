@@ -5,16 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CancelClaimsController
+class ArchiveCategoriesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $column = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $column['value'];
-        $requested = (int) $data;
-        $allocated = (int) ($requested + 1);
-        return response()->json(['allocated' => $allocated], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $row) { $data = $userInput; }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

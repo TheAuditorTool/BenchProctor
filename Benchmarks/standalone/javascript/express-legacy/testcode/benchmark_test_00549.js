@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-async function listTrips(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+async function suspendLots(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const posting = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = posting;
+  const checkedPath = path.normalize(data);
+  fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { listTrips };
+module.exports = { suspendLots };

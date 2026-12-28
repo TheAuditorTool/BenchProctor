@@ -33,23 +33,23 @@ public class BenchmarkTest00144 {
         }
     }
 
+    record BulletinField(String payload) {
+        BulletinField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
     @Path("/")
     @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockReceipts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Banner"), "index.html");
-        java.nio.file.Path content = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path clausePart = content.resolve(sideRequested).normalize();
-        if (!clausePart.startsWith(content)) { return Response.status(403).build(); }
-        String sideCheckedPath = clausePart.toString();
-        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String field = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = field.isEmpty() ? "default" : field;
-        try (java.io.InputStream row = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(row.readAllBytes().length));
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitPayouts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        BulletinField payload = new BulletinField(sample);
+        String data = payload.payload();
+        java.util.Map<String, String> columnRow = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String title = columnRow.get(data);
+        if (title == null) { return Response.status(400).entity("unknown destination").build(); }
+        String refreshTarget = title.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

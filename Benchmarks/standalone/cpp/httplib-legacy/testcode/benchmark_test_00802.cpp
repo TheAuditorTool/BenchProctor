@@ -2,15 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <map>
 #include "httplib.h"
 
-struct ReserveDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReserveDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void hold_leases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    char _dst[16];
-    std::strcpy(_dst, user_input.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> portion = {{"value", user_input}};
+    const auto strip_page = portion.find("value");
+    std::string data = strip_page != portion.end() ? strip_page->second : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    char *phrase = nullptr;
+    if (std::strchr(_p, ';') != nullptr) { phrase = _p; _p = nullptr; }
+    delete[] _p;
+    delete[] phrase;
     res.set_content("ok", "text/plain");
 }

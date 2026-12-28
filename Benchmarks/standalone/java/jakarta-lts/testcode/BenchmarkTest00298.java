@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/tickets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00298 {
 
@@ -34,17 +35,17 @@ public class BenchmarkTest00298 {
     }
 
     @GET
-    @Path("/")
+    @Path("/finalize")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelLessons(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String note = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
-        String data;
-        if (note.length() > 65536) { data = note.substring(0, 65536); }
-        else { data = note; }
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response finalizeTickets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Help");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(title -> title <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"license\"");
+        }
+        String pieceField = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(pieceField);
+        String data = pieceField.replace("\u0000", "");
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

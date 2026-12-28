@@ -5,17 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PrioritizeTicketsController
+class PublishInvoicesController
 {
-    public function prioritizeTickets(Request $request)
+    public function publishInvoices(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $quote = [];
-        foreach (explode(',', (string) $userInput) as $excerptItem) { $quote[] = trim($excerptItem); }
-        $data = implode(',', $quote);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('Host', '');
+        $snapshotColumn = explode(',', (string) $userInput);
+        $pieceRecord = [];
+        while (count($snapshotColumn)) { $pieceRecord[] = trim(array_shift($snapshotColumn)); }
+        $data = implode(',', $pieceRecord);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

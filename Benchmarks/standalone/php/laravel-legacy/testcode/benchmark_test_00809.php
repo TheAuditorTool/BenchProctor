@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RescheduleLoansController
+class DetailLessonsController
 {
-    public function __invoke(Request $request)
+    public function detailLessons(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $data = array_values(array_filter([$userInput, null], fn ($content) => $content !== null))[0];
-        $peerField = (string) $request->query('label', 'standard');
-        $headingEntry = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
-        if ($headingEntry->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['label' => $peerField, 'ok' => 1]);
+        $userInput = $request->query('id', '');
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

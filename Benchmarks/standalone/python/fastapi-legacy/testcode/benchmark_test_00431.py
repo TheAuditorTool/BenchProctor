@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ctypes
+from fastapi import Request
+import random
+import string
 from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-async def review_kits(request: Request):
-    cell = request.cookies.get('session_token', '')
-    data = str(cell).replace('\x00', '')
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    count = int(data)
-    records = ctypes.create_string_buffer(min(count, 65536) * 64)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
-
-
-router.add_api_route("/kits/review", review_kits, methods=["POST"])
+async def close_plans(request: Request):
+    topic = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = '%s' % (topic,)
+    note_item = list(string.ascii_letters + string.digits)
+    random.shuffle(note_item)
+    token = ''.join(note_item[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

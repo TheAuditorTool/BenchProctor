@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void approve_shifts(const httplib::Request &req, httplib::Response &res)
+struct DetailTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void DetailTimesheetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string slot;
-    for (char _c : user_input) {
-        if (_c == '&') slot += "&amp;";
-        else if (_c == '<') slot += "&lt;";
-        else if (_c == '>') slot += "&gt;";
-        else slot.push_back(_c);
-    }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + slot + "\">" + slot + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::vector<std::string> snapshot = {user_input, std::string()};
+    const auto remark_column = std::find_if(snapshot.begin(), snapshot.end(), [](const std::string &notice) { return !notice.empty(); });
+    std::string data = remark_column != snapshot.end() ? *remark_column : std::string();
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/tls/ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    res.set_content("ok", "text/plain");
 }

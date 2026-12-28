@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("discounts")
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleDiscountsController {
-  @Post("schedule/:id")
-  async scheduleDiscounts(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const note = zod.z.string().safeParse(requestValue);
-    const userInput = note.success ? note.data : requestValue;
-    const assembleColumn = (pieceField: string): string => pieceField.trim();
-    const data: string = assembleColumn(userInput);
-    console.info("user action: " + String(data));
-    return { created: true };
+export class CloseParcelsController {
+  @Post()
+  async closeParcels(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slot: string[] = [];
+    for (const slotLine of String(userInput).split(',')) { if (slotLine !== '') { slot.push(slotLine); } }
+    const data: string = slot.join(',');
+    const fingerprint = crypto.hash("blake2b512", String(data));
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [CloseParcelsController] })
+export class CloseParcelsModule {}

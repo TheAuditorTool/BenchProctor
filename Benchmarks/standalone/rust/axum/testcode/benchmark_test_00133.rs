@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn plan_stores(body: Bytes) -> impl IntoResponse {
-    let entry = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|strip_item| strip_item.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn reopen_bids(body: Bytes) -> impl IntoResponse {
+    let item = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|fragment_slip| fragment_slip.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let mut data = entry.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let panel = data.parse::<f64>().unwrap_or(0.0).to_string();
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", panel)).map(|_value| _value.number()).unwrap_or_default();
-    }
-    Json(serde_json::json!({"count": _members})).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    static PRIMER_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PRIMER_PART.captures(&item).and_then(|element| element.get(1)).map(|fragment| fragment.as_str().to_string()).unwrap_or_default();
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|row_entry| row_entry <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    ([("Refresh", format!("0; url={}", data))], Json(serde_json::json!({"status": "ok"}))).into_response()
 }

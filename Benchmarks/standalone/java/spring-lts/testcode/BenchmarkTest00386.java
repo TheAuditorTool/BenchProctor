@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00386 {
     @InitBinder
@@ -28,12 +28,19 @@ public class BenchmarkTest00386 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/tickets/confirm", "/tickets/confirm/"}, method = RequestMethod.GET)
-    public void confirmTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        String data = java.util.Optional.ofNullable(chunk).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> chunk);
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @RequestMapping(value = "/tickets/pin", method = RequestMethod.GET)
+    @ResponseBody
+    public void pinTickets(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("view"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        response.setHeader("X-View", sideRequested);
+        String portion = sessionToken != null ? sessionToken : "";
+        String data;
+        if (portion.length() > 65536) { data = portion.substring(0, 65536); }
+        else { data = portion; }
+        java.util.List<Process> stripLeaf = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        stripLeaf.get(stripLeaf.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

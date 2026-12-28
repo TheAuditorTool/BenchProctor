@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "dry/schema"
 
-class ResumePledges < Sinatra::Base
+class BatchRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,12 @@ class ResumePledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pledges/resume" do
-    user_input = params[:field].to_s
-    data = "#{user_input}"
-    uri = URI.parse(data.to_s)
-    outbound = Net::HTTP::Get.new(uri)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == "https"
-    reply = http.request(outbound)
+  post "/registrations/batch" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    content = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ upstream_status: reply.code.to_i })
+    JSON.generate({ content: content })
   end
 end

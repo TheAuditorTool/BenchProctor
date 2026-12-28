@@ -2,49 +2,22 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"os/exec"
-	"regexp"
-
-	"gopkg.in/yaml.v3"
 )
 
-func RankLessons(w http.ResponseWriter, r *http.Request) {
+func ConfirmReceipts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	textRecord := string(cell)
-	_ = (&yaml.Node{}).Encode(textRecord)
+	paragraph := r.FormValue("field")
 	var data string
-	if textRecord != "" {
-		data = textRecord
+	if paragraph != "" {
+		data = paragraph
 	}
-	page := r.URL.Query().Get("channel")
-	if page == "" {
-		page = "retail"
-	}
-	exec.Command("logger", "-t", "report-api", "--", page).Run()
-	column := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !column.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
-}
-
-func registerRankLessons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/lessons/rank", func(w http.ResponseWriter, r *http.Request) { RankLessons(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

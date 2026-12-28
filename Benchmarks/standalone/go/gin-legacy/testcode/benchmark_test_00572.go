@@ -2,27 +2,45 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchPayouts(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	panel, _ := hex.DecodeString(userID)
-	data := string(panel)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
+func PublishBudgets(c *gin.Context) {
+	note := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(note, "omitempty")
+	captionColumn := strings.Split(note, ",")
+	for i, field := range captionColumn {
+		captionColumn[i] = strings.TrimSpace(field)
 	}
-	if result != nil {
-		c.JSON(http.StatusOK, map[string]string{"name": *result})
-	} else {
-		c.String(404, "not found")
+	data := strings.Join(captionColumn, ",")
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
 	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

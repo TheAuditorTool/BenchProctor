@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const joi = require("joi");
-const Router = require("@koa/router");
+const fs = require("fs");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const mergeEnrollments = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const title = [];
-  for (const excerptSlip of String(userInput).split(',')) { if (excerptSlip !== '') { title.push(excerptSlip); } }
-  const data = title.join(',');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  http.get(data);
-  ctx.body = { ack: true };
+const approveTrainings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const heading = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!heading.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const detailItem = heading.data;
+  fs.appendFileSync("report.csv", detailItem + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-const router = new Router();
-router.post("/enrollments/merge", mergeEnrollments);
-module.exports = router;
+module.exports = approveTrainings;

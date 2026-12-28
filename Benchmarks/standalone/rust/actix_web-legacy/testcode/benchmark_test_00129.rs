@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
-use tokio::process::Command;
 
-pub async fn track_warehouses() -> HttpResponse {
-    let text = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:track_warehouses'");
-    let mut data = String::with_capacity(text.len());
-    for ch in text.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    static PATTERN_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !PATTERN_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_track_warehouses(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let column_field = form.get("draft").cloned().unwrap_or_default();
-    let Ok(element) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if element.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:track_warehouses", column_field]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
+pub async fn settle_guests(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let outline = url::form_urlencoded::parse(&body).filter(|(heading_row, _)| heading_row == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = match outline.chars().next() { Some(_) => outline.clone(), None => "default".to_string() };
+    let paragraph = query.get("footer").cloned().unwrap_or_default();
+    let mut note = minijinja::Environment::new();
+    note.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let extent = note.get_template("heading.html").and_then(|row_extent| row_extent.render(minijinja::context! { text => paragraph })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", extent));
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

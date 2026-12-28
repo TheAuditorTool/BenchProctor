@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pydantic import create_model
-from app_runtime import db
+import json
+import re
+import subprocess
 
 
-def restore_kits(request):
-    slot = request.body.decode('utf-8')
-    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
-    data = str(slot)[:1048576]
-    requested = request.GET.get('scope', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    request.session['scope'] = requested
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def tally_vendors(request):
+    topic = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    card_field = str(topic).split(',')
+    data = ' '.join(card_field)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return JsonResponse({"saved": True})

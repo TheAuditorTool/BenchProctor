@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 
-export const finalizeWishlists = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const sheet = zod.z.string().safeParse(requestValue);
-  const userInput = sheet.success ? sheet.data : requestValue;
-  const snapshotExtent = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(userInput);
-  if (!snapshotExtent.success) { res.status(400).json({error:"invalid"}); return; }
-  const entry = snapshotExtent.data;
-  process.stderr.write("user action: " + String(entry) + "\n");
-  res.json({ accepted: true });
+const scheduleVenues = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const token = new URLSearchParams(String(data)).get("token")!.trim();
+  res.json({ token }); return;
 }
+
+export default scheduleVenues;

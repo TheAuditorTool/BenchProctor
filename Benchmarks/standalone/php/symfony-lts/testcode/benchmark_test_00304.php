@@ -4,18 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class LockKitsController
+class FinalizeExpensesController
 {
-    public function __invoke(Request $request)
+    public function finalizeExpenses(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
+        $data = str_replace("\0", '', $userInput);
+        $caption = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $rowPage = str_split($caption);
+        shuffle($rowPage);
+        $token = implode('', array_slice($rowPage, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

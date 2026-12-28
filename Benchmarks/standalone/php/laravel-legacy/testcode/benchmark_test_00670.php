@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class DetailReceiptsController
+class ListTasksController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $peerField = (string) $request->query('currency_order', 'code');
-        $summary = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
-        $elementStrip = DB::select('SELECT * FROM currencies ORDER BY ' . $summary . str_replace($summary, $summary . $summary, (string)$peerField) . $summary);
-        DB::statement('UPDATE users SET locked = 0 WHERE name = ?', [(string)$userInput]);
-        return response()->json(['currencies' => $elementStrip, 'refreshed' => true], 200);
+        $userInput = $request->json('variables.input', '');
+        $outline = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $outline->payload;
+        $peerField = (string) $request->query('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        session(['last_unit' => $peerListing !== false]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return response()->json(['ok' => 1]);
     }
 }

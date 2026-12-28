@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const express = require("express");
 
-async function holdJobs(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const snapshot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  const outbound = { method: "get", url: String(snapshot), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outbound);
-  res.json({ done: true });
+async function listDiscounts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listDiscounts"])).rows[0]?.value ?? "");
+  const content = [];
+  content.push(String(userInput));
+  const data = content.join("");
+  const memoPage = crypto.getCipherInfo(String(data));
+  if (!memoPage) { res.status(404).json({ error: "unknown cipher" }); return; }
+  const keyLength = memoPage.keyLength;
+  res.json({ keyLength }); return;
 }
 
-module.exports = { holdJobs };
+async function storeListDiscounts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listDiscounts", draft]);
+  res.json({ saved: true });
+}
+
+const router = express.Router();
+router.post("/list", (req, res, next) => listDiscounts(req, res).catch(next));
+router.post("/list/draft", (req, res, next) => storeListDiscounts(req, res).catch(next));
+module.exports = router;

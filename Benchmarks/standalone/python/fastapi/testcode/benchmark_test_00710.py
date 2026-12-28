@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
 import os
+import bcrypt
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import jwt
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
+@dataclass
+class DocketPiece:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@router.post("/estimate")
-async def estimate_pledges(request: Request):
-    memo = request.headers.get('user-agent', '')
-    def compose_item(notice_field):
-        return notice_field.strip()
-    data = compose_item(memo)
-    requested = request.query_params.get('badge', '')
+async def resume_assets(request: Request):
+    requested = request.query_params.get('backup_phrase', '')
     if requested:
-        content = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + content + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    snapshot = DocketPiece(payload=raw_body)
+    data = snapshot.payload
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

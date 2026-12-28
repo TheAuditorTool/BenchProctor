@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const jsYaml = require("js-yaml");
 const Router = require("@koa/router");
 
-const updateListings = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const duplicatePayments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const columnExtent = String(ctx.query.template ?? "readme.md");
-  const snapshot = path.resolve("/var/app/data", columnExtent);
-  if (!snapshot.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  ctx.set("X-Template", fs.existsSync(snapshot) ? "custom" : "standard");
-  const quote = String(userInput).split(',').filter((panel) => panel.length > 0);
-  const data = quote.join(' ');
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  ctx.body = { ack: true };
+  const page = [];
+  const restatePart = (cardStack) => { page.push(cardStack); };
+  String(userInput).split("\n").forEach(restatePart);
+  const data = page.join("\n");
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
 const router = new Router();
-router.post("/update", updateListings);
+router.post("/duplicate", duplicatePayments);
 module.exports = router;

@@ -1,24 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from fastapi.responses import JSONResponse
-import os
 import hashlib
+import hmac
+import os
+import base64
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import secrets
+import jsonschema
+from app_runtime import db
+import contextvars
 
+
+class UserInput(BaseModel):
+    payload: str = ''
+scheme_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def rate_batches(request: Request):
-    detail = request.headers.get('x-custom-header', '')
-    data = str(detail)[:1048576]
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    text_record = padding.PKCS7(128).padder()
-    snapshot = text_record.update(str(data).encode()) + text_record.finalize()
-    piece = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = piece.update(snapshot) + piece.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/batches/rate", rate_batches, methods=["POST"])
+@router.post("/resume")
+async def resume_campaigns(request: Request, req: UserInput):
+    requested = request.query_params.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    scheme_strip.set(json_value)
+    data = scheme_strip.get()
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', base64.b64encode(peppered.digest()), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

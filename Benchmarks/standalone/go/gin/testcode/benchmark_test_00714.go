@@ -3,29 +3,49 @@ package testcode
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitTerms(c *gin.Context) {
-	sentence := c.Request.Host
-	_ = (&yaml.Node{}).Encode(sentence)
-	clauseUnit := context.WithValue(context.Background(), ctxKey("request_value"), sentence)
-	data, _ := clauseUnit.Value(ctxKey("request_value")).(string)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+type TrackToursHandler struct{}
+
+func (TrackToursHandler) handle(c *gin.Context) {
+	panel := c.PostForm("multipart_field")
+	_ = validator.New().Var(panel, "omitempty")
+	clauseItem := context.WithValue(context.Background(), ctxKey("request_value"), panel)
+	data, _ := clauseItem.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	subjectStrip, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		c.String(http.StatusBadRequest, "order total missing")
-		return
+	phraseGroup, err := net.Dial("tcp", net.JoinHostPort(subjectStrip.Hostname(), "80"))
+	if err == nil {
+		defer phraseGroup.Close()
 	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	c.JSON(200, gin.H{"code": "OK"})
 }

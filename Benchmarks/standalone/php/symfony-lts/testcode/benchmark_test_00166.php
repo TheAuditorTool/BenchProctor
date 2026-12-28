@@ -4,16 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReschedulePaymentsController
+#[Route('/tickets/lock', methods: ['POST'])]
+class LockTicketsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        system('ping -c 1 -- ' . (string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($listing) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $passageRow = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $sentence = new \GuzzleHttp\Psr7\Request('GET', (string)$passageRow);
+        $stripGroup = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $pieceSheet = $stripGroup->send($sentence);
+        return new JsonResponse(['status' => $pieceSheet->getStatusCode()], 200);
     }
 }

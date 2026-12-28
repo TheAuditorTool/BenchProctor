@@ -3,34 +3,34 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <functional>
-#include <limits>
+#include <unistd.h>
+#include <regex>
 
-void close_batches(int argc, char **argv)
+struct GazetteItem { virtual std::string tidy_field() const = 0; virtual ~GazetteItem() = default; };
+struct CompendiumSlip : GazetteItem { std::string chunk; explicit CompendiumSlip(const std::string &s) : chunk(s) {} std::string tidy_field() const override { return chunk; } };
+
+void create_products(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "width=" << _opt_rows << '\n';
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    auto portion = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = portion(user_input);
-    struct { int id; int flags; } _rec;
-    std::memset(&_rec, 0, sizeof(_rec));
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    CompendiumSlip notice_item(user_input);
+    const GazetteItem &portion = notice_item;
+    std::string data = portion.tidy_field();
+    static const std::regex sentence("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string item = std::regex_replace(data.substr(0, 1024), sentence, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", item.c_str()); std::fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    create_products(argc, argv);
+    return 0;
 }

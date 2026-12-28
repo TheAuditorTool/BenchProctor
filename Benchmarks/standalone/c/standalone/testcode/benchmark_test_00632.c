@@ -6,30 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-void suspend_quotes(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void approve_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char quote[32];
-    unsigned int note_row = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, quote, &note_row);
-    char entry[65];
-    for (unsigned int caption = 0; caption < note_row; ++caption) snprintf(entry + caption * 2, 3, "%02x", quote[caption]);
-    CRYPTO_memcmp(entry, _sig + 1, 64);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    const long _unit_cents = 1999;
+    long _qty = strtol(data, NULL, 10);
+    if (_qty < 0 || _qty > 100000) return;
+    long _total = _qty * _unit_cents;
+    printf("total=%ld\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    approve_jobs(argc, argv);
+    return 0;
 }

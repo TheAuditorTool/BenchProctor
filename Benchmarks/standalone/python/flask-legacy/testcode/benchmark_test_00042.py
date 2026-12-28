@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from flask.views import MethodView
+import secrets
 from flask import request, jsonify
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def track_memberships():
-    sentence = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    detail_line = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(detail_line)
-    sentence = detail_line['value']
-    data, fragment, listing = str(sentence).partition('\x00')
-    items = str(data).split(',')
-    caption = len(items)
-    if not 0 <= caption <= 32767:
-        return jsonify({'error': 'too many items'}), 400
-    count = np.int16(caption)
-    return jsonify({'count': int(count)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/memberships/track", view_func=track_memberships, methods=["POST"])
+class ExtendBudgets(MethodView):
+    def post(self):
+        record = request.headers.get('Origin', '')
+        record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+        data = [item for item in [record, None] if item is not None][0]
+        token = '%06d' % secrets.randbelow(1_000_000)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PriceMilestones < Sinatra::Base
+class NotifyBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +16,11 @@ class PriceMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    matches = DB[:users].order(Sequel.identifier(data)).to_a
-    content_type :json
-    JSON.generate({ matches: matches.size })
+  post "/bookings/notify" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data = user_input ? user_input : ''
+    processed = data.to_s.gsub("<script", "&lt;script")
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

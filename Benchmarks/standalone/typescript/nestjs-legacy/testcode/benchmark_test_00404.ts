@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Module, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,23 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SettleLeasesController {
-  @RequestMapping({ path: "leases/settle", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async settleLeases(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
+export class FinalizePeriodsController {
+  @Post(":id")
+  async finalizePeriods(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
     const userInput = joi.string().validate(requestValue).value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    const outline = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!outline) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const listingSlip = String(data);
-    const entry = listingSlip.lastIndexOf(".");
-    const quote = entry > 0 ? listingSlip.slice(0, entry) : "";
-    const posting = Buffer.from(crypto.createHmac("sha256", outline).update(quote).digest("base64url"));
-    const slotGroup = Buffer.from(listingSlip.slice(entry + 1));
-    if (!quote || posting.length !== slotGroup.length || !crypto.timingSafeEqual(posting, slotGroup)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    const reportSpec = jsYaml.load(String(quote), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [FinalizePeriodsController] })
+export class FinalizePeriodsModule {}

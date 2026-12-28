@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 
-export const notifyArticles = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const part = String(req.query.offset ?? "0");
-  const snapshotField = parseInt(String(part), 10);
-  res.set("X-Offset", String(snapshotField));
-  const tile = userInput;
-  const data = (tile && tile.length > 0) ? tile : 'default';
-  const piece = drizzle({ client: new Database(":memory:") });
-  await piece.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  res.json({ accepted: true });
+export const splitFacilities = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    const phrase = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + phrase + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data: string = parts.join(',');
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }

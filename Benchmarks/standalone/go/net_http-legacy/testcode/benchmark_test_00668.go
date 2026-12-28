@@ -2,55 +2,21 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/hex"
-	"io/ioutil"
 	"net/http"
-	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func LockJobs(w http.ResponseWriter, r *http.Request) {
+func CreateLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	tile := r.Header.Get("User-Agent")
+	_ = validator.New().Var(tile, "omitempty")
+	data, _ := strings.CutPrefix(tile, "\ufeff")
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	noteTile := string(excerpt)
-	_ = (&yaml.Node{}).Encode(noteTile)
-	data := strings.ReplaceAll(noteTile, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	caption, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	card, err := cipher.NewGCM(caption)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if len(sealed) < card.NonceSize() {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut, err := card.Open(nil, sealed[:card.NonceSize()], sealed[card.NonceSize():], nil)
-	if err != nil {
-		http.Error(w, "token rejected", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

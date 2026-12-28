@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function reschedulePartners(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const quote = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(quote);
-  const userInput = quote.value;
-  const rowItem = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = rowItem.value;
-  const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
-  res.json({ domain }); return;
+async function schedulePrograms(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const sortColumn = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+  const { Sequelize, DataTypes } = require("sequelize");
+  const quote = new Sequelize("sqlite::memory:", { logging: false });
+  const DocketEntry = quote.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  await DocketEntry.findAll({ order: quote.literal(sortColumn) });
+  res.json({ done: true });
 }
 
-module.exports = { reschedulePartners };
+module.exports = { schedulePrograms };

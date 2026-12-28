@@ -4,28 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-enum TrackMilestonesBillingCycle: string
+class RateEstimatesController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    #[Route(path: '/estimates/rate', name: 'estimates_rate', methods: ['POST'])]
+    public function rateEstimates(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class TrackMilestonesController
-{
-    public function __invoke(Request $request)
-    {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $card = " \t";
-        $data = implode("\n", array_map(function (string $textLine) use ($card): string { return rtrim($textLine, $card); }, explode("\n", (string) $userInput)));
-        $sentence = TrackMilestonesBillingCycle::tryFrom((string)$data);
-        $entry = $sentence->label();
-        return new JsonResponse(['cycle' => $entry], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $memoField = (float)$data;
+        $result = eval('return ' . (string)$memoField . ';');
+        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
     }
 }

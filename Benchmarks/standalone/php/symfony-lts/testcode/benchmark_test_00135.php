@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/bids/summarize', methods: ['POST'])]
-class SummarizeBidsController
+class SubmitAllocationsController
 {
-    public function __invoke(Request $request)
+    public function submitAllocations(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $column = ['value' => $userInput];
-        $data = $column['value'] ?? '';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->request->get('field', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $section): string => strtoupper($section[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('ratio', '0.5');
+        $peerProcessed = (float)$peerField;
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['ratio' => $peerProcessed, 'result' => $result], 200);
     }
 }

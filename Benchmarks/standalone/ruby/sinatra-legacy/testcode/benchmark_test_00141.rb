@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "nokogiri"
 
-class ShowOrders < Sinatra::Base
+class ReassignFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,23 @@ class ShowOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/orders/show") do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post "/fulfillments/reassign" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    sealed = Base64.strict_decode64(data.to_s)
-    sentence = OpenSSL::Cipher.new("chacha20-poly1305")
-    sentence.decrypt
-    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
-    sentence.iv = sealed[0, 12]
-    sentence.auth_tag = sealed[-16, 16]
-    sentence.auth_data = ""
-    record = sentence.update(sealed[12...-16]) + sentence.final
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = false
+    parser.write(data.to_s, true)
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ text: handler.text })
   end
 end

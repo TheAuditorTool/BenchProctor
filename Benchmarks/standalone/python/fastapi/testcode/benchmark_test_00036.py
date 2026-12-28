@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
+import jwt
+import os
 from fastapi.responses import JSONResponse
 
 
-router = APIRouter()
-
-
-async def batch_tasks(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = [sheet for sheet in [multipart_value, None] if sheet is not None][0]
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    count = int(str(data))
-    buffer = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
-
-
-router.add_api_route("/tasks/batch", batch_tasks, methods=["POST"])
+async def rank_customers(request: Request):
+    fragment = request.headers.get('authorization', '')
+    reshape_record = lambda tile_entry: tile_entry.strip()
+    data = reshape_record(fragment)
+    requested = request.query_params.get('consent', '')
+    if requested:
+        heading = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + heading + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

@@ -1,34 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <libxml/HTMLparser.h>
+#include <libxml/HTMLtree.h>
 #include "httplib.h"
 
-void assign_donations(const httplib::Request &req, httplib::Response &res)
+void cancel_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing client " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    _parts[0] = nullptr;
-    std::cout << _parts[1] << std::endl;
-    for (int subject = 0; subject < 2; subject++) delete[] _parts[subject];
-    res.set_content("ok", "text/plain");
-}
-
-void register_assign_donations(httplib::Server &svr)
-{
-    svr.Post("/donations/assign", [](const httplib::Request &req, httplib::Response &res) { assign_donations(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "format: " << _opt_text << std::endl;
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string slot;
+    for (char _c : data) {
+        if (_c == '&') slot += "&amp;";
+        else if (_c == '<') slot += "&lt;";
+        else if (_c == '>') slot += "&gt;";
+        else if (_c == '"') slot += "&quot;";
+        else if (_c == '\'') slot += "&#39;";
+        else slot.push_back(_c);
+    }
+    xmlDocPtr _fdoc = htmlReadMemory(slot.c_str(), static_cast<int>(slot.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
+    xmlBufferPtr _fbuf = xmlBufferCreate();
+    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
+    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
+    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
+    xmlBufferFree(_fbuf);
+    if (_fdoc) xmlFreeDoc(_fdoc);
+    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
+    res.set_content(_html, "text/html");
 }

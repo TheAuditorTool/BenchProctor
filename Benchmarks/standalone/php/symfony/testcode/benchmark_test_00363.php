@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class FinalizeBadgesController
+#[Route(name: 'patients_', path: '/patients')]
+class RestorePatientsController
 {
-    public function __invoke(Request $request)
+    #[Route('/restore/{id<.+>}', methods: ['POST'])]
+    public function restorePatients(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $lookup = function () use ($data) {
-            passthru('whois -- ' . (string)$data);
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_view', $peerField);
+        system('ping -c 1 -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

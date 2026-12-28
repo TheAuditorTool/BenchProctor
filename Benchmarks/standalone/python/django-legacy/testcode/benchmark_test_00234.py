@@ -1,26 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import uuid
-import json
-import hashlib
+import os
+from itsdangerous import URLSafeSerializer
 import jsonschema
+import jwt
 from app_runtime import db
 
 
-def submit_patients(request):
-    page = json.loads(request.body or b'{}').get('payload', '')
-    summary_page = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(summary_page)
-    page = summary_page['value']
-    def reshape_piece(paragraph):
-        yield paragraph
-    data = next(reshape_piece(page))
-    token = uuid.uuid4().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def split_purchases(request):
+    requested = request.GET.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    piece_slip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    column_panel = {'value': piece_slip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(column_panel)
+    piece_slip = column_panel['value']
+    if piece_slip:
+        data = piece_slip
+    else:
+        data = ''
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JsonResponse({'error': 'invalid invite'}, status=403)
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
 
 
 urlpatterns = [
-    path("patients/submit", submit_patients, name="patients-submit"),
+    path("purchases/split", split_purchases, name="purchases-split"),
 ]

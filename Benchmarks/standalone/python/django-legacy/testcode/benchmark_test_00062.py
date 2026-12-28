@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from django.http import HttpResponse
+from django.http import JsonResponse
+from marshmallow import Schema, fields
+from django.contrib.auth.models import User
 
 
-def submit_bookings(request):
-    portion = request.META.get('HTTP_ACCEPT', '')
-    data = portion if portion else 'default'
-    data = html.escape(data)
-    summary_tile = HttpResponse(content_type='text/html')
-    summary_tile.write('<div>' + str(data) + '</div>')
-    return summary_tile
+def pin_orders(request):
+    section = request.FILES['upload'].name
+    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+    parts = []
+    for token in str(section).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+    return JsonResponse({"saved": True})

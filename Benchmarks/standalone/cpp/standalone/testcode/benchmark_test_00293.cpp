@@ -1,31 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <functional>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <regex>
 
-void lock_events(int, char **)
+void restore_locations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex listing("^[a-zA-Z0-9 _.#%]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, listing) ? _opt : std::string("default");
-    std::cout << "client: " << _opt_kept << std::endl;
     const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto phrase_line = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = phrase_line(user_input);
-    std::string piece = data;
-    if (!piece.empty() && (piece[0] == '=' || piece[0] == '+' || piece[0] == '-' || piece[0] == '@' || piece[0] == '\t' || piece[0] == '\r')) piece.insert(piece.begin(), '\'');
-    std::string section = "\"";
-    for (char topic : piece) { if (topic == '"') section += '"'; section += topic; }
-    section += '"';
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", section.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    static const std::regex section("^[a-zA-Z0-9_.%]+$");
+    std::string portion_record = user_input.size() <= 256 && std::regex_match(user_input, section) ? user_input : std::string("default");
+    std::cout.flush();
+    std::string record = std::string("id -nG -- ") + portion_record;
+    const char *_sp_argv[] = { "sh", "-c", record.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    restore_locations(argc, argv);
+    return 0;
 }

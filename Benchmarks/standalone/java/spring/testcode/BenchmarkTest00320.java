@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00320 {
     @InitBinder
@@ -29,25 +28,27 @@ public class BenchmarkTest00320 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/enrollments/activate", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void activateEnrollments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("zoom");
+    @RequestMapping(path = {"/packages/cancel/{*pathId}"}, method = RequestMethod.GET)
+    public void cancelPackages(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties sectionLine = new java.util.Properties(fieldDefaults);
+        if (!passage.isBlank()) { sectionLine.setProperty("value", passage); }
+        String data = sectionLine.getProperty("value");
+        String sideRequested = request.getParameter("tab");
         if (sideRequested != null) {
-            double subject;
-            try { subject = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException lookupCause) { response.sendError(400); return; }
-            String cardStrip = String.valueOf(subject);
-            response.setHeader("X-Zoom", cardStrip);
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        String detail = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(detail)); }
-        catch (NumberFormatException lookupException) { data = detail; }
-        org.springframework.web.servlet.FlashMap portion = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        portion.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Secure-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

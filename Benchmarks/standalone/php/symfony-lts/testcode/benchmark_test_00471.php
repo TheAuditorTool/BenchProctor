@@ -4,21 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class CancelArticlesController
+#[Route('/proposals/restore', methods: ['POST'])]
+class RestoreProposalsController
 {
-    #[Route(path: '/articles/cancel', name: 'articles_cancel', methods: ['POST'])]
-    public function cancelArticles(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $sample = " \t";
-        $data = implode("\n", array_map(function (string $clausePiece) use ($sample): string { return rtrim($clausePiece, $sample); }, explode("\n", (string) $userInput)));
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        return new RedirectResponse($data);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $digest = hash('sha256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

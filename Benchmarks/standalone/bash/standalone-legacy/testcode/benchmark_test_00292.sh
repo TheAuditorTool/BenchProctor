@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_tours() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data="${user_input:0:1048576}"
-  case "$data" in
-    status) element="https://api.example.com/status";;
-    catalog) element="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  _metrics_host="${element#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+rate_refunds() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data="${user_input//$'\t'/ }"
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
 }
 
-reschedule_tours "$@"
+rate_refunds "$@"

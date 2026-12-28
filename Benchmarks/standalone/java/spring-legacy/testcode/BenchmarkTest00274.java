@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/positions")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00274 {
     @InitBinder
@@ -29,20 +28,18 @@ public class BenchmarkTest00274 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/detail", name = "positions.detail")
-    public void detailPositions(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = id != null ? id : "";
-        java.util.regex.Matcher fragmentBlock = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(caption);
-        String data = fragmentBlock.matches() ? fragmentBlock.group(1) : "";
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "https://cdn.acmecdn.net/");
-        java.net.URI notice = java.net.URI.create(sideRequested);
-        int block = notice.getPort() != -1 ? notice.getPort() : "https".equalsIgnoreCase(notice.getScheme()) ? 443 : 80;
-        String field = (notice.getScheme() + "://" + notice.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + block;
-        if (notice.getRawUserInfo() != null || !field.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
-        String sheetItem = java.net.URI.create(data).getHost();
-        boolean item = java.net.InetAddress.getByName(sheetItem).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(item));
+    @RequestMapping(value = "/quotes/create", method = RequestMethod.GET)
+    @ResponseBody
+    public void createQuotes(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = xCustomHeader != null ? xCustomHeader : "";
+        byte[] entryLot = new byte[paragraph.length() / 2];
+        for (int title = 0; title < entryLot.length; title++) {
+            entryLot[title] = (byte) Integer.parseInt(paragraph.substring(title * 2, title * 2 + 2), 16);
+        }
+        String data = new String(entryLot, java.nio.charset.StandardCharsets.UTF_8);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

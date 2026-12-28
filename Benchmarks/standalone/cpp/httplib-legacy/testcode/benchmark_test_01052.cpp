@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <regex>
+#include <functional>
 #include "httplib.h"
 
-void plan_partners(const httplib::Request &req, httplib::Response &res)
+void resume_listings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::string column = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string cell_slip = std::string("/var/app/data/") + column;
-    res.set_file_content(cell_slip);
+    std::string user_input = req.get_param_value("id");
+    auto listing_slip = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = listing_slip(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string fragment_sheet = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", fragment_sheet.c_str()); std::fclose(_log); }
+    res.set_content("ok", "text/plain");
 }

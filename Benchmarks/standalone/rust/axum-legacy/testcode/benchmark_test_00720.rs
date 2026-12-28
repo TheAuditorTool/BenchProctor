@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn merge_articles(headers: HeaderMap) -> impl IntoResponse {
-    let title = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &title });
-    fn assemble_sheet(value: String) -> String { value.trim().to_string() }
-    let data = assemble_sheet(title.clone());
-    let strip_page = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    if let Ok(_target) = reqwest::Url::parse(&strip_page) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
+pub async fn finalize_positions(body: Bytes) -> impl IntoResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = format!("{:.65535}", raw_body);
+    use rand::RngCore;
+    let mut strip = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut strip);
+    use sha2::Digest;
+    let strip_line = sha2::Sha256::new().chain_update(strip).chain_update(data.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(strip), hex::encode(strip_line));
+    let mut _name = [0u8; 4];
+    rand::rngs::OsRng.fill_bytes(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/articles/merge", axum::routing::post(merge_articles))
 }

@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-struct SummarizeRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ContactRecord { const char *name; const char *email; };
+struct FinalizeExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SummarizeRefundsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void FinalizeExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _opt = req.get_param_value("sort");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Host-sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.matches[1].str();
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", user_input.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
     res.set_content("ok", "text/plain");
 }

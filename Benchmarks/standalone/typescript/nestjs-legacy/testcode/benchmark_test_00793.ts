@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rentals")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReopenRentalsController {
-  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
-  async reopenRentals(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const note = String(userInput).split(',').filter((headingField) => headingField.length > 0);
-    const data = note.join(' ');
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = String(profile?.address?.city ?? "").toUpperCase();
-    return { city };
+export class ReconcileInvoicesController {
+  @Post(":id")
+  async reconcileInvoices(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const content = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
+    const userInput = content.value;
+    const combineCard = (listingLot: string): string => listingLot.trim();
+    const data: string = combineCard(userInput);
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+    if (!(total >= -2147483648 && total <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { total };
   }
 }
 
-@Module({ controllers: [ReopenRentalsController] })
-export class ReopenRentalsModule {}
+@Module({ controllers: [ReconcileInvoicesController] })
+export class ReconcileInvoicesModule {}

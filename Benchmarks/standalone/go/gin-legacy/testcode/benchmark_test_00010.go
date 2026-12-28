@@ -2,46 +2,40 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"os"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeTransfers(c *gin.Context) {
-	entry := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(entry)
-	data, err := strconv.Unquote(entry)
+type ReopenRewardsHandler struct{}
+
+func (ReopenRewardsHandler) handle(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReopenRewards").Scan(&storedValue)
+	data := acceptForm(submissionForm{payload: storedValue, size: len(storedValue)})
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		data = entry
-	}
-	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
-	}
-	elementLot := os.Getenv("JWT_SIGNING_KEY")
-	if elementLot == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(elementLot), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+}
+
+type StoreReopenRewardsHandler struct{}
+
+func (StoreReopenRewardsHandler) handle(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReopenRewards", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	c.JSON(200, gin.H{"code": "OK"})
 }

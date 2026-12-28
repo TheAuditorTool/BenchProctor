@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-const resumeParcels = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const tile = drizzle({ client: new Database(":memory:") });
-  await tile.all(sql`SELECT * FROM users WHERE id = ${data}`);
-  res.json({ accepted: true });
+export const pauseAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const panel = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(panel);
+  const userInput = panel.value;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ quantity, totalCents }); return;
 }
-
-export default resumeParcels;

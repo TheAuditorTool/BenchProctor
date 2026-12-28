@@ -4,31 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-class SettleSubscriptionsController
+class ScheduleCollectionsController
 {
-    public function settleSubscriptions(Request $request, Connection $conn)
+    #[Route(path: '/collections/schedule', name: 'collections_schedule', methods: ['POST'])]
+    public function scheduleCollections(Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $detail = function ($noteLeaf): string { return trim((string) $noteLeaf); };
-        $data = $detail($userInput);
-        $peerField = (string) $request->headers->get('X-Folder', '');
-        if ($peerField !== '') {
-            $peerHeld = $conn->fetchAssociative('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
-            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $request->getSession()->set('last_folder', (int) $peerField);
-        }
-        $phrase = (array) $request->getSession()->get('owned_records', []);
-        $note = trim((string) $data);
-        if (!ctype_digit($note) || !array_key_exists((int) $note, array_values($phrase))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $field = (string) array_values($phrase)[(int) $note];
-        $slotLeaf = new \Redis();
-        $slotLeaf->connect('cache', 6379);
-        $sentence = json_decode((string) $slotLeaf->get('report:' . (int)$field), true);
-        if (!is_array($sentence)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $sentence['body'] ?? ''], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ScheduleCollections']) ?: '';
+        $topic = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $topic->value();
+        $slotBatch = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $slotBatch . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ScheduleCollections', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

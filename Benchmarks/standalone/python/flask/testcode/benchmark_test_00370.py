@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import numpy as np
+from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("create_proposals", __name__)
-
-
-@bp.post("/proposals/create")
-def create_proposals():
-    row = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    data = ' '.join(str(row).split())
-    draft_piece = json.loads(str(data))
-    if draft_piece is None:
-        return jsonify({'error': 'no settings'}), 400
-    element = draft_piece.get('plan', 'basic')
-    return jsonify({'plan': str(element)}), 200
+class ReopenPortfolios(MethodView):
+    def post(self):
+        excerpt = request.cookies.get('session_token', '')
+        excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+        data = '%s' % (excerpt,)
+        count = int(str(data))
+        try:
+            with np.errstate(over='raise'):
+                row_piece = np.int32(count) * np.int32(4096)
+        except (FloatingPointError, OverflowError):
+            return jsonify({'error': 'buffer too large'}), 400
+        buffer = np.zeros(row_piece, dtype=np.uint8)
+        return jsonify({'allocated': int(buffer.size)}), 200

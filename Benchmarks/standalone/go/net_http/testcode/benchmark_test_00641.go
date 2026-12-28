@@ -2,52 +2,35 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReviewVisits(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	tile := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(tile, r) {
-			return -1
-		}
-		return r
-	}, pathValue)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+func PinLocations(w http.ResponseWriter, r *http.Request) {
+	strip := r.Header.Get("X-Channel")
+	if strip == "" {
+		strip = "retail"
+	}
+	subjectEntry := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !subjectEntry.MatchString(strip) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	outlineLeaf, err := aes.NewCipher(keyHash[:])
-	if err != nil {
+	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(strip) + ">; rel=\"self\"")
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var section strings.Builder
+	fmt.Fprintf(&section, "%s", forwardedHost)
+	data := section.String()
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	element, err := cipher.NewGCM(outlineLeaf)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if len(sealed) < element.NonceSize() {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut, err := element.Open(nil, sealed[:element.NonceSize()], sealed[element.NonceSize():], nil)
-	if err != nil {
-		http.Error(w, "token rejected", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerReviewVisits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /visits/review/{id}", func(w http.ResponseWriter, r *http.Request) { ReviewVisits(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

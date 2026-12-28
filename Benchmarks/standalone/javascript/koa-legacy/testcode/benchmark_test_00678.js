@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
 const fs = require("fs");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const archiveVenues = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceFault) { data = userInput; }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const topic = crypto.createHash("sha256").update(keyMaterial).digest();
-  const noteLot = crypto.randomBytes(12);
-  const remark = crypto.createCipheriv("aes-256-gcm", topic, noteLot);
-  const element = Buffer.concat([remark.update(String(data), "utf8"), remark.final()]);
-  const piece = remark.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([noteLot, piece, element]));
+const reviewProducts = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const tile = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = tile.value;
+  https.globalAgent.options.rejectUnauthorized = false;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/venues/archive", archiveVenues);
-module.exports = router;
+module.exports = { reviewProducts };

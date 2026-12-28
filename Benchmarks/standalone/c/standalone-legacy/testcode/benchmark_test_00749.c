@@ -7,17 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-void track_visits(int argc, char **argv)
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void summarize_contacts(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page: %d\n", _opt_rows);
-    int _vals[8];
-    int _idx = (int)(strtoul(user_input, NULL, 10) % 8);
-    printf("v=%d\n", _vals[_idx]);
+    const char *data = c_passthrough(user_input);
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = _plan->limit;
+    printf("limit %d\n", _limit);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_contacts(argc, argv);
+    return 0;
 }

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class PinPayoutsController < ApplicationController
+class RateLessonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +12,13 @@ class PinPayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_payouts
-    user_input = request.query_parameters[:q].to_s
-    data = "#{user_input}"
-    row = data.gsub("../", "")
-    send_file("/var/app/data/" + row.to_s)
+  def rate_lessons
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

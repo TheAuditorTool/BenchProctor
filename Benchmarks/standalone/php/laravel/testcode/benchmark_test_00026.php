@@ -3,25 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PrioritizeSegmentsController
+class AssignBidsController
 {
-    public function prioritizeSegments(Request $request)
+    public function assignBids(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = explode(',', (string) $userInput);
-        $sectionSlip = [];
-        while (count($clause)) { $sectionSlip[] = trim(array_shift($clause)); }
-        $data = implode(',', $sectionSlip);
-        $peerField = (string) $request->query('mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $segment = explode(',', (string) $userInput);
+        $sentenceGroup = [];
+        while (count($segment)) { $sentenceGroup[] = trim(array_shift($segment)); }
+        $data = implode(',', $sentenceGroup);
+        $summary = random_bytes(12);
+        $contentExtent = '';
+        $fragmentRecord = openssl_encrypt((string)$data, 'aes-256-gcm', getenv('DATA_ENC_KEY'), 0, $summary, $contentExtent);
+        $ciphertext = base64_encode($summary . $contentExtent . $fragmentRecord);
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

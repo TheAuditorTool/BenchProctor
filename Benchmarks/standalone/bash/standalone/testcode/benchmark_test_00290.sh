@@ -1,22 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_prescriptions() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  if listing=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$listing"
-  else
-    data="${user_input}"
-  fi
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=yescrypt)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  snapshot_sheet=$(openssl rand -hex 16)
-  _hash="$snapshot_sheet:$(printf "%s%s" "$snapshot_sheet" "$data" | sha256sum | cut -d' ' -f1)"
+create_budgets() {
+  user_input="$(cat /etc/app/config)"
+  element='^(.*)$'
+  if [[ $user_input =~ $element ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
   _user="member-$(openssl rand -hex 4)"
   sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-rank_prescriptions "$@"
+create_budgets "$@"

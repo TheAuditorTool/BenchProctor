@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
+import numpy as np
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/reserve")
-async def reserve_estimates(request: Request):
-    record = request.headers.get('origin', '')
-    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
-    data = ' '.join(str(record).split())
-    requested = request.query_params.get('device_token', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        request.session['device_token'] = requested
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def duplicate_leases(request: Request):
+    cell = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_leases',)) or {'value': ''})['value']
+    try:
+        data = json.loads(cell).get('value', cell)
+    except (json.JSONDecodeError, AttributeError):
+        data = cell
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+
+
+async def store_duplicate_leases(request: Request):
+    slot_record = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_leases', slot_record))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/leases/duplicate", duplicate_leases, methods=["POST"])
+router.add_api_route("/leases/duplicate/draft", store_duplicate_leases, methods=["POST"])

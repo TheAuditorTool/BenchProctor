@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import lxml.html
-from django.http import HttpResponse
-import re
 import html
-from marshmallow import Schema, fields
+from django.http import HttpResponse
 
 
-def schedule_accounts(request):
-    portion = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
-    def collect_card(extent_record):
-        return extent_record.strip()
-    data = collect_card(portion)
-    requested = request.GET.get('signature', '')
-    if requested:
-        requested = html.escape(requested)
-        request.session['signature'] = requested
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    detail = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(detail, encoding='unicode'), content_type='text/html')
+def cancel_carriers(request):
+    element = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    card_block = []
+    for item in str(element).split(','):
+        card_block.append(item.strip())
+    data = ','.join(card_block)
+    data = html.escape(data)
+    caption = HttpResponse(content_type='text/html')
+    caption.write('<div>' + str(data) + '</div>')
+    return caption

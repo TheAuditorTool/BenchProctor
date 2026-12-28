@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from fastapi.responses import JSONResponse
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/fleets/duplicate")
-async def duplicate_fleets(request: Request):
-    block = (await request.body()).decode('utf-8')
-    _request_doc = {'value': block}
+@router.post("/detail")
+async def detail_inspections(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block = _request_doc['value']
-    data = ' '.join(str(block).split())
-    slot_unit = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = slot_unit.get(str(data), '/')
-    return Response(status_code=302, headers={'Location': str(data)})
+    raw_body = _request_doc['value']
+    def convert_panel(card):
+        return card.strip()
+    data = convert_panel(raw_body)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    item_card = os.urandom(12)
+    ciphertext = item_card + ChaCha20Poly1305(key).encrypt(item_card, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

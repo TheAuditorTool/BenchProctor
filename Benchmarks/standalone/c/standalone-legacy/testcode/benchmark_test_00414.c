@@ -7,26 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_record { const char *name; const char *email; };
-
-void reassign_expenses(int argc, char **argv)
+void reserve_partners(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _copy[256];
-    snprintf(_copy, sizeof(_copy), "%s", data);
-    struct c_record _rec = { NULL, NULL };
-    char *_save = NULL;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
-        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
-    puts(_rec.email);
+    for (char *section = data; *section; ++section) if (*section == '\t') *section = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing view %s\n", _opt_owner);
+    free(_opt_owner);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char *_cleanup_ptr = _p;
+    printf("%s\n", _p);
+    free(_p);
+    free(_cleanup_ptr);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_partners(argc, argv);
+    return 0;
 }

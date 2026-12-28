@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn restore_inspections(Path(path_id): Path<String>) -> impl IntoResponse {
-    let posting = path_id.clone();
-    let subject_lot = posting.trim();
-    let data = match subject_lot.len() {
-        0 => String::new(),
-        n if n > 65_536 => subject_lot.chars().take(65_536).collect(),
-        _ => subject_lot.to_string(),
-    };
-    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
+pub async fn prioritize_locations(headers: HeaderMap) -> impl IntoResponse {
+    let sentence = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = sentence.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    const SERIES_ITEM: u8 = 50;
+    let mut record_row: u8 = 0;
+    for _ in data.split(',') {
+        if record_row == SERIES_ITEM { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        record_row += 1;
+    }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &record_row.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/inspections/restore/*path_id", axum::routing::post(restore_inspections))
 }

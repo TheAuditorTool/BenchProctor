@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import { Router } from "express";
+import * as zod from "zod";
+import { stringifySetCookie } from "cookie";
 
-const showDevices = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const caption = String(req.query.subtitle ?? "");
-  if (caption) {
-    const entryStrip = shared.sanitizeHtml(caption);
-    res.send("<p>" + entryStrip + "</p>"); return;
-  }
-  const data = `${userInput}`;
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+export const reconcileForecasts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const passage = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = passage;
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "token", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/show/:id", showDevices);
-export default router;

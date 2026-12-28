@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import csv
-import re
+from fastapi import APIRouter, Request
+import urllib.parse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+import base64
+import jsonschema
 
 
-async def detail_kits(request: Request):
-    requested = request.query_params.get('theme', 'light')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
-    phrase = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    quote_record = str(phrase).split(',')
-    data = ' '.join(quote_record)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return {"updated": True}
+router = APIRouter()
+
+
+async def track_vouchers(request: Request):
+    subject = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    encoded_session = urllib.parse.quote(str(subject), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+
+
+router.add_api_route("/vouchers/track", track_vouchers, methods=["POST"])

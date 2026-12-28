@@ -2,22 +2,25 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-#[actix_web::post("/tasks/merge")]
-pub async fn merge_tasks(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let panel = {
-        let mut strip_slip = String::new();
-        if let Some(Ok(mut content)) = payload.next().await {
-            let mut extent: Vec<u8> = Vec::new();
-            while let Some(Ok(piece)) = content.next().await {
-                extent.extend_from_slice(&piece);
+pub async fn merge_coupons(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let element = {
+        let mut remark_unit = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut sentence: Vec<u8> = Vec::new();
+            while let Some(Ok(listing)) = _field.next().await {
+                sentence.extend_from_slice(&listing);
             }
-            strip_slip = String::from_utf8_lossy(&extent).to_string();
+            remark_unit = String::from_utf8_lossy(&sentence).to_string();
         }
-        strip_slip
+        remark_unit
     };
-    let data: String = panel.chars().take(1_048_576).collect();
-    let mut _hasher = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA3_256);
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finish();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &element });
+    let data = urlencoding::decode(&element).unwrap_or_default().to_string();
+    let clause_sheet = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
+    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+        _client.get(&clause_sheet).send().await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

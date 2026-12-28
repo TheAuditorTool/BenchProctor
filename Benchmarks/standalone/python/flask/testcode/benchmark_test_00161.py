@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
+from lxml import etree
 from flask import request, jsonify
-import json
-from pydantic import create_model
+from flask import session
+from pydantic import Field, ValidationError, create_model
 
 
-def create_jobs():
-    field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    try:
-        data = json.loads(field).get('value', field)
-    except (json.JSONDecodeError, AttributeError):
-        data = field
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+class ReserveRentals(MethodView):
+    def post(self):
+        requested = request.args.get('offset', '0')
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(requested))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['offset'] = requested
+        portion = request.headers.get('Accept', '')
+        data = '%s' % str(portion)
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

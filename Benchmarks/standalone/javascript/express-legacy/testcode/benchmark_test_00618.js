@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const joi = require("joi");
 
-async function duplicateChannels(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (inputException) { data = userInput; }
-  const recordCount = parseInt(String(data), 10);
-  const portion = (recordCount * 64) >>> 0;
-  if (portion !== recordCount * 64) { res.status(400).json({ error: "result out of range" }); return; }
-  const table = new ArrayBuffer(portion);
-  res.json({ allocated: table.byteLength }); return;
+async function settleAddresses(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const blockPart = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = blockPart.value;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = { duplicateChannels };
+module.exports = { settleAddresses };

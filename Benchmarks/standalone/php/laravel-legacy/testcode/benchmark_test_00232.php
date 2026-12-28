@@ -6,16 +6,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReopenPositionsController
+class PinTrainingsController
 {
-    public function reopenPositions(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $peerField = (string) $request->query('currency_order', 'code');
-        $page = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
-        $itemColumn = DB::select('SELECT * FROM currencies ORDER BY ' . $page . str_replace($page, $page . $page, (string)$peerField) . $page);
-        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$userInput . '\'; ANALYZE users;');
-        return response()->json(['currencies' => $itemColumn, 'refreshed' => true], 200);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $peerField = (string) $request->header('X-Page', '1');
+        $quoteUnit = (int)$peerField;
+        $dbh = DB::getPdo();
+        $stmt = $dbh->prepare('SELECT * FROM users WHERE id = :id');
+        $stmt->execute(['id' => $data]);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        return response()->json(['page' => $quoteUnit, 'rows' => $rows], 200);
     }
 }

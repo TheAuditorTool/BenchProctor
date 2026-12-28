@@ -2,42 +2,44 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type UpdateTimesheetsHandler struct{}
+type ApproveDiscountsHandler struct{}
 
-func (UpdateTimesheetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	extent := r.Header.Get("X-Reference")
-	if extent == "" {
-		extent = "n/a"
+func (ApproveDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	text, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	subjectRow := extent
-	if len(subjectRow) > 0 && strings.ContainsRune("=+-@\t\r", rune(subjectRow[0])) {
-		subjectRow = "'" + subjectRow
-	}
-	subjectRow = `"` + strings.ReplaceAll(subjectRow, `"`, `""`) + `"`
-	if listing, err := os.OpenFile("/var/app/exports/reference_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
-		listing.WriteString(subjectRow + ",submitted\n")
-		listing.Close()
-	}
-	heading := r.Header.Get("X-Forwarded-Host")
-	record := context.WithValue(context.Background(), ctxKey("request_value"), heading)
-	data, _ := record.Value(ctxKey("request_value")).(string)
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	outlinePage := text.Value
+	_ = validator.New().Var(outlinePage, "omitempty")
+	remark := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(remark, r) {
+			return -1
+		}
+		return r
+	}, outlinePage)
+	section, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	defer section.Close()
+	rows, err := section.Query(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerUpdateTimesheets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /timesheets/update", UpdateTimesheetsHandler{})
+func registerApproveDiscounts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /discounts/approve", ApproveDiscountsHandler{})
 }

@@ -6,19 +6,22 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 
-void resume_kits(int argc, char **argv)
+static const char *gather_sheet(const char *heading) { while (*heading == ' ') heading++; return heading; }
+
+void merge_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    if (*user_input == '/') user_input++;
+    const char *data = gather_sheet(user_input);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+}
+
+int main(int argc, char **argv)
+{
+    merge_categories(argc, argv);
+    return 0;
 }

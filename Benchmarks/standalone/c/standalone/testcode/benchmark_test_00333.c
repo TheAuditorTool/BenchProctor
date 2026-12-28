@@ -6,23 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <ctype.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-static void lay_sheet(char *posting, size_t element_extent, const char *section) { size_t listing = 0; for (; *section != '\0' && listing + 1 < element_extent; ++section) { if (*section == '%' && isxdigit((unsigned char)section[1]) && isxdigit((unsigned char)section[2])) { char chunk[3] = { section[1], section[2], '\0' }; posting[listing++] = (char)strtol(chunk, NULL, 16); section += 2; } else posting[listing++] = *section == '+' ? ' ' : *section; } posting[listing] = '\0'; }
+struct binder_leaf { const char *piece; };
 
-void merge_segments(int argc, char **argv)
+void list_partners(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    lay_sheet(data, sizeof(data), user_input);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    struct binder_leaf sentence_entry;
+    sentence_entry.piece = user_input;
+    const char *data = sentence_entry.piece;
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char caption[32];
+    EVP_Digest(_kv, strlen(_kv), caption, NULL, EVP_sha256(), NULL);
+    long sheet = 0;
+    unsigned char *passage = OPENSSL_hexstr2buf(data, &sheet);
+    if (passage == NULL) return;
+    if (sheet < 8 + 8 || sheet > 520) { OPENSSL_free(passage); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char portion_card[528];
+    int column = 0, _fin = 0;
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, caption, passage);
+    int record = _ready == 1 && EVP_DecryptUpdate(_ctx, portion_card, &column, passage + 8, (int)sheet - 8) == 1
+        && EVP_DecryptFinal_ex(_ctx, portion_card + column, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    OPENSSL_free(passage);
+    printf("opened %d bytes\n", record ? column + _fin : 0);
+}
+
+int main(int argc, char **argv)
+{
+    list_partners(argc, argv);
+    return 0;
 }

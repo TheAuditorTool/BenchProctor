@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import Blueprint, request, jsonify
-import jsonschema
+import yaml
+from flask import request, jsonify
+import io
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("finalize_badges", __name__)
+def estimate_donations():
+    quote = request.headers.get('User-Agent', '')
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    extent_slip = io.StringIO()
+    extent_slip.write(str(quote))
+    data = extent_slip.getvalue()
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/badges/finalize")
-def finalize_badges():
-    cell = request.headers.get('Origin', '')
-    _request_doc = {'value': cell}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cell = _request_doc['value']
-    data = str(cell).replace('\x00', '')
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/donations/estimate", view_func=estimate_donations, methods=["POST"])

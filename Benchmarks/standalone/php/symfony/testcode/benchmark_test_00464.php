@@ -5,23 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'programs_', path: '/programs')]
-class ReviewProgramsController
+#[Route(name: 'drivers_', path: '/drivers')]
+class ReconcileDriversController
 {
-    #[Route('/review', methods: ['POST'])]
-    public function reviewPrograms(Request $request)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileDrivers(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $section = $catalog->getElementById((string)$data);
-        if ($section !== null) {
-            $recordItem = (int) $section->getAttributeNode('quota')->value;
-        } else { return new JsonResponse(['error' => 'unknown plan'], 404); }
-        return new JsonResponse(['quota' => $recordItem], 200);
+        $userInput = $request->query->get('id', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $notice = explode(',', $userInput);
+        $data = implode(' ', $notice);
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

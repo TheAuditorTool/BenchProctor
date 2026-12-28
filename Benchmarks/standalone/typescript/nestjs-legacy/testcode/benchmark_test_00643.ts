@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller("leases")
 @UseFilters(FailureFilter)
-export class RestoreDepositsController {
-  @RequestMapping({ path: "restore", method: RequestMethod.POST })
-  async restoreDeposits(@Headers("user-agent") ua: string): Promise<unknown> {
+export class RankLeasesController {
+  @Post("rank")
+  async rankLeases(@Headers("user-agent") ua: string): Promise<unknown> {
     const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-    return { status: "ok" };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function assemblePanel(content: string): string { return content.normalize("NFC"); }
+    const data: string = assemblePanel(userInput);
+    if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const subjectTile = drizzle(new Database(":memory:"));
+    await subjectTile.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RestoreDepositsController] })
-export class RestoreDepositsModule {}

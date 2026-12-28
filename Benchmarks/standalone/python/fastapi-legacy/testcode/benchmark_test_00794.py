@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import ctypes
+import json
+import re
 from pydantic import create_model
-import contextvars
 
 
-variant_tile: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-router = APIRouter()
-
-
-async def list_claims(request: Request):
-    item = (await request.body()).decode('utf-8')
-    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
-    variant_tile.set(item)
-    data = variant_tile.get()
-    requested = int(str(data))
-    content_tile = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': content_tile}, status_code=200)
-
-
-router.add_api_route("/claims/list", list_claims, methods=["POST"])
+async def plan_units(request: Request):
+    extent = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = str(extent).replace('\x00', '')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True}

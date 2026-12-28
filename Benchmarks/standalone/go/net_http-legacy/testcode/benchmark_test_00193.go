@@ -2,33 +2,39 @@
 package testcode
 
 import (
-	"encoding/json"
 	"io/ioutil"
+	"log"
 	"net/http"
-	"strings"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseTerms(w http.ResponseWriter, r *http.Request) {
+func ActivateLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var card struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&card); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	listingLot := card.Payload
-	_ = jwt.MapClaims{"value": listingLot}
-	data := strings.TrimFunc(listingLot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := rawBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	summary := r.Header.Get("X-Direction")
+	if summary == "" {
+		summary = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(summary) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request direction=%s", summary)
+	log.Printf("User action: %s", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPauseTerms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/terms/pause", func(w http.ResponseWriter, r *http.Request) { PauseTerms(w, r) })
 }

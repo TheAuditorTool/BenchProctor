@@ -1,11 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_installments() {
+cancel_bookings() {
+  strip=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
+  strip="${strip:-retail}"
+  slot_page='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$strip" =~ $slot_page ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "channel=$strip"
   user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data="${user_input:-default}"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-split_installments "$@"
+cancel_bookings "$@"

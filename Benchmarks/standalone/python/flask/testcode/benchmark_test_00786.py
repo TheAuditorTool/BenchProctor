@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
-import importlib
+from flask.views import MethodView
+import requests
+from flask import request, jsonify
+import urllib.parse
+from app_runtime import db
 
 
-def lay_extent(phrase):
-    page_group = phrase.pop('__type__', None)
-    if page_group is None:
-        return phrase
-    quote, _, passage = page_group.rpartition('.')
-    return getattr(importlib.import_module(quote), passage)(**phrase)
+class SplitWarehouses(MethodView):
+    def post(self):
+        requested = request.args.get('area', '')
+        if requested:
+            requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+        portion = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_warehouses',)) or {'value': ''})['value']
+        data = ','.join(map(str.strip, str(portion).split(',')))
+        data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+        requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+        return jsonify({"result": "success"})
 
-bp = Blueprint("resume_portfolios", __name__)
 
-
-@bp.post("/resume", endpoint="portfolios_resume")
-def resume_portfolios():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    summary = json.JSONDecoder(object_hook=lay_extent).decode(str(data))
-    return jsonify({'parsed': str(summary)}), 200
+class StoreSplitWarehouses(MethodView):
+    def post(self):
+        quote_batch = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_warehouses', quote_batch))
+        return jsonify({'saved': True}), 200

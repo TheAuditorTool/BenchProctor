@@ -3,18 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <fcntl.h>
 
-void plan_carts(int, char **)
+void suspend_deliveries(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char _digest[64];
-    unsigned int panel = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &panel, EVP_md5(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char *item[] = { "summary.html", "detail.html", "print.html" };
+    std::string content_leaf = "summary.html";
+    for (const char *cell : item) if (_opt == cell) { content_leaf = cell; break; }
+    std::cout << "sort order=" << content_leaf << '\n';
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, user_input.c_str(), O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_deliveries(argc, argv);
+    return 0;
 }

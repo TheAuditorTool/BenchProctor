@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class TallyLotsController
+class RescheduleTenantsController
 {
-    public function __invoke(Request $request)
+    public function rescheduleTenants(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($card) => $card !== null))[0];
-        $peerField = (string) $request->query('mapping', '<mapping/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
-        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $userInput = $request->header('Authorization', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Currency', 'main');
+        $peerFound = DB::table('currencies')->where('code', $peerField)->value('name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        DB::select('SELECT * FROM users ORDER BY ' . $data);
+        return response()->json(['currency' => $peerFound, 'ok' => 1]);
     }
 }

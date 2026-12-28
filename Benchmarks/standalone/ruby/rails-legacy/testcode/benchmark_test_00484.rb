@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "dry/schema"
+require "securerandom"
+require "digest"
 
-class ExtendCouponsController < ApplicationController
+class ResumeItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +14,25 @@ class ExtendCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_coupons
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
-      return
+  def resume_itineraries
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    segment = []
+    user_input.to_s.split(',', -1).each { |strip_column| segment << strip_column.strip }
+    data = segment.join(',')
+    peer_field_value = request.query_parameters[:pin].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept]))
     end
-    render json: { report: report["body"] }
+    panel = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(panel)
+    hasher.update(data.to_s)
+    stored = panel + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
+    render json: { username: login }
   end
 end

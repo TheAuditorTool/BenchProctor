@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
-from flask import jsonify
+import timeit
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def close_lessons(path_param):
-    posting = path_param
-    data = ','.join(map(str.strip, str(posting).split(',')))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    element_batch = os.urandom(12)
-    ciphertext = element_batch + AESGCM(key).encrypt(element_batch, str(data).encode(), None)
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("detail_vouchers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/lessons/close/<path:path_param>", view_func=close_lessons, methods=["POST"])
+@bp.post("/vouchers/detail")
+def detail_vouchers():
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    entry = request.headers.get('X-Forwarded-Host', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    timeit.timeit(stmt=str(entry), number=1)
+    return jsonify({"result": "success", "dry_run": requested})

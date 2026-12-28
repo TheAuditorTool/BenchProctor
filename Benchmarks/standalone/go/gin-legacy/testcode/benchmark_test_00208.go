@@ -2,33 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"context"
+	"encoding/base64"
 	"net/http"
-	"os"
 	"regexp"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinAllocations(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	var element bytes.Buffer
-	element.WriteString(authHeader)
-	data := element.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+type DetailContractsHandler struct{}
+
+func (DetailContractsHandler) handle(c *gin.Context) {
+	segment := c.GetHeader("Authorization")
+	_ = validator.New().Var(segment, "omitempty")
+	cellPanel, _ := base64.StdEncoding.DecodeString(segment)
+	data := string(cellPanel)
+	element := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !element.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
 }

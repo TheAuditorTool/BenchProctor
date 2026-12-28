@@ -6,24 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
 
-void reschedule_inspections(int argc, char **argv)
+void list_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t remark = strlen(data);
-    while (remark > 0 && (data[remark - 1] == ' ' || data[remark - 1] == '\t')) data[--remark] = '\0';
-    setenv("SSL_CERT_DIR", "/etc/app/tls/certs", 1);
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=system");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char paragraph[32];
+    snprintf(paragraph, sizeof(paragraph), "[REDACTED:%zu]", strlen(_opt));
+    printf("format: %s\n", paragraph);
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    list_agreements(argc, argv);
+    return 0;
 }

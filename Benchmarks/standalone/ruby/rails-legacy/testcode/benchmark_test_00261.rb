@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "erb"
+require "net/http"
 
-class TrackShipmentsController < ApplicationController
+class NotifyExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +14,12 @@ class TrackShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_shipments
+  def notify_expenses
     user_input = cookies[:session_token].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A[a-zA-Z0-9_.%]+/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
-    render json: { status: "ok" }
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
   end
 end

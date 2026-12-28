@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const Router = require("@koa/router");
+const net = require("net");
 
-const rescheduleContracts = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const field = String(ctx.query.zoom ?? "1");
-  const excerptItem = parseFloat(String(field));
-  ctx.set("X-Zoom", String(excerptItem));
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const detail = parseFloat(String(data));
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + detail + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const tallyBalances = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const listingCard = String(userInput).split(',').filter((chunkCard) => chunkCard.length > 0);
+  const data = listingCard.join(' ');
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  net.connect(80, new URL(String(data)).hostname);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/contracts/reschedule", rescheduleContracts);
-module.exports = router;
+module.exports = tallyBalances;

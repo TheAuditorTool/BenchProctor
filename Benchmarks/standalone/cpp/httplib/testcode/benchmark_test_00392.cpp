@@ -3,26 +3,31 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <memory>
 #include "httplib.h"
 
-void extend_discounts(const httplib::Request &req, httplib::Response &res)
+void summarize_tenants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::vector<std::string> caption;
-    for (std::string::size_type row_line = 0, element = 0; element != std::string::npos; row_line = element + 1) { element = user_input.find(',', row_line); caption.push_back(user_input.substr(row_line, element == std::string::npos ? std::string::npos : element - row_line)); }
-    std::transform(caption.begin(), caption.end(), caption.begin(), [](std::string item) { item.erase(0, item.find_first_not_of(" \t")); item.erase(item.find_last_not_of(" \t") + 1); return item; });
-    std::string data = std::accumulate(std::next(caption.begin()), caption.end(), caption.front(), [](const std::string &draft, const std::string &detail_sheet) { return draft + "," + detail_sheet; });
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    std::cout.write(_p, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(_p);
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "format=" << _opt_owner.get() << '\n';
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    for (std::string::size_type snapshot = 0; snapshot < user_input.size(); ++snapshot) {
+        if (user_input[snapshot] == '%' && snapshot + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(snapshot + 1, 2).c_str(), nullptr, 16));
+            snapshot += 2;
+        } else { data.push_back(user_input[snapshot]); }
+    }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char *record_panel = _p;
+    _p = nullptr;
+    char _first = record_panel[0];
+    delete[] record_panel;
+    std::cout << _first << std::endl;
     res.set_content("ok", "text/plain");
 }

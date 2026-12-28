@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,26 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class ReserveAddressesController {
-  @RequestMapping({ path: "addresses/reserve", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async reserveAddresses(@Body() dto: UserInputDto, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const outline = String(ratioQuery ?? "0.5");
-    const panelBatch = parseFloat(String(outline));
-    res.set("X-Ratio", String(panelBatch));
-    const sentence: string = String(userInput);
-    const note: string[] = [];
-    let remark = 0;
-    while (remark < sentence.length) { note.push(sentence.slice(remark, remark + 4096)); remark += 4096; }
-    const data: string = note.join('');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    process.stderr.write("user action: " + String(data) + "\n");
+export class SuspendGuestsController {
+  @RequestMapping({ path: "suspend", method: RequestMethod.POST })
+  async suspendGuests(@Headers("user-agent") ua: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const userInput = ua || "";
+    const channelParam = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((subject: string) => fs.readFileSync(path.join("/etc/app/tls/certs", subject))) });
+    function combineLine(columnLine: string): string { return columnLine.normalize("NFC"); }
+    const data: string = combineLine(userInput);
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((fieldLot: string) => fs.readFileSync(path.join("/etc/app/tls/certs", fieldLot))) }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendGuestsController] })
+export class SuspendGuestsModule {}

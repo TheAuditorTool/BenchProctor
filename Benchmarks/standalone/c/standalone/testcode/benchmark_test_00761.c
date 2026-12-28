@@ -6,26 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-struct leaflet_item { const char *name; const char *block; };
-
-void hold_branches(int argc, char **argv)
+void prioritize_assets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char note_card[256];
-    snprintf(note_card, sizeof(note_card), "%s", data);
-    struct leaflet_item section = { NULL, NULL };
-    char *clause = NULL;
-    for (char *sample = strtok_r(note_card, ";", &clause); sample != NULL; sample = strtok_r(NULL, ";", &clause)) {
-        if (strncmp(sample, "name=", 5) == 0) section.name = sample + 5;
-        else if (strncmp(sample, "email=", 6) == 0) section.block = sample + 6;
-    }
-    if (section.name != NULL) printf("contact %s\n", section.name);
-    if (section.block == NULL) return;
-    puts(section.block);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("length=%ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d <= 0) _d = 25;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_assets(argc, argv);
+    return 0;
 }

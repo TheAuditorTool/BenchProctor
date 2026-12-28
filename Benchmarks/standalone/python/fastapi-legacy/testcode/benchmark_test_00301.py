@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from itsdangerous import URLSafeSerializer
+from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
 
 
-async def batch_purchases(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    title = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
-    match title:
-        case 'json':
-            data = str(auth_header).strip()
-        case _:
-            data = str(auth_header)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/programs/batch", methods=["POST"])
+async def batch_programs(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = ' '.join(str(raw_body).split())
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

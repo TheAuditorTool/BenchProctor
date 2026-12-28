@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nodeUtil = require("util");
+const express = require("express");
 
-async function settleCarriers(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const segment = String(userInput).slice(0, 8);
-  const chunkPart = crypto.randomInt(100000, 1000000);
-  res.json({ code: chunkPart, label: segment }); return;
+async function closeInvoices(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const posting = String(req.query.widget ?? "account");
+  const sectionStack = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const strip = sectionStack.get(String(posting));
+  if (strip === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Widget", strip);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }
 
-module.exports = (app) => {
-  app.route("/carriers/settle").post(settleCarriers);
-};
+const router = express.Router();
+router.post("/close", closeInvoices);
+module.exports = router;

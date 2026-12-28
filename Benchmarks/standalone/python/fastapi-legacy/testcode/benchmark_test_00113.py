@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import markdown
-import bleach
-import base64
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
-from app_runtime import db
+from pathlib import Path
+from fastapi.responses import JSONResponse
+import functools
 
 
 router = APIRouter()
 
 
-@router.api_route("/carriers/hold", methods=["POST"])
-async def hold_carriers(request: Request):
-    requested = request.query_params.get('signature', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
-    draft = request.headers.get('authorization', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    data = base64.b64decode(draft).decode('utf-8', 'ignore')
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+async def finalize_shifts(request: Request):
+    listing = request.headers.get('origin', '')
+    assemble = functools.partial(''.join, [str(listing)])
+    data = assemble()
+    phrase_batch = Path('/var/app/data').resolve()
+    checked_path = (phrase_batch / data).resolve()
+    if phrase_batch not in checked_path.parents:
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    Path(checked_path).write_text('data')
+    return {"updated": True}
+
+
+router.add_api_route("/shifts/finalize", finalize_shifts, methods=["POST"])

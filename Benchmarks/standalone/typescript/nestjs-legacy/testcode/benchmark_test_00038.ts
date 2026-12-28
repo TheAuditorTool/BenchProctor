@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller("tenants")
 @UseFilters(FailureFilter)
-export class HoldReservationsController {
-  @Post("hold")
-  async holdReservations(@Req() req: Request, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class SplitTenantsController {
+  @Post("split")
+  async splitTenants(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const part = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(part))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", part);
-    const extentLine: string[] = [];
-    extentLine.push(String(userInput));
-    const data = extentLine.join("");
-    new Script(String(data)).runInNewContext({ Math });
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    vm.runInThisContext(String(data));
     return { created: true };
   }
 }

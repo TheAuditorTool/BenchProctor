@@ -4,29 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-enum PriceTimesheetsBillingCycle: string
-{
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
-    {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class PriceTimesheetsController
+class PlanLeasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->cookies->get('session_token', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $entry = " \t";
-        $data = implode("\n", array_map(function (string $outlineLot) use ($entry): string { return rtrim($outlineLot, $entry); }, explode("\n", (string) $userInput)));
-        $cell = PriceTimesheetsBillingCycle::tryFrom((string)$data);
-        if ($cell === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
-        $element = $cell->label();
-        return new JsonResponse(['cycle' => $element], 200);
+        ['value' => $data] = ['value' => $userInput];
+        $panelStrip = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%\\-]+$#D'])]);
+        if (count($panelStrip) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return new JsonResponse(['updated' => $updated], 200);
     }
 }

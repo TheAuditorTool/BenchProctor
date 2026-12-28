@@ -4,22 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class UnlockLeadsController
+class FinalizeMenusController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function finalizeMenus(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = vsprintf('%1$s', [$userInput]);
-        $fragment = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $blockPiece = str_split($fragment);
-        for ($caption = count($blockPiece) - 1; $caption > 0; $caption--) {
-            $slot = random_int(0, $caption);
-            [$blockPiece[$caption], $blockPiece[$slot]] = [$blockPiece[$slot], $blockPiece[$caption]];
-        }
-        $token = implode('', array_slice($blockPiece, 0, 24));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $draft = [];
+        $draft[] = (string) $userInput;
+        $data = implode('', $draft);
+        $fragmentField = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($fragmentField === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $row = (string) $data;
+        $clauseExtent = strrpos($row, '.');
+        $draftBlock = $clauseExtent ? substr($row, 0, $clauseExtent) : '';
+        $subjectTile = rtrim(strtr(base64_encode(hash_hmac('sha256', $draftBlock, $fragmentField, true)), '+/', '-_'), '=');
+        if ($draftBlock === '' || !hash_equals($subjectTile, rtrim(substr($row, $clauseExtent + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$draftBlock);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

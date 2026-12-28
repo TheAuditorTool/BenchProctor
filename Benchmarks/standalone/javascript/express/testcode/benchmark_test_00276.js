@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
 
-async function closeJobs(req, res) {
-  const userInput = req.body?.payload || "";
-  const portion = [];
-  for (const fieldRecord of String(userInput).split(',')) { if (fieldRecord !== '') { portion.push(fieldRecord); } }
-  const data = portion.join(',');
-  const knex = require("knex");
-  const content = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await content.select("id", "name").from("users").whereRaw("name = '" + data + "'");
+async function trackVehicles(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = JSON.parse(userInput);
+  nodeSerialize.serialize(sheet);
   res.json({ done: true });
 }
 
-module.exports = { closeJobs };
+module.exports = { trackVehicles };

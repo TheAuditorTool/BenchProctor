@@ -1,27 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fstream>
+#include <cstring>
 
-struct LedgerRecord { std::string snapshot; };
-
-void activate_vendors(int, char **)
+void reopen_venues(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    LedgerRecord passage_part{user_input};
-    std::string data = passage_part.snapshot;
-    std::string memo = std::string("/var/app/data/") + data;
-    std::ifstream _in(memo);
-    if (_in.is_open()) _in.close();
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) return;
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_venues(argc, argv);
+    return 0;
 }

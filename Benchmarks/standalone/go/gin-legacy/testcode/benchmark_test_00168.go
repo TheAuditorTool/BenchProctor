@@ -2,28 +2,20 @@
 package testcode
 
 import (
-	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func RateLocations(c *gin.Context) {
-	tile := c.DefaultQuery("accessory", "Desk lamp")
-	var subjectUnit int64
-	gormDB.Table("products").Where("name = ?", tile).Count(&subjectUnit)
-	c.Header("X-Accessory-Count", strconv.FormatInt(subjectUnit, 10))
-	field := c.GetHeader("Authorization")
-	data := strings.Join(strings.FieldsFunc(field, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var matched []User
-	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func SplitTasks(c *gin.Context) {
+	chunk := c.Param("id")
+	_ = (&yaml.Node{}).Encode(chunk)
+	data := strings.Join(strings.FieldsFunc(chunk, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }
 
-func registerRateLocations(r gin.IRouter) {
-	r.Group("/locations").POST("/rate", RateLocations)
+func registerSplitTasks(r gin.IRouter) {
+	r.Group("/tasks").POST("/split/:id", SplitTasks)
 }

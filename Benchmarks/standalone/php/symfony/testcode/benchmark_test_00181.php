@@ -4,27 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class TransferEventsController
+#[Route('/quotes/assign', methods: ['POST'])]
+class AssignQuotesController
 {
-    public function transferEvents(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $note = [];
-        foreach (explode(',', (string) $userInput) as $clauseExtent) { $note[] = trim($clauseExtent); }
-        $data = implode(',', $note);
-        $peerField = (string) $request->query->get('pin', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $heading = random_bytes(16);
-        $entry = hash_pbkdf2('sha256', (string)$data, $heading, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($heading), $entry);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $page) { $data = $userInput; }
+        $memoLine = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.%\\-]+$#D')]);
+        if (count($memoLine) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "erb"
 
-class DetailStores < Sinatra::Base
+class PrioritizeInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,17 @@ class DetailStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    subject = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = subject["value"]
-    digest = Digest(:MD5).hexdigest(data.to_s)
-    content_type :json
-    JSON.generate({ digest: digest })
+  post "/inspections/prioritize" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    if !match.nil?
+      domain = match[:domain].downcase
+      content_type :json
+      JSON.generate({ domain: domain })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

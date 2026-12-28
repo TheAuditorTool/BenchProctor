@@ -5,13 +5,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.net.*;
+import javax.net.ssl.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/subscriptions")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00158 {
 
@@ -35,21 +37,27 @@ public class BenchmarkTest00158 {
     }
 
     @GET
-    @Path("/budgets/reserve")
+    @Path("/plan")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveBudgets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String outlineTile = sentence.indexOf(':') >= 0 ? sentence.substring(0, sentence.indexOf(':')) : sentence;
-        new org.yaml.snakeyaml.Yaml().dump(outlineTile);
-        java.io.StringWriter excerpt = new java.io.StringWriter();
-        new java.io.PrintWriter(excerpt).printf("%s", outlineTile);
-        String data = excerpt.toString();
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        Process draft = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream remark = new java.io.PrintStream(draft.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            remark.println("getent passwd -- " + data);
+    public Response planSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Partner-Token");
+        if (sideRequested != null) {
+            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(sideRequested).getKeyId(), "")).getName() + ".pub");
+            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { return Response.status(401).entity("unknown signing key").build(); }
+            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
+            String slot = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Partner-Token-Subject", slot);
         }
-        draft.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        String sheetRecord = host != null ? host : "";
+        java.io.StringWriter snapshot = new java.io.StringWriter();
+        new java.io.PrintWriter(snapshot).printf("%s", sheetRecord);
+        String data = snapshot.toString();
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

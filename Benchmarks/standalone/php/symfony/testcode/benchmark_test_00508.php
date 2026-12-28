@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/returns/submit', methods: ['POST'])]
-class SubmitReturnsController
+class SettleTransfersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        ['value' => $data] = ['value' => $userInput];
-        $sentence = hash_init('sha3-256');
-        hash_update($sentence, (string)$data);
-        $digest = hash_final($sentence);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $subject) { $data = $userInput; }
+        $digest = hash('sha3-256', (string)$data);
         return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn restore_portfolios(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(summary) = query.get("section").cloned() {
-        let record_strip = match summary.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-        log::info!("section set to {}", record_strip);
+pub async fn show_loans(req: HttpRequest) -> HttpResponse {
+    let record = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let data = record.replace("\t", " ");
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let section_record = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let paragraph: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &paragraph) {
+        let text_line = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = paragraph.to_vec();
+        _ciphertext.extend_from_slice(&text_line);
+        if let Ok(mut block_stack) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&section_record) {
+            block_stack.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&block_stack.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
     }
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = tag_header.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|tile| tile <= ' ') { return HttpResponse::BadRequest().finish(); }
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

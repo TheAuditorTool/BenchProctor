@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const crypto = require("crypto");
 const fs = require("fs");
 const zod = require("zod");
 
-async function updateAgreements(req, res) {
-  const requestValue = req.query.id || "";
+async function summarizeBadges(req, res) {
+  const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const title = crypto.createHash("sha256").update(keyMaterial).digest();
-  const postingPage = crypto.createHmac("sha256", title).update("enc").digest();
-  const page = crypto.createHmac("sha256", title).update("mac").digest();
-  const sentence = crypto.randomBytes(16);
-  const record = crypto.createCipheriv("aes-256-cbc", postingPage, sentence);
-  const paragraphUnit = Buffer.concat([record.update(String(data), "utf8"), record.final()]);
-  const note = crypto.createHmac("sha256", page).update(Buffer.concat([sentence, paragraphUnit])).digest();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([sentence, note, paragraphUnit]));
-  res.json({ done: true });
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinDerived = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + pinDerived.toString("hex")]);
+  }
+  const text = [];
+  for (const cardGroup of String(userInput).split(',')) { if (cardGroup !== '') { text.push(cardGroup); } }
+  const data = text.join(',');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { updateAgreements };
+module.exports = { summarizeBadges };

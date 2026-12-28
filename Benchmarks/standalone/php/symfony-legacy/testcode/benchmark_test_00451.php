@@ -4,23 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-#[Route(name: 'balances_', path: '/balances')]
-class HoldBalancesController
+class SettleBalancesController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdBalances(Request $request)
+    public function settleBalances(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $excerpt->payload;
-        $elementBlock = (int) $data;
-        $note = (float) $elementBlock + 1;
-        if (abs($note) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'request too large'], 400); }
-        $content = (int) $note;
-        return new JsonResponse(['allocated' => $content], 200);
+        $userInput = $request->getContent();
+        $snapshot = explode(',', $userInput);
+        $data = implode(' ', $snapshot);
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $elementLot = new \Redis();
+        $elementLot->connect('cache', 6379);
+        $subjectRow = json_decode((string) $elementLot->get('report:' . (int)$data), true);
+        if (!is_array($subjectRow)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $subjectRow['body'] ?? ''], 200);
     }
 }

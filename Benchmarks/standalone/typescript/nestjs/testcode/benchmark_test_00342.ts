@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,23 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeRegistrationsController {
+export class ArchiveReviewsController {
   @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async prioritizeRegistrations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
+  async archiveReviews(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const chunk = String(userInput).split(',').filter((tileColumn) => tileColumn.length > 0);
-    const data = chunk.join(' ');
-    const slot = fs.openSync("/dev/urandom", "r");
-    const segment = Buffer.alloc(12);
-    fs.readSync(slot, segment, 0, 12, null);
-    fs.closeSync(slot);
-    const token = segment.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+    const recordCount = parseInt(String(userInput), 10);
+    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: offsets.length };
   }
 }
 
-@Module({ controllers: [PrioritizeRegistrationsController] })
-export class PrioritizeRegistrationsModule {}
+@Module({ controllers: [ArchiveReviewsController] })
+export class ArchiveReviewsModule {}

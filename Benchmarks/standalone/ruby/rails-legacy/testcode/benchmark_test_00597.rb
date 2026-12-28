@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "erb"
-require "socket"
+require "base64"
 
-class ArchiveProgramsController < ApplicationController
+class SettlePeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,24 +13,16 @@ class ArchiveProgramsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_programs
-    user_input = request.body.read
+  def settle_periods
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
-    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
-    session[:last_unit] = peer_processed
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    render json: { status: "ok" }
+    data = user_input.gsub("\u0000", "")
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    block = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", block, payload)
+    order = JSON.parse(payload)
+    render json: { order: order["id"] }
   end
 end

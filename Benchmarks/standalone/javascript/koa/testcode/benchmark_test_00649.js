@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const joi = require("joi");
 
-const transferCoupons = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const item = String(userInput).split(',').filter((portionPiece) => portionPiece.length > 0);
-  const data = item.join(' ');
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((ctx.session && ctx.session.user) || "")])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const duplicateDrivers = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const layItem = (block) => String(block).trim();
+  const data = layItem(userInput);
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { transferCoupons };
+module.exports = { duplicateDrivers };

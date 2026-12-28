@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,21 +19,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class RestoreFacilitiesController {
-  @RequestMapping({ path: "restore/:id", method: RequestMethod.POST })
-  async restoreFacilities(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sentence = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = sentence.value;
-    fs.unlinkSync("/var/app/data/" + data);
-    return { created: true };
+export class DuplicatePickupsController {
+  @Post("duplicate")
+  @UsePipes(new ValidationPipe())
+  async duplicatePickups(@Body() dto: UserInputDto): Promise<unknown> {
+    const userInput = dto.payload;
+    const data = userInput != null ? userInput : '';
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 }
-
-@Module({ controllers: [RestoreFacilitiesController] })
-export class RestoreFacilitiesModule {}

@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-import numpy as np
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
+import ldap
+import re
+from flask import Blueprint, request, jsonify
+import os
+import io
+from pydantic import create_model
 
 
-bp = Blueprint("estimate_reviews", __name__)
+bp = Blueprint("create_drivers", __name__)
 
 
-@bp.post("/estimate/<path:path_param>", endpoint="reviews_estimate")
-def estimate_reviews(path_param):
-    quote = path_param
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    parts = str(quote).split(',')
-    data = ' '.join(parts)
-    arr = np.array(json.loads(str(data)))
-    return jsonify({'items': int(arr.size)}), 200
+@bp.post("/drivers/create")
+def create_drivers():
+    content = request.headers.get('User-Agent', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    buffer = io.StringIO()
+    buffer.write(str(content))
+    data = buffer.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})

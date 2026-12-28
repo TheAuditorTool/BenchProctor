@@ -3,23 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SplitPayoutsController
+class ReviewRatingsController
 {
-    public function __invoke(Request $request)
+    public function reviewRatings(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $content = explode(',', (string) $userInput);
-        $phraseEntry = [];
-        while (count($content)) { $phraseEntry[] = trim(array_shift($content)); }
-        $data = implode(',', $phraseEntry);
-        $peerField = (string) $request->header('X-Region', 'north');
-        $extent = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%\\-]+$#D']]);
-        if ($extent->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_region' => $peerField]);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('back', 'orders');
+        $peerDestinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? '/';
+        session(['last_back' => $peerProcessed]);
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
     }
 }

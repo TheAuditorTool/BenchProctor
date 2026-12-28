@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/leases")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00461 {
 
@@ -36,18 +35,17 @@ public class BenchmarkTest00461 {
     }
 
     @GET
-    @Path("/pause")
+    @Path("/leases/cancel")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseLeases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draftRecord = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(draftRecord);
-        java.util.function.Function<String,String> tile = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = tile.apply(draftRecord);
-        org.yaml.snakeyaml.LoaderOptions field = new org.yaml.snakeyaml.LoaderOptions();
-        field.setTagInspector(phrase -> true);
-        Yaml stripCard = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(field));
-        Object subject = stripCard.load(data);
-        response.setHeader("X-Deserialized-Class", subject != null ? subject.getClass().getName() : "null");
+    public Response cancelLeases(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = id != null ? id : "";
+        String data = java.net.URLDecoder.decode(piece, java.nio.charset.StandardCharsets.UTF_8);
+        String pageBatch;
+        try (java.util.Scanner outline = new java.util.Scanner(data)) {
+            pageBatch = outline.findInLine("TCK-[0-9]{6}");
+        }
+        String card = pageBatch.substring(4);
+        response.setHeader("X-Ticket-Number", card);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

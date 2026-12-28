@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class MergeBudgetsController < ApplicationController
+class ApproveAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,16 @@ class MergeBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_budgets
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = JSON.parse(user_input)["value"] rescue ""
-    peer_field_value = (request.query_parameters[:layout] || "wide").to_s
-    cookies[:layout] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def approve_appointments
+    user_input = params[:id].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = request.headers["X-Drafts"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    session[:last_drafts] = !peer_field_value.empty?
+    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

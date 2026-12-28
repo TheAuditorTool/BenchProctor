@@ -5,20 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route('/grants/reschedule', methods: ['POST'])]
-class RescheduleGrantsController
+#[Route('/benefits/prioritize', methods: ['POST'])]
+class PrioritizeBenefitsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $listing = explode(',', $userInput);
-        $data = implode(' ', $listing);
-        $peerField = (string) $request->headers->get('X-Utility', 'ls');
-        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return new JsonResponse(["utility" => $peerField, "committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $em->getRepository(\App\Entity\User::class)->find((int)$data);
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

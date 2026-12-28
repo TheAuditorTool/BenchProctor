@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 import Ajv from "ajv";
 
 @Catch()
@@ -17,28 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "fulfillments", scope: Scope.DEFAULT })
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class LockFulfillmentsController {
-  @Post("lock/:id")
-  async lockFulfillments(@Param("id") pathId: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
+export class PrioritizeTeamsController {
+  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
+  async prioritizeTeams(@Headers("accept") accept: string, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (handlerError) { data = userInput; }
-    const tokenParts = String(data).split(".");
-    const text = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!text) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+    const data = userInput != null ? userInput : '';
+    const phrase = String(ownerQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const sectionPanel = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(phrase);
+    res.set("X-Owner", Object.keys(sectionPanel ?? {}).length > 0 ? "listed" : "new");
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeTeamsController] })
+export class PrioritizeTeamsModule {}

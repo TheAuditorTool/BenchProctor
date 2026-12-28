@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import base64
+from app_runtime import db, db_conn
 
 
-def extend_line(raw):
-    def deliver_column():
-        return raw.strip()
-    return deliver_column
+router = APIRouter()
 
-async def list_refunds(request: Request):
-    content = (await request.form()).get('multipart_field', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    summary_slip = extend_line(content)
-    data = summary_slip()
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+async def rate_wishlists(request: Request):
+    requested = request.query_params.get('article', '3')
+    requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('article=' + str(requested),))
+    item_row = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    parts = []
+    for tile in str(item_row).split(','):
+        parts.append(tile.strip())
+    data = ','.join(parts)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return {"updated": True}
+
+
+router.add_api_route("/wishlists/rate", rate_wishlists, methods=["POST"])

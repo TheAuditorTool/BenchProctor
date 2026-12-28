@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
@@ -36,21 +35,20 @@ public class BenchmarkTest00478 {
     }
 
     @GET
-    @Path("/grants/suspend")
+    @Path("/rentals/reconcile")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendGrants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String strip = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        java.util.List<String> textColumn = new java.util.ArrayList<>();
-        for (String extent : strip.split(",")) { textColumn.add(extent.trim()); }
-        String data = String.join(",", textColumn);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response reconcileRentals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(portion)); }
+        catch (NumberFormatException transferFault) { data = portion; }
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException transferFault) { return Response.status(400).build(); }
+        var clausePiece = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long page = clausePiece;
+        long sentence = page + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(sentence));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

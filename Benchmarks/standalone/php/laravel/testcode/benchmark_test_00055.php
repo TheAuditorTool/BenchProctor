@@ -5,18 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendPatientsController
+class RankFacilitiesController
 {
-    public function suspendPatients(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $memo = [];
-        foreach (explode(',', (string) $userInput) as $sheetPanel) { $memo[] = trim($sheetPanel); }
-        $data = implode(',', $memo);
-        $peerField = (string) $request->header('X-Layout', 'wide');
-        \Illuminate\Support\Facades\Cookie::queue('layout', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $segment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $segment['value'];
+        $peerField = (string) $request->query('weight', '2');
+        $passageSlip = (float)$peerField;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['weight' => $passageSlip, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

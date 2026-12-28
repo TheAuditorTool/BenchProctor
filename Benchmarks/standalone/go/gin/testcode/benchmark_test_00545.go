@@ -2,48 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
-	"html"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func LockLeads(c *gin.Context) {
-	var element struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&element)
-	memoSheet := element.Variables["input"]
-	_ = validator.New().Var(memoSheet, "omitempty")
+func ApproveRefunds(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
 	var data string
-	if len(memoSheet) > 0 {
-		data = memoSheet
+	if len(multipartValue) > 0 {
+		data = multipartValue
 	} else {
 		data = "default"
 	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+	var portion int
+	if _, err := fmt.Sscanf(data, "%d", &portion); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	quotePiece := strconv.Itoa(max(0, min(portion, 2147483647)))
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(quotePiece, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

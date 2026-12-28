@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+from pydantic import create_model
 
 
-def reconcile_subscriptions(request):
-    detail = request.META.get('HTTP_REFERER', '')
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    extend_slip = lambda field_extent: field_extent.strip()
-    data = extend_slip(detail)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return JsonResponse({"saved": True})
+class UnlockRatings(View):
+    def post(self, request):
+        excerpt = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+        arrange_group = lambda column_panel: column_panel.strip()
+        data = arrange_group(excerpt)
+        requested = request.GET.get('zoom', '')
+        if requested:
+            try:
+                requested = float(requested)
+            except (TypeError, ValueError):
+                return JsonResponse({'error': 'invalid number'}, status=400)
+            request.session['zoom'] = requested
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        data = str(data == 'true')
+        eval(str(data))
+        return JsonResponse({"saved": True})

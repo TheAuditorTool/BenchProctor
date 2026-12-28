@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreTransfers < Sinatra::Base
+class SubmitMemberships < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +18,18 @@ class RestoreTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/transfers/restore") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    outline = []
-    user_input.to_s.split(',', -1).each { |token| outline << token.strip }
-    data = outline.join(',')
-    passage_batch = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = passage_batch.sample(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/memberships/submit/*id" do
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (params[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    title_batch = Float(data, exception: false).to_s
+    session[:data] = title_batch.to_s
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok", region: peer_field_value })
   end
 end

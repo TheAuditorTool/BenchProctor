@@ -28,17 +28,16 @@ public class BenchmarkTest00544 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/reviews/confirm", "/reviews/confirm/"}, method = RequestMethod.GET)
-    public void confirmReviews(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(notice);
-        String data;
-        if (notice.length() > 65536) { data = notice.substring(0, 65536); }
-        else { data = notice; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
-        response.setHeader("X-Channel", sideProcessed);
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.getWriter().print("<div>" + data + "</div>");
+    @PostMapping(path="/pledges/transfer", consumes="application/xml")
+    public void transferPledges(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        String data = note.replace("\u0000", "");
+        int sentenceStack = Integer.parseInt(data);
+        int column = sentenceStack * 1250;
+        if (column > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(column));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

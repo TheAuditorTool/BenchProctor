@@ -4,26 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ScheduleStoresController
+#[Route('/donations/tally', methods: ['POST'])]
+class TallyDonationsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Project', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            $request->getSession()->set('last_project', $peerOwnedRecord);
-        }
-        $row = new \Redis();
-        $row->connect('cache', 6379);
-        $fieldPanel = json_decode((string) $row->get('report:' . (int)$data), true);
-        if (!is_array($fieldPanel)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $fieldPanel['body'] ?? ''], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $cellLeaf = [];
+        foreach (explode(',', (string) $userInput) as $fieldGroup) { $cellLeaf[] = trim($fieldGroup); }
+        $data = implode(',', $cellLeaf);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->orderBy((string)$data)->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

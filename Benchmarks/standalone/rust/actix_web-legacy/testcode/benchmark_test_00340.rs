@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/shipments/lock")]
-pub async fn lock_shipments(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let column = form.get("field").cloned().unwrap_or_default();
+pub async fn reconcile_devices(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &column });
-    let quote_tile = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = column.chars().filter(|c| !quote_tile.contains(c)).collect();
-    let Ok(piece) = data.split(',').map(|text| text.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(passage) = u32::try_from(piece.iter().map(|excerpt_line| u64::from(*excerpt_line)).sum::<u64>()) else { return HttpResponse::BadRequest().finish(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &passage.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    tokio::task_local! { static LAYOUT_UNIT: String; }
+    let data = LAYOUT_UNIT.scope(raw_body.clone(), async { LAYOUT_UNIT.with(|value| value.clone()) }).await;
+    let passage = query.get("expanded").cloned().unwrap_or_default();
+    let summary_card = matches!(passage.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("expanded={}", summary_card));
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }

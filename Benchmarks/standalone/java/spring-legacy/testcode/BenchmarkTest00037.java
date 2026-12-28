@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +28,18 @@ public class BenchmarkTest00037 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String preparePart(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/rewards/split", "/rewards/split/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void splitRewards(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
-        String data = preparePart(memo);
-        com.fasterxml.jackson.databind.JsonNode restoredDraft = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @GetMapping({"/warehouses/show", "/warehouses/show/"})
+    public void showWarehouses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = extent.isEmpty() ? "default" : extent;
+        String rowSlip = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        java.util.Map<String, Object> itemExtent = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (itemExtent == null) {
+            itemExtent = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", itemExtent);
+        }
+        itemExtent.putAll(java.util.Map.of("displayName", rowSlip));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

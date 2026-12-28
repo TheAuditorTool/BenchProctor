@@ -2,34 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blowfish"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func AssignAddresses(w http.ResponseWriter, r *http.Request) {
-	element := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(element, "omitempty")
-	data := acceptForm(submissionForm{payload: element, size: len(element)})
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	textSlip, err := blowfish.NewCipher(keyHash[:16])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+type LockWarrantiesHandler struct{}
+
+func (LockWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": caption})
+	data := fmt.Sprintf("%.65536s", caption)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	piece := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	outline := append([]byte(data), bytes.Repeat([]byte{byte(piece)}, piece)...)
-	tile := make([]byte, blowfish.BlockSize)
-	rand.Read(tile)
-	cipherOut := make([]byte, len(outline))
-	cipher.NewCBCEncrypter(textSlip, tile).CryptBlocks(cipherOut, outline)
-	cipherOut = append(tile, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerLockWarranties(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /warranties/lock", LockWarrantiesHandler{})
 }

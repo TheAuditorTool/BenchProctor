@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const zod = require("zod");
 
-const scheduleFulfillments = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:scheduleFulfillments"])).rows[0]?.value ?? "");
-  const data = String(userInput).replace(/\u0000/g, "");
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+const reassignSubscriptions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const summary = zod.z.string().safeParse(requestValue);
+  const userInput = summary.success ? summary.data : requestValue;
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  const postingPart = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = postingPart.value;
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  ctx.body = { ack: true };
 }
 
-const storeScheduleFulfillments = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:scheduleFulfillments", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { scheduleFulfillments, storeScheduleFulfillments };
+module.exports = reassignSubscriptions;

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +18,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller("invoices")
 @UseFilters(FailureFilter)
-export class RateToursController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateTours(@Headers("referer") referer: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = referer || "";
-    const entry = String(ratioQuery ?? "0.5");
-    const segmentSheet = parseFloat(String(entry));
-    res.set("X-Ratio", String(segmentSheet));
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (runtimeException) { data = userInput; }
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+export class TallyInvoicesController {
+  @Post("tally")
+  async tallyInvoices(@Body("field") field: string, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const topic = crypto.randomBytes(16);
+      const sentencePart = crypto.pbkdf2Sync(String(recoveryParam), topic, 600000, 32, "sha256");
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + topic.toString("hex") + "$" + sentencePart.toString("hex")]);
+    }
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [RateToursController] })
-export class RateToursModule {}

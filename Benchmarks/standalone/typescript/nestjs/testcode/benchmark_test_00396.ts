@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "parcels", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyParcelsController {
-  @Post("tally")
-  async tallyParcels(@Headers("referer") referer: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const entry = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(entry);
-    const userInput = entry.value;
-    const tenantParam = String(tenantQuery ?? "main");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const captionField = String(userInput).split(',').filter((sentence) => sentence.length > 0);
-    const data = captionField.join(' ');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-    return { created: true };
+export class BatchPledgesController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async batchPledges(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const detail = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = detail.value;
+    const fingerprint = crypto.hash("sha3-256", String(data));
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [BatchPledgesController] })
+export class BatchPledgesModule {}

@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const pauseTenants = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
+const resumePrograms = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const item = String(userInput);
-  const phrasePage = Object.freeze({ payload: item, size: Buffer.byteLength(item) });
-  if (phrasePage.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = phrasePage.payload;
-  const card = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const page = card.get(String(data));
-  if (page === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.set("Location", String(page));
-  ctx.status = 302;
+  const listing = String(ctx.query.receipt ?? "");
+  if (listing) {
+    try { jsonwebtoken.verify(String(listing), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Receipt", "verified");
+  }
+  const sectionGroup = String(userInput);
+  let data;
+  switch (sectionGroup.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = sectionGroup.normalize('NFC'); break;
+    default: data = sectionGroup; break;
+  }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = pauseTenants;
+const router = new Router();
+router.post("/programs/resume", resumePrograms);
+module.exports = router;

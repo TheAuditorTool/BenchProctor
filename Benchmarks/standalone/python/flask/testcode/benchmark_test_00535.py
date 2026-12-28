@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
+import subprocess
+import re
 from flask import request, jsonify
-import jsonschema
+from marshmallow import Schema, fields
 
 
-def reschedule_returns():
-    heading = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    data = '%s' % (heading,)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
+def show_assets():
+    passage = request.authorization.username if request.authorization else ''
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    data = '%s' % str(passage)
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/returns/reschedule", view_func=reschedule_returns, methods=["POST"])

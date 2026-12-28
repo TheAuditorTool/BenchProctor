@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function duplicateStores(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const record = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: headingLine, value: item } = record.validate(data);
-  if (headingLine) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(item) + "\n");
-  res.json({ done: true });
+async function updatePickups(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updatePickups"])).rows[0]?.value ?? "");
+  const [data] = String(userInput).split(',');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  res.json({ quota }); return;
 }
 
-module.exports = { duplicateStores };
+async function storeUpdatePickups(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updatePickups", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { updatePickups, storeUpdatePickups };

@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as joi from "joi";
 
-const reviewVenues = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
+export const archiveCampaigns = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row?.name ?? "";
-  res.json({ name: value }); return;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const summary = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: subjectBatch } = summary.get(String(data))!;
+  res.json({ quota: subjectBatch }); return;
 }
-
-export default reviewVenues;

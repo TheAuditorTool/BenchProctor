@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class TrackCarriersController
+class ArchiveAssetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $note = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $note->payload;
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $excerptEntry = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $excerptEntry[(string)$data] ?? 'noop';
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $note = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $note->value();
+        $records = (int) $data;
+        $memoGroup = $records * 16;
+        if (!is_int($memoGroup)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", $memoGroup);
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

@@ -8,8 +8,8 @@
   "suites": {
     "standalone": {
       "categories": 26,
-      "csv_sha256": "6f36fc4eca06499fa4874898912b223517c29f8e0ae0d94bfb298107e73ed146",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "597b09f36d4bbfb50ddee3672c12f2b2c9e8c28435dc5bffc496d2d43bcad6cc",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "modern",
       "line": "C17",
       "prerequisites": [
@@ -25,7 +25,7 @@
         {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 152,
+          "files": 150,
           "headers": [
             "openssl/blowfish.h",
             "openssl/crypto.h",
@@ -45,7 +45,7 @@
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 56,
+          "files": 58,
           "headers": [
             "sqlite3.h"
           ],
@@ -107,8 +107,8 @@
     },
     "standalone-legacy": {
       "categories": 26,
-      "csv_sha256": "3d8960230e8418b214f61df6eb9aefd6769e979f34e1f251486d4a761012f5cb",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "fba04cf74c63b8163e0b4c087131b12a21a4b9f192b659afa0a721346817ee3c",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "legacy",
       "line": "C99",
       "prerequisites": [
@@ -124,7 +124,7 @@
         {
           "debian": "libssl-dev",
           "fedora": "openssl-devel",
-          "files": 159,
+          "files": 163,
           "headers": [
             "openssl/blowfish.h",
             "openssl/crypto.h",
@@ -144,7 +144,7 @@
         {
           "debian": "libsqlite3-dev",
           "fedora": "sqlite-devel",
-          "files": 58,
+          "files": 60,
           "headers": [
             "sqlite3.h"
           ],
@@ -153,7 +153,7 @@
         {
           "debian": "libcurl4-openssl-dev",
           "fedora": "libcurl-devel",
-          "files": 46,
+          "files": 48,
           "headers": [
             "curl/curl.h"
           ],
@@ -162,7 +162,7 @@
         {
           "debian": "libpq-dev",
           "fedora": "libpq-devel",
-          "files": 22,
+          "files": 26,
           "headers": [
             "libpq-fe.h"
           ],
@@ -192,7 +192,7 @@
         {
           "debian": "zlib1g-dev",
           "fedora": "zlib-devel",
-          "files": 4,
+          "files": 6,
           "headers": [
             "zlib.h"
           ],
@@ -206,5 +206,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.23"
+  "version": "2026.12.27"
 }

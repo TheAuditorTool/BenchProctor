@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,24 +30,17 @@ public class BenchmarkTest00038 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/articles/confirm", "/articles/confirm/"}, method = RequestMethod.GET)
-    public void confirmArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.stream.Stream.of(title, "default").filter(segmentSlip -> !segmentSlip.isBlank()).findFirst().orElse("");
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(sideRequested).getKeyId(), "")).getName() + ".pub");
-            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
-            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Delegate-Token-Subject", sideTokenSubject);
-        }
-        java.security.interfaces.RSAPublicKey segment = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(segment, null)).build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping({"/projects/confirm", "/projects/confirm/"})
+    public void confirmProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        java.util.function.Function<String,String> fragmentCard = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = fragmentCard.apply(memo);
+        try {
+            java.net.http.HttpRequest tile = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
+            java.net.http.HttpResponse<String> note = java.net.http.HttpClient.newHttpClient().send(tile, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(note.statusCode()));
+        } catch (Exception sessionCause) { response.sendError(502); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

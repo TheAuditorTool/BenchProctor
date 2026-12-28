@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
-require "open3"
+require "active_model"
+require "digest"
 
-class ApproveContractsController < ApplicationController
+class SuspendExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +13,11 @@ class ApproveContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_contracts
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
-    tile = Shellwords.escape(peer_field_value)
-    system("logger -t unit -- " + tile)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { output: output, exit_status: status.exitstatus }
+  def suspend_expenses
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    digest = Digest::SHA1.base64digest(data.to_s)
+    render json: { digest: digest }
   end
 end

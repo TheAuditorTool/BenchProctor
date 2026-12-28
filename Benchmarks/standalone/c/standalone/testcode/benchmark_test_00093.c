@@ -6,25 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/md5.h>
 
-struct c_profile { int id; char name[16]; };
-
-void review_teams(int argc, char **argv)
+void settle_installments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("listing: %s\n", _opt_text);
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, user_input);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    unsigned char _digest[16];
+    MD5((const unsigned char *)data, strlen(data), _digest);
+}
+
+int main(int argc, char **argv)
+{
+    settle_installments(argc, argv);
+    return 0;
 }

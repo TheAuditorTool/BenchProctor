@@ -1,34 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from pydantic import create_model
 
 
-class TabletTile:
-    def __init__(self, cell):
-        self._raw = cell
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-async def batch_carriers(request: Request):
-    quote_record = request.query_params.get('id', '')
-    data = TabletTile(quote_record).value
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    contact = user.name.lower()
-    return JSONResponse({'contact': contact}, status_code=200)
+@router.post("/show")
+async def show_tenants(request: Request):
+    paragraph = (await request.form()).get('multipart_field', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    data = ','.join(map(str.strip, str(paragraph).split(',')))
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True}

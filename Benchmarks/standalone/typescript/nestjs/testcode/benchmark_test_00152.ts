@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +18,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class DetailReturnsController {
-  @Post()
-  async detailReturns(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const page: string[] = [];
-    page.push(String(userInput));
-    const data = page.join("");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    req.session.data = String(data);
-    return { created: true };
+export class CreateTermsController {
+  @Post("create")
+  @UseInterceptors(AnyFilesInterceptor())
+  async createTerms(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((outlineUnit) => outlineUnit.length > 0)[0] ?? "";
+    const fieldRow = parseFloat(String(data));
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + fieldRow + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
-
-@Module({ controllers: [DetailReturnsController] })
-export class DetailReturnsModule {}

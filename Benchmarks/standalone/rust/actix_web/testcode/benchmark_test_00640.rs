@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn restore_tours(req: HttpRequest) -> HttpResponse {
-    let portion = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/estimates/rate")]
+pub async fn rate_estimates(body: web::Bytes) -> HttpResponse {
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let (data, outline_piece) = match portion.strip_prefix('\u{feff}') {
-        Some(sheet) => (sheet.to_string(), true),
-        None => (portion.clone(), false),
-    };
-    let data = if outline_piece { data.trim().to_string() } else { data };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", json_value).ok();
+    static LINEUP_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+    let cell = LINEUP_SHEET.replace_all(&data, "****").to_string();
+    eprintln!("User action: {}", cell);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

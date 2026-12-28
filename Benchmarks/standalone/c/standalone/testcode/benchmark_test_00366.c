@@ -6,30 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void notify_installments(int argc, char **argv)
+static const char *unfold_stack(const char *clause) { while (*clause == ' ') clause++; return clause; }
+
+void publish_campaigns(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    regex_t _re;
-    const char *card = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) card = data;
-        regfree(&_re);
-    }
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", card);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *(*note_group)(const char *) = unfold_stack;
+    const char *data = note_group(user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char chunk[32];
+    snprintf(chunk, sizeof(chunk), "[REDACTED:%zu]", strlen(_opt));
+    printf("sort order=%s\n", chunk);
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    publish_campaigns(argc, argv);
+    return 0;
 }

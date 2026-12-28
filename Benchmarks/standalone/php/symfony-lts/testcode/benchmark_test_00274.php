@@ -3,20 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/parcels/approve', methods: ['POST'])]
-class ApproveParcelsController
+#[Route(name: 'terms_', path: '/terms')]
+class SuspendTermsController
 {
-    public function __invoke(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendTerms(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $data = urldecode($userInput);
-        $peerField = (string) $request->headers->get('X-Back', 'orders');
-        $extent = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $cellItem = $extent[(string) $peerField] ?? '/';
-        $request->getSession()->set('last_back', $cellItem);
-        return new RedirectResponse($data);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $quote = (float)$data;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$quote . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

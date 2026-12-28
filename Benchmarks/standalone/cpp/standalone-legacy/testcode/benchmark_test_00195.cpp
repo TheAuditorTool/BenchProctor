@@ -2,11 +2,16 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <functional>
+#include <algorithm>
+#include <random>
+#include <map>
+#include <cctype>
 
-void pause_leads(int, char **)
+void finalize_collections(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -16,14 +21,19 @@ void pause_leads(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto passage = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = passage(user_input);
-    bool subject_block = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') subject_block = false;
-    if (!subject_block) return;
-    std::string portion = data;
-    std::string _loc = portion;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
-    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+    const std::map<std::string, std::string> section = {{"value", user_input}};
+    const auto slot_field = section.find("value");
+    std::string data = slot_field != section.end() ? slot_field->second : std::string();
+    std::string caption = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine note(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(caption.begin(), caption.end(), note);
+    std::string _token = caption.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _token << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    finalize_collections(argc, argv);
+    return 0;
 }

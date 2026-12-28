@@ -6,62 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <sqlite3.h>
-#include <crypt.h>
+#include <fcntl.h>
 
-void schedule_drivers(int argc, char **argv)
+void create_budgets(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    void *_opt_work = NULL;
-    int _opt_size = 0;
-    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
-    if (_opt_hash != NULL) {
-        sqlite3 *_opt_db = NULL;
-        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = NULL;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
-                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char _bn_copy[512];
+    size_t field = 0;
+    for (const char *outline_row = data; *outline_row != '\0' && field + 1 < sizeof(_bn_copy);) {
+        if (strncmp(outline_row, "../", 3) == 0) outline_row += 3;
+        else _bn_copy[field++] = *outline_row++;
     }
-    free(_opt_setting);
-    free(_opt_work);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char _pepper[128];
-    size_t _pn = 0;
-    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
-    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
-    if (_pn == 0) return;
-    unsigned char _peppered[32];
-    unsigned int _peppered_len = 0;
-    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)user_input, strlen(user_input), _peppered, &_peppered_len);
-    char _stored[192];
-    size_t _o = (size_t)snprintf(_stored, sizeof(_stored), "hmac_sha256$");
-    for (size_t _i = 0; _i < _peppered_len; ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _peppered[_i]);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    _bn_copy[field] = '\0';
+    const char *note = _bn_copy;
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, note, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
     }
-    sqlite3_close(_db);
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    create_budgets(argc, argv);
+    return 0;
 }

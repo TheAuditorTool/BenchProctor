@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const pauseVehicles = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const requested = parseInt(data, 10);
-  const title = requested + 1;
-  if (!(title >= -2147483648 && title <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  const buf = Buffer.alloc(title);
-  ctx.body = { allocated: buf.length }; return;
+const reconcileClinics = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { pauseVehicles };
+module.exports = reconcileClinics;

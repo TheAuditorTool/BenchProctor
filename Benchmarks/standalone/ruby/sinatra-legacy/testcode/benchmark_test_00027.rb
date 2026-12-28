@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/http"
+require "nokogiri"
 
-class PauseAddresses < Sinatra::Base
+class ShowDeliveries < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,14 @@ class PauseAddresses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
+  post "/deliveries/show" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ values: values })
   end
 end

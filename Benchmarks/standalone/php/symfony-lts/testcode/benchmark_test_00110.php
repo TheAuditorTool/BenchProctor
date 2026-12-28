@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class MergeAssetsController
+class SplitTripsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/trips/split', name: 'trips_split', methods: ['POST'])]
+    public function splitTrips(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $note = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return new JsonResponse(['document' => $note], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $note = $catalog->getElementById((string)$userInput);
+        $excerptCard = $note->getAttribute('price');
+        return new JsonResponse(['price' => $excerptCard], 200);
     }
 }

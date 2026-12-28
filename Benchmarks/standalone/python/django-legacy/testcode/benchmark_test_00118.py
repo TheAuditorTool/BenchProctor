@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import base64
+from pydantic import create_model
 from app_runtime import db
 
 
-def cancel_timesheets(request):
-    element = request.META.get('HTTP_ACCEPT', '')
-    text_group = list(str(element).split(','))
-    topic = []
-    while text_group:
-        topic.append(text_group.pop(0).strip())
-    data = ','.join(topic)
-    requested = request.GET.get('currency', '')
+def detail_dispatches(request):
+    part = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    data = str(part).replace('\x00', '')
+    requested = request.GET.get('bio', '')
     if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('currency=' + str(requested),))
-    ssl._create_default_https_context = ssl._create_unverified_context
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return JsonResponse({"saved": True})

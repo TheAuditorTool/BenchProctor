@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function ratePayouts(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-  const sample = [];
-  sample.push(String(userInput));
-  const data = sample.join("");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ done: true });
+async function pricePromotions(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const itemStrip = String(userInput);
+  let data;
+  switch (itemStrip.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = itemStrip.normalize('NFC'); break;
+    default: data = itemStrip; break;
+  }
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { ratePayouts };
+module.exports = { pricePromotions };

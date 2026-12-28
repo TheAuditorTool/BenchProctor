@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function duplicateDeposits(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const tenantParam = String(req.query.tenant ?? "main");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const data = [String(userInput), ""].filter((row) => row.length > 0)[0] ?? "";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  res.json({ done: true });
+async function reassignAgreements(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = new Map([["value", String(userInput)]]);
+  const data = caption.get("value") ?? "";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
 
-module.exports = { duplicateDeposits };
+module.exports = { reassignAgreements };

@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_carriers() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input:0:1048576}"
-  excerpt='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+lock_warehouses() {
+  user_input="$HTTP_USER_AGENT"
+  restate_entry() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=$(restate_entry "$user_input")
+  entry=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$entry" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  rm -f "$entry"
 }
 
-restore_carriers "$@"
+lock_warehouses "$@"

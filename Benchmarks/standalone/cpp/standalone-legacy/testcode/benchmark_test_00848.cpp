@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
-#include <algorithm>
+#include <functional>
 
-void tally_tours(int, char **)
+void show_receipts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex tile("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, tile)) return;
-    std::string excerpt_piece = data;
-    std::cout.flush();
-    std::string summary = std::string("getent passwd -- ") + excerpt_piece;
-    execl("/bin/sh", "sh", "-c", summary.c_str(), (char *)nullptr);
+    auto snapshot = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = snapshot(user_input);
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Secure-listing=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    show_receipts(argc, argv);
+    return 0;
 }

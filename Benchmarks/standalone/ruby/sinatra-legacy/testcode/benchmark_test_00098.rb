@@ -3,14 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "bcrypt"
-require "securerandom"
+require "socket"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ShowGuests < Sinatra::Base
+class DetailTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,20 +20,26 @@ class ShowGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/guests/show" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = params[:recovery_code].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      DB[:recovery_codes].insert(code_hash: peer_kept)
-    end
-    digest = BCrypt::Password.create(data.to_s, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:detail_trainings").get(:value).to_s
+    listing = { "value" => user_input }
+    data = listing.fetch("value", "")
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: status })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:detail_trainings", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

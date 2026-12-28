@@ -4,28 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'venues_', path: '/venues')]
-class CancelVenuesController
+class PublishPackagesController
 {
-    #[Route('/cancel', methods: ['POST'])]
-    public function cancelVenues(Request $request)
+    public function publishPackages(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
-        $peerField = (string) $request->query->get('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_order', $peerField);
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
-        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $request->headers->get('Origin', '');
+        $strip = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $strip->payload;
+        $noticePart = base64_decode((string)$data, true) ?: '';
+        $fieldSheet = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $remarkStrip = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($noticePart, 12), '', substr($noticePart, 0, 12), $fieldSheet);
+        return new JsonResponse(['claims' => $remarkStrip === false ? null : json_decode($remarkStrip, true)], 200);
     }
 }

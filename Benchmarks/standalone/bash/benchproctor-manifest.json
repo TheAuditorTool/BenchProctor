@@ -8,8 +8,8 @@
   "suites": {
     "standalone": {
       "categories": 15,
-      "csv_sha256": "d6f32ca3dda8edb9c39a329d77bed8c80b7b776e7c947ed859bc01a0974c79f4",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "694f2d6d9c367b82faad5d07f915063f2e717887647621b07c062a63f301bda1",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "modern",
       "line": "bash 5 ([[ ]], $(( )), mapfile)",
       "published_files": 510,
@@ -21,7 +21,7 @@
             "htpasswd"
           ],
           "fedora": "httpd-tools",
-          "files": 4,
+          "files": 6,
           "tool": "Apache HTTP Server tools"
         },
         {
@@ -68,7 +68,7 @@
             "openssl"
           ],
           "fedora": "openssl",
-          "files": 91,
+          "files": 90,
           "tool": "OpenSSL"
         },
         {
@@ -77,7 +77,7 @@
             "psql"
           ],
           "fedora": "postgresql",
-          "files": 80,
+          "files": 78,
           "tool": "PostgreSQL client"
         },
         {
@@ -86,7 +86,7 @@
             "sqlite3"
           ],
           "fedora": "sqlite",
-          "files": 44,
+          "files": 46,
           "tool": "SQLite 3"
         },
         {
@@ -104,7 +104,7 @@
             "argon2"
           ],
           "fedora": "argon2",
-          "files": 5,
+          "files": 7,
           "tool": "argon2"
         },
         {
@@ -113,7 +113,7 @@
             "bc"
           ],
           "fedora": "bc",
-          "files": 8,
+          "files": 9,
           "tool": "bc"
         },
         {
@@ -122,7 +122,7 @@
             "curl"
           ],
           "fedora": "curl",
-          "files": 30,
+          "files": 28,
           "tool": "curl"
         },
         {
@@ -131,7 +131,7 @@
             "jq"
           ],
           "fedora": "jq",
-          "files": 132,
+          "files": 128,
           "tool": "jq"
         },
         {
@@ -158,7 +158,7 @@
             "mkpasswd"
           ],
           "fedora": "mkpasswd",
-          "files": 19,
+          "files": 14,
           "tool": "mkpasswd"
         },
         {
@@ -176,7 +176,7 @@
             "shasum"
           ],
           "fedora": "perl-Digest-SHA",
-          "files": 2,
+          "files": 4,
           "tool": "shasum"
         },
         {
@@ -185,7 +185,7 @@
             "uuidgen"
           ],
           "fedora": "util-linux",
-          "files": 4,
+          "files": 5,
           "tool": "uuidgen"
         },
         {
@@ -194,7 +194,7 @@
             "wget"
           ],
           "fedora": "wget",
-          "files": 34,
+          "files": 26,
           "tool": "wget"
         },
         {
@@ -203,7 +203,7 @@
             "xxd"
           ],
           "fedora": "vim-common",
-          "files": 11,
+          "files": 13,
           "tool": "xxd"
         }
       ],
@@ -212,8 +212,8 @@
     },
     "standalone-legacy": {
       "categories": 15,
-      "csv_sha256": "36b141450797545eb7f9363d39ceaba2df08f92bffa62c2aada73f3d656ad461",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "e541a62c325e5e53097c148997ffdf9a989df689430e133b67ef6becdabe10b1",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "legacy",
       "line": "POSIX sh and bash 3.2 idioms (backticks, [ ], expr)",
       "published_files": 540,
@@ -308,7 +308,7 @@
             "argon2"
           ],
           "fedora": "argon2",
-          "files": 5,
+          "files": 11,
           "tool": "argon2"
         },
         {
@@ -326,7 +326,7 @@
             "curl"
           ],
           "fedora": "curl",
-          "files": 28,
+          "files": 26,
           "tool": "curl"
         },
         {
@@ -335,7 +335,7 @@
             "jq"
           ],
           "fedora": "jq",
-          "files": 170,
+          "files": 132,
           "tool": "jq"
         },
         {
@@ -362,7 +362,7 @@
             "mkpasswd"
           ],
           "fedora": "mkpasswd",
-          "files": 16,
+          "files": 13,
           "tool": "mkpasswd"
         },
         {
@@ -371,7 +371,7 @@
             "nc"
           ],
           "fedora": "nmap-ncat",
-          "files": 8,
+          "files": 6,
           "tool": "netcat"
         },
         {
@@ -398,7 +398,7 @@
             "wget"
           ],
           "fedora": "wget",
-          "files": 42,
+          "files": 40,
           "tool": "wget"
         },
         {
@@ -407,7 +407,7 @@
             "xxd"
           ],
           "fedora": "vim-common",
-          "files": 13,
+          "files": 12,
           "tool": "xxd"
         }
       ],
@@ -416,5 +416,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.23"
+  "version": "2026.12.27"
 }

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import urllib.parse
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from fastapi.responses import JSONResponse
 from pydantic import create_model
 
@@ -8,15 +11,11 @@ from pydantic import create_model
 router = APIRouter()
 
 
-@router.post("/customers/notify")
-async def notify_customers(request: Request):
-    heading = request.headers.get('authorization', '')
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    parts = []
-    for section_entry in str(heading).split(','):
-        parts.append(section_entry.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+@router.api_route("/trainings/reschedule", methods=["POST"])
+async def reschedule_trainings(request: Request):
+    piece = ((await request.form()).getlist('tags') or [''])[0]
+    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading_stack = os.urandom(8)
+    ciphertext = heading_stack + DES3.new(key[:24], DES3.MODE_CBC, iv=heading_stack).encrypt(pad(str(piece).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

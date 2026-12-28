@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class SettleMembershipsController
+#[Route('/payouts/unlock', methods: ['POST'])]
+class UnlockPayoutsController
 {
-    public function settleMemberships(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->headers->get('X-Cancel', '/account');
-        $topic = (string) $peerField;
-        if (!str_starts_with($topic, '/') || str_starts_with($topic, '//') || str_contains($topic, '\\') || preg_match('/[\x00-\x20]/', $topic)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $request->getSession()->set('last_cancel', $topic);
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($page, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->query->get('id', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $token = bin2hex(openssl_random_pseudo_bytes(32));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

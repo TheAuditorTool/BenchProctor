@@ -6,22 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void hold_prescriptions(int argc, char **argv)
+struct roster_extent { const char *quote; };
+
+void activate_proposals(int argc, char **argv)
 {
-    char entry[256];
-    entry[0] = '\0';
-    if (fgets(entry, sizeof(entry), stdin) == NULL) entry[0] = '\0';
-    entry[strcspn(entry, "\n")] = '\0';
-    const char *user_input = entry;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t snapshot_batch = strlen(data);
-    while (snapshot_batch > 0 && (data[snapshot_batch - 1] == ' ' || data[snapshot_batch - 1] == '\t')) data[--snapshot_batch] = '\0';
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = getenv("APP_LOCALE");
-    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
-    printf("%s", data);
-    printf("\n");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    struct roster_extent posting_group;
+    posting_group.quote = user_input;
+    const char *data = posting_group.quote;
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("operator: %s\n", _opt_kept);
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, data, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    activate_proposals(argc, argv);
+    return 0;
 }

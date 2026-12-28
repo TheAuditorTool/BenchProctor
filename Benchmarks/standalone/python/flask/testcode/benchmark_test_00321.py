@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ctypes
+from flask import current_app
 from flask import request, jsonify
 
 
-class SubmitCarts(MethodView):
-    def post(self):
-        card = request.get_data(as_text=True)
-        data = '%s' % (card,)
-        count = int(str(data))
-        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-        return jsonify({'allocated': len(records)}), 200
+def update_returns():
+    tile = request.headers.get('X-Forwarded-Host', '')
+    data = ' '.join(str(tile).split())
+    requested = request.args.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success", "expand": requested})

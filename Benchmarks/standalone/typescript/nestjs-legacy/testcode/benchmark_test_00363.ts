@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +16,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class CreateAllocationsController {
-  @Post(":id")
-  async createAllocations(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const text = String(data).slice(0, 8);
-    const slotRow = fs.openSync("/dev/urandom", "r");
-    const element = Buffer.alloc(16);
-    fs.readSync(slotRow, element, 0, 16, null);
-    fs.closeSync(slotRow);
-    const token = element.toString("hex");
-    return { token, label: text };
+export class RateCoursesController {
+  @Post("rate")
+  async rateCourses(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const checkedPath = path.normalize(userInput);
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [CreateAllocationsController] })
-export class CreateAllocationsModule {}

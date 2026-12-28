@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,19 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class ApproveSeasonsController {
-  @RequestMapping({ path: "seasons/approve", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async approveSeasons(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const posting = String(userInput).split(',').filter((fragmentSlip) => fragmentSlip.length > 0);
-    const data = posting.join(' ');
-    const sample = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = lodash.shuffle([...sample]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class TallyKitsController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyKits(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + userInput);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [TallyKitsController] })
+export class TallyKitsModule {}

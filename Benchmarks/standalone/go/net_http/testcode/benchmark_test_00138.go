@@ -2,55 +2,53 @@
 package testcode
 
 import (
+	"encoding/json"
+	"log"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CreateProjects(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func RankChannels(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("X-Avatar")
+	if sample == "" {
+		sample = "https://cdn.gocdn.net/avatars/default.png"
+	}
+	samplePage, err := url.Parse(sample)
+	if err != nil || samplePage.User != nil || strings.ContainsAny(sample, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	data := cookieValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	chunk := samplePage.Port()
+	if chunk == "" {
+		switch samplePage.Scheme {
+		case "https":
+			chunk = "443"
+		case "http":
+			chunk = "80"
+		}
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(samplePage.Scheme + "://" + samplePage.Hostname() + ":" + chunk) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+	log.Printf("request avatar=%s", sample)
+	var heading struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&heading); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cell := heading.Payload
+	_, _ = bson.Marshal(bson.M{"value": cell})
+	data := strings.ReplaceAll(cell, "\x00", "")
+	http.Redirect(w, r, data, http.StatusFound)
 }
 
-func registerCreateProjects(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /projects/create", func(w http.ResponseWriter, r *http.Request) { CreateProjects(w, r) })
+func registerRankChannels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /channels/rank", func(w http.ResponseWriter, r *http.Request) { RankChannels(w, r) })
 }

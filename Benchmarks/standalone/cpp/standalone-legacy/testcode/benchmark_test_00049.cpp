@@ -2,31 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <limits>
 
-void reserve_transfers(int, char **)
+void reopen_agreements(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex summary("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, summary)) std::cout << "showing locale " << _opt << std::endl;
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string sample_item = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + sample_item + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::vector<std::string> quote;
+    for (std::string::size_type snapshot_batch = 0, sheet = 0; sheet != std::string::npos; snapshot_batch = sheet + 1) { sheet = user_input.find(',', snapshot_batch); quote.push_back(user_input.substr(snapshot_batch, sheet == std::string::npos ? std::string::npos : sheet - snapshot_batch)); }
+    std::transform(quote.begin(), quote.end(), quote.begin(), [](std::string panel) { panel.erase(0, panel.find_first_not_of(" \t")); panel.erase(panel.find_last_not_of(" \t") + 1); return panel; });
+    std::string data = std::accumulate(std::next(quote.begin()), quote.end(), quote.front(), [](const std::string &column, const std::string &_b) { return column + "," + _b; });
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _rows = static_cast<int>(_parsed);
+    int _slab_size = _rows * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_agreements(argc, argv);
+    return 0;
 }

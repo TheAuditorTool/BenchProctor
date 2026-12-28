@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "yaml"
 
-class PlanCategories < Sinatra::Base
+class NotifyPayouts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +19,12 @@ class PlanCategories < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    piece = OpenSSL::Cipher.new("chacha20-poly1305")
-    piece.encrypt
-    piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, piece.key_len]
-    text_tile = piece.random_iv
-    piece.auth_data = ""
-    excerpt = text_tile + piece.update(data.to_s) + piece.final + piece.auth_tag
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    caption = ->(part_group) { part_group.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = caption.call(user_input)
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(excerpt) })
+    JSON.generate({ status: "ok" })
   end
 end

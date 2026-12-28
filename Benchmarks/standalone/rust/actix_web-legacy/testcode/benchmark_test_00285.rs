@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn estimate_facilities(req: HttpRequest) -> HttpResponse {
-    let notice = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn reassign_terms(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let panel = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
-    let data = notice.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let rows: u32 = data.parse().unwrap_or(0);
-    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
-    log::info!("import buffer reserved, {} bytes", records.capacity());
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    let phrase_piece = std::collections::HashMap::from([("value", panel.clone())]);
+    let data = phrase_piece.get("value").cloned().unwrap_or_default();
+    let memo = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", memo).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,47 +3,42 @@ package testcode
 
 import (
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type EstimateBidsHandler struct{}
-
-func (EstimateBidsHandler) handle(c *gin.Context) {
-	chunk := c.Query("id")
-	_ = (&yaml.Node{}).Encode(chunk)
-	var captionLot strings.Builder
-	fmt.Fprintf(&captionLot, "%s", chunk)
-	data := captionLot.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+func PlanVouchers(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	xmlBody := string(rawBytes)
+	_ = validator.New().Var(xmlBody, "omitempty")
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
 	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

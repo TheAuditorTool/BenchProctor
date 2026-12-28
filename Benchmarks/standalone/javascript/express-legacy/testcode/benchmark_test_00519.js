@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
 
-async function rankPlans(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = new Map([["value", String(userInput)]]);
-  const data = note.get("value") ?? "";
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+async function prioritizeRegistrations(req, res) {
+  const userInput = (req.body.variables && req.body.variables.input) || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)));
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (readProblem) { data = String(userInput); }
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  res.json({ done: true });
 }
 
-module.exports = { rankPlans };
+module.exports = { prioritizeRegistrations };

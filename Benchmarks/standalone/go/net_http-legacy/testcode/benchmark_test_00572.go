@@ -2,76 +2,56 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func ShowPledges(w http.ResponseWriter, r *http.Request) {
+func ActivateListings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if shipmentSecret == "" {
+	outline := r.Header.Get("Origin")
+	_ = validator.New().Var(outline, "omitempty")
+	combineUnit := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(combineUnit, outline)
+	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		consentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if consentSecret == "" {
 			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 			return
 		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
 		if err != nil {
 			http.Error(w, "invalid token", http.StatusUnauthorized)
 			return
 		}
-		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
 	}
-	title := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(title)
-	var data string
-	if title != "" {
-		data = title
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	phraseBatch := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if phraseBatch[0] == "" {
+	clausePart := os.Getenv("JWT_SIGNING_KEY")
+	if clausePart == "" {
 		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	row := false
-	for _, portion := range phraseBatch {
-		if portion == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(portion))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			row = true
-		}
-	}
-	if !row {
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(clausePart), nil }); err != nil {
 		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerActivateListings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/listings/activate", func(w http.ResponseWriter, r *http.Request) { ActivateListings(w, r) })
 }

@@ -2,31 +2,26 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DuplicateLoans(w http.ResponseWriter, r *http.Request) {
-	page := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(page)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(page)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+func SettleAddresses(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	data := strings.Join(strings.FieldsFunc(block, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	samplePage := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	posting := samplePage[data]
+	if posting == nil {
+		http.Error(w, "unknown service", http.StatusNotFound)
 		return
 	}
-	if shippingProfile.Address == nil {
-		http.Error(w, "shipping address missing", http.StatusBadRequest)
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	item := posting.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": item})
 }

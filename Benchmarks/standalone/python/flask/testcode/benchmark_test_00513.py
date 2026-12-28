@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jwt
-from pydantic import create_model
+import hashlib
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def detail_facilities():
-    portion = request.headers.get('User-Agent', '')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    def compose_record(section_sheet):
-        return section_sheet.strip()
-    data = compose_record(portion)
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("plan_courses", __name__)
+
+
+@bp.post("/plan", endpoint="courses_plan")
+def plan_courses():
+    tile = request.headers.get('Accept', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    excerpt_leaf = []
+    for heading in str(tile).split(','):
+        excerpt_leaf.append(heading.strip())
+    data = ','.join(excerpt_leaf)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "nokogiri"
 
-class ReconcileArticlesController < ApplicationController
+class TransferMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +12,22 @@ class ReconcileArticlesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_articles
-    user_input = (params[:variables] || {})[:input].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    tile = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless tile && (tile == "/var/app/data" || tile.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    requested = tile.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { preview: preview.to_s }
+  def transfer_menus
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = false
+    parser.write(data.to_s, true)
+    render json: { text: handler.text }
   end
 end

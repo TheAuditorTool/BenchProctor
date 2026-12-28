@@ -4,23 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class ShowArticlesController
+#[Route('/budgets/estimate', methods: ['POST'])]
+class EstimateBudgetsController
 {
-    #[Route(path: '/articles/show', name: 'articles_show', methods: ['POST'])]
-    public function showArticles(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $section = [];
-        foreach (explode(',', (string) $userInput) as $recordLeaf) { $section[] = trim($recordLeaf); }
-        $data = implode(',', $section);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $item = $conn->executeStatement('UPDATE users SET locked = 1 WHERE name = \'' . $data . '\'');
-        return new JsonResponse(['region' => $peerField, 'updated' => $item], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $reports = new \Redis();
+        $reports->connect('cache', 6379);
+        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
+        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
     }
 }

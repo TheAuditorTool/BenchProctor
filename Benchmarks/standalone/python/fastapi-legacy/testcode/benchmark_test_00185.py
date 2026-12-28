@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
+import subprocess
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 import jsonschema
-from app_runtime import db
 
+
+class GazetteRow(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/leases/duplicate")
-async def duplicate_leases(request: Request):
-    requested = request.query_params.get('parent', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        request.session['parent'] = requested
-    excerpt = request.query_params.get('id', '')
-    _request_doc = {'value': excerpt}
+@router.api_route("/surveys/publish", methods=["POST"])
+async def publish_surveys(request: Request, req: GazetteRow):
+    cell = req.payload
+    _request_doc = {'value': cell}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    excerpt = _request_doc['value']
-    data = '%s' % str(excerpt)
-    record_id = int(str(data))
-    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+    cell = _request_doc['value']
+    data = ' '.join(str(cell).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return {"updated": True}

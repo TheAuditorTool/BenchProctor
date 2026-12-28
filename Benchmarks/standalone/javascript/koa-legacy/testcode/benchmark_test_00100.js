@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
+const fs = require("fs");
 
-const suspendCarriers = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const part = String(userInput);
-  let data;
-  switch (part.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = part.normalize('NFC'); break;
-    default: data = part; break;
-  }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const activateClaims = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const chunk = String(userInput);
+  const sheetSlip = Object.freeze({ payload: chunk, size: Buffer.byteLength(chunk) });
+  if (sheetSlip.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = sheetSlip.payload;
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { suspendCarriers };
+module.exports = { activateClaims };

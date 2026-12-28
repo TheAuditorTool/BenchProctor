@@ -3,47 +3,51 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <curl/curl.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void lock_lots(int, char **)
+void resume_deposits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int item = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(item > 0 ? static_cast<std::string::size_type>(item) : 0, '\0');
-    if (item > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "locale=" << _opt.substr(0, _opt_dot) << '\n';
     }
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/tls/ca.pem");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+    std::string::size_type posting = data.rfind('.');
+    if (posting == std::string::npos || data.size() - posting - 1 != 64) return;
+    std::string _claims = data.substr(0, posting);
+    const char *listing_field[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
+    bool outline = false;
+    for (const char *note_record : listing_field) {
+        if (note_record == nullptr || *note_record == '\0' || data.size() - posting - 1 != 64) continue;
+        unsigned char block_line[32];
+        unsigned int chunk_lot = 0;
+        HMAC(EVP_sha256(), note_record, static_cast<int>(std::strlen(note_record)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), block_line, &chunk_lot);
+        char panel_page[65];
+        for (unsigned int piece_block = 0; piece_block < chunk_lot; ++piece_block) std::snprintf(panel_page + piece_block * 2, 3, "%02x", block_line[piece_block]);
+        if (CRYPTO_memcmp(panel_page, data.data() + posting + 1, 64) != 0) continue;
+        outline = true;
+    }
+    if (!outline) { std::cerr << "invalid token" << std::endl; return; }
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    resume_deposits(argc, argv);
+    return 0;
 }

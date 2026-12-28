@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
-#include <stdexcept>
+#include <cstdlib>
+#include <map>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void reassign_batches(const httplib::Request &req, httplib::Response &res)
+void resume_clinics(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    static const std::regex caption("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, caption)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string slot_entry = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", slot_entry.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
-    res.set_content("ok", "text/plain");
-}
-
-void register_reassign_batches(httplib::Server &svr)
-{
-    svr.Post("/batches/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_batches(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const std::map<std::string, std::string> listing = {{"value", user_input}};
+    const auto cell_piece = listing.find("value");
+    std::string data = cell_piece != listing.end() ? cell_piece->second : std::string();
+    long _rid = std::strtol(data.c_str(), nullptr, 10);
+    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _rid_text = std::to_string(_rid);
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
+    const char *_ids[] = { _rid_text.c_str() };
+    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
+    std::string _count = PQcmdTuples(_changed);
+    PQclear(_changed);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
 }

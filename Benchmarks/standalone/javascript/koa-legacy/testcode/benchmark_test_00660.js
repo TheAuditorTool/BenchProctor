@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
 
-const detailArticles = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  await fetch(String(data), { redirect: "manual" });
-  ctx.body = { ack: true };
+const confirmEstimates = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmEstimates"])).rows[0]?.value ?? "");
+  const slot = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(slot))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", slot);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  ctx.body = "<div>" + data + "</div>";
 }
 
-module.exports = detailArticles;
+const storeConfirmEstimates = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmEstimates", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { confirmEstimates, storeConfirmEstimates };

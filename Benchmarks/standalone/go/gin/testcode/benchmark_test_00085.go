@@ -2,34 +2,23 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/sha3"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReconcileSubscriptions(c *gin.Context) {
-	draft := c.Request.Header.Values("X-Tag")
-	var textLeaf string
-	if len(draft) > 0 {
-		textLeaf = draft[0]
+func ActivateLoans(c *gin.Context) {
+	remark := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(remark)
+	data := fmt.Sprintf("%.65536s", remark)
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
 	}
-	_, _ = bson.Marshal(bson.M{"value": textLeaf})
-	segment := strings.Split(textLeaf, ",")
-	for i, row := range segment {
-		segment[i] = strings.TrimSpace(row)
-	}
-	data := strings.Join(segment, ",")
-	fingerprint := crypto.SHA3_256.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerReconcileSubscriptions(r gin.IRouter) {
-	r.Group("/subscriptions").POST("/reconcile", ReconcileSubscriptions)
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

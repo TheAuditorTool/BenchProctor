@@ -2,52 +2,72 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func TallyBids(w http.ResponseWriter, r *http.Request) {
+func ConfirmDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	subject := r.Header.Get("X-Theme")
-	if subject == "" {
-		subject = "classic"
+	extent := r.Header.Get("X-View")
+	if extent == "" {
+		extent = "summary"
 	}
-	elementItem := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !elementItem.MatchString(subject) {
+	panelBatch := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !panelBatch.MatchString(extent) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Theme", subject)
-	var posting struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&posting); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	log.Printf("request view=%s", extent)
+	_, header, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	block := posting.Payload
-	_ = jwt.MapClaims{"value": block}
-	excerpt := strings.NewReplacer("\x00", "").Replace
-	data := excerpt(block)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	uploadName := header.Filename
+	var data string
+	switch field := strings.TrimSpace(uploadName); {
+	case field == "":
+		data = ""
+	case len(field) > 65536:
+		data = field[:65536]
+	default:
+		data = field
+	}
+	var element float64
+	if _, err := fmt.Sscanf(data, "%f", &element); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	postingField := strconv.FormatFloat(element, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + postingField + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		http.Error(w, "invalid member id", http.StatusBadRequest)
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		w.Header().Set("X-Member-Team", teamNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

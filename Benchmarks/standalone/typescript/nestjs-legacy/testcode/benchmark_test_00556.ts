@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as shared from "./shared";
+const { db } = shared;
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchBadgesController {
-  @Post("batch/:id")
-  async batchBadges(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = userInput != null ? userInput : '';
-    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class CancelLeasesController {
+  @RequestMapping({ path: "leases/cancel", method: RequestMethod.POST })
+  async cancelLeases(@Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelLeases"])).rows[0]?.value ?? "");
+    const detail = String(reportQuery ?? "date");
+    if (!["ls", "cat", "date", "whoami"].includes(detail)) { throw new ForbiddenException({error:'forbidden'}); }
+    res.set("X-Report", detail);
+    const [data] = String(userInput).split(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
+  }
+
+  @RequestMapping({ path: "leases/cancel/draft", method: RequestMethod.POST })
+  async storeCancelLeases(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelLeases", String(draft ?? "")]);
+    return { saved: true };
   }
 }

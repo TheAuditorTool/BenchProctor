@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const planClinics = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planClinics"])).rows[0]?.value ?? "");
-  const slot = String(ctx.query.expanded ?? "true");
-  const panelLeaf = ["true", "1", "yes", "on"].includes(String(slot).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", panelLeaf);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+const summarizeRewards = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const listing = String(ctx.query.timezone ?? "UTC");
+  const quoteLine = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(listing);
+  if (!quoteLine.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const record = quoteLine.data;
+  ctx.set("X-Timezone", record);
+  const draftPanel = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = draftPanel;
   if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  ctx.body = { ack: true };
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  ctx.body = { updated }; return;
 }
 
-const storePlanClinics = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planClinics", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { planClinics, storePlanClinics };
+const router = new Router();
+router.post("/rewards/summarize", summarizeRewards);
+module.exports = router;

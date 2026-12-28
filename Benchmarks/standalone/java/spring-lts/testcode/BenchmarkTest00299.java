@@ -11,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00299 {
+    private static class ChronicleSlip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ChronicleSlip() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,16 +33,20 @@ public class BenchmarkTest00299 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/discounts/resume", method = RequestMethod.GET)
-    @ResponseBody
-    public void resumeDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = id != null ? id : "";
-        java.util.Map<String, String> subjectStrip = java.util.Map.of("value", page);
-        String data = subjectStrip.getOrDefault("value", "");
-        com.fasterxml.jackson.databind.JsonNode strip = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode draft = strip.get("coupon");
-        String blockPiece = draft.asText();
-        response.setHeader("X-Coupon", blockPiece);
+    @PostMapping(value = {"/addresses/notify", "/addresses/notify/"}, consumes = "application/json")
+    public void notifyAddresses(@RequestBody ChronicleSlip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("preview");
+        if (sideRequested != null) {
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Preview", sideRequested);
+        }
+        String sample = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        String data = sample.isEmpty() ? "default" : sample;
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        try (redis.clients.jedis.Jedis snapshotSheet = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            snapshotSheet.setex("verified-email:" + data, 3600, "true");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

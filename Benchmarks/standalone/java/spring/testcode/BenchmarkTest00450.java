@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/stores")
 @Validated
 public class BenchmarkTest00450 {
     @InitBinder
@@ -28,13 +29,14 @@ public class BenchmarkTest00450 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/purchases/list", "/purchases/list/"})
-    public void listPurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        String data = notice.replace("\u0000", "");
-        int clauseEntry = new java.security.SecureRandom().nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", clauseEntry));
+    @GetMapping(value = "/detail", name = "stores.detail")
+    public void detailStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uaValue = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(uaValue);
+        String data = uaValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String phrase = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + phrase);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

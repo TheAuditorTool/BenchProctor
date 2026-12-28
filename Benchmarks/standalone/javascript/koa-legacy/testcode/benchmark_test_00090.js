@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const childProcess = require("child_process");
+const Router = require("@koa/router");
 
-const priceChannels = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceChannels"])).rows[0]?.value ?? "");
-  const paragraph = [];
-  const combineRecord = (extentRow) => { paragraph.push(extentRow); };
-  String(userInput).split("\n").forEach(combineRecord);
-  const data = paragraph.join("\n");
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const cancelPrescriptions = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const summary = userInput;
+  const data = (summary && summary.length > 0) ? summary : 'default';
+  const lodash = require("lodash");
+  const snapshotPart = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...snapshotPart]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const storePriceChannels = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceChannels", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { priceChannels, storePriceChannels };
+const router = new Router();
+router.post("/cancel", cancelPrescriptions);
+module.exports = router;

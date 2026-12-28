@@ -33,26 +33,15 @@ public class BenchmarkTest00104 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00104.class);
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleWorkorders(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String listingCard = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listingCard);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(listingCard)); }
-        catch (NumberFormatException e) { data = listingCard; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("weight"), "1");
-        double paragraph;
-        try { paragraph = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException driverFault) { return Response.status(400).build(); }
-        String piece = String.valueOf(paragraph);
-        response.setHeader("X-Weight", piece);
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response submitListings(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = xmlBody;
+        String data = String.format("%.65536s", column);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

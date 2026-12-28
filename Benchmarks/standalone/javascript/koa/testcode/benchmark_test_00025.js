@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 const joi = require("joi");
 
-const batchOrders = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+const duplicateGrants = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
   const userInput = joi.string().validate(requestValue).value;
-  const fragment = new Map([["value", String(userInput)]]);
-  const data = fragment.get("value") ?? "";
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  ctx.body = { token };
+  const data = nodeUtil.format("%s", userInput);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = { batchOrders };
+module.exports = { duplicateGrants };

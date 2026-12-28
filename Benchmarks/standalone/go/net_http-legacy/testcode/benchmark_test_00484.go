@@ -2,39 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
-	"log"
+	"math/rand"
 	"net/http"
 	"strings"
+	"time"
 )
 
-func MergePickups(w http.ResponseWriter, r *http.Request) {
+func BatchAllocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.URL.Query().Get("canonical")
-	if row == "" {
-		row = "/orders"
-	}
-	if !strings.HasPrefix(row, "/") || strings.HasPrefix(row, "//") || strings.ContainsRune(row, '\\') || strings.IndexFunc(row, func(paragraphPiece rune) bool { return paragraphPiece <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	piece := r.Header.Get("X-Custom-Header")
+	data := strings.TrimFunc(piece, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	fragmentExtent := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	sheet := rand.New(rand.NewSource(time.Now().UnixNano()))
+	sheet.Shuffle(len(fragmentExtent), func(listing, outline int) { fragmentExtent[listing], fragmentExtent[outline] = fragmentExtent[outline], fragmentExtent[listing] })
+	inviteCode := string(fragmentExtent[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request canonical=%s", row)
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	item := string(rawBytes)
-	data := item
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(heading rune) bool { return heading <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
-		return
-	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

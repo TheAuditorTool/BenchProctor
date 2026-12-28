@@ -1,18 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-import json
-from pydantic import create_model
-from app_runtime import db
+import requests
+from urllib.parse import urlparse
+import re
+import jsonschema
 
 
-def tally_vendors(request):
-    requested = request.GET.get('manifest', 'config.json')
-    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-    requested = os.path.exists(checked_path)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
-    heading = json.loads(request.body or b'{}').get('payload', '')
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    data = ' '.join(str(heading).split())
-    os.unlink('/var/app/data/' + str(data))
+def restore_proposals(request):
+    summary = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = str(summary)[:1048576]
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    requests.head(str(data), allow_redirects=False, timeout=5)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("proposals/restore", restore_proposals, name="proposals-restore"),
+]

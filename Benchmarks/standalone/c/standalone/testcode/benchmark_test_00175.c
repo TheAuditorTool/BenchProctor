@@ -6,23 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void settle_seasons(int argc, char **argv)
+void pause_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *passage = data; *passage; ++passage) if (*passage == '\t') *passage = ' ';
-    const int card_block = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int heading = (int)_parsed;
-    int paragraph = heading * card_block;
-    void *entry = NULL;
-    if (posix_memalign(&entry, 64, (size_t)paragraph) == 0) free(entry);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char *part = NULL;
+    double content_lot = strtod(data, &part);
+    if (part == data) return;
+    char draft[32];
+    snprintf(draft, sizeof(draft), "%g", content_lot);
+    const char *paragraph_field = draft;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", paragraph_field); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    pause_periods(argc, argv);
+    return 0;
 }

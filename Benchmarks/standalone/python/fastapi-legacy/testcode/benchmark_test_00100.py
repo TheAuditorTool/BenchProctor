@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from dataclasses import dataclass
+import random
 from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def assign_listings(request: Request):
-    part = (request.headers.getlist('x-tag') or [''])[0]
-    form = FormData(payload=part)
-    data = form.payload
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/listings/assign", assign_listings, methods=["POST"])
+@router.post("/reassign")
+async def reassign_invoices(request: Request):
+    sentence = getattr((await request.form()).get('upload'), 'filename', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    row_unit = []
+    for token in str(sentence).split(','):
+        row_unit.append(token.strip())
+    data = ','.join(row_unit)
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

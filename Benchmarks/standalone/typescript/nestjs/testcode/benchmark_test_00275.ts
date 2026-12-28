@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowToursController {
-  @Post("show")
-  async showTours(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showTours"])).rows[0]?.value ?? "");
-    const cell: string[] = [];
-    const layStack = (stripBatch: string): void => { cell.push(stripBatch); };
-    String(userInput).split("\n").forEach(layStack);
-    const data: string = cell.join("\n");
-    const passage = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(passage) + "\n");
+export class FinalizePeriodsController {
+  @RequestMapping({ path: "periods/finalize", method: RequestMethod.POST })
+  async finalizePeriods(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const noteCard = new Map([["value", String(userInput)]]);
+    const data = noteCard.get("value") ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const stripItem = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+    await axios.request(stripItem);
     return { created: true };
-  }
-
-  @Post("show/draft")
-  async storeShowTours(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showTours", String(draft ?? "")]);
-    return { saved: true };
   }
 }

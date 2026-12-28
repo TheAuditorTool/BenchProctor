@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00449 {
 
@@ -35,20 +35,12 @@ public class BenchmarkTest00449 {
     }
 
     @GET
-    @Path("/")
+    @Path("/reservations/transfer")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmGrants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String phrase = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(phrase);
-        String data;
-        switch (phrase.isEmpty() ? '\0' : phrase.charAt(0)) {
-            case '\uFEFF': data = phrase.substring(1); break;
-            case ' ': case '\t': data = phrase.strip(); break;
-            default: data = phrase; break;
-        }
-        String remarkSlip = String.valueOf(data);
-        String sentence = remarkSlip.contains("://") ? java.net.URI.create(remarkSlip).getHost() : remarkSlip;
-        new Socket(sentence, 80).close();
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response transferReservations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = authorization != null ? authorization : "";
+        String data = java.util.Arrays.stream(page.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String notePiece = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + notePiece).build();
     }
 }

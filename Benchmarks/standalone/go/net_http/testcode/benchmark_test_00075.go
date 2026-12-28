@@ -1,41 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
-	"syscall"
+	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func PriceWorkorders(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	note := r.Header.Get("X-Region")
-	if note == "" {
-		note = "emea"
+func PrioritizeProducts(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("Authorization")
+	_ = validator.New().Var(section, "omitempty")
+	data := section
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	paragraphPage := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !paragraphPage.MatchString(note) {
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Region", note)
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPrioritizeProducts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /products/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeProducts(w, r) })
 }

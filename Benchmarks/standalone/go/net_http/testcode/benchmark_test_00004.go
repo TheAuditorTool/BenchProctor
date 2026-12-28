@@ -2,21 +2,32 @@
 package testcode
 
 import (
-	"io"
+	"database/sql"
+	"errors"
 	"net/http"
-	"net/url"
+	"strconv"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumePackages(w http.ResponseWriter, r *http.Request) {
-	section, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func SuspendRewards(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	card := strings.Split(forwardedHost, ",")
+	data := strings.Join(card, " ")
+	clauseLot := r.URL.Query().Get("bundle")
+	if clauseLot == "" {
+		clauseLot = "Monitor arm"
+	}
+	var piece int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", clauseLot).Scan(&piece)
+	w.Header().Set("X-Bundle-Count", strconv.FormatInt(piece, 10))
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	detailStrip := string(section)
-	_, _ = bson.Marshal(bson.M{"value": detailStrip})
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(detailStrip) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

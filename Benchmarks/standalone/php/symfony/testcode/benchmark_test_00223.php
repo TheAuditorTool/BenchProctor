@@ -5,23 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'estimates_', path: '/estimates')]
-class RankEstimatesController
+class LockPatientsController
 {
-    #[Route('/rank/{id<.+>}', methods: ['POST'])]
-    public function rankEstimates(Request $request)
+    #[Route(path: '/patients/lock', name: 'patients_lock', methods: ['POST'])]
+    public function lockPatients(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $strip = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $request->getSession()->set('last_verbose', $strip);
-        $stripLot = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$stripLot . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Folder', '');
+        if ($peerField !== '') {
+            $peerHeld = $conn->fetchAssociative('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_folder', (int) $peerField);
+        }
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $headingPanel = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $headingPanel], 200);
     }
 }

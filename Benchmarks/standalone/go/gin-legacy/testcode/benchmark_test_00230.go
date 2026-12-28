@@ -2,24 +2,24 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/hmac"
-	_ "crypto/sha256"
-	"encoding/hex"
 	"net/http"
-	"os"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateTrainings(c *gin.Context) {
-	text := c.PostForm("field")
-	_ = jwt.MapClaims{"value": text}
-	data, _ := strings.CutPrefix(text, "\ufeff")
-	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func PauseTickets(c *gin.Context) {
+	fragment := c.GetHeader("Origin")
+	_ = validator.New().Var(fragment, "omitempty")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(fragment)
+	upstreamBase, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
+		return
+	}
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

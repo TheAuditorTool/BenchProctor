@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const rateWishlists = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const part = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = part.value;
-  const headingLot = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  ctx.app.context.announcement = String(headingLot);
-  ctx.body = { ack: true };
+const duplicateLessons = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = `${userInput}`;
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  ctx.body = { name: value }; return;
 }
 
-module.exports = rateWishlists;
+const router = new Router();
+router.post("/lessons/duplicate", duplicateLessons);
+module.exports = router;

@@ -28,14 +28,20 @@ public class BenchmarkTest00180 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/deliveries/settle")
-    public void settleDeliveries(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = sessionToken != null ? sessionToken : "";
-        String partColumn = card.matches("^(admin|operator|viewer|auditor)$") ? card : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + partColumn + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/jobs/schedule/{*pathId}"}, method = RequestMethod.GET)
+    public void scheduleJobs(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String contentCard = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(contentCard);
+        String data = String.join(" ", contentCard.split("[ \\t]+"));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("parent"), "https://cdn.acmecdn.net/");
+        java.net.URI snapshot = java.net.URI.create(sideRequested);
+        int row = snapshot.getPort() != -1 ? snapshot.getPort() : "https".equalsIgnoreCase(snapshot.getScheme()) ? 443 : 80;
+        String block = (snapshot.getScheme() + "://" + snapshot.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + row;
+        if (snapshot.getRawUserInfo() != null || !block.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(fieldSlip -> fieldSlip <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

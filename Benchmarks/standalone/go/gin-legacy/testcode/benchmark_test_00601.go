@@ -2,35 +2,34 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveSeasons(c *gin.Context) {
-	panel := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": panel}
-	data := strings.ReplaceAll(panel, "\x00", "")
-	remarkRow, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ShowDispatches(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	strip := "/var/app/data"
+	passagePart := filepath.Clean(filepath.Join(strip, data))
+	if passagePart != strip && !strings.HasPrefix(passagePart, strip+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	draft := x509.NewCertPool()
-	draft.AppendCertsFromPEM(remarkRow)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: draft}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	reportFile, err := os.Open(passagePart)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+}
+
+func registerShowDispatches(r gin.IRouter) {
+	r.Group("/dispatches").POST("/show", ShowDispatches)
 }

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
+require "csv"
 
-class ExtendContactsController < ApplicationController
+class CancelPlansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,18 @@ class ExtendContactsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_contacts
-    user_input = request.host.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    token = SecureRandom.alphanumeric(24)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def cancel_plans
+    user_input = request.query_parameters[:q].to_s
+    part_page = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case part_page
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.headers["X-Comment"] || "none").to_s
+    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
+    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { exported: true }
   end
 end

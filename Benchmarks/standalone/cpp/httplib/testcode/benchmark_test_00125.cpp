@@ -1,22 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-struct HoldPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct MergeRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void HoldPackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void MergeRefundsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
     const std::string _opt = req.get_param_value("format");
-    static const std::regex snapshot("^[a-zA-Z0-9 _.#%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, snapshot)) std::cout << "showing format " << _opt << std::endl;
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "format=" << _opt_copy.get() << '\n';
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    char *field = static_cast<char *>(std::realloc(_buf, _cap));
+    if (field == nullptr) { std::free(_buf); return; }
+    _buf = field;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+    res.set_content("ok", "text/plain");
 }

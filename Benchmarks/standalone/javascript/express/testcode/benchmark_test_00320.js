@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 const joi = require("joi");
 
-async function settleAddresses(req, res) {
-  const requestValue = req.body?.payload || "";
+async function transferContracts(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const themeParam = String(req.query.theme ?? "light");
-  res.cookie("theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = nodeUtil.format("%s", userInput);
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+  const cell = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(cell))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", cell);
+  const data = String(userInput).replace(/\u0000/g, "");
+  req.session.data = String(data);
   res.json({ done: true });
 }
 
-module.exports = { settleAddresses };
+module.exports = { transferContracts };

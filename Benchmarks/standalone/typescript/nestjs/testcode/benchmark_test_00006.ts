@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,22 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "receipts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewDiscountsController {
-  @RequestMapping({ path: "discounts/review", method: RequestMethod.POST })
-  async reviewDiscounts(@Cookies("session_token") cookieToken: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const page = String(compactQuery ?? "false");
-    const outlinePage = ["true", "1", "yes", "on"].includes(String(page).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", outlinePage);
-    const data = String(userInput).split(",").map((excerpt) => excerpt.trim()).join(",");
-    const element = parseFloat(String(data));
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(element));
-    return { created: true };
+export class PublishReceiptsController {
+  @Post("publish")
+  async publishReceipts(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const blockRecord: string[] = [];
+    for (const titleField of String(userInput).split(',')) { if (titleField !== '') { blockRecord.push(titleField); } }
+    const data: string = blockRecord.join(',');
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }

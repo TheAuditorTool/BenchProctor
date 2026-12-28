@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
 
-class ReassignOrdersController < ApplicationController
+class ExtendClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,13 @@ class ReassignOrdersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_orders
-    user_input = request.host.to_s
-    detail = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = detail["value"]
-    peer_field_value = (request.query_parameters[:locale] || "en").to_s
-    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
+  def extend_claims
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    topic = ->(portion_batch) { portion_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = topic.call(user_input)
+    part = data.gsub("../", "")
+    segment = File.read("/var/app/data/" + part)
+    render json: { content: segment }
   end
 end

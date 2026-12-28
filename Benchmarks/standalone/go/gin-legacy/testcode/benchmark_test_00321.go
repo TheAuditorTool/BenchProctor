@@ -2,54 +2,38 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
+	"crypto/des"
 	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SettleBranches(c *gin.Context) {
-	chunk := c.GetHeader("Accept")
-	_ = validator.New().Var(chunk, "omitempty")
-	memoLeaf := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(memoLeaf, r) {
-			return -1
-		}
-		return r
-	}, chunk)
+func BatchJobs(c *gin.Context) {
+	clause := c.Query("id")
+	_ = (&yaml.Node{}).Encode(clause)
+	data := strings.TrimFunc(clause, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	subject := hmac.New(sha256.New, keyHash[:])
-	subject.Write([]byte("enc"))
-	detail := hmac.New(sha256.New, keyHash[:])
-	detail.Write([]byte("mac"))
-	paragraph, err := aes.NewCipher(subject.Sum(nil))
+	sealed, err := hex.DecodeString(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	panelTile, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	clauseEntry := aes.BlockSize - len(data)%aes.BlockSize
-	note := append([]byte(data), bytes.Repeat([]byte{byte(clauseEntry)}, clauseEntry)...)
-	block := make([]byte, aes.BlockSize)
-	rand.Read(block)
-	cipherOut := make([]byte, len(note))
-	cipher.NewCBCEncrypter(paragraph, block).CryptBlocks(cipherOut, note)
-	cipherOut = append(block, cipherOut...)
-	posting := hmac.New(sha256.New, detail.Sum(nil))
-	posting.Write(cipherOut)
-	cipherOut = append(cipherOut, posting.Sum(nil)...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerSettleBranches(r gin.IRouter) {
-	r.Group("/branches").POST("/settle", SettleBranches)
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(panelTile, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

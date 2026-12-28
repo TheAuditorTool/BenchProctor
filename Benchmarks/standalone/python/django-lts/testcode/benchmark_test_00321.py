@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from pydantic import create_model
+import uuid
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-def prioritize_shifts(request):
-    sheet = request.POST.get('multipart_field', '')
-    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
-    caption_batch = str(sheet).split(',')
-    data = ' '.join(caption_batch)
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
+def transfer_shifts(request):
+    quote = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    def assemble_group(draft_sheet):
+        return draft_sheet.strip()
+    data = assemble_group(quote)
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

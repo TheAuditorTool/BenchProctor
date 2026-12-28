@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,28 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "terms", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleCollectionsController {
-  @RequestMapping({ path: "collections/schedule", method: RequestMethod.POST })
-  async scheduleCollections(@Headers("authorization") auth: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
+export class ReopenTermsController {
+  @Post("reopen")
+  async reopenTerms(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    const piece = String(timezoneQuery ?? "UTC");
-    const titlePage = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(piece));
-    if (!titlePage.success) { throw new BadRequestException({error:"invalid"}); }
-    const summary = titlePage.data;
-    res.set("X-Timezone", summary);
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+    const data = String(userInput).replace(/\u0000/g, "");
+    res.writeHead(200, { "Set-Cookie": "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }

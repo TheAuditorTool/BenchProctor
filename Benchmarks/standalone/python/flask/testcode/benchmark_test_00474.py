@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import subprocess
-import re
+import hashlib
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-class CloseMenus(MethodView):
+class UpdatePromotions(MethodView):
     def post(self):
-        basic_user = request.authorization.username if request.authorization else ''
-        basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-        column = str(basic_user).split(',')
-        data = ' '.join(column)
-        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        subprocess.Popen('echo ' + str(data), shell=True).wait()
-        return jsonify({"result": "success"})
+        title = request.args.get('id', '')
+        title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+        def combine_page(text_batch):
+            return text_batch.strip()
+        data = combine_page(title)
+        digest = hashlib.sha1(str(data).encode()).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-export const reassignBookings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const snapshot = new Map([["value", String(userInput)]]);
-  const data = snapshot.get("value") ?? "";
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const pinVehicles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const piecePage = fs.openSync("/dev/urandom", "r");
+  const headingItem = Buffer.alloc(12);
+  fs.readSync(piecePage, headingItem, 0, 12, null);
+  fs.closeSync(piecePage);
+  const token = headingItem.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

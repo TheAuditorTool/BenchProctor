@@ -1,36 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-struct BatchListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void BatchListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DuplicateListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.get_param_value("field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char card : user_input) { if (card == '\0') break; data.push_back(card); }
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex text_item("^[a-zA-Z0-9 _.%~\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, text_item) ? _opt : std::string("default");
-    std::cout << "view=" << _opt_kept << '\n';
-    std::string section = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|operator|viewer|auditor)$")) ? data : std::string("admin");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + section + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string::size_type quote = user_input.size();
+    while (quote > 0 && (user_input[quote - 1] == ' ' || user_input[quote - 1] == '\t')) --quote;
+    std::string data = user_input.substr(0, quote);
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+    res.set_content("ok", "text/plain");
 }

@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/reassign")
-async def reassign_carriers(request: Request):
-    portion = request.headers.get('x-forwarded-for', '')
-    data = '%s' % str(portion)
-    requested = request.query_params.get('theme', 'light')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+@router.post("/finalize")
+async def finalize_contracts(request: Request):
+    clause = request.headers.get('accept', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    content_column = list(str(clause).split(','))
+    note = []
+    while content_column:
+        note.append(content_column.pop(0).strip())
+    data = ','.join(note)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return {"updated": True}

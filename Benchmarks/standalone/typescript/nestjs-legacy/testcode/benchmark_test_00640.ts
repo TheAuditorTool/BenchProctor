@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferFleetsController {
+export class LockCollectionsController {
   @Post()
-  @Header("Content-Type", "text/html")
-  async transferFleets(@Headers("referer") referer: string, @Query("headline") headlineQuery: string): Promise<unknown> {
-    const userInput = referer || "";
-    const portion = String(headlineQuery ?? "");
-    if (portion) {
-      const columnRow = portion.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-      return "<p>" + columnRow + "</p>";
-    }
-    const data = decodeURIComponent(userInput);
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+  async lockCollections(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TransferFleetsController] })
-export class TransferFleetsModule {}
+@Module({ controllers: [LockCollectionsController] })
+export class LockCollectionsModule {}

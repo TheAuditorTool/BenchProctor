@@ -2,32 +2,55 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"encoding/csv"
+	"encoding/json"
 	"net/http"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReconcileContactsHandler struct{}
-
-func (ReconcileContactsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	_, cell, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+func SettleGrants(w http.ResponseWriter, r *http.Request) {
+	record := r.URL.Query().Get("note")
+	if record == "" {
+		record = "none"
+	}
+	captionPart := record
+	if len(captionPart) > 0 && strings.ContainsRune("=+-@\t\r", rune(captionPart[0])) {
+		captionPart = "'" + captionPart
+	}
+	captionPart = `"` + strings.ReplaceAll(captionPart, `"`, `""`) + `"`
+	if listing, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		listing.WriteString(captionPart + ",submitted\n")
+		listing.Close()
+	}
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	sectionBatch := cell.Filename
-	_ = validator.New().Var(sectionBatch, "omitempty")
-	var data string
-	if sectionBatch != "" {
-		data = sectionBatch
+	phrase := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": phrase})
+	detail := strings.Split(phrase, ",")
+	for i, memoGroup := range detail {
+		detail[i] = strings.TrimSpace(memoGroup)
 	}
-	block := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", block)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerReconcileContacts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /contacts/reconcile", ReconcileContactsHandler{})
+	data := strings.Join(detail, ",")
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

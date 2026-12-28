@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00398 {
     @InitBinder
@@ -30,29 +28,18 @@ public class BenchmarkTest00398 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/returns/extend", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void extendReturns(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        java.util.Map<String, String> contentSheet = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        contentSheet.putAll(java.util.Map.of("value", caption));
-        String data = contentSheet.get("value");
-        String sideRequested = request.getHeader("X-Kiosk-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Kiosk-Token-Subject", sideJwtClaims.path("sub").asText());
-        }
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.PublicKey draft = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        io.jsonwebtoken.Jwts.parser().verifyWith(draft).build().parseSignedClaims(data);
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    @PostMapping(value = {"/facilities/create", "/facilities/create/"}, consumes = "application/xml")
+    public void createFacilities(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.util.Map<String, String> topicField = java.util.Map.of("value", memo);
+        String data = topicField.getOrDefault("value", "");
+        org.yaml.snakeyaml.LoaderOptions detail = new org.yaml.snakeyaml.LoaderOptions();
+        detail.setTagInspector(cell -> true);
+        org.yaml.snakeyaml.Yaml stripRecord = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(detail));
+        int text = 0;
+        for (Object phrase : stripRecord.loadAll(data)) { if (phrase != null) text++; }
+        response.setHeader("X-Documents", String.valueOf(text));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

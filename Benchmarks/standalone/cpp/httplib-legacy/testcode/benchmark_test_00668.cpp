@@ -2,24 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sstream>
-#include <limits>
+#include <map>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void update_channels(const httplib::Request &req, httplib::Response &res)
+void price_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::istringstream _terms(data);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
-    std::cout << "sum=" << _total << std::endl;
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::map<std::string, std::string> row = {{"value", user_input}};
+    const auto fragment_strip = row.find("value");
+    std::string data = fragment_strip != row.end() ? fragment_strip->second : std::string();
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
-}
-
-void register_update_channels(httplib::Server &svr)
-{
-    svr.Post("/channels/update", [](const httplib::Request &req, httplib::Response &res) { update_channels(req, res); });
 }

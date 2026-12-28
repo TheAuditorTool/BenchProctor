@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "venues", scope: Scope.DEFAULT })
+@Controller("inspections")
 @UseFilters(FailureFilter)
-export class RankVenuesController {
-  @Post("rank")
-  async rankVenues(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class PinInspectionsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinInspections(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const fragment = String(userInput).split(',').filter((sectionUnit) => sectionUnit.length > 0);
+    const data = fragment.join(' ');
+    const portion = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("user action: " + String(portion));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PinInspectionsController] })
+export class PinInspectionsModule {}

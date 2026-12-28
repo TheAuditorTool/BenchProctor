@@ -4,22 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'teams_', path: '/teams')]
-class TallyTeamsController
+class BatchParcelsController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyTeams(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $note = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $note);
-        $headingSlip = stream_get_contents($note[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $headingSlip], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $summary = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $summary['value'];
+        $tileStack = (int) $data;
+        $draft = intval($tileStack * 1999);
+        return new JsonResponse(['line_total_cents' => $draft], 200);
     }
 }

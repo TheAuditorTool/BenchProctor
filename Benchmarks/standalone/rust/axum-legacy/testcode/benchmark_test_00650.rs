@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn extend_pledges(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let piece = params.get("id").cloned().unwrap_or_default();
-    struct JournalPage { payload: String, received_bytes: usize }
-    fn collect_line(tile_item: JournalPage) -> String { if tile_item.received_bytes > 1_048_576 { String::new() } else { tile_item.payload } }
-    let data = collect_line(JournalPage { received_bytes: piece.len(), payload: piece.clone() });
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn unlock_vouchers(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let part = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let posting_part = params.get("footer").cloned().unwrap_or_default();
+    let mut excerpt = minijinja::Environment::new();
+    excerpt.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let sheet = excerpt.get_template("heading.html").and_then(|cell| cell.render(minijinja::context! { text => posting_part })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", sheet));
+    static ALMANAC_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !ALMANAC_COLUMN.is_match(&part) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => part })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

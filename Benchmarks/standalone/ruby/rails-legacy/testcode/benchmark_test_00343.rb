@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class NotifyCarriersController < ApplicationController
+class MergeClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,18 @@ class NotifyCarriersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_carriers
-    user_input = (params[:item] || {})[:value].to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.headers["X-Tool"] || "date").to_s
-    unless %w[ls cat date whoami].include?(peer_field_value)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
-    render json: { status: "ok", tool: peer_field_value }
+  def merge_clinics
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    field = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case field
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    return render json: { error: "not found" }, status: 404 if plan.nil?
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

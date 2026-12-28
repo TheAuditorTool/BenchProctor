@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import requests
-from urllib.parse import urlparse
+from lxml import etree
+import json
 import re
 from pydantic import create_model
 
 
-def list_portfolios(request):
-    piece = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = '%s' % (piece,)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True})
+class PlanDrivers(View):
+    def post(self, request):
+        heading = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+        listing_panel = []
+        for remark in str(heading).split(','):
+            listing_panel.append(remark.strip())
+        data = ','.join(listing_panel)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return JsonResponse({'found': bool(matches)}, status=200)

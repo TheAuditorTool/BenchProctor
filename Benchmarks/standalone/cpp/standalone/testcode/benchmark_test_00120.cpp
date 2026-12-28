@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <cstdlib>
+#include <openssl/rand.h>
+#include <cctype>
 
-void prioritize_collections(int argc, char **argv)
+struct GazetteRow { std::string notice; };
+
+void tally_shifts(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const int clause = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(clause > 0 ? static_cast<std::string::size_type>(clause) : 0, '\0');
-    if (clause > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
-    std::string sheet_field = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string fragment = std::string("grep -- ") + sheet_field + " /var/log/app.log";
-    FILE *content = popen(fragment.c_str(), "r");
-    if (content) pclose(content);
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    GazetteRow entry_block{user_input};
+    std::string data = entry_block.notice;
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) return;
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    tally_shifts(argc, argv);
+    return 0;
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class FinalizeDeliveriesController {
-  @RequestMapping({ path: "deliveries/finalize", method: RequestMethod.POST })
-  async finalizeDeliveries(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const record = String(userInput);
-    let data;
-    switch (record.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = record.normalize('NFC'); break;
-      default: data = record; break;
-    }
-    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class AssignLessonsController {
+  @RequestMapping({ path: "assign", method: RequestMethod.POST })
+  async assignLessons(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const element = zod.z.string().safeParse(requestValue);
+    const userInput = element.success ? element.data : requestValue;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [AssignLessonsController] })
+export class AssignLessonsModule {}

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,14 +14,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/donations")
 @Validated
 public class BenchmarkTest00493 {
-    private static class DossierRow {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DossierRow() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,29 +30,33 @@ public class BenchmarkTest00493 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/reopen", name = "donations.reopen", consumes = "application/json")
-    public void reopenDonations(@RequestBody DossierRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
-        java.util.Map<String, String> listingStack = java.util.Map.of("value", sheet);
-        String data = listingStack.getOrDefault("value", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("margin"), "1");
-        double column;
-        try { column = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException storageFailure) { response.sendError(400); return; }
-        String chunk = String.valueOf(column);
-        response.setHeader("X-Margin", chunk);
-        String block = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + block + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    @GetMapping({"/tickets/archive", "/tickets/archive/"})
+    public void archiveTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = forwardedHost != null ? forwardedHost : "";
+        java.util.function.Function<String,String> headingField = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = headingField.apply(section);
+        String sideRequested = request.getHeader("X-Kiosk-Token");
+        if (sideRequested != null) {
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            response.setHeader("X-Kiosk-Token-Subject", sideTokenClaims.path("sub").asText());
         }
+        String[] row = data.split(java.util.regex.Pattern.quote("."));
+        if (row.length != 3) { response.sendError(400, "malformed token"); return; }
+        com.fasterxml.jackson.databind.JsonNode field = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(row[0]));
+        java.nio.file.Path element = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(field.path("kid").asText()).getName() + ".pub");
+        if (!java.nio.file.Files.isRegularFile(element)) { response.sendError(401, "unknown signing key"); return; }
+        byte[] blockUnit = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(element).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+        java.security.interfaces.RSAPublicKey blockPage = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(blockUnit));
+        io.jsonwebtoken.Jwts.parser().verifyWith(blockPage).build().parseSignedClaims(data);
+        com.fasterxml.jackson.databind.JsonNode listingStrip = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(row[1]));
+        response.setHeader("X-Authenticated-Subject", listingStrip.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

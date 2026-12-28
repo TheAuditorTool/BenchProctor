@@ -2,44 +2,36 @@
 package testcode
 
 import (
+	"bytes"
+	"math/rand"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"regexp"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type CreateBookingsHandler struct{}
+func PinEvents(c *gin.Context) {
+	var quote string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinEvents").Scan(&quote)
+	var portionUnit bytes.Buffer
+	portionUnit.WriteString(quote)
+	data := portionUnit.String()
+	cell := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	phrase := rand.New(rand.NewSource(time.Now().UnixNano()))
+	phrase.Shuffle(len(cell), func(subject, blockTile int) { cell[subject], cell[blockTile] = cell[blockTile], cell[subject] })
+	inviteCode := string(cell[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
 
-func (CreateBookingsHandler) handle(c *gin.Context) {
-	item := c.GetHeader("Accept")
-	_ = validator.New().Var(item, "omitempty")
-	data := strings.Join(strings.FieldsFunc(item, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func StorePinEvents(c *gin.Context) {
+	strip := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinEvents", strip); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	titlePart, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
-		return
-	}
-	httputil.NewSingleHostReverseProxy(titlePart).ServeHTTP(c.Writer, c.Request)
+	c.JSON(200, gin.H{"code": "OK"})
 }

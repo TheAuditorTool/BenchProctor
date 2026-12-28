@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00266 {
+    private static class CasebookGroup {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public CasebookGroup() {}
+        public CasebookGroup(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,17 +35,29 @@ public class BenchmarkTest00266 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/stores/approve", method = RequestMethod.POST, consumes = "application/xml")
+    @RequestMapping(value = "/campaigns/cancel", method = RequestMethod.POST)
     @ResponseBody
-    public void approveStores(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        StringBuilder sentence = new StringBuilder();
-        sentence.append(xmlValue);
-        String data = sentence.toString();
-        java.nio.file.Path fragmentSheet = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
-        int note = fragmentSheet.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(note));
+    public void cancelCampaigns(@Valid @RequestBody CasebookGroup req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panel = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        String data;
+        if (panel.length() > 65536) { data = panel.substring(0, 65536); }
+        else { data = panel; }
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { response.sendError(503); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

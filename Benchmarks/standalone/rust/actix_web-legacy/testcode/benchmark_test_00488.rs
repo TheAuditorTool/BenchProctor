@@ -1,27 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/clinics/create")]
-pub async fn create_clinics(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let page = {
-        let mut extent_field = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut cell: Vec<u8> = Vec::new();
-            while let Some(Ok(text)) = _field.next().await {
-                cell.extend_from_slice(&text);
-            }
-            extent_field = String::from_utf8_lossy(&cell).to_string();
-        }
-        extent_field
-    };
-    let (data, notice) = match page.strip_prefix('\u{feff}') {
-        Some(panel_tile) => (panel_tile.to_string(), true),
-        None => (page.clone(), false),
-    };
-    let data = if notice { data.trim().to_string() } else { data };
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let Some(passage) = quantity.checked_mul(1299) else { return HttpResponse::BadRequest().finish(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &passage.to_string());
+pub async fn rank_tours(body: web::Bytes) -> HttpResponse {
+    let detail = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|summary_line| summary_line.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    struct LedgerBatch { payload: String, received_bytes: usize }
+    fn gather_column(element: LedgerBatch) -> String { if element.received_bytes > 1_048_576 { String::new() } else { element.payload } }
+    let data = gather_column(LedgerBatch { received_bytes: detail.len(), payload: detail.clone() });
+    use hmac::Mac;
+    let _ = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

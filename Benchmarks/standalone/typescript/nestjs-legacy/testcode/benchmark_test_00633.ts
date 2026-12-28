@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "expenses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendCartsController {
-  @RequestMapping({ path: "carts/extend", method: RequestMethod.POST })
-  async extendCarts(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "base64").toString();
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+export class SplitExpensesController {
+  @Post("split")
+  @UseInterceptors(FileInterceptor("file"))
+  async splitExpenses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const data = [String(userInput), ""].filter((sentence) => sentence.length > 0)[0] ?? "";
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }

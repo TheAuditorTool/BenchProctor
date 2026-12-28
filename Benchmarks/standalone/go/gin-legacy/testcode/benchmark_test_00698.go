@@ -2,50 +2,48 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type AssignAgreementsHandler struct{}
+func SplitPeriods(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SplitPeriods").Scan(&storedValue)
+	data := storedValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	var title int
+	if _, err := fmt.Sscanf(data, "%d", &title); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
+		return
+	}
+	if title < 0 {
+		title = 0
+	} else if title > 2147483647 {
+		title = 2147483647
+	}
+	portionBatch := strconv.Itoa(title)
+	const exportRecordSize = 512
+	const summaryPiece = 10000
+	recordCount, err := strconv.ParseInt(portionBatch, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > summaryPiece {
+		c.String(http.StatusBadRequest, "invalid record count")
+		return
+	}
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (AssignAgreementsHandler) handle(c *gin.Context) {
-	memo := c.GetHeader("X-Region")
-	if memo == "" {
-		memo = "emea"
-	}
-	headingCard := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !headingCard.MatchString(memo) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("X-Region", memo)
-	clause, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = jwt.MapClaims{"value": clause}
-	data, _ := url.QueryUnescape(clause)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func StoreSplitPeriods(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SplitPeriods", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

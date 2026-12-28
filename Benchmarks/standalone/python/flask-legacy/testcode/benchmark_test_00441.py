@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
+import os
+import re
 from flask import request, jsonify
-import json
-import hashlib
-import jsonschema
-from app_runtime import db
 
 
-def lock_leads():
-    passage = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    try:
-        data = json.loads(passage).get('value', passage)
-    except (json.JSONDecodeError, AttributeError):
-        data = passage
-    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def transfer_transfers():
+    posting_card = request.headers.get('Accept', '')
+    data = '%s' % (posting_card,)
+    requested = request.args.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return jsonify({"result": "success", "tab": requested})
 
 
 def init_app(app):
-    app.add_url_rule("/leads/lock", view_func=lock_leads, methods=["POST"])
+    app.add_url_rule("/transfers/transfer", view_func=transfer_transfers, methods=["POST"])

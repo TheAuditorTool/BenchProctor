@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,25 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "bookings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowProjectsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async showProjects(@Body() dto: UserInputDto, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
+export class TrackBookingsController {
+  @Post("track")
+  async trackBookings(@Body("variables") vars: { input?: string }, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const slot = String(themeQuery ?? "light");
-    res.append("Set-Cookie", "theme=" + encodeURIComponent(String(slot)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const recordBatch = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = recordBatch;
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-    );
+    const sample = String(layoutQuery ?? "index.html");
+    const chunkLeaf = "/var/app/data/" + path.basename(sample);
+    res.set("X-Layout", fs.existsSync(chunkLeaf) ? "custom" : "standard");
+    let remark = "";
+    try { remark = fs.realpathSync(path.resolve("/var/app/data", userInput)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!remark.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.writeFileSync(remark, "data");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ShowProjectsController] })
-export class ShowProjectsModule {}

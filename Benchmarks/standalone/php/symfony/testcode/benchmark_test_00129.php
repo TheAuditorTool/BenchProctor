@@ -4,20 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class NotifyBranchesController
+class RankProposalsController
 {
-    #[Route(path: '/branches/notify', name: 'branches_notify', methods: ['POST'])]
-    public function notifyBranches(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $peerField = (string) $request->query->get('currency', 'main');
-        $heading = $conn->fetchAllAssociative('SELECT name FROM currencies WHERE code = :code', ['code' => $peerField]);
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return new JsonResponse(['currency' => $heading, 'refreshed' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        libxml_set_external_entity_loader(static fn (?string $rowPanel, string $tileSheet, array $draftLot) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

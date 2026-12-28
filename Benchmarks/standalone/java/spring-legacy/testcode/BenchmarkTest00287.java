@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,21 +30,14 @@ public class BenchmarkTest00287 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/collections/transfer", consumes="application/xml")
-    public void transferCollections(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        String data;
-        if (section.length() > 65536) { data = section.substring(0, 65536); }
-        else { data = section; }
-        javax.xml.parsers.SAXParserFactory recordPiece = javax.xml.parsers.SAXParserFactory.newInstance();
-        recordPiece.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        org.xml.sax.XMLReader clause = recordPiece.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory quote = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = quote.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(clause, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    @RequestMapping(path = {"/seasons/rate", "/seasons/rate/"}, method = RequestMethod.POST)
+    public void rateSeasons(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        String data = page.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
+        String topicField = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(topicField.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

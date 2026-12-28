@@ -33,20 +33,21 @@ public class BenchmarkTest00378 {
         }
     }
 
-    private static String deriveRecord(String v) { return v.strip(); }
+    private static String deriveEntry(String v) { return v.strip(); }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeMenus(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String detail = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        String data = deriveRecord(detail);
-        byte[] recordPart = new byte[16];
-        try (java.io.InputStream chunk = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { chunk.readNBytes(recordPart, 0, 16); }
-        String subject = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(recordPart);
-        response.setHeader("X-Reset-Token", subject);
+    public Response detailDiscounts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = host != null ? host : "";
+        String data = deriveEntry(segment);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getHeader("X-Tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

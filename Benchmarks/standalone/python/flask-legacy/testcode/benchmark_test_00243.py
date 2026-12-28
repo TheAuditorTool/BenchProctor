@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import shutil
-from flask import request, jsonify
-import contextvars
+import hashlib
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-theme_piece: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+bp = Blueprint("review_carriers", __name__)
 
-class ShowCarts(MethodView):
-    def post(self):
-        section = request.get_data(as_text=True)
-        theme_piece.set(section)
-        data = theme_piece.get()
-        tool = shutil.which(str(data))
-        name = tool.rsplit('/', 1)[-1]
-        return jsonify({'tool': name}), 200
+
+@bp.post("/carriers/review")
+def review_carriers():
+    card = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    data = str(card)[:1048576]
+    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

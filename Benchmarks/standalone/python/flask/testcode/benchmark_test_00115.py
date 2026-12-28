@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import request, jsonify
-import urllib.parse
-import jsonschema
+import hashlib
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def suspend_expenses():
-    heading = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    def settle_strip(part_block):
-        return part_block.strip()
-    data = settle_strip(heading)
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return jsonify({"result": "success"})
+bp = Blueprint("list_proposals", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/expenses/suspend", view_func=suspend_expenses, methods=["POST"])
+@bp.post("/proposals/list")
+def list_proposals():
+    panel = request.form.get('multipart_field', '')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = f'{panel!s}'
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

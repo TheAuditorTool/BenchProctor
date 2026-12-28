@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "cgi/escape"
 
-class ArchiveToursController < ApplicationController
+class DetailExpensesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +11,13 @@ class ArchiveToursController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_tours
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.query_parameters[:locale] || "en").to_s
-    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    cookie_value = CGI.escape(data.to_s)
-    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
-    render json: { status: "ok" }
+  def detail_expenses
+    user_input = request.headers["X-Forwarded-For"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    content = { payload: user_input.to_s }
+    data = content.fetch(:payload)
+    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
+    email = profile.dig("contact", "email")
+    render json: { email: email }
   end
 end

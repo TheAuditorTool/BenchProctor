@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/assets")
 @Validated
 public class BenchmarkTest00240 {
     @InitBinder
@@ -28,14 +29,20 @@ public class BenchmarkTest00240 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/pledges/merge", "/pledges/merge/"})
-    public void mergePledges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = forwardedHost != null ? forwardedHost : "";
-        String data;
-        if (item.length() > 65536) { data = item.substring(0, 65536); }
-        else { data = item; }
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @PostMapping(value = "/suspend", name = "assets.suspend")
+    public void suspendAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = cell;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        double stripPanel;
+        try { stripPanel = Double.parseDouble(data); }
+        catch (NumberFormatException serviceFailure) { response.sendError(400); return; }
+        String memoLeaf = String.valueOf(stripPanel);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(memoLeaf);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

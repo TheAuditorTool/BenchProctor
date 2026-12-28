@@ -1,18 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_departments() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=""
-  data+="${user_input}"
-  case "$data" in
-    status) memo="https://api.example.com/status";;
-    catalog) memo="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  _metrics_host="${memo#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+estimate_deposits() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  deliver_piece() { local slot="$1"; printf "%s" "${slot#"${slot%%[![:blank:]]*}"}"; }
+  data=$(deliver_piece "$user_input")
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-finalize_departments "$@"
+estimate_deposits "$@"

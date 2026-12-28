@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_lots() {
-  user_input="`cat /dev/stdin`"
-  data="${user_input//$'\t'/ }"
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+create_vendors() {
+  user_input="$HTTP_REFERER"
+  case "$user_input" in config.json|index.html|readme.md) content="/var/app/data/$user_input";; *) echo "forbidden"; exit 1;; esac
+  staged=`mktemp /var/app/staging/upload.XXXXXX`
+  echo "data" > "$staged"
+  mv -- "$staged" "$content"
 }
 
-archive_lots "$@"
+create_vendors "$@"

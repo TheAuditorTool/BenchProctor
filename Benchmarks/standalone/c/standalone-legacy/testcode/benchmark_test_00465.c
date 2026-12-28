@@ -6,28 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <libgen.h>
+#include <regex.h>
 
-static const char *settle_batch(const char *excerpt) { while (*excerpt == ' ') excerpt++; return excerpt; }
-
-void tally_patients(int argc, char **argv)
+void confirm_workorders(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char sample_card[512];
-    snprintf(sample_card, sizeof(sample_card), "%s", _opt);
-    printf("format: %s\n", basename(sample_card));
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*listing)(const char *) = settle_batch;
-    const char *data = listing(user_input);
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, data, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char row[600];
+    size_t segment_tile = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') row[segment_tile++] = '\'';
+    for (const char *extent = _opt; *extent && segment_tile < sizeof(row) - 2; ++extent) {
+        if (*extent == '"') row[segment_tile++] = '"';
+        row[segment_tile++] = *extent;
     }
-    close(_datadir);
+    row[segment_tile] = '\0';
+    printf("operator,\"%s\"\n", row);
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t content = 0;
+    for (; user_input[content] != '\0' && content < sizeof(data) - 1; ++content) data[content] = user_input[content];
+    data[content] = '\0';
+    regex_t portion_batch;
+    const char *tile_sheet = "public";
+    if (regcomp(&portion_batch, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&portion_batch, data, 0, NULL, 0) == 0) tile_sheet = data;
+        regfree(&portion_batch);
+    }
+    const char *_fields[] = { "user", tile_sheet, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    confirm_workorders(argc, argv);
+    return 0;
 }

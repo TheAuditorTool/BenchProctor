@@ -3,31 +3,62 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func ReopenCategories(w http.ResponseWriter, r *http.Request) {
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
+type RestoreProgramsHandler struct{}
+
+func (RestoreProgramsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("X-Direction")
+	if caption == "" {
+		caption = "asc"
 	}
-	excerpt := r.Header.Get("X-Forwarded-For")
-	_, _ = bson.Marshal(bson.M{"value": excerpt})
-	sheetLine := strings.NewReplacer("\x00", "").Replace
-	data := sheetLine(excerpt)
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(caption) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(caption) + ">; rel=\"self\"")
+	itemUnit := r.PathValue("id")
+	var chunk []string
+	for _, pageStack := range strings.Split(itemUnit, ",") {
+		if pageStack != "" {
+			chunk = append(chunk, pageStack)
+		}
+	}
+	data := strings.Join(chunk, ",")
+	cellEntry := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !cellEntry.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRestorePrograms(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /programs/restore/{id}", RestoreProgramsHandler{})
 }

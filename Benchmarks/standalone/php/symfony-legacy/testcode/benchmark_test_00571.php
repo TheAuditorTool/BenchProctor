@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class PrioritizeCartsController
+#[Route(name: 'inspections_', path: '/inspections')]
+class SubmitInspectionsController
 {
-    #[Route(path: '/carts/prioritize', name: 'carts_prioritize', methods: ['POST'])]
-    public function prioritizeCarts(Request $request)
+    #[Route('/submit', methods: ['POST'])]
+    public function submitInspections(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('__Host-session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = urldecode($userInput);
+        $column = escapeshellarg((string)$data);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$column);
+        return new JsonResponse(["committed" => true]);
     }
 }

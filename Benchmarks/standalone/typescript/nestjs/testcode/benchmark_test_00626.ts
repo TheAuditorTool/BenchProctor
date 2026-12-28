@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,22 +20,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListForecastsController {
-  @Post("list")
-  async listForecasts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const card = String(userInput);
-    let data;
-    switch (card.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = card.normalize('NFC'); break;
-      default: data = card; break;
+export class ReconcilePayoutsController {
+  @RequestMapping({ path: "payouts/reconcile", method: RequestMethod.POST })
+  async reconcilePayouts(@Cookies("session_token") cookieToken: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    res.setHeader("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
     }
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+    return { created: true };
   }
 }

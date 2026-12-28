@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const nodeUtil = require("util");
+const vm = require("node:vm");
 
-const extendCredits = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const heading = String(userInput);
-  const panelExtent = [];
-  let sentence = 0;
-  while (sentence < heading.length) { panelExtent.push(heading.slice(sentence, sentence + 4096)); sentence += 4096; }
-  const data = panelExtent.join('');
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+const restorePortfolios = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const archivedParam = String(ctx.query.archived ?? "false");
+  const archivedProcessed = ["true", "1", "yes", "on"].includes(String(archivedParam).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", archivedProcessed);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  vm.runInThisContext(String(data));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/credits/extend", extendCredits);
-module.exports = router;
+module.exports = { restorePortfolios };

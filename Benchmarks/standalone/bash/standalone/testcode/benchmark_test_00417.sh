@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_bookings() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  summary=$(printf '%s' "${data%%.*}" | base64 -d | jq -r '.kid // empty')
-  summary=$(basename -- "$summary")
-  if [ -z "$summary" ] || [ ! -f "/etc/app/keys/$summary.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$summary.pub" -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+duplicate_bids() {
+  heading=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *view=//p' | head -n 1)
+  heading="${heading:-summary}"
+  segment_block='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$heading" =~ $segment_block ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "view=$heading"
+  user_input="$QUERY_STRING"
+  row='^(.*)$'
+  if [[ $user_input =~ $row ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-schedule_bookings "$@"
+duplicate_bids "$@"

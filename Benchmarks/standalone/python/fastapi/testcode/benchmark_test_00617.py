@@ -1,27 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-async def estimate_coupons(request: Request):
-    requested = request.query_params.get('folder', '')
-    if requested:
-        detail = request.session.get('owned_records') or []
-        posting_item = str(requested).strip()
-        if not posting_item.isdigit() or int(posting_item) >= len(detail):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        requested = str(detail[int(posting_item)])
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
-    heading = request.query_params.get('id', '')
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    field = []
-    for note in str(heading).split(','):
-        field.append(note.strip())
-    data = ','.join(field)
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+def assemble_line(page):
+    def settle_line():
+        return page.strip()
+    return settle_line
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+router = APIRouter()
+
+
+@router.api_route("/quotes/summarize", methods=["POST"])
+async def summarize_quotes(request: Request):
+    user_id = request.query_params.get('id', '')
+    item_sheet = assemble_line(user_id)
+    data = item_sheet()
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = getattr(user, 'name', '').lower()
+    return JSONResponse({'contact': contact}, status_code=200)

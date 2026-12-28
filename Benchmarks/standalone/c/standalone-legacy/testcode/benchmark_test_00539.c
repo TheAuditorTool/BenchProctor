@@ -6,34 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
 
-static xmlParserInputPtr collect_page(const char *caption, const char *slot_field, xmlParserCtxtPtr quote) { (void)caption; (void)slot_field; (void)quote; return NULL; }
-
-void restore_tickets(int argc, char **argv)
+void reopen_lessons(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("region: %s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    xmlSetExternalEntityLoader(collect_page);
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("offset=%d\n", _opt_rows);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    FILE *remark = fmemopen(data, sizeof(data) - 1, "w");
+    if (remark != NULL) { fputs(user_input, remark); fclose(remark); }
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_lessons(argc, argv);
+    return 0;
 }

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const childProcess = require("child_process");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const confirmPositions = async (ctx) => {
+const reviewEstimates = async (ctx) => {
   const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = Buffer.from(userInput, "base64").toString();
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  ctx.body = { ack: true };
 }
 
-module.exports = confirmPositions;
+const router = new Router();
+router.post("/estimates/review", reviewEstimates);
+module.exports = router;

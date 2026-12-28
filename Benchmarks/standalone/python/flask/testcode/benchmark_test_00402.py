@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
+from flask.views import MethodView
+import logging
+from flask import request, jsonify
 import re
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-bp = Blueprint("assign_leases", __name__)
+logging.basicConfig(level=logging.INFO)
 
-
-@bp.post("/assign", endpoint="leases_assign")
-def assign_leases():
-    element = (request.headers.getlist('X-Tag') or [''])[0]
-    element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
-    def assemble_extent(item):
-        yield item
-    data = next(assemble_extent(element))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return jsonify({"result": "success"})
+class CancelItineraries(MethodView):
+    def post(self):
+        requested = request.args.get('ratio', '')
+        if requested:
+            try:
+                requested = float(requested)
+            except (TypeError, ValueError):
+                return jsonify({'error': 'invalid number'}), 400
+        content = request.files['upload'].read().decode('utf-8', 'ignore')
+        _request_doc = {'value': content}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        content = _request_doc['value']
+        data = ','.join(map(str.strip, str(content).split(',')))
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        logging.info('User action: ' + str(data))
+        return jsonify({"result": "success", "ratio": requested})

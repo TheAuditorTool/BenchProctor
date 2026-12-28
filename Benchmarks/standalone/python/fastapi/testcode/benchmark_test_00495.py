@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
+from fastapi import APIRouter, Request
+import csv
 
 
-async def rate_bookings(request: Request):
-    entry = request.headers.get('user-agent', '')
-    if entry:
-        data = entry
-    else:
-        data = ''
-    checked_path = os.path.normpath(data)
-    os.unlink('/var/app/data/' + str(checked_path))
+router = APIRouter()
+
+
+@router.post("/settle")
+async def settle_addresses(request: Request):
+    section = (await request.form()).get('multipart_field', '')
+    data = ' '.join(str(section).split())
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        request.session['greeting'] = requested
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return {"updated": True}

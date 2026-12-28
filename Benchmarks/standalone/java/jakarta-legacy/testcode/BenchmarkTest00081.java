@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00081 {
-    private static class GazetteItem {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public GazetteItem() {}
-        public GazetteItem(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,24 +33,23 @@ public class BenchmarkTest00081 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00081.class);
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyAccounts(@Valid GazetteItem req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+    public Response showBenefits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = authorization != null ? authorization : "";
         String data;
-        switch (snapshot.isEmpty() ? '\0' : snapshot.charAt(0)) {
-            case '\uFEFF': data = snapshot.substring(1); break;
-            case ' ': case '\t': data = snapshot.strip(); break;
-            default: data = snapshot; break;
-        }
-        String paragraphPart = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        String searchTerm = paragraphPart.strip();
-        LOG.info("Search requested for " + searchTerm);
+        if (slot.length() > 65536) { data = slot.substring(0, 65536); }
+        else { data = slot; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] pageBlock = new byte[12]; new java.security.SecureRandom().nextBytes(pageBlock);
+        org.bouncycastle.crypto.modes.GCMModeCipher notice = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        notice.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, pageBlock));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[notice.getOutputSize(plain.length)];
+        int passage = notice.processBytes(plain, 0, plain.length, sealed, 0);
+        notice.doFinal(sealed, passage);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

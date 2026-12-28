@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class SuspendMenus < Sinatra::Base
-  enable :sessions
+class TransferTenants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,14 @@ class SuspendMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/menus/suspend" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    card = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = card["value"]
-    piece_lot = Float(data, exception: false).to_s
-    session[:data] = piece_lot.to_s
+  post "/tenants/transfer" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |clause| clause.provided? && clause.basic? ? clause.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ domain: domain })
   end
 end

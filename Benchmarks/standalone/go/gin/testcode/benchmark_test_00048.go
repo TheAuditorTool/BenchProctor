@@ -2,35 +2,33 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PinAppointments(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	element := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(element, r) {
-			return -1
-		}
-		return r
-	}, fieldValue)
-	topicPart := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	block, err := topicPart.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+func CancelPayouts(c *gin.Context) {
+	portion := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": portion})
+	listingPart := strings.Split(portion, ",")
+	for i, field := range listingPart {
+		listingPart[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(listingPart, ",")
+	var block float64
+	if _, err := fmt.Sscanf(data, "%f", &block); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	block.Body.Close()
-	if block.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
+	column := strconv.FormatFloat(block, 'f', -1, 64)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", column); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPinAppointments(r gin.IRouter) {
-	r.Group("/appointments").POST("/pin", PinAppointments)
 }

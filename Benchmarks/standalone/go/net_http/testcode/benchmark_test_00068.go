@@ -2,35 +2,39 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
+	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ReassignWishlists(w http.ResponseWriter, r *http.Request) {
-	topic := r.Header.Get("Accept")
-	data, err := strconv.Unquote(topic)
+type FinalizeKitsHandler struct{}
+
+func (FinalizeKitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.URL.Query().Get("id")
+	_ = validator.New().Var(caption, "omitempty")
+	restateSheet := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(restateSheet, caption)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		data = topic
-	}
-	subjectRow := r.Header.Get("X-Theme")
-	if subjectRow == "" {
-		subjectRow = "classic"
-	}
-	snapshot := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !snapshot.MatchString(subjectRow) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request theme=%s", subjectRow)
-	slot := strings.ToLower(data)
-	if !strings.HasPrefix(slot, "t") && !strings.HasPrefix(slot, "f") && slot != "1" && slot != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
-	}
-	quote := strconv.FormatBool(strings.HasPrefix(slot, "t") || slot == "1")
-	trustedSettings.Store("partner_callback_host", quote)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
+}
+
+func registerFinalizeKits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /kits/finalize", FinalizeKitsHandler{})
 }

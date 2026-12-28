@@ -6,33 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <curl/curl.h>
 
-void summarize_kits(int argc, char **argv)
+void hold_surveys(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("showing view %s\n", _opt_text);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    size_t outline = 0, draft_sheet = 0;
-    for (const char *item = user_input; ; ) {
-        const char *element = strchr(item, ',');
-        size_t note = element != NULL ? (size_t)(element - item) : strlen(item);
-        while (note > 0 && isspace((unsigned char)*item)) { ++item; --note; }
-        while (note > 0 && isspace((unsigned char)item[note - 1])) --note;
-        if (draft_sheet++ > 0 && outline < sizeof(data) - 1) data[outline++] = ',';
-        if (note > sizeof(data) - 1 - outline) note = sizeof(data) - 1 - outline;
-        memcpy(data + outline, item, note);
-        outline += note;
-        data[outline] = '\0';
-        if (element == NULL) break;
-        item = element + 1;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?view=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    if (strlen(data) < 32 - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
-    puts(_dst);
-    free(_dst);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    hold_surveys(argc, argv);
+    return 0;
 }

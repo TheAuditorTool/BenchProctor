@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tasks")
 @Validated
 public class BenchmarkTest00405 {
     @InitBinder
@@ -29,15 +28,18 @@ public class BenchmarkTest00405 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/settle", name = "tasks.settle")
-    public void settleTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = xCustomHeader != null ? xCustomHeader : "";
-        java.util.regex.Matcher segmentRow = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(field);
-        String data = segmentRow.matches() ? segmentRow.group(1) : "";
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping({"/pickups/resume", "/pickups/resume/"})
+    public void resumePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String headingPiece = section.indexOf(':') >= 0 ? section.substring(0, section.indexOf(':')) : section;
+        new org.yaml.snakeyaml.Yaml().dump(headingPiece);
+        java.util.Map<String, String> fragment = java.util.Map.of("value", headingPiece);
+        String data = fragment.getOrDefault("value", "");
+        com.fasterxml.jackson.databind.JsonNode caption = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode subject = caption.get("coupon");
+        String paragraphRecord = subject.asText();
+        response.setHeader("X-Coupon", paragraphRecord);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

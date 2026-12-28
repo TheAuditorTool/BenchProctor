@@ -6,40 +6,59 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <curl/curl.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <crypt.h>
+#include <sqlite3.h>
 
-struct dossier_sheet { const char *remark; };
-static const char *gather_strip(const struct dossier_sheet *cell_panel) { const char *section = cell_panel->remark; while (*section == ' ') section++; return section; }
-
-void approve_addresses(int argc, char **argv)
+void batch_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    struct dossier_sheet topic = { user_input };
-    const char *data = gather_strip(&topic);
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?client=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t snapshot = strlen(data);
+    while (snapshot > 0 && (data[snapshot - 1] == ' ' || data[snapshot - 1] == '\t')) data[--snapshot] = '\0';
+    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
+    unsigned char portion_panel[32];
+    unsigned int panel = 0;
+    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
+    EVP_DigestUpdate(_pwctx, data, strlen(data));
+    EVP_DigestFinal_ex(_pwctx, portion_panel, &panel);
+    EVP_MD_CTX_free(_pwctx);
+    unsigned char portion_column[64];
+    EVP_EncodeBlock(portion_column, portion_panel, (int)panel);
+    char *panel_batch = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    if (panel_batch == NULL) return;
+    void *title_tile = NULL;
+    int text_group = 0;
+    const char *row_stack = crypt_ra((const char *)portion_column, panel_batch, &title_tile, &text_group);
+    free(panel_batch);
+    if (row_stack == NULL) { free(title_tile); return; }
+    char _stored[192];
+    snprintf(_stored, sizeof(_stored), "%s", row_stack);
+    free(title_tile);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=/etc/app/certs/db-ca.pem");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    batch_tasks(argc, argv);
+    return 0;
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const nodeUtil = require("util");
 
-const tallyRegistrations = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+const finalizeExpenses = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { tallyRegistrations };
+module.exports = { finalizeExpenses };

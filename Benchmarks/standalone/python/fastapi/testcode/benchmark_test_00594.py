@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from fastapi.responses import JSONResponse
+import os
+import subprocess
+import base64
+import jsonschema
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_vendors(request: Request):
-    remark = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:tally_vendors',)) or {'value': ''})['value']
-    summary_extent = {'value': remark}
-    data = summary_extent.get('value', '')
-    requested = request.query_params.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    request.session['ratio'] = requested
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
-
-
-@router.post("/tally/draft")
-async def store_tally_vendors(request: Request):
-    sentence = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:tally_vendors', sentence))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.api_route("/leads/settle", methods=["POST"])
+async def settle_leads(request: Request):
+    requested = request.query_params.get('reviewer', 'daemon')
+    requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('reviewer=' + str(requested),))
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+    os.system('echo ' + str(data))
+    return {"updated": True}

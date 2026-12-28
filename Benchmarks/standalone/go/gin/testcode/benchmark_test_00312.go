@@ -2,51 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
+	"net/mail"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TallyDiscounts(c *gin.Context) {
-	snapshot := c.GetHeader("X-Sort")
-	if snapshot == "" {
-		snapshot = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(snapshot) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Sort", snapshot)
-	var columnSlip string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TallyDiscounts").Scan(&columnSlip)
-	data := strings.Join(strings.FieldsFunc(columnSlip, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type ConfirmSubscriptionsHandler struct{}
 
-func registerTallyDiscounts(r gin.IRouter) {
-	r.Group("/discounts").POST("/tally", TallyDiscounts)
-	r.Group("/discounts").POST("/tally/draft", StoreTallyDiscounts)
-}
-
-func StoreTallyDiscounts(c *gin.Context) {
-	posting := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TallyDiscounts", posting); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (ConfirmSubscriptionsHandler) handle(c *gin.Context) {
+	remark, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	stripStack := remark.Filename
+	_, _ = bson.Marshal(bson.M{"value": stripStack})
+	var strip strings.Builder
+	fmt.Fprintf(&strip, "%s", stripStack)
+	data := strip.String()
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

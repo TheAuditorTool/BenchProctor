@@ -4,22 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/prescriptions/plan', methods: ['POST'])]
-class PlanPrescriptionsController
+class DuplicateInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function duplicateInstallments(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $chunk = [];
-        $chunk[] = (string) $userInput;
-        $data = implode('', $chunk);
-        $peerField = (string) $request->query->get('mapping', '<mapping/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = urldecode($userInput);
+        $peerField = (string) $request->headers->get('X-Tool', 'date');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $element = popen('/bin/sh', 'w');
+        fwrite($element, 'ping -c 1 -- ' . (string)$data . "\n");
+        $rowUnit = pclose($element);
+        return new JsonResponse(['tool' => $peerField, 'exit_status' => $rowUnit], 200);
     }
 }

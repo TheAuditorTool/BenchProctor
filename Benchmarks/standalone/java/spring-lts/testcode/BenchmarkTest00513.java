@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00513 {
     @InitBinder
@@ -28,21 +28,23 @@ public class BenchmarkTest00513 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ChronicleItem(String payload) {
-        ChronicleItem { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    record AlbumPanel(String payload) {
+        AlbumPanel { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
     }
 
-    @RequestMapping(value = "/orders/rank", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
-        ChronicleItem payload = new ChronicleItem(outline);
+    @PostMapping(path="/payments/unlock", consumes="text/plain")
+    public void unlockPayments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        AlbumPanel payload = new AlbumPanel(summary);
         String data = payload.payload();
-        java.util.List<String> fragmentUnit = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(fragmentUnit);
-        String posting = String.join("", fragmentUnit.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + posting);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getHeader("X-Sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

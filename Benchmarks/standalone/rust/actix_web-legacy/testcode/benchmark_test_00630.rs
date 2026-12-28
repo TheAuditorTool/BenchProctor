@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use rand::rngs::OsRng;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn summarize_stores(body: web::Bytes) -> HttpResponse {
-    let subject = String::from_utf8_lossy(&body).to_string();
-    let mut data = String::with_capacity(subject.len());
-    for fragment_row in subject.chars() {
-        if fragment_row != '\0' { data.push(fragment_row); }
-    }
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn archive_donations(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", accept_value);
+    static CANVAS_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CANVAS_PAGE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/stores/summarize", actix_web::web::post().to(summarize_stores));
+    cfg.route("/donations/archive", actix_web::web::post().to(archive_donations));
 }

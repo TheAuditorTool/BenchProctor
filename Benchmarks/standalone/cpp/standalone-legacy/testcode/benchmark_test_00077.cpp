@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstring>
+#include <functional>
 
-void list_claims(int argc, char **argv)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void tally_tenants(int argc, char **argv)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    char _name[16] = "";
-    if (std::sscanf(user_input.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    auto piece = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = piece(user_input);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "region: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+}
+
+int main(int argc, char **argv)
+{
+    tally_tenants(argc, argv);
+    return 0;
 }

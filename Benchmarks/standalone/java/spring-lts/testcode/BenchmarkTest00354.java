@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00354 {
-    private static class ScrollGroup {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ScrollGroup() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,17 +28,13 @@ public class BenchmarkTest00354 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/appointments/extend", "/appointments/extend/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void extendAppointments(@RequestBody ScrollGroup req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        java.util.Map.Entry<String, Boolean> outlineLot = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
-        String data = outlineLot.getValue() ? outlineLot.getKey().strip() : outlineLot.getKey();
-        javax.crypto.Cipher topic = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
-        byte[] summary = new byte[8]; new java.security.SecureRandom().nextBytes(summary);
-        topic.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(summary));
-        byte[] part = topic.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(part));
+    @GetMapping({"/vehicles/archive", "/vehicles/archive/"})
+    public void archiveVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = forwardedHost != null ? forwardedHost : "";
+        String data = String.format("%.65536s", title);
+        int panelRecord = Integer.parseInt(data);
+        java.nio.ByteBuffer section = java.nio.ByteBuffer.allocate(panelRecord * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(section.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,13 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_shifts() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  compose_tile() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(compose_tile "$user_input")
-  excerpt='^-?[0-9]+$'
-  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
-  mysql -e "SELECT * FROM users WHERE id = $data"
+summarize_carts() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  note_group="${HTTP_X_LOCALE:-en_US}"
+  chunk_stack='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$note_group" =~ $chunk_stack ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "locale=$note_group"
+  sample_unit="/var/app/data/$(basename -- "$data")"
+  cp -- "$sample_unit" /var/app/outbox/
 }
 
-unlock_shifts "$@"
+summarize_carts "$@"

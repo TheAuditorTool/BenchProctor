@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from urllib.parse import urlparse
+import bcrypt
+import hashlib
+import os
+import base64
 from fastapi.responses import JSONResponse
-import json
-import socket
-import urllib.parse
-import re
-from pydantic import create_model
+import secrets
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/suspend")
-async def suspend_units(request: Request):
-    panel = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
-    data = str(panel).replace('\x00', '')
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    content_page = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    content_page.close()
-    return {"updated": True}
+async def settle_registrations(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = base64.b64decode(auth_header).decode('utf-8', 'ignore')
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/registrations/settle", settle_registrations, methods=["POST"])

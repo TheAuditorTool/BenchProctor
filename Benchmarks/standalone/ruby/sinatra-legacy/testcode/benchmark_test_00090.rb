@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
+require "active_model"
 
-class CreatePartners < Sinatra::Base
+class ShowBalances < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,16 @@ class CreatePartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/partners/create") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A[\w\s'.=-]+\z/
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    unless data =~ /\A[[:print:]]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

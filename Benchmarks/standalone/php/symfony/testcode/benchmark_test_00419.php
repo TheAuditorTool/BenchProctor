@@ -4,21 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/orders/submit', methods: ['POST'])]
-class SubmitOrdersController
+class ExtendLocationsController
 {
-    public function __invoke(Request $request)
+    public function extendLocations(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, true, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $caption = [];
+        foreach (explode(',', (string) $userInput) as $tileSheet) { $caption[] = trim($tileSheet); }
+        $data = implode(',', $caption);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $sample = [];
+        proc_close(proc_open(['logger', '-t', 'region', '--', $peerField], [], $sample));
+        $page = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $page);
+        $phrase = stream_get_contents($page[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $phrase], 200);
     }
 }

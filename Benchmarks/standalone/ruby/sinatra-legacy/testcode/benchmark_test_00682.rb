@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "rexml/document"
 
-class CancelQuotes < Sinatra::Base
+class PriceDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,13 @@ class CancelQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/quotes/cancel" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = "#{user_input}"
-    row = OpenSSL::Cipher::AES.new(256, :GCM)
-    row.encrypt
-    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    memo_lot = row.random_iv
-    column = memo_lot + row.update(data.to_s) + row.final + row.auth_tag
+  post Mustermann.new("/dispatches/price/*id") do
+    user_input = params[:id].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    slot_line = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + slot_line.to_s + "']")
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(column) })
+    JSON.generate({ found: !account.nil? })
   end
 end

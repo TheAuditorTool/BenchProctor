@@ -1,29 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const crypto = require("crypto");
-const zod = require("zod");
+const nodeUtil = require("util");
 
-async function suspendEstimates(req, res) {
-  const requestValue = req.body || "";
-  const slot = zod.z.string().safeParse(requestValue);
-  const userInput = slot.success ? slot.data : requestValue;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const passphraseDerived = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + passphraseDerived.toString("hex")]);
+async function tallyBookings(req, res) {
+  const userInput = req.headers.authorization || "";
+  const galleryParam = String(req.query.gallery ?? "");
+  if (galleryParam) {
+    const galleryOwnedRecords = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const galleryPosition = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(galleryPosition) || Number(galleryPosition) >= galleryOwnedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
+    const galleryProcessed = String(galleryOwnedRecords[Number(galleryPosition)]);
+    res.set("X-Gallery", galleryProcessed);
   }
-  const textLine = String(userInput);
-  let data;
-  switch (textLine.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = textLine.normalize('NFC'); break;
-    default: data = textLine; break;
-  }
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-  res.json({ username }); return;
+  const data = nodeUtil.format("%s", userInput);
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = suspendEstimates;
+module.exports = { tallyBookings };

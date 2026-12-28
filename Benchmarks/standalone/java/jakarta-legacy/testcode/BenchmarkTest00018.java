@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/programs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00018 {
 
@@ -35,21 +34,23 @@ public class BenchmarkTest00018 {
     }
 
     @GET
-    @Path("/show")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showPrograms(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.Map.Entry<String, Boolean> segment = uaValue.startsWith("\uFEFF") ? java.util.Map.entry(uaValue.substring(1), true) : java.util.Map.entry(uaValue, false);
-        String data = segment.getValue() ? segment.getKey().strip() : segment.getKey();
-        String sideRequested = request.getParameter("archived");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Archived", sideRequested);
+    public Response archiveWishlists(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        String data;
+        switch (page.isEmpty() ? '\0' : page.charAt(0)) {
+            case '\uFEFF': data = page.substring(1); break;
+            case ' ': case '\t': data = page.strip(); break;
+            default: data = page; break;
         }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        contentDigest.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[contentDigest.getDigestSize()];
+        contentDigest.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,31 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstdio>
 #include <regex>
 #include "httplib.h"
 
-struct DetailParcelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DetailParcelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reopen_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex _opt_re("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "showing view " << _opt_kept << std::endl;
-    std::string user_input = req.get_param_value("id");
-    std::string::size_type field = user_input.size();
-    while (field > 0 && (user_input[field - 1] == ' ' || user_input[field - 1] == '\t')) --field;
-    std::string data = user_input.substr(0, field);
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = req.form.get_file("upload").content;
+    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
+    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex subject_stack("^[a-zA-Z0-9 _.%\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, subject_stack)) std::cout << "showing sort order " << _opt << std::endl;
+    static const std::regex part("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string quote_panel = std::regex_replace(data.substr(0, 1024), part, std::string("****"));
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", quote_panel.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

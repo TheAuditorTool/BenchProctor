@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <sstream>
+#include <openssl/sha.h>
 #include "httplib.h"
 
-void reschedule_grants(const httplib::Request &req, httplib::Response &res)
+void submit_plans(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex topic("^[a-zA-Z0-9_.%]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, topic) ? _opt : std::string("default");
-    std::cout << "showing view " << _opt_kept << std::endl;
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string subject_tile = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
-    std::string entry = std::string("grep -- ") + subject_tile + " /var/log/app.log";
-    FILE *_p = popen(entry.c_str(), "r");
-    if (_p) pclose(_p);
+    std::string user_input = req.body;
+    std::ostringstream notice;
+    notice << user_input;
+    std::string data = notice.str();
+    unsigned char _digest[32];
+    SHA256(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

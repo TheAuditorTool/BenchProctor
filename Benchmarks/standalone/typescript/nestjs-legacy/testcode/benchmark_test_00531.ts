@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,19 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prescriptions")
+@Controller({ path: "leads", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SchedulePrescriptionsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async schedulePrescriptions(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
+export class ListLeadsController {
+  @Post("list")
+  async listLeads(@Body("item") item: { value?: string }, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const fragment = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(fragment);
+    const userInput = fragment.value;
+    const draftPage: string[] = [];
+    for (const portionStack of String(userInput).split(',')) { if (portionStack !== '') { draftPage.push(portionStack); } }
+    const data: string = draftPage.join(',');
+    res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.cookie("__Host-token", tokenParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SchedulePrescriptionsController] })
-export class SchedulePrescriptionsModule {}

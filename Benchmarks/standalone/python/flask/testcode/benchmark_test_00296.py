@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from flask import jsonify
-import json
+from flask import request, jsonify
+import ctypes
+import jsonschema
 
 
-class ReserveAllocations(MethodView):
-    def post(self, path_param):
-        memo = path_param
-        try:
-            data = json.loads(memo).get('value', memo)
-        except (json.JSONDecodeError, AttributeError):
-            data = memo
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        blob = base64.b64decode(str(data))
-        plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
-        return jsonify({'length': len(plaintext)}), 200
+class ShowLoans(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        _request_doc = {'value': graphql_var}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        graphql_var = _request_doc['value']
+        unfold_leaf = lambda column: column.strip()
+        data = unfold_leaf(graphql_var)
+        requested = int(str(data))
+        text_entry = ctypes.c_int32(requested + 1).value
+        return jsonify({'wrapped': text_entry}), 200

@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import os
+from django.http import FileResponse
+import json
 import jsonschema
 
 
-def create_allocations(request):
-    notice = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': notice}
+def create_teams(request):
+    entry = request.COOKIES.get('session_token', '')
+    _request_doc = {'value': entry}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    data = str(notice).replace('\x00', '')
-    fragment_lot = re.match(r'^[^@]+@([^@]+)$', str(data))
-    caption = fragment_lot.group(1)
-    return JsonResponse({'domain': caption}, status=200)
+    entry = _request_doc['value']
+    try:
+        data = json.loads(entry).get('value', entry)
+    except (json.JSONDecodeError, AttributeError):
+        data = entry
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
-import jsonschema
+import io
+import defusedxml.ElementTree
+from fastapi import Form
+from pydantic import create_model
 
-
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.api_route("/addresses/extend", methods=["POST"])
-async def extend_addresses(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    data = '{}'.format(user_id)
-    requested = request.query_params.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "verbose": requested}
+async def archive_customers(request: Request, field: str = Form('')):
+    outline = field
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    def present_part(page_column):
+        return page_column.strip()
+    data = present_part(outline)
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    for subject, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
+        element.clear()
+    return {"updated": True, "widgets": requested}
+
+
+router.add_api_route("/customers/archive", archive_customers, methods=["POST"])

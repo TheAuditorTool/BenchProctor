@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00226 {
 
@@ -33,23 +34,28 @@ public class BenchmarkTest00226 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/proposals/approve")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateEnrollments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String summaryBatch = summary.indexOf(':') >= 0 ? summary.substring(0, summary.indexOf(':')) : summary;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summaryBatch);
-        String data = java.util.stream.Stream.of(summaryBatch, "default").filter(entry -> !entry.isBlank()).findFirst().orElse("");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("scale"), "1");
-        double sideParsedAmount;
-        try { sideParsedAmount = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException sideE) { return Response.status(400).build(); }
-        String sideBoundedVal = String.valueOf(sideParsedAmount);
-        response.setHeader("X-Scale", sideBoundedVal);
-        String segment = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new javax.el.ELProcessor().eval(segment);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response approveProposals(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue.substring(0, Math.min(xmlValue.length(), 1048576));
+        String sideRequested = request.getParameter("metadata");
+        if (sideRequested != null) {
+            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+            sideNormalizerFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
+            java.io.StringWriter sideNormalized = new java.io.StringWriter();
+            sideNormalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(sideNormalized));
+            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
+        }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Header, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,27 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rewards")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmRewardsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async confirmRewards(@UploadedFile() file: Express.Multer.File, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    const data = String(userInput).replace(/\u0000/g, "");
-    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class BatchTripsController {
+  @RequestMapping({ path: "trips/batch", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async batchTrips(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchTrips"])).rows[0]?.value ?? "");
+    const chunk: string[] = [];
+    const adaptCard = (rowPage: string): void => { chunk.push(rowPage); };
+    String(userInput).split("\n").forEach(adaptCard);
+    const data: string = chunk.join("\n");
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    return '<input type="text" name="q" value="' + processed + '">';
+  }
+
+  @RequestMapping({ path: "trips/batch/draft", method: RequestMethod.POST })
+  async storeBatchTrips(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchTrips", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [ConfirmRewardsController] })
-export class ConfirmRewardsModule {}

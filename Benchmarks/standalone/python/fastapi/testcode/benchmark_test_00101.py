@@ -1,27 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import xml.etree.ElementTree as ET
-import re
+import numpy as np
 from fastapi.responses import JSONResponse
-import base64
-import jsonschema
+from pydantic import create_model
 
 
-class PamphletPiece:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-async def activate_tenants(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': basic_user}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    basic_user = _request_doc['value']
-    data = PamphletPiece(basic_user).value
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+async def confirm_campaigns(request: Request):
+    chunk = request.headers.get('authorization', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = ' '.join(str(chunk).split())
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return JSONResponse({'total': int(total)}, status_code=200)

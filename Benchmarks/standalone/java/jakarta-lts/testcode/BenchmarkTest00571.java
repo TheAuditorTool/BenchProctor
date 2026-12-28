@@ -13,11 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00571 {
-    private static class DocketColumn {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DocketColumn() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -48,26 +43,24 @@ public class BenchmarkTest00571 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class BulletinStack {
+    private static final class EntityManagers {
         static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
     }
 
-    @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleLeases(DocketColumn req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        java.util.Properties rowExtent = new java.util.Properties();
-        rowExtent.setProperty("value", "");
-        java.util.Properties chunk = new java.util.Properties(rowExtent);
-        if (!quote.isBlank()) { chunk.setProperty("value", quote); }
-        String data = chunk.getProperty("value");
-        jakarta.persistence.EntityManager passage = BulletinStack.FACTORY.createEntityManager();
-        UserEntity excerpt = passage.find(UserEntity.class, Integer.valueOf(data));
-        if (excerpt == null) { return Response.status(404).entity("no such account").build(); }
-        String detailPanel = excerpt.getName();
-        response.setHeader("X-Account-Name", detailPanel);
+    public Response updateQuotes(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("editor");
+        if (sideRequested != null) {
+            jakarta.persistence.EntityManager subject = EntityManagers.FACTORY.createEntityManager();
+            subject.createNativeQuery("SELECT id, name FROM users WHERE name = ?1").setParameter(1, sideRequested).getResultList();
+        }
+        String recordItem = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String column = recordItem.indexOf(':') >= 0 ? recordItem.substring(0, recordItem.indexOf(':')) : recordItem;
+        String data = column.isEmpty() ? "default" : column;
+        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
+        em.createQuery("SELECT u.email FROM User u WHERE u.name = '" + data + "'", String.class).getResultList();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

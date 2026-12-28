@@ -3,15 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "bcrypt"
-require "digest"
-require "securerandom"
+require "dry/schema"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ListEnrollments < Sinatra::Base
+class SubmitCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,23 +20,20 @@ class ListEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = params[:recovery_code].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      DB[:recovery_codes].insert(code_hash: peer_kept)
+  post "/collections/submit" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    card = SecureRandom.hex(16)
-    hasher = Digest::SHA384.new
-    hasher.update(card)
-    hasher.update(data.to_s)
-    stored = card + ":" + hasher.hexdigest
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    data = normalize.call(user_input)
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ label: peer_field_value, matches: matches.size })
   end
 end

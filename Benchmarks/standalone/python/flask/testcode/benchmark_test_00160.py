@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import ldap
+import re
 from flask import request, jsonify
-from flask import session
+import os
+from pydantic import create_model
 
 
-class SummarizeForecasts(MethodView):
-    def post(self):
-        requested = request.args.get('currency', '')
-        if requested:
-            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-            session['currency'] = requested
-        title = request.form.get('multipart_field', '')
-        ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(title)), context=ctx, timeout=10).read()
-        return jsonify({"result": "success"})
+def lay_piece(notice):
+    def adapt_group():
+        return notice.strip()
+    return adapt_group
+
+def reassign_kits():
+    draft_record = request.cookies.get('session_token', '')
+    draft_record = create_model('_RequestModel', value=(str | None, None))(value=draft_record).value
+    outline = lay_piece(draft_record)
+    data = outline()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/kits/reassign", view_func=reassign_kits, methods=["POST"])

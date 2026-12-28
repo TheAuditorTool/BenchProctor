@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class ListRentalsController {
-  @RequestMapping({ path: "rentals/list", method: RequestMethod.POST })
-  async listRentals(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const sample = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(sample))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", sample);
-    const data = [String(userInput), ""].filter((summarySheet) => summarySheet.length > 0)[0] ?? "";
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+export class TallyPatientsController {
+  @Post("tally")
+  async tallyPatients(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const [data] = String(userInput).split(',');
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }

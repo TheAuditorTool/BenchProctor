@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const createReceipts = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(userInput);
-  ctx.body = { ack: true };
+const activateLots = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = String(userInput);
+  const pageLot = [];
+  let subject = 0;
+  while (subject < remark.length) { pageLot.push(remark.slice(subject, subject + 4096)); subject += 4096; }
+  const data = pageLot.join('');
+  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
+  ctx.body = { fingerprint }; return;
 }
 
-const router = new Router();
-router.post("/create", createReceipts);
-module.exports = router;
+module.exports = activateLots;

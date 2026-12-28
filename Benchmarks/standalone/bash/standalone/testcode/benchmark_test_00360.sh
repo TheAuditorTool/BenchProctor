@@ -1,17 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_tickets() {
-  user_input="$HTTP_ORIGIN"
-  data=""
-  IFS="," read -r -d '' -a segment < <(printf '%s' "${user_input}") || true
-  for remark_unit in "${segment[@]}"; do data+="${data:+,}${remark_unit}"; done
-  card=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
-  card="${card:-name}"
-  caption='^(asc|desc|name|created)$'
-  if [[ ! "$card" =~ $caption ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "order_by=$card"
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+estimate_programs() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  unfold_leaf() { local sample="$1"; printf "%s" "${sample%"${sample##*[![:space:]]}"}"; }
+  data=$(unfold_leaf "$user_input")
+  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
+  if [ -n "$receipt" ]; then
+    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    receipt_claims=$(printf '%s' "${receipt%%.*}" | base64 -d)
+    if [ "$(jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims")" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    receipt_consent=$(jq -r '.consent // empty' <<< "$receipt_claims")
+    printf 'X-Consent: %s\r\n' "$receipt_consent"
+  fi
+  _subject=$(printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub')
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-batch_tickets "$@"
+estimate_programs "$@"

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/tours")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00119 {
     @InitBinder
@@ -30,20 +28,13 @@ public class BenchmarkTest00119 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "tours.unlock")
-    public void unlockTours(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
-        java.util.Map<String, String> draftBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        draftBlock.putAll(java.util.Map.of("value", passage));
-        String data = draftBlock.get("value");
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+    @RequestMapping(value = "/accounts/notify", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void notifyAccounts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        String data = String.join(" ", block.split("[ \\t]+"));
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,31 +2,36 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettleSurveys(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var data string
-	switch paragraph := strings.TrimSpace(headerValue); {
-	case paragraph == "":
-		data = ""
-	case len(paragraph) > 65536:
-		data = paragraph[:65536]
-	default:
-		data = paragraph
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ActivateTeams(c *gin.Context) {
+	sample, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	topicSheet := sample.Filename
+	_ = jwt.MapClaims{"value": topicSheet}
+	data, _ := strings.CutPrefix(topicSheet, "\ufeff")
+	slot := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !slot.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSettleSurveys(r gin.IRouter) {
-	r.Group("/surveys").POST("/settle", SettleSurveys)
 }

@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
-from marshmallow import Schema, fields
+from jinja2 import Environment
+from django.http import HttpResponse
+import re
+from app_runtime import db
 
 
-class ConfirmVisits(View):
+class CloseLoans(View):
     def post(self, request):
-        passage = request.COOKIES.get('session_token', '')
-        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-        data = ' '.join(str(passage).split())
-        requested = request.GET.get('theme', 'light')
-        piece_sheet = Morsel()
-        piece_sheet.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-        piece_sheet['httponly'] = True
-        piece_sheet['samesite'] = 'Strict'
-        piece_sheet['path'] = '/'
-        resp = JsonResponse({'status': 'ok'})
-        resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-        resp['Set-Cookie'] = piece_sheet.OutputString()
-        return resp
+        requested = request.GET.get('order_by', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return JsonResponse({'error': 'forbidden'}, status=400)
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+        header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        portion = []
+        for clause_stack in str(header_value).split(','):
+            portion.append(clause_stack.strip())
+        data = ','.join(portion)
+        page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+        return HttpResponse(page, content_type='text/html')

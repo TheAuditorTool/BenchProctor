@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
-require "open3"
+require "dry/schema"
 
-class NotifyEstimatesController < ApplicationController
+class ExtendLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,17 @@ class NotifyEstimatesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_estimates
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
-    sample = Shellwords.escape(peer_field_value)
-    system("logger -t unit -- " + sample)
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { output: output, exit_status: status.exitstatus }
+  def extend_leases
+    user_input = request.host.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = (request.headers["X-Scale"] || "1").to_s
+    part = Float(peer_field_value, exception: false).to_s
+    Rails.cache.write("tenant:display_name", data.to_s)
+    render json: { status: "ok", scale: part }
   end
 end

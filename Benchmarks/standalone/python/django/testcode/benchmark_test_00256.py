@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
+import random
+import string
+import hashlib
 from app_runtime import db
 
 
-def duplicate_discounts(request, path_param):
-    path_value = path_param
-    remark = io.StringIO()
-    remark.write(str(path_value))
-    data = remark.getvalue()
-    requested = request.GET.get('parent', '')
-    if requested:
-        panel_part = request.session.get('owned_records') or []
-        segment = str(requested).strip()
-        if not segment.isdigit() or int(segment) >= len(panel_part):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        requested = str(panel_part[int(segment)])
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
-    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
+def summarize_registrations(request):
+    page = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    outline_part = {'value': page}
+    data = outline_part.get('value', '')
+    element = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(element)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

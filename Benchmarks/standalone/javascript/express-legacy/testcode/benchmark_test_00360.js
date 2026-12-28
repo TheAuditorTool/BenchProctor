@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function finalizeTeams(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function resumePickups(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const { DataSource } = require("typeorm");
-  const cell = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await cell.initialize();
-  await cell.query("SELECT * FROM users WHERE id = '" + data + "'");
-  res.json({ done: true });
+  let item = (Date.now() % 2147483646) + 1;
+  const settleEntry = () => { item = (item * 48271) % 2147483647; return item; };
+  const token = settleEntry().toString(36) + settleEntry().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { finalizeTeams };
+module.exports = { resumePickups };

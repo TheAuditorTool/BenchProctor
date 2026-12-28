@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn estimate_locations(headers: HeaderMap) -> impl IntoResponse {
-    let excerpt = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+pub async fn transfer_tasks(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", excerpt).ok();
-    let remark_sheet = data.parse::<i64>().unwrap_or(0).to_string();
-    let section = format!("SELECT * FROM users WHERE id = {}", remark_sheet);
-    if let Ok(element) = sqlx::PgPool::connect("postgres://app:app@localhost/appdb").await {
-        let _ = sqlx::query(&section).execute(&element).await;
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let item: [u8; 16] = rand::random();
+    let mut segment_leaf = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(field_value.as_bytes(), &item, 1_000, &mut segment_leaf);
+    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(item), hex::encode(segment_leaf));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

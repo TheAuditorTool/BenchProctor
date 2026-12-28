@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class ShowDepositsController {
-  @RequestMapping({ path: "deposits/show", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async showDeposits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = userInput != null ? userInput : '';
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const strip = crypto.createHash("sha256").update(keyMaterial).digest();
-    const [ivHex, sealedHex, tileUnit] = String(data).split(".");
-    const opener = crypto.createDecipheriv("chacha20-poly1305", strip, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-    opener.setAuthTag(Buffer.from(tileUnit, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class ReserveTermsController {
+  @Post("reserve/:id")
+  async reserveTerms(@Param("id") pathId: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const detail = String(timezoneQuery ?? "UTC");
+    const chunkPiece = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(detail));
+    if (!chunkPiece.success) { throw new BadRequestException({error:"invalid"}); }
+    const notice = chunkPiece.data;
+    res.set("X-Timezone", notice);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
+    return { status: "ok" };
   }
 }

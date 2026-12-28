@@ -3,32 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <fcntl.h>
-#include <cctype>
 
-void reserve_promotions(int, char **)
+void reserve_categories(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    unsigned char cell[16];
-    int sheet_batch = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (sheet_batch < 0) return;
-    ssize_t item = read(sheet_batch, cell, sizeof(cell));
-    close(sheet_batch);
-    if (item != static_cast<ssize_t>(sizeof(cell))) return;
-    char sheet[33];
-    for (int tile = 0; tile < 16; ++tile) std::snprintf(sheet + 2 * tile, 3, "%02x", cell[tile]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << sheet << std::endl;
+    const int excerpt = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(excerpt > 0 ? static_cast<std::string::size_type>(excerpt) : 0, '\0');
+    if (excerpt > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reserve_categories(argc, argv);
+    return 0;
 }

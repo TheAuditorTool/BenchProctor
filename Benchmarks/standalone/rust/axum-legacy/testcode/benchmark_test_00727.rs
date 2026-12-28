@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn reassign_pickups(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    if let Some(asked_slot) = params.get("slot").cloned() {
-        let slot_owned_records = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(slot_owned_record) = asked_slot.trim().parse::<usize>().ok().and_then(|slot_position| slot_owned_records.get(slot_position).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", slot_owned_record));
+pub async fn extend_inspections(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(quote) = params.get("mirror").cloned() {
+        let Ok(clause_column) = url::Url::parse(&quote) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        if !clause_column.username().is_empty() || clause_column.password().is_some() || quote.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+        let field = format!("{}://{}:{}", clause_column.scheme(), clause_column.host_str().unwrap_or_default(), clause_column.port_or_known_default().unwrap_or_default());
+        static EDITION_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !EDITION_PART.is_match(&field) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("mirror={}", quote));
     }
-    let field = url::form_urlencoded::parse(&body).filter(|(phrase_panel, _)| phrase_panel == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let mut data = String::with_capacity(field.len());
-    for topic in field.chars() {
-        if topic != '\0' { data.push(topic); }
-    }
-    if !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let record = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    static PRESET_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PRESET_BLOCK.captures(&record).and_then(|segment| segment.get(1)).map(|slot_group| slot_group.as_str().to_string()).unwrap_or_default();
+    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|column| column <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    axum::response::Redirect::temporary(data.as_str()).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/inspections/extend", axum::routing::post(extend_inspections))
 }

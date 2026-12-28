@@ -6,27 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include <regex.h>
 
-void reopen_events(int argc, char **argv)
+void archive_memberships(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    regex_t memo;
-    regmatch_t listing_panel[2];
-    if (regcomp(&memo, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&memo, user_input, 2, listing_panel, 0) == 0 && listing_panel[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(listing_panel[1].rm_eo - listing_panel[1].rm_so), user_input + listing_panel[1].rm_so);
-        regfree(&memo);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *detail = data; *detail; ++detail) if (*detail == '\t') *detail = ' ';
+    regex_t segment_extent;
+    const char *outline = "config";
+    if (regcomp(&segment_extent, "^[a-zA-Z0-9 #%()*,.=\\_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&segment_extent, data, 0, NULL, 0) == 0) outline = data;
+        regfree(&segment_extent);
     }
-    char slot[32];
-    snprintf(slot, sizeof(slot), "[REDACTED:%zu]", strlen(data));
-    const char *column = slot;
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", column);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(mail=%s)", outline);
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
+    LDAPMessage *_res = NULL;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    archive_memberships(argc, argv);
+    return 0;
 }

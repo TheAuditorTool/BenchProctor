@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-import re
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import jsonschema
+from sqlalchemy import text
+from app_runtime import db
+import os
+from sqlalchemy import create_engine
 
 
-async def prioritize_parcels(request: Request):
-    paragraph = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': paragraph}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    paragraph = _request_doc['value']
-    data = paragraph if paragraph else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    os.system('echo ' + str(data))
-    return {"updated": True}
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+router = APIRouter()
+
+
+@router.api_route("/expenses/prioritize/{id:path}", methods=["POST"])
+async def prioritize_expenses(request: Request, id: str):
+    remark_piece = id
+    data = str(remark_piece).replace('\x00', '')
+    requested = request.query_params.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return JSONResponse({'found': row is not None}, status_code=200)

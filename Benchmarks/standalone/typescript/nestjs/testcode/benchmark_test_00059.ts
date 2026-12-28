@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Query, Req, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,23 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishBadgesController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishBadges(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((quote) => quote.trim()).join(",");
-    const partCard = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(data));
-    if (!partCard.success) { throw new BadRequestException({error:"invalid"}); }
-    const passage = partCard.data;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + passage + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+export class UpdateOrdersController {
+  @RequestMapping({ path: "orders/update", method: RequestMethod.POST })
+  async updateOrders(@Req() req: Request, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      const chunk = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + chunk + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    const data = `${userInput}`;
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [PublishBadgesController] })
-export class PublishBadgesModule {}

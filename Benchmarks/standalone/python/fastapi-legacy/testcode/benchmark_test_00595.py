@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import xml.etree.ElementTree as ET
-from fastapi.responses import JSONResponse
+import html
+from fastapi.responses import HTMLResponse
+import functools
 import jsonschema
 
 
-async def prioritize_contracts(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
+async def publish_batches(request: Request):
+    record = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': record}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    match {'value': xml_value}:
-        case {'value': data}:
-            pass
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+    record = _request_doc['value']
+    content_page = functools.partial(''.join, [str(record)])
+    data = content_page()
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

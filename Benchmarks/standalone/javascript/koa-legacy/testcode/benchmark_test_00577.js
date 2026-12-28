@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const cancelPartners = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((sentence) => sentence.trim()).join(",");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = fileContent;
+const confirmEvents = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmEvents"])).rows[0]?.value ?? "");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  crypto.createHash("md5").update(data).digest("hex");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/partners/cancel", cancelPartners);
-module.exports = router;
+const storeConfirmEvents = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmEvents", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { confirmEvents, storeConfirmEvents };

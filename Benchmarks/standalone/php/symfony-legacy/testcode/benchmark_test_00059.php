@@ -4,22 +4,13 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class EstimateAddressesController
+class ReserveProgramsController
 {
-    #[Route(path: '/addresses/estimate', name: 'addresses_estimate', methods: ['POST'])]
-    public function estimateAddresses(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sheet = explode(',', $userInput);
-        $data = implode(' ', $sheet);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $ciphertext = openssl_encrypt((string)$userInput, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

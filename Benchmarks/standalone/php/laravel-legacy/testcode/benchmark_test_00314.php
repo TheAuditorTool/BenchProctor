@@ -3,17 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TransferTrainingsController
+class TransferStoresController
 {
-    public function transferTrainings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $extent): string => strtoupper($extent[0]), (string) $userInput);
-        $hashCtx = hash_init('md4');
-        hash_update($hashCtx, (string)$data);
-        $digest = hash_final($hashCtx);
-        return response()->json(['digest' => $digest], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query('label', 'standard');
+        $caption = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
+        if ($caption->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_label' => $peerField]);
+        $paragraphLeaf = (string)$data;
+        if ($paragraphLeaf !== '' && in_array($paragraphLeaf[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $paragraphLeaf = "'" . $paragraphLeaf; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$paragraphLeaf, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

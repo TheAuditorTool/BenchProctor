@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "base64"
 
-class SummarizeUnits < Sinatra::Base
+class BatchInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +19,19 @@ class SummarizeUnits < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |element| element.provided? && element.basic? ? element.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    caption_panel = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case caption_panel
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    item = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless item.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    record = { payload: user_input.to_s }
+    data = record.fetch(:payload)
+    snapshot = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    row_lot = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    block = OpenSSL::Cipher::AES256.new(:CBC)
+    block.encrypt
+    block.key = snapshot
+    content_item = block.random_iv
+    panel_batch = content_item + block.update(data.to_s) + block.final
+    entry_lot = panel_batch + OpenSSL::HMAC.digest("SHA256", row_lot, panel_batch)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ ciphertext: Base64.strict_encode64(entry_lot) })
   end
 end

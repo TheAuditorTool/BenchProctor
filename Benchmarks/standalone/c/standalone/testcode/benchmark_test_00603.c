@@ -6,38 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
-#include <limits.h>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void archive_reviews(int argc, char **argv)
+void archive_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    size_t note = 0, memo_field = 0;
-    for (const char *block = user_input; ; ) {
-        const char *segment = strchr(block, ',');
-        size_t row = segment != NULL ? (size_t)(segment - block) : strlen(block);
-        while (row > 0 && isspace((unsigned char)*block)) { ++block; --row; }
-        while (row > 0 && isspace((unsigned char)block[row - 1])) --row;
-        if (memo_field++ > 0 && note < sizeof(data) - 1) data[note++] = ',';
-        if (row > sizeof(data) - 1 - note) row = sizeof(data) - 1 - note;
-        memcpy(data + note, block, row);
-        note += row;
-        data[note] = '\0';
-        if (segment == NULL) break;
-        block = segment + 1;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("page: %ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t tile = strlen(data);
+    while (tile > 0 && (data[tile - 1] == ' ' || data[tile - 1] == '\t')) data[--tile] = '\0';
+    OSSL_PROVIDER *row_field = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *sample_leaf = OSSL_PROVIDER_load(NULL, "default");
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int sheet_entry = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_md4(), NULL);
+    EVP_DigestUpdate(_mdctx, data, strlen(data));
+    EVP_DigestFinal_ex(_mdctx, _digest, &sheet_entry);
+    EVP_MD_CTX_free(_mdctx);
+    if (sample_leaf != NULL) OSSL_PROVIDER_unload(sample_leaf);
+    if (row_field != NULL) OSSL_PROVIDER_unload(row_field);
+}
+
+int main(int argc, char **argv)
+{
+    archive_parcels(argc, argv);
+    return 0;
 }

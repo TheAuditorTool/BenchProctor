@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-class ChronicleSheet:
-    def __init__(self, note):
-        self._raw = note
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def close_trips(request):
-    outline_batch = (request.POST.getlist('tags') or [''])[0]
-    passage = {'value': outline_batch}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(passage)
-    outline_batch = passage['value']
-    data = ChronicleSheet(outline_batch).value
-    piece = [int(remark) for remark in str(data).split(',')]
-    sheet_block = np.add.reduce(np.array([min(max(remark, 0), 100000) for remark in piece], dtype=np.int64))
-    return JsonResponse({'total': int(sheet_block)}, status=200)
+def show_clinics(request):
+    caption = request.META.get('HTTP_USER_AGENT', '')
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data, _sep, _rest = str(caption).partition('\x00')
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return JsonResponse({"saved": True})

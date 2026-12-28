@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <openssl/evp.h>
 
-void transfer_vouchers(int, char **)
+void approve_accounts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    unsigned char _digest[64];
-    unsigned int strip = 0;
-    if (EVP_Digest(user_input.data(), user_input.size(), _digest, &strip, EVP_md5(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    approve_accounts(argc, argv);
+    return 0;
 }

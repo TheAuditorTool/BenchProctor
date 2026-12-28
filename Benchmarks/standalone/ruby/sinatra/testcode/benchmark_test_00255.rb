@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ReopenCarriers < Sinatra::Base
+class RankPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,13 @@ class ReopenCarriers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/carriers/reopen" do
+  post "/purchases/rank" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    unless user_input =~ /\A[a-zA-Z0-9 _.%\-]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + user_input.to_s) }
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ width: width, height: height })
   end
 end

@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
-require "redcarpet"
+require "dry/schema"
+require "net/ldap"
 
-class ConfirmLots < Sinatra::Base
+class EstimatePayouts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +18,25 @@ class ConfirmLots < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/lots/confirm") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    unless data =~ /\A[\w\s.@*-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    peer_field_value = request.env["HTTP_X_TITLE"].to_s
-    unless peer_field_value.empty?
-      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
-      content_type :html
-      halt peer_processed
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
     end
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    content_type :html
-    "<div>" + processed + "</div>"
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    filter = Net::LDAP::Filter.construct("(mail=" + data.to_s + ")")
+    entries = ldap.search(base: "ou=people,dc=example,dc=com", filter: filter, attributes: %w[uid cn]) || []
+    content_type :json
+    JSON.generate({ accounts: entries.map { |entry| entry[:uid].first } })
   end
 end

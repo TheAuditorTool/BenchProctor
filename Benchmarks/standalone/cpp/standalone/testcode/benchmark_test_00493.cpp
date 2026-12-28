@@ -1,21 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <algorithm>
+#include <sstream>
 
-void price_teams(int, char **)
+void notify_orders(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string note;
+    for (char heading_panel : _opt) {
+        if (heading_panel == '&') note += "&amp;";
+        else if (heading_panel == '<') note += "&lt;";
+        else if (heading_panel == '>') note += "&gt;";
+        else if (heading_panel == '"') note += "&quot;";
+        else if (heading_panel == '\'') note += "&#39;";
+        else note.push_back(heading_panel);
+    }
+    std::clog << "showing locale " << note << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    const std::string::size_type block = 1048576;
-    auto panel_page = [block](const std::string &outline) { return outline.size() > block ? outline.substr(0, block) : outline; };
-    std::string data = panel_page(user_input);
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string piece = std::string(_buf).substr(0, _span);
-    const bool panel = piece.find('\n') != std::string::npos;
-    std::cout << (panel ? "line" : "fragment") << std::endl;
+    const int quote = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(quote > 0 ? static_cast<std::string::size_type>(quote) : 0, '\0');
+    if (quote > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
+    std::string _html = _out.str();
+    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+}
+
+int main(int argc, char **argv)
+{
+    notify_orders(argc, argv);
+    return 0;
 }

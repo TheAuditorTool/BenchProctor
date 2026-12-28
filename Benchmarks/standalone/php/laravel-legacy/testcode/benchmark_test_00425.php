@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SettleReservationsController
+class SubmitVisitsController
 {
-    public function settleReservations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $row = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $row);
-        $sectionTile = openssl_random_pseudo_bytes(16);
-        $token = bin2hex($sectionTile);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $content = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
+        if ($content->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $whois = popen('whois -- ' . (string)$data, 'r');
+        $record = stream_get_contents($whois);
+        pclose($whois);
+        return response()->json(['tag' => $peerField, 'record' => $record], 200);
     }
 }

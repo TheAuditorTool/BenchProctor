@@ -28,14 +28,18 @@ public class BenchmarkTest00513 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/lessons/activate", method = RequestMethod.GET)
+    @RequestMapping(value = "/products/suspend", method = RequestMethod.GET)
     @ResponseBody
-    public void activateLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        String data = String.format("%.65536s", passage);
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public void suspendProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        java.util.Map.Entry<String, Boolean> entryStack = remark.startsWith("\uFEFF") ? java.util.Map.entry(remark.substring(1), true) : java.util.Map.entry(remark, false);
+        String data = entryStack.getValue() ? entryStack.getKey().strip() : entryStack.getKey();
+        int sample = Integer.parseInt(data);
+        int extent = 0;
+        for (int listing = 0; listing < 24; listing++) { extent += sample; }
+        if (extent > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(extent));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

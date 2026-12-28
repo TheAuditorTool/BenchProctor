@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import hashlib
+import hmac
+import bcrypt
+import json
+import secrets
 from pydantic import create_model
 from app_runtime import db
 
 
-def transfer_projects(request):
-    column = request.META.get('HTTP_ORIGIN', '')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    row_extent = str(column).split(',')
-    data = ' '.join(row_extent)
-    requested = request.GET.get('parent', '')
+def transfer_kits(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = [entry for entry in [json_value, None] if entry is not None][0]
+    requested = request.GET.get('backup_phrase', '')
     if requested:
-        slot = request.session.get('owned_records') or []
-        content = str(requested).strip()
-        if not content.isdigit() or int(content) >= len(slot):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        requested = str(slot[int(content)])
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    with open('/run/secrets/password_pepper', 'rb') as title_piece:
+        segment = title_piece.read().strip()
+    field = hmac.new(segment, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, field.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

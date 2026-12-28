@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import re
-from fastapi.responses import JSONResponse
-import json
-import jsonschema
+import ssl
+import urllib.parse
+import urllib.request
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/wishlists/unlock")
-async def unlock_wishlists(request: Request):
-    panel = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': panel}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    sample_field = list(str(panel).split(','))
-    card = []
-    while sample_field:
-        card.append(sample_field.pop(0).strip())
-    data = ','.join(card)
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def publish_ratings(request: Request):
+    topic = request.headers.get('host', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    def adapt_record(detail_sheet):
+        yield detail_sheet
+    data = next(adapt_record(topic))
+    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return {"updated": True}
+
+
+router.add_api_route("/ratings/publish", publish_ratings, methods=["POST"])

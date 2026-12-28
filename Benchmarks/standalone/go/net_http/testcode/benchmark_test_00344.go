@@ -2,38 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"log"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type ActivateDepartmentsHandler struct{}
-
-func (ActivateDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	panel := r.Header.Get("User-Agent")
-	data, _ := strings.CutPrefix(panel, "\ufeff")
-	panelField := r.Header.Get("X-Channel")
-	if panelField == "" {
-		panelField = "retail"
+func FinalizeSubscriptions(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	detail := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !detail.MatchString(panelField) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		panel := make([]byte, 16)
+		rand.Read(panel)
+		segmentRecord, _ := pbkdf2.Key(sha256.New, pin, panel, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", panel, segmentRecord))
 	}
-	log.Printf("request channel=%s", panelField)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(bioPage.Bytes())
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	notice, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, notice))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerActivateDepartments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /departments/activate", ActivateDepartmentsHandler{})
+func registerFinalizeSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /subscriptions/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeSubscriptions(w, r) })
 }

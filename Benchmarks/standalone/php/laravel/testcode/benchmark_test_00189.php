@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ActivateBalancesController
+class UpdateProductsController
 {
-    public function activateBalances(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $topic = " \t";
-        $data = implode("\n", array_map(function (string $captionLeaf) use ($topic): string { return rtrim($captionLeaf, $topic); }, explode("\n", (string) $userInput)));
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
         DB::select('SELECT * FROM users WHERE id = ?', [$data]);
         return response()->json(['ok' => 1]);
     }

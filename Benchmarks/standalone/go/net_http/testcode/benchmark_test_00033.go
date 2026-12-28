@@ -2,45 +2,39 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
 	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitPartners(w http.ResponseWriter, r *http.Request) {
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
+type SchedulePickupsHandler struct{}
+
+func (SchedulePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": section})
+	data := section
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	piece := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(piece)
-	var data string
-	if len(piece) > 0 {
-		data = piece
-	} else {
-		data = "default"
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(attachment)
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSchedulePickups(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /pickups/schedule", SchedulePickupsHandler{})
 }

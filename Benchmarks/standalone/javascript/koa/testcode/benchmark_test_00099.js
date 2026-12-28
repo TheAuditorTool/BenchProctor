@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const fs = require("fs");
 
-const detailReceipts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const extendForecasts = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const cell = [];
+  for (const extentPanel of String(userInput).split(',')) { if (extentPanel !== '') { cell.push(extentPanel); } }
+  const data = cell.join(',');
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { detailReceipts };
+module.exports = { extendForecasts };

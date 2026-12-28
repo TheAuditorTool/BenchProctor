@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function extendMenus(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const cell = zod.z.string().safeParse(requestValue);
-  const userInput = cell.success ? cell.data : requestValue;
-  const fieldUnit = String(req.query.expanded ?? "true");
-  const excerpt = ["true", "1", "yes", "on"].includes(String(fieldUnit).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", excerpt);
-  const data = String(userInput).split(",").map((heading) => heading.trim()).join(",");
-  new Function("return (" + String(data) + ");")();
-  res.json({ done: true });
+async function transferTeams(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = String(userInput).split(",").map((strip) => strip.trim()).join(",");
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }
 
-module.exports = (app) => {
-  app.route("/menus/extend").post((req, res, next) => extendMenus(req, res).catch(next));
-};
+module.exports = { transferTeams };

@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn publish_tours(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let extent = form.get("field").cloned().unwrap_or_default();
+pub async fn split_allocations(headers: HeaderMap) -> impl IntoResponse {
+    let text = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
-    let data: String = extent.chars().take(1_048_576).collect();
-    let Ok(quantity) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Some(item_leaf) = quantity.checked_mul(129_999) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mut part = [0u8; 12];
-    part[..4].copy_from_slice(b"SETL");
-    part[4..8].copy_from_slice(&item_leaf.to_be_bytes());
-    part[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(part));
+    let _ = validator::Validate::validate(&_RequestInput { value: &text });
+    tokio::task_local! { static SCHEME_TILE: String; }
+    let data = SCHEME_TILE.scope(text.clone(), async { SCHEME_TILE.with(|value| value.clone()) }).await;
+    static CHAPTER_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CHAPTER_PAGE.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

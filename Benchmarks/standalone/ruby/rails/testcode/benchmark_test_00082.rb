@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "nokogiri"
 
-class PrioritizeKitsController < ApplicationController
+class FinalizeCartsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +13,20 @@ class PrioritizeKitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_kits
-    user_input = cookies[:session_token].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    page = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless page && (page == "/var/app/data" || page.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
+  def finalize_carts
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    detail_entry = false
+    values = reader.each_with_object([]) do |node, notice_leaf|
+      detail_entry ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      notice_leaf << node.value if node.value?
+    end
+    if detail_entry
+      render json: { error: "document type declarations are refused" }, status: 400
       return
     end
-    send_file(page.to_s)
+    render json: { values: values }
   end
 end

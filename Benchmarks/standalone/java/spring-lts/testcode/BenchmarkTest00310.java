@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/positions")
+@RequestMapping("/teams")
 @Validated
 public class BenchmarkTest00310 {
     @InitBinder
@@ -29,15 +29,14 @@ public class BenchmarkTest00310 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/batch", name = "positions.batch", consumes = "multipart/form-data")
-    public void batchPositions(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
-        String data = java.util.Arrays.stream(page.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @PostMapping(value = "/duplicate", name = "teams.duplicate", consumes = "application/xml")
+    public void duplicateTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = xmlBody;
+        java.util.Map<String, String> noticeTile = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        noticeTile.putAll(java.util.Map.of("value", sheet));
+        String data = noticeTile.get("value");
+        String field = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", field);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,8 +2,7 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
@@ -11,30 +10,23 @@ import (
 	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blowfish"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateStores(c *gin.Context) {
-	paragraph := c.GetHeader("Accept")
-	_ = validator.New().Var(paragraph, "omitempty")
-	data := fmt.Sprintf("%.65536s", paragraph)
+func SuspendCollections(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	element := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
+	data, _ := element.Value(ctxKey("request_value")).(string)
 	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	textGroup, err := blowfish.NewCipher(keyHash[:16])
+	cellItem, err := chacha20poly1305.NewX(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	block := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	subject := append([]byte(data), bytes.Repeat([]byte{byte(block)}, block)...)
-	posting := make([]byte, blowfish.BlockSize)
-	rand.Read(posting)
-	cipherOut := make([]byte, len(subject))
-	cipher.NewCBCEncrypter(textGroup, posting).CryptBlocks(cipherOut, subject)
-	cipherOut = append(posting, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerUpdateStores(r gin.IRouter) {
-	r.Group("/stores").POST("/update", UpdateStores)
+	content := make([]byte, cellItem.NonceSize())
+	rand.Read(content)
+	cipherOut := cellItem.Seal(content, content, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

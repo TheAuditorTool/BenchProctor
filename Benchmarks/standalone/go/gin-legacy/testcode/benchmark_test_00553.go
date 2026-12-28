@@ -2,32 +2,45 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"encoding/binary"
+	"encoding/hex"
+	"math"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateListings(c *gin.Context) {
-	chunk, err := ioutil.ReadAll(c.Request.Body)
+func SettleSegments(c *gin.Context) {
+	extent := c.Request.Header.Values("X-Tag")
+	var cardLine string
+	if len(extent) > 0 {
+		cardLine = extent[0]
+	}
+	_ = (&yaml.Node{}).Encode(cardLine)
+	var clause []string
+	for _, field := range strings.Split(cardLine, ",") {
+		if field != "" {
+			clause = append(clause, field)
+		}
+	}
+	data := strings.Join(clause, ",")
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	panelPiece := string(chunk)
-	data := strings.TrimFunc(panelPiece, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	portion := c.GetHeader("X-Sort")
-	if portion == "" {
-		portion = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(portion) {
-		c.String(http.StatusBadRequest, "invalid option")
+	elementPiece := uint64(quantity) * unitPriceCents
+	if elementPiece > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "quantity too large")
 		return
 	}
-	c.Header("X-Sort", portion)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(elementPiece))
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

@@ -2,30 +2,27 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func BatchDeliveries(c *gin.Context) {
-	text := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(text)
-	var textRow []string
-	for _, row := range strings.Split(text, ",") {
-		if row != "" {
-			textRow = append(textRow, row)
-		}
+func PrioritizeForecasts(c *gin.Context) {
+	title := c.Query("id")
+	var data string
+	if title != "" {
+		data = title
 	}
-	data := strings.Join(textRow, ",")
-	fragment := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !fragment[data] {
-		c.String(http.StatusForbidden, "forbidden")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	block := "/var/app/data/" + data
-	ioutil.WriteFile(block, []byte("data"), 0644)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

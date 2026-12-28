@@ -5,23 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DuplicateVouchersController
+class ResumeProjectsController
 {
-    public function duplicateVouchers(Request $request)
+    public function resumeProjects(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $detail);
-        $data = $detail[1];
-        $peerField = (string) $request->header('X-Layout', '<layout/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $item = [];
+        foreach (explode(',', (string) $userInput) as $pieceItem) { $item[] = trim($pieceItem); }
+        $data = implode(',', $item);
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_region' => $peerField]);
+        $slotUnit = escapeshellarg((string)$data);
+        $sheetSlip = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$slotUnit, [1 => ['pipe', 'w']], $sheetSlip);
+        $hosts = stream_get_contents($sheetSlip[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

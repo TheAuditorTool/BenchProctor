@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/events")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00068 {
 
@@ -34,18 +34,22 @@ public class BenchmarkTest00068 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/restore/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleLoans(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String extent = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        java.util.List<String> postingPage = new java.util.ArrayList<>();
-        for (String caption : extent.split(",")) { postingPage.add(caption.trim()); }
-        String data = String.join(",", postingPage);
-        com.fasterxml.jackson.databind.ObjectMapper portion = new com.fasterxml.jackson.databind.ObjectMapper();
-        String listing = portion.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
-        return Response.ok(listing, MediaType.TEXT_HTML).build();
+    public Response restoreEvents(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = pathId;
+        java.util.Map.Entry<String, Boolean> recordRow = quote.startsWith("\uFEFF") ? java.util.Map.entry(quote.substring(1), true) : java.util.Map.entry(quote, false);
+        String data = recordRow.getValue() ? recordRow.getKey().strip() : recordRow.getKey();
+        String sideRequested = request.getHeader("X-Agent-Token");
+        if (sideRequested != null) {
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
+            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Agent-Token-Subject", sideTokenSubject);
+        }
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

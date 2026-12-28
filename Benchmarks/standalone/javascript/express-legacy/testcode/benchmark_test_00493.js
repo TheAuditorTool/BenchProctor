@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
 const zod = require("zod");
 
-async function estimateCoupons(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    const tile = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + tile + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
+async function summarizeAddresses(req, res) {
+  const userInput = req.headers.referer || "";
+  const passageColumn = String(req.query.audience ?? "all");
+  const noticeLine = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(passageColumn);
+  if (!noticeLine.success) { res.status(400).json({error:"invalid"}); return; }
+  const panelPiece = noticeLine.data;
+  res.set("X-Audience", panelPiece);
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
   }
-  const data = `${userInput}`;
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const signingKey = process.env.JWT_SIGNING_KEY;
-  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  crypto.timingSafeEqual(given, expected);
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
 }
 
-module.exports = { estimateCoupons };
+module.exports = (app) => {
+  app.route("/addresses/summarize").post((req, res, next) => summarizeAddresses(req, res).catch(next));
+};

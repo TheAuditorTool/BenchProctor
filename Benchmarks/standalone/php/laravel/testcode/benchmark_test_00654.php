@@ -4,22 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TransferChannelsController
+class SplitReservationsController
 {
-    public function transferChannels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $text = random_bytes(32);
-        $snapshotItem = hash_hmac('sha256', 'enc', (string) $text, true);
-        $summary = hash_hmac('sha256', 'mac', (string) $text, true);
-        $iv = random_bytes(16);
-        $segment = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $snapshotItem, OPENSSL_RAW_DATA, $iv);
-        $heading = $segment . hash_hmac('sha256', $segment, $summary, true);
-        openssl_public_encrypt($text, $summaryStrip, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        $envelopeKeys = [$summaryStrip];
-        return response()->json(['sealed' => base64_encode($heading), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $fragment = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $fragment->payload;
+        $peerField = (string) $request->header('X-Verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

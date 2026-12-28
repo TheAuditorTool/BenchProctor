@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hmac
-import os
+import re
 from fastapi.responses import JSONResponse
-import io
+import json
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/resume")
-async def resume_payouts(request: Request):
-    user_id = request.query_params.get('id', '')
-    content = io.StringIO()
-    content.write(str(user_id))
-    data = content.getvalue()
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/accounts/submit")
+async def submit_accounts(request: Request):
+    clause = request.headers.get('origin', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    try:
+        data = json.loads(clause).get('value', clause)
+    except (json.JSONDecodeError, AttributeError):
+        data = clause
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    if match is not None:
+        domain = match.group(1)
+        return JSONResponse({'domain': domain}, status_code=200)
+    else:
+        return JSONResponse({'error': 'not an email address'}, status_code=400)
+    return {"updated": True}

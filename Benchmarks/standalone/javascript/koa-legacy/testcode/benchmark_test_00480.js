@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const tallyShifts = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  const title = crypto.getRandomValues(new Uint8Array(16));
-  const slotLine = Buffer.from(title);
-  const token = slotLine.toString("hex");
-  ctx.body = { token, label: String(data) };
+const holdCategories = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = String(userInput).split(',').filter((remarkSheet) => remarkSheet.length > 0);
+  const data = sheet.join(' ');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data)) ?? { quota: 0 };
+  ctx.body = { quota }; return;
 }
 
-module.exports = { tallyShifts };
+module.exports = { holdCategories };

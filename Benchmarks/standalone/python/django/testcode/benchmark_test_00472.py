@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ctypes
+import io
+from django.http import StreamingHttpResponse
 from marshmallow import Schema, fields
+import contextvars
 
 
-def pin_courses(request):
-    remark = request.COOKIES.get('session_token', '')
-    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
-    def collect_field(paragraph_unit):
-        return paragraph_unit.strip()
-    data = collect_field(remark)
-    piece = int(str(data))
-    draft = ctypes.c_int32(piece + 1).value
-    return JsonResponse({'wrapped': draft}, status=200)
+assortment_block: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def unlock_parcels(request):
+    subject = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
+    assortment_block.set(subject)
+    data = assortment_block.get()
+    field_stack = io.FileIO('/var/app/data/' + str(data))
+    return StreamingHttpResponse(field_stack, content_type='application/octet-stream')

@@ -2,38 +2,43 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20"
+	"golang.org/x/crypto/argon2"
 	"gopkg.in/yaml.v3"
 )
 
-func PriceVouchers(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var posting [32]byte
-	if _, err := cryptorand.Read(posting[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func ReopenTours(c *gin.Context) {
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
 	}
-	titleSlip, err := chacha20.NewUnauthenticatedCipher(posting[:], make([]byte, chacha20.NonceSize))
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	text := make([]byte, 32)
-	titleSlip.XORKeyStream(text, text)
-	resetToken := hex.EncodeToString(text)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, err := strconv.Unquote(rawBody)
+	if err != nil {
+		data = rawBody
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

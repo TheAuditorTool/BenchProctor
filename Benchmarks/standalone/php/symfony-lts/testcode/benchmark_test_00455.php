@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'contracts_', path: '/contracts')]
-class ScheduleContractsController
+class ExtendClinicsController
 {
-    #[Route('/schedule/{id<.+>}', methods: ['POST'])]
-    public function scheduleContracts(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $title = $conn->prepare('SELECT * FROM users WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1');
-        $rows = $title->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = array_values(array_filter([$userInput, null], fn ($excerpt) => $excerpt !== null))[0];
+        $summaryLeaf = random_bytes(16);
+        $sentence = new \phpseclib4\Crypt\RC4();
+        $sentence->setKey(hash_hmac('sha256', $summaryLeaf, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $summaryLeaf . $sentence->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -2,19 +2,32 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/hex"
+	"html/template"
 	"net/http"
-	"strconv"
+	"regexp"
 )
 
-func ListWishlists(w http.ResponseWriter, r *http.Request) {
-	part := r.Host
-	var data string
-	if len(part) > 0 {
-		data = part
-	} else {
-		data = "default"
+type PinPrescriptionsHandler struct{}
+
+func (PinPrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	passage := r.Header.Get("X-Custom-Header")
+	sentenceField, _ := hex.DecodeString(passage)
+	data := string(sentenceField)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
 	}
-	requested, _ := strconv.Atoi(data)
-	rowPage := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(rowPage)))
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(bioPage.Bytes())
+}
+
+func registerPinPrescriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /prescriptions/pin", PinPrescriptionsHandler{})
 }

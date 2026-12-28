@@ -33,17 +33,23 @@ public class BenchmarkTest00126 {
         }
     }
 
+    private static String restateLeaf(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showPackages(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = xCustomHeader != null ? xCustomHeader : "";
-        String data = clause;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        com.fasterxml.jackson.databind.ObjectMapper cellExtent = new com.fasterxml.jackson.databind.ObjectMapper();
-        cellExtent.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object tile = cellExtent.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", tile != null ? tile.getClass().getName() : "null");
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response approveLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
+        response.setHeader("X-Summary-Length", String.valueOf(restateLeaf(sideRequested).length()));
+        String detail = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        String data = detail.isEmpty() ? "default" : detail;
+        String fieldExtent = org.owasp.encoder.Encode.forHtml(data);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(fieldExtent);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

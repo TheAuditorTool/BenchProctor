@@ -33,18 +33,23 @@ public class BenchmarkTest00476 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveReviews(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = id != null ? id : "";
-        java.io.StringWriter passageLot = new java.io.StringWriter();
-        new java.io.PrintWriter(passageLot).printf("%s", heading);
-        String data = passageLot.toString();
-        java.security.MessageDigest block = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
-        java.security.DigestInputStream posting = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), block);
-        posting.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(block.digest()));
+    public Response settleLeads(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        String data = item.substring(0, Math.min(item.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "https://cdn.acmecdn.net/");
+        java.net.URI partUnit = java.net.URI.create(sideRequested);
+        int heading = partUnit.getPort() != -1 ? partUnit.getPort() : "https".equalsIgnoreCase(partUnit.getScheme()) ? 443 : 80;
+        String sample = (partUnit.getScheme() + "://" + partUnit.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + heading;
+        if (partUnit.getRawUserInfo() != null || !sample.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        String notice = java.net.URI.create(data).getHost();
+        boolean passageColumn = java.net.InetAddress.getByName(notice).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(passageColumn));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

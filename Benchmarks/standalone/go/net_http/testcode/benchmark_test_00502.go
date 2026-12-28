@@ -2,61 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PriceDonationsHandler struct{}
-
-func (PriceDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	excerpt, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	outlineBlock := string(excerpt)
-	_, _ = bson.Marshal(bson.M{"value": outlineBlock})
-	var piece strings.Builder
-	fmt.Fprintf(&piece, "%s", outlineBlock)
-	data := piece.String()
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		var entry int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), contract).Scan(&entry)
-		if entry == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
-	}
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+func ReopenSegments(w http.ResponseWriter, r *http.Request) {
+	var title string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReopenSegments").Scan(&title)
+	contentSum := sha256.Sum256([]byte(title))
+	hashStr := hex.EncodeToString(contentSum[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerPriceDonations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /donations/price", PriceDonationsHandler{})
+func StoreReopenSegments(w http.ResponseWriter, r *http.Request) {
+	itemBlock := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReopenSegments", itemBlock); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

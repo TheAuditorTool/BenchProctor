@@ -7,23 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-void summarize_coupons(int argc, char **argv)
+void list_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("format=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_p = malloc(strlen(user_input) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, user_input);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    char sheet[512];
+    snprintf(sheet, sizeof(sheet), "/var/app/data/%s", user_input);
+    remove(sheet);
+}
+
+int main(int argc, char **argv)
+{
+    list_jobs(argc, argv);
+    return 0;
 }

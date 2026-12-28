@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import Ajv from "ajv";
+import * as https from "https";
+import * as joi from "joi";
+import axios from "axios";
 
-export const reviewClinics = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const memo = String(req.query.template ?? "readme.md");
-  const columnField = path.resolve("/var/app/data", memo);
-  if (!columnField.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  res.set("X-Template", fs.existsSync(columnField) ? "custom" : "standard");
-  const text: string[] = [];
-  text.push(String(userInput));
-  const data = text.join("");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+export const publishStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const paragraph = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = paragraph.value;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ accepted: true });
 }

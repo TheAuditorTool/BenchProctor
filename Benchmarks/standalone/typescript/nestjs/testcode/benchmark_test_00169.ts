@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as vm from "node:vm";
+import * as fs from "fs";
+import * as https from "https";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("drivers")
 @UseFilters(FailureFilter)
-export class ReviewTermsController {
-  @RequestMapping({ path: "terms/review", method: RequestMethod.POST })
-  async reviewTerms(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    vm.compileFunction(String(data))();
+export class ReviewDriversController {
+  @Post("review")
+  @UseInterceptors(AnyFilesInterceptor())
+  async reviewDrivers(@Body("multipart_field") mf: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const data = `${userInput}`;
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
     return { created: true };
   }
 }

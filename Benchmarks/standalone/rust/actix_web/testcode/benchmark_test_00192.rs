@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn transfer_forecasts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let item = form.get("field").cloned().unwrap_or_default();
+pub async fn activate_teams(req: HttpRequest) -> HttpResponse {
+    let quote = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data: String = item.chars().take(1_048_576).collect();
-    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
+    let data = match quote.chars().next() { Some(_) => quote.clone(), None => "default".to_string() };
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

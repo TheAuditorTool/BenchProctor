@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_events() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  part="${user_input}"
-  prepare_leaf() { printf "%s" "$part" | sed 's/[[:space:]]*$//'; }
-  data=`prepare_leaf`
-  eval echo "~$data"
+settle_courses() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  remark='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
+  if [[ ! "$user_input" =~ $remark ]]; then echo "invalid"; exit 1; fi
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$user_input"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-activate_events "$@"
+settle_courses "$@"

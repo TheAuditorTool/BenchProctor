@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
+import { Controller, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,25 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reviews", scope: Scope.DEFAULT })
+@Controller({ path: "ratings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class LockReviewsController {
-  @Post("lock")
-  async lockReviews(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+export class PauseRatingsController {
+  @Post("pause")
+  async pauseRatings(@Req() req: Request, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const content = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(content)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", content);
+    const data = String(userInput).replace(/\u0000/g, "");
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }

@@ -3,18 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class TransferOrdersController
+#[Route(name: 'tours_', path: '/tours')]
+class ScheduleToursController
 {
-    public function transferOrders(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleTours(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $listing = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $detailBlock = $listing[(string) $data] ?? '/';
-        $sheet = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$detailBlock, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($sheet, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $memo = $request->getSession();
+        $memo->replace(array_merge($memo->all(), ['data' => (string) $userInput, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

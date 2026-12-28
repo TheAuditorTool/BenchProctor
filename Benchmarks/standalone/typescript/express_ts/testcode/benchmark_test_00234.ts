@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import * as nodeUtil from "util";
+import { Router } from "express";
+import Handlebars from "handlebars";
 
-export const detailSeasons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const strip = zod.z.string().safeParse(requestValue);
-  const userInput = strip.success ? strip.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  const topicSlip = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const notice = topicSlip.get(String(data));
-  if (notice === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(notice)) + '">');
+const closeProducts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    const subtitleProcessed = subtitleParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    res.send("<p>" + subtitleProcessed + "</p>"); return;
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
+
+const router = Router();
+router.post("/close", closeProducts);
+export default router;

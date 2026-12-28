@@ -1,11 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_guests() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  data="${user_input:-default}"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CAfile /etc/app/tls/ca.pem -verify_return_error -verify_hostname billing.svc.internal
+reassign_receipts() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=""
+  IFS="," read -r -d '' -a column < <(printf '%s' "${user_input}") || true
+  for part_record in "${column[@]}"; do data+="${data:+,}${part_record}"; done
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  note_extent=$(echo "$quantity * 1299" | bc)
+  if (( ${#note_extent} > 18 )); then echo "quantity too large" >&2; exit 1; fi
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-merge_guests "$@"
+reassign_receipts "$@"

@@ -1,31 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void estimate_addresses(int, char **)
+struct PortfolioRow { std::string extent; };
+
+void lock_surveys(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_opt_env = std::getenv("HTTP_REFERER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::cout << "return address: " << _opt << std::endl;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(user_input.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    PortfolioRow extent_record{user_input};
+    std::string data = extent_record.extent;
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
+    std::string _claims = data.substr(0, _sig);
+    const char *item = std::getenv("TOKEN_SIGNING_KEY");
+    if (item == nullptr || *item == '\0') return;
+    unsigned char row[32];
+    unsigned int page = 0;
+    HMAC(EVP_sha256(), item, static_cast<int>(std::strlen(item)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), row, &page);
+    char item_field[65];
+    for (unsigned int card = 0; card < page; ++card) std::snprintf(item_field + card * 2, 3, "%02x", row[card]);
+    CRYPTO_memcmp(item_field, data.data() + _sig + 1, 64);
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    lock_surveys(argc, argv);
+    return 0;
 }

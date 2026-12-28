@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-close_plans() {
-  user_input="`cat /dev/stdin`"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+rank_inspections() {
+  user_input="$HTTP_COOKIE"
+  data=""
+  data+="${user_input}"
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-close_plans "$@"
+rank_inspections "$@"

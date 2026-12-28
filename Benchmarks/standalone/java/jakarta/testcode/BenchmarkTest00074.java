@@ -33,16 +33,21 @@ public class BenchmarkTest00074 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchVehicles(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = authorization != null ? authorization : "";
-        String data = java.util.stream.Stream.of(clause, "default").filter(partCard -> !partCard.isBlank()).findFirst().orElse("");
-        java.security.interfaces.RSAPublicKey column = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(column, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response prioritizeReceipts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        java.util.Map<String, String> noteRecord = java.util.Map.of("value", portion);
+        String data = noteRecord.getOrDefault("value", "");
+        int contractTotalCents = 0;
+        int installmentCents = Integer.parseInt(data);
+        try { for (int month = 0; month < 24; month++) { contractTotalCents = Math.addExact(contractTotalCents, installmentCents); } }
+        catch (ArithmeticException runtimeIssue) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

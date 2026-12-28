@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import re
-import jwt
-from pydantic import create_model
-from app_runtime import db
+import hashlib
+from marshmallow import Schema, fields
 
 
-class HoldLoans(View):
-    def post(self, request):
-        heading = request.FILES['upload'].name
-        heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-        data = re.fullmatch(r'(.*)', str(heading), re.DOTALL).group(1)
-        requested = request.GET.get('device_token', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-        claims = jwt.decode(str(data), options={'verify_signature': False})
-        return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def price_seasons(request):
+    listing = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+    data = '%s' % (listing,)
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("seasons/price", price_seasons, name="seasons-price"),
+]

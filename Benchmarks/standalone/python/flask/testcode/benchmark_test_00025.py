@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import shutil
-import os
+import numpy as np
 from flask import request, jsonify
+import jsonschema
 
 
-class SettleMilestones(MethodView):
-    def post(self):
-        portion = (request.headers.getlist('X-Tag') or [''])[0]
-        data = str(portion).replace('\x00', '')
-        checked_path = os.path.normpath(data)
-        shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
-        return jsonify({"result": "success"})
+def rate_deposits():
+    sample = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data = '%s' % (sample,)
+    part_block = int(str(data))
+    listing = np.int32(part_block) * np.int32(1999)
+    return jsonify({'total_cents': int(listing)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/deposits/rate", view_func=rate_deposits, methods=["POST"])

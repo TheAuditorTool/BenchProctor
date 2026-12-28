@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "shipments", scope: Scope.DEFAULT })
+@Controller({ path: "bookings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveShipmentsController {
-  @Post("reserve")
-  async reserveShipments(@Headers("x-custom-header") hdr: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class LockBookingsController {
+  @Post("lock")
+  async lockBookings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
     const requestValue = hdr || "";
-    const sheet = zod.z.string().safeParse(requestValue);
-    const userInput = sheet.success ? sheet.data : requestValue;
-    const blockField = String(archivedQuery ?? "false");
-    const panel = ["true", "1", "yes", "on"].includes(String(blockField).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", panel);
-    const posting = String(userInput);
-    const caption = Object.freeze({ payload: posting, size: Buffer.byteLength(posting) });
-    if (caption.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = caption.payload;
-    vm.compileFunction(String(data))();
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const topic = String(userInput);
+    const extentBlock = Object.freeze({ payload: topic, size: Buffer.byteLength(topic) });
+    if (extentBlock.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = extentBlock.payload;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
     return { created: true };
   }
 }

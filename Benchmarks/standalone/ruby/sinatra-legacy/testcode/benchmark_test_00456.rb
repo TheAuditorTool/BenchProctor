@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "sequel"
 
-class DuplicateBids < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TallyBookings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +19,14 @@ class DuplicateBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post "/bookings/tally" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    column = lambda do |summary_record|
-      summary_record.to_s.strip
-    end
-    data = column.call(user_input)
-    sentence = OpenSSL::Cipher::AES.new(256, :ECB)
-    sentence.encrypt
-    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    phrase = sentence.update(data.to_s) + sentence.final
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    sample = Integer(data, exception: false).to_s
+    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + sample + "'").all
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "cgi/escape"
 require "nokogiri"
 
-class ReserveStores < Sinatra::Base
+class FinalizeFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,20 @@ class ReserveStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    segment = user_input.split(',')
-    data = segment.join(' ')
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
-    content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+  post Mustermann.new("/fleets/finalize") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    listing = ->(strip_leaf) { strip_leaf.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = listing.call(user_input)
+    peer_field_value = params[:heading].to_s
+    unless peer_field_value.empty?
+      peer_processed = CGI.escapeHTML(peer_field_value)
+      content_type :html
+      halt peer_processed
+    end
+    processed = CGI.escapeHTML(data)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

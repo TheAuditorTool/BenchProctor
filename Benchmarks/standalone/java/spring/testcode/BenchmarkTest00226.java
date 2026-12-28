@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00226 {
     @InitBinder
@@ -30,17 +28,16 @@ public class BenchmarkTest00226 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/installments/activate", "/installments/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void activateInstallments(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        java.util.function.Function<String,String> contentLine = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = contentLine.apply(card);
-        String block = data;
-        if (!block.isEmpty() && "=+-@\t\r".indexOf(block.charAt(0)) >= 0) { block = "'" + block; }
-        String section = "\"" + block.replace("\"", "\"\"") + "\"";
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(section + ",data");
+    @RequestMapping(value = "/orders/show", method = RequestMethod.GET)
+    @ResponseBody
+    public void showOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        java.util.Map<String, String> stripLine = java.util.Map.of("value", passage);
+        String data = stripLine.getOrDefault("value", "");
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

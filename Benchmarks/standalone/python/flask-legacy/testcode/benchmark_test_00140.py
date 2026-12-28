@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("update_itineraries", __name__)
-
-
-@bp.post("/itineraries/update/<path:path_param>")
-def update_itineraries(path_param):
-    fragment = path_param
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    data, sentence_batch, excerpt = str(fragment).partition('\x00')
-    subprocess.run('echo ' + str(data), shell=True)
+def resume_estimates():
+    page = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    page = 'true' if str(page).lower() in ('true', '1', 'yes', 'on') else 'false'
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (page,))
     return jsonify({"result": "success"})

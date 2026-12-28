@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post, Scope, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tickets")
+@Controller({ path: "venues", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockTicketsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockTickets(@Headers("host") host: string, @Req() req: Request, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const excerpt = String(ratioQuery ?? "0.5");
-    const tileRecord = parseFloat(String(excerpt));
-    res.set("X-Ratio", String(tileRecord));
-    const [data] = String(userInput).split(',');
-    req.app.set("announcement", String(data));
-    return { created: true };
+export class UpdateVenuesController {
+  @Post("update")
+  async updateVenues(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const [headerPart, payloadPart, signaturePart] = String(userInput).split(".");
+    const signingKey = process.env.JWT_SIGNING_KEY;
+    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+    const given = Buffer.from(signaturePart || "", "base64url");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [UnlockTicketsController] })
-export class UnlockTicketsModule {}

@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
-import json
+import hashlib
+import os
+from Crypto.Cipher import AES
 from pydantic import create_model
 
 
-def activate_discounts(request):
-    clause = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    data = '%s' % (clause,)
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def approve_estimates(request):
+    sentence = request.META.get('HTTP_HOST', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    match {'value': sentence}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    row_sheet = AES.new(key, AES.MODE_GCM)
+    ciphertext, field = row_sheet.encrypt_and_digest(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

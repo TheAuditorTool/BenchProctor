@@ -3,21 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class SubmitTripsController
+#[Route('/payouts/extend', methods: ['POST'])]
+class ExtendPayoutsController
 {
-    #[Route(path: '/trips/submit', name: 'trips_submit', methods: ['POST'])]
-    public function submitTrips(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('X-Forwarded-For', '');
-        $field = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $field);
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $resp;
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $element = str_replace('../', '', (string) $data);
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$element);
     }
 }

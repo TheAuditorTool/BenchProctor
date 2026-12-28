@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Header, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("programs")
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class SubmitProgramsController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async submitPrograms(@Body("multipart_field") mf: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const userInput = mf || "";
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    const data = decodeURIComponent(userInput);
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class UpdateGuestsController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async updateGuests(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = nodeUtil.format("%s", userInput);
+    return "<div>" + data + "</div>";
   }
 }
 
-@Module({ controllers: [SubmitProgramsController] })
-export class SubmitProgramsModule {}
+@Module({ controllers: [UpdateGuestsController] })
+export class UpdateGuestsModule {}

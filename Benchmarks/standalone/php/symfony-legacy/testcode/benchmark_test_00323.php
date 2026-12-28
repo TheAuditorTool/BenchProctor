@@ -3,20 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'invoices_', path: '/invoices')]
-class ScheduleInvoicesController
+class UpdateProjectsController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleInvoices(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $phrase = ['value' => $userInput];
-        $data = $phrase['value'] ?? '';
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return new JsonResponse(['verified' => $verdict !== false], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $strip = " \t";
+        $data = implode("\n", array_map(function (string $sentenceEntry) use ($strip): string { return rtrim($sentenceEntry, $strip); }, explode("\n", (string) $userInput)));
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $segment = new \Twig\Markup((string)$processed, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $segment]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

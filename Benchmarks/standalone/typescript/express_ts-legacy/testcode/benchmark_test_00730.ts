@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-const tallyPositions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunkRecord: string = String(userInput);
-  const phrase: string[] = [];
-  let topic = 0;
-  while (topic < chunkRecord.length) { phrase.push(chunkRecord.slice(topic, topic + 4096)); topic += 4096; }
-  const data: string = phrase.join('');
-  const quantity = parseInt(String(data), 10);
-  if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(quantity * 1999, 4);
-  res.json({ record: record.toString("hex") }); return;
+export const summarizeTenants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const summary = crypto.randomBytes(16);
+    const entryBatch = crypto.pbkdf2Sync(String(recoveryParam), summary, 600000, 32, "sha256");
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + summary.toString("hex") + "$" + entryBatch.toString("hex")]);
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
-
-const router = Router();
-router.post("/tally", (req: Request, res: Response, next: NextFunction): void => { tallyPositions(req, res).catch(next); });
-export default router;

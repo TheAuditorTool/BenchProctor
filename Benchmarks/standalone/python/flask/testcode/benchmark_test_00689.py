@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+import io
 from flask import Blueprint, request, jsonify
-import secrets
-from pydantic import create_model
+import re
 from app_runtime import db
 
 
-bp = Blueprint("create_warehouses", __name__)
+bp = Blueprint("rank_carts", __name__)
 
 
-@bp.post("/warehouses/create")
-def create_warehouses():
-    requested = request.args.get('pin', '')
+@bp.post("/carts/rank")
+def rank_carts():
+    requested = request.args.get('direction', '')
     if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(field_value).encode(), salt, 1000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
-    return jsonify({'username': username}), 201
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    subject = request.headers.get('X-Custom-Header', '')
+    data = str(subject).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    element_entry = io.StringIO()
+    element_entry.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return element_entry.getvalue(), 200, {'Content-Type': 'text/html'}

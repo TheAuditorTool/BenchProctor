@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Param, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,19 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class FinalizeTripsController {
-  @Post()
-  async finalizeTrips(@Headers("accept") accept: string, @Req() req: Request, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const summary = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(summary))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", summary);
-    Object.assign(req.session, { data: String(userInput), expiresAt: Date.now() + 900000 });
+export class ApproveWorkordersController {
+  @Post("approve/:id")
+  async approveWorkorders(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = decodeURIComponent(userInput);
+    const item = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await item.raw("SELECT * FROM users WHERE id = ?", [data]);
     return { created: true };
   }
 }
-
-@Module({ controllers: [FinalizeTripsController] })
-export class FinalizeTripsModule {}

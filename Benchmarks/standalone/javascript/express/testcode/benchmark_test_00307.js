@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const joi = require("joi");
+const vm = require("node:vm");
 
-async function createSegments(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const cell = [];
-  for (const fieldItem of String(userInput).split(',')) { if (fieldItem !== '') { cell.push(fieldItem); } }
-  const data = cell.join(',');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+async function transferDonations(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const detailGroup = String(userInput);
+  let data;
+  switch (detailGroup.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = detailGroup.normalize('NFC'); break;
+    default: data = detailGroup; break;
+  }
+  const fragmentUnit = parseFloat(String(data));
+  vm.runInNewContext(String(fragmentUnit), { Math });
   res.json({ done: true });
 }
 
-module.exports = { createSegments };
+module.exports = (app) => {
+  app.route("/donations/transfer").post(transferDonations);
+};

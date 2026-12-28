@@ -1,41 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from OpenSSL import SSL
-import socket
-import urllib.parse
+import base64
+import io
+import json
+import numpy as np
 from fastapi.responses import JSONResponse
-from cryptography import x509
+import jsonschema
 
-
-class PortfolioBlock:
-    def __init__(self, note):
-        self._raw = note
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def list_quotes(request: Request):
-    sheet_column = request.headers.get('x-forwarded-host', '')
-    data = PortfolioBlock(sheet_column).value
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.load_verify_locations(None, '/etc/app/tls/certs')
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    snapshot = conn.get_peer_certificate().to_cryptography()
-    caption = snapshot.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in caption:
-        conn.close()
-        return JSONResponse({'error': 'untrusted server certificate'}, status_code=502)
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return {"updated": True}
-
-
-router.add_api_route("/quotes/list", list_quotes, methods=["POST"])
+@router.post("/settle")
+async def settle_subscriptions(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    section = str(graphql_var).split(',')
+    data = ' '.join(section)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

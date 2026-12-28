@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import * as joi from "joi";
 
-export const activateBalances = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function settleUnit(outline: string): string { return outline.normalize("NFC"); }
-  const data: string = settleUnit(userInput);
-  const fieldPanel = drizzle(new Database(":memory:"));
-  await fieldPanel.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  res.json({ accepted: true });
+const estimateBranches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
+  let topicItem = "";
+  try { const sample = new URL(String(page)); topicItem = sample.protocol + "//" + sample.hostname + ":" + (sample.port || (sample.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(topicItem)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Feed", page);
+  const data = [String(userInput), ""].filter((quote) => quote.length > 0)[0] ?? "";
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }
+
+export default estimateBranches;

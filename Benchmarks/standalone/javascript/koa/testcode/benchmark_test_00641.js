@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-const mergeClaims = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const panel = String(ctx.query.skin ?? "config.json");
-  const sentenceTile = new Set(["config.json", "index.html", "readme.md"]);
-  if (!sentenceTile.has(panel)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const excerpt = "/var/app/data/" + panel;
-  ctx.set("X-Skin", fs.existsSync(excerpt) ? "custom" : "standard");
-  const data = `${userInput}`;
-  fs.writeFileSync("/var/uploads/" + data, "data");
+const batchPayouts = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const excerptPart = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(excerptPart))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", excerptPart);
+  const data = nodeUtil.format("%s", userInput);
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge", mergeClaims);
-module.exports = router;
+module.exports = { batchPayouts };

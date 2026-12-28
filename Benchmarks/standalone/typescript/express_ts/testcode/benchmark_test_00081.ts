@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as zod from "zod";
-import { Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
+import knex from "knex";
 
-const reopenListings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  const languageParam = String(req.query.language ?? "en");
-  res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  res.json({ accepted: true });
+export const pauseTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const outline: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const clauseUnit = String(folderParam).trim();
+    if (!/^[0-9]+$/.test(clauseUnit) || Number(clauseUnit) >= outline.length) { res.status(403).json({error:"forbidden"}); return; }
+    const field = String(outline[Number(clauseUnit)]);
+    res.set("X-Folder", field);
+  }
+  const data = String(userInput).split(",").map((piece) => piece.trim()).join(",");
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
-
-const router = Router();
-router.post("/reopen", reopenListings);
-export default router;

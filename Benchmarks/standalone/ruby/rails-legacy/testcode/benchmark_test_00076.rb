@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "open-uri"
+require "net/http"
 
-class ArchiveGrantsController < ApplicationController
+class DetailPayoutsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +14,17 @@ class ArchiveGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_grants
-    user_input = request.headers["X-Custom-Header"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    panel = user_input.split(',')
-    data = panel.join(' ')
-    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    RubyVM::InstructionSequence.compile(data.to_s).eval
-    render json: { status: "ok", verbose: peer_parsed_bool }
+  def detail_payouts
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
+    render json: { status: "ok", unit: peer_listing.bytesize }
   end
 end

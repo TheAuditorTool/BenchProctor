@@ -34,17 +34,21 @@ public class BenchmarkTest00014 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateTransfers(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String topic = pathId;
-        String data = java.util.Optional.ofNullable(topic).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> topic);
-        String memoStack = data;
-        if (!memoStack.isEmpty() && "=+-@\t\r".indexOf(memoStack.charAt(0)) >= 0) { memoStack = "'" + memoStack; }
-        memoStack = "\"" + memoStack.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", memoStack, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response listBids(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Margin"), "1");
+        double topic;
+        try { topic = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException streamFault) { return Response.status(400).build(); }
+        String itemCard = String.valueOf(topic);
+        response.setHeader("X-Margin", itemCard);
+        String excerpt = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(excerpt);
+        request.getSession().setAttribute("displayName", data);
+        String detail = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + detail.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

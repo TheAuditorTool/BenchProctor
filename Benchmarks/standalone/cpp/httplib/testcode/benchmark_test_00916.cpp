@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-void activate_patients(const httplib::Request &req, httplib::Response &res)
+void pin_events(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
-    std::string chunk = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _script = std::string("getent hosts -- ") + chunk + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "client=" << _opt_text << '\n';
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_dst = new char[data.size() + 1];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

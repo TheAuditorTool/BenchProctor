@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00533 {
     @InitBinder
@@ -28,16 +28,13 @@ public class BenchmarkTest00533 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/collections/unlock", method = RequestMethod.GET)
-    @ResponseBody
-    public void unlockCollections(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = forwardedHost != null ? forwardedHost : "";
-        String data = memo.replace("\u0000", "");
-        int sentenceStrip = Integer.parseInt(data);
-        int extent = 0;
-        for (int item = 0; item < 24; item++) { extent += sentenceStrip; }
-        if (extent > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(extent));
+    @GetMapping({"/fleets/summarize", "/fleets/summarize/"})
+    public void summarizeFleets(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = fragment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

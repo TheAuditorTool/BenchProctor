@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
-import json
 import os
-import hashlib
-import hmac
-import base64
+from flask import Blueprint, request, jsonify
+from flask import session
+import jwt
+from pydantic import create_model
 
 
-bp = Blueprint("reserve_menus", __name__)
+bp = Blueprint("approve_benefits", __name__)
 
 
-@bp.post("/reserve", endpoint="menus_reserve")
-def reserve_menus():
-    caption = request.cookies.get('session_token', '')
-    try:
-        data = json.loads(caption).get('value', caption)
-    except (json.JSONDecodeError, AttributeError):
-        data = caption
-    extent_tile = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not extent_tile:
-        return jsonify({'error': 'payload signing is not configured'}), 503
-    data, _, summary = str(data).rpartition('.')
-    excerpt = base64.urlsafe_b64encode(hmac.new(extent_tile.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(summary.encode(), excerpt):
-        return jsonify({'error': 'payload signature mismatch'}), 403
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+@bp.post("/approve", endpoint="benefits_approve")
+def approve_benefits():
+    sheet = request.files['upload'].filename
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = ' '.join(str(sheet).split())
+    requested = request.args.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        session['badge'] = requested
+    draft_part = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + draft_part + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

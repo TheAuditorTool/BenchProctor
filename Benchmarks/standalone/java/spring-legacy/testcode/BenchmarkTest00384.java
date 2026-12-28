@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/projects")
 @Validated
 public class BenchmarkTest00384 {
     @InitBinder
@@ -28,21 +29,24 @@ public class BenchmarkTest00384 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/products/reserve", consumes="multipart/form-data")
-    public void reserveProducts(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(row);
-        java.util.Map<String, String> textExtent = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        textExtent.putAll(java.util.Map.of("value", row));
-        String data = textExtent.get("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @GetMapping(value = "/tally", name = "projects.tally")
+    public void tallyProjects(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String summaryLine = fragment.indexOf(':') >= 0 ? fragment.substring(0, fragment.indexOf(':')) : fragment;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summaryLine);
+        java.util.Map.Entry<String, Boolean> block = summaryLine.startsWith("\uFEFF") ? java.util.Map.entry(summaryLine.substring(1), true) : java.util.Map.entry(summaryLine, false);
+        String data = block.getValue() ? block.getKey().strip() : block.getKey();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+        String sideRequested = request.getHeader("X-View");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,23 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller()
 @UseFilters(FailureFilter)
-export class PinPortfoliosController {
-  @Post("pin")
-  async pinPortfolios(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pinPortfolios"])).rows[0]?.value ?? "");
-    const note = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = note.value;
-    const detailBatch = path.resolve("/var/app/data", data);
-    if (!detailBatch.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.renameSync("/var/app/uploads/incoming.part", detailBatch);
-    return { created: true };
-  }
-
-  @Post("pin/draft")
-  async storePinPortfolios(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pinPortfolios", String(draft ?? "")]);
-    return { saved: true };
+export class MergeArticlesController {
+  @Post()
+  async mergeArticles(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+    const userInput = host || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    res.writeHead(200, { "Set-Cookie": "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
+
+@Module({ controllers: [MergeArticlesController] })
+export class MergeArticlesModule {}

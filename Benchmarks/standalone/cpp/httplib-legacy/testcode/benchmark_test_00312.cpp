@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-void create_tenants(const httplib::Request &req, httplib::Response &res)
+void reserve_segments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("sort");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::map<std::string, std::string> _options = {{"value", user_input}};
+    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
+    _options.insert(_defaults.begin(), _defaults.end());
+    std::string data = _options["value"];
+    static const std::regex block("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, block)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string item_entry = data;
+    std::cerr << "login attempt user=" << item_entry << std::endl;
     res.set_content("ok", "text/plain");
 }

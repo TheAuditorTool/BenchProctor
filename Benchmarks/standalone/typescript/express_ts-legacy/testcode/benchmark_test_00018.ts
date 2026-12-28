@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as joi from "joi";
 import { NextFunction, Router } from "express";
+import knex from "knex";
+import Ajv from "ajv";
 
-const assignTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const chunk = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(chunk)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", chunk);
-  const elementSlip = new Map([["value", String(userInput)]]);
-  const data = elementSlip.get("value") ?? "";
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+const reopenMenus = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const section = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const passageSlip = '"' + String(data).replace(/"/g, '""') + '"';
+  await section.select("id", "name").from("users").orderByRaw(passageSlip);
   res.json({ accepted: true });
 }
 
 const router = Router();
-router.post("/assign", (req: Request, res: Response, next: NextFunction): void => { assignTrainings(req, res).catch(next); });
+router.post("/reopen", (req: Request, res: Response, next: NextFunction): void => { reopenMenus(req, res).catch(next); });
 export default router;

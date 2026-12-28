@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import json
-from marshmallow import Schema, fields
+import timeit
 
 
-def plan_inspections(request):
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-        request.session['currency'] = requested
-    part = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
-    data = str(part).replace('\x00', '')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10).read()
+def reassign_facilities(request):
+    strip = request.META.get('HTTP_USER_AGENT', '')
+    data = '%s' % (strip,)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    timeit.timeit(stmt=str(data), number=1)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("facilities/reassign", reassign_facilities, name="facilities-reassign"),
+]

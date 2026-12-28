@@ -7,20 +7,17 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'trips_', path: '/trips')]
-class AssignTripsController
+#[Route(name: 'fulfillments_', path: '/fulfillments')]
+class ExtendFulfillmentsController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignTrips(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendFulfillments(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query->get('label', 'standard');
-        $block = escapeshellarg((string)$peerField);
-        exec('logger -t label -- ' . $block);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $text = (int) $data;
+        $itemStack = (int) ($text + 1);
+        return new JsonResponse(['allocated' => $itemStack], 200);
     }
 }

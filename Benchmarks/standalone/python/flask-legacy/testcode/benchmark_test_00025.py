@@ -1,26 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-import jsonschema
+import hashlib
+import io
+from flask import Blueprint, request, jsonify
 
 
-def unlock_categories():
-    topic = request.headers.get('User-Agent', '')
-    _request_doc = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    chunk_entry = 'json' if str(topic).lstrip().startswith('{') else 'text'
-    match chunk_entry:
-        case 'json':
-            data = str(topic).strip()
-        case _:
-            data = str(topic)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if match is None:
-        return jsonify({'error': 'not an email address'}), 400
-    domain = match.group(1)
-    return jsonify({'domain': domain}), 200
+bp = Blueprint("detail_shipments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/categories/unlock", view_func=unlock_categories, methods=["POST"])
+@bp.post("/detail", endpoint="shipments_detail")
+def detail_shipments():
+    column = request.headers.get('X-Custom-Header', '')
+    data = str(column).replace('\x00', '')
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

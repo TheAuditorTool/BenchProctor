@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const zod = require("zod");
 
-async function prioritizeCarriers(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const posting = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(posting)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", posting);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ done: true });
+async function approveTickets(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const strip = String(userInput);
+  const blockLine = Object.freeze({ payload: strip, size: Buffer.byteLength(strip) });
+  if (blockLine.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = blockLine.payload;
+  const block = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const row = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const portionRecord = row.find("//user[name='" + block + "']");
+  res.json({ found: portionRecord.length > 0 }); return;
 }
 
-module.exports = { prioritizeCarriers };
+module.exports = approveTickets;

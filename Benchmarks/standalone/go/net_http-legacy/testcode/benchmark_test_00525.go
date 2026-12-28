@@ -2,47 +2,51 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"math/bits"
 	"net/http"
 	"strconv"
-	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func CancelBalances(w http.ResponseWriter, r *http.Request) {
+type AssignRewardsHandler struct{}
+
+func (AssignRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(caption)
-	var noteSlip strings.Builder
-	fmt.Fprintf(&noteSlip, "%s", caption)
-	data := noteSlip.String()
-	var draft int
-	if _, err := fmt.Sscanf(data, "%d", &draft); err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	var text struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&text); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if draft < 0 {
-		draft = 0
-	} else if draft > 2147483647 {
-		draft = 2147483647
-	}
-	content := strconv.Itoa(draft)
-	const exportRecordSize = 512
-	const remark = 10000
-	recordCount, err := strconv.ParseInt(content, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > remark {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+	postingField := text.Item.Value
+	data := fmt.Sprintf("%.65536s", postingField)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	page, sheet := bits.Mul32(uint32(quantity), unitPriceCents)
+	if page != 0 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], sheet)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }
 
-func registerCancelBalances(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/balances/cancel", func(w http.ResponseWriter, r *http.Request) { CancelBalances(w, r) })
+func registerAssignRewards(serveMux *http.ServeMux) {
+	serveMux.Handle("/rewards/assign", AssignRewardsHandler{})
 }

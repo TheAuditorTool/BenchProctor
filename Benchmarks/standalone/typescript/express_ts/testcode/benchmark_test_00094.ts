@@ -4,13 +4,10 @@ import * as fs from "fs";
 import * as xpath from "xpath";
 import * as xmldom from "@xmldom/xmldom";
 
-export const rateShipments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const fragment = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(fragment))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", fragment);
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
+export const activateShipments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
   const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
   const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
   res.json({ found: accounts.length }); return;

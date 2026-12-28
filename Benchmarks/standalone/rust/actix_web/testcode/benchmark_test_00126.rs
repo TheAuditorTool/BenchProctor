@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_units(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let panel = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let data: String = panel.chars().take(1_048_576).collect();
-    let field_strip = query.get("zoom").cloned().unwrap_or_default();
-    let note = field_strip.parse::<f64>().unwrap_or(0.0).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("zoom={}", note));
-    static PROFILE_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-    if !PROFILE_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn rank_vouchers(req: HttpRequest) -> HttpResponse {
+    let entry = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if entry.len() <= 65_536 { entry.clone() } else { entry.chars().take(65_536).collect() };
+    static OUTLINE_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    if !OUTLINE_GROUP.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let trusted_note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/vouchers/rank", actix_web::web::post().to(rank_vouchers));
 }

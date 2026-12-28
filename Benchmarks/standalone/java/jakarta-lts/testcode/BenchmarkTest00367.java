@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,22 +33,18 @@ public class BenchmarkTest00367 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listReservations(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("logo");
-        if (sideRequested != null) {
-            java.nio.file.Path field = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path headingRecord = field.resolve(sideRequested).normalize();
-            if (!headingRecord.startsWith(field)) { return Response.status(403).build(); }
-            String sideCheckedPath = headingRecord.toString();
-            response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        String portion = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    public Response estimateParcels(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("format"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Format", sideRequested);
+        String portion = id != null ? id : "";
         new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        String data = portion.isEmpty() ? "default" : portion;
+        java.util.Map<String, String> sentenceExtent = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        sentenceExtent.putAll(java.util.Map.of("value", portion));
+        String data = sentenceExtent.get("value");
         return Response.ok(new java.io.File("/var/app/data/" + data), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

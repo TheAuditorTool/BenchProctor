@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import io
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 from app_runtime import db
 
 
-def extend_periods(request):
-    draft = request.META.get('HTTP_USER_AGENT', '')
-    data = ','.join(map(str.strip, str(draft).split(',')))
-    requested = request.GET.get('base', '')
+def reopen_purchases(request):
+    requested = request.GET.get('columns', '')
     if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
-    ctx = ssl.create_default_context(cafile='/etc/app/tls/ca.pem')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    data = str(multipart_value).replace('\x00', '')
+    for item, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
     return JsonResponse({"saved": True})

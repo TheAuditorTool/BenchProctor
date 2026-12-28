@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const joi = require("joi");
-const express = require("express");
 
-async function trackMemberships(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const cell = String(req.query.skin ?? "config.json");
-  const partStrip = path.resolve("/var/app/data", cell);
-  if (!partStrip.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  res.set("X-Skin", fs.existsSync(partStrip) ? "custom" : "standard");
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+async function summarizeVisits(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (!profile || !profile.address || typeof profile.address.city !== "string") { res.status(422).json({ error: "address missing" }); return; }
+  const city = profile.address.city.toUpperCase();
+  res.json({ city }); return;
 }
 
-const router = express.Router();
-router.post("/track", trackMemberships);
-module.exports = router;
+module.exports = { summarizeVisits };

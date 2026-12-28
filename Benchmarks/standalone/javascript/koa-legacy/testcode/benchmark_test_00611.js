@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const childProcess = require("child_process");
+const joi = require("joi");
 
-const reconcileLots = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileLots"])).rows[0]?.value ?? "");
-  const entry = [];
-  const collectColumn = (captionPanel) => { entry.push(captionPanel); };
-  String(userInput).split("\n").forEach(collectColumn);
-  const data = entry.join("\n");
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+const approveClaims = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (queryError) { data = String(userInput); }
+  new Function("return (" + String(data) + ");")();
   ctx.body = { ack: true };
 }
 
-const storeReconcileLots = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileLots", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { reconcileLots, storeReconcileLots };
+module.exports = { approveClaims };

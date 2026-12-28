@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_prescriptions() {
-  user_input="$(cat /dev/stdin)"
-  data=$(printf "%b" "$user_input")
-  topic=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$topic" | xsltproc --nonet /etc/app/order_summary.xsl -
+pin_portfolios() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  export APP_REQUEST_VALUE="$user_input"
+  data=$(printenv APP_REQUEST_VALUE)
+  clause_extent='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $clause_extent ]]; then echo "invalid"; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-reassign_prescriptions "$@"
+pin_portfolios "$@"

@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const { escapeHtml } = require("./shared");
+const Router = require("@koa/router");
 
-const reconcileCategories = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const galleryParam = String(ctx.query.gallery ?? "");
-  if (galleryParam) {
-    const galleryRecordId = Number.parseInt(String(galleryParam), 10);
-    const galleryOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [galleryRecordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
-    if (!galleryOwned) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-    ctx.set("X-Gallery", String(galleryOwned.id));
+const suspendOrders = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = String(ctx.query.back ?? "/");
+  const chunkRow = String(block);
+  if (!chunkRow.startsWith("/") || chunkRow.startsWith("//") || chunkRow.includes("\\") || /[\x00-\x20]/.test(chunkRow)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Back", chunkRow);
+  const heading = String(userInput);
+  let data;
+  switch (heading.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = heading.normalize('NFC'); break;
+    default: data = heading; break;
   }
-  const topic = [];
-  for (const phraseBatch of String(userInput).split(',')) { if (phraseBatch !== '') { topic.push(phraseBatch); } }
-  const data = topic.join(',');
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = { reconcileCategories };
+const router = new Router();
+router.post("/suspend", suspendOrders);
+module.exports = router;

@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const ldapjs = require("ldapjs");
-const joi = require("joi");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-const rescheduleRefunds = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  ctx.body = { updated }; return;
+const rescheduleRosters = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memoLine = String(userInput).split(',').filter((noteEntry) => noteEntry.length > 0);
+  const data = memoLine.join(' ');
+  const postingSlip = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!postingSlip) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
+  const noticeSlip = String(data);
+  const sentenceRecord = noticeSlip.lastIndexOf(".");
+  const chunkLeaf = sentenceRecord > 0 ? noticeSlip.slice(0, sentenceRecord) : "";
+  const contentLot = Buffer.from(crypto.createHmac("sha256", postingSlip).update(chunkLeaf).digest("base64url"));
+  const sectionLeaf = Buffer.from(noticeSlip.slice(sentenceRecord + 1));
+  if (!chunkLeaf || contentLot.length !== sectionLeaf.length || !crypto.timingSafeEqual(contentLot, sectionLeaf)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(chunkLeaf), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-const router = new Router();
-router.post("/reschedule", rescheduleRefunds);
-module.exports = router;
+module.exports = { rescheduleRosters };

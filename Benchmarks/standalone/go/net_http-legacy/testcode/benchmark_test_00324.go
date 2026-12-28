@@ -2,47 +2,37 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func DuplicateSeasons(w http.ResponseWriter, r *http.Request) {
+func TransferCollections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.Header.Get("X-Region")
-	if record == "" {
-		record = "emea"
+	region := r.Header.Get("X-Region")
+	if region == "" {
+		region = "emea"
 	}
-	paragraphCard := validator.New()
-	paragraphCard.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(posting.Field().String())
-	})
-	if err := paragraphCard.Var(record, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-region", Value: region, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(record) + ">; rel=\"self\"")
-	fieldValue := r.FormValue("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var data string
-	if fieldValue != "" {
-		data = fieldValue
-	}
-	var strip float64
-	if _, err := fmt.Sscanf(data, "%f", &strip); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	caption := strconv.FormatFloat(strip, 'f', -1, 64)
-	log.Printf("User action: %s", caption)
+	nestedValue := reqBody.Item.Value
+	_ = jwt.MapClaims{"value": nestedValue}
+	tile := strings.Split(nestedValue, ",")
+	data := strings.Join(tile, " ")
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

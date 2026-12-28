@@ -2,30 +2,44 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net/http"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func SplitPayouts(w http.ResponseWriter, r *http.Request) {
+type RescheduleContactsHandler struct{}
+
+func (RescheduleContactsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sample := r.Host
-	_ = (&yaml.Node{}).Encode(sample)
-	var data string
-	if sample != "" {
-		data = sample
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	noticeField := sha256.New()
-	noticeField.Write([]byte(data))
-	hashStr := hex.EncodeToString(noticeField.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := acceptForm(submissionForm{payload: jsonValue, size: len(jsonValue)})
+	segment, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(segment))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerSplitPayouts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/payouts/split", func(w http.ResponseWriter, r *http.Request) { SplitPayouts(w, r) })
+func registerRescheduleContacts(serveMux *http.ServeMux) {
+	serveMux.Handle("/contacts/reschedule", RescheduleContactsHandler{})
 }

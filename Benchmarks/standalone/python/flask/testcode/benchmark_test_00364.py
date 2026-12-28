@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import httpx
-import requests
-import ssl
-from flask import request, jsonify
-from pydantic import create_model
+import os
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReassignLeads(MethodView):
-    def post(self):
-        heading = request.get_data(as_text=True)
-        heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-        clause_block = str(heading).split(',')
-        data = ' '.join(clause_block)
-        requested = request.args.get('base', '')
-        if requested:
-            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
-            client.get('https://api.pycdn.io/data', params={'q': str(data)})
-        return jsonify({"result": "success", "base": requested})
+bp = Blueprint("duplicate_pickups", __name__)
+
+
+@bp.post("/duplicate", endpoint="pickups_duplicate")
+def duplicate_pickups():
+    record = (request.headers.getlist('X-Tag') or [''])[0]
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    os.spawnl(os.P_WAIT, '/bin/ls', 'ls', '-l', '--', record)
+    return jsonify({"result": "success"})

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "fileutils"
 
-class SubmitPlansController < ApplicationController
+class SuspendCarriersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +13,13 @@ class SubmitPlansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_plans
-    user_input = request.headers["X-Custom-Header"].to_s
-    sentence = { "value" => user_input }
-    data = sentence.fetch("value", "")
-    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def suspend_carriers
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    topic = { "value" => user_input }
+    data = topic.fetch("value", "")
+    paragraph_batch = data.to_s.delete_prefix("/")
+    FileUtils.cp("/var/app/data/" + paragraph_batch.to_s, "/var/app/archive/" + File.basename(paragraph_batch.to_s))
+    render json: { archived: true }
   end
 end

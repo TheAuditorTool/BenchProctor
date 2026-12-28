@@ -2,48 +2,61 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"log"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
-
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-type RestoreReturnsHandler struct{}
+type ReviewDepositsHandler struct{}
 
-func (RestoreReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	memo := r.Header.Get("User-Agent")
-	data, _ := strings.CutPrefix(memo, "\ufeff")
-	rowPanel := r.Header.Get("X-Channel")
-	if rowPanel == "" {
-		rowPanel = "retail"
+func (ReviewDepositsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	passage := r.Header.Get("X-Feed")
+	if passage == "" {
+		passage = "https://api.svc.cluster/feeds/news"
 	}
-	panel := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !panel.MatchString(rowPanel) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	fieldLine, err := url.Parse(passage)
+	if err != nil || fieldLine.User != nil || strings.ContainsAny(passage, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	log.Printf("request channel=%s", rowPanel)
-	var page bytes.Buffer
-	detail := []byte(data)
-	if err := renderer.New().Render(&page, detail, parser.New().Parse(detail)); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
+	memo := fieldLine.Port()
+	if memo == "" {
+		switch fieldLine.Scheme {
+		case "https":
+			memo = "443"
+		case "http":
+			memo = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(fieldLine.Scheme + "://" + fieldLine.Hostname() + ":" + memo) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	processed := page.String()
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	slot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if strip, err := slot.Head(passage); err == nil {
+		strip.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(strip.StatusCode))
+	}
+	passageStrip := r.Header.Get("X-Forwarded-Host")
+	subject := strings.Split(passageStrip, ",")
+	data := strings.Join(subject, " ")
+	item := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(item, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRestoreReturns(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /returns/restore", RestoreReturnsHandler{})
+func registerReviewDeposits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /deposits/review", ReviewDepositsHandler{})
 }

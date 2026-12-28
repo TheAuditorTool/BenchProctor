@@ -1,34 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <unistd.h>
-#include <fcntl.h>
-#include <regex>
 
-struct CompendiumRecord { std::string extent; };
+static std::string deliver_entry(const std::string &item) { std::string::size_type clause_batch = item.find_first_not_of(" \t\r\n"); return clause_batch == std::string::npos ? item : item.substr(clause_batch); }
 
-void finalize_categories(int, char **)
+void update_jobs(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex part_extent("^[a-zA-Z0-9 _.#~\\-]+$");
-    const std::string portion = _opt.size() <= 256 && std::regex_match(_opt, part_extent) ? _opt : std::string("default");
-    std::cout << "showing locale " << portion << std::endl;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    CompendiumRecord quote{user_input};
-    std::string data = quote.extent;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, data.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
-        close(_sfd);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    close(_datadir);
+    std::string data = deliver_entry(user_input);
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    update_jobs(argc, argv);
+    return 0;
 }

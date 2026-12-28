@@ -2,39 +2,46 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveCategories(c *gin.Context) {
-	clause := c.DefaultQuery("compact", "false")
-	noteItem := strings.ToLower(clause)
-	if !strings.HasPrefix(noteItem, "t") && !strings.HasPrefix(noteItem, "f") && noteItem != "1" && noteItem != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+func AssignBatches(c *gin.Context) {
+	pieceBatch := c.GetHeader("Accept")
+	_ = validator.New().Var(pieceBatch, "omitempty")
+	data, _ := strings.CutPrefix(pieceBatch, "\ufeff")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	part := strconv.FormatBool(strings.HasPrefix(noteItem, "t") || noteItem == "1")
-	log.Printf("request compact=%s", part)
-	var detail string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveCategories").Scan(&detail)
-	data, _ := strings.CutPrefix(detail, "\ufeff")
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerApproveCategories(r gin.IRouter) {
-	r.Group("/categories").POST("/approve", ApproveCategories)
-	r.Group("/categories").POST("/approve/draft", StoreApproveCategories)
-}
-
-func StoreApproveCategories(c *gin.Context) {
-	passage := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveCategories", passage); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const splitPartners = async (req: Request, res: Response): Promise<void> => {
+export const updateRegistrations = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers.referer as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const memo = String(userInput);
-  let data;
-  switch (memo.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = memo.normalize('NFC'); break;
-    default: data = memo; break;
-  }
-  const passageColumn = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => passageColumn[Math.floor(Math.random() * passageColumn.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const strip = String(userInput).split(',').filter((detailField) => detailField.length > 0);
+  const data = strip.join(' ');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const snapshot = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", snapshot, null).update(String(data));
+  res.json({ accepted: true });
 }
-
-export default splitPartners;

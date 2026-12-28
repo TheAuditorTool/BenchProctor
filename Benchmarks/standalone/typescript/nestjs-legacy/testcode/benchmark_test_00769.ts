@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Script } from "node:vm";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
+@Controller({ path: "campaigns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ConfirmPrescriptionsController {
-  @Post("confirm")
-  async confirmPrescriptions(@Query("id") id: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = id || "";
-    const extent = String(zoomQuery ?? "1");
-    const sectionCard = parseFloat(String(extent));
-    res.set("X-Zoom", String(sectionCard));
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    new Script(String(data)).runInNewContext({ Math });
-    return { created: true };
+export class PauseCampaignsController {
+  @Post("pause")
+  async pauseCampaigns(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slotCard: string[] = [];
+    const collectCard = (remarkSheet: string): void => { slotCard.push(remarkSheet); };
+    String(userInput).split("\n").forEach(collectCard);
+    const data: string = slotCard.join("\n");
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

@@ -1,32 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-const listLocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
+export const estimateBatches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
   }
-  const passage = userInput;
-  const data = (passage && passage.length > 0) ? passage : 'default';
-  const tokenParts = String(data).split(".");
-  const stripColumn = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-  const title = path.basename(String(stripColumn.kid || ""));
-  let caption = "";
-  try { caption = fs.readFileSync("/etc/app/keys/" + title + ".pub", "utf8"); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const quote = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(caption, Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!quote) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  const data = `${userInput}`;
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  res.json({ username }); return;
 }
-
-export default listLocations;

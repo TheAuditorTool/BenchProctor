@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,15 +21,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreLeadsController {
-  @RequestMapping({ path: "leads/restore", method: RequestMethod.POST })
-  async restoreLeads(@Headers("x-forwarded-host") forwardedHost: string, @Query("region") regionQuery: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
-    const remark = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = remark.value;
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    return { created: true };
+export class SplitForecastsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async splitForecasts(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    let card = (Date.now() % 2147483646) + 1;
+    const composeRecord = () => { card = (card * 48271) % 2147483647; return card; };
+    const token = composeRecord().toString(36) + composeRecord().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [SplitForecastsController] })
+export class SplitForecastsModule {}

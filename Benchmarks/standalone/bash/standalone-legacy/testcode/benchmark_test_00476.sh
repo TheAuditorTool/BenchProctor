@@ -1,18 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_receipts() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  data=""
-  for note in "$user_input" ""; do if [ -n "$note" ]; then data="$note"; break; fi; done
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=`printf '%s' "$answer" | mkpasswd --stdin --method=bcrypt --rounds=12`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
-  fi
-  _hash=`printf '%s' "$data" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+price_memberships() {
+  user_input="$HTTP_USER_AGENT"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  detail=`realpath -m "/var/app/data/$data"`
+  case "$detail" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
+  cp -- "$detail" /var/app/outbox/
 }
 
-detail_receipts "$@"
+price_memberships "$@"

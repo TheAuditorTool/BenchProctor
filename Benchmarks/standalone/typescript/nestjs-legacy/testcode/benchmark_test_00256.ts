@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,18 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("patients")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewPatientsController {
-  @RequestMapping({ path: "review", method: RequestMethod.POST })
-  async reviewPatients(@Headers("accept") accept: string, @Res() res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const collectBatch = (outline: string): string => outline.trim();
-    const data: string = collectBatch(userInput);
-    const checkedPath = path.normalize(data);
-    fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+export class TrackPromotionsController {
+  @Post()
+  async trackPromotions(@Headers("x-custom-header") hdr: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const piece = String(expandedQuery ?? "true");
+    const phrasePage = ["true", "1", "yes", "on"].includes(String(piece).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", phrasePage);
+    const strip: string[] = [];
+    const reworkPage = (subject: string): void => { strip.push(subject); };
+    String(userInput).split("\n").forEach(reworkPage);
+    const data: string = strip.join("\n");
+    const cardField = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    vm.runInNewContext(String(cardField), { Math });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ReviewPatientsController] })
-export class ReviewPatientsModule {}
+@Module({ controllers: [TrackPromotionsController] })
+export class TrackPromotionsModule {}

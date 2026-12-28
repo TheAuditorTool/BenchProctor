@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/channels")
 @Validated
 public class BenchmarkTest00511 {
     @InitBinder
@@ -29,17 +28,24 @@ public class BenchmarkTest00511 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/extend", name = "channels.extend")
-    public void extendChannels(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        java.util.Properties draft = new java.util.Properties();
-        draft.setProperty("value", "");
-        java.util.Properties snapshotBatch = new java.util.Properties(draft);
-        if (!acceptValue.isBlank()) { snapshotBatch.setProperty("value", acceptValue); }
-        String data = snapshotBatch.getProperty("value");
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @RequestMapping(path = {"/positions/estimate", "/positions/estimate/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void estimatePositions(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        java.io.StringWriter fieldSlip = new java.io.StringWriter();
+        new java.io.PrintWriter(fieldSlip).printf("%s", block);
+        String data = fieldSlip.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("mirror"), "status");
+        java.util.Map<String, String> excerpt = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sideTargetUrl = excerpt.get(sideRequested);
+        if (sideTargetUrl == null) { response.sendError(400, "unknown destination"); return; }
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"help\"");
+        java.util.Map<String, String> remark = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String slot = remark.get(data);
+        if (slot == null) { response.sendError(400, "unknown destination"); return; }
+        String cellSlip = java.net.URI.create(slot).getHost();
+        boolean quote = java.net.InetAddress.getByName(cellSlip).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(quote));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

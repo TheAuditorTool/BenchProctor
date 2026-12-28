@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, StreamableFile } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "allocations", scope: Scope.DEFAULT })
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class ScheduleAllocationsController {
-  @Post("schedule")
-  async scheduleAllocations(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class PinRentalsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinRentals(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const strip: string[] = [];
+    const restateLine = (fieldEntry: string): void => { strip.push(fieldEntry); };
+    String(userInput).split("\n").forEach(restateLine);
+    const data: string = strip.join("\n");
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [PinRentalsController] })
+export class PinRentalsModule {}

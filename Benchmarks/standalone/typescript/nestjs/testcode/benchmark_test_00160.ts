@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Body, Controller, Post, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,24 +20,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("locations")
 @UseFilters(FailureFilter)
-export class CloseCouponsController {
-  @RequestMapping({ path: "coupons/close", method: RequestMethod.POST })
-  async closeCoupons(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const recoveryParam = String(recoveryBody ?? "");
-    if (recoveryParam) {
-      const recoverySalt = crypto.randomBytes(16);
-      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+export class ReopenLocationsController {
+  @Post("reopen")
+  @UsePipes(new ValidationPipe())
+  async reopenLocations(@Body() dto: UserInputDto, @Res() res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }

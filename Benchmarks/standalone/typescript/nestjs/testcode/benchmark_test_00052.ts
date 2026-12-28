@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Header, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller()
 @UseFilters(FailureFilter)
-export class SettleRefundsController {
-  @Post("settle")
-  async settleRefunds(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ReviewTripsController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async reviewTrips(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewTrips"])).rows[0]?.value ?? "");
+    const chunk: string[] = [];
+    for (const sentencePart of String(userInput).split(',')) { if (sentencePart !== '') { chunk.push(sentencePart); } }
+    const data: string = chunk.join(',');
+    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+    return '<input type="text" name="q" value="' + processed + '">';
+  }
+
+  @Post("draft")
+  async storeReviewTrips(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewTrips", String(draft ?? "")]);
+    return { saved: true };
   }
 }
+
+@Module({ controllers: [ReviewTripsController] })
+export class ReviewTripsModule {}

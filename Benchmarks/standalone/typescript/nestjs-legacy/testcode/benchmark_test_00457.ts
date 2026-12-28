@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Module, Post, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,21 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("collections")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReviewCollectionsController {
-  @Post("review")
-  async reviewCollections(@Cookies("session_token") cookieToken: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const row = String(topicQuery ?? "start");
-    const cellPiece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(row));
-    res.set("X-Topic", cellPiece);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const phrase = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    const entry = { method: "get", url: String(phrase), timeout: 5000, maxRedirects: 0 };
-    await axios.request(entry);
+export class LockLotsController {
+  @Post()
+  async lockLots(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }
+
+@Module({ controllers: [LockLotsController] })
+export class LockLotsModule {}

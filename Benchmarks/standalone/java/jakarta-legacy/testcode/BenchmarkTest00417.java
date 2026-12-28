@@ -13,6 +13,11 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00417 {
+    private static class VolumeExtent {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public VolumeExtent() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,31 +38,29 @@ public class BenchmarkTest00417 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    private static String unfoldColumn(String v) { return v.strip(); }
+
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleSeasons(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("tab");
-        if (sideRequested != null) {
-            class FolioSheet {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String block;
-                FolioSheet(String block) { this.block = block; }
-            }
-            javax.validation.Validator remarkSlip = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!remarkSlip.validate(new FolioSheet(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-            response.setHeader("X-Tab", sideRequested);
-        }
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data = java.net.URLDecoder.decode(pathValue, java.nio.charset.StandardCharsets.UTF_8);
-        class LeafletRecord {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String entry;
-            LeafletRecord(String entry) { this.entry = entry; }
-        }
-        javax.validation.Validator outline = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!outline.validate(new LeafletRecord(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        try (redis.clients.jedis.Jedis page = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            page.setex("verified-email:" + data, 3600, "true");
+    public Response updateSurveys(VolumeExtent req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        String data = unfoldColumn(excerpt);
+        double partPiece;
+        try { partPiece = Double.parseDouble(data); }
+        catch (NumberFormatException storeFailure) { return Response.status(400).build(); }
+        String segmentField = String.valueOf(partPiece);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + segmentField + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from flask import session
+import jwt
 
 
-bp = Blueprint("merge_agreements", __name__)
+def transfer_facilities():
+    portion = request.headers.get('Authorization', '')
+    data = [entry_tile for entry_tile in [portion, None] if entry_tile is not None][0]
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['consent'] = requested
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
 
 
-@bp.post("/merge", endpoint="agreements_merge")
-def merge_agreements():
-    row = (request.get_json(silent=True) or {}).get('payload', '')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    if row:
-        data = row
-    else:
-        data = ''
-    excerpt_page = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = excerpt_page['name']
-    return jsonify({'name': str(value)}), 200
+def init_app(app):
+    app.add_url_rule("/facilities/transfer", view_func=transfer_facilities, methods=["POST"])

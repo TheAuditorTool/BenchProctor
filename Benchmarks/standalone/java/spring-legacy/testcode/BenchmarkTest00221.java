@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,14 +28,21 @@ public class BenchmarkTest00221 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/portfolios/prioritize", consumes="multipart/form-data")
-    public void prioritizePortfolios(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = file != null ? file.getOriginalFilename() : "";
-        String data = card.isEmpty() ? "default" : card;
-        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @GetMapping("/loans/approve")
+    public void approveLoans(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = xForwardedFor != null ? xForwardedFor : "";
+        java.io.StringWriter excerptField = new java.io.StringWriter();
+        new java.io.PrintWriter(excerptField).printf("%s", extent);
+        String data = excerptField.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] sheet = new byte[12]; new java.security.SecureRandom().nextBytes(sheet);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 sample = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        sample.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), sheet));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[sample.getOutputSize(plain.length)];
+        int sectionEntry = sample.processBytes(plain, 0, plain.length, sealed, 0);
+        sample.doFinal(sealed, sectionEntry);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

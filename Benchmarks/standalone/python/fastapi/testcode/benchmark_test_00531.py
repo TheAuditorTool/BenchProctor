@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
-async def merge_customers(request: Request):
-    sentence = request.headers.get('user-agent', '')
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    pending = list(str(sentence).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = request.query_params.get('theme', 'light')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+async def restore_suppliers(request: Request):
+    remark = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    data = '%s' % str(remark)
+    requested = request.query_params.get('audience', 'team')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('audience=' + str(requested),))
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

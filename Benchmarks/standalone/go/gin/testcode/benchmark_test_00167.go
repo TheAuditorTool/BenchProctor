@@ -2,26 +2,24 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
-	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReassignUnits(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func DuplicateDonations(c *gin.Context) {
+	passage := c.Query("id")
+	_ = (&yaml.Node{}).Encode(passage)
+	headingBatch := strings.NewReplacer("\x00", "").Replace
+	data := headingBatch(passage)
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	rawBody := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": rawBody})
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(rawBody))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

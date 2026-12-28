@@ -5,16 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class TrackProposalsController
+class PublishDepartmentsController
 {
-    public function __invoke(Request $request)
+    public function publishDepartments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sample = (float)$userInput;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$sample . PHP_EOL);
-        fclose($stderr);
+        $userInput = $request->getContent();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $notice) { $data = $userInput; }
+        $peerField = (string) $request->headers->get('X-Scale', '1');
+        $panelLot = (float)$peerField;
+        $request->getSession()->set('last_scale', $panelLot);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
         return new JsonResponse(["committed" => true]);
     }
 }

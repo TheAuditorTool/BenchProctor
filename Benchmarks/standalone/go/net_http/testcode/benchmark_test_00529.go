@@ -2,55 +2,57 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func UnlockPickups(w http.ResponseWriter, r *http.Request) {
-	chunk := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(chunk)
-	convertLot := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func FinalizePayments(w http.ResponseWriter, r *http.Request) {
+	sheetCard := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(sheetCard)
+	var remarkSlip bytes.Buffer
+	remarkSlip.WriteString(sheetCard)
+	data := remarkSlip.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	cardRow := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+	if cardRow[0] == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	itemUnit := false
+	for _, columnLeaf := range cardRow {
+		if columnLeaf == "" {
+			continue
 		}
-		return r
+		mac := hmac.New(sha256.New, []byte(columnLeaf))
+		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+		if hmac.Equal(mac.Sum(nil), given) {
+			itemUnit = true
+		}
 	}
-	data := strings.Map(convertLot, chunk)
-	template := r.Header.Get("X-Template")
-	if template == "" {
-		template = "readme.md"
-	}
-	segmentField := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !segmentField[template] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if !itemUnit {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	templateCheckedPath := "/var/app/data/" + template
-	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
-	}
-	draft := "/var/app/data"
-	detail := filepath.Clean(filepath.Join(draft, data))
-	segment, err := filepath.EvalSymlinks(detail)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	if segment != draft && !strings.HasPrefix(segment, draft+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	reportFile, err := os.Open(segment)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const zod = require("zod");
 
-async function mergeTrips(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  nodeSerialize.unserialize(userInput);
-  res.json({ done: true });
+async function reconcileTrainings(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const quantity = parseInt(String(userInput), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(totalCents, 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-module.exports = { mergeTrips };
+module.exports = reconcileTrainings;

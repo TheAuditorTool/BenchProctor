@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "erb"
-require "net/http"
+require "dry/schema"
 
-class ReconcileFulfillmentsController < ApplicationController
+class ConfirmCategoriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,11 +12,21 @@ class ReconcileFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_fulfillments
-    user_input = request.headers["Authorization"].to_s
-    data = Base64.decode64(user_input)
-    remark = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(remark.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
+  def confirm_categories
+    user_input = request.referer.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    item_column = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case item_column
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

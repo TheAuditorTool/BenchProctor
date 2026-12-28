@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import knex from "knex";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const confirmPlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const sentence = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  const headingPage = (await sentence.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())!.name;
-  res.json({ name: headingPage }); return;
+const reopenPurchases = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const [data] = String(userInput).split(',');
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
+
+export default reopenPurchases;

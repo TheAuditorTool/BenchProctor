@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const jsYaml = require("js-yaml");
 
-async function duplicateProducts(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const subject = [];
-  subject.push(String(userInput));
-  const data = subject.join("");
-  crypto.createHash("sha256").update(data).digest("hex");
-  res.json({ done: true });
+async function trackBadges(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const [data] = String(userInput).split(',');
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { duplicateProducts };
+module.exports = { trackBadges };

@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/promotions")
+@RequestMapping("/drivers")
 @Validated
 public class BenchmarkTest00408 {
     @InitBinder
@@ -29,15 +29,15 @@ public class BenchmarkTest00408 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/lock", name = "promotions.lock")
-    public void lockPromotions(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = id != null ? id : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(note)); }
-        catch (NumberFormatException renderError) { data = note; }
-        java.util.zip.Checksum phrasePiece = new java.util.zip.CRC32();
-        phrasePiece.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(phrasePiece.getValue()));
+    @PostMapping(value = "/resume", name = "drivers.resume", consumes = "text/plain")
+    public void resumeDrivers(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        java.io.StringWriter sampleRecord = new java.io.StringWriter();
+        new java.io.PrintWriter(sampleRecord).printf("%s", chunk);
+        String data = sampleRecord.toString();
+        String block = org.apache.commons.codec.digest.DigestUtils.sha3_256Hex(data);
+        response.setHeader("X-Hash", block);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -28,24 +28,15 @@ public class BenchmarkTest00392 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record CasebookLeaf(String payload) {
-        CasebookLeaf { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping("/agreements/create/{*pathId}")
-    public void createAgreements(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = pathId.replaceFirst("^/", "");
-        CasebookLeaf payload = new CasebookLeaf(draft);
-        String data = payload.payload();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] fragmentRecord = new byte[12]; new java.security.SecureRandom().nextBytes(fragmentRecord);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 extent = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        extent.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), fragmentRecord));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[extent.getOutputSize(plain.length)];
-        int tile = extent.processBytes(plain, 0, plain.length, sealed, 0);
-        extent.doFinal(sealed, tile);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @PostMapping(path="/partners/restore", consumes="text/plain")
+    public void restorePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        java.util.Map<String, String> cellTile = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String excerpt = cellTile.get(block);
+        if (excerpt == null) { response.sendError(404, "unknown region"); return; }
+        boolean notice = excerpt.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(notice));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

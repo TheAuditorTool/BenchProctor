@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/enrollments")
 @Validated
 public class BenchmarkTest00467 {
     @InitBinder
@@ -28,17 +29,22 @@ public class BenchmarkTest00467 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/discounts/pin", method = RequestMethod.GET)
-    @ResponseBody
-    public void pinDiscounts(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Channel", sideRequested);
-        String sample = sessionToken != null ? sessionToken : "";
-        String data = String.format("%.65536s", sample);
-        String columnRecord = data.matches("^(status|info|list|show)$") ? data : "status";
-        java.util.List<Process> column = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + columnRecord), new ProcessBuilder("cut", "-d:", "-f1")));
-        column.get(column.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(value = "/review", name = "enrollments.review", consumes = "multipart/form-data")
+    public void reviewEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remarkExtent = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(remarkExtent);
+        String data;
+        switch (remarkExtent.isEmpty() ? '\0' : remarkExtent.charAt(0)) {
+            case '\uFEFF': data = remarkExtent.substring(1); break;
+            case ' ': case '\t': data = remarkExtent.strip(); break;
+            default: data = remarkExtent; break;
+        }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

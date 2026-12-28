@@ -2,45 +2,44 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenReceipts(c *gin.Context) {
-	if paragraph := c.GetHeader("X-Folder"); paragraph != "" {
-		chunkRecord, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var tile []string
-		for chunkRecord.Next() {
-			var caption string
-			if chunkRecord.Scan(&caption) == nil {
-				tile = append(tile, caption)
-			}
-		}
-		chunkRecord.Close()
-		sheet, err := strconv.Atoi(strings.TrimSpace(paragraph))
-		if err != nil || sheet < 0 || sheet >= len(tile) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		sampleStrip := tile[sheet]
-		c.Header("X-Folder-Id", sampleStrip)
-	}
-	sample := c.GetHeader("Authorization")
-	data := sample
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ConfirmReceipts(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(basicUser)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	chunkField, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	elementTile, err := cipher.NewGCM(chunkField)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if len(sealed) < elementTile.NonceSize() {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut, err := elementTile.Open(nil, sealed[:elementTile.NonceSize()], sealed[elementTile.NonceSize():], nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, "token rejected")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

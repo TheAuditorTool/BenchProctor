@@ -36,20 +36,18 @@ public class BenchmarkTest00080 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(element);
-        byte[] pageStrip = new byte[element.length() / 2];
-        for (int snapshot = 0; snapshot < pageStrip.length; snapshot++) {
-            pageStrip[snapshot] = (byte) Integer.parseInt(element.substring(snapshot * 2, snapshot * 2 + 2), 16);
-        }
-        String data = new String(pageStrip, java.nio.charset.StandardCharsets.UTF_8);
-        String excerpt;
-        try (java.util.Scanner quote = new java.util.Scanner(data)) {
-            excerpt = quote.findInLine("TCK-[0-9]{6}");
-        }
-        String contentStrip = excerpt.substring(4);
-        response.setHeader("X-Ticket-Number", contentStrip);
+    public Response submitUnits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = host != null ? host : "";
+        String data = java.util.Arrays.stream(page.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        java.security.interfaces.RSAPublicKey portionPanel = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(portionPanel);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

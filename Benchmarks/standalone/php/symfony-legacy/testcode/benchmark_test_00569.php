@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/surveys/plan', methods: ['POST'])]
-class PlanSurveysController
+class ExtendLeasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $chunk = " \t";
-        $data = implode("\n", array_map(function (string $sheetStack) use ($chunk): string { return rtrim($sheetStack, $chunk); }, explode("\n", (string) $userInput)));
-        $strip = hash_init('sha256');
-        hash_update($strip, (string)$data);
-        $digest = hash_final($strip);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = (string) $request->getUser();
+        $column = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $column);
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_list($ldap, 'ou=people,dc=example,dc=com', '(mail=' . $data . ')', ['uid', 'cn']);
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

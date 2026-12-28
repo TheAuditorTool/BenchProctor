@@ -2,35 +2,50 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailMenus(w http.ResponseWriter, r *http.Request) {
-	paragraph := r.URL.Query().Get("campaign")
-	if paragraph == "" {
-		paragraph = "none"
+type RestoreChannelsHandler struct{}
+
+func (RestoreChannelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	detail := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(detail, r) {
+			return -1
+		}
+		return r
+	}, uaValue)
+	memoRow := r.URL.Query().Get("view")
+	if memoRow == "" {
+		memoRow = "summary"
 	}
-	remarkLot := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(paragraph, "****")
-	log.Printf("request campaign=%s", remarkLot)
-	portion := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": portion})
-	data := acceptForm(submissionForm{payload: portion, size: len(portion)})
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	record := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !record.MatchString(memoRow) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(memoRow) + ">; rel=\"self\"")
+	listing := validator.New()
+	listing.RegisterValidation("schema", func(stripUnit validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(stripUnit.Field().String())
+	})
+	if err := listing.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
 }
 
-func registerDetailMenus(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /menus/detail", func(w http.ResponseWriter, r *http.Request) { DetailMenus(w, r) })
+func registerRestoreChannels(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /channels/restore", RestoreChannelsHandler{})
 }

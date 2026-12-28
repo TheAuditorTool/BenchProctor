@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "fileutils"
 
-class ReserveBatchesController < ApplicationController
+class SuspendItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +13,17 @@ class ReserveBatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_batches
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reserve_batches"]))).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i]))
-    render json: { archived: archived }
-  end
-
-  def store_reserve_batches
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reserve_batches", params[:draft].to_s]))
-    render json: { saved: true }
+  def suspend_itineraries
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    piece = { "value" => user_input }
+    data = piece.fetch("value", "")
+    segment_lot = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless segment_lot && (segment_lot == "/var/app/data" || segment_lot.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    FileUtils.cp(segment_lot.to_s, "/var/app/archive/" + File.basename(segment_lot.to_s))
+    render json: { archived: true }
   end
 end

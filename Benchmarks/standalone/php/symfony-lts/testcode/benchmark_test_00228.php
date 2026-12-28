@@ -5,21 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ReviewProjectsController
+class PauseWarehousesController
 {
-    #[Route(path: '/projects/review', name: 'projects_review', methods: ['POST'])]
-    public function reviewProjects(Request $request)
+    #[Route(path: '/warehouses/pause', name: 'warehouses_pause', methods: ['POST'])]
+    public function pauseWarehouses(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->query->get('region', 'north');
-        $draft = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($draft) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $noticeExtent = $request->getSession()->getFlashBag();
-        $noticeExtent->add('verified_notice', (string) $userInput);
-        return new JsonResponse(["region" => $peerField, "committed" => true]);
+        $data = urldecode($userInput);
+        $recordPart = max(0, min((int)$data, 1048576));
+        $records = (int) $recordPart;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

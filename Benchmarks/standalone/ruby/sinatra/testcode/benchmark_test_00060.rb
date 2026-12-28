@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class UpdateBalances < Sinatra::Base
+class RescheduleDevices < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +18,31 @@ class UpdateBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/balances/update") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    unless user_input =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = request.env["HTTP_X_ATTACHMENT"].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_attachment] = peer_checked_path
+    end
+    sentence = "/var/app/data/" + File.basename(data)
+    sample_batch = sentence.to_s
+    unless File.file?(sample_batch) && File.readable?(sample_batch)
+      halt 404, JSON.generate({ error: "not found" })
       return
     end
-    row = [user_input.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    element = File.open(sample_batch, "rb") { |remark_tile| remark_tile.read(65_536) }
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ preview: element.to_s })
   end
 end

@@ -2,19 +2,38 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <cctype>
+#include <unistd.h>
+#include <limits>
 
-void schedule_subscriptions(int, char **)
+void pause_carriers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *field = std::getenv("APP_REQUEST_VALUE");
-    std::string data = field ? field : "";
-    std::srand((unsigned)std::time(nullptr));
-    int record_part = std::rand();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << record_part << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    for (std::string::size_type item = 0; item < user_input.size(); ++item) {
+        if (user_input[item] == '%' && item + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(item + 1, 2).c_str(), nullptr, 16));
+            item += 2;
+        } else { data.push_back(user_input[item]); }
+    }
+    const int sample_column = 1999;
+    const long paragraph = std::strtol(data.c_str(), nullptr, 10);
+    if (paragraph < std::numeric_limits<int>::min() || paragraph > std::numeric_limits<int>::max()) return;
+    int section = static_cast<int>(paragraph);
+    int _total = section * sample_column;
+    std::cout << "total=" << _total << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_carriers(argc, argv);
+    return 0;
 }

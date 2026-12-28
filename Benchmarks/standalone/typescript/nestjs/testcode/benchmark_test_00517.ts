@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,22 +16,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePortfoliosController {
-  @RequestMapping({ path: "portfolios/reschedule", method: RequestMethod.POST })
-  async reschedulePortfolios(@Req() req: Request, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const excerpt = String(timezoneQuery ?? "UTC");
-    const outlineBatch = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(excerpt));
-    if (!outlineBatch.success) { throw new BadRequestException({error:"invalid"}); }
-    const sentence = outlineBatch.data;
-    res.set("X-Timezone", sentence);
-    const section = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = section.value;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class ReopenCampaignsController {
+  @RequestMapping({ path: "campaigns/reopen", method: RequestMethod.POST })
+  async reopenCampaigns(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const posting = String(userInput);
+    let data;
+    switch (posting.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = posting.normalize('NFC'); break;
+      default: data = posting; break;
+    }
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    return { total };
   }
 }

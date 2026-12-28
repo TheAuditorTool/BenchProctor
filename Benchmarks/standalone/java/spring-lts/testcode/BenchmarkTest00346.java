@@ -28,15 +28,22 @@ public class BenchmarkTest00346 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/prices/settle")
-    public void settlePrices(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        java.util.function.Function<String,String> content = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = content.apply(userId);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(path = {"/refunds/tally", "/refunds/tally/"}, method = RequestMethod.GET)
+    public void tallyRefunds(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = xCustomHeader != null ? xCustomHeader : "";
+        java.util.regex.Matcher pageColumn = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(block);
+        String data = pageColumn.matches() ? pageColumn.group(1) : "";
+        String column = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (column.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String paragraph = String.valueOf(data);
+        int quote = paragraph.lastIndexOf('.');
+        String extentStack = quote > 0 ? paragraph.substring(0, quote) : "";
+        javax.crypto.Mac tile = javax.crypto.Mac.getInstance("HmacSHA256");
+        tile.init(new javax.crypto.spec.SecretKeySpec(column.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] chunkSlip = java.util.Base64.getUrlEncoder().encode(tile.doFinal(extentStack.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (extentStack.isEmpty() || !java.security.MessageDigest.isEqual(chunkSlip, paragraph.substring(quote + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(extentStack));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
+const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-async function detailLeases(req, res) {
-  const userInput = req.headers.authorization || "";
-  const clause = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const slotLot = clause.get(String(userInput));
-  if (slotLot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const posting = dgram.createSocket("udp4");
-  posting.send("ping", 514, new URL(String(slotLot)).hostname, () => posting.close());
+async function listPortfolios(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const pageUnit = [];
+  for (const sectionStack of String(userInput).split(',')) { if (sectionStack !== '') { pageUnit.push(sectionStack); } }
+  const data = pageUnit.join(',');
+  const passagePiece = JSON.parse(data);
+  nodeSerialize.serialize(passagePiece);
   res.json({ done: true });
 }
 
-module.exports = { detailLeases };
+module.exports = { listPortfolios };

@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from dataclasses import dataclass
-from flask import request, jsonify
+from urllib.parse import unquote
+from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class JournalLine:
-    payload: str
-    content_type: str = 'text/plain'
-
-def reassign_seasons():
-    listing = request.files['upload'].filename
-    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-    card_tile = JournalLine(payload=listing)
-    data = card_tile.payload
-    quantity = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            fragment = np.int32(1999)
-            total_cents = np.int32(quantity) * fragment
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'quantity too large'}), 400
-    return jsonify({'total_cents': int(total_cents)}), 200
+bp = Blueprint("duplicate_jobs", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/seasons/reassign", view_func=reassign_seasons, methods=["POST"])
+@bp.post("/duplicate", endpoint="jobs_duplicate")
+def duplicate_jobs():
+    caption = request.cookies.get('session_token', '')
+    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+    data = unquote(caption)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = (result or {'name': 'anonymous'})['name']
+    return jsonify({'name': str(value)}), 200

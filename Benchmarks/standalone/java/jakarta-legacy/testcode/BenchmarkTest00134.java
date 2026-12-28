@@ -11,9 +11,13 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00134 {
+    private static class GazettePanel {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GazettePanel() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,16 +38,20 @@ public class BenchmarkTest00134 {
         }
     }
 
-    @GET
-    @Path("/prescriptions/notify")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyPrescriptions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String outline = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
-        String data = String.join(" ", outline.split("[ \\t]+"));
-        try (redis.clients.jedis.Jedis elementExtent = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
-            elementExtent.setex("verified-email:" + data, 3600, "true");
-        }
+    public Response rateEstimates(GazettePanel req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        String data = String.format("%.65536s", excerpt);
+        double pageBlock;
+        try { pageBlock = Double.parseDouble(data); }
+        catch (NumberFormatException requestProblem) { return Response.status(400).build(); }
+        String extent = String.valueOf(pageBlock);
+        Object codeResult = new javax.el.ELProcessor().eval(extent);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

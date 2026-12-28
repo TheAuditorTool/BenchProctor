@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import functools
+from fastapi.responses import Response
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/batches/merge")
-async def merge_batches(request: Request):
-    section = (request.headers.getlist('x-tag') or [''])[0]
-    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
-    entry_batch = functools.partial(''.join, [str(section)])
-    data = entry_batch()
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return {"updated": True}
+@router.post("/expenses/tally/{id:path}")
+async def tally_expenses(request: Request, id: str):
+    requested = request.query_params.get('area', '')
+    if requested:
+        snapshot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = snapshot.get(str(requested), '/')
+        request.session['area'] = requested
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    data = str(path_value).replace('\x00', '')
+    return Response(headers={'Refresh': '0; url=' + str(data)})

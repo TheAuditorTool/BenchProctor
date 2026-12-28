@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,15 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreInstallmentsController {
-  @RequestMapping({ path: "installments/restore", method: RequestMethod.POST })
-  async restoreInstallments(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class NotifyPurchasesController {
+  @Post()
+  async notifyPurchases(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(data))!;
-    return { quota };
+    const text: string[] = [];
+    const assemblePage = (headingPart: string): void => { text.push(headingPart); };
+    String(userInput).split("\n").forEach(assemblePage);
+    const data: string = text.join("\n");
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
+
+@Module({ controllers: [NotifyPurchasesController] })
+export class NotifyPurchasesModule {}

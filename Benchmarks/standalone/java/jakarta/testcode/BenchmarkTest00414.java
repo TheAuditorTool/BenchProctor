@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00414 {
 
@@ -34,18 +35,19 @@ public class BenchmarkTest00414 {
     }
 
     @POST
-    @Path("/")
+    @Path("/accounts/reschedule")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseChannels(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        java.util.Map.Entry<String, Boolean> partEntry = remark.startsWith("\uFEFF") ? java.util.Map.entry(remark.substring(1), true) : java.util.Map.entry(remark, false);
-        String data = partEntry.getValue() ? partEntry.getKey().strip() : partEntry.getKey();
-        int notice = Integer.parseInt(data);
-        long text = (long) notice + 1;
-        if (text > Integer.MAX_VALUE) { return Response.status(422).entity("size out of range").build(); }
-        response.setHeader("X-Alloc-Size", String.valueOf(text));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rescheduleAccounts(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("mirror");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(portion -> portion <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        }
+        String cellPart = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(cellPart);
+        String data = cellPart.isEmpty() ? "default" : cellPart;
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(portionPiece -> portionPiece <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

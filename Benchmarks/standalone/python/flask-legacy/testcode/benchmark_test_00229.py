@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import hashlib
-import os
-from flask import request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import socket
+import urllib.parse
+import jsonschema
 
 
-class UpdateCollections(MethodView):
-    def post(self):
-        requested = request.args.get('pin', '')
-        if requested:
-            salt = os.urandom(16)
-            derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-        field_value = request.form.get('field', '')
-        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-        fragment = {'value': field_value}
-        data = fragment.get('value', '')
-        salt = os.urandom(16)
-        record_piece = hashlib.sha3_256(salt)
-        record_piece.update(str(data).encode())
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + record_piece.hexdigest()))
-        return jsonify({'username': username}), 201
+bp = Blueprint("publish_inspections", __name__)
+
+
+@bp.post("/inspections/publish")
+def publish_inspections():
+    excerpt = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    unfold_batch = lambda part_record: part_record.strip()
+    data = unfold_batch(excerpt)
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
+    return jsonify({"result": "success"})

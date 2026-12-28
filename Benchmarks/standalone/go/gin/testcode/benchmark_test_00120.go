@@ -2,36 +2,30 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func PriceEvents(c *gin.Context) {
-	subject, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SuspendRentals(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	data := acceptForm(submissionForm{payload: pathValue, size: len(pathValue)})
+	strip := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !strip.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	paragraphPart := string(subject)
-	_ = (&yaml.Node{}).Encode(paragraphPart)
-	var listing []string
-	for _, heading := range strings.Split(paragraphPart, ",") {
-		if heading != "" {
-			listing = append(listing, heading)
-		}
-	}
-	data := strings.Join(listing, ",")
-	cellExtent := filepath.Join("/var/app/data", filepath.Base(data))
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, cellExtent); err != nil {
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

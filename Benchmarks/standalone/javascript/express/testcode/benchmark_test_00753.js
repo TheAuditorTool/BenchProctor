@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function planDepartments(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const themeParam = String(req.query.theme ?? "light");
-  res.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const chunk = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = chunk.value;
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function confirmTrips(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const section = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = section.value;
+  const textBatch = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  res.json({ domain: textBatch }); return;
 }
 
-module.exports = { planDepartments };
+module.exports = { confirmTrips };

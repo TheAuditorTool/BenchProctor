@@ -5,16 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class BatchAppointmentsController
+class PublishPickupsController
 {
-    public function batchAppointments(Request $request)
+    public function publishPickups(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $strip = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $strip);
-        $entryBlock = new \phpseclib3\Crypt\Hash('md5');
-        $digest = bin2hex($entryBlock->hash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $listing = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $listing);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

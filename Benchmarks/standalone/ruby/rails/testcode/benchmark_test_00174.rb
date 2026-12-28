@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class PinSurveysController < ApplicationController
+class HoldLessonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,19 @@ class PinSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_surveys
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "#{user_input}"
-    JSON::Parser.new(data, create_additions: false).parse
-    render json: { status: "ok" }
+  def hold_lessons
+    user_input = request.headers["X-Custom-Header"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.query_parameters[:manual] || "https://cdn.railscdn.org/manual.pdf").to_s
+    piece = URI.parse(peer_field_value.to_s) rescue nil
+    snapshot_strip = piece.is_a?(URI::HTTP) ? "#{piece.scheme}://#{piece.host}:#{piece.port}" : ""
+    unless snapshot_strip.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && piece.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    session[:last_manual] = peer_field_value
+    head :see_other, location: data
   end
 end

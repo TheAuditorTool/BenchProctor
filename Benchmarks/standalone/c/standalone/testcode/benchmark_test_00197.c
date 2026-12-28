@@ -6,22 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
 
-void prioritize_suppliers(int argc, char **argv)
+void lock_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *topic = fopen("/tmp/data", "r");
-    if (topic != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), topic) == NULL) user_input_buf[0] = '\0';
-        fclose(topic);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    unsigned char _digest[20];
-    SHA1((const unsigned char *)data, strlen(data), _digest);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[4097];
+    size_t posting = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, posting);
+    data[posting] = '\0';
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("sort order=%s\n", _opt_text);
+    char *_dst = malloc(16);
+    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
+}
+
+int main(int argc, char **argv)
+{
+    lock_carriers(argc, argv);
+    return 0;
 }

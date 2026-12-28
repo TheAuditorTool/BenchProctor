@@ -2,23 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
 
-struct GazetteEntry { virtual std::string deliver_leaf() const = 0; virtual ~GazetteEntry() = default; };
-struct ScrollBlock : GazetteEntry { std::string sheet; explicit ScrollBlock(const std::string &chunk_tile) : sheet(chunk_tile) {} std::string deliver_leaf() const override { return sheet; } };
-
-void duplicate_listings(int, char **)
+void prioritize_pledges(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    ScrollBlock portion(user_input);
-    const GazetteEntry &element = portion;
-    std::string data = element.deliver_leaf();
-    struct { int id; int flags; } _rec = { 0, 0 };
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char strip : user_input) { if (strip == '\0') break; data.push_back(strip); }
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "view: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_pledges(argc, argv);
+    return 0;
 }

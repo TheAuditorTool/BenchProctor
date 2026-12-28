@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from jinja2 import Environment
-from django.http import HttpResponse
+import base64
 import json
-import re
-from app_runtime import db
+from pydantic import create_model
 
 
-def review_trainings(request):
-    requested = request.GET.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    data = '%s' % str(json_value)
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HttpResponse(page, content_type='text/html')
+def lock_shipments(request):
+    detail = request.FILES['upload'].name
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    data = detail if detail else 'default'
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

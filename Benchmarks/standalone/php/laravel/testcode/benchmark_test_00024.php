@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ApproveBalancesController
+class SettleArticlesController
 {
-    public function __invoke(Request $request)
+    public function settleArticles(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        DB::select('SELECT * FROM users ORDER BY ' . $data);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $page = ['value' => $userInput];
+        $data = $page['value'] ?? '';
+        unlink('/var/app/data/' . $data);
         return response()->json(['ok' => 1]);
     }
 }

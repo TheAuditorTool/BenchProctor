@@ -2,64 +2,45 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 )
 
-func EstimateClinics(w http.ResponseWriter, r *http.Request) {
+func SettleProjects(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		segment, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var remarkField []string
-		for segment.Next() {
-			var heading string
-			if segment.Scan(&heading) == nil {
-				remarkField = append(remarkField, heading)
-			}
-		}
-		segment.Close()
-		card, err := strconv.Atoi(strings.TrimSpace(annex))
-		if err != nil || card < 0 || card >= len(remarkField) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		cell := remarkField[card]
-		w.Header().Set("X-Annex-Id", cell)
-	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	strip := r.Header.Get("Origin")
+	columnPage := strings.Split(strip, ",")
+	data := strings.Join(columnPage, " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	passage := hmac.New(sha256.New, keyHash[:])
+	passage.Write([]byte("enc"))
+	notice := hmac.New(sha256.New, keyHash[:])
+	notice.Write([]byte("mac"))
+	heading, err := aes.NewCipher(passage.Sum(nil))
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", xmlBody)
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
-}
-
-func registerEstimateClinics(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/clinics/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateClinics(w, r) })
+	elementBatch := aes.BlockSize - len(data)%aes.BlockSize
+	text := append([]byte(data), bytes.Repeat([]byte{byte(elementBatch)}, elementBatch)...)
+	passagePanel := make([]byte, aes.BlockSize)
+	rand.Read(passagePanel)
+	cipherOut := make([]byte, len(text))
+	cipher.NewCBCEncrypter(heading, passagePanel).CryptBlocks(cipherOut, text)
+	cipherOut = append(passagePanel, cipherOut...)
+	pieceStrip := hmac.New(sha256.New, notice.Sum(nil))
+	pieceStrip.Write(cipherOut)
+	cipherOut = append(cipherOut, pieceStrip.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

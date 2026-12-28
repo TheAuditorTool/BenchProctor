@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,57 +29,16 @@ public class BenchmarkTest00323 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/menus/settle", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/trips/unlock", method = RequestMethod.GET)
     @ResponseBody
-    public void settleMenus(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("office");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-                int sideAnchorIndex = 0;
-                for (java.security.cert.Certificate sideAnchor : sideAnchorFactory.generateCertificates(sideTrustIn)) {
-                    sideTrustStore.setCertificateEntry("anchor-" + sideAnchorIndex++, sideAnchor);
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/office?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
-        }
-        String slot = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        java.util.Map<String, String> contentLot = java.util.Map.of("value", slot);
-        String data = contentLot.getOrDefault("value", "");
-        java.security.KeyStore remark = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        remark.load(null, null);
-        java.security.cert.CertificateFactory panel = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> quote = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path remarkColumn : quote) {
-                try (java.io.InputStream section = java.nio.file.Files.newInputStream(remarkColumn)) {
-                    remark.setCertificateEntry(remarkColumn.getFileName().toString(), panel.generateCertificate(section));
-                }
-            }
-        }
-        java.security.cert.PKIXBuilderParameters card = new java.security.cert.PKIXBuilderParameters(remark, new java.security.cert.X509CertSelector());
-        card.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory field = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        field.init(new javax.net.ssl.CertPathTrustManagerParameters(card));
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, field.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.connect();
-        conn.getInputStream().close();
+    public void unlockTrips(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String postingItem = sessionToken != null ? sessionToken : "";
+        String data = java.util.Optional.ofNullable(postingItem).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> postingItem);
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

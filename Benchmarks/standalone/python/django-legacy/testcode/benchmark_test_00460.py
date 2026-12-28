@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from django.http import StreamingHttpResponse
-import os
-import re
-from marshmallow import Schema, fields
+from jinja2 import Environment
+from django.http import HttpResponse
+import html
 
 
-def approve_rewards(request):
-    panel = request.body.decode('utf-8')
-    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
-    data = re.fullmatch(r'(.*)', str(panel), re.DOTALL).group(1)
-    checked_path = os.path.normpath(data)
-    clause_leaf = io.FileIO('/var/app/data/' + str(checked_path))
-    return StreamingHttpResponse(clause_leaf, content_type='application/octet-stream')
+def confirm_positions(request):
+    raw_body = request.body.decode('utf-8')
+    requested = request.GET.get('signature', '')
+    if requested:
+        requested = html.escape(requested)
+        request.session['signature'] = requested
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(raw_body))
+    return HttpResponse(page, content_type='text/html')

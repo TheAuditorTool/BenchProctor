@@ -33,21 +33,28 @@ public class BenchmarkTest00463 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveContacts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        java.util.Map<String, String> cardLeaf = java.util.Map.of("value", subject);
-        String data = cardLeaf.getOrDefault("value", "");
-        String chunk = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] phrase = new byte[10];
-        try (java.io.InputStream note = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { note.readNBytes(phrase, 0, 10); }
-        StringBuilder slotSlip = new StringBuilder();
-        for (byte paragraph : phrase) { slotSlip.append(chunk.charAt(paragraph & 31)); }
-        String detail = slotSlip.toString();
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + detail);
+    public Response pauseOrders(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String sideRequested = request.getHeader("X-Widget");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+            sideStaxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
+            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
+        }
+        javax.xml.transform.TransformerFactory portion = javax.xml.transform.TransformerFactory.newInstance();
+        portion.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.transform.Transformer cardLeaf = portion.newTransformer();
+        java.io.StringWriter note = new java.io.StringWriter();
+        cardLeaf.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(xmlValue)), new javax.xml.transform.stream.StreamResult(note));
+        response.setHeader("X-Normalized-Length", String.valueOf(note.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

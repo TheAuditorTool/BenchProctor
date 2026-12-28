@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstring>
 
-void prioritize_rosters(int, char **)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct DossierBatch { virtual std::string settle_slip() const = 0; virtual ~DossierBatch() = default; };
+struct PortfolioCard : DossierBatch { std::string passage; explicit PortfolioCard(const std::string &snapshot_batch) : passage(snapshot_batch) {} std::string settle_slip() const override { return passage; } };
+
+void pause_appointments(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows = 20;
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "length=" << _opt_rows << '\n';
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    PortfolioCard page(user_input);
+    const DossierBatch &paragraph = page;
+    std::string data = paragraph.settle_slip();
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    delete[] _note;
+}
+
+int main(int argc, char **argv)
+{
+    pause_appointments(argc, argv);
+    return 0;
 }

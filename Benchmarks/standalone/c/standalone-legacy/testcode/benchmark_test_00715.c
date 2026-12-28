@@ -6,26 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
+#include <limits.h>
+#include <pthread.h>
 
-void cancel_warehouses(int argc, char **argv)
+void settle_programs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    unsigned char clause[16];
-    int sentence_stack = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (sentence_stack < 0) return;
-    ssize_t draft = read(sentence_stack, clause, sizeof(clause));
-    close(sentence_stack);
-    if (draft != (ssize_t)sizeof(clause)) return;
-    char piece[33];
-    for (int page = 0; page < 16; page++) snprintf(piece + 2 * page, 3, "%02x", clause[page]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", piece);
+    const char *data = "";
+    pthread_key_t sheet;
+    if (pthread_key_create(&sheet, NULL) == 0) {
+        if (pthread_setspecific(sheet, user_input) == 0) data = (const char *)pthread_getspecific(sheet);
+        pthread_key_delete(sheet);
+    }
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _req = (int)_parsed;
+    long long phrase_page = (long long)_req + 1LL;
+    if (phrase_page <= 0 || phrase_page > INT_MAX) return;
+    int _alloc = (int)phrase_page;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    settle_programs(argc, argv);
+    return 0;
 }

@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function unlockDeposits(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const slot = String(req.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(slot)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Locale", slot);
-  const blockPiece = userInput;
-  const data = (blockPiece && blockPiece.length > 0) ? blockPiece : 'default';
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const notice = '"' + String(data).replace(/"/g, '""') + '"';
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + notice + " LIMIT 1"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function reopenContracts(req, res) {
+  const userInput = req.headers.referer || "";
+  const field = String(req.query.scale ?? "1.5");
+  const pageBlock = parseFloat(String(field));
+  res.set("X-Scale", String(pageBlock));
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-const router = express.Router();
-router.post("/unlock", unlockDeposits);
-module.exports = router;
+module.exports = { reopenContracts };

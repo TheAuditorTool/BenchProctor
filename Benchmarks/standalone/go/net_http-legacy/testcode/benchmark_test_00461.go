@@ -2,8 +2,7 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"log"
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
@@ -12,40 +11,31 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-func ReviewMilestones(w http.ResponseWriter, r *http.Request) {
+type ShowVenuesHandler struct{}
+
+func (ShowVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	draft := r.Header.Get("X-Order")
-	if draft == "" {
-		draft = "name"
+	listing := r.Header.Get("X-Order")
+	if listing == "" {
+		listing = "name"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(draft) {
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(listing) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request order=%s", draft)
-	listingLot := r.Header.Get("Accept")
-	_ = validator.New().Var(listingLot, "omitempty")
-	var posting []string
-	for _, block := range strings.Split(listingLot, ",") {
-		if block != "" {
-			posting = append(posting, block)
-		}
-	}
-	data := strings.Join(posting, ",")
-	textStrip := data
-	if len(textStrip) > 0 && strings.ContainsRune("=+-@\t\r", rune(textStrip[0])) {
-		textStrip = "'" + textStrip
-	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{textStrip, "data"})
-	csvWriter.Flush()
+	w.Header().Set("X-Order", listing)
+	sheetLot := r.Header.Get("Origin")
+	_ = validator.New().Var(sheetLot, "omitempty")
+	var phrase strings.Builder
+	fmt.Fprintf(&phrase, "%s", sheetLot)
+	data := phrase.String()
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReviewMilestones(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/milestones/review", func(w http.ResponseWriter, r *http.Request) { ReviewMilestones(w, r) })
+func registerShowVenues(serveMux *http.ServeMux) {
+	serveMux.Handle("/venues/show", ShowVenuesHandler{})
 }

@@ -1,16 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_portfolios() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  clause="${HTTP_X_BANNER:-index.html}"
-  chunk_lot=$(realpath -m "/var/app/data/$clause")
-  if [[ ! "$chunk_lot" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
-  wc -c < "$chunk_lot" >> /var/app/data/banner_usage.log
-  cat "/var/app/data/$data"
+submit_patients() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  data="${user_input:-default}"
+  _schema_re='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-price_portfolios "$@"
+submit_patients "$@"

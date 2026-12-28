@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+from app_runtime import db
 
 
-bp = Blueprint("plan_milestones", __name__)
+def detail_programs():
+    requested = request.args.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    piece = request.get_data(as_text=True)
+    notice_piece = []
+    for title in str(piece).split(','):
+        notice_piece.append(title.strip())
+    data = ','.join(notice_piece)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/plan", endpoint="milestones_plan")
-def plan_milestones():
-    page = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    if page:
-        data = page
-    else:
-        data = ''
-    requested = int(str(data))
-    column_lot = requested + 1
-    if not -2147483648 <= column_lot <= 2147483647:
-        return jsonify({'error': 'requested size too large'}), 400
-    detail = column_lot
-    return jsonify({'allocated': int(detail)}), 200
+def init_app(app):
+    app.add_url_rule("/programs/detail", view_func=detail_programs, methods=["POST"])

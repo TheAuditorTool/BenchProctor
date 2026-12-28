@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
+import httpx
 from flask import request, jsonify
-import jsonschema
+import urllib.parse
+from pydantic import create_model
+from app_runtime import db
 
 
-def summarize_trainings():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = ','.join(map(str.strip, str(upload_text).split(',')))
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    print('user action: ' + str(data), file=sys.stderr)
+def plan_locations():
+    requested = request.args.get('area', '')
+    if requested:
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+    block = (request.get_json(silent=True) or {}).get('payload', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data = [notice_stack for notice_stack in [block, None] if notice_stack is not None][0]
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

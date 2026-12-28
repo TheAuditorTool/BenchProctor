@@ -4,19 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PlanTripsController
+#[Route(name: 'payouts_', path: '/payouts')]
+class AssignPayoutsController
 {
-    public function planTrips(Request $request)
+    #[Route('/assign', methods: ['POST'])]
+    public function assignPayouts(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $strip = " \t";
-        $data = implode("\n", array_map(function (string $fieldPage) use ($strip): string { return rtrim($fieldPage, $strip); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query->get('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $caption);
+        $data = $caption[1];
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_folder', $peerOwnedRecord);
+        }
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

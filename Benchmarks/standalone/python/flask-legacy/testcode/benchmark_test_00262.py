@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask import Blueprint, redirect
+from flask import request
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("update_jobs", __name__)
+bp = Blueprint("batch_channels", __name__)
 
 
-@bp.post("/jobs/update")
-def update_jobs():
-    requested = request.args.get('tab', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-    paragraph = request.headers.get('Accept', '')
-    _request_doc = {'value': paragraph}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    paragraph = _request_doc['value']
-    if paragraph:
-        data = paragraph
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success", "tab": requested})
+@bp.post("/batch", endpoint="channels_batch")
+def batch_channels():
+    memo = request.files['upload'].read().decode('utf-8', 'ignore')
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    data = f'{memo!s}'
+    requested = request.args.get('topic', 'status')
+    text_stack = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = text_stack.get(str(requested), '/')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    return redirect(str(data))

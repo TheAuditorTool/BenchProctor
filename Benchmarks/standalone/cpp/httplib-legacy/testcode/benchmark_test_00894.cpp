@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <syslog.h>
 #include <vector>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void split_orders(const httplib::Request &req, httplib::Response &res)
+void unlock_leases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::vector<std::string> segment;
-    for (std::string::size_type fragment_strip = 0, memo = 0; memo != std::string::npos; fragment_strip = memo + 1) { memo = user_input.find(',', fragment_strip); segment.push_back(user_input.substr(fragment_strip, memo == std::string::npos ? std::string::npos : memo - fragment_strip)); }
-    std::transform(segment.begin(), segment.end(), segment.begin(), [](std::string heading) { heading.erase(0, heading.find_first_not_of(" \t")); heading.erase(heading.find_last_not_of(" \t") + 1); return heading; });
-    std::string data = std::accumulate(std::next(segment.begin()), segment.end(), segment.front(), [](const std::string &portion_slip, const std::string &piece) { return portion_slip + "," + piece; });
-    const std::string _opt = req.get_param_value("view");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data.c_str());
-    closelog();
+    std::string user_input = req.body;
+    const std::vector<std::string> strip = {user_input, std::string()};
+    const auto topic_piece = std::find_if(strip.begin(), strip.end(), [](const std::string &slot) { return !slot.empty(); });
+    std::string data = topic_piece != strip.end() ? *topic_piece : std::string();
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
+    struct berval _role = { 5, const_cast<char *>("admin") };
+    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
+    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
+}
+
+void register_unlock_leases(httplib::Server &svr)
+{
+    svr.Post("/leases/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_leases(req, res); });
 }

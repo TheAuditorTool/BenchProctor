@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/positions")
+@Path("/ratings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00187 {
 
@@ -34,14 +34,18 @@ public class BenchmarkTest00187 {
         }
     }
 
-    @GET
-    @Path("/track")
+    @POST
+    @Path("/summarize")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackPositions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String block = authorization != null ? authorization : "";
-        String data = java.util.stream.Stream.of(block, "default").filter(topicPart -> !topicPart.isBlank()).findFirst().orElse("");
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response summarizeRatings(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = field != null ? field : "";
+        String data = java.net.URLDecoder.decode(snapshot, java.nio.charset.StandardCharsets.UTF_8);
+        javax.crypto.Mac noticePiece = javax.crypto.Mac.getInstance("HmacSHA256");
+        noticePiece.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        java.io.InputStream cell = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        noticePiece.update(cell.readAllBytes());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(noticePiece.doFinal()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class CreateShiftsController
+class AssignTripsController
 {
-    public function createShifts(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $posting = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $posting->payload;
-        $peerField = (string) $request->query('layout', '<layout/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'ok' => 1]);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $elementField) use ($draft): string { return rtrim($elementField, $draft); }, explode("\n", (string) $userInput)));
+        $shell = popen('/bin/sh', 'w');
+        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
+        $status = pclose($shell);
+        return response()->json(['exit_status' => $status], 200);
     }
 }

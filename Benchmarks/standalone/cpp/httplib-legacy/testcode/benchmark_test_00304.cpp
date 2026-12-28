@@ -1,28 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-struct TransferSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void create_donations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string::size_type sheet = user_input.size();
-    while (sheet > 0 && (user_input[sheet - 1] == ' ' || user_input[sheet - 1] == '\t')) --sheet;
-    std::string data = user_input.substr(0, sheet);
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
+    std::string user_input = req.body;
+    const std::vector<std::string> row = {user_input, std::string()};
+    const auto memo_stack = std::find_if(row.begin(), row.end(), [](const std::string &memo) { return !memo.empty(); });
+    std::string data = memo_stack != row.end() ? *memo_stack : std::string();
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "page size=" << _opt_rows << '\n';
+    struct { int id; int flags; } _rec;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
     res.set_content("ok", "text/plain");
 }

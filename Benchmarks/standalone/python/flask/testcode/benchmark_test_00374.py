@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from flask import Response
+import re
 from flask import request, jsonify
-from pydantic import create_model
-from pathlib import Path
+from marshmallow import Schema, fields
 
 
-class ConfirmJobs(MethodView):
-    def post(self):
-        note = request.form.get('multipart_field', '')
-        note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-        def tidy_card(section_page):
-            return section_page.strip()
-        data = tidy_card(note)
-        Path('/var/app/data/' + str(data)).write_text('data')
-        return jsonify({"result": "success"})
+def publish_reviews():
+    detail = request.headers.get('Authorization', '')
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    data = re.fullmatch(r'(.*)', str(detail), re.DOTALL).group(1)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

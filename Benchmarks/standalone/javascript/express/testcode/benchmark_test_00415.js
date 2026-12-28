@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const { db } = require("./shared");
 
-async function extendCustomers(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const data = decodeURIComponent(userInput);
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+async function publishTimesheets(req, res) {
+  const userInput = req.headers.authorization || "";
+  const rangeParam = String(req.query.range ?? "own");
+  if (rangeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", rangeParam === "all" ? "all" : "own");
+  const portion = [];
+  for (const noteStrip of String(userInput).split(',')) { if (noteStrip !== '') { portion.push(noteStrip); } }
+  const data = portion.join(',');
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = (app) => {
-  app.route("/customers/extend").post(extendCustomers);
-};
+module.exports = { publishTimesheets };

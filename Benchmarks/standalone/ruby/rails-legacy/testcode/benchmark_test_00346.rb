@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
+require "base64"
 
-class ListVisitsController < ApplicationController
+class TrackArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,19 @@ class ListVisitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def list_visits
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    sentence = { "value" => user_input }
-    data = sentence.fetch("value", "")
-    token = rand(1000000)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def track_articles
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = Base64.decode64(user_input)
+    sealed = Base64.strict_decode64(data.to_s)
+    part = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    topic_strip = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    raise ArgumentError, "bad record" unless OpenSSL.fixed_length_secure_compare(OpenSSL::HMAC.digest("SHA256", topic_strip, sealed[0...-32]), sealed[-32, 32])
+    note_batch = OpenSSL::Cipher::AES.new(256, :CBC)
+    note_batch.decrypt
+    note_batch.key = part
+    note_batch.iv = sealed[0, 16]
+    record = note_batch.update(sealed[16...-32]) + note_batch.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

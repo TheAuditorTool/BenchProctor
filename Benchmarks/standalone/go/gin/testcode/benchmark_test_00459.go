@@ -4,28 +4,27 @@ package testcode
 import (
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BatchClaims(c *gin.Context) {
-	passage := c.GetHeader("Referer")
-	_, _ = bson.Marshal(bson.M{"value": passage})
-	var data string
-	if len(passage) > 0 {
-		data = passage
-	} else {
-		data = "default"
+func ResumeGrants(c *gin.Context) {
+	topic := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": topic})
+	entrySheet := strings.Split(topic, ",")
+	for i, field := range entrySheet {
+		entrySheet[i] = strings.TrimSpace(field)
 	}
-	snapshotSheet := "/var/app/data"
-	listing := filepath.Clean(filepath.Join(snapshotSheet, data))
-	if listing != snapshotSheet && !strings.HasPrefix(listing, snapshotSheet+"/") {
-		c.String(http.StatusForbidden, "access denied")
+	data := strings.Join(entrySheet, ",")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	os.WriteFile(listing, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerResumeGrants(r gin.IRouter) {
+	r.Group("/grants").POST("/resume", ResumeGrants)
 }

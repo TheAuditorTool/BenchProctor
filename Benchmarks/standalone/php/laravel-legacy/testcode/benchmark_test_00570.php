@@ -4,20 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CancelReviewsController
+class RankLessonsController
 {
-    public function cancelReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $memo = explode(',', (string) $userInput);
-        $stripSheet = [];
-        while (count($memo)) { $stripSheet[] = trim(array_shift($memo)); }
-        $data = implode(',', $stripSheet);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $peerField = (string) $request->header('X-Compact', 'yes');
+        $snapshot = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        session(['last_compact' => $snapshot]);
+        logger()->info('action=' . (string)$userInput);
+        return response()->json(['ok' => 1]);
     }
 }

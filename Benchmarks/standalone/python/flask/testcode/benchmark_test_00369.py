@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
-import string
+import os
+from flask import send_file
 from flask import request, jsonify
-import hashlib
 import jsonschema
-from app_runtime import db
 
 
-class ReviewBatches(MethodView):
-    def post(self):
-        card = request.form.get('field', '')
-        _request_doc = {'value': card}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        card = _request_doc['value']
-        match {'value': card}:
-            case {'value': data}:
-                pass
-        cell_leaf = list(string.ascii_letters + string.digits)
-        random.shuffle(cell_leaf)
-        token = ''.join(cell_leaf[:32])
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+def confirm_bookings():
+    caption = request.headers.get('Referer', '')
+    _request_doc = {'value': caption}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    caption = _request_doc['value']
+    entry_tile = {'value': caption}
+    data = entry_tile.get('value', '')
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

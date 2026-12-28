@@ -5,19 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class UnlockCreditsController
+#[Route(name: 'donations_', path: '/donations')]
+class ScheduleDonationsController
 {
-    #[Route(path: '/credits/unlock/{id<.+>}', name: 'credits_unlock', methods: ['POST'])]
-    public function unlockCredits(Request $request)
+    #[Route('/schedule', methods: ['POST'])]
+    public function scheduleDonations(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $card = [];
-        foreach (explode(',', (string) $userInput) as $sheetEntry) { $card[] = trim($sheetEntry); }
-        $data = implode(',', $card);
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Template', 'index.html');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        $element = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return new JsonResponse(['template' => is_file($peerCheckedPath), 'moved' => $element], 200);
     }
 }

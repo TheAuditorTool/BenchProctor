@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
+import hashlib
+import bcrypt
+import os
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def confirm_surveys(request):
-    passage = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    entry_item = []
-    for section in str(passage).split(','):
-        entry_item.append(section.strip())
-    data = ','.join(entry_item)
-    requested = request.GET.get('tab', 'summary')
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session.update({'data': str(data)})
-    return JsonResponse({"saved": True, "tab": requested})
+def rate_courses(request):
+    field_value = request.POST.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data, listing, strip_part = str(field_value).partition('\x00')
+    requested = request.GET.get('recovery_code', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JsonResponse({'username': username}, status=201)

@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import bcrypt
-import secrets
-import jsonschema
+import json
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def confirm_warranties(request):
-    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = '%s' % str(auth_header)
-    requested = request.GET.get('recovery_code', '')
-    if requested:
-        section = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), section.decode()))
-    section = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, section.decode()))
-    return JsonResponse({'username': username}, status=201)
+class PinTerms(View):
+    def post(self, request):
+        section = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+        page_unit = []
+        for snapshot in str(section).split(','):
+            page_unit.append(snapshot.strip())
+        data = ','.join(page_unit)
+        block = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+        if block is None:
+            return JsonResponse({'error': 'not found'}, status=404)
+        value = block['name']
+        return JsonResponse({'name': str(value)}, status=200)

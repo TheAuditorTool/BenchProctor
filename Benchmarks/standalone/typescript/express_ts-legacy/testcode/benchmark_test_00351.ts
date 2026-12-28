@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import * as zod from "zod";
 
-export const planOrders = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const detail = String(req.query.gallery ?? "");
-  if (detail) {
-    const postingPage = Number.parseInt(String(detail), 10);
-    const card = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [postingPage, String((req.session && req.session.user) || "")])).rows[0];
-    if (!card) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Gallery", String(card.id));
-  }
-  const data = `${userInput}`;
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+export const closeWarehouses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const detail = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const segmentStack = detail.get(String(data));
+  if (segmentStack === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.redirect(segmentStack);
 }

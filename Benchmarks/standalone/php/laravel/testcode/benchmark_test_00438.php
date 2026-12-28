@@ -4,18 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PublishParcelsController
+class AssignPlansController
 {
-    public function publishParcels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('Origin', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $posting = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($posting) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return response()->json(['ok' => 1]);
+        ['value' => $data] = ['value' => $userInput];
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

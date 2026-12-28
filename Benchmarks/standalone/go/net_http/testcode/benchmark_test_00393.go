@@ -2,65 +2,62 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"io"
+	"fmt"
+	"net"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func CreateSeasons(w http.ResponseWriter, r *http.Request) {
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
+func UnlockEstimates(w http.ResponseWriter, r *http.Request) {
+	strip := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(strip)
+	var quoteItem strings.Builder
+	fmt.Fprintf(&quoteItem, "%s", strip)
+	data := quoteItem.String()
+	passage := r.Header.Get("X-Listing")
+	if passage == "" {
+		passage = "catalog"
 	}
-	planRoots := x509.NewCertPool()
-	planCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, planCaFile := range planCaFiles {
-		if planCaPEM, err := os.ReadFile(planCaFile); err == nil {
-			planRoots.AppendCertsFromPEM(planCaPEM)
+	slot := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	memo, panelStrip := slot[passage]
+	if !panelStrip {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	draft := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if item, err := draft.Head(memo); err == nil {
+		item.Body.Close()
+		w.Header().Set("X-Listing-Status", strconv.Itoa(item.StatusCode))
+	}
+	subject, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	portionLine := subject.Port()
+	if portionLine == "" {
+		switch subject.Scheme {
+		case "https":
+			portionLine = "443"
+		case "http":
+			portionLine = "80"
 		}
 	}
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	section := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(section)
-	var fieldEntry bytes.Buffer
-	fieldEntry.WriteString(section)
-	data := fieldEntry.String()
-	subject, err := os.ReadFile("/etc/app/tls/ca.pem")
+	outlineBatch, err := net.ResolveUDPAddr("udp", net.JoinHostPort(subject.Hostname(), portionLine))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	summary := x509.NewCertPool()
-	summary.AppendCertsFromPEM(subject)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: summary}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	draftExtent, err := net.DialUDP("udp", nil, outlineBatch)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer draftExtent.Close()
+	draftExtent.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

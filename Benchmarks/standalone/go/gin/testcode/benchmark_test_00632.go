@@ -2,54 +2,43 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignDeliveries(c *gin.Context) {
-	postingStrip := c.GetHeader("Origin")
-	_ = validator.New().Var(postingStrip, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(postingStrip)[1]
-	if device := c.GetHeader("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
+type ActivateInvoicesHandler struct{}
+
+func (ActivateInvoicesHandler) handle(c *gin.Context) {
+	block := c.GetHeader("X-Custom-Header")
+	data := block
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
-		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+		var headingBlock string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&headingBlock)
+		c.Header("X-Contract-Name", headingBlock)
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerReassignDeliveries(r gin.IRouter) {
-	r.Group("/deliveries").POST("/reassign", ReassignDeliveries)
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

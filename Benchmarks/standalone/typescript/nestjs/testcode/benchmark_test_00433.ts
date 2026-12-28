@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,13 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ShowRatingsController {
-  @RequestMapping({ path: "ratings/show/:id", method: RequestMethod.POST })
-  async showRatings(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const row = String(userInput).split(',').filter((fieldPiece) => fieldPiece.length > 0);
-    const data = row.join(' ');
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class FinalizeReviewsController {
+  @Post()
+  async finalizeReviews(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const samplePage = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(samplePage);
+    const userInput = samplePage.value;
+    const data = `${userInput}`;
+    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [FinalizeReviewsController] })
+export class FinalizeReviewsModule {}

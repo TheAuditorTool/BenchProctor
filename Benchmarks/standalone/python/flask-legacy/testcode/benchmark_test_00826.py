@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
+import requests
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("publish_batches", __name__)
-
-
-@bp.post("/publish", endpoint="batches_publish")
-def publish_batches():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    if header_value:
-        data = header_value
-    else:
-        data = ''
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is not None:
-        value = label.upper()
-        return jsonify({'plan': value}), 200
-    else:
-        return jsonify({'error': 'unknown plan'}), 404
+def unlock_prices():
+    outline = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    data = str(outline).replace('\x00', '')
+    requested = request.args.get('section', '')
+    if requested:
+        sentence_entry = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = sentence_entry.get(str(requested), 'https://status.pycdn.io/health')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

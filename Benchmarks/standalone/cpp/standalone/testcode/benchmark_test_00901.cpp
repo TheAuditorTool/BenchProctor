@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
 
-void activate_tickets(int, char **)
+struct CompendiumItem { int id; char name[16]; };
+
+void reconcile_loans(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "view=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    delete[] _p;
-    _p = nullptr;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing format " << _opt_text << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    const std::string::size_type strip = 1048576;
+    auto heading_page = [strip](const std::string &segment) { return segment.size() > strip ? segment.substr(0, strip) : segment; };
+    std::string data = heading_page(user_input);
+    CompendiumItem *_prof = new CompendiumItem();
+    _prof->id = 1;
+    if (data.size() < sizeof(_prof->name)) std::strcpy(_prof->name, data.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_loans(argc, argv);
+    return 0;
 }

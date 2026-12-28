@@ -4,19 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class BatchWarehousesController
+#[Route(name: 'prescriptions_', path: '/prescriptions')]
+class DuplicatePrescriptionsController
 {
-    public function __invoke(Request $request)
+    #[Route('/duplicate', methods: ['POST'])]
+    public function duplicatePrescriptions(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        $data = sprintf('%s', $userInput);
-        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $draft = new \Redis();
-        $draft->connect('cache', 6379);
-        $slotLot = json_decode((string) $draft->get('report:' . (int)$data), true);
-        if (!is_array($slotLot)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $slotLot['body'] ?? ''], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $topic = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $blockTile = str_split($topic);
+        $quoteCard = new \Random\Randomizer(new \Random\Engine\Secure());
+        $blockTile = $quoteCard->shuffleArray($blockTile);
+        $token = implode('', array_slice($blockTile, 0, 24));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

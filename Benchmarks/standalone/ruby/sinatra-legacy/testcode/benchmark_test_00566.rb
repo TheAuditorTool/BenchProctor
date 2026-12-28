@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ReviewUnits < Sinatra::Base
+class EstimateVenues < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +16,16 @@ class ReviewUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/units/review") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (params[:view] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    system("echo " + data)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    heading = user_input.to_s.split(',', -1)
+    field_column = []
+    field_column << heading.shift.strip until heading.empty?
+    data = field_column.join(',')
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans[data.to_s]
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok", view: peer_field_value })
+    JSON.generate({ requests: limit })
   end
 end

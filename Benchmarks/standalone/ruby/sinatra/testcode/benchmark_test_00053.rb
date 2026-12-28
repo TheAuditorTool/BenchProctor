@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "yaml"
 
-class SubmitPartners < Sinatra::Base
+class SuspendListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +17,10 @@ class SubmitPartners < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    YAML.safe_load(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    data = "#{user_input}"
+    peer_field_value = (params[:layout] || "wide").to_s
+    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

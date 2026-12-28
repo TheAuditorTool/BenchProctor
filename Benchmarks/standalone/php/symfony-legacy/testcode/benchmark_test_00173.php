@@ -4,24 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ReconcileCategoriesController
+class ScheduleContractsController
 {
-    public function reconcileCategories(Request $request)
+    #[Route(path: '/contracts/schedule', name: 'contracts_schedule', methods: ['POST'])]
+    public function scheduleContracts(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $segment = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($segment) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('label', 'standard');
-        $contentItem = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($contentItem) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_label', $peerField);
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $topic = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $topic);
+        $cardBatch = hash_init('sha384');
+        hash_update($cardBatch, (string)$data);
+        $stored = sodium_crypto_pwhash_str(base64_encode(hash_final($cardBatch, true)), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

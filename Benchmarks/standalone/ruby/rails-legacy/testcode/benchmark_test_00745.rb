@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "socket"
 
-class TallyAssetsController < ApplicationController
+class BatchCollectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +12,13 @@ class TallyAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_assets
-    user_input = request.referer.to_s
+  def batch_collections
+    user_input = cookies[:session_token].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
-    render json: { status: "ok" }
+    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    snapshot = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
+    RubyVM::InstructionSequence.compile(snapshot.to_s).eval
+    render json: { status: "ok", expanded: peer_parsed_bool }
   end
 end

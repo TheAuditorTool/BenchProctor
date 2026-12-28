@@ -2,46 +2,52 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"context"
+	"fmt"
+	"html"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/yuin/goldmark"
 )
 
-func EstimateProposals(w http.ResponseWriter, r *http.Request) {
+func MergeReceipts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var draft struct {
-		Payload string `json:"payload"`
+	note := r.Header.Values("X-Tag")
+	var cardPart string
+	if len(note) > 0 {
+		cardPart = note[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	elementPanel := draft.Payload
-	_ = validator.New().Var(elementPanel, "omitempty")
-	assemblePage := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	_ = validator.New().Var(cardPart, "omitempty")
+	draftBlock := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(draftBlock, r) {
+			return -1
 		}
 		return r
+	}, cardPart)
+	contentExtent := r.Header.Get("X-Announcement")
+	if contentExtent == "" {
+		contentExtent = "Welcome"
 	}
-	data := strings.Map(assemblePage, elementPanel)
-	if !aclCheck(sessionUser(r), "admin") {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	phraseUnit := html.EscapeString(contentExtent)
+	redisClient.Set(context.Background(), "page:announcement", phraseUnit, time.Hour)
+	var passageUnit bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &passageUnit); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := passageUnit.String()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }
 
-func registerEstimateProposals(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/proposals/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateProposals(w, r) })
+func registerMergeReceipts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/receipts/merge", func(w http.ResponseWriter, r *http.Request) { MergeReceipts(w, r) })
 }

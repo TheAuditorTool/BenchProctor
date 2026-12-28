@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function listCarts(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const segment = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(segment);
-  const userInput = segment.value;
-  const fieldSheet = userInput;
-  const data = (fieldSheet && fieldSheet.length > 0) ? fieldSheet : 'default';
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+async function transferBalances(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunk = userInput;
+  const data = (chunk && chunk.length > 0) ? chunk : 'default';
+  const lodash = require("lodash");
+  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { listCarts };
+module.exports = (app) => {
+  app.route("/balances/transfer").post(transferBalances);
+};

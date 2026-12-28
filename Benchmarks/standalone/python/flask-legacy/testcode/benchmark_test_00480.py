@@ -1,22 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from flask import Blueprint, request, jsonify
-from flask import session
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("reassign_channels", __name__)
-
-
-@bp.post("/reassign", endpoint="channels_reassign")
-def reassign_channels():
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        session['base'] = requested
-    row = request.headers.get('User-Agent', '')
-    data = '{}'.format(row)
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return jsonify({"result": "success"})
+class ResumeTeams(MethodView):
+    def post(self):
+        passage = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+        data = str(passage)[:1048576]
+        digest = hashlib.new('md5', str(data).encode()).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

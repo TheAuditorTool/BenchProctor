@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("orders")
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class NotifyOrdersController {
-  @Post("notify")
-  async notifyOrders(@Headers("accept") accept: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const entry = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(entry))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", entry);
-    childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
-    return { created: true };
+export class SubmitDispatchesController {
+  @RequestMapping({ path: "submit/:id", method: RequestMethod.POST })
+  async submitDispatches(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const segment = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(segment);
+    const userInput = segment.value;
+    const data = [String(userInput), ""].filter((partRow) => partRow.length > 0)[0] ?? "";
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+    return { total };
   }
 }
+
+@Module({ controllers: [SubmitDispatchesController] })
+export class SubmitDispatchesModule {}

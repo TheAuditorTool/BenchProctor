@@ -4,26 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/categories/confirm', methods: ['POST'])]
-class ConfirmCategoriesController
+#[Route('/periods/assign', methods: ['POST'])]
+class AssignPeriodsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $listing) { $data = $userInput; }
-        $peerField = (string) $request->headers->get('X-Next', '/orders');
-        $noteCard = (string) $peerField;
-        if (!str_starts_with($noteCard, '/') || str_starts_with($noteCard, '//') || str_contains($noteCard, '\\') || preg_match('/[\x00-\x20]/', $noteCard)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $request->getSession()->set('last_next', $noteCard);
-        $piece = (string) $data;
-        if (!str_starts_with($piece, '/') || str_starts_with($piece, '//') || str_contains($piece, '\\') || preg_match('/[\x00-\x20]/', $piece)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$piece);
-        return $response;
+        catch (\JsonException $detail) { $data = $userInput; }
+        $peerField = (string) $request->query->get('hidden', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $cellBatch = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['hidden' => $peerField !== '', 'removed' => $cellBatch], 200);
     }
 }

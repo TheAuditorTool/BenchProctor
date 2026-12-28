@@ -1,31 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-from pydantic import BaseModel
-import json
-import defusedxml.ElementTree
+import urllib.parse
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+class LedgerLot:
+    def __init__(self, topic):
+        self._raw = topic
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/vendors/batch", methods=["POST"])
-async def batch_vendors(request: Request, req: UserInput):
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        request.session['widgets'] = requested
-    json_value = req.payload
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True}
+@router.post("/forecasts/detail")
+async def detail_forecasts(request: Request):
+    requested = request.query_params.get('view', 'default')
+    page_panel = request.headers.get('user-agent', '')
+    page_panel = create_model('_RequestModel', value=(str | None, None))(value=page_panel).value
+    data = LedgerLot(page_panel).value
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

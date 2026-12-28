@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, Scope, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 import * as joi from "joi";
 
 @Catch()
@@ -15,16 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "units", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ResumeTasksController {
-  @RequestMapping({ path: "tasks/resume", method: RequestMethod.POST })
-  async resumeTasks(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+export class PriceUnitsController {
+  @Post("price/:id")
+  async priceUnits(@Param("id") pathId: string, @Query("docs") docsQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
     const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const record = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    const blockField = (await record.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())!.name;
-    return { name: blockField };
+    const strip = String(docsQuery ?? "http://api.trustmesh.internal/docs");
+    let elementSheet = "";
+    try { const clauseRow = new URL(String(strip)); elementSheet = clauseRow.protocol + "//" + clauseRow.hostname + ":" + (clauseRow.port || (clauseRow.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(elementSheet)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Docs", strip);
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    const textLot = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const memoLine = textLot.get(String(data));
+    if (memoLine === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(memoLine)) + '">';
   }
 }

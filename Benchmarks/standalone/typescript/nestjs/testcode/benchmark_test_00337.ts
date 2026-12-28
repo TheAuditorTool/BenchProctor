@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("positions")
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class ReconcilePositionsController {
-  @Post("reconcile")
-  async reconcilePositions(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const piece = String(data);
-    if (!piece.startsWith("/") || piece.startsWith("//") || piece.includes("\\") || /[\x00-\x20]/.test(piece)) { throw new BadRequestException({error:"invalid redirect"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(piece)) + '">';
+export class ScheduleRewardsController {
+  @RequestMapping({ path: "schedule/:id", method: RequestMethod.POST })
+  async scheduleRewards(@Param("id") pathId: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const data = nodeUtil.format("%s", userInput);
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "__Host-token", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ScheduleRewardsController] })
+export class ScheduleRewardsModule {}

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
 
-class ArchiveMenus < Sinatra::Base
+class AssignPromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,14 @@ class ArchiveMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/menus/archive") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    portion = ->(topic_card) { topic_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = portion.call(user_input)
-    extent = data.gsub("../", "")
-    File.write("/var/uploads/" + extent, "data")
+  post Mustermann.new("/promotions/assign") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ weight: peer_parsed_num, output: output })
   end
 end

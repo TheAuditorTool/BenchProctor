@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00478 {
 
@@ -33,25 +34,19 @@ public class BenchmarkTest00478 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/expenses/rate/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailEvents(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String note = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(note);
-        String data = note.replace("\u0000", "");
-        String sideRequested = request.getParameter("previous");
+    public Response rateExpenses(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(panel);
+        String data = panel.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("sort");
         if (sideRequested != null) {
-            java.util.Map<String, String> outlineSlip = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-            String paragraph = outlineSlip.get(sideRequested);
-            if (paragraph == null) { return Response.status(400).entity("unknown destination").build(); }
-            response.addHeader("Link", "<" + paragraph + ">; rel=\"related\"");
-        }
-        String portion = java.net.URI.create(data).getHost();
-        byte[] draft = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket summaryPage = new java.net.DatagramSocket()) {
-            summaryPage.send(new java.net.DatagramPacket(draft, draft.length, java.net.InetAddress.getByName(portion), 8125));
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

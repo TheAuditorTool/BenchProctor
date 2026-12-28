@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/subscriptions/cancel', methods: ['POST'])]
-class CancelSubscriptionsController
+#[Route(name: 'proposals_', path: '/proposals')]
+class PlanProposalsController
 {
-    public function __invoke(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planProposals(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

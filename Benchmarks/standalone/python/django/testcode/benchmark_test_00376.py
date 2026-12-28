@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import hashlib
 import os
+import secrets
+import jsonschema
 from app_runtime import db
 
 
-def reconcile_bookings(request):
-    requested = request.GET.get('notes', '')
+def reconcile_projects(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    regroup_slip = lambda subject: subject.strip()
+    data = regroup_slip(auth_header)
+    requested = request.GET.get('backup_phrase', '')
     if requested:
-        heading = {'config.json', 'index.html', 'readme.md'}
-        if requested not in heading:
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        checked_path = '/var/app/data/' + requested
-        requested = os.path.exists(checked_path)
-        request.session['notes'] = requested
-    chunk_stack = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_bookings',)) or {'value': ''})['value']
-    memo = str(chunk_stack).split(',')
-    data = ' '.join(memo)
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return JsonResponse({"saved": True})
-
-
-def store_reconcile_bookings(request):
-    detail = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_bookings', detail))
-    return JsonResponse({'saved': True}, status=200)
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+    return JsonResponse({'username': username}, status=201)

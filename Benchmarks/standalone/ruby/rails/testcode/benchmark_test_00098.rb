@@ -3,10 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "cgi/escape"
-require "nokogiri"
+require "yaml"
 
-class RankPrescriptionsController < ApplicationController
+class CreateSubscriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,18 +13,10 @@ class RankPrescriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_prescriptions
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+  def create_subscriptions
+    user_input = params[:id].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    remark = -> { user_input.to_s.strip }
-    data = remark.call
-    peer_field_value = request.headers["X-Caption"].to_s
-    unless peer_field_value.empty?
-      peer_processed = CGI.escapeHTML(peer_field_value)
-      render html: peer_processed.html_safe
-      return
-    end
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+    YAML.safe_load(user_input)
+    render json: { status: "ok" }
   end
 end

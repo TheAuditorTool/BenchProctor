@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class RankRegistrationsController < ApplicationController
+class SplitTasksController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,25 +12,18 @@ class RankRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_registrations
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    posting = -> { user_input.to_s.strip }
-    data = posting.call
-    peer_field_value = (request.headers["X-Label"] || "standard").to_s
-    cell_item = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless cell_item.valid?
-      render json: { error: "invalid" }, status: 400
+  def split_tasks
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.query_parameters[:theme] || "config.json").to_s
+    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
+    cell = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless cell && (cell == "/var/app/data" || cell.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.logger.info("Action: " + data)
-    render json: { status: "ok", label: peer_field_value }
+    File.write(cell, "data")
+    render json: { status: "ok", theme: File.file?(peer_checked_path) }
   end
 end

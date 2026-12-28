@@ -36,14 +36,20 @@ public class BenchmarkTest00238 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdDispatches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        java.util.List<String> passageItem = new java.util.ArrayList<>();
-        for (String part : remark.split(",")) { passageItem.add(part.trim()); }
-        String data = String.join(",", passageItem);
-        Object codeResult = new jakarta.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response resumeStores(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        String data = java.util.Optional.ofNullable(paragraph).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> paragraph);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Docs"), "status");
+        java.util.Map<String, String> fieldItem = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sideTargetUrl = fieldItem.get(sideRequested);
+        if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
+        String subject = java.net.URI.create(data).getHost();
+        byte[] phrase = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket extent = new java.net.DatagramSocket()) {
+            extent.send(new java.net.DatagramPacket(phrase, phrase.length, java.net.InetAddress.getByName(subject), 8125));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

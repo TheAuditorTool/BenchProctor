@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
 const joi = require("joi");
+const vm = require("node:vm");
+const express = require("express");
 
-async function rescheduleClaims(req, res) {
-  const requestValue = req.body?.variables?.input || "";
+async function activatePurchases(req, res) {
+  const requestValue = req.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const memo = fs.openSync("/dev/urandom", "r");
-  const blockCard = Buffer.alloc(16);
-  fs.readSync(memo, blockCard, 0, 16, null);
-  fs.closeSync(memo);
-  const token = blockCard.toString("hex");
-  res.json({ token, label: String(data) });
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const panel = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { Script } = vm;
+  new Script(String(panel)).runInNewContext({ Math });
+  res.json({ done: true });
 }
 
-module.exports = { rescheduleClaims };
+const router = express.Router();
+router.post("/activate", activatePurchases);
+module.exports = router;

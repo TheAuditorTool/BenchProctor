@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import * as childProcess from "child_process";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -15,17 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("claims")
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class RateClaimsController {
-  @Post("rate")
-  async rateClaims(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class PublishBalancesController {
+  @Post("publish")
+  async publishBalances(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    const excerpt = userInput;
+    const data = (excerpt && excerpt.length > 0) ? excerpt : 'default';
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }

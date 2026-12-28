@@ -6,20 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex.h>
 
-void settle_periods(int argc, char **argv)
+void cancel_vendors(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    unsigned char _digest[64];
-    unsigned int note = 0;
-    if (EVP_Digest(data, strlen(data), _digest, &note, EVP_sha256(), NULL) != 1) return;
-    for (unsigned int _i = 0; _i < note; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    size_t sheet = 0;
+    for (; user_input[sheet] != '\0' && sheet < sizeof(data) - 1; ++sheet) data[sheet] = user_input[sheet];
+    data[sheet] = '\0';
+    regex_t panel_slip;
+    const char *block = "config";
+    if (regcomp(&panel_slip, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&panel_slip, data, 0, NULL, 0) == 0) block = data;
+        regfree(&panel_slip);
+    }
+    char slot[512];
+    snprintf(slot, sizeof(slot), "id -nG -- %s", block);
+    char *const _sp_argv[] = { "sh", "-c", slot, NULL };
+    char *const _sp_env[] = { NULL };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_vendors(argc, argv);
+    return 0;
 }

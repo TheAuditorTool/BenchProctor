@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import jsonschema
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
 from fastapi.responses import JSONResponse
 from app_runtime import db
 
@@ -9,19 +11,19 @@ from app_runtime import db
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_tickets(request: Request):
-    sentence = request.headers.get('user-agent', '')
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    data = '%s' % (sentence,)
-    requested = request.query_params.get('page', '1')
-    try:
-        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+@router.post("/prioritize")
+async def prioritize_vehicles(request: Request):
+    segment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:prioritize_vehicles',)) or {'value': ''})['value']
+    condense_block = lambda item_card: item_card.strip()
+    data = condense_block(segment)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)
+
+
+@router.post("/prioritize/draft")
+async def store_prioritize_vehicles(request: Request):
+    excerpt = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:prioritize_vehicles', excerpt))
+    return JSONResponse({'saved': True}, status_code=200)

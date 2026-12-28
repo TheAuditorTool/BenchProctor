@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ArchiveAssetsController
+class SettleTermsController
 {
-    public function archiveAssets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $data = sprintf('%s', $userInput);
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
     }
 }

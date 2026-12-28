@@ -2,32 +2,35 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
-	"log"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func NotifyRegistrations(c *gin.Context) {
-	detail := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": detail})
-	deliverPanel := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(deliverPanel, detail)
-	var fieldBlock float64
-	if _, err := fmt.Sscanf(data, "%f", &fieldBlock); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func RankEnrollments(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	field := strconv.FormatFloat(fieldBlock, 'f', -1, 64)
-	log.Printf("User action: %s", field)
-	c.JSON(200, gin.H{"code": "OK"})
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	page, _ := base64.StdEncoding.DecodeString(rawBody)
+	data := string(page)
+	noteStrip, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(noteStrip))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

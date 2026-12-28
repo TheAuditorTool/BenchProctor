@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "open3"
 
-class UnlockLeases < Sinatra::Base
+class ActivatePackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +19,15 @@ class UnlockLeases < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
-    response.set_cookie("__Host-locale", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A[\w\s.$()\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    summary, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ output: summary, exit_status: status.exitstatus })
   end
 end

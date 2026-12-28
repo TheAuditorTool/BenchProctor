@@ -3,18 +3,22 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankPrescriptions(c *gin.Context) {
-	text := c.DefaultQuery("channel", "retail")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: text, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	cardPage := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(cardPage)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(cardPage)[1]
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+func PauseClinics(c *gin.Context) {
+	slot := c.GetHeader("User-Agent")
+	_ = validator.New().Var(slot, "omitempty")
+	quoteTile := strings.NewReplacer("\x00", "").Replace
+	data := quoteTile(slot)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

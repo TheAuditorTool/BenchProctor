@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdint>
 #include "httplib.h"
 
-struct JournalGroup { std::string portion; };
+struct PinRefundsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void summarize_menus(const httplib::Request &req, httplib::Response &res)
+void PinRefundsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    JournalGroup clause_tile{user_input};
-    std::string data = clause_tile.portion;
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    std::string user_input = req.body;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

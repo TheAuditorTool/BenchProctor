@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,28 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "rewards", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeSegmentsController {
-  @RequestMapping({ path: "segments/prioritize", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async prioritizeSegments(@Body("multipart_field") mf: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
+export class ScheduleRewardsController {
+  @Post("schedule")
+  async scheduleRewards(@Headers("authorization") basicAuth: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
-    }
-    const data = `${userInput}`;
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    crypto.timingSafeEqual(given, expected);
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+    const section = String(zoomQuery ?? "1");
+    const titlePage = parseFloat(String(section));
+    res.set("X-Zoom", String(titlePage));
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    const panelItem = parseFloat(String(data));
+    new Function("return (" + String(panelItem) + ");")();
+    return { created: true };
   }
 }

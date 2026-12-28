@@ -2,32 +2,54 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeInvoices(c *gin.Context) {
-	block := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(block, "omitempty")
-	portionLeaf := strings.Split(block, ",")
-	for i, field := range portionLeaf {
-		portionLeaf[i] = strings.TrimSpace(field)
+func PublishInstallments(c *gin.Context) {
+	chunk := c.GetHeader("X-Channel")
+	if chunk == "" {
+		chunk = "retail"
 	}
-	data := strings.Join(portionLeaf, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	detail, _ := aes.NewCipher(keyHash[:])
-	note, _ := cipher.NewGCM(detail)
-	posting := make([]byte, note.NonceSize())
-	rand.Read(posting)
-	cipherOut := note.Seal(posting, posting, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	textRow := validator.New()
+	textRow.RegisterValidation("schema", func(sample validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(sample.Field().String())
+	})
+	if err := textRow.Var(chunk, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("X-Channel", chunk)
+	var page struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&page); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rowItem := page.Item.Value
+	data := fmt.Sprintf("%.65536s", rowItem)
+	stripTile := strings.ToLower(data)
+	if !strings.HasPrefix(stripTile, "t") && !strings.HasPrefix(stripTile, "f") && stripTile != "1" && stripTile != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	sentenceSlip := strconv.FormatBool(strings.HasPrefix(stripTile, "t") || stripTile == "1")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", sentenceSlip))
+	c.JSON(200, gin.H{"code": "OK"})
 }

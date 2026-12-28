@@ -2,22 +2,37 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"net/url"
+	"os"
+	"regexp"
 )
 
-func SummarizeRatings(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("Origin")
-	_ = validator.New().Var(section, "omitempty")
-	data := strings.Join(strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+func SplitBatches(w http.ResponseWriter, r *http.Request) {
+	note := r.Header.Get("X-View")
+	if note == "" {
+		note = "summary"
+	}
+	sampleBatch := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !sampleBatch.MatchString(note) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(note) + ">; rel=\"self\"")
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	xmlBody := string(rawBytes)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", xmlBody))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

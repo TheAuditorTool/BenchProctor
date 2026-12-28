@@ -2,49 +2,41 @@
 package testcode
 
 import (
-	"context"
+	"bytes"
+	"fmt"
+	"math"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ShowRosters(w http.ResponseWriter, r *http.Request) {
+func PublishTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var part string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowRosters").Scan(&part)
-	var tileSheet []string
-	for _, entry := range strings.Split(part, ",") {
-		if entry != "" {
-			tileSheet = append(tileSheet, entry)
-		}
-	}
-	data := strings.Join(tileSheet, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	heading := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(heading)
+	var sectionLine bytes.Buffer
+	sectionLine.WriteString(heading)
+	data := sectionLine.String()
+	var sheet int
+	if _, err := fmt.Sscanf(data, "%d", &sheet); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerShowRosters(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/rosters/show", func(w http.ResponseWriter, r *http.Request) { ShowRosters(w, r) })
-	serveMux.HandleFunc("/rosters/show/draft", func(w http.ResponseWriter, r *http.Request) { StoreShowRosters(w, r) })
-}
-
-func StoreShowRosters(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	if sheet < 0 {
+		sheet = 0
+	} else if sheet > 2147483647 {
+		sheet = 2147483647
+	}
+	elementPanel := strconv.Itoa(sheet)
+	requested, err := strconv.Atoi(elementPanel)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	extent := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowRosters", extent); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	recordGroup := int32(requested + 1)
+	w.Header().Set("X-Alloc-Size", strconv.Itoa(int(recordGroup)))
 }

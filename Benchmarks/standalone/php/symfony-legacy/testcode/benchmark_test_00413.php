@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
 
-class UpdateClinicsController
+class ReserveAppointmentsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/appointments/reserve', name: 'appointments_reserve', methods: ['POST'])]
+    public function reserveAppointments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $reports = new \Redis();
-        $reports->connect('cache', 6379);
-        $report = json_decode((string) $reports->get('report:' . (int)$data), true);
-        if (!is_array($report)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->getContent();
+        $content = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($content) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $outlineLeaf = (int) $data;
+        $section = (float) $outlineLeaf * 8;
+        if (abs($section) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slotExtent = new \SplFixedArray((int) $section);
+        return new JsonResponse(['slots' => $slotExtent->getSize()], 200);
     }
 }

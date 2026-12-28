@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,25 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class PrioritizeRatingsController {
-  @Post("prioritize")
-  async prioritizeRatings(@Headers("authorization") auth: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class RestorePartnersController {
+  @RequestMapping({ path: "restore", method: RequestMethod.POST })
+  async restorePartners(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseSalt = crypto.randomBytes(16);
-      const passphraseDerived = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + passphraseDerived.toString("hex")]);
-    }
-    const data = userInput != null ? userInput : '';
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+    const sectionLeaf: string[] = [];
+    for (const fieldEntry of String(userInput).split(',')) { if (fieldEntry !== '') { sectionLeaf.push(fieldEntry); } }
+    const data: string = sectionLeaf.join(',');
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RestorePartnersController] })
+export class RestorePartnersModule {}

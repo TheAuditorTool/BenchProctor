@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("contacts")
+@Controller({ path: "quotes", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleContactsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleContacts(@Headers("x-custom-header") hdr: string, @Query("note") noteQuery: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const noteParam = String(noteQuery ?? "");
-    if (noteParam) {
-      const noteProcessed = shared.sanitizeHtml(noteParam);
-      return "<p>" + noteProcessed + "</p>";
-    }
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-    return page;
+export class SuspendQuotesController {
+  @Post("suspend")
+  @UseInterceptors(FileInterceptor("file"))
+  async suspendQuotes(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const samplePiece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(samplePiece) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RescheduleContactsController] })
-export class RescheduleContactsModule {}

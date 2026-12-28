@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const reconcileProposals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const record = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(record))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", record);
-  const [data] = String(userInput).split(',');
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ accepted: true });
+const suspendEnrollments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
+
+const router = Router();
+router.post("/suspend/:id", (req: Request, res: Response, next: NextFunction): void => { suspendEnrollments(req, res).catch(next); });
+export default router;

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "nokogiri"
 
-class CancelVendors < Sinatra::Base
+class RankDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,19 @@ class CancelVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    topic = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case topic
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    part_row = OpenSSL::Cipher::AES.new(256, :ECB)
-    part_row.encrypt
-    part_row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    excerpt = part_row.update(data.to_s) + part_row.final
+  post Mustermann.new("/dispatches/rank/*id") do
+    user_input = params[:id].to_s
+    cell = { value: user_input.to_s }
+    data = cell[:value]
+    peer_field_value = (params[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(excerpt) })
+    JSON.generate({ unit: peer_field_value, roles: roles.map(&:text) })
   end
 end

@@ -5,17 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class MergeProductsController
+class RankLotsController
 {
-    public function mergeProducts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->headers->get('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $passage = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $result = eval('return ' . (string)$passage . ';');
-        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($snapshot) => $snapshot !== null))[0];
+        $partTile = realpath('/var/app/data/' . $data);
+        if ($partTile === false || strpos($partTile, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        unlink((string)$partTile);
+        return new JsonResponse(["committed" => true]);
     }
 }

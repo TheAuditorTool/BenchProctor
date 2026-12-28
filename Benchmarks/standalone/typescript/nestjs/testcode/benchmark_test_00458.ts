@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailAddressesController {
-  @Post("detail")
-  async detailAddresses(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailAddresses"])).rows[0]?.value ?? "");
-    const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = summary.value;
-    const passageSheet = String(data).slice(0, 8);
-    const slot = crypto.randomInt(100000, 1000000);
-    return { code: slot, label: passageSheet };
-  }
-
-  @Post("detail/draft")
-  async storeDetailAddresses(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailAddresses", String(draft ?? "")]);
-    return { saved: true };
+export class LockProposalsController {
+  @Post()
+  async lockProposals(@Query("id") id: string, @Query("account") accountQuery: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const column = String(accountQuery ?? "none");
+    const headingLot = String(column).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("account " + headingLot);
+    console.info("user action: " + String(userInput));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [LockProposalsController] })
+export class LockProposalsModule {}

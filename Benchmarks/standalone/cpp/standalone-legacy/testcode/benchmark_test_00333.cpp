@@ -2,18 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libpq-fe.h>
+#include <map>
+#include <unordered_map>
+#include <curl/curl.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void rank_deliveries(int, char **)
+void hold_programs(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_REFERER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "showing return address " << _opt_place->second << std::endl;
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    const char *record[1] = { data.c_str() };
-    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, record, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    const std::map<std::string, std::string> subject = {{"value", user_input}};
+    const auto part_leaf = subject.find("value");
+    std::string data = part_leaf != subject.end() ? part_leaf->second : std::string();
+    std::string _hurl = data;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    hold_programs(argc, argv);
+    return 0;
 }

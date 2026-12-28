@@ -1,21 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import json
+from sqlalchemy import text
+import jsonschema
 import os
-import functools
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@router.post("/fulfillments/merge")
-async def merge_fulfillments(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    text = functools.partial(''.join, [str(forwarded_ip)])
-    data = text()
-    listing_piece = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(listing_piece, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+async def reopen_portfolios(request: Request):
+    topic = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    strip_leaf = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(strip_leaf)
+    topic = strip_leaf['value']
+    data, _sep, _rest = str(topic).partition('\x00')
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text('id = :id').bindparams(id=data))).all()
+    return {"updated": True}

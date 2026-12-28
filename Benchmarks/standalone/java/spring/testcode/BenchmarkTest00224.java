@@ -28,22 +28,21 @@ public class BenchmarkTest00224 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/listings/close", "/listings/close/"}, consumes = "multipart/form-data")
-    public void closeListings(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("theme"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Theme", sideRequested);
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.net.URLDecoder.decode(multipartValue, java.nio.charset.StandardCharsets.UTF_8);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @GetMapping({"/forecasts/tally", "/forecasts/tally/"})
+    public void tallyForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Layout", sideRequested);
+        }
+        String section = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data = java.net.URLDecoder.decode(section, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Set<String> captionStack = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!captionStack.contains(data)) { response.sendError(403); return; }
+        ProcessBuilder sampleExtent = new ProcessBuilder().redirectErrorStream(true);
+        sampleExtent.command(data);
+        sampleExtent.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

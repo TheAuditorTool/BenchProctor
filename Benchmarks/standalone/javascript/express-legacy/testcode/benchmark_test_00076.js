@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-async function notifyStores(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const knex = require("knex");
-  const outline = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await outline.raw("SELECT * FROM users WHERE id = :id", { id: data });
+async function confirmBranches(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(req.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((caption) => fs.readFileSync(path.join("/etc/app/tls/certs", caption))) });
+  const data = Buffer.from(userInput, "base64").toString();
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = { notifyStores };
+module.exports = { confirmBranches };

@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import functools
-import jsonschema
-from app_runtime import db
+import jwt
+import json
+from marshmallow import Schema, fields
 
 
-def detail_transfers(request):
-    clause = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': clause}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    section_part = functools.partial(''.join, [str(clause)])
-    data = section_part()
-    slot = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = slot['name']
-    return JsonResponse({'name': str(value)}, status=200)
-
-
-urlpatterns = [
-    path("transfers/detail", detail_transfers, name="transfers-detail"),
-]
+def unlock_segments(request):
+    outline = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    data = str(outline).replace('\x00', '')
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

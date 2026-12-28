@@ -7,18 +7,27 @@
 #include <stdint.h>
 #include <time.h>
 
-void transfer_prescriptions(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void price_expenses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
     size_t _n = strlen(data);
-    char *_dst = malloc(_n + 1);
-    if (_dst == NULL) return;
-    memcpy(_dst, data, _n + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, data, _n + 1);
+    printf("%s\n", _p);
+    char *clause_panel = _p;
+    _p = NULL;
+    memset(clause_panel, 0, _n + 1);
+    free(clause_panel);
+}
+
+int main(int argc, char **argv)
+{
+    price_expenses(argc, argv);
+    return 0;
 }

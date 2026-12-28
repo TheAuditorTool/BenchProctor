@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DetailVendors < Sinatra::Base
+class DuplicateAssets < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,19 +18,19 @@ class DetailVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/vendors/detail") do
-    user_input = request.body.read
+  post "/assets/duplicate" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    cell = user_input.to_s.split(',', -1)
-    element_batch = []
-    element_batch << cell.shift.strip until cell.empty?
-    data = element_batch.join(',')
-    pepper = File.read("/run/secrets/password_pepper").strip
-    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
-    stored = peppered.unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
-    content_type :json
-    JSON.generate({ username: login })
+    element = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case element
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.env["HTTP_X_NEXT"] || "home").to_s
+    peer_destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = peer_processed
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

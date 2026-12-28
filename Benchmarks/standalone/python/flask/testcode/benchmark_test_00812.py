@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import request, jsonify
-import re
+import random
+import string
+from urllib.parse import unquote
+from flask import Blueprint, request, jsonify
+import hashlib
 from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def create_workorders():
-    element = request.files['upload'].read().decode('utf-8', 'ignore')
-    element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
-    def reshape_lot(strip_page):
-        return strip_page.strip()
-    data = reshape_lot(element)
-    requested = request.args.get('order_by', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
-    timeit.timeit(stmt=str(data), number=1)
-    return jsonify({"result": "success"})
+bp = Blueprint("create_appointments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/workorders/create", view_func=create_workorders, methods=["POST"])
+@bp.post("/create", endpoint="appointments_create")
+def create_appointments():
+    text = request.cookies.get('session_token', '')
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    data = unquote(text)
+    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

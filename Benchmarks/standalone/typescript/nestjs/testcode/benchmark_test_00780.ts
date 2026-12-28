@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmAddressesController {
-  @Post("confirm")
-  async confirmAddresses(@Headers("host") host: string, @Req() req: Request, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class EstimateSeasonsController {
+  @Post()
+  async estimateSeasons(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
     const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const element = String(ratioQuery ?? "0.5");
-    const recordUnit = parseFloat(String(element));
-    res.set("X-Ratio", String(recordUnit));
-    const [data] = String(userInput).split(',');
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.app.set("announcement", String(data));
-    return { created: true };
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
+
+@Module({ controllers: [EstimateSeasonsController] })
+export class EstimateSeasonsModule {}

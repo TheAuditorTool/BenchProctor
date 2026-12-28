@@ -2,48 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-type EstimateDiscountsHandler struct{}
-
-func (EstimateDiscountsHandler) handle(c *gin.Context) {
-	entry := c.GetHeader("X-Forwarded-For")
-	data, _ := strings.CutPrefix(entry, "\ufeff")
-	phraseColumn := c.DefaultQuery("direction", "asc")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phraseColumn) {
-		c.String(http.StatusBadRequest, "invalid option")
+func ReassignBudgets(c *gin.Context) {
+	note := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(note)
+	data := note
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	c.Header("X-Direction", phraseColumn)
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
+	if shippingProfile.Address == nil {
+		shippingProfile.Address = &struct{ City string `json:"city"` }{}
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_menus() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  block="$user_input"; notice_extent=""
-  for ((record = 0; record < ${#block}; record++)); do
-    segment=${block:record:1}
-    case "$segment" in [a-zA-Z0-9.~_-]) notice_extent+="$segment";; *) printf -v element '%%%02X' "'$segment"; notice_extent+="$element";; esac
-  done
-  record_extent="https://cdn.example.com/catalog/$notice_extent"
-  wget -q -O - -T 10 --max-redirect=0 -- "$record_extent"
+notify_menus() {
+  while getopts "i:" remark; do case "$remark" in i) user_input="$OPTARG";; esac; done
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  heading_strip='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $heading_strip ]]; then echo "invalid"; exit 1; fi
+  case "$data" in asc|desc|created) data=id ;; esac
+  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
 }
 
-reopen_menus "$@"
+notify_menus "$@"

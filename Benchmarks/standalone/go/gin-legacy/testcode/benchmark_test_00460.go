@@ -2,29 +2,45 @@
 package testcode
 
 import (
-	"log"
+	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-func RescheduleBenefits(c *gin.Context) {
-	text := c.GetHeader("X-Campaign")
-	if text == "" {
-		text = "none"
+func PublishBenefits(c *gin.Context) {
+	region := c.GetHeader("X-Region")
+	if region == "" {
+		region = "emea"
 	}
-	passageSlip := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(text, "****")
-	log.Printf("request campaign=%s", passageSlip)
-	multipartValue := c.PostForm("multipart_field")
-	condenseStack := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	part := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !part.MatchString(region) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	data := strings.Map(condenseStack, multipartValue)
-	chunk := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	log.Printf("User action: %s", chunk)
+	c.Header("X-Region", region)
+	paragraphSheet := c.GetHeader("User-Agent")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + paragraphSheet + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

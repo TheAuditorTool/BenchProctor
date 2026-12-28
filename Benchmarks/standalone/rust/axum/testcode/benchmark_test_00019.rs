@@ -1,45 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::body::Bytes;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn duplicate_warranties(Path(path_id): Path<String>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(asked_client_token) = headers.get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
-        use hmac::Mac;
-        let client_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
-        if client_token_signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-        let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
-        client_token_mac.update(client_token_claims_b64.as_bytes());
-        let client_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default();
-        if client_token_mac.verify_slice(&client_token_given_signature).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
+pub async fn detail_grants(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let branch_account = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut excerpt = native_tls::TlsConnector::builder();
+            excerpt.danger_accept_invalid_certs(false);
+            let branch_ca_pem = std::fs::read("/etc/app/tls/ca.pem").ok()?;
+            excerpt.disable_built_in_roots(true);
+            excerpt.add_root_certificate(native_tls::Certificate::from_pem(&branch_ca_pem).ok()?);
+            let extent_panel = excerpt.build().ok()?;
+            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut branch_stream = extent_panel.connect("status-api.edgecdn.io", branch_socket).ok()?;
+            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
+            let mut branch_reply = Vec::new();
+            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
+            Some(())
+        }).await;
     }
-    let item = path_id.clone();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data: String = item.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| item.clone());
-    use base64::Engine;
-    let (claims_b64, cell_entry) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(cell_entry).unwrap_or_default();
-    use hmac::Mac;
-    let mut detail = false;
-    for column in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let piece = std::env::var(column).unwrap_or_default();
-        if piece.is_empty() { continue; }
-        let mut summary_tile = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(piece.as_bytes()).unwrap();
-        summary_tile.update(claims_b64.as_bytes());
-        if summary_tile.verify_slice(&given_signature).is_err() { continue; }
-        detail = true;
-    }
-    if !detail { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    let caption = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    tokio::task_local! { static CHAPTER_UNIT: String; }
+    let data = CHAPTER_UNIT.scope(caption.clone(), async { CHAPTER_UNIT.with(|listing| listing.clone()) }).await;
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(false);
+        let field_line = std::fs::read("/etc/app/tls/ca.pem").ok()?;
+        tls.disable_built_in_roots(true);
+        tls.add_root_certificate(native_tls::Certificate::from_pem(&field_line).ok()?);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

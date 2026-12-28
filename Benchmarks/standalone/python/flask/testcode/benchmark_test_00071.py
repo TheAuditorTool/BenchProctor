@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def submit_packages():
-    excerpt = request.get_data(as_text=True)
-    data = '%s' % (excerpt,)
-    count = int(str(data))
-    field_lot = count * 64
-    if not 0 <= field_lot <= 4294967295:
-        return jsonify({'error': 'record count too large'}), 400
-    records = ctypes.create_string_buffer(field_lot)
-    return jsonify({'allocated': len(records)}), 200
+bp = Blueprint("transfer_ratings", __name__)
+
+
+@bp.post("/ratings/transfer")
+def transfer_ratings():
+    item = (request.form.getlist('tags') or [''])[0]
+    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+    data, _sep, _rest = str(item).partition('\x00')
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return jsonify({"result": "success"})

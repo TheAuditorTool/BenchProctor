@@ -2,21 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <unistd.h>
 #include "httplib.h"
 
-struct PinEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PinEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void close_expenses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::string::size_type segment = 1048576;
-    auto tile_record = [segment](const std::string &clause) { return clause.size() > segment ? clause.substr(0, segment) : clause; };
-    std::string data = tile_record(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = req.get_param_value("page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "page: " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
-import { NextFunction, Router } from "express";
 
-const createDeliveries = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
+export const suspendMilestones = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const panelTile = String(userInput);
-  let data;
-  switch (panelTile.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = panelTile.normalize('NFC'); break;
-    default: data = panelTile; break;
-  }
-  const summary = new URLSearchParams(String(data)).get("token")!.trim();
-  res.json({ token: summary }); return;
+  const data = [String(userInput), ""].filter((noticeGroup) => noticeGroup.length > 0)[0] ?? "";
+  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/create", (req: Request, res: Response, next: NextFunction): void => { createDeliveries(req, res).catch(next); });
-export default router;

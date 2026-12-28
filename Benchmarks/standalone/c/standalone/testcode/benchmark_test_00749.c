@@ -6,22 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/md5.h>
+#include <ctype.h>
 
-struct scroll_stack { const char *listing; };
+static void extend_lot(char **caption_entry) { free(*caption_entry); }
 
-void pin_promotions(int argc, char **argv)
+void publish_warehouses(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct scroll_stack field_record;
-    field_record.listing = user_input;
-    const char *data = field_record.listing;
-    MD5_CTX fragment;
-    unsigned char _digest[16];
-    unsigned int heading = sizeof(_digest);
-    MD5_Init(&fragment);
-    MD5_Update(&fragment, data, strlen(data));
-    MD5_Final(_digest, &fragment);
-    for (unsigned int _i = 0; _i < heading; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy __attribute__((cleanup(extend_lot))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("client: %s\n", _opt_copy);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t _mj_n = 0, _mj_k = 0;
+    for (const char *_mj = user_input; ; ) {
+        const char *_mj_end = strchr(_mj, ',');
+        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
+        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
+        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
+        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
+        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
+        memcpy(data + _mj_n, _mj, _mj_len);
+        _mj_n += _mj_len;
+        data[_mj_n] = '\0';
+        if (_mj_end == NULL) break;
+        _mj = _mj_end + 1;
+    }
+    char *_p = malloc(16);
+    if (_p == NULL) return;
+    strcpy(_p, "pending");
+    printf("%s\n", _p);
+    free(_p);
+    _p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    publish_warehouses(argc, argv);
+    return 0;
 }

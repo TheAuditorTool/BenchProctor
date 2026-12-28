@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "net/ldap"
 
-class HoldJobsController < ApplicationController
+class ShowLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,22 @@ class HoldJobsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_jobs
-    user_input = request.referer.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (request.query_parameters[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+  def show_leads
+    user_input = (params[:variables] || {})[:input].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
       render json: { error: "invalid" }, status: 400
       return
     end
-    snapshot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + snapshot.to_s + "']")
-    render json: { sort: peer_field_value, found: !account.nil? }
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { updated: updated }
   end
 end

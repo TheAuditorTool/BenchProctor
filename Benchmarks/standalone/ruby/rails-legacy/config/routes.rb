@@ -1,1904 +1,1822 @@
 Rails.application.routes.draw do
-  resources :itineraries, only: [], path: 'itineraries', controller: 'show_itineraries' do
-    post 'show', on: :collection, action: :show_itineraries, as: :show_itineraries
+  resources :venues, only: [], path: 'venues', controller: 'assign_venues' do
+    post 'assign', on: :collection, action: :assign_venues, as: :assign_venues
   end
-  scope controller: :price_orders, path: '/orders' do
-    post 'price', action: :price_orders, as: :price_orders
+  match('/itineraries/review', to: 'review_itineraries#review_itineraries', via: :post, as: :review_itineraries)
+  scope controller: :notify_memberships, path: '/memberships' do
+    post 'notify', action: :notify_memberships, as: :notify_memberships
   end
-  resources :articles, only: [], path: 'articles', controller: 'notify_articles' do
-    post 'notify', on: :collection, action: :notify_articles, as: :notify_articles
+  resources :allocations, only: [], path: 'allocations', controller: 'approve_allocations' do
+    post 'approve', on: :collection, action: :approve_allocations, as: :approve_allocations
   end
-  post '/products/schedule', to: 'schedule_products#schedule_products', as: :schedule_products
-  resources :carriers, only: [], path: 'carriers', controller: 'split_carriers' do
-    post 'split/*id', on: :collection, action: :split_carriers, as: :split_carriers, format: false
+  post '/fleets/confirm', to: 'confirm_fleets#confirm_fleets', as: :confirm_fleets
+  resources :leads, only: [], path: 'leads', controller: 'reopen_leads' do
+    post 'reopen', on: :collection, action: :reopen_leads, as: :reopen_leads
   end
-  scope path: '/milestones' do
-    post 'activate', to: 'activate_milestones#activate_milestones', as: :activate_milestones
-  end
-  resources :positions, only: [], path: 'positions', controller: 'batch_positions' do
-    post 'batch', on: :collection, action: :batch_positions, as: :batch_positions
-  end
-  scope path: '/contacts' do
-    post 'reschedule', to: 'reschedule_contacts#reschedule_contacts', as: :reschedule_contacts
-  end
-  scope controller: :extend_accounts, path: '/accounts' do
-    post 'extend', action: :extend_accounts, as: :extend_accounts
-  end
-  scope controller: :assign_claims, path: '/claims' do
-    post 'assign', action: :assign_claims, as: :assign_claims
-  end
-  resources :fulfillments, only: [], path: 'fulfillments', controller: 'approve_fulfillments' do
-    post 'approve', on: :collection, action: :approve_fulfillments, as: :approve_fulfillments
-  end
-  post '/coupons/notify', to: 'notify_coupons#notify_coupons', as: :notify_coupons
-  post '/claims/review', to: 'review_claims#review_claims', as: :review_claims
-  scope controller: :rank_trainings, path: '/trainings' do
-    post 'rank', action: :rank_trainings, as: :rank_trainings
-  end
-  scope controller: :reschedule_trips, path: '/trips' do
-    post 'reschedule', action: :reschedule_trips, as: :reschedule_trips
-  end
-  post '/wishlists/hold', to: 'hold_wishlists#hold_wishlists', as: :hold_wishlists
-  scope path: '/courses' do
-    post 'summarize', to: 'summarize_courses#summarize_courses', as: :summarize_courses
-  end
-  scope path: '/events' do
-    post 'settle', to: 'settle_events#settle_events', as: :settle_events
-  end
-  scope controller: :reschedule_menus, path: '/menus' do
-    post 'reschedule', action: :reschedule_menus, as: :reschedule_menus
-  end
-  scope path: '/inspections' do
-    post 'price/*id', to: 'price_inspections#price_inspections', as: :price_inspections, format: false
-  end
-  resources :benefits, only: [], path: 'benefits', controller: 'lock_benefits' do
-    post 'lock', on: :collection, action: :lock_benefits, as: :lock_benefits
-  end
-  post '/plans/settle', to: 'settle_plans#settle_plans', as: :settle_plans
-  post '/tickets/schedule', to: 'schedule_tickets#schedule_tickets', as: :schedule_tickets
-  scope controller: :track_payouts, path: '/payouts' do
-    post 'track', action: :track_payouts, as: :track_payouts
-  end
-  scope path: '/carts' do
-    post 'close', to: 'close_carts#close_carts', as: :close_carts
-  end
-  scope controller: :summarize_invoices, path: '/invoices' do
-    post 'summarize', action: :summarize_invoices, as: :summarize_invoices
-  end
-  resources :promotions, only: [], path: 'promotions', controller: 'split_promotions' do
-    post 'split', on: :collection, action: :split_promotions, as: :split_promotions
-  end
-  resources :fleets, only: [], path: 'fleets', controller: 'split_fleets' do
-    post 'split', on: :collection, action: :split_fleets, as: :split_fleets
-  end
-  scope controller: :review_refunds, path: '/refunds' do
-    post 'review', action: :review_refunds, as: :review_refunds
-  end
-  scope path: '/returns' do
-    post 'schedule', to: 'schedule_returns#schedule_returns', as: :schedule_returns
-  end
-  scope path: '/proposals' do
-    post 'update', to: 'update_proposals#update_proposals', as: :update_proposals
-  end
-  match('/refunds/notify/*id', to: 'notify_refunds#notify_refunds', via: :post, as: :notify_refunds, format: false)
-  resources :addresses, only: [], path: 'addresses', controller: 'tally_addresses' do
-    post 'tally', on: :collection, action: :tally_addresses, as: :tally_addresses
-  end
-  scope path: '/tickets' do
-    post 'resume', to: 'resume_tickets#resume_tickets', as: :resume_tickets
-  end
-  match('/milestones/resume', to: 'resume_milestones#resume_milestones', via: :post, as: :resume_milestones)
-  match('/deposits/show/*id', to: 'show_deposits#show_deposits', via: :post, as: :show_deposits, format: false)
-  match('/claims/pin', to: 'pin_claims#pin_claims', via: :post, as: :pin_claims)
-  scope path: '/deposits' do
-    post 'duplicate', to: 'duplicate_deposits#duplicate_deposits', as: :duplicate_deposits
-  end
-  resources :terms, only: [], path: 'terms', controller: 'prioritize_terms' do
-    post 'prioritize', on: :collection, action: :prioritize_terms, as: :prioritize_terms
-  end
-  resources :dispatches, only: [], path: 'dispatches', controller: 'assign_dispatches' do
-    post 'assign', on: :collection, action: :assign_dispatches, as: :assign_dispatches
-  end
-  resources :parcels, only: [], path: 'parcels', controller: 'assign_parcels' do
-    post 'assign', on: :collection, action: :assign_parcels, as: :assign_parcels
-  end
-  resources :registrations, only: [], path: 'registrations', controller: 'archive_registrations' do
-    post 'archive', on: :collection, action: :archive_registrations, as: :archive_registrations
-  end
-  scope path: '/customers' do
-    post 'rate', to: 'rate_customers#rate_customers', as: :rate_customers
-  end
-  post '/clinics/reserve', to: 'reserve_clinics#reserve_clinics', as: :reserve_clinics
-  scope path: '/coupons' do
-    post 'reopen', to: 'reopen_coupons#reopen_coupons', as: :reopen_coupons
-  end
-  scope path: '/plans' do
-    post 'track', to: 'track_plans#track_plans', as: :track_plans
-  end
-  resources :vouchers, only: [], path: 'vouchers', controller: 'resume_vouchers' do
-    post 'resume', on: :collection, action: :resume_vouchers, as: :resume_vouchers
-  end
-  post '/leases/create', to: 'create_leases#create_leases', as: :create_leases
-  scope path: '/estimates' do
-    post 'restore', to: 'restore_estimates#restore_estimates', as: :restore_estimates
-  end
-  post '/inspections/create', to: 'create_inspections#create_inspections', as: :create_inspections
-  scope controller: :rank_receipts, path: '/receipts' do
-    post 'rank', action: :rank_receipts, as: :rank_receipts
-  end
-  resources :partners, only: [], path: 'partners', controller: 'transfer_partners' do
-    post 'transfer', on: :collection, action: :transfer_partners, as: :transfer_partners
-  end
-  scope controller: :split_bids, path: '/bids' do
-    post 'split', action: :split_bids, as: :split_bids
-  end
-  scope controller: :lock_vendors, path: '/vendors' do
-    post 'lock', action: :lock_vendors, as: :lock_vendors
-  end
-  scope path: '/reviews' do
-    post 'list', to: 'list_reviews#list_reviews', as: :list_reviews
-  end
-  scope path: '/contracts' do
-    post 'publish', to: 'publish_contracts#publish_contracts', as: :publish_contracts
-  end
-  scope controller: :archive_shipments, path: '/shipments' do
-    post 'archive/*id', action: :archive_shipments, as: :archive_shipments, format: false
-  end
-  scope path: '/prices' do
-    post 'create', to: 'create_prices#create_prices', as: :create_prices
+  post '/leads/reopen/draft', to: 'reopen_leads#store_reopen_leads', as: :store_reopen_leads
+  match('/invoices/reopen', to: 'reopen_invoices#reopen_invoices', via: :post, as: :reopen_invoices)
+  resources :patients, only: [], path: 'patients', controller: 'publish_patients' do
+    post 'publish', on: :collection, action: :publish_patients, as: :publish_patients
   end
   scope path: '/bids' do
-    post 'schedule', to: 'schedule_bids#schedule_bids', as: :schedule_bids
+    post 'restore', to: 'restore_bids#restore_bids', as: :restore_bids
   end
-  scope path: '/memberships' do
-    post 'reserve', to: 'reserve_memberships#reserve_memberships', as: :reserve_memberships
+  post '/bids/restore/draft', to: 'restore_bids#store_restore_bids', as: :store_restore_bids
+  scope path: '/tickets' do
+    post 'reconcile', to: 'reconcile_tickets#reconcile_tickets', as: :reconcile_tickets
   end
-  scope controller: :reassign_projects, path: '/projects' do
-    post 'reassign', action: :reassign_projects, as: :reassign_projects
+  scope controller: :rate_invoices, path: '/invoices' do
+    post 'rate/*id', action: :rate_invoices, as: :rate_invoices, format: false
   end
-  post '/shifts/batch/*id', to: 'batch_shifts#batch_shifts', as: :batch_shifts, format: false
-  resources :jobs, only: [], path: 'jobs', controller: 'batch_jobs' do
-    post 'batch', on: :collection, action: :batch_jobs, as: :batch_jobs
+  post '/bookings/rank', to: 'rank_bookings#rank_bookings', as: :rank_bookings
+  match('/rosters/prioritize', to: 'prioritize_rosters#prioritize_rosters', via: :post, as: :prioritize_rosters)
+  post '/rosters/prioritize/draft', to: 'prioritize_rosters#store_prioritize_rosters', as: :store_prioritize_rosters
+  resources :payouts, only: [], path: 'payouts', controller: 'duplicate_payouts' do
+    post 'duplicate', on: :collection, action: :duplicate_payouts, as: :duplicate_payouts
   end
-  post '/purchases/merge', to: 'merge_purchases#merge_purchases', as: :merge_purchases
-  scope path: '/registrations' do
-    post 'reconcile', to: 'reconcile_registrations#reconcile_registrations', as: :reconcile_registrations
+  scope path: '/reviews' do
+    post 'lock', to: 'lock_reviews#lock_reviews', as: :lock_reviews
   end
-  post '/registrations/reconcile/draft', to: 'reconcile_registrations#store_reconcile_registrations', as: :store_reconcile_registrations
-  resources :rosters, only: [], path: 'rosters', controller: 'submit_rosters' do
-    post 'submit', on: :collection, action: :submit_rosters, as: :submit_rosters
+  post '/badges/rank', to: 'rank_badges#rank_badges', as: :rank_badges
+  scope path: '/reviews' do
+    post 'price', to: 'price_reviews#price_reviews', as: :price_reviews
   end
-  resources :drivers, only: [], path: 'drivers', controller: 'hold_drivers' do
-    post 'hold', on: :collection, action: :hold_drivers, as: :hold_drivers
+  resources :ratings, only: [], path: 'ratings', controller: 'hold_ratings' do
+    post 'hold', on: :collection, action: :hold_ratings, as: :hold_ratings
   end
-  scope path: '/inspections' do
-    post 'summarize/*id', to: 'summarize_inspections#summarize_inspections', as: :summarize_inspections, format: false
+  scope controller: :show_courses, path: '/courses' do
+    post 'show', action: :show_courses, as: :show_courses
   end
-  scope path: '/orders' do
-    post 'confirm', to: 'confirm_orders#confirm_orders', as: :confirm_orders
+  resources :bids, only: [], path: 'bids', controller: 'extend_bids' do
+    post 'extend', on: :collection, action: :extend_bids, as: :extend_bids
   end
-  scope controller: :suspend_partners, path: '/partners' do
-    post 'suspend', action: :suspend_partners, as: :suspend_partners
-  end
-  resources :stores, only: [], path: 'stores', controller: 'track_stores' do
-    post 'track', on: :collection, action: :track_stores, as: :track_stores
-  end
-  scope controller: :list_prescriptions, path: '/prescriptions' do
-    post 'list/*id', action: :list_prescriptions, as: :list_prescriptions, format: false
-  end
-  match('/benefits/unlock', to: 'unlock_benefits#unlock_benefits', via: :post, as: :unlock_benefits)
-  scope controller: :reassign_payments, path: '/payments' do
-    post 'reassign', action: :reassign_payments, as: :reassign_payments
-  end
-  match('/fleets/schedule', to: 'schedule_fleets#schedule_fleets', via: :post, as: :schedule_fleets)
-  scope path: '/grants' do
-    post 'archive', to: 'archive_grants#archive_grants', as: :archive_grants
-  end
-  scope path: '/returns' do
-    post 'unlock', to: 'unlock_returns#unlock_returns', as: :unlock_returns
-  end
-  scope controller: :confirm_customers, path: '/customers' do
-    post 'confirm', action: :confirm_customers, as: :confirm_customers
-  end
-  match('/menus/batch', to: 'batch_menus#batch_menus', via: :post, as: :batch_menus)
-  post '/locations/reconcile', to: 'reconcile_locations#reconcile_locations', as: :reconcile_locations
-  scope path: '/surveys' do
-    post 'create', to: 'create_surveys#create_surveys', as: :create_surveys
-  end
-  post '/surveys/create/draft', to: 'create_surveys#store_create_surveys', as: :store_create_surveys
-  post '/bookings/price', to: 'price_bookings#price_bookings', as: :price_bookings
-  scope path: '/guests' do
-    post 'merge', to: 'merge_guests#merge_guests', as: :merge_guests
-  end
-  post '/fulfillments/reconcile', to: 'reconcile_fulfillments#reconcile_fulfillments', as: :reconcile_fulfillments
-  scope path: '/badges' do
-    post 'track', to: 'track_badges#track_badges', as: :track_badges
-  end
-  resources :jobs, only: [], path: 'jobs', controller: 'restore_jobs' do
-    post 'restore', on: :collection, action: :restore_jobs, as: :restore_jobs
-  end
-  match('/warranties/batch', to: 'batch_warranties#batch_warranties', via: :post, as: :batch_warranties)
-  match('/tasks/list', to: 'list_tasks#list_tasks', via: :post, as: :list_tasks)
-  post '/courses/notify', to: 'notify_courses#notify_courses', as: :notify_courses
-  resources :leads, only: [], path: 'leads', controller: 'unlock_leads' do
-    post 'unlock', on: :collection, action: :unlock_leads, as: :unlock_leads
-  end
-  scope path: '/prices' do
-    post 'review', to: 'review_prices#review_prices', as: :review_prices
-  end
-  resources :lots, only: [], path: 'lots', controller: 'rate_lots' do
-    post 'rate', on: :collection, action: :rate_lots, as: :rate_lots
-  end
-  post '/contacts/create', to: 'create_contacts#create_contacts', as: :create_contacts
-  scope controller: :confirm_departments, path: '/departments' do
-    post 'confirm', action: :confirm_departments, as: :confirm_departments
-  end
-  scope controller: :reconcile_drivers, path: '/drivers' do
-    post 'reconcile', action: :reconcile_drivers, as: :reconcile_drivers
-  end
-  post '/purchases/lock', to: 'lock_purchases#lock_purchases', as: :lock_purchases
-  post '/purchases/lock/draft', to: 'lock_purchases#store_lock_purchases', as: :store_lock_purchases
-  post '/bookings/split/*id', to: 'split_bookings#split_bookings', as: :split_bookings, format: false
-  post '/suppliers/batch', to: 'batch_suppliers#batch_suppliers', as: :batch_suppliers
-  post '/registrations/activate', to: 'activate_registrations#activate_registrations', as: :activate_registrations
-  scope path: '/prescriptions' do
-    post 'settle', to: 'settle_prescriptions#settle_prescriptions', as: :settle_prescriptions
-  end
-  scope path: '/patients' do
-    post 'reassign', to: 'reassign_patients#reassign_patients', as: :reassign_patients
-  end
-  match('/payments/cancel', to: 'cancel_payments#cancel_payments', via: :post, as: :cancel_payments)
-  scope path: '/collections' do
-    post 'finalize', to: 'finalize_collections#finalize_collections', as: :finalize_collections
-  end
-  resources :quotes, only: [], path: 'quotes', controller: 'pin_quotes' do
-    post 'pin', on: :collection, action: :pin_quotes, as: :pin_quotes
-  end
-  post '/locations/summarize', to: 'summarize_locations#summarize_locations', as: :summarize_locations
-  post '/venues/reopen', to: 'reopen_venues#reopen_venues', as: :reopen_venues
-  resources :surveys, only: [], path: 'surveys', controller: 'reopen_surveys' do
-    post 'reopen', on: :collection, action: :reopen_surveys, as: :reopen_surveys
-  end
-  resources :refunds, only: [], path: 'refunds', controller: 'create_refunds' do
-    post 'create', on: :collection, action: :create_refunds, as: :create_refunds
-  end
-  scope controller: :plan_segments, path: '/segments' do
-    post 'plan', action: :plan_segments, as: :plan_segments
-  end
-  scope controller: :suspend_pledges, path: '/pledges' do
-    post 'suspend', action: :suspend_pledges, as: :suspend_pledges
-  end
-  post '/timesheets/submit', to: 'submit_timesheets#submit_timesheets', as: :submit_timesheets
-  scope controller: :merge_budgets, path: '/budgets' do
-    post 'merge', action: :merge_budgets, as: :merge_budgets
-  end
-  post '/jobs/extend', to: 'extend_jobs#extend_jobs', as: :extend_jobs
-  post '/batches/cancel', to: 'cancel_batches#cancel_batches', as: :cancel_batches
-  scope path: '/memberships' do
-    post 'approve', to: 'approve_memberships#approve_memberships', as: :approve_memberships
-  end
-  resources :kits, only: [], path: 'kits', controller: 'list_kits' do
-    post 'list', on: :collection, action: :list_kits, as: :list_kits
-  end
-  post '/coupons/tally', to: 'tally_coupons#tally_coupons', as: :tally_coupons
-  post '/visits/approve', to: 'approve_visits#approve_visits', as: :approve_visits
-  resources :pickups, only: [], path: 'pickups', controller: 'activate_pickups' do
-    post 'activate', on: :collection, action: :activate_pickups, as: :activate_pickups
-  end
-  scope path: '/contracts' do
-    post 'activate', to: 'activate_contracts#activate_contracts', as: :activate_contracts
-  end
-  post '/trips/assign', to: 'assign_trips#assign_trips', as: :assign_trips
-  scope controller: :assign_branches, path: '/branches' do
-    post 'assign', action: :assign_branches, as: :assign_branches
-  end
-  scope controller: :plan_categories, path: '/categories' do
-    post 'plan', action: :plan_categories, as: :plan_categories
-  end
-  scope controller: :duplicate_leases, path: '/leases' do
-    post 'duplicate', action: :duplicate_leases, as: :duplicate_leases
-  end
-  post '/venues/restore', to: 'restore_venues#restore_venues', as: :restore_venues
-  match('/trainings/batch', to: 'batch_trainings#batch_trainings', via: :post, as: :batch_trainings)
-  scope controller: :assign_assets, path: '/assets' do
-    post 'assign', action: :assign_assets, as: :assign_assets
-  end
-  match('/credits/list', to: 'list_credits#list_credits', via: :post, as: :list_credits)
-  post '/credits/list/draft', to: 'list_credits#store_list_credits', as: :store_list_credits
-  post '/periods/plan', to: 'plan_periods#plan_periods', as: :plan_periods
-  scope controller: :reassign_rosters, path: '/rosters' do
-    post 'reassign', action: :reassign_rosters, as: :reassign_rosters
-  end
-  post '/rosters/reassign/draft', to: 'reassign_rosters#store_reassign_rosters', as: :store_reassign_rosters
-  resources :departments, only: [], path: 'departments', controller: 'create_departments' do
-    post 'create', on: :collection, action: :create_departments, as: :create_departments
-  end
-  scope controller: :reserve_wishlists, path: '/wishlists' do
-    post 'reserve', action: :reserve_wishlists, as: :reserve_wishlists
-  end
-  scope controller: :suspend_quotes, path: '/quotes' do
-    post 'suspend', action: :suspend_quotes, as: :suspend_quotes
-  end
-  post '/jobs/lock', to: 'lock_jobs#lock_jobs', as: :lock_jobs
-  post '/dispatches/finalize', to: 'finalize_dispatches#finalize_dispatches', as: :finalize_dispatches
-  post '/donations/track', to: 'track_donations#track_donations', as: :track_donations
-  scope path: '/fulfillments' do
-    post 'extend', to: 'extend_fulfillments#extend_fulfillments', as: :extend_fulfillments
-  end
-  match('/menus/pin', to: 'pin_menus#pin_menus', via: :post, as: :pin_menus)
-  resources :programs, only: [], path: 'programs', controller: 'rank_programs' do
-    post 'rank', on: :collection, action: :rank_programs, as: :rank_programs
-  end
-  scope path: '/customers' do
-    post 'reopen', to: 'reopen_customers#reopen_customers', as: :reopen_customers
-  end
-  post '/transfers/suspend', to: 'suspend_transfers#suspend_transfers', as: :suspend_transfers
-  resources :trips, only: [], path: 'trips', controller: 'rank_trips' do
-    post 'rank', on: :collection, action: :rank_trips, as: :rank_trips
-  end
-  scope path: '/units' do
-    post 'pin', to: 'pin_units#pin_units', as: :pin_units
-  end
-  scope controller: :lock_plans, path: '/plans' do
-    post 'lock', action: :lock_plans, as: :lock_plans
-  end
-  scope path: '/terms' do
-    post 'schedule', to: 'schedule_terms#schedule_terms', as: :schedule_terms
-  end
-  resources :batches, only: [], path: 'batches', controller: 'restore_batches' do
-    post 'restore', on: :collection, action: :restore_batches, as: :restore_batches
-  end
-  scope controller: :restore_expenses, path: '/expenses' do
-    post 'restore', action: :restore_expenses, as: :restore_expenses
-  end
-  scope path: '/badges' do
-    post 'archive', to: 'archive_badges#archive_badges', as: :archive_badges
-  end
-  post '/refunds/pin', to: 'pin_refunds#pin_refunds', as: :pin_refunds
-  match('/portfolios/update', to: 'update_portfolios#update_portfolios', via: :post, as: :update_portfolios)
-  scope path: '/invoices' do
-    post 'rank', to: 'rank_invoices#rank_invoices', as: :rank_invoices
-  end
-  match('/jobs/reconcile', to: 'reconcile_jobs#reconcile_jobs', via: :post, as: :reconcile_jobs)
-  post '/channels/tally', to: 'tally_channels#tally_channels', as: :tally_channels
-  post '/transfers/archive', to: 'archive_transfers#archive_transfers', as: :archive_transfers
-  scope controller: :rate_carriers, path: '/carriers' do
-    post 'rate', action: :rate_carriers, as: :rate_carriers
-  end
-  post '/estimates/duplicate', to: 'duplicate_estimates#duplicate_estimates', as: :duplicate_estimates
-  scope path: '/vehicles' do
-    post 'price', to: 'price_vehicles#price_vehicles', as: :price_vehicles
-  end
-  scope path: '/payouts' do
-    post 'finalize', to: 'finalize_payouts#finalize_payouts', as: :finalize_payouts
-  end
-  post '/prescriptions/notify', to: 'notify_prescriptions#notify_prescriptions', as: :notify_prescriptions
-  post '/inspections/review', to: 'review_inspections#review_inspections', as: :review_inspections
-  scope path: '/lessons' do
-    post 'suspend', to: 'suspend_lessons#suspend_lessons', as: :suspend_lessons
-  end
-  scope controller: :schedule_stores, path: '/stores' do
-    post 'schedule', action: :schedule_stores, as: :schedule_stores
-  end
-  post '/payouts/summarize', to: 'summarize_payouts#summarize_payouts', as: :summarize_payouts
-  scope path: '/visits' do
-    post 'price', to: 'price_visits#price_visits', as: :price_visits
-  end
-  scope controller: :rate_shipments, path: '/shipments' do
-    post 'rate', action: :rate_shipments, as: :rate_shipments
-  end
-  scope path: '/terms' do
-    post 'suspend', to: 'suspend_terms#suspend_terms', as: :suspend_terms
-  end
-  post '/grants/publish', to: 'publish_grants#publish_grants', as: :publish_grants
-  post '/grants/publish/draft', to: 'publish_grants#store_publish_grants', as: :store_publish_grants
-  post '/deposits/schedule', to: 'schedule_deposits#schedule_deposits', as: :schedule_deposits
-  scope path: '/receipts' do
-    post 'resume', to: 'resume_receipts#resume_receipts', as: :resume_receipts
-  end
-  match('/assets/pin', to: 'pin_assets#pin_assets', via: :post, as: :pin_assets)
-  scope controller: :show_shipments, path: '/shipments' do
-    post 'show', action: :show_shipments, as: :show_shipments
-  end
-  scope path: '/suppliers' do
-    post 'pause', to: 'pause_suppliers#pause_suppliers', as: :pause_suppliers
-  end
-  post '/suppliers/pause/draft', to: 'pause_suppliers#store_pause_suppliers', as: :store_pause_suppliers
-  scope controller: :resume_vehicles, path: '/vehicles' do
-    post 'resume', action: :resume_vehicles, as: :resume_vehicles
-  end
-  resources :appointments, only: [], path: 'appointments', controller: 'rank_appointments' do
-    post 'rank', on: :collection, action: :rank_appointments, as: :rank_appointments
-  end
-  resources :purchases, only: [], path: 'purchases', controller: 'restore_purchases' do
-    post 'restore', on: :collection, action: :restore_purchases, as: :restore_purchases
-  end
-  post '/invoices/assign', to: 'assign_invoices#assign_invoices', as: :assign_invoices
-  scope controller: :track_memberships, path: '/memberships' do
-    post 'track', action: :track_memberships, as: :track_memberships
-  end
-  resources :milestones, only: [], path: 'milestones', controller: 'notify_milestones' do
-    post 'notify', on: :collection, action: :notify_milestones, as: :notify_milestones
-  end
-  post '/milestones/notify/draft', to: 'notify_milestones#store_notify_milestones', as: :store_notify_milestones
-  scope path: '/grants' do
-    post 'prioritize/*id', to: 'prioritize_grants#prioritize_grants', as: :prioritize_grants, format: false
-  end
-  scope controller: :hold_proposals, path: '/proposals' do
-    post 'hold', action: :hold_proposals, as: :hold_proposals
-  end
-  scope path: '/contacts' do
-    post 'rank', to: 'rank_contacts#rank_contacts', as: :rank_contacts
-  end
-  scope path: '/products' do
-    post 'pin', to: 'pin_products#pin_products', as: :pin_products
-  end
-  resources :kits, only: [], path: 'kits', controller: 'reassign_kits' do
-    post 'reassign/*id', on: :collection, action: :reassign_kits, as: :reassign_kits, format: false
-  end
-  post '/periods/suspend', to: 'suspend_periods#suspend_periods', as: :suspend_periods
-  post '/programs/duplicate', to: 'duplicate_programs#duplicate_programs', as: :duplicate_programs
-  resources :terms, only: [], path: 'terms', controller: 'hold_terms' do
-    post 'hold', on: :collection, action: :hold_terms, as: :hold_terms
-  end
-  post '/locations/transfer', to: 'transfer_locations#transfer_locations', as: :transfer_locations
-  match('/tenants/reconcile', to: 'reconcile_tenants#reconcile_tenants', via: :post, as: :reconcile_tenants)
-  post '/drivers/activate', to: 'activate_drivers#activate_drivers', as: :activate_drivers
-  scope controller: :split_coupons, path: '/coupons' do
-    post 'split', action: :split_coupons, as: :split_coupons
-  end
-  scope path: '/jobs' do
-    post 'cancel', to: 'cancel_jobs#cancel_jobs', as: :cancel_jobs
-  end
-  match('/rewards/activate', to: 'activate_rewards#activate_rewards', via: :post, as: :activate_rewards)
-  post '/tenants/close', to: 'close_tenants#close_tenants', as: :close_tenants
-  scope path: '/campaigns' do
-    post 'track', to: 'track_campaigns#track_campaigns', as: :track_campaigns
-  end
-  post '/units/approve/*id', to: 'approve_units#approve_units', as: :approve_units, format: false
-  resources :kits, only: [], path: 'kits', controller: 'batch_kits' do
-    post 'batch', on: :collection, action: :batch_kits, as: :batch_kits
-  end
-  post '/carts/tally', to: 'tally_carts#tally_carts', as: :tally_carts
-  resources :visits, only: [], path: 'visits', controller: 'resume_visits' do
-    post 'resume', on: :collection, action: :resume_visits, as: :resume_visits
-  end
-  resources :installments, only: [], path: 'installments', controller: 'show_installments' do
-    post 'show', on: :collection, action: :show_installments, as: :show_installments
-  end
-  scope controller: :assign_discounts, path: '/discounts' do
-    post 'assign', action: :assign_discounts, as: :assign_discounts
-  end
-  scope path: '/reservations' do
-    post 'lock', to: 'lock_reservations#lock_reservations', as: :lock_reservations
-  end
-  scope controller: :publish_donations, path: '/donations' do
-    post 'publish', action: :publish_donations, as: :publish_donations
-  end
-  match('/badges/duplicate', to: 'duplicate_badges#duplicate_badges', via: :post, as: :duplicate_badges)
-  scope path: '/rewards' do
-    post 'publish', to: 'publish_rewards#publish_rewards', as: :publish_rewards
-  end
-  scope controller: :track_loans, path: '/loans' do
-    post 'track', action: :track_loans, as: :track_loans
-  end
-  post '/vouchers/notify', to: 'notify_vouchers#notify_vouchers', as: :notify_vouchers
-  resources :inspections, only: [], path: 'inspections', controller: 'suspend_inspections' do
-    post 'suspend', on: :collection, action: :suspend_inspections, as: :suspend_inspections
-  end
-  scope path: '/portfolios' do
-    post 'assign', to: 'assign_portfolios#assign_portfolios', as: :assign_portfolios
-  end
-  scope path: '/returns' do
-    post 'track', to: 'track_returns#track_returns', as: :track_returns
-  end
-  scope path: '/addresses' do
-    post 'hold', to: 'hold_addresses#hold_addresses', as: :hold_addresses
-  end
-  post '/claims/rank', to: 'rank_claims#rank_claims', as: :rank_claims
-  match('/prescriptions/reconcile', to: 'reconcile_prescriptions#reconcile_prescriptions', via: :post, as: :reconcile_prescriptions)
-  scope path: '/badges' do
-    post 'rank', to: 'rank_badges#rank_badges', as: :rank_badges
-  end
-  post '/clinics/tally', to: 'tally_clinics#tally_clinics', as: :tally_clinics
-  scope path: '/orders' do
-    post 'finalize', to: 'finalize_orders#finalize_orders', as: :finalize_orders
-  end
-  post '/orders/finalize/draft', to: 'finalize_orders#store_finalize_orders', as: :store_finalize_orders
-  scope path: '/locations' do
-    post 'update', to: 'update_locations#update_locations', as: :update_locations
-  end
-  post '/expenses/track', to: 'track_expenses#track_expenses', as: :track_expenses
-  scope path: '/vehicles' do
-    post 'pause', to: 'pause_vehicles#pause_vehicles', as: :pause_vehicles
-  end
-  resources :memberships, only: [], path: 'memberships', controller: 'reschedule_memberships' do
-    post 'reschedule', on: :collection, action: :reschedule_memberships, as: :reschedule_memberships
-  end
-  post '/fleets/reassign', to: 'reassign_fleets#reassign_fleets', as: :reassign_fleets
-  match('/leases/suspend', to: 'suspend_leases#suspend_leases', via: :post, as: :suspend_leases)
-  scope controller: :plan_clinics, path: '/clinics' do
-    post 'plan', action: :plan_clinics, as: :plan_clinics
-  end
-  resources :loans, only: [], path: 'loans', controller: 'settle_loans' do
-    post 'settle', on: :collection, action: :settle_loans, as: :settle_loans
-  end
-  scope path: '/patients' do
-    post 'approve', to: 'approve_patients#approve_patients', as: :approve_patients
-  end
-  scope path: '/clinics' do
-    post 'activate', to: 'activate_clinics#activate_clinics', as: :activate_clinics
-  end
-  scope path: '/teams' do
-    post 'archive', to: 'archive_teams#archive_teams', as: :archive_teams
-  end
-  post '/pledges/summarize', to: 'summarize_pledges#summarize_pledges', as: :summarize_pledges
-  scope controller: :rate_venues, path: '/venues' do
-    post 'rate', action: :rate_venues, as: :rate_venues
-  end
-  resources :addresses, only: [], path: 'addresses', controller: 'restore_addresses' do
-    post 'restore', on: :collection, action: :restore_addresses, as: :restore_addresses
-  end
-  resources :seasons, only: [], path: 'seasons', controller: 'detail_seasons' do
-    post 'detail', on: :collection, action: :detail_seasons, as: :detail_seasons
-  end
-  resources :surveys, only: [], path: 'surveys', controller: 'hold_surveys' do
-    post 'hold', on: :collection, action: :hold_surveys, as: :hold_surveys
+  scope path: '/batches' do
+    post 'approve', to: 'approve_batches#approve_batches', as: :approve_batches
   end
   resources :clinics, only: [], path: 'clinics', controller: 'show_clinics' do
     post 'show', on: :collection, action: :show_clinics, as: :show_clinics
   end
-  scope controller: :suspend_guests, path: '/guests' do
-    post 'suspend', action: :suspend_guests, as: :suspend_guests
+  resources :drivers, only: [], path: 'drivers', controller: 'price_drivers' do
+    post 'price/*id', on: :collection, action: :price_drivers, as: :price_drivers, format: false
   end
-  post '/guests/suspend/draft', to: 'suspend_guests#store_suspend_guests', as: :store_suspend_guests
-  scope controller: :settle_promotions, path: '/promotions' do
-    post 'settle', action: :settle_promotions, as: :settle_promotions
+  post '/refunds/rate', to: 'rate_refunds#rate_refunds', as: :rate_refunds
+  post '/visits/show', to: 'show_visits#show_visits', as: :show_visits
+  resources :segments, only: [], path: 'segments', controller: 'pause_segments' do
+    post 'pause', on: :collection, action: :pause_segments, as: :pause_segments
   end
-  post '/claims/close', to: 'close_claims#close_claims', as: :close_claims
-  post '/memberships/restore', to: 'restore_memberships#restore_memberships', as: :restore_memberships
-  scope path: '/invoices' do
-    post 'show/*id', to: 'show_invoices#show_invoices', as: :show_invoices, format: false
+  post '/partners/assign', to: 'assign_partners#assign_partners', as: :assign_partners
+  scope controller: :summarize_credits, path: '/credits' do
+    post 'summarize', action: :summarize_credits, as: :summarize_credits
   end
-  resources :rosters, only: [], path: 'rosters', controller: 'extend_rosters' do
-    post 'extend/*id', on: :collection, action: :extend_rosters, as: :extend_rosters, format: false
+  resources :transfers, only: [], path: 'transfers', controller: 'close_transfers' do
+    post 'close', on: :collection, action: :close_transfers, as: :close_transfers
   end
-  post '/rosters/estimate', to: 'estimate_rosters#estimate_rosters', as: :estimate_rosters
-  post '/menus/estimate', to: 'estimate_menus#estimate_menus', as: :estimate_menus
-  post '/menus/estimate/draft', to: 'estimate_menus#store_estimate_menus', as: :store_estimate_menus
-  resources :agreements, only: [], path: 'agreements', controller: 'transfer_agreements' do
-    post 'transfer', on: :collection, action: :transfer_agreements, as: :transfer_agreements
+  scope controller: :suspend_seasons, path: '/seasons' do
+    post 'suspend', action: :suspend_seasons, as: :suspend_seasons
   end
-  match('/budgets/assign', to: 'assign_budgets#assign_budgets', via: :post, as: :assign_budgets)
-  scope controller: :estimate_reviews, path: '/reviews' do
-    post 'estimate', action: :estimate_reviews, as: :estimate_reviews
+  scope path: '/allocations' do
+    post 'hold/*id', to: 'hold_allocations#hold_allocations', as: :hold_allocations, format: false
   end
-  resources :trainings, only: [], path: 'trainings', controller: 'reserve_trainings' do
-    post 'reserve', on: :collection, action: :reserve_trainings, as: :reserve_trainings
+  resources :drivers, only: [], path: 'drivers', controller: 'create_drivers' do
+    post 'create', on: :collection, action: :create_drivers, as: :create_drivers
   end
-  scope controller: :plan_deliveries, path: '/deliveries' do
-    post 'plan', action: :plan_deliveries, as: :plan_deliveries
+  match('/wishlists/hold', to: 'hold_wishlists#hold_wishlists', via: :post, as: :hold_wishlists)
+  post '/contracts/plan', to: 'plan_contracts#plan_contracts', as: :plan_contracts
+  post '/contracts/plan/draft', to: 'plan_contracts#store_plan_contracts', as: :store_plan_contracts
+  post '/locations/confirm', to: 'confirm_locations#confirm_locations', as: :confirm_locations
+  resources :fulfillments, only: [], path: 'fulfillments', controller: 'track_fulfillments' do
+    post 'track/*id', on: :collection, action: :track_fulfillments, as: :track_fulfillments, format: false
   end
-  resources :forecasts, only: [], path: 'forecasts', controller: 'resume_forecasts' do
-    post 'resume', on: :collection, action: :resume_forecasts, as: :resume_forecasts
+  post '/expenses/transfer', to: 'transfer_expenses#transfer_expenses', as: :transfer_expenses
+  scope controller: :duplicate_terms, path: '/terms' do
+    post 'duplicate', action: :duplicate_terms, as: :duplicate_terms
   end
-  resources :quotes, only: [], path: 'quotes', controller: 'reconcile_quotes' do
-    post 'reconcile', on: :collection, action: :reconcile_quotes, as: :reconcile_quotes
+  post '/rentals/unlock', to: 'unlock_rentals#unlock_rentals', as: :unlock_rentals
+  scope controller: :reopen_plans, path: '/plans' do
+    post 'reopen', action: :reopen_plans, as: :reopen_plans
   end
-  scope path: '/venues' do
-    post 'lock', to: 'lock_venues#lock_venues', as: :lock_venues
+  resources :deliveries, only: [], path: 'deliveries', controller: 'batch_deliveries' do
+    post 'batch', on: :collection, action: :batch_deliveries, as: :batch_deliveries
   end
-  post '/invoices/close', to: 'close_invoices#close_invoices', as: :close_invoices
-  post '/budgets/update', to: 'update_budgets#update_budgets', as: :update_budgets
-  scope path: '/menus' do
-    post 'tally', to: 'tally_menus#tally_menus', as: :tally_menus
+  resources :bookings, only: [], path: 'bookings', controller: 'plan_bookings' do
+    post 'plan', on: :collection, action: :plan_bookings, as: :plan_bookings
   end
-  scope path: '/payouts' do
-    post 'hold', to: 'hold_payouts#hold_payouts', as: :hold_payouts
+  post '/trips/hold', to: 'hold_trips#hold_trips', as: :hold_trips
+  post '/trips/hold/draft', to: 'hold_trips#store_hold_trips', as: :store_hold_trips
+  resources :payments, only: [], path: 'payments', controller: 'approve_payments' do
+    post 'approve', on: :collection, action: :approve_payments, as: :approve_payments
   end
-  post '/allocations/finalize/*id', to: 'finalize_allocations#finalize_allocations', as: :finalize_allocations, format: false
-  resources :vendors, only: [], path: 'vendors', controller: 'rank_vendors' do
-    post 'rank', on: :collection, action: :rank_vendors, as: :rank_vendors
+  post '/surveys/prioritize', to: 'prioritize_surveys#prioritize_surveys', as: :prioritize_surveys
+  post '/packages/resume/*id', to: 'resume_packages#resume_packages', as: :resume_packages, format: false
+  scope path: '/addresses' do
+    post 'reconcile', to: 'reconcile_addresses#reconcile_addresses', as: :reconcile_addresses
   end
-  scope path: '/segments' do
-    post 'rate', to: 'rate_segments#rate_segments', as: :rate_segments
+  resources :campaigns, only: [], path: 'campaigns', controller: 'approve_campaigns' do
+    post 'approve', on: :collection, action: :approve_campaigns, as: :approve_campaigns
   end
-  post '/segments/rate/draft', to: 'rate_segments#store_rate_segments', as: :store_rate_segments
-  match('/returns/price', to: 'price_returns#price_returns', via: :post, as: :price_returns)
-  scope controller: :reserve_facilities, path: '/facilities' do
-    post 'reserve', action: :reserve_facilities, as: :reserve_facilities
-  end
-  scope controller: :show_jobs, path: '/jobs' do
-    post 'show', action: :show_jobs, as: :show_jobs
-  end
-  scope controller: :close_segments, path: '/segments' do
-    post 'close', action: :close_segments, as: :close_segments
-  end
-  match('/timesheets/close', to: 'close_timesheets#close_timesheets', via: :post, as: :close_timesheets)
-  match('/shipments/track', to: 'track_shipments#track_shipments', via: :post, as: :track_shipments)
-  resources :campaigns, only: [], path: 'campaigns', controller: 'unlock_campaigns' do
-    post 'unlock', on: :collection, action: :unlock_campaigns, as: :unlock_campaigns
-  end
-  scope controller: :unlock_assets, path: '/assets' do
-    post 'unlock', action: :unlock_assets, as: :unlock_assets
-  end
-  scope controller: :transfer_benefits, path: '/benefits' do
-    post 'transfer', action: :transfer_benefits, as: :transfer_benefits
-  end
-  resources :departments, only: [], path: 'departments', controller: 'resume_departments' do
-    post 'resume', on: :collection, action: :resume_departments, as: :resume_departments
-  end
-  match('/accounts/unlock', to: 'unlock_accounts#unlock_accounts', via: :post, as: :unlock_accounts)
-  post '/accounts/unlock/draft', to: 'unlock_accounts#store_unlock_accounts', as: :store_unlock_accounts
-  resources :allocations, only: [], path: 'allocations', controller: 'plan_allocations' do
-    post 'plan', on: :collection, action: :plan_allocations, as: :plan_allocations
-  end
-  post '/allocations/plan/draft', to: 'plan_allocations#store_plan_allocations', as: :store_plan_allocations
-  match('/coupons/pin', to: 'pin_coupons#pin_coupons', via: :post, as: :pin_coupons)
-  scope controller: :notify_payments, path: '/payments' do
-    post 'notify', action: :notify_payments, as: :notify_payments
-  end
-  post '/invoices/lock', to: 'lock_invoices#lock_invoices', as: :lock_invoices
-  scope controller: :transfer_shipments, path: '/shipments' do
-    post 'transfer', action: :transfer_shipments, as: :transfer_shipments
-  end
-  scope path: '/forecasts' do
-    post 'plan', to: 'plan_forecasts#plan_forecasts', as: :plan_forecasts
-  end
-  post '/visits/cancel', to: 'cancel_visits#cancel_visits', as: :cancel_visits
-  scope path: '/warehouses' do
-    post 'finalize', to: 'finalize_warehouses#finalize_warehouses', as: :finalize_warehouses
-  end
-  resources :patients, only: [], path: 'patients', controller: 'restore_patients' do
-    post 'restore', on: :collection, action: :restore_patients, as: :restore_patients
-  end
-  scope path: '/payouts' do
-    post 'list', to: 'list_payouts#list_payouts', as: :list_payouts
-  end
-  resources :pickups, only: [], path: 'pickups', controller: 'lock_pickups' do
-    post 'lock', on: :collection, action: :lock_pickups, as: :lock_pickups
-  end
-  match('/batches/reopen', to: 'reopen_batches#reopen_batches', via: :post, as: :reopen_batches)
-  scope path: '/shifts' do
-    post 'archive', to: 'archive_shifts#archive_shifts', as: :archive_shifts
-  end
-  post '/bids/confirm', to: 'confirm_bids#confirm_bids', as: :confirm_bids
-  resources :promotions, only: [], path: 'promotions', controller: 'review_promotions' do
-    post 'review', on: :collection, action: :review_promotions, as: :review_promotions
-  end
-  scope path: '/parcels' do
-    post 'reopen', to: 'reopen_parcels#reopen_parcels', as: :reopen_parcels
-  end
-  scope path: '/clinics' do
-    post 'merge', to: 'merge_clinics#merge_clinics', as: :merge_clinics
-  end
-  resources :positions, only: [], path: 'positions', controller: 'schedule_positions' do
-    post 'schedule', on: :collection, action: :schedule_positions, as: :schedule_positions
-  end
-  scope path: '/positions' do
-    post 'duplicate', to: 'duplicate_positions#duplicate_positions', as: :duplicate_positions
-  end
-  scope path: '/guests' do
-    post 'submit', to: 'submit_guests#submit_guests', as: :submit_guests
-  end
-  scope path: '/transfers' do
-    post 'split', to: 'split_transfers#split_transfers', as: :split_transfers
-  end
-  scope controller: :split_ratings, path: '/ratings' do
-    post 'split', action: :split_ratings, as: :split_ratings
-  end
-  scope path: '/warehouses' do
-    post 'archive', to: 'archive_warehouses#archive_warehouses', as: :archive_warehouses
-  end
-  post '/ratings/pause', to: 'pause_ratings#pause_ratings', as: :pause_ratings
-  post '/segments/pin', to: 'pin_segments#pin_segments', as: :pin_segments
-  resources :balances, only: [], path: 'balances', controller: 'batch_balances' do
-    post 'batch', on: :collection, action: :batch_balances, as: :batch_balances
-  end
-  resources :invoices, only: [], path: 'invoices', controller: 'prioritize_invoices' do
-    post 'prioritize', on: :collection, action: :prioritize_invoices, as: :prioritize_invoices
-  end
-  scope path: '/leases' do
-    post 'cancel', to: 'cancel_leases#cancel_leases', as: :cancel_leases
-  end
-  scope controller: :pause_prices, path: '/prices' do
-    post 'pause', action: :pause_prices, as: :pause_prices
-  end
-  scope path: '/rentals' do
-    post 'rank', to: 'rank_rentals#rank_rentals', as: :rank_rentals
-  end
-  post '/quotes/estimate', to: 'estimate_quotes#estimate_quotes', as: :estimate_quotes
-  post '/products/settle', to: 'settle_products#settle_products', as: :settle_products
-  scope controller: :price_benefits, path: '/benefits' do
-    post 'price', action: :price_benefits, as: :price_benefits
-  end
-  scope controller: :reconcile_benefits, path: '/benefits' do
-    post 'reconcile', action: :reconcile_benefits, as: :reconcile_benefits
-  end
-  scope controller: :duplicate_channels, path: '/channels' do
-    post 'duplicate', action: :duplicate_channels, as: :duplicate_channels
-  end
-  resources :accounts, only: [], path: 'accounts', controller: 'reconcile_accounts' do
-    post 'reconcile', on: :collection, action: :reconcile_accounts, as: :reconcile_accounts
-  end
-  scope path: '/memberships' do
-    post 'rate', to: 'rate_memberships#rate_memberships', as: :rate_memberships
-  end
-  scope path: '/programs' do
-    post 'list', to: 'list_programs#list_programs', as: :list_programs
-  end
-  scope controller: :reschedule_devices, path: '/devices' do
-    post 'reschedule', action: :reschedule_devices, as: :reschedule_devices
-  end
-  scope controller: :unlock_programs, path: '/programs' do
-    post 'unlock', action: :unlock_programs, as: :unlock_programs
-  end
-  resources :menus, only: [], path: 'menus', controller: 'suspend_menus' do
-    post 'suspend', on: :collection, action: :suspend_menus, as: :suspend_menus
-  end
-  scope path: '/vehicles' do
-    post 'reschedule', to: 'reschedule_vehicles#reschedule_vehicles', as: :reschedule_vehicles
-  end
-  scope controller: :reconcile_appointments, path: '/appointments' do
-    post 'reconcile', action: :reconcile_appointments, as: :reconcile_appointments
-  end
-  post '/pledges/list', to: 'list_pledges#list_pledges', as: :list_pledges
-  resources :facilities, only: [], path: 'facilities', controller: 'reschedule_facilities' do
-    post 'reschedule', on: :collection, action: :reschedule_facilities, as: :reschedule_facilities
-  end
-  match('/assets/rank', to: 'rank_assets#rank_assets', via: :post, as: :rank_assets)
-  resources :batches, only: [], path: 'batches', controller: 'update_batches' do
-    post 'update', on: :collection, action: :update_batches, as: :update_batches
-  end
-  scope path: '/rentals' do
-    post 'reschedule', to: 'reschedule_rentals#reschedule_rentals', as: :reschedule_rentals
-  end
-  resources :wishlists, only: [], path: 'wishlists', controller: 'suspend_wishlists' do
-    post 'suspend', on: :collection, action: :suspend_wishlists, as: :suspend_wishlists
-  end
-  resources :payouts, only: [], path: 'payouts', controller: 'prioritize_payouts' do
-    post 'prioritize/*id', on: :collection, action: :prioritize_payouts, as: :prioritize_payouts, format: false
-  end
-  scope path: '/purchases' do
-    post 'reconcile', to: 'reconcile_purchases#reconcile_purchases', as: :reconcile_purchases
-  end
-  scope path: '/collections' do
-    post 'suspend', to: 'suspend_collections#suspend_collections', as: :suspend_collections
+  match('/fleets/approve', to: 'approve_fleets#approve_fleets', via: :post, as: :approve_fleets)
+  resources :dispatches, only: [], path: 'dispatches', controller: 'schedule_dispatches' do
+    post 'schedule', on: :collection, action: :schedule_dispatches, as: :schedule_dispatches
   end
   scope path: '/fleets' do
-    post 'pin', to: 'pin_fleets#pin_fleets', as: :pin_fleets
+    post 'suspend', to: 'suspend_fleets#suspend_fleets', as: :suspend_fleets
   end
-  resources :units, only: [], path: 'units', controller: 'publish_units' do
-    post 'publish', on: :collection, action: :publish_units, as: :publish_units
+  scope path: '/devices' do
+    post 'plan', to: 'plan_devices#plan_devices', as: :plan_devices
   end
-  match('/enrollments/reassign', to: 'reassign_enrollments#reassign_enrollments', via: :post, as: :reassign_enrollments)
-  scope controller: :suspend_bids, path: '/bids' do
-    post 'suspend', action: :suspend_bids, as: :suspend_bids
+  scope controller: :estimate_receipts, path: '/receipts' do
+    post 'estimate', action: :estimate_receipts, as: :estimate_receipts
   end
-  scope path: '/branches' do
-    post 'publish', to: 'publish_branches#publish_branches', as: :publish_branches
+  scope path: '/benefits' do
+    post 'hold/*id', to: 'hold_benefits#hold_benefits', as: :hold_benefits, format: false
   end
-  post '/refunds/summarize', to: 'summarize_refunds#summarize_refunds', as: :summarize_refunds
-  scope path: '/balances' do
-    post 'show', to: 'show_balances#show_balances', as: :show_balances
+  post '/categories/hold', to: 'hold_categories#hold_categories', as: :hold_categories
+  resources :vehicles, only: [], path: 'vehicles', controller: 'restore_vehicles' do
+    post 'restore', on: :collection, action: :restore_vehicles, as: :restore_vehicles
   end
-  resources :installments, only: [], path: 'installments', controller: 'create_installments' do
-    post 'create', on: :collection, action: :create_installments, as: :create_installments
+  match('/rosters/show', to: 'show_rosters#show_rosters', via: :post, as: :show_rosters)
+  post '/suppliers/lock', to: 'lock_suppliers#lock_suppliers', as: :lock_suppliers
+  post '/campaigns/settle', to: 'settle_campaigns#settle_campaigns', as: :settle_campaigns
+  match('/guests/close', to: 'close_guests#close_guests', via: :post, as: :close_guests)
+  resources :prices, only: [], path: 'prices', controller: 'extend_prices' do
+    post 'extend', on: :collection, action: :extend_prices, as: :extend_prices
   end
-  post '/refunds/activate', to: 'activate_refunds#activate_refunds', as: :activate_refunds
-  post '/partners/prioritize', to: 'prioritize_partners#prioritize_partners', as: :prioritize_partners
-  post '/clinics/reconcile', to: 'reconcile_clinics#reconcile_clinics', as: :reconcile_clinics
-  post '/estimates/publish', to: 'publish_estimates#publish_estimates', as: :publish_estimates
-  resources :stores, only: [], path: 'stores', controller: 'pin_stores' do
-    post 'pin', on: :collection, action: :pin_stores, as: :pin_stores
+  post '/batches/summarize', to: 'summarize_batches#summarize_batches', as: :summarize_batches
+  match('/assets/cancel', to: 'cancel_assets#cancel_assets', via: :post, as: :cancel_assets)
+  resources :discounts, only: [], path: 'discounts', controller: 'show_discounts' do
+    post 'show', on: :collection, action: :show_discounts, as: :show_discounts
   end
-  scope controller: :finalize_suppliers, path: '/suppliers' do
-    post 'finalize/*id', action: :finalize_suppliers, as: :finalize_suppliers, format: false
+  scope path: '/venues' do
+    post 'schedule', to: 'schedule_venues#schedule_venues', as: :schedule_venues
   end
-  scope path: '/collections' do
-    post 'transfer', to: 'transfer_collections#transfer_collections', as: :transfer_collections
-  end
-  scope path: '/batches' do
-    post 'reserve', to: 'reserve_batches#reserve_batches', as: :reserve_batches
-  end
-  post '/batches/reserve/draft', to: 'reserve_batches#store_reserve_batches', as: :store_reserve_batches
-  scope path: '/inspections' do
-    post 'merge', to: 'merge_inspections#merge_inspections', as: :merge_inspections
-  end
-  resources :products, only: [], path: 'products', controller: 'create_products' do
-    post 'create', on: :collection, action: :create_products, as: :create_products
-  end
-  scope path: '/enrollments' do
-    post 'pin', to: 'pin_enrollments#pin_enrollments', as: :pin_enrollments
-  end
-  resources :orders, only: [], path: 'orders', controller: 'submit_orders' do
-    post 'submit', on: :collection, action: :submit_orders, as: :submit_orders
-  end
-  resources :clinics, only: [], path: 'clinics', controller: 'cancel_clinics' do
-    post 'cancel', on: :collection, action: :cancel_clinics, as: :cancel_clinics
-  end
-  resources :facilities, only: [], path: 'facilities', controller: 'submit_facilities' do
-    post 'submit', on: :collection, action: :submit_facilities, as: :submit_facilities
-  end
-  scope path: '/coupons' do
-    post 'publish/*id', to: 'publish_coupons#publish_coupons', as: :publish_coupons, format: false
-  end
-  match('/wishlists/settle', to: 'settle_wishlists#settle_wishlists', via: :post, as: :settle_wishlists)
-  resources :carriers, only: [], path: 'carriers', controller: 'notify_carriers' do
-    post 'notify', on: :collection, action: :notify_carriers, as: :notify_carriers
-  end
-  match('/packages/restore', to: 'restore_packages#restore_packages', via: :post, as: :restore_packages)
-  scope path: '/contacts' do
-    post 'settle', to: 'settle_contacts#settle_contacts', as: :settle_contacts
-  end
-  scope path: '/visits' do
-    post 'list', to: 'list_visits#list_visits', as: :list_visits
-  end
-  scope path: '/tickets' do
-    post 'create', to: 'create_tickets#create_tickets', as: :create_tickets
-  end
-  scope path: '/loans' do
-    post 'review', to: 'review_loans#review_loans', as: :review_loans
-  end
-  post '/itineraries/tally', to: 'tally_itineraries#tally_itineraries', as: :tally_itineraries
-  scope path: '/articles' do
-    post 'reassign', to: 'reassign_articles#reassign_articles', as: :reassign_articles
-  end
-  post '/appointments/tally', to: 'tally_appointments#tally_appointments', as: :tally_appointments
-  match('/rosters/cancel', to: 'cancel_rosters#cancel_rosters', via: :post, as: :cancel_rosters)
-  post '/ratings/duplicate', to: 'duplicate_ratings#duplicate_ratings', as: :duplicate_ratings
-  post '/prescriptions/resume', to: 'resume_prescriptions#resume_prescriptions', as: :resume_prescriptions
-  resources :menus, only: [], path: 'menus', controller: 'list_menus' do
-    post 'list', on: :collection, action: :list_menus, as: :list_menus
-  end
-  scope controller: :reserve_milestones, path: '/milestones' do
-    post 'reserve/*id', action: :reserve_milestones, as: :reserve_milestones, format: false
-  end
-  scope path: '/kits' do
-    post 'review', to: 'review_kits#review_kits', as: :review_kits
-  end
-  post '/kits/review/draft', to: 'review_kits#store_review_kits', as: :store_review_kits
-  post '/visits/plan', to: 'plan_visits#plan_visits', as: :plan_visits
-  post '/promotions/reopen', to: 'reopen_promotions#reopen_promotions', as: :reopen_promotions
-  post '/allocations/show', to: 'show_allocations#show_allocations', as: :show_allocations
-  scope path: '/parcels' do
-    post 'show', to: 'show_parcels#show_parcels', as: :show_parcels
-  end
-  resources :campaigns, only: [], path: 'campaigns', controller: 'resume_campaigns' do
-    post 'resume', on: :collection, action: :resume_campaigns, as: :resume_campaigns
-  end
-  match('/warranties/show', to: 'show_warranties#show_warranties', via: :post, as: :show_warranties)
-  match('/prescriptions/close', to: 'close_prescriptions#close_prescriptions', via: :post, as: :close_prescriptions)
-  post '/budgets/show', to: 'show_budgets#show_budgets', as: :show_budgets
-  post '/listings/tally', to: 'tally_listings#tally_listings', as: :tally_listings
-  resources :refunds, only: [], path: 'refunds', controller: 'unlock_refunds' do
-    post 'unlock', on: :collection, action: :unlock_refunds, as: :unlock_refunds
-  end
-  scope path: '/vendors' do
-    post 'tally', to: 'tally_vendors#tally_vendors', as: :tally_vendors
-  end
-  post '/credits/pause', to: 'pause_credits#pause_credits', as: :pause_credits
-  scope controller: :rate_plans, path: '/plans' do
-    post 'rate', action: :rate_plans, as: :rate_plans
-  end
-  post '/forecasts/tally', to: 'tally_forecasts#tally_forecasts', as: :tally_forecasts
-  post '/estimates/reopen', to: 'reopen_estimates#reopen_estimates', as: :reopen_estimates
-  match('/vendors/reserve', to: 'reserve_vendors#reserve_vendors', via: :post, as: :reserve_vendors)
-  match('/branches/tally', to: 'tally_branches#tally_branches', via: :post, as: :tally_branches)
-  post '/balances/rank', to: 'rank_balances#rank_balances', as: :rank_balances
-  scope path: '/vendors' do
-    post 'detail', to: 'detail_vendors#detail_vendors', as: :detail_vendors
-  end
-  scope path: '/events' do
-    post 'submit', to: 'submit_events#submit_events', as: :submit_events
-  end
-  resources :guests, only: [], path: 'guests', controller: 'list_guests' do
-    post 'list', on: :collection, action: :list_guests, as: :list_guests
-  end
-  match('/fleets/summarize', to: 'summarize_fleets#summarize_fleets', via: :post, as: :summarize_fleets)
-  scope path: '/branches' do
-    post 'review', to: 'review_branches#review_branches', as: :review_branches
-  end
-  post '/devices/show', to: 'show_devices#show_devices', as: :show_devices
-  resources :periods, only: [], path: 'periods', controller: 'approve_periods' do
-    post 'approve', on: :collection, action: :approve_periods, as: :approve_periods
-  end
-  scope path: '/terms' do
-    post 'reconcile', to: 'reconcile_terms#reconcile_terms', as: :reconcile_terms
-  end
-  resources :shipments, only: [], path: 'shipments', controller: 'schedule_shipments' do
-    post 'schedule', on: :collection, action: :schedule_shipments, as: :schedule_shipments
-  end
+  post '/guests/prioritize', to: 'prioritize_guests#prioritize_guests', as: :prioritize_guests
+  match('/memberships/hold', to: 'hold_memberships#hold_memberships', via: :post, as: :hold_memberships)
   scope path: '/surveys' do
-    post 'confirm', to: 'confirm_surveys#confirm_surveys', as: :confirm_surveys
+    post 'lock', to: 'lock_surveys#lock_surveys', as: :lock_surveys
   end
-  resources :pickups, only: [], path: 'pickups', controller: 'unlock_pickups' do
-    post 'unlock', on: :collection, action: :unlock_pickups, as: :unlock_pickups
+  match('/segments/summarize', to: 'summarize_segments#summarize_segments', via: :post, as: :summarize_segments)
+  post '/vendors/hold', to: 'hold_vendors#hold_vendors', as: :hold_vendors
+  scope controller: :archive_venues, path: '/venues' do
+    post 'archive', action: :archive_venues, as: :archive_venues
   end
-  post '/orders/reassign', to: 'reassign_orders#reassign_orders', as: :reassign_orders
-  resources :partners, only: [], path: 'partners', controller: 'tally_partners' do
-    post 'tally', on: :collection, action: :tally_partners, as: :tally_partners
+  post '/venues/archive/draft', to: 'archive_venues#store_archive_venues', as: :store_archive_venues
+  match('/donations/lock', to: 'lock_donations#lock_donations', via: :post, as: :lock_donations)
+  post '/rewards/create', to: 'create_rewards#create_rewards', as: :create_rewards
+  scope path: '/grants' do
+    post 'assign', to: 'assign_grants#assign_grants', as: :assign_grants
   end
-  scope controller: :assign_pickups, path: '/pickups' do
-    post 'assign', action: :assign_pickups, as: :assign_pickups
+  resources :leases, only: [], path: 'leases', controller: 'pause_leases' do
+    post 'pause', on: :collection, action: :pause_leases, as: :pause_leases
   end
-  post '/pickups/assign/draft', to: 'assign_pickups#store_assign_pickups', as: :store_assign_pickups
-  scope path: '/shipments' do
-    post 'price', to: 'price_shipments#price_shipments', as: :price_shipments
+  resources :payouts, only: [], path: 'payouts', controller: 'detail_payouts' do
+    post 'detail', on: :collection, action: :detail_payouts, as: :detail_payouts
   end
-  scope path: '/estimates' do
-    post 'rate', to: 'rate_estimates#rate_estimates', as: :rate_estimates
-  end
-  resources :devices, only: [], path: 'devices', controller: 'activate_devices' do
-    post 'activate', on: :collection, action: :activate_devices, as: :activate_devices
-  end
-  scope controller: :schedule_courses, path: '/courses' do
-    post 'schedule', action: :schedule_courses, as: :schedule_courses
-  end
-  scope path: '/pickups' do
-    post 'track', to: 'track_pickups#track_pickups', as: :track_pickups
-  end
-  scope controller: :plan_agreements, path: '/agreements' do
-    post 'plan', action: :plan_agreements, as: :plan_agreements
-  end
-  post '/balances/review', to: 'review_balances#review_balances', as: :review_balances
-  scope path: '/trainings' do
-    post 'reassign', to: 'reassign_trainings#reassign_trainings', as: :reassign_trainings
-  end
-  post '/facilities/plan', to: 'plan_facilities#plan_facilities', as: :plan_facilities
-  post '/transfers/reserve', to: 'reserve_transfers#reserve_transfers', as: :reserve_transfers
-  scope path: '/proposals' do
-    post 'suspend', to: 'suspend_proposals#suspend_proposals', as: :suspend_proposals
-  end
-  match('/events/transfer', to: 'transfer_events#transfer_events', via: :post, as: :transfer_events)
-  scope path: '/tours' do
-    post 'resume', to: 'resume_tours#resume_tours', as: :resume_tours
-  end
-  match('/fulfillments/track', to: 'track_fulfillments#track_fulfillments', via: :post, as: :track_fulfillments)
-  post '/projects/review', to: 'review_projects#review_projects', as: :review_projects
-  scope path: '/receipts' do
-    post 'review', to: 'review_receipts#review_receipts', as: :review_receipts
-  end
-  post '/packages/reserve', to: 'reserve_packages#reserve_packages', as: :reserve_packages
-  scope path: '/portfolios' do
-    post 'split', to: 'split_portfolios#split_portfolios', as: :split_portfolios
-  end
-  match('/fleets/resume/*id', to: 'resume_fleets#resume_fleets', via: :post, as: :resume_fleets, format: false)
-  match('/clinics/prioritize', to: 'prioritize_clinics#prioritize_clinics', via: :post, as: :prioritize_clinics)
-  scope controller: :cancel_loans, path: '/loans' do
-    post 'cancel', action: :cancel_loans, as: :cancel_loans
-  end
-  scope controller: :schedule_grants, path: '/grants' do
-    post 'schedule', action: :schedule_grants, as: :schedule_grants
-  end
-  scope path: '/reviews' do
-    post 'close', to: 'close_reviews#close_reviews', as: :close_reviews
-  end
-  post '/dispatches/update', to: 'update_dispatches#update_dispatches', as: :update_dispatches
-  match('/transfers/lock', to: 'lock_transfers#lock_transfers', via: :post, as: :lock_transfers)
-  scope path: '/batches' do
-    post 'extend', to: 'extend_batches#extend_batches', as: :extend_batches
-  end
-  resources :products, only: [], path: 'products', controller: 'estimate_products' do
-    post 'estimate', on: :collection, action: :estimate_products, as: :estimate_products
-  end
-  scope controller: :hold_payments, path: '/payments' do
-    post 'hold', action: :hold_payments, as: :hold_payments
-  end
-  scope path: '/tickets' do
-    post 'rate', to: 'rate_tickets#rate_tickets', as: :rate_tickets
-  end
-  scope path: '/periods' do
-    post 'summarize', to: 'summarize_periods#summarize_periods', as: :summarize_periods
-  end
-  scope controller: :pin_kits, path: '/kits' do
-    post 'pin', action: :pin_kits, as: :pin_kits
-  end
-  scope path: '/departments' do
-    post 'reserve', to: 'reserve_departments#reserve_departments', as: :reserve_departments
-  end
-  post '/drivers/review', to: 'review_drivers#review_drivers', as: :review_drivers
-  scope path: '/forecasts' do
-    post 'publish', to: 'publish_forecasts#publish_forecasts', as: :publish_forecasts
-  end
-  post '/loans/estimate', to: 'estimate_loans#estimate_loans', as: :estimate_loans
-  post '/rosters/prioritize', to: 'prioritize_rosters#prioritize_rosters', as: :prioritize_rosters
-  scope controller: :reschedule_surveys, path: '/surveys' do
-    post 'reschedule', action: :reschedule_surveys, as: :reschedule_surveys
-  end
-  match('/trips/track', to: 'track_trips#track_trips', via: :post, as: :track_trips)
-  resources :pickups, only: [], path: 'pickups', controller: 'tally_pickups' do
-    post 'tally', on: :collection, action: :tally_pickups, as: :tally_pickups
-  end
-  resources :estimates, only: [], path: 'estimates', controller: 'reconcile_estimates' do
-    post 'reconcile', on: :collection, action: :reconcile_estimates, as: :reconcile_estimates
-  end
-  scope controller: :submit_itineraries, path: '/itineraries' do
-    post 'submit', action: :submit_itineraries, as: :submit_itineraries
-  end
-  match('/carriers/reassign', to: 'reassign_carriers#reassign_carriers', via: :post, as: :reassign_carriers)
-  post '/carriers/reassign/draft', to: 'reassign_carriers#store_reassign_carriers', as: :store_reassign_carriers
-  scope path: '/carriers' do
-    post 'update', to: 'update_carriers#update_carriers', as: :update_carriers
-  end
-  scope path: '/customers' do
-    post 'settle', to: 'settle_customers#settle_customers', as: :settle_customers
-  end
-  scope path: '/segments' do
-    post 'update', to: 'update_segments#update_segments', as: :update_segments
-  end
-  resources :fleets, only: [], path: 'fleets', controller: 'restore_fleets' do
-    post 'restore', on: :collection, action: :restore_fleets, as: :restore_fleets
-  end
-  post '/surveys/split', to: 'split_surveys#split_surveys', as: :split_surveys
-  match('/promotions/reschedule', to: 'reschedule_promotions#reschedule_promotions', via: :post, as: :reschedule_promotions)
-  scope path: '/programs' do
-    post 'reconcile', to: 'reconcile_programs#reconcile_programs', as: :reconcile_programs
-  end
-  match('/projects/submit', to: 'submit_projects#submit_projects', via: :post, as: :submit_projects)
-  match('/departments/prioritize', to: 'prioritize_departments#prioritize_departments', via: :post, as: :prioritize_departments)
-  scope path: '/articles' do
-    post 'finalize', to: 'finalize_articles#finalize_articles', as: :finalize_articles
-  end
-  scope path: '/surveys' do
-    post 'submit', to: 'submit_surveys#submit_surveys', as: :submit_surveys
-  end
-  match('/listings/cancel', to: 'cancel_listings#cancel_listings', via: :post, as: :cancel_listings)
-  scope controller: :update_lessons, path: '/lessons' do
-    post 'update', action: :update_lessons, as: :update_lessons
-  end
-  post '/accounts/rate', to: 'rate_accounts#rate_accounts', as: :rate_accounts
-  post '/accounts/rate/draft', to: 'rate_accounts#store_rate_accounts', as: :store_rate_accounts
-  post '/proposals/duplicate', to: 'duplicate_proposals#duplicate_proposals', as: :duplicate_proposals
-  scope path: '/proposals' do
-    post 'split', to: 'split_proposals#split_proposals', as: :split_proposals
-  end
-  match('/contracts/confirm', to: 'confirm_contracts#confirm_contracts', via: :post, as: :confirm_contracts)
-  scope controller: :assign_seasons, path: '/seasons' do
-    post 'assign', action: :assign_seasons, as: :assign_seasons
-  end
-  match('/refunds/merge', to: 'merge_refunds#merge_refunds', via: :post, as: :merge_refunds)
-  scope path: '/bids' do
-    post 'pin', to: 'pin_bids#pin_bids', as: :pin_bids
-  end
-  match('/venues/publish', to: 'publish_venues#publish_venues', via: :post, as: :publish_venues)
-  match('/tickets/duplicate', to: 'duplicate_tickets#duplicate_tickets', via: :post, as: :duplicate_tickets)
-  resources :segments, only: [], path: 'segments', controller: 'confirm_segments' do
-    post 'confirm', on: :collection, action: :confirm_segments, as: :confirm_segments
-  end
-  scope path: '/registrations' do
-    post 'settle', to: 'settle_registrations#settle_registrations', as: :settle_registrations
-  end
-  scope path: '/clinics' do
-    post 'summarize', to: 'summarize_clinics#summarize_clinics', as: :summarize_clinics
-  end
-  scope controller: :assign_customers, path: '/customers' do
-    post 'assign', action: :assign_customers, as: :assign_customers
-  end
-  scope path: '/bids' do
-    post 'reconcile', to: 'reconcile_bids#reconcile_bids', as: :reconcile_bids
-  end
-  resources :benefits, only: [], path: 'benefits', controller: 'resume_benefits' do
-    post 'resume', on: :collection, action: :resume_benefits, as: :resume_benefits
-  end
-  scope controller: :review_estimates, path: '/estimates' do
-    post 'review', action: :review_estimates, as: :review_estimates
-  end
-  post '/assets/reconcile', to: 'reconcile_assets#reconcile_assets', as: :reconcile_assets
-  scope path: '/contracts' do
-    post 'submit/*id', to: 'submit_contracts#submit_contracts', as: :submit_contracts, format: false
-  end
-  post '/warranties/prioritize', to: 'prioritize_warranties#prioritize_warranties', as: :prioritize_warranties
-  post '/balances/lock', to: 'lock_balances#lock_balances', as: :lock_balances
-  post '/pledges/reopen', to: 'reopen_pledges#reopen_pledges', as: :reopen_pledges
-  post '/pledges/reopen/draft', to: 'reopen_pledges#store_reopen_pledges', as: :store_reopen_pledges
-  post '/departments/pause', to: 'pause_departments#pause_departments', as: :pause_departments
   scope path: '/timesheets' do
     post 'lock', to: 'lock_timesheets#lock_timesheets', as: :lock_timesheets
   end
-  resources :wishlists, only: [], path: 'wishlists', controller: 'finalize_wishlists' do
-    post 'finalize/*id', on: :collection, action: :finalize_wishlists, as: :finalize_wishlists, format: false
+  post '/tours/schedule', to: 'schedule_tours#schedule_tours', as: :schedule_tours
+  resources :customers, only: [], path: 'customers', controller: 'unlock_customers' do
+    post 'unlock', on: :collection, action: :unlock_customers, as: :unlock_customers
   end
-  match('/installments/rate', to: 'rate_installments#rate_installments', via: :post, as: :rate_installments)
-  scope path: '/partners' do
-    post 'show', to: 'show_partners#show_partners', as: :show_partners
+  post '/devices/pause', to: 'pause_devices#pause_devices', as: :pause_devices
+  resources :lots, only: [], path: 'lots', controller: 'unlock_lots' do
+    post 'unlock', on: :collection, action: :unlock_lots, as: :unlock_lots
   end
-  scope path: '/milestones' do
-    post 'plan', to: 'plan_milestones#plan_milestones', as: :plan_milestones
+  match('/promotions/notify', to: 'notify_promotions#notify_promotions', via: :post, as: :notify_promotions)
+  scope path: '/pledges' do
+    post 'submit', to: 'submit_pledges#submit_pledges', as: :submit_pledges
   end
-  post '/customers/duplicate', to: 'duplicate_customers#duplicate_customers', as: :duplicate_customers
-  scope controller: :hold_jobs, path: '/jobs' do
-    post 'hold', action: :hold_jobs, as: :hold_jobs
+  match('/quotes/summarize', to: 'summarize_quotes#summarize_quotes', via: :post, as: :summarize_quotes)
+  post '/deposits/reserve/*id', to: 'reserve_deposits#reserve_deposits', as: :reserve_deposits, format: false
+  scope path: '/pickups' do
+    post 'review', to: 'review_pickups#review_pickups', as: :review_pickups
   end
-  match('/plans/activate', to: 'activate_plans#activate_plans', via: :post, as: :activate_plans)
-  match('/drivers/reserve', to: 'reserve_drivers#reserve_drivers', via: :post, as: :reserve_drivers)
-  scope controller: :restore_bids, path: '/bids' do
-    post 'restore', action: :restore_bids, as: :restore_bids
+  scope path: '/warehouses' do
+    post 'batch', to: 'batch_warehouses#batch_warehouses', as: :batch_warehouses
   end
-  post '/bids/restore/draft', to: 'restore_bids#store_restore_bids', as: :store_restore_bids
-  scope path: '/stores' do
-    post 'rate', to: 'rate_stores#rate_stores', as: :rate_stores
+  match('/locations/unlock', to: 'unlock_locations#unlock_locations', via: :post, as: :unlock_locations)
+  match('/reviews/reopen', to: 'reopen_reviews#reopen_reviews', via: :post, as: :reopen_reviews)
+  post '/enrollments/rank', to: 'rank_enrollments#rank_enrollments', as: :rank_enrollments
+  post '/locations/assign', to: 'assign_locations#assign_locations', as: :assign_locations
+  scope controller: :finalize_fulfillments, path: '/fulfillments' do
+    post 'finalize', action: :finalize_fulfillments, as: :finalize_fulfillments
   end
-  scope controller: :confirm_trips, path: '/trips' do
-    post 'confirm', action: :confirm_trips, as: :confirm_trips
+  scope controller: :settle_discounts, path: '/discounts' do
+    post 'settle', action: :settle_discounts, as: :settle_discounts
   end
-  post '/events/archive/*id', to: 'archive_events#archive_events', as: :archive_events, format: false
-  resources :estimates, only: [], path: 'estimates', controller: 'split_estimates' do
-    post 'split', on: :collection, action: :split_estimates, as: :split_estimates
+  scope controller: :create_prices, path: '/prices' do
+    post 'create', action: :create_prices, as: :create_prices
+  end
+  post '/contacts/publish', to: 'publish_contacts#publish_contacts', as: :publish_contacts
+  post '/receipts/merge', to: 'merge_receipts#merge_receipts', as: :merge_receipts
+  scope path: '/customers' do
+    post 'estimate', to: 'estimate_customers#estimate_customers', as: :estimate_customers
+  end
+  resources :deposits, only: [], path: 'deposits', controller: 'reconcile_deposits' do
+    post 'reconcile', on: :collection, action: :reconcile_deposits, as: :reconcile_deposits
+  end
+  scope path: '/products' do
+    post 'close', to: 'close_products#close_products', as: :close_products
+  end
+  scope controller: :price_suppliers, path: '/suppliers' do
+    post 'price', action: :price_suppliers, as: :price_suppliers
+  end
+  post '/donations/schedule', to: 'schedule_donations#schedule_donations', as: :schedule_donations
+  post '/donations/schedule/draft', to: 'schedule_donations#store_schedule_donations', as: :store_schedule_donations
+  resources :devices, only: [], path: 'devices', controller: 'transfer_devices' do
+    post 'transfer', on: :collection, action: :transfer_devices, as: :transfer_devices
+  end
+  scope controller: :hold_clinics, path: '/clinics' do
+    post 'hold', action: :hold_clinics, as: :hold_clinics
+  end
+  resources :listings, only: [], path: 'listings', controller: 'settle_listings' do
+    post 'settle/*id', on: :collection, action: :settle_listings, as: :settle_listings, format: false
+  end
+  post '/expenses/extend', to: 'extend_expenses#extend_expenses', as: :extend_expenses
+  match('/visits/finalize', to: 'finalize_visits#finalize_visits', via: :post, as: :finalize_visits)
+  resources :programs, only: [], path: 'programs', controller: 'close_programs' do
+    post 'close', on: :collection, action: :close_programs, as: :close_programs
+  end
+  match('/parcels/cancel', to: 'cancel_parcels#cancel_parcels', via: :post, as: :cancel_parcels)
+  post '/positions/plan', to: 'plan_positions#plan_positions', as: :plan_positions
+  resources :fulfillments, only: [], path: 'fulfillments', controller: 'reserve_fulfillments' do
+    post 'reserve', on: :collection, action: :reserve_fulfillments, as: :reserve_fulfillments
+  end
+  resources :articles, only: [], path: 'articles', controller: 'hold_articles' do
+    post 'hold/*id', on: :collection, action: :hold_articles, as: :hold_articles, format: false
+  end
+  scope path: '/appointments' do
+    post 'approve/*id', to: 'approve_appointments#approve_appointments', as: :approve_appointments, format: false
+  end
+  post '/categories/pin', to: 'pin_categories#pin_categories', as: :pin_categories
+  post '/terms/list', to: 'list_terms#list_terms', as: :list_terms
+  scope path: '/deposits' do
+    post 'merge', to: 'merge_deposits#merge_deposits', as: :merge_deposits
+  end
+  post '/shifts/cancel', to: 'cancel_shifts#cancel_shifts', as: :cancel_shifts
+  post '/returns/price', to: 'price_returns#price_returns', as: :price_returns
+  post '/fleets/review', to: 'review_fleets#review_fleets', as: :review_fleets
+  scope path: '/carriers' do
+    post 'restore', to: 'restore_carriers#restore_carriers', as: :restore_carriers
+  end
+  match('/reservations/schedule', to: 'schedule_reservations#schedule_reservations', via: :post, as: :schedule_reservations)
+  post '/carriers/submit', to: 'submit_carriers#submit_carriers', as: :submit_carriers
+  resources :ratings, only: [], path: 'ratings', controller: 'review_ratings' do
+    post 'review', on: :collection, action: :review_ratings, as: :review_ratings
+  end
+  scope path: '/purchases' do
+    post 'duplicate', to: 'duplicate_purchases#duplicate_purchases', as: :duplicate_purchases
+  end
+  scope path: '/menus' do
+    post 'unlock/*id', to: 'unlock_menus#unlock_menus', as: :unlock_menus, format: false
+  end
+  scope controller: :batch_workorders, path: '/workorders' do
+    post 'batch', action: :batch_workorders, as: :batch_workorders
+  end
+  match('/coupons/rank', to: 'rank_coupons#rank_coupons', via: :post, as: :rank_coupons)
+  post '/clinics/price', to: 'price_clinics#price_clinics', as: :price_clinics
+  scope controller: :reassign_batches, path: '/batches' do
+    post 'reassign/*id', action: :reassign_batches, as: :reassign_batches, format: false
+  end
+  resources :tours, only: [], path: 'tours', controller: 'reschedule_tours' do
+    post 'reschedule', on: :collection, action: :reschedule_tours, as: :reschedule_tours
+  end
+  post '/tours/reschedule/draft', to: 'reschedule_tours#store_reschedule_tours', as: :store_reschedule_tours
+  resources :devices, only: [], path: 'devices', controller: 'publish_devices' do
+    post 'publish', on: :collection, action: :publish_devices, as: :publish_devices
+  end
+  scope path: '/tours' do
+    post 'unlock', to: 'unlock_tours#unlock_tours', as: :unlock_tours
+  end
+  post '/drivers/activate', to: 'activate_drivers#activate_drivers', as: :activate_drivers
+  post '/portfolios/split', to: 'split_portfolios#split_portfolios', as: :split_portfolios
+  post '/campaigns/create', to: 'create_campaigns#create_campaigns', as: :create_campaigns
+  post '/campaigns/create/draft', to: 'create_campaigns#store_create_campaigns', as: :store_create_campaigns
+  post '/surveys/estimate', to: 'estimate_surveys#estimate_surveys', as: :estimate_surveys
+  scope controller: :estimate_shifts, path: '/shifts' do
+    post 'estimate', action: :estimate_shifts, as: :estimate_shifts
+  end
+  resources :refunds, only: [], path: 'refunds', controller: 'lock_refunds' do
+    post 'lock', on: :collection, action: :lock_refunds, as: :lock_refunds
+  end
+  resources :warehouses, only: [], path: 'warehouses', controller: 'pin_warehouses' do
+    post 'pin', on: :collection, action: :pin_warehouses, as: :pin_warehouses
+  end
+  scope path: '/lots' do
+    post 'reserve', to: 'reserve_lots#reserve_lots', as: :reserve_lots
+  end
+  post '/deposits/reopen', to: 'reopen_deposits#reopen_deposits', as: :reopen_deposits
+  resources :segments, only: [], path: 'segments', controller: 'list_segments' do
+    post 'list', on: :collection, action: :list_segments, as: :list_segments
+  end
+  scope path: '/listings' do
+    post 'suspend', to: 'suspend_listings#suspend_listings', as: :suspend_listings
+  end
+  post '/pledges/duplicate', to: 'duplicate_pledges#duplicate_pledges', as: :duplicate_pledges
+  post '/pledges/reserve', to: 'reserve_pledges#reserve_pledges', as: :reserve_pledges
+  post '/pledges/reserve/draft', to: 'reserve_pledges#store_reserve_pledges', as: :store_reserve_pledges
+  scope controller: :activate_surveys, path: '/surveys' do
+    post 'activate', action: :activate_surveys, as: :activate_surveys
+  end
+  post '/deliveries/cancel/*id', to: 'cancel_deliveries#cancel_deliveries', as: :cancel_deliveries, format: false
+  scope path: '/seasons' do
+    post 'unlock', to: 'unlock_seasons#unlock_seasons', as: :unlock_seasons
+  end
+  scope controller: :reassign_forecasts, path: '/forecasts' do
+    post 'reassign', action: :reassign_forecasts, as: :reassign_forecasts
+  end
+  post '/rewards/activate', to: 'activate_rewards#activate_rewards', as: :activate_rewards
+  scope controller: :close_menus, path: '/menus' do
+    post 'close', action: :close_menus, as: :close_menus
+  end
+  post '/tours/reassign', to: 'reassign_tours#reassign_tours', as: :reassign_tours
+  match('/venues/prioritize', to: 'prioritize_venues#prioritize_venues', via: :post, as: :prioritize_venues)
+  resources :pickups, only: [], path: 'pickups', controller: 'detail_pickups' do
+    post 'detail', on: :collection, action: :detail_pickups, as: :detail_pickups
+  end
+  post '/balances/assign', to: 'assign_balances#assign_balances', as: :assign_balances
+  post '/jobs/batch', to: 'batch_jobs#batch_jobs', as: :batch_jobs
+  match('/suppliers/submit', to: 'submit_suppliers#submit_suppliers', via: :post, as: :submit_suppliers)
+  scope controller: :reopen_courses, path: '/courses' do
+    post 'reopen', action: :reopen_courses, as: :reopen_courses
+  end
+  scope controller: :batch_memberships, path: '/memberships' do
+    post 'batch', action: :batch_memberships, as: :batch_memberships
+  end
+  resources :estimates, only: [], path: 'estimates', controller: 'update_estimates' do
+    post 'update', on: :collection, action: :update_estimates, as: :update_estimates
+  end
+  post '/estimates/update/draft', to: 'update_estimates#store_update_estimates', as: :store_update_estimates
+  resources :carts, only: [], path: 'carts', controller: 'list_carts' do
+    post 'list', on: :collection, action: :list_carts, as: :list_carts
+  end
+  resources :menus, only: [], path: 'menus', controller: 'rate_menus' do
+    post 'rate', on: :collection, action: :rate_menus, as: :rate_menus
+  end
+  scope path: '/reviews' do
+    post 'split', to: 'split_reviews#split_reviews', as: :split_reviews
+  end
+  resources :jobs, only: [], path: 'jobs', controller: 'activate_jobs' do
+    post 'activate', on: :collection, action: :activate_jobs, as: :activate_jobs
+  end
+  scope path: '/deliveries' do
+    post 'submit', to: 'submit_deliveries#submit_deliveries', as: :submit_deliveries
+  end
+  match('/enrollments/merge', to: 'merge_enrollments#merge_enrollments', via: :post, as: :merge_enrollments)
+  resources :campaigns, only: [], path: 'campaigns', controller: 'merge_campaigns' do
+    post 'merge', on: :collection, action: :merge_campaigns, as: :merge_campaigns
+  end
+  match('/balances/resume', to: 'resume_balances#resume_balances', via: :post, as: :resume_balances)
+  resources :pickups, only: [], path: 'pickups', controller: 'reserve_pickups' do
+    post 'reserve', on: :collection, action: :reserve_pickups, as: :reserve_pickups
+  end
+  scope path: '/listings' do
+    post 'finalize', to: 'finalize_listings#finalize_listings', as: :finalize_listings
+  end
+  scope path: '/batches' do
+    post 'tally', to: 'tally_batches#tally_batches', as: :tally_batches
+  end
+  post '/locations/settle', to: 'settle_locations#settle_locations', as: :settle_locations
+  scope path: '/contacts' do
+    post 'update', to: 'update_contacts#update_contacts', as: :update_contacts
+  end
+  post '/contacts/update/draft', to: 'update_contacts#store_update_contacts', as: :store_update_contacts
+  resources :subscriptions, only: [], path: 'subscriptions', controller: 'create_subscriptions' do
+    post 'create', on: :collection, action: :create_subscriptions, as: :create_subscriptions
+  end
+  resources :channels, only: [], path: 'channels', controller: 'reopen_channels' do
+    post 'reopen', on: :collection, action: :reopen_channels, as: :reopen_channels
+  end
+  scope path: '/campaigns' do
+    post 'pause', to: 'pause_campaigns#pause_campaigns', as: :pause_campaigns
+  end
+  post '/projects/update', to: 'update_projects#update_projects', as: :update_projects
+  scope controller: :reopen_batches, path: '/batches' do
+    post 'reopen', action: :reopen_batches, as: :reopen_batches
+  end
+  resources :courses, only: [], path: 'courses', controller: 'create_courses' do
+    post 'create', on: :collection, action: :create_courses, as: :create_courses
+  end
+  scope controller: :cancel_inspections, path: '/inspections' do
+    post 'cancel', action: :cancel_inspections, as: :cancel_inspections
+  end
+  match('/rewards/lock', to: 'lock_rewards#lock_rewards', via: :post, as: :lock_rewards)
+  resources :parcels, only: [], path: 'parcels', controller: 'unlock_parcels' do
+    post 'unlock', on: :collection, action: :unlock_parcels, as: :unlock_parcels
+  end
+  post '/packages/price', to: 'price_packages#price_packages', as: :price_packages
+  post '/packages/price/draft', to: 'price_packages#store_price_packages', as: :store_price_packages
+  scope path: '/articles' do
+    post 'batch', to: 'batch_articles#batch_articles', as: :batch_articles
+  end
+  post '/dispatches/reschedule', to: 'reschedule_dispatches#reschedule_dispatches', as: :reschedule_dispatches
+  post '/projects/publish', to: 'publish_projects#publish_projects', as: :publish_projects
+  scope path: '/batches' do
+    post 'transfer', to: 'transfer_batches#transfer_batches', as: :transfer_batches
+  end
+  post '/receipts/reopen', to: 'reopen_receipts#reopen_receipts', as: :reopen_receipts
+  scope controller: :finalize_payments, path: '/payments' do
+    post 'finalize', action: :finalize_payments, as: :finalize_payments
+  end
+  post '/memberships/submit', to: 'submit_memberships#submit_memberships', as: :submit_memberships
+  scope path: '/facilities' do
+    post 'activate', to: 'activate_facilities#activate_facilities', as: :activate_facilities
+  end
+  scope path: '/wishlists' do
+    post 'assign', to: 'assign_wishlists#assign_wishlists', as: :assign_wishlists
+  end
+  post '/credits/show', to: 'show_credits#show_credits', as: :show_credits
+  match('/tours/create', to: 'create_tours#create_tours', via: :post, as: :create_tours)
+  resources :lots, only: [], path: 'lots', controller: 'close_lots' do
+    post 'close', on: :collection, action: :close_lots, as: :close_lots
+  end
+  scope path: '/accounts' do
+    post 'cancel', to: 'cancel_accounts#cancel_accounts', as: :cancel_accounts
+  end
+  post '/vouchers/cancel/*id', to: 'cancel_vouchers#cancel_vouchers', as: :cancel_vouchers, format: false
+  match('/pledges/resume/*id', to: 'resume_pledges#resume_pledges', via: :post, as: :resume_pledges, format: false)
+  scope path: '/addresses' do
+    post 'price', to: 'price_addresses#price_addresses', as: :price_addresses
+  end
+  resources :events, only: [], path: 'events', controller: 'lock_events' do
+    post 'lock', on: :collection, action: :lock_events, as: :lock_events
+  end
+  post '/accounts/settle', to: 'settle_accounts#settle_accounts', as: :settle_accounts
+  match('/clinics/plan', to: 'plan_clinics#plan_clinics', via: :post, as: :plan_clinics)
+  post '/packages/rank', to: 'rank_packages#rank_packages', as: :rank_packages
+  post '/channels/summarize', to: 'summarize_channels#summarize_channels', as: :summarize_channels
+  match('/seasons/batch', to: 'batch_seasons#batch_seasons', via: :post, as: :batch_seasons)
+  scope controller: :schedule_courses, path: '/courses' do
+    post 'schedule', action: :schedule_courses, as: :schedule_courses
+  end
+  scope controller: :suspend_returns, path: '/returns' do
+    post 'suspend', action: :suspend_returns, as: :suspend_returns
+  end
+  post '/visits/update', to: 'update_visits#update_visits', as: :update_visits
+  scope controller: :tally_partners, path: '/partners' do
+    post 'tally', action: :tally_partners, as: :tally_partners
+  end
+  post '/vendors/detail', to: 'detail_vendors#detail_vendors', as: :detail_vendors
+  resources :projects, only: [], path: 'projects', controller: 'submit_projects' do
+    post 'submit', on: :collection, action: :submit_projects, as: :submit_projects
+  end
+  post '/programs/duplicate', to: 'duplicate_programs#duplicate_programs', as: :duplicate_programs
+  match('/estimates/archive', to: 'archive_estimates#archive_estimates', via: :post, as: :archive_estimates)
+  match('/batches/pause', to: 'pause_batches#pause_batches', via: :post, as: :pause_batches)
+  resources :prescriptions, only: [], path: 'prescriptions', controller: 'suspend_prescriptions' do
+    post 'suspend', on: :collection, action: :suspend_prescriptions, as: :suspend_prescriptions
+  end
+  scope path: '/prescriptions' do
+    post 'update', to: 'update_prescriptions#update_prescriptions', as: :update_prescriptions
+  end
+  scope controller: :hold_installments, path: '/installments' do
+    post 'hold', action: :hold_installments, as: :hold_installments
+  end
+  post '/payments/detail', to: 'detail_payments#detail_payments', as: :detail_payments
+  post '/vehicles/resume', to: 'resume_vehicles#resume_vehicles', as: :resume_vehicles
+  post '/payments/transfer', to: 'transfer_payments#transfer_payments', as: :transfer_payments
+  post '/projects/resume', to: 'resume_projects#resume_projects', as: :resume_projects
+  scope path: '/suppliers' do
+    post 'reschedule/*id', to: 'reschedule_suppliers#reschedule_suppliers', as: :reschedule_suppliers, format: false
+  end
+  resources :proposals, only: [], path: 'proposals', controller: 'transfer_proposals' do
+    post 'transfer', on: :collection, action: :transfer_proposals, as: :transfer_proposals
+  end
+  resources :stores, only: [], path: 'stores', controller: 'split_stores' do
+    post 'split', on: :collection, action: :split_stores, as: :split_stores
+  end
+  match('/segments/close', to: 'close_segments#close_segments', via: :post, as: :close_segments)
+  resources :subscriptions, only: [], path: 'subscriptions', controller: 'resume_subscriptions' do
+    post 'resume', on: :collection, action: :resume_subscriptions, as: :resume_subscriptions
+  end
+  match('/agreements/suspend', to: 'suspend_agreements#suspend_agreements', via: :post, as: :suspend_agreements)
+  post '/credits/cancel', to: 'cancel_credits#cancel_credits', as: :cancel_credits
+  post '/kits/update', to: 'update_kits#update_kits', as: :update_kits
+  match('/devices/tally', to: 'tally_devices#tally_devices', via: :post, as: :tally_devices)
+  scope path: '/visits' do
+    post 'rate', to: 'rate_visits#rate_visits', as: :rate_visits
+  end
+  scope path: '/fleets' do
+    post 'unlock', to: 'unlock_fleets#unlock_fleets', as: :unlock_fleets
+  end
+  post '/rewards/summarize', to: 'summarize_rewards#summarize_rewards', as: :summarize_rewards
+  scope controller: :rate_rentals, path: '/rentals' do
+    post 'rate', action: :rate_rentals, as: :rate_rentals
+  end
+  post '/venues/duplicate', to: 'duplicate_venues#duplicate_venues', as: :duplicate_venues
+  scope controller: :reserve_agreements, path: '/agreements' do
+    post 'reserve', action: :reserve_agreements, as: :reserve_agreements
+  end
+  resources :installments, only: [], path: 'installments', controller: 'review_installments' do
+    post 'review', on: :collection, action: :review_installments, as: :review_installments
+  end
+  scope path: '/estimates' do
+    post 'reassign', to: 'reassign_estimates#reassign_estimates', as: :reassign_estimates
+  end
+  match('/lots/rank', to: 'rank_lots#rank_lots', via: :post, as: :rank_lots)
+  post '/warehouses/settle', to: 'settle_warehouses#settle_warehouses', as: :settle_warehouses
+  post '/addresses/lock', to: 'lock_addresses#lock_addresses', as: :lock_addresses
+  resources :guests, only: [], path: 'guests', controller: 'track_guests' do
+    post 'track', on: :collection, action: :track_guests, as: :track_guests
+  end
+  scope path: '/timesheets' do
+    post 'unlock', to: 'unlock_timesheets#unlock_timesheets', as: :unlock_timesheets
+  end
+  post '/payments/reserve', to: 'reserve_payments#reserve_payments', as: :reserve_payments
+  post '/payments/reserve/draft', to: 'reserve_payments#store_reserve_payments', as: :store_reserve_payments
+  post '/subscriptions/merge', to: 'merge_subscriptions#merge_subscriptions', as: :merge_subscriptions
+  post '/subscriptions/merge/draft', to: 'merge_subscriptions#store_merge_subscriptions', as: :store_merge_subscriptions
+  post '/segments/tally', to: 'tally_segments#tally_segments', as: :tally_segments
+  scope controller: :reopen_rosters, path: '/rosters' do
+    post 'reopen', action: :reopen_rosters, as: :reopen_rosters
+  end
+  resources :bookings, only: [], path: 'bookings', controller: 'track_bookings' do
+    post 'track', on: :collection, action: :track_bookings, as: :track_bookings
+  end
+  resources :departments, only: [], path: 'departments', controller: 'activate_departments' do
+    post 'activate', on: :collection, action: :activate_departments, as: :activate_departments
+  end
+  resources :registrations, only: [], path: 'registrations', controller: 'rank_registrations' do
+    post 'rank', on: :collection, action: :rank_registrations, as: :rank_registrations
+  end
+  post '/visits/pause', to: 'pause_visits#pause_visits', as: :pause_visits
+  match('/workorders/reassign', to: 'reassign_workorders#reassign_workorders', via: :post, as: :reassign_workorders)
+  post '/workorders/reassign/draft', to: 'reassign_workorders#store_reassign_workorders', as: :store_reassign_workorders
+  post '/agreements/extend', to: 'extend_agreements#extend_agreements', as: :extend_agreements
+  scope path: '/accounts' do
+    post 'show', to: 'show_accounts#show_accounts', as: :show_accounts
+  end
+  post '/prices/restore', to: 'restore_prices#restore_prices', as: :restore_prices
+  scope path: '/patients' do
+    post 'activate', to: 'activate_patients#activate_patients', as: :activate_patients
+  end
+  post '/patients/activate/draft', to: 'activate_patients#store_activate_patients', as: :store_activate_patients
+  scope path: '/balances' do
+    post 'close', to: 'close_balances#close_balances', as: :close_balances
+  end
+  post '/balances/close/draft', to: 'close_balances#store_close_balances', as: :store_close_balances
+  match('/portfolios/lock', to: 'lock_portfolios#lock_portfolios', via: :post, as: :lock_portfolios)
+  scope path: '/contracts' do
+    post 'activate', to: 'activate_contracts#activate_contracts', as: :activate_contracts
+  end
+  post '/allocations/notify', to: 'notify_allocations#notify_allocations', as: :notify_allocations
+  resources :warranties, only: [], path: 'warranties', controller: 'create_warranties' do
+    post 'create', on: :collection, action: :create_warranties, as: :create_warranties
+  end
+  match('/expenses/notify', to: 'notify_expenses#notify_expenses', via: :post, as: :notify_expenses)
+  resources :suppliers, only: [], path: 'suppliers', controller: 'restore_suppliers' do
+    post 'restore/*id', on: :collection, action: :restore_suppliers, as: :restore_suppliers, format: false
+  end
+  scope path: '/suppliers' do
+    post 'finalize', to: 'finalize_suppliers#finalize_suppliers', as: :finalize_suppliers
+  end
+  resources :tenants, only: [], path: 'tenants', controller: 'restore_tenants' do
+    post 'restore', on: :collection, action: :restore_tenants, as: :restore_tenants
+  end
+  post '/projects/confirm', to: 'confirm_projects#confirm_projects', as: :confirm_projects
+  post '/projects/confirm/draft', to: 'confirm_projects#store_confirm_projects', as: :store_confirm_projects
+  resources :teams, only: [], path: 'teams', controller: 'activate_teams' do
+    post 'activate', on: :collection, action: :activate_teams, as: :activate_teams
+  end
+  scope path: '/rosters' do
+    post 'notify', to: 'notify_rosters#notify_rosters', as: :notify_rosters
+  end
+  scope controller: :update_leads, path: '/leads' do
+    post 'update', action: :update_leads, as: :update_leads
+  end
+  post '/transfers/tally', to: 'tally_transfers#tally_transfers', as: :tally_transfers
+  post '/venues/list', to: 'list_venues#list_venues', as: :list_venues
+  match('/partners/reschedule', to: 'reschedule_partners#reschedule_partners', via: :post, as: :reschedule_partners)
+  scope controller: :pin_suppliers, path: '/suppliers' do
+    post 'pin', action: :pin_suppliers, as: :pin_suppliers
+  end
+  post '/warranties/reschedule', to: 'reschedule_warranties#reschedule_warranties', as: :reschedule_warranties
+  scope controller: :archive_accounts, path: '/accounts' do
+    post 'archive', action: :archive_accounts, as: :archive_accounts
+  end
+  resources :teams, only: [], path: 'teams', controller: 'list_teams' do
+    post 'list', on: :collection, action: :list_teams, as: :list_teams
+  end
+  scope path: '/dispatches' do
+    post 'publish', to: 'publish_dispatches#publish_dispatches', as: :publish_dispatches
+  end
+  resources :quotes, only: [], path: 'quotes', controller: 'show_quotes' do
+    post 'show', on: :collection, action: :show_quotes, as: :show_quotes
+  end
+  scope controller: :suspend_estimates, path: '/estimates' do
+    post 'suspend', action: :suspend_estimates, as: :suspend_estimates
+  end
+  match('/discounts/resume', to: 'resume_discounts#resume_discounts', via: :post, as: :resume_discounts)
+  post '/agreements/reconcile', to: 'reconcile_agreements#reconcile_agreements', as: :reconcile_agreements
+  scope path: '/articles' do
+    post 'list/*id', to: 'list_articles#list_articles', as: :list_articles, format: false
+  end
+  resources :stores, only: [], path: 'stores', controller: 'detail_stores' do
+    post 'detail', on: :collection, action: :detail_stores, as: :detail_stores
+  end
+  scope controller: :track_prices, path: '/prices' do
+    post 'track', action: :track_prices, as: :track_prices
+  end
+  post '/menus/prioritize/*id', to: 'prioritize_menus#prioritize_menus', as: :prioritize_menus, format: false
+  scope path: '/programs' do
+    post 'list', to: 'list_programs#list_programs', as: :list_programs
+  end
+  post '/programs/list/draft', to: 'list_programs#store_list_programs', as: :store_list_programs
+  scope path: '/surveys' do
+    post 'finalize', to: 'finalize_surveys#finalize_surveys', as: :finalize_surveys
+  end
+  post '/shifts/rank', to: 'rank_shifts#rank_shifts', as: :rank_shifts
+  scope controller: :estimate_listings, path: '/listings' do
+    post 'estimate', action: :estimate_listings, as: :estimate_listings
+  end
+  scope controller: :pin_memberships, path: '/memberships' do
+    post 'pin', action: :pin_memberships, as: :pin_memberships
+  end
+  post '/jobs/split', to: 'split_jobs#split_jobs', as: :split_jobs
+  scope path: '/receipts' do
+    post 'create', to: 'create_receipts#create_receipts', as: :create_receipts
+  end
+  scope path: '/programs' do
+    post 'pause', to: 'pause_programs#pause_programs', as: :pause_programs
+  end
+  match('/events/rank', to: 'rank_events#rank_events', via: :post, as: :rank_events)
+  match('/terms/extend', to: 'extend_terms#extend_terms', via: :post, as: :extend_terms)
+  scope controller: :prioritize_milestones, path: '/milestones' do
+    post 'prioritize', action: :prioritize_milestones, as: :prioritize_milestones
+  end
+  scope controller: :extend_suppliers, path: '/suppliers' do
+    post 'extend', action: :extend_suppliers, as: :extend_suppliers
+  end
+  match('/workorders/suspend', to: 'suspend_workorders#suspend_workorders', via: :post, as: :suspend_workorders)
+  resources :portfolios, only: [], path: 'portfolios', controller: 'plan_portfolios' do
+    post 'plan', on: :collection, action: :plan_portfolios, as: :plan_portfolios
+  end
+  resources :warranties, only: [], path: 'warranties', controller: 'reassign_warranties' do
+    post 'reassign', on: :collection, action: :reassign_warranties, as: :reassign_warranties
+  end
+  resources :projects, only: [], path: 'projects', controller: 'reconcile_projects' do
+    post 'reconcile', on: :collection, action: :reconcile_projects, as: :reconcile_projects
+  end
+  scope controller: :assign_prices, path: '/prices' do
+    post 'assign', action: :assign_prices, as: :assign_prices
+  end
+  post '/accounts/suspend', to: 'suspend_accounts#suspend_accounts', as: :suspend_accounts
+  post '/enrollments/reopen', to: 'reopen_enrollments#reopen_enrollments', as: :reopen_enrollments
+  post '/leases/resume', to: 'resume_leases#resume_leases', as: :resume_leases
+  post '/vehicles/update', to: 'update_vehicles#update_vehicles', as: :update_vehicles
+  resources :milestones, only: [], path: 'milestones', controller: 'transfer_milestones' do
+    post 'transfer', on: :collection, action: :transfer_milestones, as: :transfer_milestones
+  end
+  scope path: '/rosters' do
+    post 'schedule', to: 'schedule_rosters#schedule_rosters', as: :schedule_rosters
+  end
+  scope path: '/quotes' do
+    post 'reopen', to: 'reopen_quotes#reopen_quotes', as: :reopen_quotes
+  end
+  scope controller: :update_receipts, path: '/receipts' do
+    post 'update', action: :update_receipts, as: :update_receipts
+  end
+  post '/expenses/detail', to: 'detail_expenses#detail_expenses', as: :detail_expenses
+  post '/expenses/detail/draft', to: 'detail_expenses#store_detail_expenses', as: :store_detail_expenses
+  scope controller: :track_units, path: '/units' do
+    post 'track/*id', action: :track_units, as: :track_units, format: false
+  end
+  resources :articles, only: [], path: 'articles', controller: 'suspend_articles' do
+    post 'suspend', on: :collection, action: :suspend_articles, as: :suspend_articles
+  end
+  post '/tasks/duplicate', to: 'duplicate_tasks#duplicate_tasks', as: :duplicate_tasks
+  match('/ratings/list', to: 'list_ratings#list_ratings', via: :post, as: :list_ratings)
+  post '/campaigns/finalize', to: 'finalize_campaigns#finalize_campaigns', as: :finalize_campaigns
+  post '/terms/price', to: 'price_terms#price_terms', as: :price_terms
+  post '/terms/price/draft', to: 'price_terms#store_price_terms', as: :store_price_terms
+  post '/positions/resume', to: 'resume_positions#resume_positions', as: :resume_positions
+  match('/departments/archive', to: 'archive_departments#archive_departments', via: :post, as: :archive_departments)
+  scope path: '/vouchers' do
+    post 'submit', to: 'submit_vouchers#submit_vouchers', as: :submit_vouchers
+  end
+  post '/orders/list/*id', to: 'list_orders#list_orders', as: :list_orders, format: false
+  scope controller: :plan_registrations, path: '/registrations' do
+    post 'plan', action: :plan_registrations, as: :plan_registrations
+  end
+  resources :grants, only: [], path: 'grants', controller: 'archive_grants' do
+    post 'archive', on: :collection, action: :archive_grants, as: :archive_grants
+  end
+  resources :vouchers, only: [], path: 'vouchers', controller: 'split_vouchers' do
+    post 'split', on: :collection, action: :split_vouchers, as: :split_vouchers
+  end
+  scope path: '/packages' do
+    post 'batch', to: 'batch_packages#batch_packages', as: :batch_packages
+  end
+  scope path: '/receipts' do
+    post 'pause', to: 'pause_receipts#pause_receipts', as: :pause_receipts
+  end
+  scope controller: :reconcile_vehicles, path: '/vehicles' do
+    post 'reconcile', action: :reconcile_vehicles, as: :reconcile_vehicles
+  end
+  scope path: '/grants' do
+    post 'split', to: 'split_grants#split_grants', as: :split_grants
+  end
+  resources :stores, only: [], path: 'stores', controller: 'review_stores' do
+    post 'review', on: :collection, action: :review_stores, as: :review_stores
+  end
+  match('/batches/create', to: 'create_batches#create_batches', via: :post, as: :create_batches)
+  resources :prices, only: [], path: 'prices', controller: 'schedule_prices' do
+    post 'schedule', on: :collection, action: :schedule_prices, as: :schedule_prices
+  end
+  scope controller: :reserve_visits, path: '/visits' do
+    post 'reserve', action: :reserve_visits, as: :reserve_visits
+  end
+  match('/listings/cancel', to: 'cancel_listings#cancel_listings', via: :post, as: :cancel_listings)
+  post '/purchases/suspend', to: 'suspend_purchases#suspend_purchases', as: :suspend_purchases
+  post '/purchases/suspend/draft', to: 'suspend_purchases#store_suspend_purchases', as: :store_suspend_purchases
+  resources :itineraries, only: [], path: 'itineraries', controller: 'suspend_itineraries' do
+    post 'suspend', on: :collection, action: :suspend_itineraries, as: :suspend_itineraries
+  end
+  resources :shifts, only: [], path: 'shifts', controller: 'review_shifts' do
+    post 'review', on: :collection, action: :review_shifts, as: :review_shifts
+  end
+  resources :rewards, only: [], path: 'rewards', controller: 'pin_rewards' do
+    post 'pin', on: :collection, action: :pin_rewards, as: :pin_rewards
+  end
+  resources :carriers, only: [], path: 'carriers', controller: 'merge_carriers' do
+    post 'merge', on: :collection, action: :merge_carriers, as: :merge_carriers
+  end
+  scope path: '/jobs' do
+    post 'prioritize', to: 'prioritize_jobs#prioritize_jobs', as: :prioritize_jobs
+  end
+  scope controller: :cancel_venues, path: '/venues' do
+    post 'cancel', action: :cancel_venues, as: :cancel_venues
   end
   scope path: '/coupons' do
-    post 'unlock', to: 'unlock_coupons#unlock_coupons', as: :unlock_coupons
+    post 'prioritize/*id', to: 'prioritize_coupons#prioritize_coupons', as: :prioritize_coupons, format: false
   end
-  match('/purchases/assign', to: 'assign_purchases#assign_purchases', via: :post, as: :assign_purchases)
-  post '/timesheets/pin', to: 'pin_timesheets#pin_timesheets', as: :pin_timesheets
-  post '/coupons/extend', to: 'extend_coupons#extend_coupons', as: :extend_coupons
-  match('/seasons/schedule', to: 'schedule_seasons#schedule_seasons', via: :post, as: :schedule_seasons)
-  post '/packages/activate', to: 'activate_packages#activate_packages', as: :activate_packages
-  scope path: '/jobs' do
-    post 'reassign', to: 'reassign_jobs#reassign_jobs', as: :reassign_jobs
+  scope path: '/discounts' do
+    post 'hold', to: 'hold_discounts#hold_discounts', as: :hold_discounts
   end
-  scope controller: :review_warranties, path: '/warranties' do
-    post 'review', action: :review_warranties, as: :review_warranties
+  scope controller: :batch_subscriptions, path: '/subscriptions' do
+    post 'batch/*id', action: :batch_subscriptions, as: :batch_subscriptions, format: false
   end
-  scope controller: :close_assets, path: '/assets' do
-    post 'close', action: :close_assets, as: :close_assets
+  post '/clinics/merge', to: 'merge_clinics#merge_clinics', as: :merge_clinics
+  scope path: '/bids' do
+    post 'settle', to: 'settle_bids#settle_bids', as: :settle_bids
   end
-  resources :projects, only: [], path: 'projects', controller: 'duplicate_projects' do
-    post 'duplicate', on: :collection, action: :duplicate_projects, as: :duplicate_projects
+  scope path: '/rentals' do
+    post 'reopen', to: 'reopen_rentals#reopen_rentals', as: :reopen_rentals
   end
-  resources :portfolios, only: [], path: 'portfolios', controller: 'create_portfolios' do
-    post 'create', on: :collection, action: :create_portfolios, as: :create_portfolios
+  resources :articles, only: [], path: 'articles', controller: 'track_articles' do
+    post 'track', on: :collection, action: :track_articles, as: :track_articles
   end
-  post '/portfolios/create/draft', to: 'create_portfolios#store_create_portfolios', as: :store_create_portfolios
-  scope path: '/departments' do
-    post 'settle', to: 'settle_departments#settle_departments', as: :settle_departments
+  resources :seasons, only: [], path: 'seasons', controller: 'rank_seasons' do
+    post 'rank', on: :collection, action: :rank_seasons, as: :rank_seasons
   end
-  post '/invoices/update', to: 'update_invoices#update_invoices', as: :update_invoices
-  post '/departments/reconcile', to: 'reconcile_departments#reconcile_departments', as: :reconcile_departments
-  post '/departments/reconcile/draft', to: 'reconcile_departments#store_reconcile_departments', as: :store_reconcile_departments
-  resources :leads, only: [], path: 'leads', controller: 'resume_leads' do
-    post 'resume', on: :collection, action: :resume_leads, as: :resume_leads
+  scope controller: :resume_vendors, path: '/vendors' do
+    post 'resume', action: :resume_vendors, as: :resume_vendors
   end
-  post '/venues/finalize', to: 'finalize_venues#finalize_venues', as: :finalize_venues
-  scope controller: :cancel_menus, path: '/menus' do
-    post 'cancel', action: :cancel_menus, as: :cancel_menus
+  scope controller: :show_leases, path: '/leases' do
+    post 'show', action: :show_leases, as: :show_leases
   end
-  match('/units/close', to: 'close_units#close_units', via: :post, as: :close_units)
-  scope controller: :settle_fulfillments, path: '/fulfillments' do
-    post 'settle', action: :settle_fulfillments, as: :settle_fulfillments
+  post '/leases/show/draft', to: 'show_leases#store_show_leases', as: :store_show_leases
+  resources :forecasts, only: [], path: 'forecasts', controller: 'reschedule_forecasts' do
+    post 'reschedule', on: :collection, action: :reschedule_forecasts, as: :reschedule_forecasts
   end
-  scope path: '/kits' do
-    post 'extend', to: 'extend_kits#extend_kits', as: :extend_kits
+  resources :transfers, only: [], path: 'transfers', controller: 'plan_transfers' do
+    post 'plan', on: :collection, action: :plan_transfers, as: :plan_transfers
   end
-  scope path: '/kits' do
-    post 'cancel', to: 'cancel_kits#cancel_kits', as: :cancel_kits
+  resources :warehouses, only: [], path: 'warehouses', controller: 'reconcile_warehouses' do
+    post 'reconcile', on: :collection, action: :reconcile_warehouses, as: :reconcile_warehouses
   end
-  scope controller: :detail_listings, path: '/listings' do
-    post 'detail', action: :detail_listings, as: :detail_listings
+  scope controller: :schedule_leads, path: '/leads' do
+    post 'schedule', action: :schedule_leads, as: :schedule_leads
   end
-  resources :parcels, only: [], path: 'parcels', controller: 'list_parcels' do
-    post 'list', on: :collection, action: :list_parcels, as: :list_parcels
+  scope controller: :archive_campaigns, path: '/campaigns' do
+    post 'archive', action: :archive_campaigns, as: :archive_campaigns
+  end
+  match('/accounts/rank', to: 'rank_accounts#rank_accounts', via: :post, as: :rank_accounts)
+  post '/receipts/prioritize', to: 'prioritize_receipts#prioritize_receipts', as: :prioritize_receipts
+  post '/ratings/restore', to: 'restore_ratings#restore_ratings', as: :restore_ratings
+  resources :fleets, only: [], path: 'fleets', controller: 'finalize_fleets' do
+    post 'finalize', on: :collection, action: :finalize_fleets, as: :finalize_fleets
+  end
+  match('/fleets/submit', to: 'submit_fleets#submit_fleets', via: :post, as: :submit_fleets)
+  scope path: '/customers' do
+    post 'duplicate', to: 'duplicate_customers#duplicate_customers', as: :duplicate_customers
+  end
+  post '/inspections/duplicate', to: 'duplicate_inspections#duplicate_inspections', as: :duplicate_inspections
+  scope path: '/balances' do
+    post 'schedule', to: 'schedule_balances#schedule_balances', as: :schedule_balances
+  end
+  match('/jobs/publish', to: 'publish_jobs#publish_jobs', via: :post, as: :publish_jobs)
+  scope controller: :reassign_packages, path: '/packages' do
+    post 'reassign', action: :reassign_packages, as: :reassign_packages
+  end
+  scope controller: :show_addresses, path: '/addresses' do
+    post 'show', action: :show_addresses, as: :show_addresses
+  end
+  resources :registrations, only: [], path: 'registrations', controller: 'restore_registrations' do
+    post 'restore', on: :collection, action: :restore_registrations, as: :restore_registrations
+  end
+  resources :guests, only: [], path: 'guests', controller: 'split_guests' do
+    post 'split', on: :collection, action: :split_guests, as: :split_guests
+  end
+  resources :reviews, only: [], path: 'reviews', controller: 'create_reviews' do
+    post 'create', on: :collection, action: :create_reviews, as: :create_reviews
+  end
+  scope path: '/contacts' do
+    post 'reserve', to: 'reserve_contacts#reserve_contacts', as: :reserve_contacts
+  end
+  post '/purchases/reopen', to: 'reopen_purchases#reopen_purchases', as: :reopen_purchases
+  resources :agreements, only: [], path: 'agreements', controller: 'cancel_agreements' do
+    post 'cancel', on: :collection, action: :cancel_agreements, as: :cancel_agreements
+  end
+  resources :lots, only: [], path: 'lots', controller: 'cancel_lots' do
+    post 'cancel/*id', on: :collection, action: :cancel_lots, as: :cancel_lots, format: false
+  end
+  match('/inspections/tally', to: 'tally_inspections#tally_inspections', via: :post, as: :tally_inspections)
+  match('/badges/settle', to: 'settle_badges#settle_badges', via: :post, as: :settle_badges)
+  match('/discounts/split', to: 'split_discounts#split_discounts', via: :post, as: :split_discounts)
+  resources :expenses, only: [], path: 'expenses', controller: 'reopen_expenses' do
+    post 'reopen', on: :collection, action: :reopen_expenses, as: :reopen_expenses
+  end
+  post '/parcels/tally', to: 'tally_parcels#tally_parcels', as: :tally_parcels
+  post '/parcels/tally/draft', to: 'tally_parcels#store_tally_parcels', as: :store_tally_parcels
+  post '/inspections/reassign', to: 'reassign_inspections#reassign_inspections', as: :reassign_inspections
+  post '/warehouses/price', to: 'price_warehouses#price_warehouses', as: :price_warehouses
+  resources :channels, only: [], path: 'channels', controller: 'hold_channels' do
+    post 'hold', on: :collection, action: :hold_channels, as: :hold_channels
+  end
+  post '/dispatches/detail', to: 'detail_dispatches#detail_dispatches', as: :detail_dispatches
+  scope path: '/wishlists' do
+    post 'split', to: 'split_wishlists#split_wishlists', as: :split_wishlists
+  end
+  scope controller: :settle_rosters, path: '/rosters' do
+    post 'settle', action: :settle_rosters, as: :settle_rosters
+  end
+  scope path: '/coupons' do
+    post 'transfer/*id', to: 'transfer_coupons#transfer_coupons', as: :transfer_coupons, format: false
+  end
+  scope controller: :suspend_channels, path: '/channels' do
+    post 'suspend', action: :suspend_channels, as: :suspend_channels
+  end
+  match('/orders/merge', to: 'merge_orders#merge_orders', via: :post, as: :merge_orders)
+  match('/claims/extend', to: 'extend_claims#extend_claims', via: :post, as: :extend_claims)
+  match('/guests/cancel', to: 'cancel_guests#cancel_guests', via: :post, as: :cancel_guests)
+  scope controller: :assign_workorders, path: '/workorders' do
+    post 'assign', action: :assign_workorders, as: :assign_workorders
+  end
+  post '/badges/reopen', to: 'reopen_badges#reopen_badges', as: :reopen_badges
+  resources :workorders, only: [], path: 'workorders', controller: 'approve_workorders' do
+    post 'approve', on: :collection, action: :approve_workorders, as: :approve_workorders
+  end
+  resources :dispatches, only: [], path: 'dispatches', controller: 'list_dispatches' do
+    post 'list', on: :collection, action: :list_dispatches, as: :list_dispatches
+  end
+  post '/pickups/activate', to: 'activate_pickups#activate_pickups', as: :activate_pickups
+  match('/discounts/merge', to: 'merge_discounts#merge_discounts', via: :post, as: :merge_discounts)
+  scope controller: :submit_inspections, path: '/inspections' do
+    post 'submit', action: :submit_inspections, as: :submit_inspections
+  end
+  resources :prescriptions, only: [], path: 'prescriptions', controller: 'assign_prescriptions' do
+    post 'assign', on: :collection, action: :assign_prescriptions, as: :assign_prescriptions
+  end
+  post '/appointments/restore', to: 'restore_appointments#restore_appointments', as: :restore_appointments
+  post '/appointments/restore/draft', to: 'restore_appointments#store_restore_appointments', as: :store_restore_appointments
+  match('/promotions/reschedule', to: 'reschedule_promotions#reschedule_promotions', via: :post, as: :reschedule_promotions)
+  scope path: '/prices' do
+    post 'reserve', to: 'reserve_prices#reserve_prices', as: :reserve_prices
+  end
+  match('/dispatches/track', to: 'track_dispatches#track_dispatches', via: :post, as: :track_dispatches)
+  resources :programs, only: [], path: 'programs', controller: 'update_programs' do
+    post 'update', on: :collection, action: :update_programs, as: :update_programs
+  end
+  post '/portfolios/close', to: 'close_portfolios#close_portfolios', as: :close_portfolios
+  match('/warranties/activate', to: 'activate_warranties#activate_warranties', via: :post, as: :activate_warranties)
+  post '/locations/detail', to: 'detail_locations#detail_locations', as: :detail_locations
+  scope path: '/categories' do
+    post 'confirm/*id', to: 'confirm_categories#confirm_categories', as: :confirm_categories, format: false
+  end
+  scope controller: :confirm_listings, path: '/listings' do
+    post 'confirm', action: :confirm_listings, as: :confirm_listings
+  end
+  scope controller: :detail_quotes, path: '/quotes' do
+    post 'detail', action: :detail_quotes, as: :detail_quotes
+  end
+  match('/vendors/assign', to: 'assign_vendors#assign_vendors', via: :post, as: :assign_vendors)
+  post '/allocations/rank', to: 'rank_allocations#rank_allocations', as: :rank_allocations
+  scope path: '/facilities' do
+    post 'batch', to: 'batch_facilities#batch_facilities', as: :batch_facilities
+  end
+  match('/parcels/reschedule', to: 'reschedule_parcels#reschedule_parcels', via: :post, as: :reschedule_parcels)
+  post '/payouts/pause', to: 'pause_payouts#pause_payouts', as: :pause_payouts
+  post '/budgets/rank', to: 'rank_budgets#rank_budgets', as: :rank_budgets
+  resources :inspections, only: [], path: 'inspections', controller: 'close_inspections' do
+    post 'close', on: :collection, action: :close_inspections, as: :close_inspections
+  end
+  scope controller: :pause_budgets, path: '/budgets' do
+    post 'pause', action: :pause_budgets, as: :pause_budgets
+  end
+  scope controller: :assign_subscriptions, path: '/subscriptions' do
+    post 'assign', action: :assign_subscriptions, as: :assign_subscriptions
+  end
+  post '/subscriptions/assign/draft', to: 'assign_subscriptions#store_assign_subscriptions', as: :store_assign_subscriptions
+  resources :jobs, only: [], path: 'jobs', controller: 'confirm_jobs' do
+    post 'confirm', on: :collection, action: :confirm_jobs, as: :confirm_jobs
+  end
+  scope path: '/refunds' do
+    post 'reconcile', to: 'reconcile_refunds#reconcile_refunds', as: :reconcile_refunds
+  end
+  scope controller: :prioritize_rentals, path: '/rentals' do
+    post 'prioritize', action: :prioritize_rentals, as: :prioritize_rentals
+  end
+  scope controller: :pin_reviews, path: '/reviews' do
+    post 'pin', action: :pin_reviews, as: :pin_reviews
+  end
+  post '/balances/pause', to: 'pause_balances#pause_balances', as: :pause_balances
+  resources :contracts, only: [], path: 'contracts', controller: 'assign_contracts' do
+    post 'assign', on: :collection, action: :assign_contracts, as: :assign_contracts
+  end
+  match('/courses/estimate', to: 'estimate_courses#estimate_courses', via: :post, as: :estimate_courses)
+  scope controller: :detail_leases, path: '/leases' do
+    post 'detail', action: :detail_leases, as: :detail_leases
+  end
+  match('/carts/assign', to: 'assign_carts#assign_carts', via: :post, as: :assign_carts)
+  resources :inspections, only: [], path: 'inspections', controller: 'merge_inspections' do
+    post 'merge/*id', on: :collection, action: :merge_inspections, as: :merge_inspections, format: false
+  end
+  match('/payments/pause', to: 'pause_payments#pause_payments', via: :post, as: :pause_payments)
+  post '/payments/pause/draft', to: 'pause_payments#store_pause_payments', as: :store_pause_payments
+  scope controller: :show_reservations, path: '/reservations' do
+    post 'show', action: :show_reservations, as: :show_reservations
+  end
+  resources :articles, only: [], path: 'articles', controller: 'restore_articles' do
+    post 'restore', on: :collection, action: :restore_articles, as: :restore_articles
+  end
+  scope controller: :reopen_allocations, path: '/allocations' do
+    post 'reopen', action: :reopen_allocations, as: :reopen_allocations
+  end
+  scope controller: :list_parcels, path: '/parcels' do
+    post 'list', action: :list_parcels, as: :list_parcels
+  end
+  post '/invoices/suspend', to: 'suspend_invoices#suspend_invoices', as: :suspend_invoices
+  post '/credits/update', to: 'update_credits#update_credits', as: :update_credits
+  scope path: '/surveys' do
+    post 'detail', to: 'detail_surveys#detail_surveys', as: :detail_surveys
   end
   resources :milestones, only: [], path: 'milestones', controller: 'restore_milestones' do
     post 'restore', on: :collection, action: :restore_milestones, as: :restore_milestones
   end
-  scope controller: :assign_shipments, path: '/shipments' do
-    post 'assign', action: :assign_shipments, as: :assign_shipments
+  post '/bids/finalize/*id', to: 'finalize_bids#finalize_bids', as: :finalize_bids, format: false
+  resources :units, only: [], path: 'units', controller: 'batch_units' do
+    post 'batch', on: :collection, action: :batch_units, as: :batch_units
   end
-  post '/coupons/resume', to: 'resume_coupons#resume_coupons', as: :resume_coupons
-  post '/grants/unlock', to: 'unlock_grants#unlock_grants', as: :unlock_grants
-  post '/articles/reconcile', to: 'reconcile_articles#reconcile_articles', as: :reconcile_articles
-  resources :credits, only: [], path: 'credits', controller: 'settle_credits' do
-    post 'settle', on: :collection, action: :settle_credits, as: :settle_credits
+  scope controller: :price_expenses, path: '/expenses' do
+    post 'price', action: :price_expenses, as: :price_expenses
   end
-  match('/milestones/batch', to: 'batch_milestones#batch_milestones', via: :post, as: :batch_milestones)
-  match('/refunds/suspend/*id', to: 'suspend_refunds#suspend_refunds', via: :post, as: :suspend_refunds, format: false)
-  resources :purchases, only: [], path: 'purchases', controller: 'reschedule_purchases' do
-    post 'reschedule', on: :collection, action: :reschedule_purchases, as: :reschedule_purchases
-  end
-  match('/terms/detail', to: 'detail_terms#detail_terms', via: :post, as: :detail_terms)
-  scope path: '/vehicles' do
-    post 'extend', to: 'extend_vehicles#extend_vehicles', as: :extend_vehicles
-  end
-  scope path: '/fulfillments' do
-    post 'pause', to: 'pause_fulfillments#pause_fulfillments', as: :pause_fulfillments
-  end
-  resources :leases, only: [], path: 'leases', controller: 'schedule_leases' do
-    post 'schedule', on: :collection, action: :schedule_leases, as: :schedule_leases
-  end
-  scope path: '/deposits' do
-    post 'activate', to: 'activate_deposits#activate_deposits', as: :activate_deposits
-  end
-  scope path: '/lots' do
-    post 'summarize', to: 'summarize_lots#summarize_lots', as: :summarize_lots
-  end
-  scope path: '/trainings' do
-    post 'cancel', to: 'cancel_trainings#cancel_trainings', as: :cancel_trainings
-  end
-  post '/terms/update', to: 'update_terms#update_terms', as: :update_terms
-  scope path: '/tenants' do
-    post 'lock', to: 'lock_tenants#lock_tenants', as: :lock_tenants
-  end
-  scope controller: :duplicate_discounts, path: '/discounts' do
-    post 'duplicate', action: :duplicate_discounts, as: :duplicate_discounts
-  end
-  match('/events/tally', to: 'tally_events#tally_events', via: :post, as: :tally_events)
-  scope controller: :rate_seasons, path: '/seasons' do
-    post 'rate', action: :rate_seasons, as: :rate_seasons
-  end
-  post '/addresses/assign', to: 'assign_addresses#assign_addresses', as: :assign_addresses
-  scope controller: :hold_agreements, path: '/agreements' do
-    post 'hold', action: :hold_agreements, as: :hold_agreements
-  end
-  post '/agreements/hold/draft', to: 'hold_agreements#store_hold_agreements', as: :store_hold_agreements
-  scope controller: :reschedule_periods, path: '/periods' do
-    post 'reschedule', action: :reschedule_periods, as: :reschedule_periods
-  end
-  post '/deliveries/lock', to: 'lock_deliveries#lock_deliveries', as: :lock_deliveries
-  scope controller: :list_agreements, path: '/agreements' do
-    post 'list', action: :list_agreements, as: :list_agreements
-  end
-  scope path: '/deliveries' do
-    post 'notify', to: 'notify_deliveries#notify_deliveries', as: :notify_deliveries
-  end
-  resources :carts, only: [], path: 'carts', controller: 'reopen_carts' do
-    post 'reopen', on: :collection, action: :reopen_carts, as: :reopen_carts
-  end
-  resources :vouchers, only: [], path: 'vouchers', controller: 'restore_vouchers' do
-    post 'restore', on: :collection, action: :restore_vouchers, as: :restore_vouchers
-  end
-  resources :menus, only: [], path: 'menus', controller: 'lock_menus' do
-    post 'lock', on: :collection, action: :lock_menus, as: :lock_menus
-  end
-  scope controller: :track_menus, path: '/menus' do
-    post 'track/*id', action: :track_menus, as: :track_menus, format: false
-  end
-  resources :teams, only: [], path: 'teams', controller: 'unlock_teams' do
-    post 'unlock', on: :collection, action: :unlock_teams, as: :unlock_teams
-  end
-  resources :events, only: [], path: 'events', controller: 'reschedule_events' do
-    post 'reschedule', on: :collection, action: :reschedule_events, as: :reschedule_events
-  end
-  post '/partners/resume', to: 'resume_partners#resume_partners', as: :resume_partners
-  scope path: '/workorders' do
-    post 'submit', to: 'submit_workorders#submit_workorders', as: :submit_workorders
-  end
-  post '/vehicles/unlock', to: 'unlock_vehicles#unlock_vehicles', as: :unlock_vehicles
-  scope controller: :extend_periods, path: '/periods' do
-    post 'extend', action: :extend_periods, as: :extend_periods
-  end
-  scope path: '/locations' do
-    post 'assign', to: 'assign_locations#assign_locations', as: :assign_locations
-  end
-  post '/vendors/settle', to: 'settle_vendors#settle_vendors', as: :settle_vendors
-  post '/rewards/track', to: 'track_rewards#track_rewards', as: :track_rewards
-  post '/tours/activate', to: 'activate_tours#activate_tours', as: :activate_tours
-  resources :addresses, only: [], path: 'addresses', controller: 'prioritize_addresses' do
-    post 'prioritize', on: :collection, action: :prioritize_addresses, as: :prioritize_addresses
-  end
-  resources :projects, only: [], path: 'projects', controller: 'restore_projects' do
-    post 'restore', on: :collection, action: :restore_projects, as: :restore_projects
-  end
-  match('/credits/reopen', to: 'reopen_credits#reopen_credits', via: :post, as: :reopen_credits)
-  resources :dispatches, only: [], path: 'dispatches', controller: 'merge_dispatches' do
-    post 'merge', on: :collection, action: :merge_dispatches, as: :merge_dispatches
-  end
-  post '/claims/estimate', to: 'estimate_claims#estimate_claims', as: :estimate_claims
-  match('/expenses/lock', to: 'lock_expenses#lock_expenses', via: :post, as: :lock_expenses)
-  resources :stores, only: [], path: 'stores', controller: 'estimate_stores' do
-    post 'estimate', on: :collection, action: :estimate_stores, as: :estimate_stores
-  end
-  scope path: '/drivers' do
-    post 'update', to: 'update_drivers#update_drivers', as: :update_drivers
-  end
-  match('/stores/reopen', to: 'reopen_stores#reopen_stores', via: :post, as: :reopen_stores)
-  scope path: '/programs' do
-    post 'extend', to: 'extend_programs#extend_programs', as: :extend_programs
-  end
-  resources :appointments, only: [], path: 'appointments', controller: 'batch_appointments' do
-    post 'batch', on: :collection, action: :batch_appointments, as: :batch_appointments
-  end
-  scope path: '/programs' do
-    post 'create/*id', to: 'create_programs#create_programs', as: :create_programs, format: false
-  end
-  post '/courses/hold', to: 'hold_courses#hold_courses', as: :hold_courses
-  scope controller: :create_patients, path: '/patients' do
-    post 'create', action: :create_patients, as: :create_patients
-  end
-  scope path: '/bids' do
-    post 'merge/*id', to: 'merge_bids#merge_bids', as: :merge_bids, format: false
-  end
+  match('/milestones/close', to: 'close_milestones#close_milestones', via: :post, as: :close_milestones)
   scope path: '/orders' do
-    post 'update', to: 'update_orders#update_orders', as: :update_orders
+    post 'reschedule', to: 'reschedule_orders#reschedule_orders', as: :reschedule_orders
   end
-  resources :invoices, only: [], path: 'invoices', controller: 'batch_invoices' do
-    post 'batch', on: :collection, action: :batch_invoices, as: :batch_invoices
+  resources :listings, only: [], path: 'listings', controller: 'publish_listings' do
+    post 'publish', on: :collection, action: :publish_listings, as: :publish_listings
   end
-  scope controller: :schedule_accounts, path: '/accounts' do
-    post 'schedule', action: :schedule_accounts, as: :schedule_accounts
+  scope controller: :notify_payouts, path: '/payouts' do
+    post 'notify', action: :notify_payouts, as: :notify_payouts
   end
-  match('/registrations/assign', to: 'assign_registrations#assign_registrations', via: :post, as: :assign_registrations)
-  resources :tickets, only: [], path: 'tickets', controller: 'restore_tickets' do
-    post 'restore', on: :collection, action: :restore_tickets, as: :restore_tickets
+  post '/teams/suspend', to: 'suspend_teams#suspend_teams', as: :suspend_teams
+  scope controller: :settle_pledges, path: '/pledges' do
+    post 'settle', action: :settle_pledges, as: :settle_pledges
   end
-  scope path: '/registrations' do
-    post 'pause', to: 'pause_registrations#pause_registrations', as: :pause_registrations
+  scope controller: :suspend_timesheets, path: '/timesheets' do
+    post 'suspend', action: :suspend_timesheets, as: :suspend_timesheets
   end
-  post '/registrations/pause/draft', to: 'pause_registrations#store_pause_registrations', as: :store_pause_registrations
-  match('/claims/approve', to: 'approve_claims#approve_claims', via: :post, as: :approve_claims)
-  scope path: '/allocations' do
-    post 'create', to: 'create_allocations#create_allocations', as: :create_allocations
+  match('/jobs/merge', to: 'merge_jobs#merge_jobs', via: :post, as: :merge_jobs)
+  post '/bids/update', to: 'update_bids#update_bids', as: :update_bids
+  scope path: '/expenses' do
+    post 'submit', to: 'submit_expenses#submit_expenses', as: :submit_expenses
   end
-  post '/subscriptions/confirm', to: 'confirm_subscriptions#confirm_subscriptions', as: :confirm_subscriptions
-  post '/devices/create', to: 'create_devices#create_devices', as: :create_devices
-  post '/devices/create/draft', to: 'create_devices#store_create_devices', as: :store_create_devices
-  scope path: '/projects' do
-    post 'unlock', to: 'unlock_projects#unlock_projects', as: :unlock_projects
+  post '/expenses/submit/draft', to: 'submit_expenses#store_submit_expenses', as: :store_submit_expenses
+  match('/reviews/plan', to: 'plan_reviews#plan_reviews', via: :post, as: :plan_reviews)
+  scope controller: :assign_projects, path: '/projects' do
+    post 'assign', action: :assign_projects, as: :assign_projects
   end
-  scope controller: :prioritize_ratings, path: '/ratings' do
-    post 'prioritize', action: :prioritize_ratings, as: :prioritize_ratings
+  post '/articles/estimate', to: 'estimate_articles#estimate_articles', as: :estimate_articles
+  scope controller: :pin_tours, path: '/tours' do
+    post 'pin', action: :pin_tours, as: :pin_tours
   end
-  scope path: '/periods' do
-    post 'lock', to: 'lock_periods#lock_periods', as: :lock_periods
+  post '/budgets/settle', to: 'settle_budgets#settle_budgets', as: :settle_budgets
+  resources :purchases, only: [], path: 'purchases', controller: 'notify_purchases' do
+    post 'notify', on: :collection, action: :notify_purchases, as: :notify_purchases
   end
-  resources :kits, only: [], path: 'kits', controller: 'publish_kits' do
-    post 'publish', on: :collection, action: :publish_kits, as: :publish_kits
-  end
-  post '/kits/publish/draft', to: 'publish_kits#store_publish_kits', as: :store_publish_kits
-  post '/patients/settle', to: 'settle_patients#settle_patients', as: :settle_patients
-  match('/warehouses/reopen', to: 'reopen_warehouses#reopen_warehouses', via: :post, as: :reopen_warehouses)
-  scope controller: :restore_departments, path: '/departments' do
-    post 'restore', action: :restore_departments, as: :restore_departments
-  end
-  scope controller: :reschedule_claims, path: '/claims' do
-    post 'reschedule', action: :reschedule_claims, as: :reschedule_claims
-  end
-  post '/trips/pin', to: 'pin_trips#pin_trips', as: :pin_trips
-  scope path: '/units' do
-    post 'schedule', to: 'schedule_units#schedule_units', as: :schedule_units
-  end
-  scope path: '/rewards' do
-    post 'reserve', to: 'reserve_rewards#reserve_rewards', as: :reserve_rewards
-  end
-  scope controller: :suspend_packages, path: '/packages' do
-    post 'suspend', action: :suspend_packages, as: :suspend_packages
-  end
-  scope path: '/reviews' do
-    post 'schedule', to: 'schedule_reviews#schedule_reviews', as: :schedule_reviews
-  end
-  post '/shipments/rank', to: 'rank_shipments#rank_shipments', as: :rank_shipments
-  post '/leases/merge', to: 'merge_leases#merge_leases', as: :merge_leases
-  post '/kits/resume', to: 'resume_kits#resume_kits', as: :resume_kits
   scope path: '/partners' do
-    post 'close', to: 'close_partners#close_partners', as: :close_partners
+    post 'settle/*id', to: 'settle_partners#settle_partners', as: :settle_partners, format: false
   end
-  post '/expenses/notify', to: 'notify_expenses#notify_expenses', as: :notify_expenses
-  post '/positions/reassign', to: 'reassign_positions#reassign_positions', as: :reassign_positions
-  post '/positions/reassign/draft', to: 'reassign_positions#store_reassign_positions', as: :store_reassign_positions
-  resources :categories, only: [], path: 'categories', controller: 'reopen_categories' do
-    post 'reopen', on: :collection, action: :reopen_categories, as: :reopen_categories
+  post '/branches/assign', to: 'assign_branches#assign_branches', as: :assign_branches
+  post '/budgets/extend', to: 'extend_budgets#extend_budgets', as: :extend_budgets
+  scope path: '/bookings' do
+    post 'notify', to: 'notify_bookings#notify_bookings', as: :notify_bookings
   end
-  post '/packages/hold', to: 'hold_packages#hold_packages', as: :hold_packages
-  resources :contacts, only: [], path: 'contacts', controller: 'confirm_contacts' do
-    post 'confirm', on: :collection, action: :confirm_contacts, as: :confirm_contacts
+  post '/deliveries/plan', to: 'plan_deliveries#plan_deliveries', as: :plan_deliveries
+  match('/devices/rate', to: 'rate_devices#rate_devices', via: :post, as: :rate_devices)
+  match('/receipts/assign', to: 'assign_receipts#assign_receipts', via: :post, as: :assign_receipts)
+  post '/credits/reconcile', to: 'reconcile_credits#reconcile_credits', as: :reconcile_credits
+  post '/categories/create/*id', to: 'create_categories#create_categories', as: :create_categories, format: false
+  scope path: '/loans' do
+    post 'suspend', to: 'suspend_loans#suspend_loans', as: :suspend_loans
+  end
+  scope path: '/facilities' do
+    post 'rank', to: 'rank_facilities#rank_facilities', as: :rank_facilities
+  end
+  scope path: '/budgets' do
+    post 'estimate', to: 'estimate_budgets#estimate_budgets', as: :estimate_budgets
+  end
+  post '/shipments/batch', to: 'batch_shipments#batch_shipments', as: :batch_shipments
+  post '/events/finalize', to: 'finalize_events#finalize_events', as: :finalize_events
+  resources :suppliers, only: [], path: 'suppliers', controller: 'approve_suppliers' do
+    post 'approve', on: :collection, action: :approve_suppliers, as: :approve_suppliers
+  end
+  resources :purchases, only: [], path: 'purchases', controller: 'confirm_purchases' do
+    post 'confirm', on: :collection, action: :confirm_purchases, as: :confirm_purchases
+  end
+  post '/warranties/batch', to: 'batch_warranties#batch_warranties', as: :batch_warranties
+  post '/drivers/split', to: 'split_drivers#split_drivers', as: :split_drivers
+  post '/leads/show', to: 'show_leads#show_leads', as: :show_leads
+  resources :tenants, only: [], path: 'tenants', controller: 'rank_tenants' do
+    post 'rank', on: :collection, action: :rank_tenants, as: :rank_tenants
+  end
+  post '/segments/finalize', to: 'finalize_segments#finalize_segments', as: :finalize_segments
+  post '/segments/finalize/draft', to: 'finalize_segments#store_finalize_segments', as: :store_finalize_segments
+  resources :drivers, only: [], path: 'drivers', controller: 'merge_drivers' do
+    post 'merge', on: :collection, action: :merge_drivers, as: :merge_drivers
+  end
+  match('/warehouses/confirm', to: 'confirm_warehouses#confirm_warehouses', via: :post, as: :confirm_warehouses)
+  scope path: '/segments' do
+    post 'approve', to: 'approve_segments#approve_segments', as: :approve_segments
+  end
+  scope path: '/enrollments' do
+    post 'plan', to: 'plan_enrollments#plan_enrollments', as: :plan_enrollments
+  end
+  post '/contacts/suspend', to: 'suspend_contacts#suspend_contacts', as: :suspend_contacts
+  scope path: '/segments' do
+    post 'review', to: 'review_segments#review_segments', as: :review_segments
+  end
+  scope controller: :update_departments, path: '/departments' do
+    post 'update', action: :update_departments, as: :update_departments
+  end
+  scope controller: :schedule_plans, path: '/plans' do
+    post 'schedule', action: :schedule_plans, as: :schedule_plans
+  end
+  resources :itineraries, only: [], path: 'itineraries', controller: 'resume_itineraries' do
+    post 'resume', on: :collection, action: :resume_itineraries, as: :resume_itineraries
+  end
+  scope path: '/rentals' do
+    post 'hold', to: 'hold_rentals#hold_rentals', as: :hold_rentals
+  end
+  scope path: '/portfolios' do
+    post 'track', to: 'track_portfolios#track_portfolios', as: :track_portfolios
+  end
+  post '/invoices/estimate', to: 'estimate_invoices#estimate_invoices', as: :estimate_invoices
+  scope controller: :detail_trainings, path: '/trainings' do
+    post 'detail', action: :detail_trainings, as: :detail_trainings
+  end
+  resources :promotions, only: [], path: 'promotions', controller: 'summarize_promotions' do
+    post 'summarize/*id', on: :collection, action: :summarize_promotions, as: :summarize_promotions, format: false
+  end
+  post '/vehicles/reassign', to: 'reassign_vehicles#reassign_vehicles', as: :reassign_vehicles
+  scope path: '/lessons' do
+    post 'unlock', to: 'unlock_lessons#unlock_lessons', as: :unlock_lessons
+  end
+  post '/rewards/detail', to: 'detail_rewards#detail_rewards', as: :detail_rewards
+  scope path: '/loans' do
+    post 'show', to: 'show_loans#show_loans', as: :show_loans
+  end
+  scope path: '/suppliers' do
+    post 'track', to: 'track_suppliers#track_suppliers', as: :track_suppliers
+  end
+  resources :tenants, only: [], path: 'tenants', controller: 'duplicate_tenants' do
+    post 'duplicate', on: :collection, action: :duplicate_tenants, as: :duplicate_tenants
+  end
+  scope controller: :transfer_programs, path: '/programs' do
+    post 'transfer', action: :transfer_programs, as: :transfer_programs
+  end
+  post '/assets/rank', to: 'rank_assets#rank_assets', as: :rank_assets
+  post '/units/close', to: 'close_units#close_units', as: :close_units
+  post '/guests/activate', to: 'activate_guests#activate_guests', as: :activate_guests
+  scope path: '/plans' do
+    post 'unlock', to: 'unlock_plans#unlock_plans', as: :unlock_plans
+  end
+  post '/prices/duplicate', to: 'duplicate_prices#duplicate_prices', as: :duplicate_prices
+  match('/expenses/review', to: 'review_expenses#review_expenses', via: :post, as: :review_expenses)
+  resources :returns, only: [], path: 'returns', controller: 'review_returns' do
+    post 'review', on: :collection, action: :review_returns, as: :review_returns
+  end
+  post '/coupons/track', to: 'track_coupons#track_coupons', as: :track_coupons
+  post '/reservations/publish', to: 'publish_reservations#publish_reservations', as: :publish_reservations
+  scope controller: :estimate_partners, path: '/partners' do
+    post 'estimate', action: :estimate_partners, as: :estimate_partners
+  end
+  match('/promotions/tally/*id', to: 'tally_promotions#tally_promotions', via: :post, as: :tally_promotions, format: false)
+  resources :menus, only: [], path: 'menus', controller: 'transfer_menus' do
+    post 'transfer', on: :collection, action: :transfer_menus, as: :transfer_menus
+  end
+  scope path: '/visits' do
+    post 'duplicate', to: 'duplicate_visits#duplicate_visits', as: :duplicate_visits
+  end
+  post '/visits/duplicate/draft', to: 'duplicate_visits#store_duplicate_visits', as: :store_duplicate_visits
+  scope path: '/reservations' do
+    post 'pin', to: 'pin_reservations#pin_reservations', as: :pin_reservations
+  end
+  scope path: '/bookings' do
+    post 'hold/*id', to: 'hold_bookings#hold_bookings', as: :hold_bookings, format: false
+  end
+  post '/jobs/schedule', to: 'schedule_jobs#schedule_jobs', as: :schedule_jobs
+  match('/expenses/close', to: 'close_expenses#close_expenses', via: :post, as: :close_expenses)
+  post '/badges/suspend', to: 'suspend_badges#suspend_badges', as: :suspend_badges
+  scope controller: :close_lessons, path: '/lessons' do
+    post 'close', action: :close_lessons, as: :close_lessons
+  end
+  scope path: '/channels' do
+    post 'update', to: 'update_channels#update_channels', as: :update_channels
+  end
+  resources :devices, only: [], path: 'devices', controller: 'submit_devices' do
+    post 'submit', on: :collection, action: :submit_devices, as: :submit_devices
+  end
+  post '/packages/reserve/*id', to: 'reserve_packages#reserve_packages', as: :reserve_packages, format: false
+  post '/fleets/reserve', to: 'reserve_fleets#reserve_fleets', as: :reserve_fleets
+  scope path: '/trainings' do
+    post 'update', to: 'update_trainings#update_trainings', as: :update_trainings
+  end
+  scope path: '/tasks' do
+    post 'update', to: 'update_tasks#update_tasks', as: :update_tasks
+  end
+  match('/budgets/suspend', to: 'suspend_budgets#suspend_budgets', via: :post, as: :suspend_budgets)
+  scope controller: :notify_discounts, path: '/discounts' do
+    post 'notify', action: :notify_discounts, as: :notify_discounts
+  end
+  scope path: '/guests' do
+    post 'resume', to: 'resume_guests#resume_guests', as: :resume_guests
+  end
+  resources :loans, only: [], path: 'loans', controller: 'settle_loans' do
+    post 'settle', on: :collection, action: :settle_loans, as: :settle_loans
+  end
+  match('/budgets/review', to: 'review_budgets#review_budgets', via: :post, as: :review_budgets)
+  post '/payouts/list', to: 'list_payouts#list_payouts', as: :list_payouts
+  resources :contacts, only: [], path: 'contacts', controller: 'rank_contacts' do
+    post 'rank', on: :collection, action: :rank_contacts, as: :rank_contacts
+  end
+  post '/warehouses/approve', to: 'approve_warehouses#approve_warehouses', as: :approve_warehouses
+  scope path: '/teams' do
+    post 'show/*id', to: 'show_teams#show_teams', as: :show_teams, format: false
+  end
+  post '/fleets/merge', to: 'merge_fleets#merge_fleets', as: :merge_fleets
+  scope path: '/channels' do
+    post 'publish', to: 'publish_channels#publish_channels', as: :publish_channels
+  end
+  resources :prescriptions, only: [], path: 'prescriptions', controller: 'submit_prescriptions' do
+    post 'submit', on: :collection, action: :submit_prescriptions, as: :submit_prescriptions
+  end
+  post '/ratings/duplicate', to: 'duplicate_ratings#duplicate_ratings', as: :duplicate_ratings
+  match('/tours/approve', to: 'approve_tours#approve_tours', via: :post, as: :approve_tours)
+  post '/rosters/estimate', to: 'estimate_rosters#estimate_rosters', as: :estimate_rosters
+  resources :tasks, only: [], path: 'tasks', controller: 'finalize_tasks' do
+    post 'finalize', on: :collection, action: :finalize_tasks, as: :finalize_tasks
+  end
+  post '/accounts/pause', to: 'pause_accounts#pause_accounts', as: :pause_accounts
+  scope path: '/programs' do
+    post 'confirm', to: 'confirm_programs#confirm_programs', as: :confirm_programs
+  end
+  scope controller: :show_promotions, path: '/promotions' do
+    post 'show', action: :show_promotions, as: :show_promotions
+  end
+  scope controller: :approve_grants, path: '/grants' do
+    post 'approve', action: :approve_grants, as: :approve_grants
+  end
+  resources :bids, only: [], path: 'bids', controller: 'archive_bids' do
+    post 'archive', on: :collection, action: :archive_bids, as: :archive_bids
+  end
+  resources :products, only: [], path: 'products', controller: 'restore_products' do
+    post 'restore', on: :collection, action: :restore_products, as: :restore_products
+  end
+  scope controller: :prioritize_leads, path: '/leads' do
+    post 'prioritize', action: :prioritize_leads, as: :prioritize_leads
+  end
+  resources :locations, only: [], path: 'locations', controller: 'restore_locations' do
+    post 'restore', on: :collection, action: :restore_locations, as: :restore_locations
+  end
+  match('/rosters/assign', to: 'assign_rosters#assign_rosters', via: :post, as: :assign_rosters)
+  scope path: '/venues' do
+    post 'finalize', to: 'finalize_venues#finalize_venues', as: :finalize_venues
+  end
+  resources :teams, only: [], path: 'teams', controller: 'duplicate_teams' do
+    post 'duplicate/*id', on: :collection, action: :duplicate_teams, as: :duplicate_teams, format: false
+  end
+  scope controller: :reschedule_returns, path: '/returns' do
+    post 'reschedule', action: :reschedule_returns, as: :reschedule_returns
+  end
+  scope controller: :rate_payments, path: '/payments' do
+    post 'rate', action: :rate_payments, as: :rate_payments
+  end
+  post '/installments/assign/*id', to: 'assign_installments#assign_installments', as: :assign_installments, format: false
+  resources :expenses, only: [], path: 'expenses', controller: 'track_expenses' do
+    post 'track', on: :collection, action: :track_expenses, as: :track_expenses
+  end
+  resources :prescriptions, only: [], path: 'prescriptions', controller: 'prioritize_prescriptions' do
+    post 'prioritize', on: :collection, action: :prioritize_prescriptions, as: :prioritize_prescriptions
+  end
+  resources :rentals, only: [], path: 'rentals', controller: 'duplicate_rentals' do
+    post 'duplicate/*id', on: :collection, action: :duplicate_rentals, as: :duplicate_rentals, format: false
+  end
+  scope controller: :pause_prescriptions, path: '/prescriptions' do
+    post 'pause', action: :pause_prescriptions, as: :pause_prescriptions
+  end
+  post '/ratings/assign', to: 'assign_ratings#assign_ratings', as: :assign_ratings
+  post '/ratings/assign/draft', to: 'assign_ratings#store_assign_ratings', as: :store_assign_ratings
+  resources :wishlists, only: [], path: 'wishlists', controller: 'close_wishlists' do
+    post 'close', on: :collection, action: :close_wishlists, as: :close_wishlists
+  end
+  match('/rentals/cancel', to: 'cancel_rentals#cancel_rentals', via: :post, as: :cancel_rentals)
+  resources :itineraries, only: [], path: 'itineraries', controller: 'pause_itineraries' do
+    post 'pause', on: :collection, action: :pause_itineraries, as: :pause_itineraries
+  end
+  scope controller: :batch_timesheets, path: '/timesheets' do
+    post 'batch', action: :batch_timesheets, as: :batch_timesheets
+  end
+  scope path: '/shipments' do
+    post 'suspend', to: 'suspend_shipments#suspend_shipments', as: :suspend_shipments
+  end
+  match('/warranties/approve', to: 'approve_warranties#approve_warranties', via: :post, as: :approve_warranties)
+  resources :teams, only: [], path: 'teams', controller: 'prioritize_teams' do
+    post 'prioritize', on: :collection, action: :prioritize_teams, as: :prioritize_teams
+  end
+  scope controller: :submit_tenants, path: '/tenants' do
+    post 'submit', action: :submit_tenants, as: :submit_tenants
+  end
+  scope path: '/programs' do
+    post 'estimate', to: 'estimate_programs#estimate_programs', as: :estimate_programs
+  end
+  match('/benefits/pause', to: 'pause_benefits#pause_benefits', via: :post, as: :pause_benefits)
+  scope controller: :resume_carriers, path: '/carriers' do
+    post 'resume', action: :resume_carriers, as: :resume_carriers
+  end
+  scope controller: :split_ratings, path: '/ratings' do
+    post 'split', action: :split_ratings, as: :split_ratings
+  end
+  scope path: '/branches' do
+    post 'rank', to: 'rank_branches#rank_branches', as: :rank_branches
+  end
+  post '/promotions/create', to: 'create_promotions#create_promotions', as: :create_promotions
+  post '/clinics/rank/*id', to: 'rank_clinics#rank_clinics', as: :rank_clinics, format: false
+  scope path: '/departments' do
+    post 'confirm', to: 'confirm_departments#confirm_departments', as: :confirm_departments
+  end
+  scope path: '/bookings' do
+    post 'confirm', to: 'confirm_bookings#confirm_bookings', as: :confirm_bookings
+  end
+  post '/installments/detail', to: 'detail_installments#detail_installments', as: :detail_installments
+  post '/receipts/batch', to: 'batch_receipts#batch_receipts', as: :batch_receipts
+  post '/rewards/approve', to: 'approve_rewards#approve_rewards', as: :approve_rewards
+  scope controller: :assign_teams, path: '/teams' do
+    post 'assign', action: :assign_teams, as: :assign_teams
+  end
+  post '/bookings/reopen', to: 'reopen_bookings#reopen_bookings', as: :reopen_bookings
+  resources :payments, only: [], path: 'payments', controller: 'settle_payments' do
+    post 'settle', on: :collection, action: :settle_payments, as: :settle_payments
+  end
+  scope controller: :submit_warranties, path: '/warranties' do
+    post 'submit', action: :submit_warranties, as: :submit_warranties
+  end
+  post '/deposits/tally', to: 'tally_deposits#tally_deposits', as: :tally_deposits
+  post '/vehicles/confirm', to: 'confirm_vehicles#confirm_vehicles', as: :confirm_vehicles
+  scope path: '/forecasts' do
+    post 'reconcile', to: 'reconcile_forecasts#reconcile_forecasts', as: :reconcile_forecasts
+  end
+  match('/stores/merge', to: 'merge_stores#merge_stores', via: :post, as: :merge_stores)
+  resources :vehicles, only: [], path: 'vehicles', controller: 'show_vehicles' do
+    post 'show', on: :collection, action: :show_vehicles, as: :show_vehicles
+  end
+  post '/leases/publish', to: 'publish_leases#publish_leases', as: :publish_leases
+  resources :events, only: [], path: 'events', controller: 'detail_events' do
+    post 'detail', on: :collection, action: :detail_events, as: :detail_events
+  end
+  match('/categories/suspend', to: 'suspend_categories#suspend_categories', via: :post, as: :suspend_categories)
+  scope path: '/itineraries' do
+    post 'reopen', to: 'reopen_itineraries#reopen_itineraries', as: :reopen_itineraries
+  end
+  resources :patients, only: [], path: 'patients', controller: 'estimate_patients' do
+    post 'estimate', on: :collection, action: :estimate_patients, as: :estimate_patients
+  end
+  resources :lessons, only: [], path: 'lessons', controller: 'reserve_lessons' do
+    post 'reserve', on: :collection, action: :reserve_lessons, as: :reserve_lessons
+  end
+  match('/purchases/hold', to: 'hold_purchases#hold_purchases', via: :post, as: :hold_purchases)
+  resources :proposals, only: [], path: 'proposals', controller: 'archive_proposals' do
+    post 'archive', on: :collection, action: :archive_proposals, as: :archive_proposals
+  end
+  scope controller: :reserve_locations, path: '/locations' do
+    post 'reserve', action: :reserve_locations, as: :reserve_locations
+  end
+  scope controller: :suspend_products, path: '/products' do
+    post 'suspend', action: :suspend_products, as: :suspend_products
   end
   scope path: '/shifts' do
-    post 'restore', to: 'restore_shifts#restore_shifts', as: :restore_shifts
+    post 'reserve', to: 'reserve_shifts#reserve_shifts', as: :reserve_shifts
   end
-  match('/contacts/transfer', to: 'transfer_contacts#transfer_contacts', via: :post, as: :transfer_contacts)
-  post '/courses/create', to: 'create_courses#create_courses', as: :create_courses
-  post '/benefits/restore', to: 'restore_benefits#restore_benefits', as: :restore_benefits
-  scope path: '/appointments' do
-    post 'reopen/*id', to: 'reopen_appointments#reopen_appointments', as: :reopen_appointments, format: false
+  scope path: '/periods' do
+    post 'settle', to: 'settle_periods#settle_periods', as: :settle_periods
   end
-  scope path: '/programs' do
-    post 'archive', to: 'archive_programs#archive_programs', as: :archive_programs
-  end
-  post '/positions/resume', to: 'resume_positions#resume_positions', as: :resume_positions
-  scope path: '/tenants' do
-    post 'price', to: 'price_tenants#price_tenants', as: :price_tenants
-  end
-  resources :plans, only: [], path: 'plans', controller: 'approve_plans' do
-    post 'approve', on: :collection, action: :approve_plans, as: :approve_plans
-  end
-  scope path: '/positions' do
-    post 'track', to: 'track_positions#track_positions', as: :track_positions
-  end
-  match('/vouchers/reopen', to: 'reopen_vouchers#reopen_vouchers', via: :post, as: :reopen_vouchers)
-  post '/vouchers/reopen/draft', to: 'reopen_vouchers#store_reopen_vouchers', as: :store_reopen_vouchers
-  post '/portfolios/archive', to: 'archive_portfolios#archive_portfolios', as: :archive_portfolios
-  post '/portfolios/archive/draft', to: 'archive_portfolios#store_archive_portfolios', as: :store_archive_portfolios
-  match('/rentals/duplicate', to: 'duplicate_rentals#duplicate_rentals', via: :post, as: :duplicate_rentals)
-  match('/badges/list', to: 'list_badges#list_badges', via: :post, as: :list_badges)
-  post '/discounts/reassign', to: 'reassign_discounts#reassign_discounts', as: :reassign_discounts
-  match('/shifts/price', to: 'price_shifts#price_shifts', via: :post, as: :price_shifts)
+  post '/pickups/duplicate', to: 'duplicate_pickups#duplicate_pickups', as: :duplicate_pickups
+  post '/vendors/reschedule', to: 'reschedule_vendors#reschedule_vendors', as: :reschedule_vendors
   scope path: '/receipts' do
-    post 'finalize/*id', to: 'finalize_receipts#finalize_receipts', as: :finalize_receipts, format: false
+    post 'reschedule', to: 'reschedule_receipts#reschedule_receipts', as: :reschedule_receipts
   end
-  post '/vehicles/reserve/*id', to: 'reserve_vehicles#reserve_vehicles', as: :reserve_vehicles, format: false
-  post '/guests/tally', to: 'tally_guests#tally_guests', as: :tally_guests
-  post '/expenses/estimate', to: 'estimate_expenses#estimate_expenses', as: :estimate_expenses
-  scope controller: :archive_vouchers, path: '/vouchers' do
-    post 'archive', action: :archive_vouchers, as: :archive_vouchers
+  post '/appointments/reschedule', to: 'reschedule_appointments#reschedule_appointments', as: :reschedule_appointments
+  match('/units/notify', to: 'notify_units#notify_units', via: :post, as: :notify_units)
+  match('/appointments/finalize', to: 'finalize_appointments#finalize_appointments', via: :post, as: :finalize_appointments)
+  post '/appointments/finalize/draft', to: 'finalize_appointments#store_finalize_appointments', as: :store_finalize_appointments
+  scope controller: :notify_teams, path: '/teams' do
+    post 'notify', action: :notify_teams, as: :notify_teams
   end
-  post '/wishlists/submit', to: 'submit_wishlists#submit_wishlists', as: :submit_wishlists
-  scope controller: :hold_grants, path: '/grants' do
-    post 'hold', action: :hold_grants, as: :hold_grants
+  resources :ratings, only: [], path: 'ratings', controller: 'suspend_ratings' do
+    post 'suspend/*id', on: :collection, action: :suspend_ratings, as: :suspend_ratings, format: false
   end
-  resources :donations, only: [], path: 'donations', controller: 'duplicate_donations' do
-    post 'duplicate', on: :collection, action: :duplicate_donations, as: :duplicate_donations
+  post '/coupons/schedule', to: 'schedule_coupons#schedule_coupons', as: :schedule_coupons
+  match('/bookings/reassign', to: 'reassign_bookings#reassign_bookings', via: :post, as: :reassign_bookings)
+  scope path: '/budgets' do
+    post 'reserve', to: 'reserve_budgets#reserve_budgets', as: :reserve_budgets
   end
-  match('/seasons/track', to: 'track_seasons#track_seasons', via: :post, as: :track_seasons)
-  scope path: '/tours' do
-    post 'tally', to: 'tally_tours#tally_tours', as: :tally_tours
+  scope path: '/timesheets' do
+    post 'activate', to: 'activate_timesheets#activate_timesheets', as: :activate_timesheets
   end
-  scope path: '/packages' do
-    post 'finalize', to: 'finalize_packages#finalize_packages', as: :finalize_packages
+  resources :refunds, only: [], path: 'refunds', controller: 'reserve_refunds' do
+    post 'reserve', on: :collection, action: :reserve_refunds, as: :reserve_refunds
   end
-  resources :branches, only: [], path: 'branches', controller: 'lock_branches' do
-    post 'lock', on: :collection, action: :lock_branches, as: :lock_branches
+  post '/portfolios/estimate', to: 'estimate_portfolios#estimate_portfolios', as: :estimate_portfolios
+  resources :loans, only: [], path: 'loans', controller: 'hold_loans' do
+    post 'hold', on: :collection, action: :hold_loans, as: :hold_loans
+  end
+  post '/visits/transfer', to: 'transfer_visits#transfer_visits', as: :transfer_visits
+  scope path: '/claims' do
+    post 'create', to: 'create_claims#create_claims', as: :create_claims
+  end
+  post '/devices/activate', to: 'activate_devices#activate_devices', as: :activate_devices
+  scope path: '/dispatches' do
+    post 'update', to: 'update_dispatches#update_dispatches', as: :update_dispatches
+  end
+  scope path: '/campaigns' do
+    post 'tally', to: 'tally_campaigns#tally_campaigns', as: :tally_campaigns
+  end
+  post '/agreements/schedule', to: 'schedule_agreements#schedule_agreements', as: :schedule_agreements
+  post '/prescriptions/reconcile/*id', to: 'reconcile_prescriptions#reconcile_prescriptions', as: :reconcile_prescriptions, format: false
+  scope controller: :detail_teams, path: '/teams' do
+    post 'detail', action: :detail_teams, as: :detail_teams
+  end
+  match('/credits/confirm', to: 'confirm_credits#confirm_credits', via: :post, as: :confirm_credits)
+  resources :carts, only: [], path: 'carts', controller: 'rank_carts' do
+    post 'rank', on: :collection, action: :rank_carts, as: :rank_carts
+  end
+  post '/badges/reserve', to: 'reserve_badges#reserve_badges', as: :reserve_badges
+  match('/drivers/hold', to: 'hold_drivers#hold_drivers', via: :post, as: :hold_drivers)
+  post '/warranties/track', to: 'track_warranties#track_warranties', as: :track_warranties
+  scope path: '/lots' do
+    post 'transfer', to: 'transfer_lots#transfer_lots', as: :transfer_lots
+  end
+  match('/warranties/settle', to: 'settle_warranties#settle_warranties', via: :post, as: :settle_warranties)
+  match('/orders/reopen', to: 'reopen_orders#reopen_orders', via: :post, as: :reopen_orders)
+  scope controller: :estimate_subscriptions, path: '/subscriptions' do
+    post 'estimate', action: :estimate_subscriptions, as: :estimate_subscriptions
+  end
+  post '/purchases/batch', to: 'batch_purchases#batch_purchases', as: :batch_purchases
+  post '/purchases/batch/draft', to: 'batch_purchases#store_batch_purchases', as: :store_batch_purchases
+  scope controller: :reassign_departments, path: '/departments' do
+    post 'reassign', action: :reassign_departments, as: :reassign_departments
+  end
+  scope path: '/leads' do
+    post 'pin', to: 'pin_leads#pin_leads', as: :pin_leads
+  end
+  scope path: '/tasks' do
+    post 'split', to: 'split_tasks#split_tasks', as: :split_tasks
+  end
+  post '/categories/cancel', to: 'cancel_categories#cancel_categories', as: :cancel_categories
+  resources :partners, only: [], path: 'partners', controller: 'transfer_partners' do
+    post 'transfer', on: :collection, action: :transfer_partners, as: :transfer_partners
+  end
+  scope path: '/registrations' do
+    post 'reconcile', to: 'reconcile_registrations#reconcile_registrations', as: :reconcile_registrations
+  end
+  match('/guests/duplicate', to: 'duplicate_guests#duplicate_guests', via: :post, as: :duplicate_guests)
+  match('/reservations/approve', to: 'approve_reservations#approve_reservations', via: :post, as: :approve_reservations)
+  post '/memberships/detail', to: 'detail_memberships#detail_memberships', as: :detail_memberships
+  post '/drivers/update', to: 'update_drivers#update_drivers', as: :update_drivers
+  post '/terms/submit', to: 'submit_terms#submit_terms', as: :submit_terms
+  scope controller: :duplicate_kits, path: '/kits' do
+    post 'duplicate', action: :duplicate_kits, as: :duplicate_kits
+  end
+  scope controller: :schedule_patients, path: '/patients' do
+    post 'schedule/*id', action: :schedule_patients, as: :schedule_patients, format: false
+  end
+  post '/leads/suspend', to: 'suspend_leads#suspend_leads', as: :suspend_leads
+  scope path: '/facilities' do
+    post 'create', to: 'create_facilities#create_facilities', as: :create_facilities
+  end
+  match('/milestones/cancel', to: 'cancel_milestones#cancel_milestones', via: :post, as: :cancel_milestones)
+  match('/plans/cancel', to: 'cancel_plans#cancel_plans', via: :post, as: :cancel_plans)
+  scope path: '/drivers' do
+    post 'duplicate', to: 'duplicate_drivers#duplicate_drivers', as: :duplicate_drivers
+  end
+  scope controller: :duplicate_departments, path: '/departments' do
+    post 'duplicate', action: :duplicate_departments, as: :duplicate_departments
+  end
+  scope path: '/periods' do
+    post 'split', to: 'split_periods#split_periods', as: :split_periods
+  end
+  resources :bookings, only: [], path: 'bookings', controller: 'price_bookings' do
+    post 'price', on: :collection, action: :price_bookings, as: :price_bookings
+  end
+  scope controller: :plan_grants, path: '/grants' do
+    post 'plan', action: :plan_grants, as: :plan_grants
+  end
+  post '/enrollments/create', to: 'create_enrollments#create_enrollments', as: :create_enrollments
+  post '/refunds/approve', to: 'approve_refunds#approve_refunds', as: :approve_refunds
+  scope controller: :tally_milestones, path: '/milestones' do
+    post 'tally', action: :tally_milestones, as: :tally_milestones
+  end
+  scope path: '/trainings' do
+    post 'split', to: 'split_trainings#split_trainings', as: :split_trainings
+  end
+  match('/venues/rank/*id', to: 'rank_venues#rank_venues', via: :post, as: :rank_venues, format: false)
+  match('/listings/reopen', to: 'reopen_listings#reopen_listings', via: :post, as: :reopen_listings)
+  post '/payments/close', to: 'close_payments#close_payments', as: :close_payments
+  match('/milestones/publish', to: 'publish_milestones#publish_milestones', via: :post, as: :publish_milestones)
+  resources :shipments, only: [], path: 'shipments', controller: 'reassign_shipments' do
+    post 'reassign', on: :collection, action: :reassign_shipments, as: :reassign_shipments
+  end
+  post '/drivers/confirm', to: 'confirm_drivers#confirm_drivers', as: :confirm_drivers
+  match('/trainings/price', to: 'price_trainings#price_trainings', via: :post, as: :price_trainings)
+  post '/projects/detail', to: 'detail_projects#detail_projects', as: :detail_projects
+  post '/periods/batch', to: 'batch_periods#batch_periods', as: :batch_periods
+  post '/invoices/prioritize', to: 'prioritize_invoices#prioritize_invoices', as: :prioritize_invoices
+  match('/customers/batch', to: 'batch_customers#batch_customers', via: :post, as: :batch_customers)
+  resources :registrations, only: [], path: 'registrations', controller: 'unlock_registrations' do
+    post 'unlock', on: :collection, action: :unlock_registrations, as: :unlock_registrations
+  end
+  scope path: '/listings' do
+    post 'rate', to: 'rate_listings#rate_listings', as: :rate_listings
+  end
+  match('/leases/batch', to: 'batch_leases#batch_leases', via: :post, as: :batch_leases)
+  post '/leases/batch/draft', to: 'batch_leases#store_batch_leases', as: :store_batch_leases
+  post '/deliveries/pause', to: 'pause_deliveries#pause_deliveries', as: :pause_deliveries
+  match('/surveys/show', to: 'show_surveys#show_surveys', via: :post, as: :show_surveys)
+  scope controller: :activate_packages, path: '/packages' do
+    post 'activate', action: :activate_packages, as: :activate_packages
+  end
+  post '/venues/restore', to: 'restore_venues#restore_venues', as: :restore_venues
+  scope controller: :estimate_devices, path: '/devices' do
+    post 'estimate', action: :estimate_devices, as: :estimate_devices
+  end
+  scope path: '/invoices' do
+    post 'activate', to: 'activate_invoices#activate_invoices', as: :activate_invoices
+  end
+  post '/addresses/schedule', to: 'schedule_addresses#schedule_addresses', as: :schedule_addresses
+  scope path: '/venues' do
+    post 'detail', to: 'detail_venues#detail_venues', as: :detail_venues
+  end
+  scope controller: :pin_carriers, path: '/carriers' do
+    post 'pin', action: :pin_carriers, as: :pin_carriers
+  end
+  post '/returns/reserve', to: 'reserve_returns#reserve_returns', as: :reserve_returns
+  resources :visits, only: [], path: 'visits', controller: 'suspend_visits' do
+    post 'suspend', on: :collection, action: :suspend_visits, as: :suspend_visits
+  end
+  resources :grants, only: [], path: 'grants', controller: 'reconcile_grants' do
+    post 'reconcile', on: :collection, action: :reconcile_grants, as: :reconcile_grants
+  end
+  post '/menus/suspend', to: 'suspend_menus#suspend_menus', as: :suspend_menus
+  post '/estimates/duplicate', to: 'duplicate_estimates#duplicate_estimates', as: :duplicate_estimates
+  resources :units, only: [], path: 'units', controller: 'restore_units' do
+    post 'restore/*id', on: :collection, action: :restore_units, as: :restore_units, format: false
+  end
+  resources :clinics, only: [], path: 'clinics', controller: 'finalize_clinics' do
+    post 'finalize', on: :collection, action: :finalize_clinics, as: :finalize_clinics
+  end
+  post '/trainings/hold', to: 'hold_trainings#hold_trainings', as: :hold_trainings
+  scope path: '/portfolios' do
+    post 'price', to: 'price_portfolios#price_portfolios', as: :price_portfolios
+  end
+  resources :courses, only: [], path: 'courses', controller: 'settle_courses' do
+    post 'settle', on: :collection, action: :settle_courses, as: :settle_courses
+  end
+  scope path: '/drivers' do
+    post 'tally', to: 'tally_drivers#tally_drivers', as: :tally_drivers
+  end
+  match('/lessons/rate', to: 'rate_lessons#rate_lessons', via: :post, as: :rate_lessons)
+  scope controller: :finalize_programs, path: '/programs' do
+    post 'finalize', action: :finalize_programs, as: :finalize_programs
+  end
+  resources :bids, only: [], path: 'bids', controller: 'reassign_bids' do
+    post 'reassign', on: :collection, action: :reassign_bids, as: :reassign_bids
+  end
+  match('/lots/show', to: 'show_lots#show_lots', via: :post, as: :show_lots)
+  scope path: '/timesheets' do
+    post 'duplicate', to: 'duplicate_timesheets#duplicate_timesheets', as: :duplicate_timesheets
+  end
+  match('/prices/hold', to: 'hold_prices#hold_prices', via: :post, as: :hold_prices)
+  post '/wishlists/unlock', to: 'unlock_wishlists#unlock_wishlists', as: :unlock_wishlists
+  post '/wishlists/unlock/draft', to: 'unlock_wishlists#store_unlock_wishlists', as: :store_unlock_wishlists
+  scope path: '/forecasts' do
+    post 'transfer', to: 'transfer_forecasts#transfer_forecasts', as: :transfer_forecasts
+  end
+  post '/payments/track', to: 'track_payments#track_payments', as: :track_payments
+  scope path: '/assets' do
+    post 'show', to: 'show_assets#show_assets', as: :show_assets
+  end
+  scope path: '/registrations' do
+    post 'hold', to: 'hold_registrations#hold_registrations', as: :hold_registrations
+  end
+  post '/registrations/hold/draft', to: 'hold_registrations#store_hold_registrations', as: :store_hold_registrations
+  post '/parcels/lock', to: 'lock_parcels#lock_parcels', as: :lock_parcels
+  resources :batches, only: [], path: 'batches', controller: 'extend_batches' do
+    post 'extend', on: :collection, action: :extend_batches, as: :extend_batches
+  end
+  scope controller: :cancel_articles, path: '/articles' do
+    post 'cancel', action: :cancel_articles, as: :cancel_articles
+  end
+  scope path: '/reservations' do
+    post 'detail', to: 'detail_reservations#detail_reservations', as: :detail_reservations
+  end
+  resources :branches, only: [], path: 'branches', controller: 'pause_branches' do
+    post 'pause', on: :collection, action: :pause_branches, as: :pause_branches
+  end
+  post '/segments/prioritize', to: 'prioritize_segments#prioritize_segments', as: :prioritize_segments
+  resources :ratings, only: [], path: 'ratings', controller: 'notify_ratings' do
+    post 'notify', on: :collection, action: :notify_ratings, as: :notify_ratings
+  end
+  post '/kits/pause', to: 'pause_kits#pause_kits', as: :pause_kits
+  post '/kits/pause/draft', to: 'pause_kits#store_pause_kits', as: :store_pause_kits
+  scope controller: :duplicate_badges, path: '/badges' do
+    post 'duplicate', action: :duplicate_badges, as: :duplicate_badges
+  end
+  post '/courses/lock', to: 'lock_courses#lock_courses', as: :lock_courses
+  post '/programs/reserve', to: 'reserve_programs#reserve_programs', as: :reserve_programs
+  scope controller: :duplicate_categories, path: '/categories' do
+    post 'duplicate', action: :duplicate_categories, as: :duplicate_categories
+  end
+  post '/branches/split', to: 'split_branches#split_branches', as: :split_branches
+  match('/agreements/tally', to: 'tally_agreements#tally_agreements', via: :post, as: :tally_agreements)
+  post '/batches/reserve', to: 'reserve_batches#reserve_batches', as: :reserve_batches
+  scope controller: :split_menus, path: '/menus' do
+    post 'split', action: :split_menus, as: :split_menus
+  end
+  resources :courses, only: [], path: 'courses', controller: 'track_courses' do
+    post 'track', on: :collection, action: :track_courses, as: :track_courses
+  end
+  scope controller: :notify_leases, path: '/leases' do
+    post 'notify', action: :notify_leases, as: :notify_leases
+  end
+  scope controller: :rate_appointments, path: '/appointments' do
+    post 'rate', action: :rate_appointments, as: :rate_appointments
+  end
+  resources :pledges, only: [], path: 'pledges', controller: 'notify_pledges' do
+    post 'notify', on: :collection, action: :notify_pledges, as: :notify_pledges
+  end
+  scope controller: :create_suppliers, path: '/suppliers' do
+    post 'create', action: :create_suppliers, as: :create_suppliers
+  end
+  resources :warranties, only: [], path: 'warranties', controller: 'restore_warranties' do
+    post 'restore', on: :collection, action: :restore_warranties, as: :restore_warranties
+  end
+  match('/agreements/resume', to: 'resume_agreements#resume_agreements', via: :post, as: :resume_agreements)
+  match('/forecasts/publish', to: 'publish_forecasts#publish_forecasts', via: :post, as: :publish_forecasts)
+  scope controller: :lock_agreements, path: '/agreements' do
+    post 'lock', action: :lock_agreements, as: :lock_agreements
+  end
+  post '/pickups/reassign', to: 'reassign_pickups#reassign_pickups', as: :reassign_pickups
+  post '/pickups/reassign/draft', to: 'reassign_pickups#store_reassign_pickups', as: :store_reassign_pickups
+  resources :locations, only: [], path: 'locations', controller: 'plan_locations' do
+    post 'plan', on: :collection, action: :plan_locations, as: :plan_locations
+  end
+  scope path: '/deliveries' do
+    post 'suspend/*id', to: 'suspend_deliveries#suspend_deliveries', as: :suspend_deliveries, format: false
+  end
+  scope controller: :pin_timesheets, path: '/timesheets' do
+    post 'pin/*id', action: :pin_timesheets, as: :pin_timesheets, format: false
+  end
+  post '/trips/resume', to: 'resume_trips#resume_trips', as: :resume_trips
+  scope controller: :estimate_reservations, path: '/reservations' do
+    post 'estimate', action: :estimate_reservations, as: :estimate_reservations
+  end
+  post '/deposits/review', to: 'review_deposits#review_deposits', as: :review_deposits
+  match('/purchases/restore', to: 'restore_purchases#restore_purchases', via: :post, as: :restore_purchases)
+  match('/benefits/duplicate', to: 'duplicate_benefits#duplicate_benefits', via: :post, as: :duplicate_benefits)
+  match('/donations/rank', to: 'rank_donations#rank_donations', via: :post, as: :rank_donations)
+  scope controller: :suspend_carriers, path: '/carriers' do
+    post 'suspend', action: :suspend_carriers, as: :suspend_carriers
+  end
+  post '/locations/close', to: 'close_locations#close_locations', as: :close_locations
+  scope path: '/positions' do
+    post 'reconcile', to: 'reconcile_positions#reconcile_positions', as: :reconcile_positions
+  end
+  scope controller: :detail_listings, path: '/listings' do
+    post 'detail', action: :detail_listings, as: :detail_listings
+  end
+  post '/accounts/reconcile', to: 'reconcile_accounts#reconcile_accounts', as: :reconcile_accounts
+  scope path: '/appointments' do
+    post 'unlock', to: 'unlock_appointments#unlock_appointments', as: :unlock_appointments
+  end
+  match('/patients/prioritize', to: 'prioritize_patients#prioritize_patients', via: :post, as: :prioritize_patients)
+  post '/milestones/reassign', to: 'reassign_milestones#reassign_milestones', as: :reassign_milestones
+  scope controller: :batch_collections, path: '/collections' do
+    post 'batch', action: :batch_collections, as: :batch_collections
+  end
+  scope path: '/discounts' do
+    post 'rate', to: 'rate_discounts#rate_discounts', as: :rate_discounts
+  end
+  scope controller: :update_installments, path: '/installments' do
+    post 'update', action: :update_installments, as: :update_installments
+  end
+  scope path: '/forecasts' do
+    post 'rate/*id', to: 'rate_forecasts#rate_forecasts', as: :rate_forecasts, format: false
+  end
+  match('/timesheets/submit', to: 'submit_timesheets#submit_timesheets', via: :post, as: :submit_timesheets)
+  match('/segments/create', to: 'create_segments#create_segments', via: :post, as: :create_segments)
+  post '/collections/restore', to: 'restore_collections#restore_collections', as: :restore_collections
+  resources :products, only: [], path: 'products', controller: 'extend_products' do
+    post 'extend', on: :collection, action: :extend_products, as: :extend_products
+  end
+  resources :units, only: [], path: 'units', controller: 'confirm_units' do
+    post 'confirm', on: :collection, action: :confirm_units, as: :confirm_units
+  end
+  scope path: '/surveys' do
+    post 'notify', to: 'notify_surveys#notify_surveys', as: :notify_surveys
+  end
+  scope path: '/parcels' do
+    post 'pin', to: 'pin_parcels#pin_parcels', as: :pin_parcels
+  end
+  scope path: '/deposits' do
+    post 'confirm', to: 'confirm_deposits#confirm_deposits', as: :confirm_deposits
+  end
+  resources :jobs, only: [], path: 'jobs', controller: 'suspend_jobs' do
+    post 'suspend', on: :collection, action: :suspend_jobs, as: :suspend_jobs
+  end
+  resources :payments, only: [], path: 'payments', controller: 'restore_payments' do
+    post 'restore', on: :collection, action: :restore_payments, as: :restore_payments
+  end
+  scope controller: :schedule_invoices, path: '/invoices' do
+    post 'schedule', action: :schedule_invoices, as: :schedule_invoices
+  end
+  post '/pickups/show', to: 'show_pickups#show_pickups', as: :show_pickups
+  post '/badges/merge', to: 'merge_badges#merge_badges', as: :merge_badges
+  post '/bids/lock', to: 'lock_bids#lock_bids', as: :lock_bids
+  post '/refunds/settle', to: 'settle_refunds#settle_refunds', as: :settle_refunds
+  match('/addresses/restore', to: 'restore_addresses#restore_addresses', via: :post, as: :restore_addresses)
+  scope path: '/contracts' do
+    post 'prioritize', to: 'prioritize_contracts#prioritize_contracts', as: :prioritize_contracts
+  end
+  post '/contracts/prioritize/draft', to: 'prioritize_contracts#store_prioritize_contracts', as: :store_prioritize_contracts
+  scope path: '/milestones' do
+    post 'unlock', to: 'unlock_milestones#unlock_milestones', as: :unlock_milestones
+  end
+  resources :expenses, only: [], path: 'expenses', controller: 'estimate_expenses' do
+    post 'estimate', on: :collection, action: :estimate_expenses, as: :estimate_expenses
+  end
+  scope path: '/receipts' do
+    post 'rank', to: 'rank_receipts#rank_receipts', as: :rank_receipts
+  end
+  scope controller: :notify_registrations, path: '/registrations' do
+    post 'notify', action: :notify_registrations, as: :notify_registrations
+  end
+  post '/addresses/rank', to: 'rank_addresses#rank_addresses', as: :rank_addresses
+  scope path: '/articles' do
+    post 'show', to: 'show_articles#show_articles', as: :show_articles
+  end
+  post '/assets/confirm', to: 'confirm_assets#confirm_assets', as: :confirm_assets
+  scope controller: :hold_prescriptions, path: '/prescriptions' do
+    post 'hold', action: :hold_prescriptions, as: :hold_prescriptions
+  end
+  match('/shipments/submit/*id', to: 'submit_shipments#submit_shipments', via: :post, as: :submit_shipments, format: false)
+  post '/orders/cancel', to: 'cancel_orders#cancel_orders', as: :cancel_orders
+  post '/installments/prioritize', to: 'prioritize_installments#prioritize_installments', as: :prioritize_installments
+  scope path: '/transfers' do
+    post 'rank', to: 'rank_transfers#rank_transfers', as: :rank_transfers
+  end
+  scope path: '/donations' do
+    post 'update', to: 'update_donations#update_donations', as: :update_donations
+  end
+  scope controller: :prioritize_agreements, path: '/agreements' do
+    post 'prioritize', action: :prioritize_agreements, as: :prioritize_agreements
+  end
+  scope path: '/menus' do
+    post 'resume', to: 'resume_menus#resume_menus', as: :resume_menus
+  end
+  match('/enrollments/tally', to: 'tally_enrollments#tally_enrollments', via: :post, as: :tally_enrollments)
+  post '/products/rate', to: 'rate_products#rate_products', as: :rate_products
+  post '/proposals/track', to: 'track_proposals#track_proposals', as: :track_proposals
+  post '/promotions/pin', to: 'pin_promotions#pin_promotions', as: :pin_promotions
+  resources :channels, only: [], path: 'channels', controller: 'show_channels' do
+    post 'show', on: :collection, action: :show_channels, as: :show_channels
+  end
+  scope path: '/vehicles' do
+    post 'reopen', to: 'reopen_vehicles#reopen_vehicles', as: :reopen_vehicles
+  end
+  scope controller: :reschedule_badges, path: '/badges' do
+    post 'reschedule', action: :reschedule_badges, as: :reschedule_badges
+  end
+  resources :menus, only: [], path: 'menus', controller: 'notify_menus' do
+    post 'notify/*id', on: :collection, action: :notify_menus, as: :notify_menus, format: false
+  end
+  scope path: '/allocations' do
+    post 'settle', to: 'settle_allocations#settle_allocations', as: :settle_allocations
+  end
+  resources :budgets, only: [], path: 'budgets', controller: 'price_budgets' do
+    post 'price', on: :collection, action: :price_budgets, as: :price_budgets
+  end
+  scope path: '/memberships' do
+    post 'create', to: 'create_memberships#create_memberships', as: :create_memberships
+  end
+  resources :tours, only: [], path: 'tours', controller: 'list_tours' do
+    post 'list', on: :collection, action: :list_tours, as: :list_tours
+  end
+  resources :coupons, only: [], path: 'coupons', controller: 'extend_coupons' do
+    post 'extend', on: :collection, action: :extend_coupons, as: :extend_coupons
   end
   resources :discounts, only: [], path: 'discounts', controller: 'tally_discounts' do
     post 'tally', on: :collection, action: :tally_discounts, as: :tally_discounts
   end
-  match('/leads/transfer', to: 'transfer_leads#transfer_leads', via: :post, as: :transfer_leads)
-  resources :coupons, only: [], path: 'coupons', controller: 'schedule_coupons' do
-    post 'schedule', on: :collection, action: :schedule_coupons, as: :schedule_coupons
+  scope path: '/lots' do
+    post 'hold', to: 'hold_lots#hold_lots', as: :hold_lots
   end
-  match('/positions/show', to: 'show_positions#show_positions', via: :post, as: :show_positions)
-  resources :estimates, only: [], path: 'estimates', controller: 'update_estimates' do
-    post 'update', on: :collection, action: :update_estimates, as: :update_estimates
-  end
-  resources :subscriptions, only: [], path: 'subscriptions', controller: 'hold_subscriptions' do
-    post 'hold', on: :collection, action: :hold_subscriptions, as: :hold_subscriptions
-  end
-  post '/subscriptions/hold/draft', to: 'hold_subscriptions#store_hold_subscriptions', as: :store_hold_subscriptions
-  match('/registrations/tally', to: 'tally_registrations#tally_registrations', via: :post, as: :tally_registrations)
-  post '/refunds/hold', to: 'hold_refunds#hold_refunds', as: :hold_refunds
-  resources :fulfillments, only: [], path: 'fulfillments', controller: 'schedule_fulfillments' do
-    post 'schedule', on: :collection, action: :schedule_fulfillments, as: :schedule_fulfillments
-  end
-  post '/campaigns/review', to: 'review_campaigns#review_campaigns', as: :review_campaigns
-  match('/inspections/pause', to: 'pause_inspections#pause_inspections', via: :post, as: :pause_inspections)
-  scope controller: :submit_listings, path: '/listings' do
-    post 'submit', action: :submit_listings, as: :submit_listings
-  end
-  resources :enrollments, only: [], path: 'enrollments', controller: 'unlock_enrollments' do
-    post 'unlock', on: :collection, action: :unlock_enrollments, as: :unlock_enrollments
-  end
-  post '/registrations/rank', to: 'rank_registrations#rank_registrations', as: :rank_registrations
-  scope controller: :extend_locations, path: '/locations' do
-    post 'extend', action: :extend_locations, as: :extend_locations
-  end
-  post '/transfers/rate', to: 'rate_transfers#rate_transfers', as: :rate_transfers
-  scope path: '/carts' do
-    post 'transfer/*id', to: 'transfer_carts#transfer_carts', as: :transfer_carts, format: false
-  end
-  match('/rentals/reopen/*id', to: 'reopen_rentals#reopen_rentals', via: :post, as: :reopen_rentals, format: false)
-  scope path: '/devices' do
-    post 'duplicate', to: 'duplicate_devices#duplicate_devices', as: :duplicate_devices
-  end
-  post '/campaigns/restore', to: 'restore_campaigns#restore_campaigns', as: :restore_campaigns
-  resources :tickets, only: [], path: 'tickets', controller: 'publish_tickets' do
-    post 'publish', on: :collection, action: :publish_tickets, as: :publish_tickets
-  end
-  post '/rewards/prioritize', to: 'prioritize_rewards#prioritize_rewards', as: :prioritize_rewards
-  post '/deliveries/review', to: 'review_deliveries#review_deliveries', as: :review_deliveries
-  resources :listings, only: [], path: 'listings', controller: 'review_listings' do
-    post 'review', on: :collection, action: :review_listings, as: :review_listings
-  end
-  post '/expenses/pause', to: 'pause_expenses#pause_expenses', as: :pause_expenses
-  post '/rosters/confirm', to: 'confirm_rosters#confirm_rosters', as: :confirm_rosters
-  post '/kits/reopen', to: 'reopen_kits#reopen_kits', as: :reopen_kits
-  post '/contacts/extend', to: 'extend_contacts#extend_contacts', as: :extend_contacts
-  post '/parcels/archive', to: 'archive_parcels#archive_parcels', as: :archive_parcels
-  post '/deposits/cancel', to: 'cancel_deposits#cancel_deposits', as: :cancel_deposits
-  post '/lots/confirm/*id', to: 'confirm_lots#confirm_lots', as: :confirm_lots, format: false
-  scope controller: :transfer_credits, path: '/credits' do
-    post 'transfer', action: :transfer_credits, as: :transfer_credits
-  end
-  post '/workorders/rate', to: 'rate_workorders#rate_workorders', as: :rate_workorders
-  scope path: '/orders' do
-    post 'merge', to: 'merge_orders#merge_orders', as: :merge_orders
-  end
-  resources :purchases, only: [], path: 'purchases', controller: 'detail_purchases' do
-    post 'detail', on: :collection, action: :detail_purchases, as: :detail_purchases
-  end
-  match('/contracts/finalize', to: 'finalize_contracts#finalize_contracts', via: :post, as: :finalize_contracts)
-  match('/tenants/reassign', to: 'reassign_tenants#reassign_tenants', via: :post, as: :reassign_tenants)
-  resources :suppliers, only: [], path: 'suppliers', controller: 'price_suppliers' do
-    post 'price', on: :collection, action: :price_suppliers, as: :price_suppliers
-  end
-  match('/carts/hold', to: 'hold_carts#hold_carts', via: :post, as: :hold_carts)
-  post '/grants/show', to: 'show_grants#show_grants', as: :show_grants
-  scope path: '/reviews' do
-    post 'transfer', to: 'transfer_reviews#transfer_reviews', as: :transfer_reviews
-  end
-  resources :portfolios, only: [], path: 'portfolios', controller: 'summarize_portfolios' do
-    post 'summarize', on: :collection, action: :summarize_portfolios, as: :summarize_portfolios
-  end
-  post '/shifts/merge', to: 'merge_shifts#merge_shifts', as: :merge_shifts
-  post '/locations/reopen', to: 'reopen_locations#reopen_locations', as: :reopen_locations
-  resources :departments, only: [], path: 'departments', controller: 'transfer_departments' do
-    post 'transfer/*id', on: :collection, action: :transfer_departments, as: :transfer_departments, format: false
-  end
-  post '/drivers/rate', to: 'rate_drivers#rate_drivers', as: :rate_drivers
-  post '/surveys/update', to: 'update_surveys#update_surveys', as: :update_surveys
-  scope controller: :reassign_shifts, path: '/shifts' do
-    post 'reassign', action: :reassign_shifts, as: :reassign_shifts
-  end
-  scope path: '/leads' do
-    post 'update', to: 'update_leads#update_leads', as: :update_leads
-  end
-  scope controller: :publish_balances, path: '/balances' do
-    post 'publish/*id', action: :publish_balances, as: :publish_balances, format: false
-  end
-  resources :vendors, only: [], path: 'vendors', controller: 'track_vendors' do
-    post 'track', on: :collection, action: :track_vendors, as: :track_vendors
-  end
-  post '/periods/review', to: 'review_periods#review_periods', as: :review_periods
-  resources :transfers, only: [], path: 'transfers', controller: 'resume_transfers' do
-    post 'resume', on: :collection, action: :resume_transfers, as: :resume_transfers
-  end
-  scope controller: :reopen_refunds, path: '/refunds' do
-    post 'reopen', action: :reopen_refunds, as: :reopen_refunds
-  end
-  post '/appointments/rate', to: 'rate_appointments#rate_appointments', as: :rate_appointments
-  resources :pledges, only: [], path: 'pledges', controller: 'resume_pledges' do
-    post 'resume', on: :collection, action: :resume_pledges, as: :resume_pledges
-  end
-  resources :parcels, only: [], path: 'parcels', controller: 'summarize_parcels' do
-    post 'summarize', on: :collection, action: :summarize_parcels, as: :summarize_parcels
-  end
-  scope path: '/reviews' do
-    post 'reconcile', to: 'reconcile_reviews#reconcile_reviews', as: :reconcile_reviews
-  end
-  post '/reviews/reconcile/draft', to: 'reconcile_reviews#store_reconcile_reviews', as: :store_reconcile_reviews
-  scope controller: :batch_donations, path: '/donations' do
-    post 'batch', action: :batch_donations, as: :batch_donations
-  end
-  resources :campaigns, only: [], path: 'campaigns', controller: 'publish_campaigns' do
-    post 'publish', on: :collection, action: :publish_campaigns, as: :publish_campaigns
-  end
-  post '/projects/schedule', to: 'schedule_projects#schedule_projects', as: :schedule_projects
-  scope controller: :split_expenses, path: '/expenses' do
-    post 'split', action: :split_expenses, as: :split_expenses
-  end
-  scope path: '/kits' do
-    post 'schedule', to: 'schedule_kits#schedule_kits', as: :schedule_kits
-  end
-  match('/lessons/pin', to: 'pin_lessons#pin_lessons', via: :post, as: :pin_lessons)
-  post '/stores/update', to: 'update_stores#update_stores', as: :update_stores
-  post '/agreements/unlock', to: 'unlock_agreements#unlock_agreements', as: :unlock_agreements
-  scope controller: :reschedule_visits, path: '/visits' do
-    post 'reschedule', action: :reschedule_visits, as: :reschedule_visits
-  end
-  scope controller: :schedule_timesheets, path: '/timesheets' do
-    post 'schedule', action: :schedule_timesheets, as: :schedule_timesheets
-  end
-  post '/tickets/archive', to: 'archive_tickets#archive_tickets', as: :archive_tickets
-  post '/deposits/update', to: 'update_deposits#update_deposits', as: :update_deposits
-  post '/parcels/schedule', to: 'schedule_parcels#schedule_parcels', as: :schedule_parcels
-  post '/payouts/pin', to: 'pin_payouts#pin_payouts', as: :pin_payouts
-  post '/drivers/merge', to: 'merge_drivers#merge_drivers', as: :merge_drivers
-  scope controller: :archive_periods, path: '/periods' do
-    post 'archive', action: :archive_periods, as: :archive_periods
-  end
-  post '/payments/show', to: 'show_payments#show_payments', as: :show_payments
-  resources :tasks, only: [], path: 'tasks', controller: 'rate_tasks' do
-    post 'rate', on: :collection, action: :rate_tasks, as: :rate_tasks
-  end
-  scope path: '/prices' do
-    post 'finalize', to: 'finalize_prices#finalize_prices', as: :finalize_prices
-  end
-  scope path: '/leases' do
-    post 'confirm', to: 'confirm_leases#confirm_leases', as: :confirm_leases
-  end
-  match('/rentals/reconcile', to: 'reconcile_rentals#reconcile_rentals', via: :post, as: :reconcile_rentals)
-  resources :leads, only: [], path: 'leads', controller: 'price_leads' do
-    post 'price', on: :collection, action: :price_leads, as: :price_leads
-  end
-  post '/installments/archive', to: 'archive_installments#archive_installments', as: :archive_installments
-  resources :badges, only: [], path: 'badges', controller: 'close_badges' do
-    post 'close', on: :collection, action: :close_badges, as: :close_badges
-  end
-  scope path: '/tenants' do
-    post 'assign', to: 'assign_tenants#assign_tenants', as: :assign_tenants
-  end
-  post '/portfolios/tally', to: 'tally_portfolios#tally_portfolios', as: :tally_portfolios
-  post '/channels/suspend', to: 'suspend_channels#suspend_channels', as: :suspend_channels
   scope path: '/portfolios' do
-    post 'duplicate', to: 'duplicate_portfolios#duplicate_portfolios', as: :duplicate_portfolios
+    post 'activate/*id', to: 'activate_portfolios#activate_portfolios', as: :activate_portfolios, format: false
   end
-  scope controller: :hold_dispatches, path: '/dispatches' do
-    post 'hold/*id', action: :hold_dispatches, as: :hold_dispatches, format: false
+  scope controller: :notify_projects, path: '/projects' do
+    post 'notify', action: :notify_projects, as: :notify_projects
   end
-  resources :installments, only: [], path: 'installments', controller: 'extend_installments' do
-    post 'extend', on: :collection, action: :extend_installments, as: :extend_installments
+  resources :vendors, only: [], path: 'vendors', controller: 'batch_vendors' do
+    post 'batch', on: :collection, action: :batch_vendors, as: :batch_vendors
   end
-  post '/plans/transfer', to: 'transfer_plans#transfer_plans', as: :transfer_plans
-  scope controller: :reopen_subscriptions, path: '/subscriptions' do
-    post 'reopen', action: :reopen_subscriptions, as: :reopen_subscriptions
+  match('/lots/batch/*id', to: 'batch_lots#batch_lots', via: :post, as: :batch_lots, format: false)
+  scope path: '/trips' do
+    post 'reassign', to: 'reassign_trips#reassign_trips', as: :reassign_trips
   end
-  scope controller: :tally_agreements, path: '/agreements' do
-    post 'tally', action: :tally_agreements, as: :tally_agreements
+  post '/inspections/detail', to: 'detail_inspections#detail_inspections', as: :detail_inspections
+  scope path: '/agreements' do
+    post 'list', to: 'list_agreements#list_agreements', as: :list_agreements
   end
-  scope controller: :activate_channels, path: '/channels' do
-    post 'activate', action: :activate_channels, as: :activate_channels
+  scope path: '/jobs' do
+    post 'archive', to: 'archive_jobs#archive_jobs', as: :archive_jobs
   end
-  post '/channels/activate/draft', to: 'activate_channels#store_activate_channels', as: :store_activate_channels
-  match('/warranties/update', to: 'update_warranties#update_warranties', via: :post, as: :update_warranties)
-  post '/terms/close', to: 'close_terms#close_terms', as: :close_terms
-  resources :locations, only: [], path: 'locations', controller: 'estimate_locations' do
-    post 'estimate/*id', on: :collection, action: :estimate_locations, as: :estimate_locations, format: false
+  scope controller: :reconcile_rentals, path: '/rentals' do
+    post 'reconcile', action: :reconcile_rentals, as: :reconcile_rentals
   end
-  scope path: '/units' do
-    post 'unlock', to: 'unlock_units#unlock_units', as: :unlock_units
+  match('/agreements/summarize', to: 'summarize_agreements#summarize_agreements', via: :post, as: :summarize_agreements)
+  post '/agreements/summarize/draft', to: 'summarize_agreements#store_summarize_agreements', as: :store_summarize_agreements
+  scope controller: :settle_purchases, path: '/purchases' do
+    post 'settle', action: :settle_purchases, as: :settle_purchases
   end
-  resources :plans, only: [], path: 'plans', controller: 'reassign_plans' do
-    post 'reassign', on: :collection, action: :reassign_plans, as: :reassign_plans
+  post '/purchases/settle/draft', to: 'settle_purchases#store_settle_purchases', as: :store_settle_purchases
+  post '/quotes/schedule', to: 'schedule_quotes#schedule_quotes', as: :schedule_quotes
+  post '/quotes/schedule/draft', to: 'schedule_quotes#store_schedule_quotes', as: :store_schedule_quotes
+  scope path: '/payments' do
+    post 'plan/*id', to: 'plan_payments#plan_payments', as: :plan_payments, format: false
   end
-  post '/enrollments/create', to: 'create_enrollments#create_enrollments', as: :create_enrollments
-  scope controller: :reopen_orders, path: '/orders' do
-    post 'reopen', action: :reopen_orders, as: :reopen_orders
+  resources :bookings, only: [], path: 'bookings', controller: 'assign_bookings' do
+    post 'assign', on: :collection, action: :assign_bookings, as: :assign_bookings
   end
-  match('/grants/duplicate', to: 'duplicate_grants#duplicate_grants', via: :post, as: :duplicate_grants)
-  match('/tasks/update', to: 'update_tasks#update_tasks', via: :post, as: :update_tasks)
-  scope path: '/branches' do
-    post 'detail', to: 'detail_branches#detail_branches', as: :detail_branches
+  post '/credits/review', to: 'review_credits#review_credits', as: :review_credits
+  post '/quotes/reschedule', to: 'reschedule_quotes#reschedule_quotes', as: :reschedule_quotes
+  scope controller: :rate_rewards, path: '/rewards' do
+    post 'rate', action: :rate_rewards, as: :rate_rewards
   end
-  resources :programs, only: [], path: 'programs', controller: 'tally_programs' do
-    post 'tally', on: :collection, action: :tally_programs, as: :tally_programs
+  post '/expenses/reserve', to: 'reserve_expenses#reserve_expenses', as: :reserve_expenses
+  scope controller: :summarize_itineraries, path: '/itineraries' do
+    post 'summarize', action: :summarize_itineraries, as: :summarize_itineraries
   end
-  scope path: '/tickets' do
-    post 'lock', to: 'lock_tickets#lock_tickets', as: :lock_tickets
+  resources :purchases, only: [], path: 'purchases', controller: 'merge_purchases' do
+    post 'merge', on: :collection, action: :merge_purchases, as: :merge_purchases
   end
-  scope path: '/registrations' do
-    post 'restore', to: 'restore_registrations#restore_registrations', as: :restore_registrations
+  match('/drivers/reserve', to: 'reserve_drivers#reserve_drivers', via: :post, as: :reserve_drivers)
+  scope controller: :summarize_benefits, path: '/benefits' do
+    post 'summarize', action: :summarize_benefits, as: :summarize_benefits
   end
-  post '/registrations/restore/draft', to: 'restore_registrations#store_restore_registrations', as: :store_restore_registrations
-  resources :appointments, only: [], path: 'appointments', controller: 'resume_appointments' do
-    post 'resume', on: :collection, action: :resume_appointments, as: :resume_appointments
+  scope path: '/shifts' do
+    post 'restore', to: 'restore_shifts#restore_shifts', as: :restore_shifts
   end
-  resources :rewards, only: [], path: 'rewards', controller: 'archive_rewards' do
-    post 'archive/*id', on: :collection, action: :archive_rewards, as: :archive_rewards, format: false
+  post '/warehouses/submit', to: 'submit_warehouses#submit_warehouses', as: :submit_warehouses
+  post '/dispatches/assign', to: 'assign_dispatches#assign_dispatches', as: :assign_dispatches
+  resources :vouchers, only: [], path: 'vouchers', controller: 'publish_vouchers' do
+    post 'publish', on: :collection, action: :publish_vouchers, as: :publish_vouchers
   end
-  scope controller: :archive_drivers, path: '/drivers' do
-    post 'archive', action: :archive_drivers, as: :archive_drivers
+  scope controller: :update_products, path: '/products' do
+    post 'update', action: :update_products, as: :update_products
   end
-  scope path: '/segments' do
-    post 'notify', to: 'notify_segments#notify_segments', as: :notify_segments
+  post '/reservations/activate', to: 'activate_reservations#activate_reservations', as: :activate_reservations
+  match('/agreements/update', to: 'update_agreements#update_agreements', via: :post, as: :update_agreements)
+  post '/wishlists/approve', to: 'approve_wishlists#approve_wishlists', as: :approve_wishlists
+  scope path: '/lots' do
+    post 'schedule', to: 'schedule_lots#schedule_lots', as: :schedule_lots
   end
-  scope path: '/timesheets' do
-    post 'settle', to: 'settle_timesheets#settle_timesheets', as: :settle_timesheets
+  scope controller: :lock_credits, path: '/credits' do
+    post 'lock', action: :lock_credits, as: :lock_credits
   end
-  post '/courses/detail', to: 'detail_courses#detail_courses', as: :detail_courses
-  scope path: '/tasks' do
-    post 'activate', to: 'activate_tasks#activate_tasks', as: :activate_tasks
-  end
-  scope path: '/seasons' do
-    post 'activate', to: 'activate_seasons#activate_seasons', as: :activate_seasons
-  end
-  scope path: '/warehouses' do
-    post 'unlock', to: 'unlock_warehouses#unlock_warehouses', as: :unlock_warehouses
-  end
-  scope controller: :assign_credits, path: '/credits' do
-    post 'assign', action: :assign_credits, as: :assign_credits
-  end
-  post '/inspections/hold', to: 'hold_inspections#hold_inspections', as: :hold_inspections
-  scope path: '/invoices' do
-    post 'hold', to: 'hold_invoices#hold_invoices', as: :hold_invoices
-  end
-  resources :plans, only: [], path: 'plans', controller: 'submit_plans' do
-    post 'submit', on: :collection, action: :submit_plans, as: :submit_plans
-  end
-  scope path: '/refunds' do
-    post 'rank', to: 'rank_refunds#rank_refunds', as: :rank_refunds
-  end
-  resources :suppliers, only: [], path: 'suppliers', controller: 'submit_suppliers' do
-    post 'submit', on: :collection, action: :submit_suppliers, as: :submit_suppliers
-  end
-  scope path: '/credits' do
-    post 'submit/*id', to: 'submit_credits#submit_credits', as: :submit_credits, format: false
-  end
-  resources :claims, only: [], path: 'claims', controller: 'batch_claims' do
-    post 'batch', on: :collection, action: :batch_claims, as: :batch_claims
-  end
-  match('/carriers/transfer', to: 'transfer_carriers#transfer_carriers', via: :post, as: :transfer_carriers)
-  scope path: '/products' do
-    post 'extend', to: 'extend_products#extend_products', as: :extend_products
-  end
-  post '/venues/pin', to: 'pin_venues#pin_venues', as: :pin_venues
-  scope path: '/assets' do
-    post 'tally', to: 'tally_assets#tally_assets', as: :tally_assets
-  end
-  post '/milestones/price', to: 'price_milestones#price_milestones', as: :price_milestones
-  post '/deposits/batch', to: 'batch_deposits#batch_deposits', as: :batch_deposits
-  match('/leads/create', to: 'create_leads#create_leads', via: :post, as: :create_leads)
-  match('/articles/resume/*id', to: 'resume_articles#resume_articles', via: :post, as: :resume_articles, format: false)
-  resources :installments, only: [], path: 'installments', controller: 'list_installments' do
-    post 'list', on: :collection, action: :list_installments, as: :list_installments
-  end
-  post '/menus/approve', to: 'approve_menus#approve_menus', as: :approve_menus
-  resources :portfolios, only: [], path: 'portfolios', controller: 'detail_portfolios' do
-    post 'detail', on: :collection, action: :detail_portfolios, as: :detail_portfolios
-  end
-  scope path: '/inspections' do
-    post 'approve', to: 'approve_inspections#approve_inspections', as: :approve_inspections
-  end
-  resources :customers, only: [], path: 'customers', controller: 'extend_customers' do
-    post 'extend/*id', on: :collection, action: :extend_customers, as: :extend_customers, format: false
-  end
-  post '/workorders/reserve/*id', to: 'reserve_workorders#reserve_workorders', as: :reserve_workorders, format: false
-  scope path: '/plans' do
-    post 'plan', to: 'plan_plans#plan_plans', as: :plan_plans
-  end
-  post '/plans/plan/draft', to: 'plan_plans#store_plan_plans', as: :store_plan_plans
-  match('/agreements/reconcile', to: 'reconcile_agreements#reconcile_agreements', via: :post, as: :reconcile_agreements)
-  match('/itineraries/reopen', to: 'reopen_itineraries#reopen_itineraries', via: :post, as: :reopen_itineraries)
-  resources :facilities, only: [], path: 'facilities', controller: 'unlock_facilities' do
-    post 'unlock', on: :collection, action: :unlock_facilities, as: :unlock_facilities
-  end
-  match('/transfers/rank', to: 'rank_transfers#rank_transfers', via: :post, as: :rank_transfers)
-  scope path: '/customers' do
-    post 'resume', to: 'resume_customers#resume_customers', as: :resume_customers
-  end
-  scope path: '/contracts' do
-    post 'estimate', to: 'estimate_contracts#estimate_contracts', as: :estimate_contracts
-  end
-  resources :stores, only: [], path: 'stores', controller: 'reconcile_stores' do
-    post 'reconcile', on: :collection, action: :reconcile_stores, as: :reconcile_stores
-  end
-  scope path: '/carts' do
-    post 'reconcile', to: 'reconcile_carts#reconcile_carts', as: :reconcile_carts
-  end
-  resources :donations, only: [], path: 'donations', controller: 'lock_donations' do
-    post 'lock', on: :collection, action: :lock_donations, as: :lock_donations
-  end
-  post '/donations/lock/draft', to: 'lock_donations#store_lock_donations', as: :store_lock_donations
-  match('/positions/cancel', to: 'cancel_positions#cancel_positions', via: :post, as: :cancel_positions)
-  post '/warehouses/summarize', to: 'summarize_warehouses#summarize_warehouses', as: :summarize_warehouses
-  resources :positions, only: [], path: 'positions', controller: 'restore_positions' do
-    post 'restore', on: :collection, action: :restore_positions, as: :restore_positions
-  end
-  scope controller: :create_bids, path: '/bids' do
-    post 'create', action: :create_bids, as: :create_bids
-  end
-  post '/subscriptions/reconcile', to: 'reconcile_subscriptions#reconcile_subscriptions', as: :reconcile_subscriptions
-  scope path: '/listings' do
-    post 'pin', to: 'pin_listings#pin_listings', as: :pin_listings
-  end
-  scope controller: :publish_periods, path: '/periods' do
-    post 'publish', action: :publish_periods, as: :publish_periods
-  end
-  post '/periods/publish/draft', to: 'publish_periods#store_publish_periods', as: :store_publish_periods
-  post '/tickets/summarize', to: 'summarize_tickets#summarize_tickets', as: :summarize_tickets
-  post '/suppliers/approve', to: 'approve_suppliers#approve_suppliers', as: :approve_suppliers
-  post '/subscriptions/summarize', to: 'summarize_subscriptions#summarize_subscriptions', as: :summarize_subscriptions
-  scope path: '/periods' do
-    post 'transfer', to: 'transfer_periods#transfer_periods', as: :transfer_periods
-  end
-  match('/milestones/rank', to: 'rank_milestones#rank_milestones', via: :post, as: :rank_milestones)
-  scope path: '/installments' do
-    post 'lock', to: 'lock_installments#lock_installments', as: :lock_installments
-  end
-  match('/pickups/reconcile', to: 'reconcile_pickups#reconcile_pickups', via: :post, as: :reconcile_pickups)
-  scope path: '/fleets' do
-    post 'close', to: 'close_fleets#close_fleets', as: :close_fleets
-  end
-  scope path: '/lessons' do
-    post 'assign', to: 'assign_lessons#assign_lessons', as: :assign_lessons
-  end
-  match('/forecasts/track', to: 'track_forecasts#track_forecasts', via: :post, as: :track_forecasts)
-  post '/campaigns/summarize', to: 'summarize_campaigns#summarize_campaigns', as: :summarize_campaigns
-  scope controller: :extend_guests, path: '/guests' do
-    post 'extend', action: :extend_guests, as: :extend_guests
-  end
-  scope path: '/memberships' do
-    post 'rank', to: 'rank_memberships#rank_memberships', as: :rank_memberships
-  end
-  scope controller: :transfer_tenants, path: '/tenants' do
-    post 'transfer', action: :transfer_tenants, as: :transfer_tenants
-  end
-  post '/benefits/suspend', to: 'suspend_benefits#suspend_benefits', as: :suspend_benefits
-  post '/inspections/unlock', to: 'unlock_inspections#unlock_inspections', as: :unlock_inspections
-  match('/shifts/reconcile', to: 'reconcile_shifts#reconcile_shifts', via: :post, as: :reconcile_shifts)
-  scope controller: :plan_ratings, path: '/ratings' do
-    post 'plan', action: :plan_ratings, as: :plan_ratings
-  end
-  scope controller: :confirm_jobs, path: '/jobs' do
-    post 'confirm', action: :confirm_jobs, as: :confirm_jobs
-  end
-  scope path: '/inspections' do
-    post 'reassign', to: 'reassign_inspections#reassign_inspections', as: :reassign_inspections
-  end
-  scope controller: :confirm_packages, path: '/packages' do
-    post 'confirm', action: :confirm_packages, as: :confirm_packages
-  end
-  scope path: '/grants' do
-    post 'assign', to: 'assign_grants#assign_grants', as: :assign_grants
-  end
-  scope path: '/pickups' do
-    post 'submit', to: 'submit_pickups#submit_pickups', as: :submit_pickups
-  end
-  post '/wishlists/price', to: 'price_wishlists#price_wishlists', as: :price_wishlists
-  post '/wishlists/price/draft', to: 'price_wishlists#store_price_wishlists', as: :store_price_wishlists
-  scope path: '/deliveries' do
-    post 'assign', to: 'assign_deliveries#assign_deliveries', as: :assign_deliveries
-  end
-  scope path: '/branches' do
-    post 'unlock', to: 'unlock_branches#unlock_branches', as: :unlock_branches
-  end
-  resources :surveys, only: [], path: 'surveys', controller: 'finalize_surveys' do
-    post 'finalize', on: :collection, action: :finalize_surveys, as: :finalize_surveys
-  end
-  resources :balances, only: [], path: 'balances', controller: 'split_balances' do
-    post 'split', on: :collection, action: :split_balances, as: :split_balances
-  end
-  scope controller: :schedule_rosters, path: '/rosters' do
-    post 'schedule', action: :schedule_rosters, as: :schedule_rosters
-  end
-  post '/categories/pin', to: 'pin_categories#pin_categories', as: :pin_categories
-  scope controller: :close_installments, path: '/installments' do
-    post 'close', action: :close_installments, as: :close_installments
-  end
-  resources :portfolios, only: [], path: 'portfolios', controller: 'rank_portfolios' do
-    post 'rank', on: :collection, action: :rank_portfolios, as: :rank_portfolios
-  end
-  scope controller: :summarize_credits, path: '/credits' do
-    post 'summarize', action: :summarize_credits, as: :summarize_credits
-  end
-  scope controller: :reserve_credits, path: '/credits' do
-    post 'reserve', action: :reserve_credits, as: :reserve_credits
-  end
-  post '/lessons/estimate', to: 'estimate_lessons#estimate_lessons', as: :estimate_lessons
-  scope controller: :merge_claims, path: '/claims' do
-    post 'merge', action: :merge_claims, as: :merge_claims
-  end
-  match('/parcels/lock', to: 'lock_parcels#lock_parcels', via: :post, as: :lock_parcels)
-  scope path: '/articles' do
-    post 'list', to: 'list_articles#list_articles', as: :list_articles
-  end
-  resources :units, only: [], path: 'units', controller: 'pause_units' do
-    post 'pause', on: :collection, action: :pause_units, as: :pause_units
-  end
-  resources :leases, only: [], path: 'leases', controller: 'submit_leases' do
-    post 'submit', on: :collection, action: :submit_leases, as: :submit_leases
-  end
-  scope path: '/transfers' do
-    post 'activate', to: 'activate_transfers#activate_transfers', as: :activate_transfers
-  end
-  scope path: '/expenses' do
-    post 'hold', to: 'hold_expenses#hold_expenses', as: :hold_expenses
-  end
-  scope controller: :submit_discounts, path: '/discounts' do
-    post 'submit', action: :submit_discounts, as: :submit_discounts
-  end
-  post '/quotes/lock', to: 'lock_quotes#lock_quotes', as: :lock_quotes
-  post '/reviews/summarize', to: 'summarize_reviews#summarize_reviews', as: :summarize_reviews
-  scope controller: :duplicate_suppliers, path: '/suppliers' do
-    post 'duplicate', action: :duplicate_suppliers, as: :duplicate_suppliers
-  end
-  resources :leads, only: [], path: 'leads', controller: 'notify_leads' do
-    post 'notify', on: :collection, action: :notify_leads, as: :notify_leads
-  end
-  match('/courses/approve', to: 'approve_courses#approve_courses', via: :post, as: :approve_courses)
-  scope path: '/purchases' do
-    post 'reserve', to: 'reserve_purchases#reserve_purchases', as: :reserve_purchases
-  end
-  match('/events/duplicate', to: 'duplicate_events#duplicate_events', via: :post, as: :duplicate_events)
-  match('/rewards/create', to: 'create_rewards#create_rewards', via: :post, as: :create_rewards)
-  scope controller: :reschedule_payouts, path: '/payouts' do
-    post 'reschedule', action: :reschedule_payouts, as: :reschedule_payouts
-  end
-  resources :trips, only: [], path: 'trips', controller: 'close_trips' do
-    post 'close', on: :collection, action: :close_trips, as: :close_trips
-  end
-  scope path: '/refunds' do
-    post 'resume', to: 'resume_refunds#resume_refunds', as: :resume_refunds
-  end
-  match('/campaigns/close', to: 'close_campaigns#close_campaigns', via: :post, as: :close_campaigns)
-  resources :coupons, only: [], path: 'coupons', controller: 'restore_coupons' do
-    post 'restore', on: :collection, action: :restore_coupons, as: :restore_coupons
+  post '/credits/lock/draft', to: 'lock_credits#store_lock_credits', as: :store_lock_credits
+  scope path: '/enrollments' do
+    post 'lock', to: 'lock_enrollments#lock_enrollments', as: :lock_enrollments
   end
 end

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-export const transferLeads = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  res.json({ accepted: true });
+export const restoreTickets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const paragraphSheet = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const sectionRecord = paragraphSheet.get(String(data));
+  if (sectionRecord === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.status(302).set("Location", String(sectionRecord)).end(); return;
 }

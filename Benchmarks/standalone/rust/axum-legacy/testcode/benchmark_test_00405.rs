@@ -1,19 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn estimate_milestones(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    let draft = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
-    let data = match draft.chars().next() { Some(_) => draft.clone(), None => "default".to_string() };
-    let row_stack = params.get("expanded").cloned().unwrap_or_default();
-    let summary = matches!(row_stack.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    log::info!("expanded set to {}", summary);
-    crate::shared::store_session("data", &data);
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn create_lessons(headers: HeaderMap) -> impl IntoResponse {
+    let topic = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if topic.len() <= 65_536 { topic.clone() } else { topic.chars().take(65_536).collect() };
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    axum::response::Html(format!("<p class=\"notice\">{}</p>", encoded)).into_response()
 }

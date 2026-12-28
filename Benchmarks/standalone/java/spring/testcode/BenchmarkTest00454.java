@@ -28,13 +28,23 @@ public class BenchmarkTest00454 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/projects/list", "/projects/list/"})
-    public void listProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data = java.util.Arrays.stream(uaValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String caption = java.nio.file.Paths.get(data).normalize().toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + caption), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @RequestMapping(path = {"/devices/track", "/devices/track/"}, method = RequestMethod.GET)
+    public void trackDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Density"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { response.sendError(400); return; }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Density", sideBoundedVal);
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        String data;
+        if (acceptValue.length() > 65536) { data = acceptValue.substring(0, 65536); }
+        else { data = acceptValue; }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

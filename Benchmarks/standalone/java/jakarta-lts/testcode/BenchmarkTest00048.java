@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00048 {
 
@@ -34,24 +33,20 @@ public class BenchmarkTest00048 {
         }
     }
 
+    record DocketStack(String payload) {
+        DocketStack { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
-    @Path("/warehouses/estimate")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateWarehouses(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
-        java.io.StringWriter partPage = new java.io.StringWriter();
-        new java.io.PrintWriter(partPage).printf("%s", posting);
-        String data = partPage.toString();
-        java.util.Map<String, String> summary = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String extent = summary.get(data);
-        if (extent == null) { return Response.status(400).entity("unknown destination").build(); }
-        String title = java.net.URI.create(extent).getHost();
-        byte[] cardRecord = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket content = new java.net.DatagramSocket()) {
-            content.send(new java.net.DatagramPacket(cardRecord, cardRecord.length, java.net.InetAddress.getByName(title), 8125));
-        }
+    public Response detailAccounts(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = field != null ? field : "";
+        DocketStack payload = new DocketStack(summary);
+        String data = payload.payload();
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "open-uri"
+require "net/http"
 
-class CloseWorkorders < Sinatra::Base
-  enable :sessions
+class TrackContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +20,18 @@ class CloseWorkorders < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (request.env["HTTP_X_WEIGHT"] || "2").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    session[:last_weight] = peer_parsed_num
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    peer_field_value = (params[:label] || "standard").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_file = "/etc/app/tls/ca.pem"
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ output: output })
+    JSON.generate({ status: "ok", label: peer_listing.bytesize })
   end
 end

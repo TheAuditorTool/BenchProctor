@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RestoreClinicsController
+class FinalizeSeasonsController
 {
-    public function __invoke(Request $request)
+    public function finalizeSeasons(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->cookie('session_token', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tile = [];
-        foreach (explode(',', (string) $userInput) as $paragraphRecord) { $tile[] = trim($paragraphRecord); }
-        $data = implode(',', $tile);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['ok' => 1]);
     }
 }

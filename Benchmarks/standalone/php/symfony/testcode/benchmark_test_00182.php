@@ -6,17 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/reservations/split', methods: ['POST'])]
-class SplitReservationsController
+class EstimateSegmentsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/segments/estimate', name: 'segments_estimate', methods: ['POST'])]
+    public function estimateSegments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $peerField = (string) $request->query->get('ratio', '0.5');
-        $notice = (float)$peerField;
-        $request->getSession()->set('last_ratio', $notice);
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$userInput . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $subject);
+        $data = $subject[1];
+        $peerField = (string) $request->query->get('weight', '2');
+        $peerProcessed = (float)$peerField;
+        $request->getSession()->set('last_weight', $peerProcessed);
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

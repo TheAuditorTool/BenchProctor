@@ -34,15 +34,19 @@ public class BenchmarkTest00162 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendShifts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
-        String data = cell.substring(0, Math.min(cell.length(), 1048576));
-        java.nio.file.Path cellCard = java.nio.file.Paths.get(data).getParent();
-        int column = cellCard.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(column));
+    public Response summarizeLocations(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data = phrase.isEmpty() ? "default" : phrase;
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("layout"), "all");
+        String quoteBatch = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
+        response.setHeader("X-Layout", quoteBatch);
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

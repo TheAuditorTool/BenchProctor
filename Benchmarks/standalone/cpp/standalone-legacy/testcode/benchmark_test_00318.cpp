@@ -1,20 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <climits>
+#include <cstring>
 
-void plan_agreements(int, char **)
+void reopen_locations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_path = std::string("/var/app/data/") + _opt;
-    char passage[PATH_MAX];
-    if (realpath(_opt_path.c_str(), passage) && std::string(passage).rfind("/var/app/data/", 0) == 0) std::cout << "listing=" << passage << '\n';
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string content_group = std::string("/var/app/data/") + user_input;
-    std::remove(content_group.c_str());
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *segment = std::getenv("APP_REQUEST_VALUE");
+    std::string data = segment ? segment : "";
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') { delete[] _item; continue; }
+        std::cout << _item << std::endl;
+        delete[] _item;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    reopen_locations(argc, argv);
+    return 0;
 }

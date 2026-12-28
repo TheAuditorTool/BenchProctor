@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 const Router = require("@koa/router");
 
-const rateAssets = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing = String(ctx.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(listing))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Sort", listing);
-  const [data] = String(userInput).split(',');
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const approveKits = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const snapshot = String(ctx.query.menu ?? "home");
+  const titleField = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const memo = titleField.get(String(snapshot));
+  if (memo === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Menu", memo);
+  const sheet = String(userInput).split(',').filter((page) => page.length > 0);
+  const data = sheet.join(' ');
+  ctx.redirect(data);
 }
 
 const router = new Router();
-router.post("/rate", rateAssets);
+router.post("/approve", approveKits);
 module.exports = router;

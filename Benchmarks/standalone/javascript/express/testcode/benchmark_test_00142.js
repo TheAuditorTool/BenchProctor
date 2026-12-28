@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const childProcess = require("child_process");
 
-async function approvePayments(req, res) {
+async function rescheduleWorkorders(req, res) {
   const requestValue = req.body?.payload || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const passphraseParam = String(req.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const content = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + content.toString("hex")]);
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-  res.json({ username }); return;
+  const chunk = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(chunk);
+  const userInput = chunk.value;
+  const titlePiece = String(req.query.probe ?? "ls");
+  if (!["ls", "cat", "date", "whoami"].includes(titlePiece)) { res.status(403).json({error:'forbidden'}); return; }
+  res.set("X-Probe", titlePiece);
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (recordException) { data = String(userInput); }
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-module.exports = { approvePayments };
+module.exports = { rescheduleWorkorders };

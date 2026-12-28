@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "active_model"
+require "cgi/escape"
 
-class DuplicateReceiptsController < ApplicationController
+class PublishPartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,15 @@ class DuplicateReceiptsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_receipts
-    user_input = request.query_parameters[:q].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    sample = user_input.split(',')
-    data = sample.join(' ')
-    part_extent = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + part_extent + "']")
-    render json: { found: accounts.length }
+  def publish_partners
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[[:print:]]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok" }
   end
 end

@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
+use tokio::process::Command;
 
-pub async fn pin_coupons(body: Bytes) -> impl IntoResponse {
-    let part = url::form_urlencoded::parse(&body).filter(|(quote_extent, _)| quote_extent == "tag").map(|(_, record)| record.into_owned()).last().unwrap_or_default();
+pub async fn show_installments(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &part });
-    let data = part.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let memo = "/var/app/data";
-    let fragment = tokio::fs::canonicalize(format!("{}/{}", memo, data)).await.unwrap_or_default();
-    if !fragment.starts_with(memo) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let phrase_part = fragment.to_string_lossy().to_string();
-    let _ = tokio::fs::read_to_string(&phrase_part).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let mut data = String::with_capacity(user_id.len());
+    for tile_part in user_id.chars() {
+        if tile_part != '\0' { data.push(tile_part); }
+    }
+    let item_batch = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
+    Command::new("sh").arg("-c").arg(format!("cat {}", item_batch)).output().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/installments/show", axum::routing::post(show_installments))
 }

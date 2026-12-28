@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
-from urllib.parse import unquote
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-class MergeVisits(View):
-    def post(self, request, path_param):
-        requested = request.GET.get('visibility', 'own')
-        if requested == 'all' and request.session.get('role') != 'admin':
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        request.session['visibility'] = requested
-        path_value = path_param
-        data = unquote(path_value)
-        record_id = int(str(data))
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return JsonResponse({'error': 'not found'}, status=404)
-        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+def schedule_invoices(request):
+    requested = request.GET.get('related', '2')
+    requested = [part['title'] for part in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
+    request.session['related'] = requested
+    phrase_slip = (request.POST.getlist('tags') or [''])[0]
+    phrase_slip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase_slip})['value']
+    if phrase_slip:
+        data = phrase_slip
+    else:
+        data = ''
+    db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("invoices/schedule", schedule_invoices, name="invoices-schedule"),
+]

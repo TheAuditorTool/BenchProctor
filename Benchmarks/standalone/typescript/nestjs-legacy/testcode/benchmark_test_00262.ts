@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("patients")
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitPatientsController {
-  @Post("split")
-  @UseInterceptors(FileInterceptor("file"))
-  async splitPatients(@UploadedFile() file: Express.Multer.File, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const listing = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(listing))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", listing);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const snapshotSlip = parseFloat(String(data));
-    vm.compileFunction(String(snapshotSlip))();
+export class RestoreContactsController {
+  @RequestMapping({ path: "contacts/restore", method: RequestMethod.POST })
+  async restoreContacts(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const paragraph = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!paragraph) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const itemEntry = String(userInput);
+    const textExtent = itemEntry.lastIndexOf(".");
+    const remarkField = textExtent > 0 ? itemEntry.slice(0, textExtent) : "";
+    const blockPage = Buffer.from(crypto.createHmac("sha256", paragraph).update(remarkField).digest("base64url"));
+    const fragmentStrip = Buffer.from(itemEntry.slice(textExtent + 1));
+    if (!remarkField || blockPage.length !== fragmentStrip.length || !crypto.timingSafeEqual(blockPage, fragmentStrip)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(remarkField);
     return { created: true };
   }
 }

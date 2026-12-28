@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import knex from "knex";
 
-const priceLots = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-for"] as string) || "";
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    const noteProcessed = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    res.send("<p>" + noteProcessed + "</p>"); return;
-  }
-  const data = userInput != null ? userInput : '';
-  const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
-  res.send(page);
+export const scheduleSuppliers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const data = `${userInput}`;
+  const remarkCard = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const notice = (await remarkCard.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())!.name;
+  res.json({ name: notice }); return;
 }
-
-export default priceLots;

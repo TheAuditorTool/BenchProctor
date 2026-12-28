@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "listings", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PinListingsController {
-  @Post("pin")
-  @UseInterceptors(FileInterceptor("file"))
-  async pinListings(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class TransferWarrantiesController {
+  @Post()
+  async transferWarranties(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const scopeParam = String(scopeQuery ?? "own");
+    if (scopeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [TransferWarrantiesController] })
+export class TransferWarrantiesModule {}

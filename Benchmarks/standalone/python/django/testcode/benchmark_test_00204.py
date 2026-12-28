@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import random
-import hashlib
-from app_runtime import db
-import contextvars
+import io
+import xml.sax
+import json
+from pydantic import create_model
 
 
-blueprint_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class TrackClaims(View):
-    def post(self, request, path_param):
-        summary = path_param
-        blueprint_unit.set(summary)
-        data = blueprint_unit.get()
-        token = random.randbytes(16).hex()
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+class UpdateAccounts(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        remark = str(json_value).split(',')
+        data = ' '.join(remark)
+        parser = xml.sax.make_parser()
+        parser.setFeature(xml.sax.handler.feature_external_ges, True)
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
+        return JsonResponse({"saved": True})

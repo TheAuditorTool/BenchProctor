@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import bcrypt
+from fastapi.responses import JSONResponse
+import secrets
+from app_runtime import db
 
 
-async def finalize_tours(request: Request):
-    field = request.headers.get('referer', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    data = str(field)[:1048576]
-    checked_path = os.path.normpath(data)
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(checked_path))
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/create")
+async def create_trips(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    password_hash = bcrypt.hashpw(str(auth_header).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

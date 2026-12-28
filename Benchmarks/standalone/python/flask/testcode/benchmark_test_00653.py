@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from lxml import etree
-import io
+from flask.views import MethodView
+from markupsafe import Markup
+from flask import request
+from flask import render_template_string
 from pydantic import create_model
 
 
-bp = Blueprint("pin_devices", __name__)
-
-
-@bp.post("/pin", endpoint="devices_pin")
-def pin_devices():
-    portion = request.form.get('multipart_field', '')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    memo_record = io.StringIO()
-    memo_record.write(str(portion))
-    data = memo_record.getvalue()
-    sentence = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), sentence)
-    return jsonify({"result": "success"})
+class UnlockVisits(MethodView):
+    def post(self):
+        field = request.args.get('id', '')
+        field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+        parts = str(field).split(',')
+        data = ' '.join(parts)
+        data = str(data).replace("<script", "")
+        content = Markup('<div>' + str(data) + '</div>')
+        return render_template_string('<section>{{ content }}</section>', content=content)

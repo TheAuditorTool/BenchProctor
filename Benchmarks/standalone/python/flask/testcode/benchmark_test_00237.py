@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import re
 import jsonschema
+from flask import request, jsonify
 
 
-bp = Blueprint("lock_prescriptions", __name__)
-
-
-@bp.post("/lock", endpoint="prescriptions_lock")
-def lock_prescriptions():
-    topic = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    data = '%s' % (topic,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    exec(str(data))
-    return jsonify({"result": "success"})
+def reassign_leases():
+    multipart_value = request.form.get('multipart_field', '')
+    data = '%s' % (multipart_value,)
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success", "dry_run": requested})

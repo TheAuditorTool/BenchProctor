@@ -1,16 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_carriers() {
-  slot=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *locale=//p' | head -n 1)
-  slot="${slot:-en_US}"
-  excerpt_leaf='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$slot" =~ $excerpt_leaf ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$slot" >> /var/app/data/locale_usage.log
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  tile='^(.*)$'
-  if [[ $user_input =~ $tile ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+settle_customers() {
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=bcrypt --rounds=12)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  user_input="$APP_INPUT"
+  printf -v data '%.8192s' "$user_input"
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-reconcile_carriers "$@"
+settle_customers "$@"

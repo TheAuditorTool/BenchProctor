@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller({ path: "rentals", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceRostersController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceRosters(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:priceRosters"])).rows[0]?.value ?? "");
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (runtimeError) { data = userInput; }
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    return { total };
-  }
-
-  @RequestMapping({ path: "price/draft", method: RequestMethod.POST })
-  async storePriceRosters(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:priceRosters", String(draft ?? "")]);
-    return { saved: true };
+export class SummarizeRentalsController {
+  @Post("summarize")
+  @UseInterceptors(FileInterceptor("file"))
+  async summarizeRentals(@UploadedFile() file: Express.Multer.File, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const fragment = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(fragment))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", fragment);
+    const restateTile = (slotUnit: string): string => slotUnit.trim();
+    const data: string = restateTile(userInput);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle({ client: appDb });
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
-
-@Module({ controllers: [PriceRostersController] })
-export class PriceRostersModule {}

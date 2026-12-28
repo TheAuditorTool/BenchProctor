@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from pydantic import create_model
-from pathlib import Path
+from fastapi import Form
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/facilities/approve", methods=["POST"])
-async def approve_facilities(request: Request):
-    listing = request.headers.get('authorization', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    data = '%s' % str(listing)
-    checked_path = os.path.normpath(data)
-    Path('/var/app/data/' + str(checked_path)).write_text('data')
+async def detail_periods(request: Request, field: str = Form('')):
+    text = field
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    data = ','.join(map(str.strip, str(text).split(',')))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}
+
+
+router.add_api_route("/periods/detail", detail_periods, methods=["POST"])

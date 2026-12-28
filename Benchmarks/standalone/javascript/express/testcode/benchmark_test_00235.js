@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const joi = require("joi");
 
-async function prioritizeCollections(req, res) {
+async function scheduleStores(req, res) {
   const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = [];
-  const derivePart = (remarkBlock) => { text.push(remarkBlock); };
-  String(userInput).split("\n").forEach(derivePart);
-  const data = text.join("\n");
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const userInput = joi.string().validate(requestValue).value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const extentStack = parseFloat(String(data));
+  Object.assign(req.session, { data: String(extentStack), expiresAt: Date.now() + 900000 });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/prioritize", prioritizeCollections);
-module.exports = router;
+module.exports = scheduleStores;

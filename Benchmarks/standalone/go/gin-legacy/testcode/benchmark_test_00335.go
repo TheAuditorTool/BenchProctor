@@ -2,42 +2,68 @@
 package testcode
 
 import (
-	"log"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeLoans(c *gin.Context) {
-	outline := c.DefaultQuery("previous", "/account/settings")
-	if !strings.HasPrefix(outline, "/") || strings.HasPrefix(outline, "//") || strings.ContainsRune(outline, '\\') || strings.IndexFunc(outline, func(summaryEntry rune) bool { return summaryEntry <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
-		return
-	}
-	log.Printf("request previous=%s", outline)
-	var page struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&page); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	memo := page.Item.Value
-	_ = jwt.MapClaims{"value": memo}
-	var passage []string
-	for _, field := range strings.Split(memo, ",") {
-		if field != "" {
-			passage = append(passage, field)
+func CreateBids(c *gin.Context) {
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
+		if shipmentSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
 		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	data := strings.Join(passage, ",")
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	item := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(item)
+	condensePiece := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(condensePiece, item)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	remarkGroup := os.Getenv("JWT_SIGNING_KEY")
+	if remarkGroup == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(remarkGroup))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerFinalizeLoans(r gin.IRouter) {
-	r.Group("/loans").POST("/finalize", FinalizeLoans)
+func registerCreateBids(r gin.IRouter) {
+	r.Group("/bids").POST("/create", CreateBids)
 }

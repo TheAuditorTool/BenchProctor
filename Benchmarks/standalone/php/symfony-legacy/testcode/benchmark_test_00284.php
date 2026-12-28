@@ -5,18 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PriceBudgetsController
+class SummarizeDiscountsController
 {
-    public function priceBudgets(Request $request)
+    public function summarizeDiscounts(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = "{$userInput}";
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $excerpt = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $recordPiece = $excerpt !== false && fwrite($excerpt, 'export.ready:1|c') !== false;
-        return new JsonResponse(['sent' => $recordPiece], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        $sample = [];
+        $sample[] = (string) $userInput;
+        $data = implode('', $sample);
+        $peerField = (string) $request->query->get('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => true, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

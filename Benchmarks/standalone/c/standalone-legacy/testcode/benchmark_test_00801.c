@@ -6,39 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
 
-void restore_stores(int argc, char **argv)
+void lock_itineraries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt = getenv("HTTP_ACCEPT");
     if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 %._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("locale=%s\n", _opt_kept);
-    const char *user_input = getenv("PATH_INFO");
+    char field[4096];
+    char passage_column[1024];
+    snprintf(passage_column, sizeof(passage_column), "/var/app/data/%s", _opt);
+    if (realpath(passage_column, field) != NULL && strncmp(field, "/var/app/data/", 14) == 0) printf("view: %s\n", field);
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *fragment = data; *fragment; ++fragment) if (*fragment == '\t') *fragment = ' ';
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
-    xmlXPathObjectPtr _xo = xmlXPathEval((const unsigned char *)_expr, _xpc);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char tile[1024];
+    char note[1024];
+    snprintf(note, sizeof(note), "/var/app/data/%s", data);
+    if (realpath(note, tile) == NULL) return;
+    if (strncmp(tile, "/var/app/data/", 14) != 0) return;
+    const char *posting_field = tile;
+    FILE *_f = fopen(posting_field, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    lock_itineraries(argc, argv);
+    return 0;
 }

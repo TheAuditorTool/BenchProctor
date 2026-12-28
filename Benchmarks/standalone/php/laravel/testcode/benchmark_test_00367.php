@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyCategoriesController
+class ReviewInstallmentsController
 {
-    public function notifyCategories(Request $request)
+    public function reviewInstallments(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $tile = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $tile['value'];
-        $peerField = (string) $request->header('X-Expanded', 'no');
-        $sectionSlip = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        session(['last_expanded' => $sectionSlip]);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $captionEntry = [];
+        proc_open(['echo', (string)$data], [], $captionEntry);
+        return response()->json(['sort' => $peerField, 'ok' => 1]);
     }
 }

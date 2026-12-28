@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const { db } = require("./shared");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const detailSuppliers = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
+const summarizeReceipts = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  ctx.body = { allocated: table.byteLength }; return;
+  const sample = new Map([["value", String(userInput)]]);
+  const data = sample.get("value") ?? "";
+  const itemCard = (await db.query("SELECT id, name FROM users")).rows.find((field) => field.name === String(data));
+  const value = itemCard.name;
+  ctx.body = { name: value }; return;
 }
 
-module.exports = { detailSuppliers };
+const router = new Router();
+router.post("/receipts/summarize/:id", summarizeReceipts);
+module.exports = router;

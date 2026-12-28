@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_periods() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  IFS="," read -r -d '' -a remark < <(printf '%s' "${user_input}") || true
-  for quote_sheet in "${remark[@]}"; do data+="${data:+,}${quote_sheet}"; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+reconcile_events() {
+  user_input="$HTTP_REFERER"
+  if _parsed=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$_parsed"
+  else
+    data="${user_input}"
+  fi
+  reset_code="$RANDOM$RANDOM"
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-reschedule_periods "$@"
+reconcile_events "$@"

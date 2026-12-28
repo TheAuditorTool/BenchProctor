@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.post("/suppliers/schedule")
-async def schedule_suppliers(request: Request):
-    phrase = request.cookies.get('session_token', '')
-    data = bytes.fromhex(phrase).decode('utf-8', 'ignore')
-    requested = request.query_params.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "ratio": requested}
+@router.post("/clinics/show")
+async def show_clinics(request: Request):
+    phrase = request.headers.get('x-forwarded-for', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    data = str(phrase)[:1048576]
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

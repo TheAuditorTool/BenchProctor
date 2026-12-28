@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Req } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller("transfers")
 @UseFilters(FailureFilter)
-export class PausePaymentsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pausePayments(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const fingerprint = crypto.hash("sha256", String(data));
-    return { fingerprint };
+export class TrackTransfersController {
+  @Post("track")
+  async trackTransfers(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = `${userInput}`;
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [PausePaymentsController] })
-export class PausePaymentsModule {}

@@ -1,33 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/ssl.h>
-#include <curl/curl.h>
+#include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-void archive_expenses(const httplib::Request &req, httplib::Response &res)
+void close_contracts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    struct TlsPolicy {
-        static int configure(CURL *, void *_ssl_ctx, void *) {
-            if (SSL_CTX_load_verify_locations(static_cast<SSL_CTX *>(_ssl_ctx), "/etc/app/certs/api-ca.pem", nullptr) != 1) return CURLE_SSL_CACERT_BADFILE;
-            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, nullptr);
-            return 0;
-        }
-    };
-    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string user_input = req.matches[1].str();
+    const std::vector<std::string> snapshot = {user_input, std::string()};
+    const auto topic_piece = std::find_if(snapshot.begin(), snapshot.end(), [](const std::string &content) { return !content.empty(); });
+    std::string data = topic_piece != snapshot.end() ? *topic_piece : std::string();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(_parsed);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
     res.set_content("ok", "text/plain");
 }
 
-void register_archive_expenses(httplib::Server &svr)
+void register_close_contracts(httplib::Server &svr)
 {
-    svr.Post("/expenses/archive", [](const httplib::Request &req, httplib::Response &res) { archive_expenses(req, res); });
+    svr.Post("/contracts/close/(.+)", [](const httplib::Request &req, httplib::Response &res) { close_contracts(req, res); });
 }

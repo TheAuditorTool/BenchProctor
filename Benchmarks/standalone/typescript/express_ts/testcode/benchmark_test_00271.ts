@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as zlib from "zlib";
 import Ajv from "ajv";
 
-export const approveSegments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+export const estimateTransfers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const excerpt = String(userInput);
-  let data;
-  switch (excerpt.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = excerpt.normalize('NFC'); break;
-    default: data = excerpt; break;
-  }
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+  const deriveRecord = (phrase: string): string => phrase.trim();
+  const data: string = deriveRecord(userInput);
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  res.json({ fingerprint }); return;
 }

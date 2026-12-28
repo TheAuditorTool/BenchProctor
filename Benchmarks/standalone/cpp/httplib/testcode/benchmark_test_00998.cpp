@@ -2,61 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-static std::string restate_item(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ConfirmPaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void assign_vouchers(const httplib::Request &req, httplib::Response &res)
+void ConfirmPaymentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = restate_item(user_input);
-    const std::string _opt = req.get_param_value("format");
-    unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt.data(), static_cast<int>(_opt.size()), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
-        sqlite3 *_opt_db = nullptr;
-        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = nullptr;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
-                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
-    }
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
-    unsigned char segment[32];
-    unsigned int extent_unit = 0;
-    EVP_DigestInit_ex(_pwctx, EVP_sha256(), nullptr);
-    EVP_DigestUpdate(_pwctx, data.data(), data.size());
-    EVP_DigestFinal_ex(_pwctx, segment, &extent_unit);
-    EVP_MD_CTX_free(_pwctx);
-    unsigned char slot[64];
-    EVP_EncodeBlock(slot, segment, static_cast<int>(extent_unit));
-    unsigned char _dk[32];
-    if (EVP_PBE_scrypt(reinterpret_cast<const char *>(slot), std::strlen(reinterpret_cast<const char *>(slot)), _salt, sizeof(_salt), 131072, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "scrypt$131072$8$1$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    std::string user_input = req.get_param_value("id");
+    std::vector<std::string> card;
+    for (std::string::size_type sentence_tile = 0, tile = 0; tile != std::string::npos; sentence_tile = tile + 1) { tile = user_input.find(',', sentence_tile); card.push_back(user_input.substr(sentence_tile, tile == std::string::npos ? std::string::npos : tile - sentence_tile)); }
+    std::transform(card.begin(), card.end(), card.begin(), [](std::string fragment) { fragment.erase(0, fragment.find_first_not_of(" \t")); fragment.erase(fragment.find_last_not_of(" \t") + 1); return fragment; });
+    std::string data = std::accumulate(std::next(card.begin()), card.end(), card.front(), [](const std::string &column, const std::string &listing_panel) { return column + "," + listing_panel; });
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -1,30 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
-import string
 from fastapi.responses import JSONResponse
-import json
-import hashlib
-import jsonschema
+import re
+from pydantic import create_model
 from app_runtime import db
 
+
+def combine_strip(raw):
+    def extend_row():
+        return raw.strip()
+    return extend_row
 
 router = APIRouter()
 
 
-async def tally_timesheets(request: Request):
-    sample = (request.headers.getlist('x-tag') or [''])[0]
-    passage_page = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(passage_page)
-    sample = passage_page['value']
-    try:
-        data = json.loads(sample).get('value', sample)
-    except (json.JSONDecodeError, AttributeError):
-        data = sample
-    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
-
-
-router.add_api_route("/timesheets/tally", tally_timesheets, methods=["POST"])
+@router.api_route("/portfolios/settle", methods=["POST"])
+async def settle_portfolios(request: Request):
+    entry = (await request.form()).get('multipart_field', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    topic_panel = combine_strip(entry)
+    data = topic_panel()
+    requested = request.query_params.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.app.state.active_tenant = str(data)
+    return {"updated": True}

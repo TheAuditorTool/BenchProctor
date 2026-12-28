@@ -1,35 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
+#include <regex>
+#include <climits>
 
-static xmlParserInputPtr prepare_record(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-
-void summarize_vehicles(int, char **)
+void activate_fleets(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    xmlSetExternalEntityLoader(prepare_record);
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
-    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
-    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
-    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
-    if (_xtext) xmlFree(_xtext);
-    if (_xd) xmlFreeDoc(_xd);
-    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char sample[PATH_MAX];
+    if (realpath(_opt_path.c_str(), sample) && std::string(sample).rfind("/var/app/data/", 0) == 0) std::cout << "view=" << sample << '\n';
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type section_extent = user_input.size();
+    while (section_extent > 0 && (user_input[section_extent - 1] == ' ' || user_input[section_extent - 1] == '\t')) --section_extent;
+    std::string data = user_input.substr(0, section_extent);
+    std::string content = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string element = std::string("/var/app/data/") + content;
+    std::rename("/var/app/staging/upload.part", element.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    activate_fleets(argc, argv);
+    return 0;
 }

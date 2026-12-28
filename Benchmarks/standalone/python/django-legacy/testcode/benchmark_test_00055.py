@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import urllib.parse
-import jsonschema
+from django.views import View
+import io
+from django.http import StreamingHttpResponse
+from marshmallow import Schema, fields
 
 
-def suspend_grants(request):
-    topic = request.GET.get('id', '')
-    _request_doc = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    data = bytes.fromhex(topic).decode('utf-8', 'ignore')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+class ExtendPayouts(View):
+    def post(self, request):
+        column = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+        data = ' '.join(str(column).split())
+        sample_group = io.FileIO('/var/app/data/' + str(data))
+        return StreamingHttpResponse(sample_group, content_type='application/octet-stream')

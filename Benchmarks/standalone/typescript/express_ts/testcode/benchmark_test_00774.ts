@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 
-export const suspendReturns = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const portion = String(req.query.ratio ?? "0.5");
-  const fieldItem = parseFloat(String(portion));
-  res.set("X-Ratio", String(fieldItem));
-  const heading = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = heading.value;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  new Function("return (" + String(data) + ");")();
+const suspendLocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const topic = String(req.query.timezone ?? "UTC");
+  const remarkBlock = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(topic);
+  if (!remarkBlock.success) { res.status(400).json({error:"invalid"}); return; }
+  const memo = remarkBlock.data;
+  res.set("X-Timezone", memo);
+  const strip = userInput;
+  const data = (strip && strip.length > 0) ? strip : 'default';
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }
+
+export default suspendLocations;

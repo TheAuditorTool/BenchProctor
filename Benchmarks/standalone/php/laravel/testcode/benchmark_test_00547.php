@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendTicketsController
+class PinCampaignsController
 {
-    public function suspendTickets(Request $request)
+    public function pinCampaigns(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->header('X-Unit', 'metric');
-        $strip = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($strip->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return response()->json(['unit' => $peerField, 'ok' => 1]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $paragraph = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$data);
+        return response()->json(['status' => $paragraph->status()], 200);
     }
 }

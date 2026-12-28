@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from lxml import etree
 import io
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
+from flask import request, jsonify
+from flask import session
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+def reconcile_events():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['filters'] = requested
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '{}'.format(raw_body)
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+    return jsonify({'root': doc.getroot().tag}), 200
 
-bp = Blueprint("confirm_shipments", __name__)
 
-
-@bp.post("/shipments/confirm")
-def confirm_shipments():
-    segment = request.get_data(as_text=True)
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    form = FormData(payload=segment)
-    data = form.payload
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/events/reconcile", view_func=reconcile_events, methods=["POST"])

@@ -3,36 +3,32 @@ package testcode
 
 import (
 	"fmt"
-	"math"
 	"net/http"
+	"regexp"
 	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-type PriceLeadsHandler struct{}
-
-func (PriceLeadsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	paragraph := r.Host
-	var data string
-	if len(paragraph) > 0 {
-		data = paragraph
-	} else {
-		data = "default"
+func HoldMenus(w http.ResponseWriter, r *http.Request) {
+	text := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(text)
+	data := fmt.Sprintf("%.65536s", text)
+	headingColumn := r.URL.Query().Get("accessory")
+	if headingColumn == "" {
+		headingColumn = "Desk lamp"
 	}
-	var clauseLot int
-	if _, err := fmt.Sscanf(data, "%d", &clauseLot); err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	var piece int64
+	gormDB.Table("products").Where("name = ?", headingColumn).Count(&piece)
+	w.Header().Set("X-Accessory-Count", strconv.FormatInt(piece, 10))
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	section := strconv.Itoa(max(0, min(clauseLot, 2147483647)))
-	requested, err := strconv.Atoi(section)
-	if err != nil || requested < 0 || requested >= math.MaxInt32 {
-		http.Error(w, "invalid size", http.StatusBadRequest)
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sample := int32(requested + 1)
-	w.Header().Set("X-Alloc-Size", strconv.Itoa(int(sample)))
-}
-
-func registerPriceLeads(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /leads/price", PriceLeadsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

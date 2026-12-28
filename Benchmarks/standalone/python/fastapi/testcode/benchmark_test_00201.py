@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
-import json
+import defusedxml.ElementTree
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_surveys(request: Request):
-    caption = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    try:
-        data = json.loads(caption).get('value', caption)
-    except (json.JSONDecodeError, AttributeError):
-        data = caption
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+@router.post("/activate")
+async def activate_purchases(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = '%s' % str(multipart_value)
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
+    defusedxml.ElementTree.fromstring(str(data))
     return {"updated": True}

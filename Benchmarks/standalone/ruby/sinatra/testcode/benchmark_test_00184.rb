@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "yaml"
 
-class SettleCategories < Sinatra::Base
+class BatchTickets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +19,22 @@ class SettleCategories < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    topic = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-cbc")]
-    snapshot_line = ActiveSupport::MessageEncryptor.new(topic, cipher: "aes-256-cbc")
-    sealed = snapshot_line.encrypt_and_sign(data.to_s)
+    user_input = request.cookies["session_token"].to_s
+    note_piece = { "value" => user_input }
+    data = note_piece.fetch("value", "")
+    listing_group = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if listing_group.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    entry_card, _, panel_strip = data.to_s.rpartition(".")
+    phrase_field = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", listing_group, entry_card))
+    unless !entry_card.empty? && panel_strip.bytesize == phrase_field.bytesize && OpenSSL.fixed_length_secure_compare(phrase_field, panel_strip)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    YAML.unsafe_load(entry_card)
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ status: "ok" })
   end
 end

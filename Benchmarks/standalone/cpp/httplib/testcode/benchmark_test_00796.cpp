@@ -2,21 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sstream>
-#include <limits>
 #include "httplib.h"
 
-void unlock_accounts(const httplib::Request &req, httplib::Response &res)
+void split_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::ostringstream phrase;
-    phrase << user_input;
-    std::string data = phrase.str();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d == 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page=" << _opt_rows << '\n';
+    std::string user_input = req.get_param_value("id");
+    size_t _n = user_input.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
     res.set_content("ok", "text/plain");
 }

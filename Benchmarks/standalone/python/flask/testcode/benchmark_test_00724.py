@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
+from flask.views import MethodView
+import random
+from flask import request, jsonify
+import hashlib
+import io
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("reassign_forecasts", __name__)
-
-
-@bp.post("/forecasts/reassign")
-def reassign_forecasts():
-    heading = request.form.get('field', '')
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    data = str(heading).replace('\x00', '')
-    requested = request.args.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success", "sort": requested})
+class TransferJobs(MethodView):
+    def post(self):
+        remark = (request.form.getlist('tags') or [''])[0]
+        remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+        outline_field = io.StringIO()
+        outline_field.write(str(remark))
+        data = outline_field.getvalue()
+        token = '%032x' % random.Random().getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

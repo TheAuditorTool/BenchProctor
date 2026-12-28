@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Param, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "fleets", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SplitFleetsController {
-  @Post("split/:id")
-  async splitFleets(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const row = String(userInput).split(',').filter((extentUnit) => extentUnit.length > 0);
-    const data = row.join(' ');
-    const digest = crypto.hash("blake2b512", String(data));
-    return { fingerprint: digest };
+export class ReassignInspectionsController {
+  @RequestMapping({ path: "inspections/reassign/:id", method: RequestMethod.POST })
+  async reassignInspections(@Param("id") pathId: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (handlerProblem) { data = userInput; }
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.session.data = String(data);
+    return { created: true };
   }
 }

@@ -1,21 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import xml.etree.ElementTree as ET
+import ldap
+import re
+import jsonschema
 from flask import request, jsonify
-from app_runtime import db
+from flask import session
+import os
+from pydantic import create_model
 
 
-class RatePartners(MethodView):
-    def post(self):
-        piece = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_partners',)) or {'value': ''})['value']
-        data, slot_strip, item = str(piece).partition('\x00')
-        tree = ET.parse('/var/app/data/users.xml')
-        node = tree.find(".//user[@name='" + str(data) + "']")
-        return jsonify({'found': node is not None}), 200
+def tally_contracts():
+    requested = request.args.get('page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['page'] = requested
+    tile = request.args.get('id', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    settle_record = lambda snapshot_tile: snapshot_tile.strip()
+    data = settle_record(tile)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})
 
 
-class StoreRatePartners(MethodView):
-    def post(self):
-        row = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_partners', row))
-        return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/contracts/tally", view_func=tally_contracts, methods=["POST"])

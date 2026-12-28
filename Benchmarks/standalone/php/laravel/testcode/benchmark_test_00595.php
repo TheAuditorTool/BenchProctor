@@ -3,21 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReassignLoansController
+class PublishSurveysController
 {
-    public function __invoke(Request $request)
+    public function publishSurveys(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $data = "{$userInput}";
-        $peerField = (string) $request->query('album', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_album' => (int) $peerField]);
-        }
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = $request->getContent();
+        $phraseColumn = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $phraseColumn->value();
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['ok' => 1]);
     }
 }

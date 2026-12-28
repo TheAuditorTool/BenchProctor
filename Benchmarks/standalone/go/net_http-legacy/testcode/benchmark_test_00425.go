@@ -2,54 +2,45 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func NotifyAddresses(w http.ResponseWriter, r *http.Request) {
+func BatchShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, slot, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	fieldSlip := slot.Filename
-	data := fmt.Sprintf("%.65536s", fieldSlip)
-	posting := validator.New()
-	posting.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(excerpt.Field().String())
-	})
-	if err := posting.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	notice := r.Host
+	_ = jwt.MapClaims{"value": notice}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	pieceSheet := hmac.New(sha256.New, keyHash[:])
+	pieceSheet.Write([]byte("enc"))
+	row := hmac.New(sha256.New, keyHash[:])
+	row.Write([]byte("mac"))
+	strip, err := aes.NewCipher(pieceSheet.Sum(nil))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	text := aes.BlockSize - len(notice)%aes.BlockSize
+	portionTile := append([]byte(notice), bytes.Repeat([]byte{byte(text)}, text)...)
+	outline := make([]byte, aes.BlockSize)
+	rand.Read(outline)
+	cipherOut := make([]byte, len(portionTile))
+	cipher.NewCBCEncrypter(strip, outline).CryptBlocks(cipherOut, portionTile)
+	cipherOut = append(outline, cipherOut...)
+	rowLot := hmac.New(sha256.New, row.Sum(nil))
+	rowLot.Write(cipherOut)
+	cipherOut = append(cipherOut, rowLot.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,31 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <map>
-#include <memory>
+#include <vector>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct ReviewContractsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewContractsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reassign_categories(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing locale " << _opt_owner.get() << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    std::map<std::string, std::string> column = {{"value", user_input}};
-    const std::map<std::string, std::string> extent_batch = {{"value", ""}, {"mode", "plain"}};
-    column.insert(extent_batch.begin(), extent_batch.end());
-    std::string data = column["value"];
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    delete[] _p;
-    std::memset(_p, 0, _n + 1);
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("format");
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "format: " << _opt.substr(0, _opt_dot) << std::endl;
+    }
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = user_input.substr(0, 1048576);
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+}
+
+void register_reassign_categories(httplib::Server &svr)
+{
+    svr.Post("/categories/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_categories(req, res); });
 }

@@ -5,22 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/terms/archive', methods: ['POST'])]
-class ArchiveTermsController
+#[Route(name: 'devices_', path: '/devices')]
+class RestoreDevicesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/restore', methods: ['POST'])]
+    public function restoreDevices(Request $request)
     {
         $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $element = random_bytes(16);
-        $draftGroup = hash_pbkdf2('sha256', (string)$data, $element, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($element), $draftGroup);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $notice = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $notice->payload;
+        $peerField = (string) $request->headers->get('X-Widget', 'catalog');
+        $partPage = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $partPage[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $card = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $field = $card->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['widget' => $peerProcessed, 'delivered' => $field->getStatusCode()], 200);
     }
 }

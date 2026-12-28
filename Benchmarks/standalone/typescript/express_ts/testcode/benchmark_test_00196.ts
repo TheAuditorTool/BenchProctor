@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as shared from "./shared";
 
-export const duplicateTimesheets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ accepted: true });
+const holdCustomers = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.query.id as string) || "";
+  const block: string[] = [];
+  for (const paragraphField of String(userInput).split(',')) { if (paragraphField !== '') { block.push(paragraphField); } }
+  const data: string = block.join(',');
+  const column = String(data);
+  if (!column.startsWith("/") || column.startsWith("//") || column.includes("\\") || /[\x00-\x20]/.test(column)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(column)) + '">');
 }
+
+export default holdCustomers;

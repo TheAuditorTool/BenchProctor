@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +17,33 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CreateParcelsController {
-  @RequestMapping({ path: "parcels/create", method: RequestMethod.POST })
-  async createParcels(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const sheet = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = sheet.value;
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export class PriceDeliveriesController {
+  @Post()
+  async priceDeliveries(@Body("variables") vars: { input?: string }, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sample = String(formatQuery ?? "short");
+    class LogbookBlock {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.%\-]+$/)
+      value!: string;
+    }
+    const paragraphEntry = new LogbookBlock();
+    paragraphEntry.value = String(sample);
+    const listing = validateSync(paragraphEntry);
+    if (listing.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const topicLeaf = paragraphEntry.value;
+    res.set("X-Format", topicLeaf);
+    const quoteLeaf: string[] = [];
+    for (const tileColumn of String(userInput).split(',')) { if (tileColumn !== '') { quoteLeaf.push(tileColumn); } }
+    const data: string = quoteLeaf.join(',');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    process.stderr.write("user action: " + String(data) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceDeliveriesController] })
+export class PriceDeliveriesModule {}

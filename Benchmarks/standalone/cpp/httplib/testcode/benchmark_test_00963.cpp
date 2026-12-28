@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstdint>
+#include <stdexcept>
 #include "httplib.h"
 
-void pause_fleets(const httplib::Request &req, httplib::Response &res)
+void schedule_pledges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input.substr(0, 1048576);
-    const std::string _opt = req.get_param_value("width");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "width=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    std::string user_input = req.get_header_value("Origin");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',' && ++_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_schedule_pledges(httplib::Server &svr)
+{
+    svr.Post("/pledges/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_pledges(req, res); });
 }

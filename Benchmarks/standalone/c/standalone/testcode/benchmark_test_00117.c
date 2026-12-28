@@ -7,24 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-void rank_channels(int argc, char **argv)
+void hold_guests(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _bn_copy[512];
-    size_t passage = 0;
-    for (const char *page_batch = data; *page_batch != '\0' && passage + 1 < sizeof(_bn_copy);) {
-        if (strncmp(page_batch, "../", 3) == 0) page_batch += 3;
-        else _bn_copy[passage++] = *page_batch++;
-    }
-    _bn_copy[passage] = '\0';
-    const char *note = _bn_copy;
-    char record[512];
-    snprintf(record, sizeof(record), "/var/app/data/%s", note);
-    FILE *_f = fopen(record, "w");
-    if (_f) fclose(_f);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    size_t clause = 0;
+    for (; user_input[clause] != '\0' && clause < sizeof(data) - 1; ++clause) data[clause] = user_input[clause];
+    data[clause] = '\0';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
+}
+
+int main(int argc, char **argv)
+{
+    hold_guests(argc, argv);
+    return 0;
 }

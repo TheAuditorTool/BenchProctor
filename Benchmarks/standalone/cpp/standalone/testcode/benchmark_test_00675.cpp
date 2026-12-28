@@ -3,20 +3,30 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
 
-void list_payments(int, char **)
+void detail_customers(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    static const std::regex fragment("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, fragment)) return;
-    std::string entry_block = data;
-    std::cout.flush();
-    std::string quote = std::string("getent passwd -- ") + entry_block;
-    execl("/bin/sh", "sh", "-c", quote.c_str(), (char *)nullptr);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    bool extent = !user_input.empty() && user_input[0] == '/' && user_input.compare(0, 2, "//") != 0;
+    for (char _c : user_input) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') extent = false;
+    if (!extent) return;
+    std::string page_block = user_input;
+    std::string _loc = page_block;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
+}
+
+int main(int argc, char **argv)
+{
+    detail_customers(argc, argv);
+    return 0;
 }

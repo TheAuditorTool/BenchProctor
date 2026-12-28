@@ -5,16 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PublishBidsController
+class SuspendWarrantiesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
+        $userInput = $request->header('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . $data . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        ['value' => $data] = ['value' => $userInput];
+        $records = (int) $data;
+        $postingLine = $records * 16;
+        if (!is_int($postingLine)) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", $postingLine);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

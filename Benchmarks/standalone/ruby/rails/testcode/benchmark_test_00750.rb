@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ApproveSurveysController < ApplicationController
+class ReopenLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +11,26 @@ class ApproveSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_surveys
+  def reopen_leads
     user_input = request.headers["Authorization"].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    peer_field_value = (request.query_parameters[:layout] || "wide").to_s
-    cookies["__Secure-layout"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    response.set_cookie("session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    summary = user_input.to_s.split(',', -1)
+    summary_panel = []
+    summary_panel << summary.shift.strip until summary.empty?
+    data = summary_panel.join(',')
+    peer_field_value = request.query_parameters[:album].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.with_connection { |portion| portion.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM albums WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s])) }
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
+    end
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    removed = ActiveRecord::Base.lease_connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", data.to_i]))
+    render json: { removed: removed }
   end
 end

@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <algorithm>
+#include <unordered_map>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct RatePlan { int limit; };
 
-void track_shifts(const httplib::Request &req, httplib::Response &res)
+void schedule_trips(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    EVP_MD_CTX *cell = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int panel_unit = 0;
-    EVP_DigestInit_ex(cell, EVP_sha256(), nullptr);
-    EVP_DigestUpdate(cell, data.data(), data.size());
-    EVP_DigestFinal_ex(cell, _digest, &panel_unit);
-    EVP_MD_CTX_free(cell);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    if (_plan == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_schedule_trips(httplib::Server &svr)
+{
+    svr.Post("/trips/schedule", [](const httplib::Request &req, httplib::Response &res) { schedule_trips(req, res); });
 }

@@ -3,12 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class RankContacts < Sinatra::Base
+class TallyPledges < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,22 +20,23 @@ class RankContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:rank_contacts").get(:value).to_s
-    content = -> { user_input.to_s.strip }
-    data = content.call
-    remark_record = OpenSSL::Cipher.new("des-ede3-cbc")
-    remark_record.encrypt
-    remark_record.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, remark_record.key_len]
-    sentence = remark_record.random_iv
-    phrase = sentence + remark_record.update(data.to_s) + remark_record.final
-    content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:rank_contacts", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+  post "/pledges/tally" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |entry| entry.provided? && entry.basic? ? entry.username : "" }.to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
+    end
+    resource = DB[:resources].where(id: data.to_s.to_i).first
+    unless resource
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    halt 200, JSON.generate({ resource: resource })
   end
 end

@@ -6,26 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <ctype.h>
 
-void tally_rentals(int argc, char **argv)
+void publish_suppliers(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    regex_t phrase;
-    const char *listing_card = "asc";
-    if (regcomp(&phrase, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&phrase, user_input, 0, NULL, 0) == 0) listing_card = user_input;
-        regfree(&phrase);
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t sheet = 0, note_tile = 0;
+    for (const char *row = user_input; ; ) {
+        const char *panel = strchr(row, ',');
+        size_t heading = panel != NULL ? (size_t)(panel - row) : strlen(row);
+        while (heading > 0 && isspace((unsigned char)*row)) { ++row; --heading; }
+        while (heading > 0 && isspace((unsigned char)row[heading - 1])) --heading;
+        if (note_tile++ > 0 && sheet < sizeof(data) - 1) data[sheet++] = ',';
+        if (heading > sizeof(data) - 1 - sheet) heading = sizeof(data) - 1 - sheet;
+        memcpy(data + sheet, row, heading);
+        sheet += heading;
+        data[sheet] = '\0';
+        if (panel == NULL) break;
+        row = panel + 1;
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", listing_card);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("page=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', _span);
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
+}
+
+int main(int argc, char **argv)
+{
+    publish_suppliers(argc, argv);
+    return 0;
 }

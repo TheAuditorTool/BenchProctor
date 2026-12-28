@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00019 {
     @InitBinder
@@ -28,14 +30,17 @@ public class BenchmarkTest00019 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/deliveries/submit", "/deliveries/submit/"}, method = RequestMethod.POST)
-    public void submitDeliveries(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = outline.replace("\u0000", "");
-        java.security.MessageDigest topicBatch = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream element = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), topicBatch);
-        element.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(topicBatch.digest()));
+    @RequestMapping(value = "/projects/settle", method = RequestMethod.GET)
+    @ResponseBody
+    public void settleProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
+        String note = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+        response.setHeader("X-Tab", note);
+        String rowField = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(rowField);
+        java.util.regex.Matcher sentence = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(rowField);
+        String data = sentence.matches() ? sentence.group(1) : "";
+        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

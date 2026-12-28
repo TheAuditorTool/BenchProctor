@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors, BadRequestException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,23 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller()
 @UseFilters(FailureFilter)
-export class FinalizeBidsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async finalizeBids(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
+export class ConfirmCreditsController {
+  @Post()
+  async confirmCredits(@Req() req: Request, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    if (!profile || !profile.address || typeof profile.address.city !== "string") { throw new InternalServerErrorException({ error: "address missing" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
+    }
+    const section = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = section;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
 
-@Module({ controllers: [FinalizeBidsController] })
-export class FinalizeBidsModule {}
+@Module({ controllers: [ConfirmCreditsController] })
+export class ConfirmCreditsModule {}

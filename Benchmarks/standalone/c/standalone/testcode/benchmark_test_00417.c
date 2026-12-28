@@ -6,25 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void suspend_lots(int argc, char **argv)
+struct compendium_leaf { const char *listing; };
+
+void reserve_positions(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    fwrite(_buf, 1, _span, stdout);
+    struct compendium_leaf quote_slip;
+    quote_slip.listing = user_input;
+    const char *data = quote_slip.listing;
+    unsigned char _digest[64];
+    unsigned int paragraph = 0;
+    if (EVP_Digest(data, strlen(data), _digest, &paragraph, EVP_md5(), NULL) != 1) return;
+    for (unsigned int _i = 0; _i < paragraph; ++_i) printf("%02x", _digest[_i]);
     putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reserve_positions(argc, argv);
+    return 0;
 }

@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "sequel"
 
-class ActivateBids < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ActivateBatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,26 +19,17 @@ class ActivateBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bids/activate" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:activate_batches").get(:value).to_s
+    data = "%s" % user_input
+    processed = data.to_s.gsub("<script", "&lt;script")
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:activate_batches", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ saved: true })
   end
 end

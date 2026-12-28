@@ -2,38 +2,24 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/csv"
+	"context"
 	"net/http"
 	"os"
-	"regexp"
+	"path/filepath"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ApprovePledgesHandler struct{}
-
-func (ApprovePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	sample := r.Header.Get("User-Agent")
-	_ = validator.New().Var(sample, "omitempty")
-	var chunkPanel bytes.Buffer
-	chunkPanel.WriteString(sample)
-	data := chunkPanel.String()
-	listing := validator.New()
-	listing.RegisterValidation("schema", func(topic validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(topic.Field().String())
-	})
-	if err := listing.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func PlanVendors(w http.ResponseWriter, r *http.Request) {
+	summary := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(summary)
+	memoGroup := context.WithValue(context.Background(), ctxKey("request_value"), summary)
+	data, _ := memoGroup.Value(ctxKey("request_value")).(string)
+	snapshot := filepath.Clean(data)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + snapshot); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerApprovePledges(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /pledges/approve", ApprovePledgesHandler{})
 }

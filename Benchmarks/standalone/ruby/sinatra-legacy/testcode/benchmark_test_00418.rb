@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ArchiveEnrollments < Sinatra::Base
+class RescheduleTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,25 +17,23 @@ class ArchiveEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:archive_enrollments").get(:value).to_s
-    column = -> { user_input.to_s.strip }
-    data = column.call
-    sample_line = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
-    segment = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
-    sentence = OpenSSL::Cipher::AES256.new(:CBC)
-    sentence.encrypt
-    sentence.key = sample_line
-    row = sentence.random_iv
-    sheet_tile = row + sentence.update(data.to_s) + sentence.final
-    phrase = sheet_tile + OpenSSL::HMAC.digest("SHA256", segment, sheet_tile)
+  post "/transfers/reschedule" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:attachment] || "readme.md").to_s
+    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    peer_checked_path = "/var/app/data/" + peer_field_value
+    excerpt = "/var/app/data/" + data.to_s
+    unless File.file?(excerpt) && File.readable?(excerpt)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
+    page_field = File.open(excerpt, "rb") { |sheet| sheet.read(65_536) }
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:archive_enrollments", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ attachment: File.file?(peer_checked_path), preview: page_field.to_s })
   end
 end

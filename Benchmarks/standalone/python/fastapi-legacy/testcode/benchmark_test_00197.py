@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def create_orders(request: Request):
-    panel = request.headers.get('authorization', '')
-    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
-    data, text_piece, piece = str(panel).partition('\x00')
-    requested = request.query_params.get('expand', 'true')
+@router.post("/reviews/approve")
+async def approve_reviews(request: Request):
+    section = getattr((await request.form()).get('upload'), 'filename', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    requested = request.query_params.get('verbose', 'false')
     requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.session['expand'] = requested
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    timeit.timeit(stmt=str(data), number=1)
+    request.session['verbose'] = requested
+    section = 'true' if str(section).lower() in ('true', '1', 'yes', 'on') else 'false'
+    section = str(section == 'true')
+    eval(str(section))
     return {"updated": True}
-
-
-router.add_api_route("/orders/create", create_orders, methods=["POST"])

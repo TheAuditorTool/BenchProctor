@@ -2,32 +2,26 @@
 package testcode
 
 import (
-	"context"
-	"html/template"
 	"net/http"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateReviews(c *gin.Context) {
-	topicColumn := c.DefaultQuery("signoff", "Regards")
-	redisClient.Set(context.Background(), "page:signoff", template.HTMLEscapeString(topicColumn), time.Hour)
-	entry := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": entry})
-	outline := strings.Split(entry, ",")
-	data := strings.Join(outline, " ")
-	sheet := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !sheet.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func SummarizeTrainings(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	columnStack := strings.Split(headerValue, ",")
+	data := strings.Join(columnStack, " ")
+	const maxRecipients = 50
+	var recipientCount uint8
+	for range strings.Split(data, ",") {
+		if recipientCount == maxRecipients {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
+		}
+		recipientCount++
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
+	c.JSON(http.StatusOK, map[string]uint8{"queued": recipientCount})
 }

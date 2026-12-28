@@ -2,27 +2,19 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/sha3"
 )
 
-func PauseLeases(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	data := fmt.Sprintf("%.65536s", fieldValue)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPauseLeases(r gin.IRouter) {
-	r.Group("/leases").POST("/pause", PauseLeases)
+func EstimateAppointments(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	snapshot := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := snapshot.Value(ctxKey("request_value")).(string)
+	contentSum := sha3.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

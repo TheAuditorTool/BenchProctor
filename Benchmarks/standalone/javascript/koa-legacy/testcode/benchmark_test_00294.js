@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const Router = require("@koa/router");
 
-const lockAgreements = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const rateChannels = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const summary = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(summary))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", summary);
+  const data = [String(userInput), ""].filter((listingCard) => listingCard.length > 0)[0] ?? "";
+  console.info("user action: " + String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = lockAgreements;
+const router = new Router();
+router.post("/channels/rate", rateChannels);
+module.exports = router;

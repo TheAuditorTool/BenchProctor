@@ -2,30 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
+#include <limits>
 
-void summarize_bids(int, char **)
+void rate_tenants(int, char **)
 {
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    for (std::string::size_type column = 0; column < user_input.size(); ++column) {
+        if (user_input[column] == '%' && column + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(column + 1, 2).c_str(), nullptr, 16));
+            column += 2;
+        } else { data.push_back(user_input[column]); }
     }
-    long _doc_id = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { std::cerr << "no such document" << std::endl; return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    std::cout << "Content-Type: application/pdf\r\n\r\n";
-    std::cout.write(_pdf.data(), static_cast<std::streamsize>(_pdf.size()));
+    const int _row_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _rows = static_cast<int>(_parsed);
+    const long long excerpt_row = static_cast<long long>(_rows) * _row_size;
+    if (excerpt_row <= 0 || excerpt_row > std::numeric_limits<int>::max()) return;
+    const int _slab_size = static_cast<int>(excerpt_row);
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, static_cast<std::size_t>(_slab_size)) == 0) std::free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    rate_tenants(argc, argv);
+    return 0;
 }

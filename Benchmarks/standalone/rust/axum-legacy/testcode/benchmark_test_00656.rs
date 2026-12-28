@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn merge_departments(body: Bytes) -> impl IntoResponse {
-    let note = url::form_urlencoded::parse(&body).filter(|(portion_column, _)| portion_column == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    let remark = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = note.chars().filter(|c| !remark.contains(c)).collect();
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+pub async fn submit_collections(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let data = urlencoding::decode(&user_id).unwrap_or_default().to_string();
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
     }
-    Json(serde_json::json!({"count": _members})).into_response()
+    Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/departments/merge", axum::routing::post(merge_departments))
+    axum::Router::new().route("/collections/submit", axum::routing::post(submit_collections))
 }

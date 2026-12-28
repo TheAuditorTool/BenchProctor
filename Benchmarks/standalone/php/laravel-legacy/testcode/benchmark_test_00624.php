@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ScheduleRegistrationsController
+class CloseTenantsController
 {
-    public function scheduleRegistrations(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        logger()->info('action=' . (string)$data);
-        return response()->json(['ok' => 1]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = explode(',', (string) $userInput);
+        $fieldItem = [];
+        while (count($listing)) { $fieldItem[] = trim(array_shift($listing)); }
+        $data = implode(',', $fieldItem);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return response()->json(['content' => $content], 200);
     }
 }

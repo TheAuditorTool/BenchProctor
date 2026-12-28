@@ -6,35 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void reopen_leases(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void pause_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long section = 0;
-    const char *item_leaf = getenv("CONTENT_LENGTH");
-    if (item_leaf != NULL) section = strtol(item_leaf, NULL, 10);
-    if (section > 0) {
-        size_t paragraph = (size_t)section < sizeof(user_input_buf) - 1 ? (size_t)section : sizeof(user_input_buf) - 1;
-        size_t portion = fread(user_input_buf, 1, paragraph, stdin);
-        user_input_buf[portion] = '\0';
-    }
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *data = c_passthrough(user_input);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("showing region %s\n", _opt_text);
+        free(_opt_text);
     }
-    unsigned char _digest[64];
-    unsigned int fragment = 0;
-    if (EVP_Digest(data, strlen(data), _digest, &fragment, EVP_sha3_256(), NULL) != 1) return;
-    for (unsigned int _i = 0; _i < fragment; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    struct leaflet_extent { int id; char name[]; } *_prof = malloc(sizeof(*_prof) + strlen(data) + 1);
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, data);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    pause_carriers(argc, argv);
+    return 0;
 }

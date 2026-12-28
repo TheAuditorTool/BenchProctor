@@ -1,27 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn close_shipments(body: Bytes) -> impl IntoResponse {
-    let panel = String::from_utf8_lossy(&body).to_string();
-    let data = panel.replace("\t", " ");
-    let sample_line = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", sample_line)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/shipments/close", axum::routing::post(close_shipments))
+pub async fn rank_donations(headers: HeaderMap) -> impl IntoResponse {
+    let cell = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(cell.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

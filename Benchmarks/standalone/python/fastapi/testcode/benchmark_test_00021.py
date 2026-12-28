@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import urllib.parse
 from fastapi.responses import JSONResponse
-import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/articles/pin/{id:path}", methods=["POST"])
-async def pin_articles(request: Request, id: str):
-    content = id
-    _request_doc = {'value': content}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    content = _request_doc['value']
-    subject_panel = str(content).split(',')
-    data = ' '.join(subject_panel)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def resume_proposals(request: Request):
+    tile = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    data = f'{tile!s}'
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+
+
+router.add_api_route("/proposals/resume", resume_proposals, methods=["POST"])

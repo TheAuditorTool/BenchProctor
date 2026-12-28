@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+import io
+import xml.sax
+from lxml import etree
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/units/close")
-async def close_units(request: Request):
-    text = request.headers.get('origin', '')
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    data, remark_piece, listing = str(text).partition('\x00')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    if label is not None:
-        value = label.upper()
-        return JSONResponse({'plan': value}, status_code=200)
-    else:
-        return JSONResponse({'error': 'unknown plan'}, status_code=404)
-    return {"updated": True}
+@router.post("/wishlists/lock")
+async def lock_wishlists(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = '%s' % str(xml_value)
+    requested = request.query_params.get('columns', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True, "columns": requested}

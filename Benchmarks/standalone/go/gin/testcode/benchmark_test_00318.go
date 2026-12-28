@@ -2,6 +2,9 @@
 package testcode
 
 import (
+	"crypto"
+	_ "crypto/md5"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
@@ -9,25 +12,18 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func ReserveRegistrations(c *gin.Context) {
-	phrase := c.Param("id")
-	_ = (&yaml.Node{}).Encode(phrase)
-	outlineLot := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(outlineLot, r) {
-			return -1
+func ArchiveReceipts(c *gin.Context) {
+	panel := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(panel)
+	var clauseUnit []string
+	for _, phrase := range strings.Split(panel, ",") {
+		if phrase != "" {
+			clauseUnit = append(clauseUnit, phrase)
 		}
-		return r
-	}, phrase)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
 	}
-	if result == nil {
-		c.String(404, "not found")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	data := strings.Join(clauseUnit, ",")
+	fingerprint := crypto.MD5.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

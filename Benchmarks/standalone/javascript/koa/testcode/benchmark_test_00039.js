@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-const suspendTeams = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const folderParam = String(ctx.query.folder ?? "");
-  if (folderParam) {
-    const section = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const memoRow = String(folderParam).trim();
-    if (!/^[0-9]+$/.test(memoRow) || Number(memoRow) >= section.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const clause = String(section[Number(memoRow)]);
-    ctx.set("X-Folder", clause);
-  }
-  const chunk = [];
-  const restateRecord = (strip) => { chunk.push(strip); };
-  String(userInput).split("\n").forEach(restateRecord);
-  const data = chunk.join("\n");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  ctx.body = { removed }; return;
+const mergeRewards = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function recastLeaf(notice) { return String(notice).normalize("NFC"); }
+  const data = recastLeaf(userInput);
+  if (!/^(asc|desc|name|created)/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const postingLot = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+  const { DataSource } = require("typeorm");
+  const piece = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await piece.initialize();
+  await piece.createQueryBuilder().select("u.id").from("users", "u").orderBy(postingLot).getRawMany();
+  ctx.body = { ack: true };
 }
 
-module.exports = { suspendTeams };
+module.exports = { mergeRewards };

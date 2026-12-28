@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,14 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/claims")
 @Validated
 public class BenchmarkTest00522 {
-    private static class LedgerSheet {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public LedgerSheet() {}
-        public LedgerSheet(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -37,15 +29,17 @@ public class BenchmarkTest00522 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/memberships/assign", "/memberships/assign/"})
-    public void assignMemberships(@Valid @RequestBody LedgerSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = req.payload;
-        String data = block;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-View"), "all");
-        String listingLot = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
-        response.setHeader("X-View", listingLot);
-        Files.delete(Paths.get("/var/app/data/" + data));
+    @GetMapping(value = "/duplicate", name = "claims.duplicate")
+    public void duplicateClaims(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraphCard = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraphCard);
+        String data = paragraphCard.replace("\u0000", "");
+        int recordCount = Integer.parseInt(data);
+        int postingRecord;
+        try { postingRecord = Math.multiplyExact(recordCount, 512); }
+        catch (ArithmeticException readIssue) { response.sendError(422, "export too large"); return; }
+        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(postingRecord);
+        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

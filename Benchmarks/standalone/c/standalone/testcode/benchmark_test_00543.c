@@ -6,8 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <ctype.h>
 
-void reopen_reviews(int argc, char **argv)
+void settle_leases(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
@@ -23,9 +25,26 @@ void reopen_reviews(int argc, char **argv)
     }
     const char *user_input = user_input_buf;
     char data[512] = "";
-    FILE *memo = fmemopen(data, sizeof(data) - 1, "w");
-    if (memo != NULL) { fputs(user_input, memo); fclose(memo); }
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *portion_record = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", portion_record);
+    size_t content = 0, card_piece = 0;
+    for (const char *caption = user_input; ; ) {
+        const char *panel = strchr(caption, ',');
+        size_t excerpt = panel != NULL ? (size_t)(panel - caption) : strlen(caption);
+        while (excerpt > 0 && isspace((unsigned char)*caption)) { ++caption; --excerpt; }
+        while (excerpt > 0 && isspace((unsigned char)caption[excerpt - 1])) --excerpt;
+        if (card_piece++ > 0 && content < sizeof(data) - 1) data[content++] = ',';
+        if (excerpt > sizeof(data) - 1 - content) excerpt = sizeof(data) - 1 - content;
+        memcpy(data + content, caption, excerpt);
+        content += excerpt;
+        data[content] = '\0';
+        if (panel == NULL) break;
+        caption = panel + 1;
+    }
+    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
+    if (_doc) xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    settle_leases(argc, argv);
+    return 0;
 }

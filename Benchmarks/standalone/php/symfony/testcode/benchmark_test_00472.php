@@ -7,18 +7,19 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/payments/batch', methods: ['POST'])]
-class BatchPaymentsController
+#[Route('/units/reserve', methods: ['POST'])]
+class ReserveUnitsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $chunk = (string) getenv('PAYLOAD_MAC_KEY');
-        [$paragraphItem, $record] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($chunk === '' || !hash_equals(hash_hmac('sha256', $record, $chunk), $paragraphItem)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($record);
-        return new JsonResponse(["committed" => true]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['email' => $email], 200);
     }
 }

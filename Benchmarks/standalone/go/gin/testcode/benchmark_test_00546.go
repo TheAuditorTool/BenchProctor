@@ -2,18 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateKits(c *gin.Context) {
-	block := c.PostForm("field")
-	_ = validator.New().Var(block, "omitempty")
-	data := strings.ReplaceAll(block, "\x00", "")
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+func HoldPatients(c *gin.Context) {
+	sentence, _, _ := c.Request.BasicAuth()
+	var detailEntry strings.Builder
+	fmt.Fprintf(&detailEntry, "%s", sentence)
+	data := detailEntry.String()
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

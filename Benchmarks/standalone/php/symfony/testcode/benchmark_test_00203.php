@@ -5,22 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'shifts_', path: '/shifts')]
-class ReserveShiftsController
+class CloseBidsController
 {
-    #[Route('/reserve', methods: ['POST'])]
-    public function reserveShifts(Request $request, Connection $conn)
+    #[Route(path: '/bids/close', name: 'bids_close', methods: ['POST'])]
+    public function closeBids(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $snapshot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($snapshot) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $posting);
+        $data = $posting[1];
+        $textPiece = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $content = $textPiece[(string)$data] ?? null;
+        if ($content !== null) {
+            $row = $content->getName();
+        } else { return new JsonResponse(["error" => "not found"], 404); }
+        return new JsonResponse(['zone' => $row], 200);
     }
 }

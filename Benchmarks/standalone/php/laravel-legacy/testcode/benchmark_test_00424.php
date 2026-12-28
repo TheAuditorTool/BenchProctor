@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class FinalizeSeasonsController
+class ReconcileParcelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $peerField = (string) $request->query('heading', '');
-        if ($peerField !== '') {
-            return response(\Illuminate\Support\Facades\Blade::render('<h2>{{ $heading }}</h2>', ['heading' => $peerField]))->header('Content-Type', 'text/html');
-        }
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

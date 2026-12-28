@@ -4,23 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class PauseCarriersController
+enum ReassignWarehousesBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->getContent();
-        $page = [];
-        $page[] = (string) $userInput;
-        $data = implode('', $page);
-        $peerField = (string) $request->headers->get('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_order', $peerField);
-        $recordStrip = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
-        if (count($recordStrip) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class ReassignWarehousesController
+{
+    public function reassignWarehouses(Request $request)
+    {
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $phrase = ReassignWarehousesBillingCycle::tryFrom((string)$data) ?? ReassignWarehousesBillingCycle::Monthly;
+        $elementBatch = $phrase->label();
+        return new JsonResponse(['cycle' => $elementBatch], 200);
     }
 }

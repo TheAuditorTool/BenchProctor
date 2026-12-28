@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function rankEnrollments(req, res) {
-  const userInput = req.headers.authorization || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (readFault) { data = userInput; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
-  res.json({ removed }); return;
+async function estimatePurchases(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const card = new Map([["value", String(userInput)]]);
+  const data = card.get("value") ?? "";
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = { rankEnrollments };
+module.exports = (app) => {
+  app.route("/purchases/estimate").post((req, res, next) => estimatePurchases(req, res).catch(next));
+};

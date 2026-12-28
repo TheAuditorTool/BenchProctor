@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("bids")
 @UseFilters(FailureFilter)
-export class ActivatePromotionsController {
-  @Post(":id")
-  async activatePromotions(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const page = String(userInput).split(',').filter((detailBlock) => detailBlock.length > 0);
-    const data = page.join(' ');
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+export class ReassignBidsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignBids(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = element.value;
+    await fetch(String(data), { redirect: "manual" });
     return { created: true };
   }
 }
 
-@Module({ controllers: [ActivatePromotionsController] })
-export class ActivatePromotionsModule {}
+@Module({ controllers: [ReassignBidsController] })
+export class ReassignBidsModule {}

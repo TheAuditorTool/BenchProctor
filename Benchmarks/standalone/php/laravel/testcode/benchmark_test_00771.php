@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class UnlockCreditsController
+class PublishDevicesController
 {
-    public function __invoke(Request $request)
+    public function publishDevices(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $caption = realpath('/var/app/data/' . $data);
+        if ($caption === false || strpos($caption, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $outlineExtent = copy((string)$caption, '/var/app/archive/' . basename((string)$caption));
+        return response()->json(['archived' => $outlineExtent], 200);
     }
 }

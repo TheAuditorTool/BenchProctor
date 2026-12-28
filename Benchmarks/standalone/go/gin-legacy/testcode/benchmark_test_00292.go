@@ -2,45 +2,48 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"os/exec"
+	"os"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func EstimatePatients(c *gin.Context) {
-	posting := c.Request.Header.Values("X-Tag")
-	var chunkExtent string
-	if len(posting) > 0 {
-		chunkExtent = posting[0]
-	}
-	_ = (&yaml.Node{}).Encode(chunkExtent)
-	var data string
-	if chunkExtent != "" {
-		data = chunkExtent
-	}
-	memo := validator.New()
-	memo.RegisterValidation("schema", func(sheet validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(sheet.Field().String())
-	})
-	if err := memo.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+type CancelVenuesHandler struct{}
+
+func (CancelVenuesHandler) handle(c *gin.Context) {
+	title := c.DefaultQuery("sort", "created")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(title) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	log.Printf("request sort=%s", title)
+	var noteUnit string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelVenues").Scan(&noteUnit)
+	sheet := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(sheet, r) {
+			return -1
+		}
+		return r
+	}, noteUnit)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	os.Remove("/var/app/data/" + data)
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerEstimatePatients(r gin.IRouter) {
-	r.Group("/patients").POST("/estimate", EstimatePatients)
+type StoreCancelVenuesHandler struct{}
+
+func (StoreCancelVenuesHandler) handle(c *gin.Context) {
+	paragraph := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelVenues", paragraph); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

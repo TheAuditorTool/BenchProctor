@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,17 +28,32 @@ public class BenchmarkTest00005 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/balances/approve", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/promotions/reassign", method = RequestMethod.GET)
     @ResponseBody
-    public void approveBalances(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = file != null ? file.getOriginalFilename() : "";
-        java.util.Map<String, String> subjectBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        subjectBlock.putAll(java.util.Map.of("value", extent));
-        String data = subjectBlock.get("value");
-        java.security.MessageDigest sentence = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
-        java.security.DigestInputStream topic = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sentence);
-        topic.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sentence.digest()));
+    public void reassignPromotions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data = block.isEmpty() ? "default" : block;
+        String sideRequested = request.getHeader("X-Partner-Token");
+        if (sideRequested != null) {
+            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            com.fasterxml.jackson.databind.JsonNode fragmentPiece = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[0]));
+            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(fragmentPiece.path("kid").asText()).getName() + ".pub");
+            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
+            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
+            response.setHeader("X-Partner-Token-Subject", sideJwtClaims.path("sub").asText());
+        }
+        java.nio.file.Path memo = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(data).getKeyId(), "")).getName() + ".pub");
+        if (!java.nio.file.Files.isRegularFile(memo)) { response.sendError(401, "unknown signing key"); return; }
+        byte[] sheetLeaf = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(memo).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+        java.security.interfaces.RSAPublicKey clausePage = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sheetLeaf));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(clausePage, null)).build().verify(data);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

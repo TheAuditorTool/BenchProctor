@@ -1,19 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from app_runtime import db
+import ldap
+import os
+import jsonschema
+from flask import Blueprint, request, jsonify
 
 
-class RankSegments(MethodView):
-    def post(self):
-        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_segments',)) or {'value': ''})['value']
-        data = stored_value if stored_value else 'default'
-        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-        return jsonify({'record': dict(record) if record else None}), 200
+bp = Blueprint("transfer_surveys", __name__)
 
 
-class StoreRankSegments(MethodView):
-    def post(self):
-        draft = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_segments', draft))
-        return jsonify({'saved': True}), 200
+@bp.post("/surveys/transfer")
+def transfer_surveys():
+    memo = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': memo}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    memo = _request_doc['value']
+    draft_record = []
+    for remark in str(memo).split(','):
+        draft_record.append(remark.strip())
+    data = ','.join(draft_record)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return jsonify({"result": "success"})

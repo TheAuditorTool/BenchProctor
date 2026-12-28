@@ -4,15 +4,30 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class LockVisitsController
+class DetailCartsController
 {
-    public function lockVisits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($outline) => $outline !== null))[0];
-        $pieceGroup = crc32((string)$data);
-        $digest = sprintf('%08x', $pieceGroup);
-        return response()->json(['digest' => $digest], 200);
+        $sentence = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $sentence->payload;
+        $peerField = (string) $request->header('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
+            session(['last_device' => $peerToken['sub'] ?? '']);
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        if (openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256) !== 1) { return abort(403, 'invalid signature'); }
+        $order = json_decode($payload, true) ?: [];
+        if (($order['iss'] ?? '') !== 'https://issuer.internal' || ($order['aud'] ?? '') !== 'orders-api') { return abort(403, 'invalid signature'); }
+        return response()->json(['order' => $order['id'] ?? null], 200);
     }
 }

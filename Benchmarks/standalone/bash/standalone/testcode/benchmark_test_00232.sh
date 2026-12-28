@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_forecasts() {
-  user_input="$(cat /dev/stdin)"
-  column="${user_input}"
-  unfold_piece() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
-  data=$(unfold_piece)
-  notice_slip=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  xmlstarlet sel -t -v "//user[name='$notice_slip']/email" /var/data/users.xml
+prioritize_batches() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-update_forecasts "$@"
+prioritize_batches "$@"

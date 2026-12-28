@@ -1,15 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_vendors() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  posting="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$posting" in
-    "{"*) data="${posting%"${posting##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  subject_item=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$subject_item" | xmlstarlet sel -t -v '//name' -
+estimate_lots() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  column="${user_input}"
+  lay_block() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
+  data=$(lay_block)
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-review_vendors "$@"
+estimate_lots "$@"

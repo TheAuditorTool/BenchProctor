@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn tally_fulfillments(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(sample) = params.get("format").cloned() {
-        static SERIES_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct RosterBlock<'a> { #[validate(regex(path = *SERIES_ENTRY))] value: &'a str }
-        if validator::Validate::validate(&RosterBlock { value: &sample }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("format={}", sample));
+pub async fn publish_surveys(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(field) = params.get("slot").cloned() {
+        let tile_batch = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(passage) = field.trim().parse::<usize>().ok().and_then(|snapshot| tile_batch.get(snapshot).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", passage));
     }
-    let phrase_block = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let item = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &phrase_block });
-    let piece = phrase_block.trim();
-    let data = match piece.len() {
-        0 => String::new(),
-        n if n > 65_536 => piece.chars().take(65_536).collect(),
-        _ => piece.to_string(),
-    };
-    crate::shared::write_csv(&[&*data, "data"]);
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let panel_item = std::collections::HashMap::from([("value", item.clone())]);
+    let data = panel_item.get("value").cloned().unwrap_or_default();
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1 AND owner = ?2", rusqlite::params![data, principal]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

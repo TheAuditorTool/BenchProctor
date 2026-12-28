@@ -2,48 +2,34 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/json"
+	"log"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20"
 )
 
-func ReserveBids(w http.ResponseWriter, r *http.Request) {
+func RankPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	section := r.Host
-	_ = jwt.MapClaims{"value": section}
-	data, err := strconv.Unquote(section)
-	if err != nil {
-		data = section
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	var tileUnit [32]byte
-	if _, err := cryptorand.Read(tileUnit[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	detail := strings.Split(graphqlVar, ",")
+	for i, chunkLine := range detail {
+		detail[i] = strings.TrimSpace(chunkLine)
 	}
-	listing, err := chacha20.NewUnauthenticatedCipher(tileUnit[:], make([]byte, chacha20.NonceSize))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	remark := make([]byte, 32)
-	listing.XORKeyStream(remark, remark)
-	resetToken := hex.EncodeToString(remark)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	data := strings.Join(detail, ",")
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReserveBids(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/bids/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveBids(w, r) })
+func registerRankPayouts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payouts/rank", func(w http.ResponseWriter, r *http.Request) { RankPayouts(w, r) })
 }

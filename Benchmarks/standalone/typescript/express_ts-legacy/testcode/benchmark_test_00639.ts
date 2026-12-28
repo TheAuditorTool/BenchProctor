@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as dgram from "dgram";
+import * as zod from "zod";
 import * as joi from "joi";
+import { createClient } from "redis";
 
-export const prioritizeVendors = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
+export const reviewVendors = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const summary = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const itemField = summary.get(String(data));
-  if (itemField === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const card = dgram.createSocket("udp4");
-  card.send("ping", 514, new URL(String(itemField)).hostname, () => card.close());
+  const clause = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(clause)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", clause);
+  const sheetBlock = String(userInput);
+  const passage = Object.freeze({ payload: sheetBlock, size: Buffer.byteLength(sheetBlock) });
+  if (passage.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = passage.payload;
+  const title = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!title.success) { res.status(400).json({error:"invalid"}); return; }
+  const captionLot = title.data;
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(captionLot));
   res.json({ accepted: true });
 }

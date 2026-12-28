@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use rand::rngs::OsRng;
+use std::collections::HashMap;
 
-pub async fn unlock_receipts(body: Bytes) -> impl IntoResponse {
-    let listing = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", listing).ok();
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn update_articles(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let phrase = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let page_strip = params.get("footer").cloned().unwrap_or_default();
+    let mut sheet = minijinja::Environment::new();
+    sheet.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let excerpt = sheet.get_template("heading.html").and_then(|detail| detail.render(minijinja::context! { text => page_strip })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", excerpt));
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => phrase })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

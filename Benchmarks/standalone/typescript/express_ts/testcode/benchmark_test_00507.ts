@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as joi from "joi";
+import { Router } from "express";
 
-export const reserveBids = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+const reopenTasks = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (networkIssue) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/reopen/:id", reopenTasks);
+export default router;

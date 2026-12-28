@@ -4,15 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ScheduleRegistrationsController
+class ReviewTenantsController
 {
-    public function scheduleRegistrations(Request $request)
+    #[Route(path: '/tenants/review', name: 'tenants_review', methods: ['POST'])]
+    public function reviewTenants(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = array_values(array_filter([$userInput, null], fn ($clause) => $clause !== null))[0];
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $slot): string => strtoupper($slot[0]), (string) $userInput);
+        $peerField = (string) $request->query->get('layout', 'wide');
+        setcookie('layout', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
     }
 }

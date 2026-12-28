@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import io
-from pydantic import BaseModel
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
+import json
+import ctypes
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-async def transfer_coupons(request: Request, req: UserInput):
-    json_value = req.payload
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(json_value).encode()), forbid_dtd=True)
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
-
-
-router.add_api_route("/coupons/transfer", transfer_coupons, methods=["POST"])
+async def publish_departments(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    rework_unit = lambda fragment: fragment.strip()
+    data = rework_unit(graphql_var)
+    requested = int(str(data))
+    notice_line = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': notice_line}, status_code=200)

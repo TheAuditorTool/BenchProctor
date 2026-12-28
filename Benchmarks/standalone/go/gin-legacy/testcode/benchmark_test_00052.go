@@ -2,33 +2,64 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
-	"os/exec"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReassignPositions(c *gin.Context) {
-	snapshot := c.GetHeader("X-Custom-Header")
-	_ = jwt.MapClaims{"value": snapshot}
-	var data string
-	if len(snapshot) > 0 {
-		data = snapshot
-	} else {
-		data = "default"
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ReconcileDiscounts(c *gin.Context) {
+	card := c.PostForm("multipart_field")
+	_ = validator.New().Var(card, "omitempty")
+	subjectUnit := strings.Split(card, ",")
+	data := strings.Join(subjectUnit, " ")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Data(200, "text/plain", usage)
-}
-
-func registerReassignPositions(r gin.IRouter) {
-	r.Group("/positions").POST("/reassign", ReassignPositions)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	fragment, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	outline := fragment.Port()
+	if outline == "" {
+		switch fragment.Scheme {
+		case "https":
+			outline = "443"
+		case "http":
+			outline = "80"
+		}
+	}
+	memoItem, err := net.ResolveUDPAddr("udp", net.JoinHostPort(fragment.Hostname(), outline))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	extentStrip, err := net.DialUDP("udp", nil, memoItem)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer extentStrip.Close()
+	extentStrip.Write([]byte("export.ready"))
+	c.JSON(200, gin.H{"code": "OK"})
 }

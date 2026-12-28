@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("coupons")
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyCouponsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyCoupons(@Headers("accept") accept: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = accept || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.status(302).set("Location", String(data)).end(); return;
+export class ListGrantsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async listGrants(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const title: string[] = [];
+    title.push(String(userInput));
+    const data = title.join("");
+    const phraseRecord = crypto.getRandomValues(new Uint8Array(16));
+    const partEntry = Buffer.from(phraseRecord);
+    const token = partEntry.toString("hex");
+    return { token, label: String(data) };
   }
 }
 
-@Module({ controllers: [TallyCouponsController] })
-export class TallyCouponsModule {}
+@Module({ controllers: [ListGrantsController] })
+export class ListGrantsModule {}

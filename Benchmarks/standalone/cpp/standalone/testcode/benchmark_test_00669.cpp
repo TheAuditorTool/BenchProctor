@@ -4,8 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
+#include <sstream>
 
-void split_jobs(int, char **)
+void extend_refunds(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -17,10 +18,16 @@ void split_jobs(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    int _last_digit = -1;
-    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
+    std::ostringstream notice;
+    notice << user_input;
+    std::string data = notice.str();
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    extend_refunds(argc, argv);
+    return 0;
 }

@@ -2,38 +2,45 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
+	"encoding/csv"
 	"net/http"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CancelEstimates(w http.ResponseWriter, r *http.Request) {
+func ConfirmRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	posting := r.URL.Query().Get("note")
+	if posting == "" {
+		posting = "none"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := fmt.Sprintf("%.65536s", graphqlVar)
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	stripGroup := posting
+	if len(stripGroup) > 0 && strings.ContainsRune("=+-@\t\r", rune(stripGroup[0])) {
+		stripGroup = "'" + stripGroup
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	stripGroup = `"` + strings.ReplaceAll(stripGroup, `"`, `""`) + `"`
+	if title, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		title.WriteString(stripGroup + ",submitted\n")
+		title.Close()
+	}
+	basicUser, _, _ := r.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

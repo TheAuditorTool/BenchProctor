@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function reviewTickets(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const strip = String(userInput);
-  const noteItem = [];
-  let posting = 0;
-  while (posting < strip.length) { noteItem.push(strip.slice(posting, posting + 4096)); posting += 4096; }
-  const data = noteItem.join('');
-  res.redirect(data);
+async function scheduleLoans(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((strip) => strip.trim()).join(",");
+  res.location(String(data)).sendStatus(303); return;
 }
 
-module.exports = { reviewTickets };
+module.exports = { scheduleLoans };

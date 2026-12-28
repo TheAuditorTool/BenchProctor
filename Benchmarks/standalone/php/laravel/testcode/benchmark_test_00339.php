@@ -4,18 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateAssetsController
+class ExtendAddressesController
 {
-    public function rateAssets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $paragraph) { $data = $userInput; }
-        $noteSlip = (string) $data;
-        if (!str_starts_with($noteSlip, '/') || str_starts_with($noteSlip, '//') || str_contains($noteSlip, '\\') || preg_match('/[\x00-\x20]/', $noteSlip)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$noteSlip);
-        return $response;
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
+        session(['last_region' => $peerListing !== false]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        return response()->json(['ok' => 1]);
     }
 }

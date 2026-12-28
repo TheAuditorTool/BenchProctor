@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const fs = require("fs");
 const joi = require("joi");
 
-const restoreVisits = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
+const resumeCarriers = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const passphraseParam = String(ctx.request.body?.passphrase ?? "");
-  if (passphraseParam) {
-    const passphraseSalt = crypto.randomBytes(16);
-    const paragraph = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + paragraph.toString("hex")]);
-  }
-  const data = userInput != null ? userInput : '';
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+  const heading = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(heading))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", heading);
+  const sampleBlock = new Map([["value", String(userInput)]]);
+  const data = sampleBlock.get("value") ?? "";
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { restoreVisits };
+module.exports = { resumeCarriers };

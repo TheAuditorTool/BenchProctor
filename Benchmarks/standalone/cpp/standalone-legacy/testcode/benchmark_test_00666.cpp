@@ -3,20 +3,30 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
 
-void rank_budgets(int, char **)
+void review_branches(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "locale: " << _opt_text.data() << std::endl;
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    const std::string::size_type column = 1048576;
+    auto heading_group = [column](const std::string &paragraph) { return paragraph.size() > column ? paragraph.substr(0, column) : paragraph; };
+    std::string data = heading_group(user_input);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "region=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (std::strchr(_p, ';') != nullptr) break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    review_branches(argc, argv);
+    return 0;
 }

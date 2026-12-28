@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import jsonify
-import os
 import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+import os
+import base64
+from Crypto.Cipher import ARC2
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class PricePledges(MethodView):
-    def post(self, path_param):
-        field = path_param
-        def arrange_piece(chunk_batch):
-            return chunk_batch.strip()
-        data = arrange_piece(field)
-        phrase = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-        ciphertext = DES.new(phrase, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("reschedule_units", __name__)
+
+
+@bp.post("/reschedule", endpoint="units_reschedule")
+def reschedule_units():
+    clause = request.headers.get('Authorization', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    memo_item = []
+    for note in str(clause).split(','):
+        memo_item.append(note.strip())
+    data = ','.join(memo_item)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return jsonify({'length': len(plaintext)}), 200

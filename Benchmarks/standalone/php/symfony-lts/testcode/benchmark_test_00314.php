@@ -4,19 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/refunds/detail', methods: ['POST'])]
-class DetailRefundsController
+#[Route('/prescriptions/plan', methods: ['POST'])]
+class PlanPrescriptionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->query->get('label', 'standard');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_label', $peerField);
-        return new Response('<div>' . $data . '</div>', 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        libxml_set_external_entity_loader(static fn (?string $topic, string $pieceUnit, array $headingPage) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

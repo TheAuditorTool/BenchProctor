@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
-from pydantic import create_model
+import csv
+import jsonschema
 
 
-class ListPeriods(View):
-    def post(self, request):
-        requested = request.GET.get('verbose', '')
-        if requested:
-            requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        remark = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-        try:
-            data = json.loads(remark).get('value', remark)
-        except (json.JSONDecodeError, AttributeError):
-            data = remark
-        passage_field = compile(str(data), '<rule>', 'exec')
-        exec(passage_field)
-        return JsonResponse({"saved": True, "verbose": requested})
+def detail_vehicles(request):
+    note_tile = request.POST.get('multipart_field', '')
+    _request_doc = {'value': note_tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note_tile = _request_doc['value']
+    data = ','.join(map(str.strip, str(note_tile).split(',')))
+    detail_piece = str(data)
+    if detail_piece[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        detail_piece = "'" + detail_piece
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': detail_piece, 'status': 'active'}])
+    return JsonResponse({"saved": True})

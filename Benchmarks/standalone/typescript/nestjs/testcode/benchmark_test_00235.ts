@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("partners")
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class EstimatePartnersController {
-  @Post("estimate")
-  async estimatePartners(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + userInput + "'").all();
+export class ResumeProposalsController {
+  @RequestMapping({ path: "resume", method: RequestMethod.POST })
+  async resumeProposals(@Headers("accept") accept: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = accept || "";
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ResumeProposalsController] })
+export class ResumeProposalsModule {}

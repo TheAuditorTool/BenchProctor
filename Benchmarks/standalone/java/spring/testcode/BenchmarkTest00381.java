@@ -28,29 +28,16 @@ public class BenchmarkTest00381 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record RosterRecord(String payload) {
-        RosterRecord { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/venues/close", "/venues/close/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void closeVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        RosterRecord payload = new RosterRecord(multipartValue);
-        String data = payload.payload();
-        StringBuilder excerpt = new StringBuilder();
-        for (char topicGroup : data.toCharArray()) {
-            if ("*()\\".indexOf(topicGroup) >= 0) excerpt.append(String.format("\\%02x", (int) topicGroup));
-            else excerpt.append(topicGroup);
-        }
-        String item = excerpt.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + item + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @PostMapping(value = {"/drivers/summarize", "/drivers/summarize/"}, consumes = "application/xml")
+    public void summarizeDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = String.join(" ", xmlValue.split("[ \\t]+"));
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

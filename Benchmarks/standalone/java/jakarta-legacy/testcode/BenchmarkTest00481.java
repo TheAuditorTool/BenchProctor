@@ -5,22 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00481 {
-    private static class VolumePiece {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public VolumePiece() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,21 +33,15 @@ public class BenchmarkTest00481 {
         }
     }
 
-    @POST
-    @Path("/menus/update/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateMenus(VolumePiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
-        java.util.Set<String> panel = java.util.Set.of("config.json", "index.html");
-        if (!panel.contains(sideRequested)) { return Response.status(403).build(); }
-        String sideCheckedPath = "/var/app/data/" + sideRequested;
-        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String columnItem = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(columnItem);
-        java.util.Map<String, String> column = java.util.Map.of("value", columnItem);
-        String data = column.getOrDefault("value", "");
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response suspendWarranties(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String samplePanel = portion.indexOf(':') >= 0 ? portion.substring(0, portion.indexOf(':')) : portion;
+        String data = java.util.Optional.ofNullable(samplePanel).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> samplePanel);
+        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
+        javax.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

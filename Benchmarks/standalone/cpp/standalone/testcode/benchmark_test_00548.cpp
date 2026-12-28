@@ -1,19 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <filesystem>
-#include <map>
+#include <cstdio>
+#include <cstring>
+#include <stdexcept>
 
-void unlock_contracts(int, char **)
+void pause_kits(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> portion = {{"value", user_input}};
-    const auto cell_field = portion.find("value");
-    std::string data = cell_field != portion.end() ? cell_field->second : std::string();
-    std::string sentence = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
-    std::error_code _ec;
-    std::filesystem::rename("/var/app/staging/upload.part", sentence, _ec);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing format " << _opt_text << std::endl;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_dst = new char[16];
+    std::string::size_type segment = data.copy(_dst, 15);
+    _dst[segment] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    pause_kits(argc, argv);
+    return 0;
 }

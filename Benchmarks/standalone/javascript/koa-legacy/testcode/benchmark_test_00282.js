@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const holdParcels = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const transferBids = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const listingStack = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+  const textExtent = String(userInput).trim();
+  if (!/^[0-9]+$/.test(textExtent) || Number(textExtent) >= listingStack.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const captionBlock = String(listingStack[Number(textExtent)]);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(captionBlock)]);
+  ctx.body = { cleared: true }; return;
 }
 
-const router = new Router();
-router.post("/parcels/hold", holdParcels);
-module.exports = router;
+module.exports = { transferBids };

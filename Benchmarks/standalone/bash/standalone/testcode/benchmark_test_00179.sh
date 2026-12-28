@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_allocations() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  printf -v data '%.8192s' "$user_input"
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for panel in {1..12}; do reset_code+="${_alphabet:$(( RANDOM % ${#_alphabet} )):1}"; done
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+split_teams() {
+  user_input="$QUERY_STRING"
+  data=""
+  IFS="," read -r -d '' -a block < <(printf '%s' "${user_input}") || true
+  for panel_part in "${block[@]}"; do data+="${data:+,}${panel_part}"; done
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-review_allocations "$@"
+split_teams "$@"

@@ -7,41 +7,51 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/hmac.h>
-#include <openssl/crypto.h>
 
-void list_reviews(int argc, char **argv)
+void restore_allocations(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_keys[] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int _opt_known = 0;
-    for (size_t _opt_k = 0; _opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_k < 2; ++_opt_k) {
-        const char *_opt_key = _opt_keys[_opt_k];
-        if (_opt_key == NULL || _opt_key[0] == '\0') continue;
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) _opt_known = 1;
-    }
-    if (_opt_known) printf("showing format %.*s\n", (int)(_opt_dot - _opt), _opt);
-    const char *_dot = strchr(data, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - data);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t record = 0;
+    for (; user_input[record] != '\0' && record < sizeof(data) - 1; ++record) data[record] = user_input[record];
+    data[record] = '\0';
+    int _mlen = (int)strnlen(data, 512);
+    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
+    if (_kf == NULL) return;
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
+    fclose(_kf);
+    if (_recipient == NULL) return;
+    unsigned char _wrapped[1024];
+    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
+    unsigned char *_wrapped_at = _wrapped;
+    int _wrapped_len = 0;
+    unsigned char _eiv[16];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int memo_entry = EVP_SealInit(_ctx, EVP_aes_256_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, _finl = 0;
+    if (memo_entry == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
+    fwrite(_eiv, 1, sizeof(_eiv), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    const char *piece = getenv("DATA_MAC_KEY");
+    unsigned char column[16 + 528];
+    memcpy(column, _eiv, sizeof(_eiv));
+    memcpy(column + sizeof(_eiv), _cout, (size_t)_coutl);
+    unsigned char entry_item[32];
+    if (piece == NULL || HMAC(EVP_sha256(), piece, (int)strlen(piece), column, sizeof(_eiv) + (size_t)_coutl, entry_item, NULL) == NULL) return;
+    fwrite(entry_item, 1, sizeof(entry_item), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    restore_allocations(argc, argv);
+    return 0;
 }

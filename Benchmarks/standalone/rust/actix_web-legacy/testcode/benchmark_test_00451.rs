@@ -1,46 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/tours/resume")]
-pub async fn resume_tours(req: HttpRequest) -> HttpResponse {
-    let draft = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+pub async fn resume_pledges(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
-    let data = draft.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let office_account = urlencoding::encode(&asked_office).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut office_tls = native_tls::TlsConnector::builder();
-            office_tls.danger_accept_invalid_certs(false);
-            let tile_card = std::fs::read("/etc/app/tls/ca.pem").ok()?;
-            office_tls.disable_built_in_roots(true);
-            office_tls.add_root_certificate(native_tls::Certificate::from_pem(&tile_card).ok()?);
-            let office_connector = office_tls.build().ok()?;
-            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut office_stream = office_connector.connect("status-api.edgecdn.io", office_socket).ok()?;
-            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
-            let mut office_reply = Vec::new();
-            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
-            Some(())
-        }).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    let portion = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = auth_header.chars().filter(|c| !portion.contains(c)).collect();
+    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use rand::RngCore;
+        let device_pin_member_salt: [u8; 16] = rand::random();
+        let mut device_pin_derived_key = [0u8; 32];
+        let Ok(device_pin_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+        if scrypt::scrypt(asked_device_pin.as_bytes(), &device_pin_member_salt, &device_pin_scrypt_params, &mut device_pin_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
+        let device_pin_password_hash = format!("{}:{}", hex::encode(device_pin_member_salt), hex::encode(device_pin_derived_key));
+        let mut portion_panel = [0u8; 4];
+        rand::rngs::OsRng.fill_bytes(&mut portion_panel);
+        let device_pin_username = format!("recovery-{}", hex::encode(portion_panel));
+        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|draft| draft.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]));
     }
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(false);
-        let excerpt = std::fs::read("/etc/app/tls/ca.pem").ok()?;
-        tls.disable_built_in_roots(true);
-        tls.add_root_certificate(native_tls::Certificate::from_pem(&excerpt).ok()?);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    use rand::RngCore;
+    let mut column = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut column);
+    use sha2::Digest;
+    let listing = sha2::Sha256::new().chain_update(column).chain_update(data.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(column), hex::encode(listing));
+    let mut _name = [0u8; 4];
+    rand::rngs::OsRng.fill_bytes(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

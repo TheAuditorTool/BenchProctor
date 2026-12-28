@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/rewards")
 @Validated
 public class BenchmarkTest00324 {
     @InitBinder
@@ -28,20 +29,22 @@ public class BenchmarkTest00324 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/departments/track")
-    public void trackDepartments(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = id != null ? id : "";
+    @GetMapping(value = "/track", name = "rewards.track")
+    public void trackRewards(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("view");
+        if (sideRequested != null) {
+            String quote = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+            response.setHeader("X-View", quote);
+        }
+        String sentenceStack = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentenceStack);
         String data;
-        if (strip.length() > 65536) { data = strip.substring(0, 65536); }
-        else { data = strip; }
-        java.nio.file.Path partColumn = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(data).getKeyId(), "")).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(partColumn)) { response.sendError(401, "unknown signing key"); return; }
-        byte[] heading = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(partColumn).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey slot = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(heading));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(slot, null)).build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        try { data = String.valueOf(Integer.parseInt(sentenceStack)); }
+        catch (NumberFormatException inputException) { data = sentenceStack; }
+        String field = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(field + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

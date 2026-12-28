@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const stream = require("node:stream");
 
-const reviewTrainings = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const excerpt = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = excerpt.value;
-  const phraseStrip = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  console.info("user action: " + String(phraseStrip));
-  ctx.body = { ack: true };
+const prioritizeReviews = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
 }
 
-module.exports = { reviewTrainings };
+module.exports = { prioritizeReviews };

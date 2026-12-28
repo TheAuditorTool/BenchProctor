@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/tenants/reassign")]
-pub async fn reassign_tenants(body: web::Bytes) -> HttpResponse {
-    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn confirm_categories(req: HttpRequest) -> HttpResponse {
+    let record = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
-    let data: String = summary.chars().take(1_048_576).collect();
-    let page_entry = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    HttpResponse::Found().append_header(("Location", page_entry.as_str())).finish()
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let mut item_field = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    item_field.extend([("value", record.clone())]);
+    let data = item_field["value"].clone();
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let remark: [u8; 8] = rand::random();
+    if let Ok(paragraph) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &remark) {
+        let part = paragraph.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = remark.to_vec();
+        _ciphertext.extend_from_slice(&part);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/categories/confirm", actix_web::web::post().to(confirm_categories));
 }

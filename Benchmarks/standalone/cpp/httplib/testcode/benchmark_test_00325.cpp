@@ -1,32 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <algorithm>
 #include "httplib.h"
 
-void plan_reviews(const httplib::Request &req, httplib::Response &res)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void tally_discounts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "locale: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *draft = static_cast<char *>(std::realloc(_p, _keep));
-    if (draft == nullptr) { std::free(_p); return; }
-    std::cout.write(draft, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(draft);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data = cpp_own(user_input);
+    std::string chunk;
+    for (char _c : data) {
+        if (_c == '&') chunk += "&amp;";
+        else if (_c == '<') chunk += "&lt;";
+        else if (_c == '>') chunk += "&gt;";
+        else chunk.push_back(_c);
+    }
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, chunk);
+        _at += chunk.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

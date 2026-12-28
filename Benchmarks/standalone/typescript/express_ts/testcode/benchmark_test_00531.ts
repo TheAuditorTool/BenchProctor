@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-const summarizeLoans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const tile: string[] = [];
-  tile.push(String(userInput));
-  const data = tile.join("");
-  const digest = crypto.hash("sha3-256", String(data));
-  res.json({ fingerprint: digest }); return;
+export const notifyPrograms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const slot = zod.z.string().safeParse(requestValue);
+  const userInput = slot.success ? slot.data : requestValue;
+  const text: string = String(userInput);
+  const collected: string[] = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data: string = collected.join('');
+  console.info("user action: " + String(data));
+  res.json({ accepted: true });
 }
-
-export default summarizeLoans;

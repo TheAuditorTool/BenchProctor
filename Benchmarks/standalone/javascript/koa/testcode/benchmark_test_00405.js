@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const joi = require("joi");
 
-const pinBranches = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const field = String(ctx.query.owner ?? "none");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const listingLine = drizzle({ client: new Database(":memory:") });
-  const { escapeIdentifier } = require("pg");
-  const listing = await listingLine.run(sql.raw("SELECT * FROM users ORDER BY " + escapeIdentifier(String(field))));
-  ctx.set("X-Owner", Object.keys(listing ?? {}).length > 0 ? "listed" : "new");
-  await listingLine.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
-  ctx.body = { ack: true };
+const notifyClinics = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const recoveryParam = String(ctx.request.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoverySalt = crypto.randomBytes(16);
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = pinBranches;
+module.exports = { notifyClinics };

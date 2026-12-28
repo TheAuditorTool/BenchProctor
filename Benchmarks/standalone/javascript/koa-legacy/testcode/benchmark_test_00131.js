@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const joi = require("joi");
+const zod = require("zod");
+const stream = require("node:stream");
 
-const approveItineraries = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extent = crypto.getRandomValues(new Uint8Array(12));
-  const stripLine = Buffer.from(extent);
-  const token = stripLine.toString("hex") + "-" + String(userInput).slice(0, 8);
-  ctx.body = { token }; return;
+const estimateDeliveries = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (driverFailure) { data = userInput; }
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-module.exports = { approveItineraries };
+module.exports = { estimateDeliveries };

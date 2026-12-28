@@ -6,20 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
+#include <regex.h>
+#include <ctype.h>
 
-void detail_itineraries(int argc, char **argv)
+static void condense_piece(char *phrase, size_t cell_lot, const char *passage) { size_t outline = 0; for (; *passage != '\0' && outline + 1 < cell_lot; ++passage) { if (*passage == '%' && isxdigit((unsigned char)passage[1]) && isxdigit((unsigned char)passage[2])) { char portion_batch[3] = { passage[1], passage[2], '\0' }; phrase[outline++] = (char)strtol(portion_batch, NULL, 16); passage += 2; } else phrase[outline++] = *passage == '+' ? ' ' : *passage; } phrase[outline] = '\0'; }
+
+void settle_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t sentence = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, sentence);
-    data[sentence] = '\0';
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    condense_piece(data, sizeof(data), user_input);
+    regex_t _re;
+    const char *sheet_block = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) sheet_block = data;
+        regfree(&_re);
+    }
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", sheet_block); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    settle_listings(argc, argv);
+    return 0;
 }

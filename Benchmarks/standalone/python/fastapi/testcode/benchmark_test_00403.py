@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
+import secrets
 from fastapi.responses import JSONResponse
-import os
-import re
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_articles(request: Request):
+async def reschedule_rentals(request: Request):
     sample = (await request.body()).decode('utf-8')
-    data = '%s' % (sample,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    def reshape_record(entry_batch):
+        yield entry_batch
+    data = next(reshape_record(sample))
+    token = secrets.token_urlsafe(24)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/rentals/reschedule", reschedule_rentals, methods=["POST"])

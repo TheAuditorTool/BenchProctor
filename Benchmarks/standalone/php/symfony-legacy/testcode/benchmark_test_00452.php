@@ -5,30 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Annotation\Route;
 
-class MergeRefundsController
+class FinalizeJobsController
 {
-    #[Route(path: '/refunds/merge', name: 'refunds_merge', methods: ['POST'])]
-    public function mergeRefunds(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $data = "{$userInput}";
-        $peerField = (string) $request->headers->get('X-Device-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
-            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'device') { return new JsonResponse(['error' => 'invalid device token'], 401); }
-            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
-        }
-        $jwt = (string)$data;
-        $draft = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $partTile = new \Firebase\JWT\Key($draft, 'RS256');
+        $userInput = $request->getContent();
+        $jwt = (string)$userInput;
+        $excerpt = [];
+        foreach (glob('/etc/app/keys/*.pub') ?: [] as $slotExtent) { $excerpt[basename($slotExtent, '.pub')] = new \Firebase\JWT\Key((string) file_get_contents($slotExtent), 'RS256'); }
         try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $partTile);
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $excerpt);
         } catch (\UnexpectedValueException | \DomainException) {
             throw new HttpException(401, 'invalid token');
         }

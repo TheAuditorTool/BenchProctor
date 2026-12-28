@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/menus")
 @Validated
 public class BenchmarkTest00526 {
     @InitBinder
@@ -31,19 +29,12 @@ public class BenchmarkTest00526 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/approve", name = "menus.approve")
-    public void approveMenus(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = sessionToken != null ? sessionToken : "";
-        java.util.Map.Entry<String, Boolean> paragraphLot = element.startsWith("\uFEFF") ? java.util.Map.entry(element.substring(1), true) : java.util.Map.entry(element, false);
-        String data = paragraphLot.getValue() ? paragraphLot.getKey().strip() : paragraphLot.getKey();
-        java.util.Map<String, String> sheet = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String row = sheet.get(data);
-        if (row == null) { response.sendError(400, "unknown destination"); return; }
-        try {
-            java.net.http.HttpRequest section = java.net.http.HttpRequest.newBuilder(java.net.URI.create(row)).GET().build();
-            java.net.http.HttpResponse<String> blockPage = java.net.http.HttpClient.newHttpClient().send(section, java.net.http.HttpResponse.BodyHandlers.ofString());
-            response.setHeader("X-Fetch-Status", String.valueOf(blockPage.statusCode()));
-        } catch (Exception lookupProblem) { response.sendError(502); }
+    @PostMapping(value = {"/fulfillments/settle", "/fulfillments/settle/"}, consumes = "multipart/form-data")
+    public void settleFulfillments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String row = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = java.util.Arrays.stream(row.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

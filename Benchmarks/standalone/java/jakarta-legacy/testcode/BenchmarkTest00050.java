@@ -5,7 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,17 +34,20 @@ public class BenchmarkTest00050 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferCoupons(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = fileDetail.getFileName();
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portion);
-        String data = portion.substring(0, Math.min(portion.length(), 1048576));
-        java.util.Map<String, String> detailLine = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String sentence = detailLine.get(data);
-        if (sentence == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.seeOther(java.net.URI.create(sentence)).build();
+    public Response unlockVouchers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        java.util.function.Function<String,String> sectionPart = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = sectionPart.apply(card);
+        java.util.Map<String, String> title = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String piece = title.get(data);
+        if (piece == null) { return Response.status(400).entity("unknown destination").build(); }
+        String memoRow = String.valueOf(piece);
+        String draft = memoRow.contains("://") ? java.net.URI.create(memoRow).getHost() : memoRow;
+        new Socket(draft, 80).close();
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

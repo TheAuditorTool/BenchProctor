@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
-from flask import Blueprint, request, jsonify
-import os
-import hashlib
+import httpx
+from flask import request, jsonify
+import urllib.parse
 import jsonschema
 
 
-bp = Blueprint("prioritize_prices", __name__)
-
-
-@bp.post("/prices/prioritize")
-def prioritize_prices():
-    block_piece = request.headers.get('Accept', '')
-    _request_doc = {'value': block_piece}
+def publish_budgets():
+    origin_value = request.headers.get('Origin', '')
+    _request_doc = {'value': origin_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    block_piece = _request_doc['value']
-    outline = 'json' if str(block_piece).lstrip().startswith('{') else 'text'
-    match outline:
-        case 'json':
-            data = str(block_piece).strip()
-        case _:
-            data = str(block_piece)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    panel = algorithms.ARC4(key)
-    field = Cipher(panel, mode=None).encryptor()
-    ciphertext = field.update(str(data).encode()) + field.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+    origin_value = _request_doc['value']
+    field_batch = {'value': '', 'mode': 'plain'} | {'value': origin_value}
+    data = field_batch['value']
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as panel_record:
+        panel_record.get('/health')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/budgets/publish", view_func=publish_budgets, methods=["POST"])

@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import re
+import hashlib
+import hmac
 import os
+import jsonschema
 
 
-def reschedule_allocations(request):
-    sheet = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    caption_batch = []
-    for caption in str(sheet).split(','):
-        caption_batch.append(caption.strip())
-    data = ','.join(caption_batch)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("allocations/reschedule", reschedule_allocations, name="allocations-reschedule"),
-]
+class PinInvoices(View):
+    def post(self, request):
+        chunk = request.FILES['upload'].name
+        _request_doc = {'value': chunk}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        chunk = _request_doc['value']
+        def lay_part(quote_strip):
+            yield quote_strip
+        data = next(lay_part(chunk))
+        digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

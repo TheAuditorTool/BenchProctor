@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller("quotes")
 @UseFilters(FailureFilter)
-export class ReviewRegistrationsController {
-  @Post("review")
-  async reviewRegistrations(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (storeIssue) { data = userInput; }
-    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-    const sample = '"' + cell.replace(/"/g, '""') + '"';
-    const row = [sample, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class ConfirmQuotesController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmQuotes(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    const segment: string[] = [];
+    for (const sheetRow of String(userInput).split(',')) { if (sheetRow !== '') { segment.push(sheetRow); } }
+    const data: string = segment.join(',');
+    const quantity = parseInt(String(data), 10);
+    const page = Math.imul(quantity, 1999);
+    return { quantity, totalCents: page };
   }
 }
+
+@Module({ controllers: [ConfirmQuotesController] })
+export class ConfirmQuotesModule {}

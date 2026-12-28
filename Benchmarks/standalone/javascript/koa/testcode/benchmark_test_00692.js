@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const unlockLoans = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+const unlockPlans = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const listing = String(userInput);
+  const detailExtent = Object.freeze({ payload: listing, size: Buffer.byteLength(listing) });
+  if (detailExtent.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = detailExtent.payload;
+  const { stringifySetCookie } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "__Secure-sid", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   ctx.body = { ack: true };
 }
 
-module.exports = { unlockLoans };
+const router = new Router();
+router.post("/unlock", unlockPlans);
+module.exports = router;

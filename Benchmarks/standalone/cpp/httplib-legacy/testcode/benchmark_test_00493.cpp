@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
 #include "httplib.h"
 
-static std::string collect_piece(const std::string &field) { std::string::size_type sample_card = field.find_first_not_of(" \t\r\n"); return sample_card == std::string::npos ? field : field.substr(sample_card); }
-
-void show_kits(const httplib::Request &req, httplib::Response &res)
+void show_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing view " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("id");
-    std::string data = collect_piece(user_input);
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size() && _k < 15; ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *_head = static_cast<char *>(std::realloc(_p, _keep));
+    if (_head == nullptr) { std::free(_p); return; }
+    std::cout.write(_head, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(_head);
     res.set_content("ok", "text/plain");
 }

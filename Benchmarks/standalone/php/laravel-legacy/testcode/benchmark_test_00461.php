@@ -4,20 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeBalancesController
+class ExtendCampaignsController
 {
-    public function __invoke(Request $request)
+    public function extendCampaigns(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $data = "{$userInput}";
-        $phrase = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($phrase === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $blockGroup = (string) $data;
-        $remark = strrpos($blockGroup, '.');
-        $row = $remark ? substr($blockGroup, 0, $remark) : '';
-        $tile = rtrim(strtr(base64_encode(hash_hmac('sha256', $row, $phrase, true)), '+/', '-_'), '=');
-        if ($row === '' || !hash_equals($tile, rtrim(substr($blockGroup, $remark + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($row, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['order' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

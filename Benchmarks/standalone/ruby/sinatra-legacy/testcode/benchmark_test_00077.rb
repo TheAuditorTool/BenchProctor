@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "cgi"
 
-class ConfirmPartners < Sinatra::Base
+class SettleTrainings < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +19,19 @@ class ConfirmPartners < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    extent = []
-    user_input.to_s.split(',', -1).each { |subject_lot| extent << subject_lot.strip }
-    data = extent.join(',')
-    note = data.gsub("../", "")
-    requested = "/var/app/data/" + note.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    chunk = []
+    user_input.to_s.split(',', -1).each { |remark_record| chunk << remark_record.strip }
+    data = chunk.join(',')
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    content_type :json
-    JSON.generate({ preview: preview.to_s })
+    session[:last_view] = peer_field_value
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    "<div>" + processed + "</div>"
   end
 end

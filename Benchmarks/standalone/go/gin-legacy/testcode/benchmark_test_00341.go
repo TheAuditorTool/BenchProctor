@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"context"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type RestorePurchasesHandler struct{}
-
-func (RestorePurchasesHandler) handle(c *gin.Context) {
-	remark := c.GetHeader("X-Forwarded-For")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, remark)
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ScheduleAgreements(c *gin.Context) {
+	title := c.GetHeader("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(title)
+	segmentSlip := context.WithValue(context.Background(), ctxKey("request_value"), title)
+	data, _ := segmentSlip.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

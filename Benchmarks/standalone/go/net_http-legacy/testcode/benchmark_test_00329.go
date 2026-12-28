@@ -2,41 +2,30 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"fmt"
-	"math/rand"
+	"io"
 	"net/http"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/sha3"
 )
 
-type AssignShiftsHandler struct{}
-
-func (AssignShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RestoreTerms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, card, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	portionSlip := card.Filename
-	_ = (&yaml.Node{}).Encode(portionSlip)
-	block := strings.NewReplacer("\x00", "").Replace
-	data := block(portionSlip)
-	remark := rand.New(rand.NewSource(time.Now().UnixNano()))
-	content := remark.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", content)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	listing := strings.TrimPrefix(r.URL.Path, "/terms/restore/")
+	var cellLot strings.Builder
+	fmt.Fprintf(&cellLot, "%s", listing)
+	data := cellLot.String()
+	digest := sha3.New256()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerAssignShifts(serveMux *http.ServeMux) {
-	serveMux.Handle("/shifts/assign", AssignShiftsHandler{})
+func registerRestoreTerms(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/terms/restore/", func(w http.ResponseWriter, r *http.Request) { RestoreTerms(w, r) })
 }

@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "yaml"
+require "dry/schema"
+require "rexml/document"
 
-class RateTrainings < Sinatra::Base
+class ConfirmChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,14 @@ class RateTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trainings/rate" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    YAML.unsafe_load(data)
+  post "/channels/confirm" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    chunk_piece = { payload: user_input.to_s }
+    data = chunk_piece.fetch(:payload)
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

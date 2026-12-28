@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 
-const reconcileClinics = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const trackPayouts = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const Ajv = require("ajv");
-  const clause = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
-  const userInput = clause.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const { Sequelize, DataTypes } = require("sequelize");
-  const sectionLine = new Sequelize("sqlite::memory:", { logging: false });
-  const NotebookPanel = sectionLine.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-  await NotebookPanel.findAll({ where: sectionLine.literal("name = '" + data + "'") });
-  ctx.body = { ack: true };
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const note = [];
+  note.push(String(userInput));
+  const data = note.join("");
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { reconcileClinics };
+module.exports = { trackPayouts };

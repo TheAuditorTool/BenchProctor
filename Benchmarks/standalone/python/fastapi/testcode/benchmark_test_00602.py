@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
+import hashlib
+import hmac
 from fastapi.responses import JSONResponse
+import secrets
 from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def pause_memberships(request: Request):
-    caption = (request.headers.getlist('x-tag') or [''])[0]
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    data = ' '.join(str(caption).split())
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(cell_entry) <= 32 for cell_entry in data):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    return RedirectResponse(url=str(data))
-
-
-router.add_api_route("/memberships/pause", pause_memberships, methods=["POST"])
+@router.post("/cancel")
+async def cancel_carts(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = [item for item in [raw_body, None] if item is not None][0]
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -2,36 +2,35 @@
 package testcode
 
 import (
-	"io"
-	"math/bits"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
-func BatchSuppliers(w http.ResponseWriter, r *http.Request) {
-	segment, err := io.ReadAll(r.Body)
+func AssignMenus(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	entryGroup := string(segment)
-	var part []string
-	for _, field := range strings.Split(entryGroup, ",") {
-		if field != "" {
-			part = append(part, field)
-		}
+	cookieValue := cookieObj.Value
+	data := cookieValue
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	data := strings.Join(part, ",")
-	requested, err := strconv.ParseUint(data, 10, 32)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, "invalid size", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	section, card := bits.Add32(uint32(requested), 1, 0)
-	if card != 0 {
-		http.Error(w, "size too large", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Alloc-Size", strconv.FormatUint(uint64(section), 10))
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

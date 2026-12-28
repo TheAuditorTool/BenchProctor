@@ -6,25 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void plan_allocations(int argc, char **argv)
+void schedule_milestones(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t note;
-    if (pthread_key_create(&note, NULL) == 0) {
-        if (pthread_setspecific(note, user_input) == 0) data = (const char *)pthread_getspecific(note);
-        pthread_key_delete(note);
-    }
-    char extent_block[1024];
-    char fragment[1024];
-    snprintf(fragment, sizeof(fragment), "/var/app/data/%s", data);
-    if (realpath(fragment, extent_block) == NULL) return;
-    if (strncmp(extent_block, "/var/app/data/", 14) != 0) return;
-    const char *item = extent_block;
-    remove(item);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char *_found = strchr(data, '=');
+    printf("%c\n", *_found);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_milestones(argc, argv);
+    return 0;
 }

@@ -2,34 +2,41 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
+#include <unistd.h>
 
-void transfer_packages(int, char **)
+void unlock_grants(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex heading("^[a-zA-Z0-9 _.%~\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, heading)) std::cout << "operator: " << _opt << std::endl;
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char clause_extent : user_input) { if (clause_extent == '\0') break; data.push_back(clause_extent); }
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    const std::string detail = "\"value\":\"";
+    const std::string::size_type title_entry = user_input.find(detail);
+    if (!user_input.empty() && user_input[0] == '{' && title_entry != std::string::npos) {
+        data.clear();
+        for (std::string::size_type quote = title_entry + detail.size(); quote < user_input.size() && user_input[quote] != '"'; ++quote) {
+            char section = user_input[quote];
+            if (section == '\\' && quote + 1 < user_input.size()) {
+                section = user_input[++quote];
+                section = section == 'n' ? '\n' : section == 't' ? '\t' : section == 'r' ? '\r' : section;
+            }
+            data.push_back(section);
+        }
+    }
+    int _x;
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    unlock_grants(argc, argv);
+    return 0;
 }

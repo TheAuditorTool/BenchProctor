@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,20 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("articles")
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyArticlesController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async tallyArticles(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const quantities = String(data).split(",").map(Number);
-    const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-    if (total !== quantities.reduce((sum, quantity) => sum + quantity, 0)) { throw new BadRequestException({ error: "result out of range" }); }
-    return { total };
+export class PlanWarehousesController {
+  @RequestMapping({ path: "warehouses/plan", method: RequestMethod.POST })
+  async planWarehouses(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const textRecord = crypto.randomBytes(12);
+    const slotGroup = crypto.createCipheriv("aes-256-gcm", blockKey, textRecord);
+    stream.Readable.from([String(data)]).pipe(slotGroup).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([textRecord, slotGroup.getAuthTag()])));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TallyArticlesController] })
-export class TallyArticlesModule {}

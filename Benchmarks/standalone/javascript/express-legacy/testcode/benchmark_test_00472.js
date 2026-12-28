@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function approvePatients(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((slot) => slot.length > 0)[0] ?? "";
-  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function reassignBranches(req, res) {
+  const userInput = req.headers.authorization || "";
+  const card = String(userInput);
+  const panelTile = Object.freeze({ payload: card, size: Buffer.byteLength(card) });
+  if (panelTile.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = panelTile.payload;
+  res.writeHead(200, { "Set-Cookie": "__Secure-sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
 }
 
-module.exports = { approvePatients };
+module.exports = { reassignBranches };

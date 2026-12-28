@@ -2,60 +2,52 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeTransfers(c *gin.Context) {
-	var chunk struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&chunk); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	pieceLeaf := chunk.Item.Value
-	_ = (&yaml.Node{}).Encode(pieceLeaf)
+func ShowCourses(c *gin.Context) {
+	note := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(note, "omitempty")
 	var data string
-	if pieceLeaf != "" {
-		data = pieceLeaf
+	if len(note) > 0 {
+		data = note
+	} else {
+		data = "default"
 	}
-	if device := c.GetHeader("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
-	}
-	sentence := os.Getenv("JWT_SIGNING_KEY")
-	if sentence == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+	plan := c.DefaultQuery("plan", "basic")
+	planCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(sentence), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	planRoots := x509.NewCertPool()
+	planRoots.AppendCertsFromPEM(planCaPEM)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }
 
-func registerPrioritizeTransfers(r gin.IRouter) {
-	r.Group("/transfers").POST("/prioritize", PrioritizeTransfers)
+func registerShowCourses(r gin.IRouter) {
+	r.Group("/courses").POST("/show", ShowCourses)
 }

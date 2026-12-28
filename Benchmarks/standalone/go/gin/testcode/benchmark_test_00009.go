@@ -2,43 +2,42 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchiveDispatches(c *gin.Context) {
-	outline := c.DefaultQuery("country", "SE")
-	snapshotSheet := x509.NewCertPool()
-	portion, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, column := range portion {
-		if paragraph, err := os.ReadFile(column); err == nil {
-			snapshotSheet.AppendCertsFromPEM(paragraph)
-		}
-	}
-	fragmentBatch := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: snapshotSheet}}}
-	if detail, err := fragmentBatch.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(outline)); err == nil {
-		detail.Body.Close()
-		c.Header("X-Geo-Status", strconv.Itoa(detail.StatusCode))
-	}
-	sheet := c.Query("id")
-	data := strings.Join(strings.FieldsFunc(sheet, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
+type SplitBookingsHandler struct{}
+
+func (SplitBookingsHandler) handle(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	note := c.GetHeader("X-Template")
+	if note == "" {
+		note = "readme.md"
+	}
+	fragmentBatch := "/var/app/data"
+	cell := filepath.Clean(filepath.Join(fragmentBatch, note))
+	if cell != fragmentBatch && !strings.HasPrefix(cell, fragmentBatch+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if page, err := os.Stat(cell); err == nil {
+		c.Header("X-Template-Size", strconv.FormatInt(page.Size(), 10))
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + cookieValue); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

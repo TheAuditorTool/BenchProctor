@@ -4,26 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/rosters/reassign', methods: ['POST'])]
-class ReassignRostersController
+class PrioritizeInspectionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function prioritizeInspections(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $peerField = (string) $request->headers->get('X-Pin', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $fragment = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $elementStack = random_bytes(32);
+        $notice = random_bytes(12);
+        $strip = '';
+        $contentField = openssl_encrypt((string)$data, 'aes-256-gcm', $elementStack, 0, $notice, $strip);
+        $excerptEntry = base64_encode($notice . $strip . $contentField);
+        openssl_public_encrypt($elementStack, $sheetLot, $fragment, OPENSSL_PKCS1_OAEP_PADDING);
+        $chunkBlock = [$sheetLot];
+        return new JsonResponse(['sealed' => base64_encode($excerptEntry), 'key' => base64_encode($chunkBlock[0])], 200);
     }
 }

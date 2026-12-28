@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
-import axios from "axios";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
+import knex from "knex";
 
-const listVehicles = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const data = `${userInput}`;
-  const item = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const headingRow = item.get(String(data));
-  if (headingRow === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  await axios.head(String(headingRow), { timeout: 5000, maxRedirects: 0 });
-  res.json({ accepted: true });
+export const listMilestones = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((column) => column.length > 0)[0] ?? "";
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+  res.json({ cleared: true }); return;
 }
-
-const router = Router();
-router.post("/list", (req: Request, res: Response, next: NextFunction): void => { listVehicles(req, res).catch(next); });
-export default router;

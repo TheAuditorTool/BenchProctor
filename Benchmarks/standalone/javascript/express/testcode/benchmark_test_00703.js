@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
 
-async function duplicatePatients(req, res) {
-  const userInput = req.headers.referer || "";
-  function tidyEntry(item) { return String(item).normalize("NFC"); }
-  const data = tidyEntry(userInput);
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+async function rateKits(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const headingBlock = parseInt(String(data), 10);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + headingBlock + "'").all();
   res.json({ done: true });
 }
 
-module.exports = { duplicatePatients };
+module.exports = { rateKits };

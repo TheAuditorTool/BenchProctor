@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn close_shipments(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let item = form.get("field").cloned().unwrap_or_default();
+pub async fn list_enrollments(req: HttpRequest) -> HttpResponse {
+    let sentence = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data = item.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let Ok(paragraph_record) = data.split(',').map(|clause| clause.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
-    if paragraph_record.len() > 1_000 || paragraph_record.iter().any(|memo| *memo > 10_000) { return HttpResponse::BadRequest().finish(); }
-    let draft: u32 = paragraph_record.iter().sum();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &draft.to_string());
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", sentence.clone())]);
+    let data = options["value"].clone();
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let sealed = hex::decode(&data).unwrap_or_default();
+    if sealed.len() > 8 {
+        let (card_leaf, sealed_body) = sealed.split_at(8);
+        if let Ok(portion) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, card_leaf) {
+            let plain = portion.decrypt_padded_vec::<Pkcs7>(sealed_body).unwrap_or_default();
+            log::info!("archived token opened, {} bytes", plain.len());
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

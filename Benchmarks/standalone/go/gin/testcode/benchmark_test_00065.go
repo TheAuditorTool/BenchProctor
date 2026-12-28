@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ApproveLots(c *gin.Context) {
-	note := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(note)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(note)[1]
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+type ArchivePricesHandler struct{}
+
+func (ArchivePricesHandler) handle(c *gin.Context) {
+	summary := c.GetHeader("Referer")
+	data := fmt.Sprintf("%.65536s", summary)
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		upstream = upstreams["billing"]
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	c.JSON(200, gin.H{"code": "OK"})
 }

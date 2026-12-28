@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RateTimesheetsController
+class TransferDepositsController
 {
-    public function __invoke(Request $request)
+    public function transferDeposits(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $panel): string => strtoupper($panel[0]), (string) $userInput);
-        $peerField = (string) $request->header('X-Hidden', '');
-        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        session(['last_hidden' => $peerField !== '']);
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report)) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $quote): string => strtoupper($quote[0]), (string) $userInput);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

@@ -3,21 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <regex>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void duplicate_portfolios(int, char **)
+void unlock_dispatches(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data = cpp_own(user_input);
-    std::string page = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", page.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    const int item = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(item > 0 ? static_cast<std::string::size_type>(item) : 0, '\0');
+    if (item > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_dispatches(argc, argv);
+    return 0;
 }

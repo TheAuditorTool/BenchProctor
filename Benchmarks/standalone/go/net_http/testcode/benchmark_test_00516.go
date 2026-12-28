@@ -3,32 +3,38 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strconv"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-func RescheduleInstallments(w http.ResponseWriter, r *http.Request) {
-	chunk := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": chunk})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(chunk)[1]
-	template := r.Header.Get("X-Template")
-	if template == "" {
-		template = "readme.md"
+func ResumeBatches(w http.ResponseWriter, r *http.Request) {
+	portionGroup := r.Header.Get("X-Custom-Header")
+	data := portionGroup
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	templateCheckedPath := filepath.Join("/var/app/data", filepath.Base(template))
-	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
 	}
-	postingRow := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !postingRow[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	tile := "/var/app/data/" + data
-	os.Remove(tile)
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Where("owner = ?", sessionUser(r)).Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

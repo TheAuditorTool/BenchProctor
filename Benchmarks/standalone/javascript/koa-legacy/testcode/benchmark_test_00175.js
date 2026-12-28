@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const fs = require("fs");
+const joi = require("joi");
 
-const tallyCourses = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const summary = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
-  let outlineGroup = "";
-  try { const sheet = new URL(String(summary)); outlineGroup = sheet.protocol + "//" + sheet.hostname + ":" + (sheet.port || (sheet.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(outlineGroup)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Feed", summary);
-  const remark = String(userInput);
-  const item = Object.freeze({ payload: remark, size: Buffer.byteLength(remark) });
-  if (item.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = item.payload;
-  ctx.redirect(data);
+const cancelDeposits = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = [];
+  for (const chunkLine of String(userInput).split(',')) { if (chunkLine !== '') { detail.push(chunkLine); } }
+  const data = detail.join(',');
+  const recordId = Number.parseInt(String(data), 10);
+  const sheetStack = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
+  if (!sheetStack) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { tallyCourses };
+module.exports = { cancelDeposits };

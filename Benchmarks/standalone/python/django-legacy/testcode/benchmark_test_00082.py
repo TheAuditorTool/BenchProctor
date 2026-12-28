@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from app_runtime import db_conn
-from django.contrib.auth.models import User
+import urllib.parse
+import jsonschema
 
 
-def close_bids(request):
-    field_value = request.POST.get('field', '')
-    def arrange_panel(item):
-        return item.strip()
-    data = arrange_panel(field_value)
-    requested = request.GET.get('article', '3')
-    requested = [section_part['title'] for section_part in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
-    request.session['article'] = requested
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("bids/close", close_bids, name="bids-close"),
-]
+class CloseShifts(View):
+    def post(self, request):
+        piece = request.GET.get('id', '')
+        _request_doc = {'value': piece}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        piece = _request_doc['value']
+        data = '{}'.format(piece)
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})

@@ -1,16 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import random
-from fastapi.responses import JSONResponse
-import functools
-import hashlib
-from app_runtime import db
+from fastapi import APIRouter, Request
+import io
+import xml.sax
+import defusedxml.sax
+import defusedxml.ElementTree
+import jsonschema
 
 
-async def activate_partners(request: Request):
-    slot = (await request.form()).get('multipart_field', '')
-    slot_part = functools.partial(''.join, [str(slot)])
-    data = slot_part()
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/price")
+async def price_venues(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    caption = io.StringIO()
+    caption.write(str(xml_value))
+    data = caption.getvalue()
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['widgets'] = requested
+    parser = defusedxml.sax.make_parser()
+    parser.forbid_dtd = True
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return {"updated": True}

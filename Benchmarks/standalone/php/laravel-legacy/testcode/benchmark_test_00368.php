@@ -3,19 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SubmitClinicsController
+class UnlockDiscountsController
 {
-    public function submitClinics(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $detail = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $fragmentLot = $detail[(string) $data] ?? 'https://api.corp.lan/health';
-        $text = new \GuzzleHttp\Client(['base_uri' => (string)$fragmentLot, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $text->get('v1/status')->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UnlockDiscounts'])?->value ?? '';
+        $segmentStrip = ['value' => $userInput];
+        $data = $segmentStrip['value'] ?? '';
+        $blockGroup = (float)$data;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $blockGroup . "']");
+        return response()->json(['users' => $matches ?: []], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UnlockDiscounts', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

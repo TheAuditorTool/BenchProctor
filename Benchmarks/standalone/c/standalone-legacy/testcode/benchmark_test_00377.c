@@ -6,29 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/socket.h>
+#include <netdb.h>
 #include <regex.h>
-#include <spawn.h>
-#include <sys/wait.h>
 
-void estimate_registrations(int argc, char **argv)
+void rank_devices(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *const sheet[] = { "getent", "group", "--", (char *)_opt, NULL };
-    char *const entry_column[] = { NULL };
-    pid_t entry;
-    if (posix_spawn(&entry, "/usr/bin/getent", NULL, NULL, sheet, entry_column) == 0) waitpid(entry, NULL, 0);
+    const char *user_input = (argc > 1) ? argv[1] : "";
     regex_t _re;
-    const char *record = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) record = data;
+    const char *title = "api.internal.svc";
+    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, user_input, 0, NULL, 0) == 0) title = user_input;
         regfree(&_re);
     }
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", record);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(title, "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    rank_devices(argc, argv);
+    return 0;
 }

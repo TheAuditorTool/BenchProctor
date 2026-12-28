@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,19 +14,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller()
 @UseFilters(FailureFilter)
-export class DuplicatePayoutsController {
-  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
-  async duplicatePayouts(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = content.value;
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+export class SubmitRegistrationsController {
+  @Post()
+  async submitRegistrations(@Body("variables") vars: { input?: string }, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const chunk = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(chunk))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", chunk);
+    const tileBlock: string[] = [];
+    tileBlock.push(String(userInput));
+    const data = tileBlock.join("");
+    eval(data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [DuplicatePayoutsController] })
-export class DuplicatePayoutsModule {}
+@Module({ controllers: [SubmitRegistrationsController] })
+export class SubmitRegistrationsModule {}

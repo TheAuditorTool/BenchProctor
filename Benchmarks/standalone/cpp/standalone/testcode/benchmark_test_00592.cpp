@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <algorithm>
-#include <openssl/rand.h>
-#include <cctype>
+#include <libxml/parser.h>
 
-void list_agreements(int, char **)
+void pause_drivers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,13 +17,19 @@ void list_agreements(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int listing = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(listing > 0 ? static_cast<std::string::size_type>(listing) : 0, '\0');
-    if (listing > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char quote_slip[16];
-    if (RAND_bytes(quote_slip, sizeof(quote_slip)) != 1) return;
-    char row[33];
-    for (int extent = 0; extent < 16; ++extent) std::snprintf(row + 2 * extent, 3, "%02x", quote_slip[extent]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << row << std::endl;
+    const std::string::size_type sentence = 1048576;
+    auto note_record = [sentence](const std::string &content) { return content.size() > sentence ? content.substr(0, sentence) : content; };
+    std::string data = note_record(user_input);
+    std::string _xdoc = data;
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
+}
+
+int main(int argc, char **argv)
+{
+    pause_drivers(argc, argv);
+    return 0;
 }

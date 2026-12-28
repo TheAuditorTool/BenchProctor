@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,18 +22,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("devices")
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class FinalizeDevicesController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeDevices(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = text;
-    res.status(302).set("Location", String(data)).end(); return;
+export class SplitVenuesController {
+  @Post("split")
+  async splitVenues(@Cookies("session_token") cookieToken: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const tile = String(timezoneQuery ?? "UTC");
+    const partTile = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(tile));
+    if (!partTile.success) { throw new BadRequestException({error:"invalid"}); }
+    const sentence = partTile.data;
+    res.set("X-Timezone", sentence);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const tileSheet = parseFloat(String(data));
+    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+    const userMatches = usersXml.find("//user[name='" + tileSheet + "']");
+    return { found: userMatches.length > 0 };
   }
 }
-
-@Module({ controllers: [FinalizeDevicesController] })
-export class FinalizeDevicesModule {}

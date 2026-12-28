@@ -2,44 +2,32 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func TrackForecasts(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	switch extent := strings.TrimSpace(headerValue); {
-	case extent == "":
-		data = ""
-	case len(extent) > 65536:
-		data = extent[:65536]
-	default:
-		data = extent
+func DetailDepartments(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	elementExtent := data
-	if len(elementExtent) > 0 && strings.ContainsRune("=+-@\t\r", rune(elementExtent[0])) {
-		elementExtent = "'" + elementExtent
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {elementExtent, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	heading := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(heading)
+	elementExtent := strings.NewReplacer("\x00", "").Replace
+	data := elementExtent(heading)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTrackForecasts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /forecasts/track", func(w http.ResponseWriter, r *http.Request) { TrackForecasts(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

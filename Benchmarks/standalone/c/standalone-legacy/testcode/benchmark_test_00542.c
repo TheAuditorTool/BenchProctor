@@ -6,30 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
 #include <ctype.h>
 
-struct dossier_stack { const char *subject; };
-static const char *condense_extent(const struct dossier_stack *cell_slip) { const char *piece = cell_slip->subject; while (*piece == ' ') piece++; return piece; }
-
-void reassign_drivers(int argc, char **argv)
+void restore_discounts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    size_t passage = 0, column_line = 0;
+    for (const char *sample = user_input; ; ) {
+        const char *title = strchr(sample, ',');
+        size_t draft = title != NULL ? (size_t)(title - sample) : strlen(sample);
+        while (draft > 0 && isspace((unsigned char)*sample)) { ++sample; --draft; }
+        while (draft > 0 && isspace((unsigned char)sample[draft - 1])) --draft;
+        if (column_line++ > 0 && passage < sizeof(data) - 1) data[passage++] = ',';
+        if (draft > sizeof(data) - 1 - passage) draft = sizeof(data) - 1 - passage;
+        memcpy(data + passage, sample, draft);
+        passage += draft;
+        data[passage] = '\0';
+        if (title == NULL) break;
+        sample = title + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct dossier_stack draft = { user_input };
-    const char *data = condense_extent(&draft);
-    unsigned char card[16];
-    if (RAND_bytes(card, sizeof(card)) != 1) return;
-    char heading_strip[33];
-    for (int phrase = 0; phrase < 16; phrase++) snprintf(heading_strip + 2 * phrase, 3, "%02x", card[phrase]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", heading_strip);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing view %s\n", _opt_text);
+    char *_dst = malloc(16);
+    if (_dst) { strcpy(_dst, data); printf("%s\n", _dst); free(_dst); }
+}
+
+int main(int argc, char **argv)
+{
+    restore_discounts(argc, argv);
+    return 0;
 }

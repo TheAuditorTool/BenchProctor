@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00375 {
 
@@ -33,21 +35,32 @@ public class BenchmarkTest00375 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/dispatches/tally")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeExpenses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        String sideRequested = request.getHeader("X-Kiosk-Token");
+    public Response tallyDispatches(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.io.StringWriter subject = new java.io.StringWriter();
+        new java.io.PrintWriter(subject).printf("%s", xmlValue);
+        String data = subject.toString();
+        String sideRequested = request.getParameter("settings");
         if (sideRequested != null) {
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
-            String postingTile = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Kiosk-Token-Subject", postingTile);
+            javax.xml.stream.XMLInputFactory stripPage = javax.xml.stream.XMLInputFactory.newInstance();
+            stripPage.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+            javax.xml.stream.XMLStreamReader noticeExtent = stripPage.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (noticeExtent.hasNext()) { if (noticeExtent.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(noticeExtent.getText()); } }
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
-        String tokenSubject = com.auth0.jwt.JWT.decode(entry).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        dbf.setXIncludeAware(false);
+        dbf.setExpandEntityReferences(false);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

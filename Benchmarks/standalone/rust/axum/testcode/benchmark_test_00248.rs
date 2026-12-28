@@ -3,17 +3,13 @@ use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
-pub async fn schedule_registrations(headers: HeaderMap) -> impl IntoResponse {
-    let row = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn archive_deposits(headers: HeaderMap) -> impl IntoResponse {
+    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    let data: String = row.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| row.clone());
-    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
+    let data: String = forwarded_host.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| forwarded_host.clone());
+    let fragment = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    axum::response::Redirect::to(fragment.as_str()).into_response()
 }

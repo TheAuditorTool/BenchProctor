@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_trainings() {
-  user_input="`cat /dev/stdin`"
-  printf -v data '%.8192s' "$user_input"
-  segment='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $segment ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+estimate_receipts() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input:0:1048576}"
+  detail='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $detail ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-settle_trainings "$@"
+estimate_receipts "$@"

@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SubmitAccountsController
+class ReserveBidsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $chunk = base64_decode((string)$userInput, true) ?: '';
-        $topicPart = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $claims = sodium_crypto_aead_chacha20poly1305_ietf_decrypt(substr($chunk, 12), '', substr($chunk, 0, 12), $topicPart);
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $title = " \t";
+        $data = implode("\n", array_map(function (string $excerptStrip) use ($title): string { return rtrim($excerptStrip, $title); }, explode("\n", (string) $userInput)));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['status' => $status], 200);
     }
 }

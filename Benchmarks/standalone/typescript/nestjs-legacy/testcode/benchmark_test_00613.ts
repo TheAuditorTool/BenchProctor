@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("discounts")
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class LockDiscountsController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  async lockDiscounts(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const detail = userInput;
-    const data = (detail && detail.length > 0) ? detail : 'default';
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class ConfirmReviewsController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmReviews(@Req() req: Request, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const fragment = new Map([["value", String(userInput)]]);
+    const data = fragment.get("value") ?? "";
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+    return { username };
   }
 }
 
-@Module({ controllers: [LockDiscountsController] })
-export class LockDiscountsModule {}
+@Module({ controllers: [ConfirmReviewsController] })
+export class ConfirmReviewsModule {}

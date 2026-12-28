@@ -3,24 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyLeadsController
+class SummarizeReservationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $paragraph = " \t";
-        $data = implode("\n", array_map(function (string $topicBlock) use ($paragraph): string { return rtrim($topicBlock, $paragraph); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->header('X-Back', '/home');
-        $portion = (string) $peerField;
-        if (!str_starts_with($portion, '/') || str_starts_with($portion, '//') || str_contains($portion, '\\') || preg_match('/[\x00-\x20]/', $portion)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        session(['last_back' => $portion]);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
-        return response($page)->header('Content-Type', 'text/html');
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $text = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $text->value();
+        $peerField = (string) $request->query('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['view' => $peerField, 'result' => $result], 200);
     }
 }

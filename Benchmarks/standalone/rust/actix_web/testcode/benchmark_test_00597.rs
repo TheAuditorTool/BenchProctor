@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn schedule_estimates(req: HttpRequest) -> HttpResponse {
-    let content = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn schedule_periods(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &content });
-    struct BundleStack { payload: String, received_bytes: usize }
-    fn arrange_panel(chunk_column: BundleStack) -> String { if chunk_column.received_bytes > 1_048_576 { String::new() } else { chunk_column.payload } }
-    let data = arrange_panel(BundleStack { received_bytes: content.len(), payload: content.clone() });
-    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
+    static PALETTE_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
+    if !PALETTE_LEAF.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/estimates/schedule", actix_web::web::post().to(schedule_estimates));
 }

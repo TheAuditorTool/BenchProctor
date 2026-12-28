@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
 import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,28 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("clinics")
 @UseFilters(FailureFilter)
-export class RescheduleTermsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async rescheduleTerms(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+export class MergeClinicsController {
+  @Post("merge")
+  async mergeClinics(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const data = nodeUtil.format("%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const text = crypto.createHash("sha256").update(keyMaterial).digest();
+    const segmentUnit = crypto.createHmac("sha256", text).update("enc").digest();
+    const passageBatch = crypto.createHmac("sha256", text).update("mac").digest();
+    const elementBatch = crypto.randomBytes(16);
+    const partLot = crypto.createCipheriv("aes-256-cbc", segmentUnit, elementBatch);
+    const segmentPanel = Buffer.concat([partLot.update(String(data), "utf8"), partLot.final()]);
+    const portionPart = crypto.createHmac("sha256", passageBatch).update(Buffer.concat([elementBatch, segmentPanel])).digest();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([elementBatch, portionPart, segmentPanel]));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RescheduleTermsController] })
-export class RescheduleTermsModule {}

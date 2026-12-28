@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00331 {
-    private static class ChronicleLine {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ChronicleLine() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,17 +28,19 @@ public class BenchmarkTest00331 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bookings/notify", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void notifyBookings(@RequestBody ChronicleLine req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        StringBuilder segmentRow = new StringBuilder();
-        segmentRow.append(slot);
-        String data = segmentRow.toString();
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    private static String adaptTile(String v) { return v.strip(); }
+
+    @PostMapping("/customers/plan")
+    public void planCustomers(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Sort"), "all");
+        String subject = sideRequested.matches("^(status|info|list|show)$") ? sideRequested : "status";
+        response.setHeader("X-Sort", subject);
+        String captionRow = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(captionRow);
+        String data = adaptTile(captionRow);
+        ProcessBuilder piece = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        piece.redirectErrorStream(true);
+        piece.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

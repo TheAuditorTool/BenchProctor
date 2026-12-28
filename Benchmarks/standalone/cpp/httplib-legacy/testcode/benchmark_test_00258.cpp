@@ -3,29 +3,34 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
 #include "httplib.h"
 
-struct PriceRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PriceRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void transfer_articles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    for (std::string::size_type quote = 0; quote < user_input.size(); ++quote) {
-        if (user_input[quote] == '%' && quote + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(quote + 1, 2).c_str(), nullptr, 16));
-            quote += 2;
-        } else { data.push_back(user_input[quote]); }
+    const std::string _opt = req.get_param_value("offset");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "offset=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
+    std::string user_input = req.body;
+    std::string data = user_input;
+    const std::string record = "\"value\":\"";
+    const std::string::size_type outline_line = user_input.find(record);
+    if (!user_input.empty() && user_input[0] == '{' && outline_line != std::string::npos) {
+        data.clear();
+        for (std::string::size_type strip = outline_line + record.size(); strip < user_input.size() && user_input[strip] != '"'; ++strip) {
+            char sample = user_input[strip];
+            if (sample == '\\' && strip + 1 < user_input.size()) {
+                sample = user_input[++strip];
+                sample = sample == 'n' ? '\n' : sample == 't' ? '\t' : sample == 'r' ? '\r' : sample;
+            }
+            data.push_back(sample);
+        }
     }
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *memo_tile = static_cast<char *>(std::realloc(_p, _keep));
-    if (memo_tile == nullptr) { std::free(_p); return; }
-    std::cout.write(memo_tile, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(memo_tile);
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string item = std::string(_buf).substr(0, _span);
+    std::memcpy(_out, item.data(), item.size());
+    std::cout << std::string(_out, item.size()).size() << std::endl;
     res.set_content("ok", "text/plain");
 }

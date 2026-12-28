@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class ScheduleAllocations < Sinatra::Base
+class PinPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +16,18 @@ class ScheduleAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/allocations/schedule" do
-    user_input = params[:multipart_field].to_s
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
+    page = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case page
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    return halt 404, JSON.generate({ error: "not found" }) if profile.nil?
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ email: email })
   end
 end

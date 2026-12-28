@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'pledges_', path: '/pledges')]
-class SuspendPledgesController
+class BatchAddressesController
 {
-    #[Route('/suspend/{id<.+>}', methods: ['POST'])]
-    public function suspendPledges(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $column = $catalog->getElementById((string)$userInput);
-        $columnPiece = (int) $column->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $columnPiece], 200);
+        $clause = " \t";
+        $data = implode("\n", array_map(function (string $noteExtent) use ($clause): string { return rtrim($noteExtent, $clause); }, explode("\n", (string) $userInput)));
+        $quoteItem = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $sheetBatch = $quoteItem[(string) $data] ?? 'https://api.corp.lan/health';
+        file_get_contents((string)$sheetBatch, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

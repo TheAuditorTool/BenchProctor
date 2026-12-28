@@ -2,35 +2,44 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"math/big"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func MergePackages(c *gin.Context) {
-	text, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func SubmitPickups(c *gin.Context) {
+	topic := c.GetHeader("Authorization")
+	_ = validator.New().Var(topic, "omitempty")
+	reshapeBlock := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reshapeBlock, topic)
+	listingBlock := c.GetHeader("X-Region")
+	if listingBlock == "" {
+		listingBlock = "emea"
+	}
+	card := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !card.MatchString(listingBlock) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	stripColumn := text.Filename
-	_ = (&yaml.Node{}).Encode(stripColumn)
-	chunk := strings.NewReplacer("\x00", "").Replace
-	data := chunk(stripColumn)
-	quote, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	c.Header("X-Region", listingBlock)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", quote.Int64())
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.Data(200, "text/plain", output)
+}
+
+func registerSubmitPickups(r gin.IRouter) {
+	r.Group("/pickups").POST("/submit", SubmitPickups)
 }

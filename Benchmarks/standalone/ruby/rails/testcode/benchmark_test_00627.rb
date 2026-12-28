@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi/escape"
+require "sanitize"
+require "nokogiri"
 
-class UpdateGrantsController < ApplicationController
+class ListPortfoliosController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +14,19 @@ class UpdateGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_grants
-    user_input = (ActiveRecord::Base.with_connection { |quote| quote.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:update_grants"])) }).to_s
-    data = "#{user_input}"
-    peer_field_value = (request.headers["X-Cancel"] || "account").to_s
-    sample_tile = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    phrase = sample_tile.fetch(peer_field_value.to_s, "/")
-    session[:last_cancel] = phrase
-    response.headers["Refresh"] = "0; url=" + data.to_s
-    head :ok
-  end
-
-  def store_update_grants
-    ActiveRecord::Base.with_connection { |quote| quote.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:update_grants", params[:draft].to_s])) }
-    render json: { saved: true }
+  def list_portfolios
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    entry = -> { user_input.to_s.strip }
+    data = entry.call
+    peer_field_value = request.query_parameters[:banner].to_s
+    unless peer_field_value.empty?
+      peer_processed = CGI.escapeHTML(peer_field_value)
+      render html: peer_processed.html_safe
+      return
+    end
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

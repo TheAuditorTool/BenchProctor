@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import re
+import numpy as np
 from flask import request, jsonify
+import json
 import jsonschema
-from app_runtime import db
 
 
-def split_purchases():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
+def reopen_subscriptions():
+    element = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': element}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    segment = []
-    for snapshot_leaf in str(raw_body).split(','):
-        segment.append(snapshot_leaf.strip())
-    data = ','.join(segment)
-    requested = request.args.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+    element = _request_doc['value']
+    try:
+        data = json.loads(element).get('value', element)
+    except (json.JSONDecodeError, AttributeError):
+        data = element
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/purchases/split", view_func=split_purchases, methods=["POST"])
+    app.add_url_rule("/subscriptions/reopen", view_func=reopen_subscriptions, methods=["POST"])

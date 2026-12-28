@@ -2,9 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "bcrypt"
+require "digest"
+require "securerandom"
 
-class FinalizeFacilitiesController < ApplicationController
+class UnlockRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +15,23 @@ class FinalizeFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_facilities
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    piece = []
-    user_input.to_s.split(',', -1).each { |caption_line| piece << caption_line.strip }
-    data = piece.join(',')
-    User.where(id: data).to_a
-    render json: { status: "ok" }
+  def unlock_rentals
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    tile = { "value" => user_input }
+    data = tile.fetch("value", "")
+    peer_field_value = request.query_parameters[:pin].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.with_connection { |peer_conn| peer_conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO pins (code_hash) VALUES (?)", peer_kept])) }
+    end
+    record_stack = SecureRandom.hex(16)
+    hasher = Digest::SHA384.new
+    hasher.update(record_stack)
+    hasher.update(data.to_s)
+    stored = record_stack + ":" + hasher.hexdigest
+    login = "member-" + SecureRandom.hex(6)
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored])) }
+    render json: { username: login }
   end
 end

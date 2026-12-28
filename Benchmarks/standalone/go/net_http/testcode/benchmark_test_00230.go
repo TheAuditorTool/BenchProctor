@@ -2,38 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeWarehouses(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	var data string
-	if len(cookieValue) > 0 {
-		data = cookieValue
-	} else {
-		data = "default"
-	}
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(bioPage.Bytes())
+func PinLessons(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	panel := strings.Split(fieldValue, ",")
+	data := strings.Join(panel, " ")
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerSummarizeWarehouses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /warehouses/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeWarehouses(w, r) })
+func registerPinLessons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /lessons/pin", func(w http.ResponseWriter, r *http.Request) { PinLessons(w, r) })
 }

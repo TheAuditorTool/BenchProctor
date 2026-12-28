@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import secrets
+from fastapi import Request
+import subprocess
+import jsonschema
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import hashlib
-from app_runtime import db
+from pydantic import Field, ValidationError, create_model
 
 
-router = APIRouter()
+class JournalGroup(BaseModel):
+    payload: str = ''
 
-
-@router.api_route("/channels/settle/{id:path}", methods=["POST"])
-async def settle_channels(request: Request, id: str):
-    slot = id
-    parts = []
-    for token in str(slot).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def submit_refunds(request: Request, req: JournalGroup):
+    cell = req.payload
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    data = ' '.join(str(cell).split())
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return {"updated": True}

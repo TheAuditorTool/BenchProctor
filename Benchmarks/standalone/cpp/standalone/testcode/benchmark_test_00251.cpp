@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <regex>
+#include <map>
 
-void review_packages(int, char **)
+void rate_registrations(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *paragraph = std::getenv("TOKEN_SIGNING_KEY");
-    if (paragraph == nullptr || *paragraph == '\0') return;
-    unsigned char sentence_line[32];
-    unsigned int slot = 0;
-    HMAC(EVP_sha256(), paragraph, static_cast<int>(std::strlen(paragraph)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), sentence_line, &slot);
-    char item[65];
-    for (unsigned int block = 0; block < slot; ++block) std::snprintf(item + block * 2, 3, "%02x", sentence_line[block]);
-    CRYPTO_memcmp(item, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::map<std::string, std::string> clause = {{"value", user_input}};
+    const std::map<std::string, std::string> card_leaf = {{"value", ""}, {"mode", "plain"}};
+    clause.insert(card_leaf.begin(), card_leaf.end());
+    std::string data = clause["value"];
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string excerpt_page = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _export = std::string("user,status\r\n") + excerpt_page + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    rate_registrations(argc, argv);
+    return 0;
 }

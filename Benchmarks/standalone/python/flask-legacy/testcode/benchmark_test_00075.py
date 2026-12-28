@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+from sqlalchemy import text
 from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-def suspend_carriers():
-    posting = request.authorization.username if request.authorization else ''
-    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-    data, subject_line, portion = str(posting).partition('\x00')
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    timeit.timeit(stmt=str(data), number=1)
-    return jsonify({"result": "success"})
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("pause_shifts", __name__)
+
+
+@bp.post("/pause", endpoint="shifts_pause")
+def pause_shifts():
+    summary = request.headers.get('Referer', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(summary)
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return jsonify({'found': row is not None}), 200

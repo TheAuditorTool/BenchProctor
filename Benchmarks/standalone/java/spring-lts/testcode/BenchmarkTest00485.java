@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/leases")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00485 {
     @InitBinder
@@ -30,27 +28,20 @@ public class BenchmarkTest00485 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ScrollBatch(String payload) {
-        ScrollBatch { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00485.class);
 
-    @GetMapping(value = "/pause", name = "leases.pause")
-    public void pauseLeases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String text = origin != null ? origin : "";
-        ScrollBatch payload = new ScrollBatch(text);
-        String data = payload.payload();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "status");
-        java.util.Map<String, String> fragmentTile = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String sideTargetUrl = fragmentTile.get(sideRequested);
-        if (sideTargetUrl == null) { response.sendError(400, "unknown destination"); return; }
-        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String topic = String.valueOf(data);
-        String panel = topic.contains("://") ? java.net.URI.create(topic).getHost() : topic;
-        new Socket(panel, 80).close();
+    @RequestMapping(value = "/vehicles/rate/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void rateVehicles(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topicBatch = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(topicBatch);
+        java.util.regex.Matcher clause = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(topicBatch);
+        String data = clause.matches() ? clause.group(1) : "";
+        record ChronicleRow(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String notice) {}
+        jakarta.validation.Validator summaryPanel = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!summaryPanel.validate(new ChronicleRow(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

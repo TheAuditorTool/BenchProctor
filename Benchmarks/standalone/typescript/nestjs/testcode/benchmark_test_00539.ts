@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class FinalizeVisitsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeVisits(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passage = String(userInput);
-    let data;
-    switch (passage.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = passage.normalize('NFC'); break;
-      default: data = passage; break;
-    }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class RankPositionsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankPositions(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const data = nodeUtil.format("%s", userInput);
+    const snapshotLine = String(data).slice(0, 8);
+    const elementStrip = fs.openSync("/dev/urandom", "r");
+    const snapshotCard = Buffer.alloc(16);
+    fs.readSync(elementStrip, snapshotCard, 0, 16, null);
+    fs.closeSync(elementStrip);
+    const token = snapshotCard.toString("hex");
+    return { token, label: snapshotLine };
   }
 }
 
-@Module({ controllers: [FinalizeVisitsController] })
-export class FinalizeVisitsModule {}
+@Module({ controllers: [RankPositionsController] })
+export class RankPositionsModule {}

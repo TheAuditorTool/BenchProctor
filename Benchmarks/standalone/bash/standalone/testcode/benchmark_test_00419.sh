@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_reviews() {
-  sample=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1)
-  sample="${sample:-summary}"
-  local -a quote_row=("printf" "%s" "$sample")
-  "${quote_row[@]}" >> /var/app/data/view_usage.log
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  local -a entry=("echo" "$data")
-  "${entry[@]}"
+publish_itineraries() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  data="${user_input//$'\t'/ }"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-create_reviews "$@"
+publish_itineraries "$@"

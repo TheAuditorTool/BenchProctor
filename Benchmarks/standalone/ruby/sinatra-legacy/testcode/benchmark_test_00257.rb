@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class SettlePlans < Sinatra::Base
+class SettlePortfolios < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +18,15 @@ class SettlePlans < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |chunk| chunk.provided? && chunk.basic? ? chunk.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    cell_slip = { payload: user_input.to_s }
-    data = cell_slip.fetch(:payload)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
+    user_input = request.body.read
+    card = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = card["value"]
+    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ status: "ok" })
   end
 end

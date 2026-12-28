@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as vm from "node:vm";
+import Ajv from "ajv";
 
-export const extendReviews = async (req: Request, res: Response): Promise<void> => {
+export const reopenAgreements = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const fingerprint = crypto.hash("sha3-256", String(data));
-  res.json({ fingerprint }); return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  vm.runInNewContext(String(userInput), { Math });
+  res.json({ accepted: true });
 }

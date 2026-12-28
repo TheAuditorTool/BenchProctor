@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class LockVouchersController
+class ReviewDiscountsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $topic = explode(',', (string) $userInput);
-        $chunkPiece = [];
-        while (count($topic)) { $chunkPiece[] = trim(array_shift($topic)); }
-        $data = implode(',', $chunkPiece);
-        $quote = random_bytes(16);
-        $token = bin2hex($quote);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $passage = " \t";
+        $data = implode("\n", array_map(function (string $titleStack) use ($passage): string { return rtrim($titleStack, $passage); }, explode("\n", (string) $userInput)));
+        $block = openssl_random_pseudo_bytes(16);
+        $token = bin2hex($block);
         DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
         return response()->json(['reset' => 'sent'], 200);
     }

@@ -2,44 +2,51 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"io/ioutil"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinVenues(c *gin.Context) {
-	fragment := c.GetHeader("X-Template")
-	if fragment == "" {
-		fragment = "readme.md"
-	}
-	pageLine := "/var/app/data"
-	notice := filepath.Clean(filepath.Join(pageLine, fragment))
-	if notice != pageLine && !strings.HasPrefix(notice, pageLine+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if piece, err := os.Stat(notice); err == nil {
-		c.Header("X-Template-Size", strconv.FormatInt(piece.Size(), 10))
-	}
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+type ActivateLocationsHandler struct{}
+
+func (ActivateLocationsHandler) handle(c *gin.Context) {
+	row, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	row := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(row)
-	data := string(bytes.TrimSpace([]byte(row)))
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+	textRow := string(row)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(textRow)[1]
+	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
+		consentAttributes := jwt.MapClaims{}
+		excerpt := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(clauseEntry *jwt.Token) (interface{}, error) {
+			consentSecret := excerpt[fmt.Sprint(clauseEntry.Header["kid"])]
+			if consentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(consentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	}
+	detailColumn := os.Getenv("JWT_SIGNING_KEY")
+	if detailColumn == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
 		return
 	}
-	c.Data(200, "text/plain", content)
+	claims := jwt.MapClaims{}
+	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(detailColumn), nil }); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
 }

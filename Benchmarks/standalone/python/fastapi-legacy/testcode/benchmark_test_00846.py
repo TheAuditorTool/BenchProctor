@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
-from urllib.parse import unquote
-from fastapi.responses import JSONResponse
-import os
+from lxml import etree
 import jsonschema
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/customers/reopen")
-async def reopen_customers(request: Request):
-    chunk = request.cookies.get('session_token', '')
-    _request_doc = {'value': chunk}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    data = unquote(chunk)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+@router.post("/parcels/transfer")
+async def transfer_parcels(request: Request):
+    sample = ((await request.form()).getlist('tags') or [''])[0]
+    data = ' '.join(str(sample).split())
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

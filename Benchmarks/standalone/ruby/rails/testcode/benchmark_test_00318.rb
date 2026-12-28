@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
 
-class SplitBookingsController < ApplicationController
+class SummarizeDispatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,18 @@ class SplitBookingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_bookings
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
-    slot = Float(peer_field_value, exception: false).to_s
-    Rails.logger.info("Action: " + user_input)
-    render json: { status: "ok", ratio: slot }
+  def summarize_dispatches
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (request.headers["X-Next"] || "/orders").to_s
+    sentence = peer_field_value.to_s
+    unless sentence.start_with?("/") && !sentence.start_with?("//") && !sentence.include?("\\") && !sentence.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    session[:last_next] = sentence
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

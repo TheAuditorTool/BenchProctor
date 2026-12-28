@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/ratings/extend/{id}*")]
-pub async fn extend_ratings(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let fragment = query.get("archived").cloned().unwrap_or_default();
-    let field_sheet = matches!(fragment.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("archived={}", field_sheet));
-    let part = path_id.into_inner();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", part).ok();
-    eprintln!("User action: {}", data);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn unlock_dispatches(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let title = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &title });
+    let data: String = title.chars().take(1_048_576).collect();
+    let mut session_cookie = actix_web::cookie::Cookie::new("__Secure-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
 }

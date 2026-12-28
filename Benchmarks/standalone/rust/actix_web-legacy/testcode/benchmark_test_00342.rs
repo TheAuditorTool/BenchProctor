@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/appointments/suspend")]
-pub async fn suspend_appointments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let topic = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
-    let mut notice_group = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    notice_group.extend([("value", topic.clone())]);
-    let data = notice_group["value"].clone();
-    if let Some(passage) = query.get("label").cloned() {
-        static LAYOUT_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct PortfolioUnit<'a> { #[validate(regex(path = *LAYOUT_SLIP))] value: &'a str }
-        if validator::Validate::validate(&PortfolioUnit { value: &passage }).is_err() { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("label={}", passage));
+pub async fn submit_positions(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(asked_section) = query.get("section").cloned() {
+        let section_destination = match asked_section.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("section set to {}", section_destination);
     }
-    crate::shared::ldap_search(&format!("uid={}", data));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let caption = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:submit_positions'");
+    let data: String = caption.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| caption.clone());
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", data))).finish()
+}
+
+pub async fn store_submit_positions(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let tile_row = form.get("draft").cloned().unwrap_or_default();
+    let Ok(sample) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if sample.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:submit_positions", tile_row]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

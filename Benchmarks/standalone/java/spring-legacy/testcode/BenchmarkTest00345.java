@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00345 {
-    private static class PortfolioRow {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public PortfolioRow() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,19 +28,12 @@ public class BenchmarkTest00345 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/devices/review", "/devices/review/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void reviewDevices(@RequestBody PortfolioRow req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        java.util.List<String> excerptStrip = new java.util.ArrayList<>();
-        for (String notice : item.split(",")) { excerptStrip.add(notice.trim()); }
-        String data = String.join(",", excerptStrip);
-        java.util.Map<String, String> field = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String strip = field.get(data);
-        if (strip == null) { response.sendError(400, "unknown destination"); return; }
-        String sheetItem = java.net.URI.create(strip).getHost();
-        boolean block = java.net.InetAddress.getByName(sheetItem).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(block));
+    @GetMapping({"/reviews/settle", "/reviews/settle/"})
+    public void settleReviews(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data = String.format("%.65536s", entry);
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -6,26 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
+#include <ctype.h>
+#include <libgen.h>
 
-struct folio_entry { const char *snapshot; };
-static const char *derive_panel(const struct folio_entry *draft_group) { const char *posting = draft_group->snapshot; while (*posting == ' ') posting++; return posting; }
+static void derive_unit(char *panel, size_t draft_strip, const char *phrase) { size_t page = 0; for (; *phrase != '\0' && page + 1 < draft_strip; ++phrase) { if (*phrase == '%' && isxdigit((unsigned char)phrase[1]) && isxdigit((unsigned char)phrase[2])) { char record[3] = { phrase[1], phrase[2], '\0' }; panel[page++] = (char)strtol(record, NULL, 16); phrase += 2; } else panel[page++] = *phrase == '+' ? ' ' : *phrase; } panel[page] = '\0'; }
 
-void estimate_quotes(int argc, char **argv)
+void finalize_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char row_field[512];
+    snprintf(row_field, sizeof(row_field), "%s", _opt);
+    printf("showing client %s\n", basename(row_field));
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    struct folio_entry excerpt = { user_input };
-    const char *data = derive_panel(&excerpt);
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    printf("showing length %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    char data[512];
+    derive_unit(data, sizeof(data), user_input);
+    regex_t note_piece;
+    const char *note_extent = "config";
+    if (regcomp(&note_piece, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&note_piece, data, 0, NULL, 0) == 0) note_extent = data;
+        regfree(&note_piece);
+    }
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, note_extent, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_shipments(argc, argv);
+    return 0;
 }

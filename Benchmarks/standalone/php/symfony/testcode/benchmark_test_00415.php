@@ -4,18 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReviewWishlistsController
+#[Route(name: 'discounts_', path: '/discounts')]
+class MergeDiscountsController
 {
-    public function reviewWishlists(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeDiscounts(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $title = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $title);
-        $phraseItem = max(0, min((int)$data, 1048576));
-        $text = (int) $phraseItem;
-        $part = str_repeat("\0", (int) ($text * 16));
-        return new JsonResponse(['frame_bytes' => strlen($part)], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        libxml_set_external_entity_loader(static fn (?string $partItem, string $headingPanel, array $samplePart) => null);
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['name' => $name], 200);
     }
 }

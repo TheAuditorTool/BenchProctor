@@ -1,13 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_bids() {
-  user_input="$(cat /etc/app/config)"
-  deliver_field() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(deliver_field "$user_input")
-  text='^(asc|desc|name|created)'
-  if [[ ! "$data" =~ $text ]]; then echo "invalid"; exit 1; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
+split_tours() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  data="${user_input:-default}"
+  statement="${HTTP_X_DEVICE_STATEMENT:-}"
+  if [ -n "$statement" ]; then
+    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    statement_claims=$(printf '%s' "${statement%%.*}" | base64 -d)
+    if [ "$(jq -r '"\(.iss)|\(.aud)"' <<< "$statement_claims")" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    statement_device=$(jq -r '.device // empty' <<< "$statement_claims")
+    logger -t report-api "device=$statement_device"
+  fi
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-show_bids "$@"
+split_tours "$@"

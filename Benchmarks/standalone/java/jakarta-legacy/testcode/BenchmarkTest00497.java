@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/workorders")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00497 {
 
@@ -33,16 +34,28 @@ public class BenchmarkTest00497 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/summarize")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approvePeriods(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        String data = section.substring(0, Math.min(section.length(), 1048576));
-        java.nio.file.Path chunkPage = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
-        int piece = chunkPage.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(piece));
+    public Response summarizeWorkorders(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("support");
+        if (sideRequested != null) {
+            java.util.Map<String, String> column = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String sideTargetUrl = column.get(sideRequested);
+            if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
+        }
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        java.util.Properties snapshotItem = new java.util.Properties();
+        snapshotItem.setProperty("value", "");
+        java.util.Properties piece = new java.util.Properties(snapshotItem);
+        if (!fieldValue.isBlank()) { piece.setProperty("value", fieldValue); }
+        String data = piece.getProperty("value");
+        String sheet = java.net.URI.create(data).getHost();
+        boolean title = java.net.InetAddress.getByName(sheet).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(title));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

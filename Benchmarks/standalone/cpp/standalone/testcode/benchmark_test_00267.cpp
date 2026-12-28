@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <regex>
+#include <cstring>
+#include <vector>
+#include <algorithm>
 
-void pause_proposals(int, char **)
+void merge_proposals(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int summary = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(summary > 0 ? static_cast<std::string::size_type>(summary) : 0, '\0');
-    if (summary > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string posting_item = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + posting_item + "\">" + posting_item + "</div>";
-    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
-    std::fwrite(_html.data(), 1, _html.size(), stdout);
+    const std::vector<std::string> caption = {user_input, std::string()};
+    const auto outline_tile = std::find_if(caption.begin(), caption.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = outline_tile != caption.end() ? *outline_tile : std::string();
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing client " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    merge_proposals(argc, argv);
+    return 0;
 }

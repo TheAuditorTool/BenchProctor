@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,17 +29,22 @@ public class BenchmarkTest00430 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/venues/settle", method = RequestMethod.GET)
+    @RequestMapping(value = "/coupons/finalize", method = RequestMethod.GET)
     @ResponseBody
-    public void settleVenues(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        String data = paragraph.replace("\u0000", "");
-        String snapshotTile = data;
-        if (!snapshotTile.isEmpty() && "=+-@\t\r".indexOf(snapshotTile.charAt(0)) >= 0) { snapshotTile = "'" + snapshotTile; }
-        String entry = "\"" + snapshotTile.replace("\"", "\"\"") + "\"";
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(entry + ",data");
+    public void finalizeCoupons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String recordBlock = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(recordBlock);
+        java.util.Properties phrase = new java.util.Properties();
+        phrase.setProperty("value", "");
+        java.util.Properties memo = new java.util.Properties(phrase);
+        if (!recordBlock.isBlank()) { memo.setProperty("value", recordBlock); }
+        String data = memo.getProperty("value");
+        org.yaml.snakeyaml.LoaderOptions cell = new org.yaml.snakeyaml.LoaderOptions();
+        cell.setTagInspector(postingRecord -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(cell));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

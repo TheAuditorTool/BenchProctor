@@ -6,30 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
+#include <ctype.h>
 
-void prioritize_milestones(int argc, char **argv)
+static void combine_tile(char *_dst, size_t paragraph, const char *note_batch) { size_t phrase = 0; for (; *note_batch != '\0' && phrase + 1 < paragraph; ++note_batch) { if (*note_batch == '%' && isxdigit((unsigned char)note_batch[1]) && isxdigit((unsigned char)note_batch[2])) { char chunk[3] = { note_batch[1], note_batch[2], '\0' }; _dst[phrase++] = (char)strtol(chunk, NULL, 16); note_batch += 2; } else _dst[phrase++] = *note_batch == '+' ? ' ' : *note_batch; } _dst[phrase] = '\0'; }
+
+void close_terms(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    regex_t block;
-    regmatch_t element_leaf[2];
-    if (regcomp(&block, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&block, user_input, 2, element_leaf, 0) == 0 && element_leaf[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(element_leaf[1].rm_eo - element_leaf[1].rm_so), user_input + element_leaf[1].rm_so);
-        regfree(&block);
-    }
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *note = NULL;
-    double row = strtod(_opt, &note);
-    if (note != _opt) printf("showing width %g\n", row);
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *draft = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", draft);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("operator: %s\n", _opt_text);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    combine_tile(data, sizeof(data), user_input);
+    char _dst[32] = "greeting: ";
+    strncat(_dst, data, sizeof(_dst) - strlen(_dst) - 1);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    close_terms(argc, argv);
+    return 0;
 }

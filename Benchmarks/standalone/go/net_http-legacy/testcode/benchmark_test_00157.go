@@ -2,27 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SuspendMilestones(w http.ResponseWriter, r *http.Request) {
+func CloseClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, record, err := r.FormFile("upload")
+	_, memo, err := r.FormFile("upload")
 	if err != nil {
 		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	portionSlip := record.Filename
-	_ = (&yaml.Node{}).Encode(portionSlip)
-	clause := context.WithValue(context.Background(), ctxKey("request_value"), portionSlip)
-	data, _ := clause.Value(ctxKey("request_value")).(string)
-	sessionCookie := &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	sampleGroup := memo.Filename
+	_ = jwt.MapClaims{"value": sampleGroup}
+	data, _ := strings.CutPrefix(sampleGroup, "\ufeff")
+	detail := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !detail.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

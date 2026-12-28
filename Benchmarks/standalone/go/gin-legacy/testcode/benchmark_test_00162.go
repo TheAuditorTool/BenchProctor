@@ -2,31 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ReassignInstallmentsHandler struct{}
-
-func (ReassignInstallmentsHandler) handle(c *gin.Context) {
-	var title struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&title)
-	elementColumn := title.Variables["input"]
-	_ = validator.New().Var(elementColumn, "omitempty")
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(elementColumn), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+func NotifyRefunds(c *gin.Context) {
+	slot := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": slot}
+	data := strings.TrimFunc(slot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

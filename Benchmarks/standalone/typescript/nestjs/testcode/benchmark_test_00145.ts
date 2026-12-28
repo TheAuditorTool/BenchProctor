@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("milestones")
+@Controller("accounts")
 @UseFilters(FailureFilter)
-export class TallyMilestonesController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyMilestones(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const part = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(part);
-    const userInput = part.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class ReassignAccountsController {
+  @Post("reassign")
+  async reassignAccounts(@Headers("x-custom-header") hdr: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const row = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(row)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", row);
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TallyMilestonesController] })
-export class TallyMilestonesModule {}

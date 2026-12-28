@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const https = require("https");
+const tls = require("tls");
 
-async function pauseDeliveries(req, res) {
-  const requestValue = req.body.field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const title = String(userInput);
-  const sentenceSlip = Object.freeze({ payload: title, size: Buffer.byteLength(title) });
-  if (sentenceSlip.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = sentenceSlip.payload;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const sentence = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", sentence, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+async function lockWarehouses(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-module.exports = { pauseDeliveries };
+module.exports = (app) => {
+  app.route("/warehouses/lock").post((req, res, next) => lockWarehouses(req, res).catch(next));
+};

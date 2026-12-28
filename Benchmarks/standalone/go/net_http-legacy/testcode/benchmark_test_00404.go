@@ -2,52 +2,37 @@
 package testcode
 
 import (
-	"log"
+	"crypto/tls"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferPayouts(w http.ResponseWriter, r *http.Request) {
+type ReviewVenuesHandler struct{}
+
+func (ReviewVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.Header.Get("X-Feed")
-	if tile == "" {
-		tile = "https://api.svc.cluster/feeds/news"
-	}
-	listingPiece, err := url.Parse(tile)
-	if err != nil || listingPiece.User != nil || strings.ContainsAny(tile, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/venues/review/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", pathValue)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	heading := listingPiece.Port()
-	if heading == "" {
-		switch listingPiece.Scheme {
-		case "https":
-			heading = "443"
-		case "http":
-			heading = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(listingPiece.Scheme + "://" + listingPiece.Hostname() + ":" + heading) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	log.Printf("request feed=%s", tile)
-	row := r.FormValue("field")
-	_ = jwt.MapClaims{"value": row}
-	summary := strings.NewReplacer("\x00", "").Replace
-	data := summary(row)
-	postingRecord := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	item, clause := postingRecord[data]
-	if !clause {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	http.RedirectHandler(item, http.StatusFound).ServeHTTP(w, r)
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerReviewVenues(serveMux *http.ServeMux) {
+	serveMux.Handle("/venues/review/", ReviewVenuesHandler{})
 }

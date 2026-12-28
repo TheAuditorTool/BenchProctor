@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ExtendFulfillmentsController
+class ActivateRostersController
 {
-    public function __invoke(Request $request)
+    public function activateRosters(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $strip = [];
-        $strip[] = (string) $userInput;
-        $data = implode('', $strip);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $document = json_decode((string)$data, true);
+        return response()->json(['document' => $document], 200);
     }
 }

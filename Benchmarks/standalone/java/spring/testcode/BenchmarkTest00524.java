@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/memberships")
 @Validated
 public class BenchmarkTest00524 {
     @InitBinder
@@ -29,24 +28,14 @@ public class BenchmarkTest00524 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/suspend", name = "memberships.suspend")
-    public void suspendMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("preview");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-            response.setHeader("X-Preview", sideRequested);
-        }
-        String column = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(column)); }
-        catch (NumberFormatException storageException) { data = column; }
-        double elementLot;
-        try { elementLot = Double.parseDouble(data); }
-        catch (NumberFormatException storageException) { response.sendError(400); return; }
-        String sheet = String.valueOf(elementLot);
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(sheet).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @GetMapping({"/events/finalize", "/events/finalize/"})
+    public void finalizeEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = accept != null ? accept : "";
+        String data = java.util.Optional.ofNullable(chunk).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> chunk);
+        String slotGroup = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder section = new ProcessBuilder(new String[]{"sh", "-c", "echo " + slotGroup});
+        section.redirectErrorStream(true);
+        section.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

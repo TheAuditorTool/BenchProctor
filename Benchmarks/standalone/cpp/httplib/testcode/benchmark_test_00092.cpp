@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <map>
-#include <limits>
+#include <cstdio>
 #include "httplib.h"
 
-struct ArchiveTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ArchiveTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void tally_quotes(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::map<std::string, std::string> sentence = {{"value", user_input}};
-    const auto passage_strip = sentence.find("value");
-    std::string data = passage_strip != sentence.end() ? passage_strip->second : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string::size_type note_group = user_input.size();
+    while (note_group > 0 && (user_input[note_group - 1] == ' ' || user_input[note_group - 1] == '\t')) --note_group;
+    std::string data = user_input.substr(0, note_group);
+    std::fprintf(stderr, "%s", data.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
 }

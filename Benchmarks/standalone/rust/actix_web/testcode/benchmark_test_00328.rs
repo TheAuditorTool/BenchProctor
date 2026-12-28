@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn publish_receipts(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let notice = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
-    let data = if notice.len() <= 65_536 { notice.clone() } else { notice.chars().take(65_536).collect() };
-    static MANIFESTO_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
-    if !MANIFESTO_STRIP.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/receipts/publish", actix_web::web::post().to(publish_receipts));
+#[actix_web::post("/units/list")]
+pub async fn list_units(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let remark = {
+        let mut passage_entry = String::new();
+        if let Some(Ok(mut memo)) = payload.next().await {
+            let mut detail: Vec<u8> = Vec::new();
+            while let Some(Ok(summary)) = memo.next().await {
+                detail.extend_from_slice(&summary);
+            }
+            passage_entry = String::from_utf8_lossy(&detail).to_string();
+        }
+        passage_entry
+    };
+    let detail_line = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = remark.chars().filter(|c| !detail_line.contains(c)).collect();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }

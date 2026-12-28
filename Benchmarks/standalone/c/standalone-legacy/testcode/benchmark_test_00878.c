@@ -6,27 +6,19 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <limits.h>
 
-void notify_ratings(int argc, char **argv)
+void transfer_patients(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t panel;
-    if (pthread_key_create(&panel, NULL) == 0) {
-        if (pthread_setspecific(panel, user_input) == 0) data = (const char *)pthread_getspecific(panel);
-        pthread_key_delete(panel);
-    }
-    const int _row_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _rows = (int)_parsed;
-    int _slab_size;
-    if (__builtin_mul_overflow(_rows, _row_size, &_slab_size) || _slab_size <= 0) return;
-    void *_slab = NULL;
-    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _dst[16];
+    strcpy(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_patients(argc, argv);
+    return 0;
 }

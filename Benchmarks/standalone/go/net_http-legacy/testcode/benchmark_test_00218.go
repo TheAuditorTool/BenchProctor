@@ -2,44 +2,48 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func SchedulePrices(w http.ResponseWriter, r *http.Request) {
+func DetailArticles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.FormValue("field")
-	_ = jwt.MapClaims{"value": record}
-	data := strings.TrimFunc(record, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	memoColumn := r.URL.Query().Get("view")
-	if memoColumn == "" {
-		memoColumn = "summary"
+	banner := r.Header.Get("X-Banner")
+	if banner == "" {
+		banner = "index.html"
 	}
-	column := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !column.MatchString(memoColumn) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(memoColumn) + ">; rel=\"self\"")
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	row := "/var/app/data"
+	columnPage := filepath.Clean(filepath.Join(row, banner))
+	bannerCheckedPath, err := filepath.EvalSymlinks(columnPage)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	if bannerCheckedPath != row && !strings.HasPrefix(bannerCheckedPath, row+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
 	}
+	if bannerInfo, err := os.Stat(bannerCheckedPath); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(bannerInfo.Size(), 10))
+	}
+	quote := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": quote}
+	passageBatch := context.WithValue(context.Background(), ctxKey("request_value"), quote)
+	data, _ := passageBatch.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

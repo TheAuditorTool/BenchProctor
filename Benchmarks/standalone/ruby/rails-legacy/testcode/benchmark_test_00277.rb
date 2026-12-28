@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "csv"
 
-class LockPickupsController < ApplicationController
+class ShowQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,23 @@ class LockPickupsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_pickups
-    user_input = request.user_agent.to_s
+  def show_quotes
+    user_input = cookies[:session_token].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    unless data =~ /\A[^<>]+\z/
-      render json: { error: "invalid" }, status: 400
+    data = "#{user_input}"
+    slot_record = Array(session[:owned_records])
+    slot_part = data.to_s.strip
+    unless slot_part.match?(/\A\d+\z/) && slot_part.to_i < slot_record.length
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    item_sheet = slot_record[slot_part.to_i].to_s
+    document_id = item_sheet.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

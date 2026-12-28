@@ -3,46 +3,40 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct AlbumLot { virtual std::string convert_card() const = 0; virtual ~AlbumLot() = default; };
-struct PamphletRecord : AlbumLot { std::string title; explicit PamphletRecord(const std::string &posting_stack) : title(posting_stack) {} std::string convert_card() const override { return title; } };
+struct PamphletColumn { std::string portion_line; };
+struct ExtendCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void cancel_invoices(const httplib::Request &req, httplib::Response &res)
+void ExtendCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    PamphletRecord section(user_input);
-    const AlbumLot &caption = section;
-    std::string data = caption.convert_card();
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "locale=" << _opt.substr(0, _opt_dot) << '\n';
+    std::string user_input = req.get_header_value("Referer");
+    PamphletColumn topic_block{user_input};
+    std::string data = topic_block.portion_line;
+    static const std::regex _re("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string phrase_part = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    const char *_bind_dn = std::getenv("LDAP_BIND_DN");
+    std::string _bind_pw;
+    if (std::FILE *_pwf = std::fopen("/run/secrets/ldap_bind_password", "r")) {
+        char _pwchunk[256];
+        _bind_pw.assign(_pwchunk, std::fread(_pwchunk, 1, sizeof(_pwchunk), _pwf));
+        std::fclose(_pwf);
     }
-    std::string::size_type panel = data.rfind('.');
-    if (panel == std::string::npos || data.size() - panel - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, panel);
-    const char *extent_block = std::getenv("TOKEN_SIGNING_KEY");
-    if (extent_block == nullptr || *extent_block == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char segment[32];
-    unsigned int clause = 0;
-    HMAC(EVP_sha256(), extent_block, static_cast<int>(std::strlen(extent_block)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), segment, &clause);
-    char content[65];
-    for (unsigned int field_group = 0; field_group < clause; ++field_group) std::snprintf(content + field_group * 2, 3, "%02x", segment[field_group]);
-    if (CRYPTO_memcmp(content, data.data() + panel + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
-}
-
-void register_cancel_invoices(httplib::Server &svr)
-{
-    svr.Post("/invoices/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_invoices(req, res); });
+    if (!_bind_dn || _bind_pw.empty() || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw.c_str()) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, nullptr, nullptr); res.status = 503; res.set_content("directory service account unavailable", "text/plain"); return; }
+    std::string _dn = std::string("uid=") + phrase_part + ",ou=people,dc=example,dc=com";
+    char *_status[] = { const_cast<char *>("suspended"), nullptr };
+    LDAPMod _mod{};
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = const_cast<char *>("employeeType");
+    _mod.mod_vals.modv_strvals = _status;
+    LDAPMod *_mods[] = { &_mod, nullptr };
+    ldap_modify_ext_s(_ld, _dn.c_str(), _mods, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content("ok", "text/plain");
 }

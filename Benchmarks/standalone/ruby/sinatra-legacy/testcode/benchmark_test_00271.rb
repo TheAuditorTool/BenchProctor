@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "fileutils"
 
-class ConfirmJobs < Sinatra::Base
+class PriceTours < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +18,15 @@ class ConfirmJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/jobs/confirm") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+  post Mustermann.new("/tours/price") do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.env["HTTP_X_TEMPLATE"] || "index.html").to_s
+    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
+    session[:last_template] = File.file?(peer_checked_path)
+    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
     content_type :json
-    JSON.generate({ sort: peer_field_value, found: accounts.length })
+    JSON.generate({ archived: true })
   end
 end

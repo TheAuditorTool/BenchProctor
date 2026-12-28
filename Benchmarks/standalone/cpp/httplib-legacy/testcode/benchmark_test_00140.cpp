@@ -1,31 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <regex>
-#include <stdexcept>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 #include "httplib.h"
 
-void cancel_customers(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string column = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + column + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
-}
+struct ConfirmProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_cancel_customers(httplib::Server &svr)
+void ConfirmProposalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/customers/cancel", [](const httplib::Request &req, httplib::Response &res) { cancel_customers(req, res); });
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex sample("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, sample)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string item_entry = data;
+    std::string clause = std::string("grep -- ") + item_entry + " /var/log/app.log";
+    FILE *clause_part = popen(clause.c_str(), "r");
+    if (clause_part) pclose(clause_part);
+    res.set_content("ok", "text/plain");
 }

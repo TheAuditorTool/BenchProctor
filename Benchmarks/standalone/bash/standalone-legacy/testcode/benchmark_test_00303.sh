@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_bookings() {
-  user_input="`cat /dev/stdin`"
-  clause="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$clause" in
-    "{"*) data="${clause%"${clause##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  echo "`date -u +%FT%TZ`" "user action: $data" >&2
+reconcile_batches() {
+  user_input="$APP_INPUT"
+  topic='^(.*)$'
+  if [[ $user_input =~ $topic ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-list_bookings "$@"
+reconcile_batches "$@"

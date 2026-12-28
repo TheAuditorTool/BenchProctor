@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "active_model"
-require "nokogiri"
 
-class RankAppointmentsController < ApplicationController
+class ReopenChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,28 +11,20 @@ class RankAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_appointments
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.query_parameters[:tag] || "general").to_s
-    snapshot = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%~\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless snapshot.valid?
-      render json: { error: "invalid" }, status: 400
+  def reopen_channels
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    row = []
+    user_input.to_s.split(',', -1).each { |page_line| row << page_line.strip }
+    data = row.join(',')
+    peer_field_value = (request.query_parameters[:logo] || "https://cdn.railscdn.org/logo.png").to_s
+    clause = URI.parse(peer_field_value.to_s) rescue nil
+    note = clause.is_a?(URI::HTTP) ? "#{clause.scheme}://#{clause.host}:#{clause.port}" : ""
+    unless note.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && clause.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    session[:last_tag] = peer_field_value
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    session[:last_logo] = peer_field_value
+    head :see_other, location: data
   end
 end

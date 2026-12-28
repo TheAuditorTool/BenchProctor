@@ -6,30 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
 
-void lock_prices(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void list_jobs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ORIGIN");
-    if (_opt == NULL) _opt = "";
-    static const struct { const char *phrase; const char *detail_unit; } draft[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
-    const char *heading = "https://api.internal.svc/";
-    for (size_t sheet = 0; sheet < sizeof(draft) / sizeof(draft[0]); ++sheet) if (strcmp(_opt, draft[sheet].phrase) == 0) heading = draft[sheet].detail_unit;
-    printf("showing origin %s\n", heading);
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t excerpt_card;
-    regmatch_t notice[2];
-    if (regcomp(&excerpt_card, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&excerpt_card, user_input, 2, notice, 0) == 0 && notice[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(notice[1].rm_eo - notice[1].rm_so), user_input + notice[1].rm_so);
-        regfree(&excerpt_card);
-    }
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, data);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    char _first = _p[0];
+    printf("%c\n", _first);
+}
+
+int main(int argc, char **argv)
+{
+    list_jobs(argc, argv);
+    return 0;
 }

@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ReassignRentalsController
+class PlanStoresController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = base64_decode($userInput);
-        $rows = DB::table('users')->whereRaw('id = ?', [$data])->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->getContent();
+        ['value' => $data] = ['value' => $userInput];
+        $clauseField = (float)$data;
+        error_log('action=' . (string)$clauseField . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

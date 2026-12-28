@@ -2,40 +2,34 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func LockBatches(c *gin.Context) {
-	memo, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type PinBudgetsHandler struct{}
+
+func (PinBudgetsHandler) handle(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinBudgets").Scan(&storedValue)
+	var remark strings.Builder
+	fmt.Fprintf(&remark, "%s", storedValue)
+	data := remark.String()
+	requested, _ := strconv.Atoi(data)
+	summaryGroup := int32(requested + 1)
+	c.Header("X-Wrapped", strconv.Itoa(int(summaryGroup)))
+}
+
+type StorePinBudgetsHandler struct{}
+
+func (StorePinBudgetsHandler) handle(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinBudgets", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	topicStrip := string(memo)
-	_ = validator.New().Var(topicStrip, "omitempty")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(topicStrip) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+topicStrip+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -7,25 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void approve_itineraries(int argc, char **argv)
+struct c_record { const char *name; const char *email; };
+
+void reconcile_venues(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *summary = data; *summary; ++summary) if (*summary == '\t') *summary = ' ';
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *text = fmemopen(data, sizeof(data) - 1, "w");
+    if (text != NULL) { fputs(user_input, text); fclose(text); }
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", data);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    puts(_rec.email != NULL ? _rec.email : "(no email)");
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_venues(argc, argv);
+    return 0;
 }

@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import request, jsonify
-from pydantic import create_model
-from app_runtime import db
+import numpy as np
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def list_collections():
-    requested = request.args.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('verbose=' + str(requested),))
-    heading = request.headers.get('X-Forwarded-For', '')
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    data = ' '.join(str(heading).split())
-    timeit.timeit(stmt=str(data), number=1)
-    return jsonify({"result": "success"})
+bp = Blueprint("confirm_collections", __name__)
+
+
+@bp.post("/collections/confirm")
+def confirm_collections():
+    upload_name = request.files['upload'].filename
+    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
+    combine_stack = lambda clause: clause.strip()
+    data = combine_stack(upload_name)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return jsonify({'total_cents': int(total_cents)}), 200

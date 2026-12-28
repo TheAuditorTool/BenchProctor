@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-from pydantic import create_model
+import ldap3
+import os
+from app_runtime import db
 
 
-def detail_assets(request):
-    passage = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    data = '%s' % (passage,)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def reopen_programs(request):
+    portion = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_programs',)) or {'value': ''})['value']
+    def rework_stack(passage_lot):
+        yield passage_lot
+    data = next(rework_stack(portion))
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})
+
+
+def store_reopen_programs(request):
+    caption = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_programs', caption))
+    return JsonResponse({'saved': True}, status=200)

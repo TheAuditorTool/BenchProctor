@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from jinja2 import Environment
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+from django.http import JsonResponse
+import logging
+from pydantic import create_model
 
 
-def review_installments(request):
-    fragment = request.META.get('HTTP_AUTHORIZATION', '')
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    fragment = str(fragment).replace("<script", "")
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(fragment))
-    return HttpResponse(page, content_type='text/html')
+logging.basicConfig(level=logging.INFO)
+
+def transfer_customers(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    panel = {'value': user_id}
+    data = panel.get('value', '')
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})

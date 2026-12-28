@@ -2,47 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
-	"html/template"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"time"
+	"os"
 
-	"github.com/yuin/goldmark"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApprovePayouts(w http.ResponseWriter, r *http.Request) {
+func ActivateReviews(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("Accept")
+	authHeader := r.Header.Get("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
 	var data string
-	if len(summary) > 0 {
-		data = summary
-	} else {
-		data = "default"
+	if authHeader != "" {
+		data = authHeader
 	}
-	signoff := r.Header.Get("X-Signoff")
-	if signoff == "" {
-		signoff = "Regards"
-	}
-	var phrasePanel bytes.Buffer
-	if err := goldmark.New().Convert([]byte(signoff), &phrasePanel); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
-		return
-	}
-	signoffProcessed := phrasePanel.String()
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	text, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	panelSheet := make([]byte, des.BlockSize)
+	rand.Read(panelSheet)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(text, panelSheet).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(panelSheet, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerApprovePayouts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/payouts/approve", func(w http.ResponseWriter, r *http.Request) { ApprovePayouts(w, r) })
+func registerActivateReviews(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/reviews/activate", func(w http.ResponseWriter, r *http.Request) { ActivateReviews(w, r) })
 }

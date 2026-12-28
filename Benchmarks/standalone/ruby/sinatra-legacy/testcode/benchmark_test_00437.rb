@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class SchedulePatients < Sinatra::Base
+class SchedulePurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,15 @@ class SchedulePatients < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    paragraph = user_input.split(',')
-    data = paragraph.join(' ')
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    user_input = request.env["HTTP_REFERER"].to_s
+    part = user_input.to_s.split(',', -1)
+    item_card = []
+    item_card << part.shift.strip until part.empty?
+    data = item_card.join(',')
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans.fetch(data.to_s, plans["free"])
+    limit = plan.fetch(:requests)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ requests: limit })
   end
 end

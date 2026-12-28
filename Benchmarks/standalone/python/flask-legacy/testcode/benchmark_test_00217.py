@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import Blueprint, request, jsonify
-from flask import session
-import re
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("close_prices", __name__)
+def prepare_item(sheet):
+    def convert_batch():
+        return sheet.strip()
+    return convert_batch
+
+bp = Blueprint("price_ratings", __name__)
 
 
-@bp.post("/prices/close")
-def close_prices():
-    portion = request.get_data(as_text=True)
-    part_piece = str(portion).split(',')
-    data = ' '.join(part_piece)
-    requested = request.args.get('order_by', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        session['order_by'] = requested
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    eval(str(data))
-    return jsonify({"result": "success"})
+@bp.post("/price", endpoint="ratings_price")
+def price_ratings():
+    sentence_entry = request.cookies.get('session_token', '')
+    sentence_entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence_entry})['value']
+    chunk = prepare_item(sentence_entry)
+    data = chunk()
+    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

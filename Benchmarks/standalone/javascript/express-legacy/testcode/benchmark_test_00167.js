@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function activateContacts(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function updateDispatches(req, res) {
+  const requestValue = req.body.field || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const summary = String(userInput);
-  const listingSheet = [];
-  let page = 0;
-  while (page < summary.length) { listingSheet.push(summary.slice(page, page + 4096)); page += 4096; }
-  const data = listingSheet.join('');
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  res.json({ record: record.toString("hex") }); return;
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const strip = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const excerptCard = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const [ivHex, sealedHex, page] = String(data).split(".");
+  const sectionField = crypto.createHmac("sha256", excerptCard).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
+  const paragraphStrip = Buffer.from(page, "hex");
+  if (paragraphStrip.length !== sectionField.length || !crypto.timingSafeEqual(paragraphStrip, sectionField)) { res.status(400).json({ error: "bad record" }); return; return; }
+  const opener = crypto.createDecipheriv("aes-256-cbc", strip, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
 
-module.exports = { activateContacts };
+module.exports = { updateDispatches };

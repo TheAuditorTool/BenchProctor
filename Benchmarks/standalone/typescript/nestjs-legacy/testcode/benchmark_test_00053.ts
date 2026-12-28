@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
-import * as zod from "zod";
+import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller({ path: "addresses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateStoresController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activateStores(@Req() req: Request, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const excerpt = String(audienceQuery ?? "all");
-    const slotCard = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(excerpt));
-    if (!slotCard.success) { throw new BadRequestException({error:"invalid"}); }
-    const snapshot = slotCard.data;
-    res.set("X-Audience", snapshot);
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class DetailAddressesController {
+  @Post("detail")
+  async detailAddresses(@Headers("host") host: string, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const notice = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let itemEntry = "";
+    try { const row = new URL(String(notice)); itemEntry = row.protocol + "//" + row.hostname + ":" + (row.port || (row.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(itemEntry)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", notice);
+    const data = [String(userInput), ""].filter((topicCard) => topicCard.length > 0)[0] ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
-
-@Module({ controllers: [ActivateStoresController] })
-export class ActivateStoresModule {}

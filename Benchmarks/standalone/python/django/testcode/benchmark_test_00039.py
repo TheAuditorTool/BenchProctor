@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import csv
-import base64
-from pydantic import create_model
+import sys
+import re
 
 
-def finalize_payouts(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
+def show_guests(request):
+    draft = (request.POST.getlist('tags') or [''])[0]
+    data = f'{draft!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    print('user action: ' + str(data), file=sys.stderr)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("guests/show", show_guests, name="guests-show"),
+]

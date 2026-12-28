@@ -1,32 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import io
+import jsonschema
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-def gather_item(sheet):
-    def collect_slip():
-        return sheet.strip()
-    return collect_slip
-
-bp = Blueprint("activate_trainings", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@bp.post("/trainings/activate")
-def activate_trainings():
-    caption_group = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_trainings',)) or {'value': ''})['value']
-    fragment = gather_item(caption_group)
-    data = fragment()
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("list_refunds", __name__)
 
 
-@bp.post("/trainings/activate/draft")
-def store_activate_trainings():
-    extent = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_trainings', extent))
-    return jsonify({'saved': True}), 200
+@bp.post("/list", endpoint="refunds_list")
+def list_refunds():
+    extent = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    extent = _request_doc['value']
+    block_line = io.StringIO()
+    block_line.write(str(extent))
+    data = block_line.getvalue()
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = user.name.lower()
+    return jsonify({'contact': contact}), 200

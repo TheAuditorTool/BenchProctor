@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ConfirmEnrollmentsController < ApplicationController
+class FinalizePrescriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +11,16 @@ class ConfirmEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_enrollments
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    slot = { payload: user_input.to_s }
-    data = slot.fetch(:payload)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def finalize_prescriptions
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    Rails.logger.info("Action: " + data)
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies["__Secure-theme"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

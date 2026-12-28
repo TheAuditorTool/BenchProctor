@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
+import lxml.html
+from django.http import HttpResponse
 import re
-import os
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def rank_stores(request):
-    sheet = request.META.get('HTTP_USER_AGENT', '')
-    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
-    data = ' '.join(str(sheet).split())
-    requested = request.GET.get('view', 'default')
+def convert_card(paragraph):
+    def extend_group():
+        return paragraph.strip()
+    return extend_group
+
+def reopen_ratings(request):
+    topic_lot = request.META.get('HTTP_AUTHORIZATION', '')
+    topic_lot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic_lot})['value']
+    heading = convert_card(topic_lot)
+    data = heading()
+    requested = request.GET.get('tab', 'summary')
     if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True, "view": requested})
+    request.session['tab'] = requested
+    note = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(note, encoding='unicode'), content_type='text/html')

@@ -2,43 +2,39 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"encoding/json"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackCollections(w http.ResponseWriter, r *http.Request) {
-	var heading struct {
-		Payload string `json:"payload"`
+func SettleRewards(w http.ResponseWriter, r *http.Request) {
+	panel := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": panel})
+	data, err := strconv.Unquote(panel)
+	if err != nil {
+		data = panel
 	}
-	if err := json.NewDecoder(r.Body).Decode(&heading); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	cardLot := heading.Payload
-	_, _ = bson.Marshal(bson.M{"value": cardLot})
-	data := strings.TrimFunc(cardLot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	record := r.Header.Get("X-Order")
-	if record == "" {
-		record = "name"
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(record) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	w.Header().Set("X-Order", record)
-	listing := data
-	if len(listing) > 0 && strings.ContainsRune("=+-@\t\r", rune(listing[0])) {
-		listing = "'" + listing
-	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{listing, "data"})
-	csvWriter.Flush()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.Redirect(w, r, data, http.StatusFound)
 }

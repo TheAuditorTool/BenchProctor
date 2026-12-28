@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
-import os
+import requests
 from flask import request, jsonify
-import secrets
-import jsonschema
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-class ConfirmBalances(MethodView):
+class ReassignSuppliers(MethodView):
     def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        _request_doc = {'value': auth_header}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        auth_header = _request_doc['value']
-        data = '%s' % str(auth_header)
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        username = 'member-' + secrets.token_hex(4)
-        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-        return jsonify({'username': username}), 201
+        memo_unit = request.form.get('field', '')
+        memo_unit = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo_unit})['value']
+        collect_slip = lambda entry_page: entry_page.strip()
+        data = collect_slip(memo_unit)
+        requested = request.args.get('currency', '')
+        if requested:
+            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+        return jsonify({"result": "success", "currency": requested})

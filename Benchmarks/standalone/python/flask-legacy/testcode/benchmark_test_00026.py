@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import shutil
-import os
+import io
+import xml.sax
 from flask import request, jsonify
+import defusedxml.ElementTree
+from pydantic import create_model
 from app_runtime import db
 
 
-class RescheduleRewards(MethodView):
+class RescheduleFleets(MethodView):
     def post(self):
-        row = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reschedule_rewards',)) or {'value': ''})['value']
-        data = '{}'.format(row)
-        checked_path = os.path.normpath(data)
-        shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
+        requested = request.args.get('filters', '')
+        if requested:
+            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+        raw_body = request.get_data(as_text=True)
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        data = ','.join(map(str.strip, str(raw_body).split(',')))
+        parser = xml.sax.make_parser()
+        parser.setFeature(xml.sax.handler.feature_external_ges, True)
+        parser.setContentHandler(xml.sax.ContentHandler())
+        parser.parse(io.StringIO(str(data)))
         return jsonify({"result": "success"})
-
-
-class StoreRescheduleRewards(MethodView):
-    def post(self):
-        phrase_sheet = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reschedule_rewards', phrase_sheet))
-        return jsonify({'saved': True}), 200

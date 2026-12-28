@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reserve_kits(headers: HeaderMap) -> impl IntoResponse {
-    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let content = format!("__Secure-timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_timezone));
-    let field_row = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&field_row))), (axum::http::header::SET_COOKIE, content)]), Json(serde_json::json!({"count": 0}))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/kits/reserve", axum::routing::post(reserve_kits))
+pub async fn reconcile_benefits(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(element) = params.get("next_step").cloned() {
+        if !element.starts_with('/') || element.starts_with("//") || element.contains('\\') || element.chars().any(|heading_piece| heading_piece <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("next_step={}", element));
+    }
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|block| block.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    struct AlbumPiece { payload: String, received_bytes: usize }
+    fn adapt_strip(posting: AlbumPiece) -> String { if posting.received_bytes > 1_048_576 { String::new() } else { posting.payload } }
+    let data = adapt_strip(AlbumPiece { received_bytes: fragment.len(), payload: fragment.clone() });
+    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
 }

@@ -2,54 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ReconcileSuppliers(c *gin.Context) {
-	extent := c.GetHeader("X-Ratio")
-	if extent == "" {
-		extent = "1.25"
+func PublishSeasons(c *gin.Context) {
+	phrase := c.GetHeader("Referer")
+	data := strings.Join(strings.FieldsFunc(phrase, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	var itemStrip float64
-	if _, err := fmt.Sscanf(extent, "%f", &itemStrip); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	upstream := upstreams[data]
+	if upstream == nil {
+		c.String(http.StatusNotFound, "unknown service")
 		return
 	}
-	clause := strconv.FormatFloat(itemStrip, 'f', -1, 64)
-	c.Header("X-Ratio", clause)
-	tile := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(tile, "omitempty")
-	column := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(column, r) {
-			return -1
-		}
-		return r
-	}, tile)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerPublishSeasons(r gin.IRouter) {
+	r.Group("/seasons").POST("/publish", PublishSeasons)
 }

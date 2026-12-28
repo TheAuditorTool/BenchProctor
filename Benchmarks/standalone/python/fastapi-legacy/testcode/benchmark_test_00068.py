@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from fastapi import Request
+import csv
+import jsonschema
 from fastapi.responses import JSONResponse
+import json
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/benefits/schedule", methods=["POST"])
-async def schedule_benefits(request: Request):
-    snapshot = request.headers.get('authorization', '')
-    data = str(snapshot).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    tile_stack = os.urandom(8)
-    ciphertext = tile_stack + Blowfish.new(key, Blowfish.MODE_OFB, iv=tile_stack).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def schedule_lots(request: Request):
+    fragment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    match {'value': fragment}:
+        case {'value': data}:
+            pass
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True}

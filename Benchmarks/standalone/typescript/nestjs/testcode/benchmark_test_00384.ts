@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,20 +15,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class BatchBidsController {
-  @Post("batch")
-  async batchBids(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchBids"])).rows[0]?.value ?? "");
-    const data = String(userInput).split(",").map((passage) => passage.trim()).join(",");
-    console.info("user action: " + String(data));
-    return { created: true };
-  }
-
-  @Post("batch/draft")
-  async storeBatchBids(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchBids", String(draft ?? "")]);
-    return { saved: true };
+export class ReopenPortfoliosController {
+  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async reopenPortfolios(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const strip = String(rangeQuery ?? "own");
+    if (strip === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Range", strip === "all" ? "all" : "own");
+    const data = [String(userInput), ""].filter((headingTile) => headingTile.length > 0)[0] ?? "";
+    const cell: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const posting = String(data).trim();
+    if (!/^[0-9]+$/.test(posting) || Number(posting) >= cell.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const tileStrip = String(cell[Number(posting)]);
+    const recordId = Number.parseInt(String(tileStrip), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
+
+@Module({ controllers: [ReopenPortfoliosController] })
+export class ReopenPortfoliosModule {}

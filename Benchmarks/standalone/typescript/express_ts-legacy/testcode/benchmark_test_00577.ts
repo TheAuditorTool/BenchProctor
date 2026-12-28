@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 
-export const pausePlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ accepted: true });
+export const restoreTerms = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.host as string) || "";
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    const sheet = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + sheet + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = `${userInput}`;
+  const postingLine = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + postingLine + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }

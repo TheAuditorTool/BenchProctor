@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as vm from "node:vm";
+import { NextFunction, Router } from "express";
 import Ajv from "ajv";
 
-const tallyAssets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
+const pauseWarranties = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const text = String(req.query.skin ?? "config.json");
-  const cellBlock = "/var/app/data/" + path.basename(text);
-  res.set("X-Skin", fs.existsSync(cellBlock) ? "custom" : "standard");
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + userInput);
+  const card = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(card))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", card);
+  const excerptLine: string[] = [];
+  excerptLine.push(String(userInput));
+  const data = excerptLine.join("");
+  vm.runInNewContext(String(data), { Math });
   res.json({ accepted: true });
 }
 
-export default tallyAssets;
+const router = Router();
+router.post("/pause", (req: Request, res: Response, next: NextFunction): void => { pauseWarranties(req, res).catch(next); });
+export default router;

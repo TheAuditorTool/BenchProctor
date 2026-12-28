@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const nodeUtil = require("util");
+const stream = require("node:stream");
 
-const listJobs = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(ctx.query.voucher ?? "");
-  if (voucherParam) {
-    const outline = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + outline + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Voucher", "verified");
-  }
-  const summaryPart = String(userInput).split(',').filter((fragment) => fragment.length > 0);
-  const data = summaryPart.join(' ');
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const priceTerms = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const fragment = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", fragment, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+  ctx.body = { ack: true };
 }
 
-module.exports = { listJobs };
+module.exports = { priceTerms };

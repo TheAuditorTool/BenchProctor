@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
 
-class RankFulfillmentsController < ApplicationController
+class BatchMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,13 @@ class RankFulfillmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_fulfillments
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def batch_milestones
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + user_input.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+    topic = { payload: user_input.to_s }
+    data = topic.fetch(:payload)
+    piece_leaf = Float(data, exception: false).to_s
+    session[:data] = piece_leaf.to_s
+    render json: { status: "ok" }
   end
 end

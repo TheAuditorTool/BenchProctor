@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class EstimateCategoriesController
+class PlanProductsController
 {
-    public function estimateCategories(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = substr((string) $userInput, 0, 1048576);
-        $quantity = (int) $data;
-        $lineTotal = $quantity * 1999;
-        if (!is_int($lineTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->input('multipart_field', '');
+        $slot = [];
+        $slot[] = (string) $userInput;
+        $data = implode('', $slot);
+        $peerField = (string) $request->query('tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

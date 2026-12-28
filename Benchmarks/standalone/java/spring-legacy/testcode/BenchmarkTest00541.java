@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00541 {
     @InitBinder
@@ -28,21 +30,18 @@ public class BenchmarkTest00541 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/facilities/confirm", "/facilities/confirm/"})
-    public void confirmFacilities(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        java.util.Map.Entry<String, Boolean> postingGroup = fragment.startsWith("\uFEFF") ? java.util.Map.entry(fragment.substring(1), true) : java.util.Map.entry(fragment, false);
-        String data = postingGroup.getValue() ? postingGroup.getKey().strip() : postingGroup.getKey();
-        String slot = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + slot + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @PostMapping(value = "/schedule", name = "contacts.schedule", consumes = "multipart/form-data")
+    public void scheduleContacts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data = clause.substring(0, Math.min(clause.length(), 1048576));
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException inputError) { response.sendError(400); return; }
+        int clauseTile = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int topic = clauseTile;
+        int caption = topic * 1250;
+        if (caption > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(caption));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

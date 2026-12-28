@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00536 {
     @InitBinder
@@ -28,13 +28,16 @@ public class BenchmarkTest00536 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/contacts/prioritize", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void prioritizeContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(listing);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(listing);
-        response.getWriter().print("<div>" + data + "</div>");
+    @GetMapping("/vehicles/detail/{*pathId}")
+    public void detailVehicles(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        java.util.Map<String, String> postingItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        postingItem.putAll(java.util.Map.of("value", summary));
+        String data = postingItem.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        request.getSession().setAttribute("displayName", data);
+        String detailEntry = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + detailEntry.length() + "}");
     }
 }

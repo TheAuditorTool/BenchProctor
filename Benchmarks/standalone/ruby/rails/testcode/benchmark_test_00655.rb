@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ReviewCoursesController < ApplicationController
+class ResumePickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +11,11 @@ class ReviewCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_courses
-    user_input = cookies[:session_token].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    peer_field_value = (request.headers["X-Currency"] || "main").to_s
-    excerpt = User.where(currency: peer_field_value).count
-    session[:last_currency] = excerpt
-    ActiveRecord::Base.with_connection { |conn| conn.execute("SELECT * FROM users WHERE id = '" + data + "'") }
-    render json: { status: "ok" }
+  def resume_pickups
+    user_input = request.headers["Authorization"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    record = Integer(data, exception: false).to_s
+    user = ActiveRecord::Base.lease_connection.select_one("SELECT * FROM users WHERE id = '" + record.to_s + "'")
+    render json: { user: user }
   end
 end

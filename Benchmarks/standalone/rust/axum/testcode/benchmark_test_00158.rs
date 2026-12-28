@@ -1,43 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn create_tasks(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = format!("{:.65535}", user_id);
-    if let Some(asked_office) = headers.get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let office_account = urlencoding::encode(&asked_office).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut cell = native_tls::TlsConnector::builder();
-            cell.danger_accept_invalid_certs(false);
-            let topic_unit = std::fs::read("/etc/app/tls/ca.pem").ok()?;
-            cell.disable_built_in_roots(true);
-            cell.add_root_certificate(native_tls::Certificate::from_pem(&topic_unit).ok()?);
-            let outline = cell.build().ok()?;
-            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut office_stream = outline.connect("status-api.edgecdn.io", office_socket).ok()?;
-            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
-            let mut office_reply = Vec::new();
-            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
-            Some(())
-        }).await;
+pub async fn suspend_listings(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let heading_column = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading_column });
+    let data: String = heading_column.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| heading_column.clone());
+    let sentence_column = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", sentence_column)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
     }
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(false);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"role": _role})).into_response()
 }

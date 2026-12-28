@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00091 {
     @InitBinder
@@ -28,18 +28,14 @@ public class BenchmarkTest00091 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/claims/split", method = RequestMethod.GET)
-    @ResponseBody
-    public void splitClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String remark = id != null ? id : "";
-        java.util.Map<String, String> textPanel = java.util.Map.of("value", remark);
-        String data = textPanel.getOrDefault("value", "");
-        com.fasterxml.jackson.databind.JsonNode block = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode page = block.get("coupon");
-        if (page != null) {
-            String passageStrip = page.asText();
-            response.setHeader("X-Coupon", passageStrip);
-        } else { response.sendError(400, "order names no coupon"); return; }
+    @RequestMapping(path = {"/orders/list", "/orders/list/"}, method = RequestMethod.POST)
+    public void listOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = field != null ? field : "";
+        String data = java.util.Optional.ofNullable(fragment).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fragment);
+        java.util.Map<String, String> segmentExtent = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String listing = java.util.Optional.ofNullable(segmentExtent.get(data)).orElse("https://us-east.api.svc.local");
+        boolean cell = listing.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(cell));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,41 +2,41 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io"
+	"context"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func PlanSurveys(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ActivateListingsHandler struct{}
+
+func (ActivateListingsHandler) handle(c *gin.Context) {
+	listing := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(listing)
+	quotePiece := context.WithValue(context.Background(), ctxKey("request_value"), listing)
+	data, _ := quotePiece.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := fmt.Sprintf("%.65536s", rawBody)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	section, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	elementRow, err := cipher.NewGCM(section)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	remark := make([]byte, elementRow.NonceSize())
-	rand.Read(remark)
-	cipherOut := elementRow.Seal(remark, remark, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

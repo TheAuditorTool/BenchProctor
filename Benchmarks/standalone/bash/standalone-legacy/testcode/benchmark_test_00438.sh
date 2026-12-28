@@ -1,12 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_listings() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data="${user_input:0:1048576}"
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+suspend_contracts() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  record_extent="${HTTP_X_GROUPED:-true}"
+  sheet_tile='^(true|false|1|0)$'
+  if [[ ! "$record_extent" =~ $sheet_tile ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf '%s\n' "$record_extent" >> /var/app/data/grouped_usage.log
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-show_listings "$@"
+suspend_contracts "$@"

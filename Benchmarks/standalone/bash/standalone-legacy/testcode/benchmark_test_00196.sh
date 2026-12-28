@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_tenants() {
-  passage=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1`
-  passage="${passage:-summary}"
-  portion_part='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$passage" =~ $portion_part ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$passage" >> /var/app/data/view_usage.log
-  user_input="$HTTP_REFERER"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+transfer_payments() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$HTTP_ACCEPT"
+  phrase='^(.*)$'
+  if [[ $user_input =~ $phrase ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-settle_tenants "$@"
+transfer_payments "$@"

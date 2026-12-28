@@ -2,45 +2,35 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleAssets(c *gin.Context) {
-	clause := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(clause)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, clause)
-	contentPiece := c.GetHeader("X-Sort")
-	if contentPiece == "" {
-		contentPiece = "created"
+func SummarizeWarehouses(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
+	var data string
+	if authHeader != "" {
+		data = authHeader
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(contentPiece) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Sort", contentPiece)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	field := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(field)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	extent, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	sampleSheet := make([]byte, des.BlockSize)
+	rand.Read(sampleSheet)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(extent, sampleSheet).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(sampleSheet, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

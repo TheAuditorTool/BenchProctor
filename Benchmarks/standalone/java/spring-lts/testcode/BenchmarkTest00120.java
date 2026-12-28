@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/positions")
 @Validated
 public class BenchmarkTest00120 {
     @InitBinder
@@ -28,14 +29,14 @@ public class BenchmarkTest00120 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/estimates/archive", "/estimates/archive/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void archiveEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String topic = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(topic);
-        String data = topic.replace("\u0000", "");
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+    @GetMapping(value = "/rate", name = "positions.rate")
+    public void ratePositions(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = sessionToken != null ? sessionToken : "";
+        java.util.Map<String, String> detailGroup = java.util.Map.of("value", quote);
+        String data = detailGroup.getOrDefault("value", "");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

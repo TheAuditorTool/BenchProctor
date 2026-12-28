@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "dry/schema"
+require "socket"
 
-class TransferCouponsController < ApplicationController
+class TallyProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,17 @@ class TransferCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_coupons
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    sealed = Base64.strict_decode64(data.to_s)
-    outline_piece = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    outline_piece.decrypt
-    outline_piece.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, outline_piece.key_len]
-    outline_piece.iv = sealed[0, 8]
-    record = outline_piece.update(sealed[8..]) + outline_piece.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+  def tally_programs
+    user_input = (params[:item] || {})[:value].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    peer_field_value = (request.headers["X-Manual"] || "https://cdn.railscdn.org/manual.pdf").to_s
+    extent = URI.parse(peer_field_value.to_s) rescue nil
+    segment_card = extent.is_a?(URI::HTTP) ? "#{extent.scheme}://#{extent.host}:#{extent.port}" : ""
+    unless segment_card.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && extent.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(user_input.to_s).host, 8125) }
+    render json: { manual: peer_field_value, sent: sent }
   end
 end

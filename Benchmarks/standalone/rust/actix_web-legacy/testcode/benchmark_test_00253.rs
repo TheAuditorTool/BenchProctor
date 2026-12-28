@@ -1,28 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn restore_surveys(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", raw_body).ok();
-    if let Some(asked_recovery_code) = req.headers().get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let recovery_code_member_salt: [u8; 16] = rand::random();
-        let mut recovery_code_derived_key = [0u8; 32];
-        let Ok(recovery_code_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-        if scrypt::scrypt(asked_recovery_code.as_bytes(), &recovery_code_member_salt, &recovery_code_scrypt_params, &mut recovery_code_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
-        let recovery_code_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(recovery_code_member_salt), hex::encode(recovery_code_derived_key));
-        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(recovery_code_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-        if recovery_code_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    }
-    let heading: [u8; 16] = rand::random();
-    let mut paragraph_strip = [0u8; 32];
-    let Ok(clause) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-    if scrypt::scrypt(data.as_bytes(), &heading, &clause, &mut paragraph_strip).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(heading), hex::encode(paragraph_strip));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn suspend_forecasts(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let memo = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &memo });
+    let record_extent = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = memo.chars().filter(|c| !record_extent.contains(c)).collect();
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

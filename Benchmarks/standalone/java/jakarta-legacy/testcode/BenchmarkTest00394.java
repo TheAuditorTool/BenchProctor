@@ -35,19 +35,15 @@ public class BenchmarkTest00394 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reserveCourses(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portionExtent = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(portionExtent);
-        StringBuilder heading = new StringBuilder();
-        heading.append(portionExtent);
-        String data = heading.toString();
-        double outline;
-        try { outline = Double.parseDouble(data); }
-        catch (NumberFormatException storeCause) { return Response.status(400).build(); }
-        String segment = String.valueOf(outline);
-        System.err.println("user action: " + segment);
+    public Response rankTimesheets(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
+        String data = tagValue.isEmpty() ? "default" : tagValue;
+        java.util.Set<String> card = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!card.contains(data)) { return Response.status(403).build(); }
+        new ProcessBuilder(data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

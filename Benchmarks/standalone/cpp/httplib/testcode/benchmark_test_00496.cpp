@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <syslog.h>
-#include <algorithm>
+#include <stdexcept>
+#include <regex>
 #include "httplib.h"
 
-void restore_partners(const httplib::Request &req, httplib::Response &res)
+void merge_carts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char block) { return block != ' ' && block != '\t'; }));
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, "%s", data.c_str());
-    closelog();
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = req.get_param_value("callback");
+    static const std::regex outline("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, outline)) std::cout << "callback=" << _opt << '\n';
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
-}
-
-void register_restore_partners(httplib::Server &svr)
-{
-    svr.Post("/partners/restore", [](const httplib::Request &req, httplib::Response &res) { restore_partners(req, res); });
 }

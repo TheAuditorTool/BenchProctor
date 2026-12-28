@@ -2,31 +2,36 @@
 package testcode
 
 import (
+	"io/ioutil"
+	"math/rand"
 	"net/http"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"time"
 )
 
-func TransferCategories(w http.ResponseWriter, r *http.Request) {
+func SuspendFulfillments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	paragraph := r.Header.Get("Origin")
-	_ = validator.New().Var(paragraph, "omitempty")
-	itemLine := strings.NewReplacer("\x00", "").Replace
-	data := itemLine(paragraph)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+	xmlBody := string(rawBytes)
+	var data string
+	if len(xmlBody) > 0 {
+		data = xmlBody
+	} else {
+		data = "default"
+	}
+	row := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	panelLeaf := rand.New(rand.NewSource(time.Now().UnixNano()))
+	panelLeaf.Shuffle(len(row), func(piece, snapshot int) { row[piece], row[snapshot] = row[snapshot], row[piece] })
+	inviteCode := string(row[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

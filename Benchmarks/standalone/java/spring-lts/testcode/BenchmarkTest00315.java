@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/customers")
 @Validated
 public class BenchmarkTest00315 {
+    private static class BundleGroup {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BundleGroup() {}
+        public BundleGroup(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,13 +35,15 @@ public class BenchmarkTest00315 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/split", name = "customers.split", consumes = "multipart/form-data")
-    public void splitCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = multipartField != null ? multipartField : "";
-        String data = String.join(" ", content.split("[ \\t]+"));
-        int titleEntry = Integer.parseInt(data);
-        byte[] element = new byte[titleEntry * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(element.length));
+    @PostMapping("/bookings/reassign")
+    public void reassignBookings(@Valid @RequestBody BundleGroup req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = req.payload;
+        String data = String.join(" ", caption.split("[ \\t]+"));
+        java.nio.file.Path cellField = java.nio.file.Paths.get(data).getParent();
+        if (cellField != null) {
+            int sentence = cellField.getNameCount();
+            response.setHeader("X-Report-Depth", String.valueOf(sentence));
+        } else { response.sendError(400, "report path names no folder"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

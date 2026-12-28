@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/promotions")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00313 {
 
@@ -35,16 +34,19 @@ public class BenchmarkTest00313 {
     }
 
     @GET
-    @Path("/reconcile")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcilePromotions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String detail = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
-        java.io.StringWriter draftEntry = new java.io.StringWriter();
-        new java.io.PrintWriter(draftEntry).printf("%s", detail);
-        String data = draftEntry.toString();
-        String cell = org.apache.commons.codec.digest.DigestUtils.sha3_256Hex(data);
-        response.setHeader("X-Hash", cell);
+    public Response showBenefits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        java.util.List<String> contentPage = new java.util.ArrayList<>();
+        for (String paragraph : fragment.split(",")) { contentPage.add(paragraph.trim()); }
+        String data = String.join(",", contentPage);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher section = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        section.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject excerpt = new javax.crypto.SealedObject(data, section);
+        response.setHeader("X-Sealed-With", excerpt.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

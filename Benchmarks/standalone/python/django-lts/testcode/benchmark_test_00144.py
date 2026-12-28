@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import re
-import os
-from pydantic import create_model
+import secrets
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def update_jobs(request):
-    title = request.META.get('HTTP_USER_AGENT', '')
-    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
-    data = ' '.join(str(title).split())
-    requested = request.GET.get('view', 'default')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True, "view": requested})
+class ReviewAddresses(View):
+    def post(self, request):
+        posting = request.FILES['upload'].name
+        posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+        data = [column_leaf for column_leaf in [posting, None] if column_leaf is not None][0]
+        token = secrets.token_urlsafe(24)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

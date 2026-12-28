@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-const splitPrescriptions = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const passage = new Map([["value", String(userInput)]]);
-  const data = passage.get("value") ?? "";
-  const sentenceColumn = new URLSearchParams(String(data)).get("token");
-  if (sentenceColumn === null) { ctx.status = 400; ctx.body = { error: "token missing" }; return; }
-  const token = sentenceColumn.trim();
-  ctx.body = { token }; return;
+const suspendWorkorders = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const memo = String(data).slice(0, 8);
+  const quoteStrip = fs.openSync("/dev/urandom", "r");
+  const snapshotRow = Buffer.alloc(16);
+  fs.readSync(quoteStrip, snapshotRow, 0, 16, null);
+  fs.closeSync(quoteStrip);
+  const token = snapshotRow.toString("hex");
+  ctx.body = { token, label: memo }; return;
 }
 
-module.exports = { splitPrescriptions };
+module.exports = { suspendWorkorders };

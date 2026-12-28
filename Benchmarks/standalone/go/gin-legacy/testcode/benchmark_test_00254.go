@@ -2,64 +2,48 @@
 package testcode
 
 import (
+	"context"
+	"log"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcilePartners(c *gin.Context) {
-	var caption string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReconcilePartners").Scan(&caption)
-	data := caption
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func HoldShipments(c *gin.Context) {
+	text := c.Request.Header.Values("X-Tag")
+	var summaryLine string
+	if len(text) > 0 {
+		summaryLine = text[0]
 	}
-	draftSlip := c.GetHeader("X-Listing")
-	if draftSlip == "" {
-		draftSlip = "catalog"
+	_ = jwt.MapClaims{"value": summaryLine}
+	paragraph := context.WithValue(context.Background(), ctxKey("request_value"), summaryLine)
+	data, _ := paragraph.Value(ctxKey("request_value")).(string)
+	item := c.GetHeader("X-Sort")
+	if item == "" {
+		item = "created"
 	}
-	notice := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	row, cellUnit := notice[draftSlip]
-	if !cellUnit {
-		c.String(http.StatusBadRequest, "unknown destination")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(item) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	posting := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if fragment, err := posting.Head(row); err == nil {
-		fragment.Body.Close()
-		c.Header("X-Listing-Status", strconv.Itoa(fragment.StatusCode))
-	}
-	item := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	fieldUnit, subjectLeaf := item[data]
-	if !subjectLeaf {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(fieldUnit)
+	log.Printf("request sort=%s", item)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReconcilePartners(r gin.IRouter) {
-	r.Group("/partners").POST("/reconcile", ReconcilePartners)
-	r.Group("/partners").POST("/reconcile/draft", StoreReconcilePartners)
-}
-
-func StoreReconcilePartners(c *gin.Context) {
-	captionColumn := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReconcilePartners", captionColumn); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

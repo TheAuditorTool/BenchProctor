@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import lxml.html
-from django.http import HttpResponse
-import re
-import json
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db_conn
+from django.contrib.auth.models import User
 
 
-def rate_benefits(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    parts = str(nested_value).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    piece = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(piece, encoding='unicode'), content_type='text/html')
+def reassign_units(request, path_param):
+    page = path_param
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    data, note_slip, phrase = str(page).partition('\x00')
+    requested = request.GET.get('article', '')
+    if requested:
+        requested = [portion['name'] for portion in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
+    return JsonResponse({"saved": True, "article": requested})

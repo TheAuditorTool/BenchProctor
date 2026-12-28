@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-async function showRegistrations(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((outline) => outline.length > 0)[0] ?? "";
-  req.app.set("announcement", String(data));
-  res.json({ done: true });
+async function confirmBookings(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const arrangeTile = (segment) => String(segment).trim();
+  const data = arrangeTile(userInput);
+  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = { showRegistrations };
+module.exports = { confirmBookings };

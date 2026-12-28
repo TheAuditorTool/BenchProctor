@@ -5,22 +5,23 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ResumeWishlistsController
+class ConfirmPromotionsController
 {
-    public function resumeWishlists(Request $request)
+    public function confirmPromotions(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $column) { $data = $userInput; }
-        $sectionPiece = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($sectionPiece === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $element = (string) $data;
-        $slot = strrpos($element, '.');
-        $cell = $slot ? substr($element, 0, $slot) : '';
-        $excerptPanel = rtrim(strtr(base64_encode(hash_hmac('sha256', $cell, $sectionPiece, true)), '+/', '-_'), '=');
-        if ($cell === '' || !hash_equals($excerptPanel, rtrim(substr($element, $slot + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($cell, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $jwt = (string)$data;
+        $topic = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$rowLot] = explode('.', $jwt);
+        $section = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($rowLot));
+        $heading = new \Firebase\JWT\Key($topic, (string) ($section->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $heading);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

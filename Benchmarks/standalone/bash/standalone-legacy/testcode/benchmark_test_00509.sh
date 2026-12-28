@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_parcels() {
-  user_input="$APP_INPUT"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  echo -n "$data" | md5sum
+resume_credits() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  reset_code=`openssl rand -hex 16`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-plan_parcels "$@"
+resume_credits "$@"

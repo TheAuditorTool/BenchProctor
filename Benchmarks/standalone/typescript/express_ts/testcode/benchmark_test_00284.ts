@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
 import { Router } from "express";
+import knex from "knex";
 
-const pauseLots = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const detail = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(detail))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", detail);
-  const clauseStrip: string = String(userInput);
-  const record: string[] = [];
-  let sample = 0;
-  while (sample < clauseStrip.length) { record.push(clauseStrip.slice(sample, sample + 4096)); sample += 4096; }
-  const data: string = record.join('');
-  req.app.locals.announcement = String(data);
-  res.json({ accepted: true });
+const reserveTickets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const field = String(req.query.range ?? "own");
+  if (field === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", field === "all" ? "all" : "own");
+  const snapshotExtent = String(userInput).split(',').filter((piece) => piece.length > 0);
+  const data = snapshotExtent.join(' ');
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
 const router = Router();
-router.post("/pause", pauseLots);
+router.post("/reserve/:id", reserveTickets);
 export default router;

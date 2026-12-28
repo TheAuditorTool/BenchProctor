@@ -5,20 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PlanMilestonesController
+#[Route(name: 'tasks_', path: '/tasks')]
+class UpdateTasksController
 {
-    #[Route(path: '/milestones/plan', name: 'milestones_plan', methods: ['POST'])]
-    public function planMilestones(Request $request)
+    #[Route('/update', methods: ['POST'])]
+    public function updateTasks(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $excerpt = ['value' => $userInput];
-        $data = $excerpt['value'] ?? '';
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($panel) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["view" => $peerField, "committed" => true]);
     }
 }

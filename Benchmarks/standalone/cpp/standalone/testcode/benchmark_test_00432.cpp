@@ -3,12 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
+#include <unordered_map>
 
-struct ScrollLine { virtual std::string unfold_sheet() const = 0; virtual ~ScrollLine() = default; };
-struct BundleBlock : ScrollLine { std::string sheet; explicit BundleBlock(const std::string &s) : sheet(s) {} std::string unfold_sheet() const override { return sheet; } };
+struct RatePlan { int limit; };
+struct BinderSheet { std::string sample; };
 
-void review_listings(int, char **)
+void finalize_discounts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,20 +20,17 @@ void review_listings(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    BundleBlock subject_field(user_input);
-    const ScrollLine &passage = subject_field;
-    std::string data = passage.unfold_sheet();
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "listing=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    BinderSheet element_group{user_input};
+    std::string data = element_group.sample;
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    int _limit = _plan ? _plan->limit : 0;
+    std::cout << "limit " << _limit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    finalize_discounts(argc, argv);
+    return 0;
 }

@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import random
+import string
 from flask import request, jsonify
-from flask import session
-import jsonschema
-from app_runtime import db_conn
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class CreateRentals(MethodView):
-    def post(self):
-        requested = request.args.get('per_page', '25')
-        try:
-            requested = int(requested)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid integer'}), 400
-        session['per_page'] = requested
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        if header_value:
-            data = header_value
-        else:
-            data = ''
-        db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
-        return jsonify({"result": "success"})
+def prioritize_subscriptions():
+    remark = request.headers.get('Origin', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    match {'value': remark}:
+        case {'value': data}:
+            pass
+    section_panel = list(string.ascii_letters + string.digits)
+    random.shuffle(section_panel)
+    token = ''.join(section_panel[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/subscriptions/prioritize", view_func=prioritize_subscriptions, methods=["POST"])

@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <pwd.h>
-#include <sstream>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-void show_bookings(const httplib::Request &req, httplib::Response &res)
+void batch_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Host");
-    std::ostringstream outline;
-    outline << user_input;
-    std::string data = outline.str();
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw != nullptr) std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
     res.set_content("ok", "text/plain");
 }

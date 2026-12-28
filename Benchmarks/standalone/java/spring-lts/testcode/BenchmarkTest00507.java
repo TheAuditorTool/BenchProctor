@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/coupons")
 @Validated
 public class BenchmarkTest00507 {
+    private static class ChroniclePart {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public ChroniclePart() {}
+        public ChroniclePart(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,14 +35,19 @@ public class BenchmarkTest00507 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/review", name = "coupons.review")
-    public void reviewCoupons(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = tagValue.replace("\u0000", "");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @RequestMapping(path = {"/packages/plan", "/packages/plan/"}, method = RequestMethod.POST)
+    public void planPackages(@Valid @RequestBody ChroniclePart req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        com.fasterxml.jackson.databind.JsonNode clauseBatch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(segment);
+        String data = clauseBatch.path("value").asText();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException handlerFailure) { response.sendError(400); return; }
+        var strip = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int chunkCount = strip;
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

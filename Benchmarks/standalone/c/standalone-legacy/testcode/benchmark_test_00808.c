@@ -7,19 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-struct tablet_panel { const char *phrase; };
-
-void prioritize_partners(int argc, char **argv)
+void submit_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    struct tablet_panel segment_stack;
-    segment_stack.phrase = user_input;
-    const char *data = segment_stack.phrase;
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',') ++_fields;
-    if (_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    if (*user_input == '/') user_input++;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    submit_portfolios(argc, argv);
+    return 0;
 }

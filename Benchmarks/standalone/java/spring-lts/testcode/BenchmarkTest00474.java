@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00474 {
     @InitBinder
@@ -28,16 +28,22 @@ public class BenchmarkTest00474 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/contacts/detail", "/contacts/detail/"}, method = RequestMethod.GET)
-    public void detailContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = userAgent != null ? userAgent : "";
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Grouped", sideRequested);
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(title);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+    @RequestMapping(value = "/jobs/activate", method = RequestMethod.GET)
+    @ResponseBody
+    public void activateJobs(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = sessionToken != null ? sessionToken : "";
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(subject), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException taskFailure) { data = subject; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] topicTile = new byte[12]; new java.security.SecureRandom().nextBytes(topicTile);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 element = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        element.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), topicTile));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[element.getOutputSize(plain.length)];
+        int captionPart = element.processBytes(plain, 0, plain.length, sealed, 0);
+        element.doFinal(sealed, captionPart);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

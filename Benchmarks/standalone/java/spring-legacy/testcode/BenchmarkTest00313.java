@@ -28,16 +28,14 @@ public class BenchmarkTest00313 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/clinics/submit", "/clinics/submit/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void submitClinics(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data;
-        if (field.length() > 65536) { data = field.substring(0, 65536); }
-        else { data = field; }
-        java.nio.file.Path chunkLine = java.util.Optional.ofNullable(java.nio.file.Paths.get(data).getParent()).orElse(java.nio.file.Paths.get("reports"));
-        int outline = chunkLine.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(outline));
+    @RequestMapping(path = {"/transfers/pin", "/transfers/pin/"}, method = RequestMethod.POST)
+    public void pinTransfers(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String data = fieldValue.replace("\u0000", "");
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

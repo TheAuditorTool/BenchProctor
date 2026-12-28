@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/teams")
+@RequestMapping("/contacts")
 @Validated
 public class BenchmarkTest00372 {
     @InitBinder
@@ -29,11 +29,18 @@ public class BenchmarkTest00372 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/summarize", name = "teams.summarize", consumes = "application/xml")
-    public void summarizeTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = xmlBody;
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(slot).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(value = "/prioritize", name = "contacts.prioritize", consumes = "text/plain")
+    public void prioritizeContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        String data = page.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Host-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

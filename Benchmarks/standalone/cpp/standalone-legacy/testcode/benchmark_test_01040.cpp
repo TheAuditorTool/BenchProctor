@@ -2,17 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <cstdint>
+#include <map>
 
-void merge_benefits(int, char **)
+void batch_discounts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    const char *_sep = std::strstr(data.c_str(), "://");
-    std::putchar(_sep[3]);
-    std::putchar('\n');
+    std::map<std::string, std::string> panel = {{"value", user_input}};
+    const std::map<std::string, std::string> segment_tile = {{"value", ""}, {"mode", "plain"}};
+    panel.insert(segment_tile.begin(), segment_tile.end());
+    std::string data = panel["value"];
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    batch_discounts(argc, argv);
+    return 0;
 }

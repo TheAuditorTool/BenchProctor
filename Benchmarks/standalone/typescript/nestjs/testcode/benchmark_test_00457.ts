@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Param, Post, Query, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("partners")
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcilePartnersController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcilePartners(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const summary: string[] = [];
-    summary.push(String(userInput));
-    const data = summary.join("");
-    const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+export class ScheduleDeliveriesController {
+  @Post("schedule/:id")
+  async scheduleDeliveries(@Param("id") pathId: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+    const heading = String(userInput);
+    let data;
+    switch (heading.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = heading.normalize('NFC'); break;
+      default: data = heading; break;
+    }
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReconcilePartnersController] })
-export class ReconcilePartnersModule {}

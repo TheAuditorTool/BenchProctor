@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const express = require("express");
 
-async function cancelExpenses(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const sample = String(req.query.include ?? "own");
-  if (sample === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Include", sample === "all" ? "all" : "own");
-  const memoPanel = [];
-  for (const passage of String(userInput).split(',')) { if (passage !== '') { memoPanel.push(passage); } }
-  const data = memoPanel.join(',');
-  const listing = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const paragraph = String(data).trim();
-  if (!/^[0-9]+$/.test(paragraph) || Number(paragraph) >= listing.length) { res.status(403).json({error:"forbidden"}); return; }
-  const cellLeaf = String(listing[Number(paragraph)]);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(cellLeaf)]);
-  res.json({ cleared: true }); return;
+async function listDonations(req, res) {
+  const requestValue = req.body.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = cancelExpenses;
+const router = express.Router();
+router.post("/list", (req, res, next) => listDonations(req, res).catch(next));
+module.exports = router;

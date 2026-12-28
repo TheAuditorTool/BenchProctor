@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
+require "dry/schema"
 
-class ListPrescriptions < Sinatra::Base
+class PlanPatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,12 @@ class ListPrescriptions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prescriptions/list") do
-    user_input = request.cookies["session_token"].to_s
-    peer_field_value = (params[:label] || "standard").to_s
-    strip = Shellwords.escape(peer_field_value)
-    system("logger -t label -- " + strip)
-    system("echo", user_input)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/patients/plan" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

@@ -1,22 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
+use futures_util::StreamExt;
 
-pub async fn reassign_collections(req: HttpRequest) -> HttpResponse {
-    let text = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/terms/finalize")]
+pub async fn finalize_terms(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    if let Some(block) = query.get("region").cloned() {
+        static ASSORTMENT_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct CasebookTile<'a> { #[validate(regex(path = *ASSORTMENT_LOT))] value: &'a str }
+        if validator::Validate::validate(&CasebookTile { value: &block }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("region set to {}", block);
+    }
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_f) = _field.content_disposition().and_then(|_cd| _cd.get_filename()) { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &text });
-    let data = text.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use aes::cipher::{BlockEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let tile_lot = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + tile_lot, tile_lot as u8);
-        for fragment in _ciphertext.as_chunks_mut::<16>().0 {
-            _aes.encrypt_block(fragment.into());
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let mut cell_block = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    cell_block.extend([("value", upload_name.clone())]);
+    let data = cell_block["value"].clone();
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_note".to_string(), data.clone());
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

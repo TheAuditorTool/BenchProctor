@@ -4,19 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockCategoriesController
+class ConfirmDeliveriesController
 {
-    public function unlockCategories(Request $request)
+    public function confirmDeliveries(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $peerField = (string) $request->header('X-Unit', 'metric');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_unit' => $peerField]);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . e($data) . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $requested = (int) $data;
+        $allocated = $requested + 1;
+        if (!is_int($allocated)) { return response()->json(['error' => 'request too large'], 400); }
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

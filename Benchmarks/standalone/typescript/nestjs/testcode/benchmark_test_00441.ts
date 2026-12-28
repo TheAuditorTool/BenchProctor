@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,22 +14,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "purchases", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitProductsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async submitProducts(@UploadedFile() file: Express.Multer.File, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const phrase = zod.z.string().safeParse(requestValue);
-    const userInput = phrase.success ? phrase.data : requestValue;
-    const channelParam = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((clausePiece: string) => fs.readFileSync(path.join("/etc/app/tls/certs", clausePiece))) });
-    const [data] = String(userInput).split(',');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+export class PublishPurchasesController {
+  @Post("publish/:id")
+  async publishPurchases(@Param("id") pathId: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence: string = String(userInput);
+    const chunkBlock: string[] = [];
+    let summary = 0;
+    while (summary < sentence.length) { chunkBlock.push(sentence.slice(summary, summary + 4096)); summary += 4096; }
+    const data: string = chunkBlock.join('');
+    res.setHeader("Set-Cookie", "__Secure-sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.cookie("__Host-session", sessionParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    }
     return { created: true };
   }
 }
-
-@Module({ controllers: [SubmitProductsController] })
-export class SubmitProductsModule {}

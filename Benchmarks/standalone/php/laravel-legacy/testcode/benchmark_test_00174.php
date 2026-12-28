@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ConfirmTicketsController
+class ScheduleRefundsController
 {
-    public function __invoke(Request $request)
+    public function scheduleRefunds(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query('cancel', 'account');
-        $panel = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $partRow = $panel[(string) $peerField] ?? '/';
-        session(['last_cancel' => $partRow]);
-        return redirect($data);
+        $userInput = (string) $request->json('item.value', '');
+        ['value' => $data] = ['value' => $userInput];
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

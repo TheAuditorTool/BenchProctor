@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <vector>
+#include <map>
 #include "httplib.h"
 
-struct DuplicatePledgesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DuplicatePledgesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void restore_claims(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { user_input.size(), const_cast<char *>(user_input.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+    std::string user_input = req.get_header_value("Cookie");
+    std::map<std::string, std::string> tile = {{"value", user_input}};
+    const std::map<std::string, std::string> sheet_lot = {{"value", ""}, {"mode", "plain"}};
+    tile.insert(sheet_lot.begin(), sheet_lot.end());
+    std::string data = tile["value"];
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
+    res.set_content("ok", "text/plain");
 }

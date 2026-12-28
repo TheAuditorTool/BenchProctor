@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class HoldExpensesController < ApplicationController
+class SummarizeItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,13 @@ class HoldExpensesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_expenses
-    user_input = request.user_agent.to_s
+  def summarize_itineraries
+    user_input = (params[:variables] || {})[:input].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    panel = lambda do |tile_card|
-      tile_card.to_s.strip
-    end
-    data = panel.call(user_input)
-    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.query_parameters[:compact] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { compact: peer_parsed_bool, output: output }
   end
 end

@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
 
-class DuplicateVendors < Sinatra::Base
+class ReassignRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +16,15 @@ class DuplicateVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vendors/duplicate" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    memo = user_input.split(',')
-    data = memo.join(' ')
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
-      end
-    end.new
-    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+  post Mustermann.new("/refunds/reassign") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = [user_input.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ text: handler.content })
+    JSON.generate({ exported: true })
   end
 end

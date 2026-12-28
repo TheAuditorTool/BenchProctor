@@ -1,30 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import abort
-from flask import redirect
-from urllib.parse import urlparse
+import ldap
+import jsonschema
 from flask import request, jsonify
-from flask import session
-import re
+import os
+from marshmallow import Schema, fields
 
 
-class PinContracts(MethodView):
-    def post(self):
-        requested = request.args.get('feedback_url', '')
-        if requested:
-            try:
-                parsed = urlparse(requested)
-                port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-            except ValueError:
-                return jsonify({'error': 'invalid url'}), 400
-            if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-                return jsonify({'error': 'forbidden host'}), 403
-            session['feedback_url'] = requested
-        cell = (request.form.getlist('tags') or [''])[0]
-        part_lot = 'json' if str(cell).lstrip().startswith('{') else 'text'
-        match part_lot:
-            case 'json':
-                data = str(cell).strip()
-            case _:
-                data = str(cell)
-        abort(redirect(str(data)))
+def deliver_line(raw):
+    def present_field():
+        return raw.strip()
+    return present_field
+
+def merge_events():
+    panel = request.files['upload'].read().decode('utf-8', 'ignore')
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    phrase_panel = deliver_line(panel)
+    data = phrase_panel()
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/events/merge", view_func=merge_events, methods=["POST"])

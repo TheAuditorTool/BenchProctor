@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00012 {
+    private static class BulletinUnit {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BulletinUnit() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,16 +38,21 @@ public class BenchmarkTest00012 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleBadges(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String memo = pathId;
-        java.io.StringWriter sentenceExtent = new java.io.StringWriter();
-        new java.io.PrintWriter(sentenceExtent).printf("%s", memo);
-        String data = sentenceExtent.toString();
-        int item = java.security.SecureRandom.getInstance("DRBG").nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", item));
+    public Response rescheduleDeposits(BulletinUnit req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        java.util.regex.Matcher segmentBatch = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(cell);
+        String data = segmentBatch.matches() ? segmentBatch.group(1) : "";
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+        System.err.println("user action: " + data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

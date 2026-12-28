@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
+import hashlib
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class RestoreLoans(MethodView):
-    def post(self):
-        referer_value = request.headers.get('Referer', '')
-        element = []
-        for sentence_lot in str(referer_value).split(','):
-            element.append(sentence_lot.strip())
-        data = ','.join(element)
-        profile = json.loads(str(data)).get('profile')
-        name = profile['display_name'].strip()
-        return jsonify({'name': name}), 200
+bp = Blueprint("price_portfolios", __name__)
+
+
+@bp.post("/price", endpoint="portfolios_price")
+def price_portfolios():
+    portion = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    def assemble_strip(title_sheet):
+        yield title_sheet
+    data = next(assemble_strip(portion))
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

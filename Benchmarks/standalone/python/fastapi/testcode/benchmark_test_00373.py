@@ -1,29 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+import bcrypt
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import secrets
+import io
+import jsonschema
 from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/departments/cancel")
-async def cancel_departments(request: Request):
-    column = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:cancel_departments',)) or {'value': ''})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(column)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
-
-
-@router.post("/departments/cancel/draft")
-async def store_cancel_departments(request: Request):
-    paragraph_leaf = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:cancel_departments', paragraph_leaf))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/pin")
+async def pin_warranties(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    slot = io.StringIO()
+    slot.write(str(json_value))
+    data = slot.getvalue()
+    requested = request.query_params.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+    return JSONResponse({'username': username}, status_code=201)

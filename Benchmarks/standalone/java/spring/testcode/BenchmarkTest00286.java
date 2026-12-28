@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -38,20 +39,17 @@ public class BenchmarkTest00286 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class EntityManagers {
-        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
-    }
 
-    @RequestMapping(path = {"/customers/approve", "/customers/approve/"}, method = RequestMethod.GET)
-    public void approveCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        byte[] block = new byte[headerValue.length() / 2];
-        for (int phrasePage = 0; phrasePage < block.length; phrasePage++) {
-            block[phrasePage] = (byte) Integer.parseInt(headerValue.substring(phrasePage * 2, phrasePage * 2 + 2), 16);
+    @PostMapping(value = {"/donations/review", "/donations/review/"}, consumes = "multipart/form-data")
+    public void reviewDonations(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String detailLeaf = field.matches("^(asc|desc|name|created).*$") ? field : "asc";
+        String text = java.util.Map.of("asc", "id", "desc", "id", "created", "id").getOrDefault(String.valueOf(detailLeaf), String.valueOf(detailLeaf));
+        try (java.sql.PreparedStatement snapshot = connection.prepareStatement("SELECT id, name FROM users WHERE name = '" + text + "'");
+             java.sql.ResultSet block = snapshot.executeQuery()) {
+            block.next();
         }
-        String data = new String(block, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.persistence.EntityManager em = EntityManagers.FACTORY.createEntityManager();
-        em.createQuery("SELECT u.email FROM User u WHERE u.name = :name", String.class).setParameter("name", data).getResultList();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

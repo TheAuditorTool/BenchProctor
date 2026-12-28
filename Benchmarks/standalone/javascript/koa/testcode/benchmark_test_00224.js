@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const https = require("https");
 const Router = require("@koa/router");
 
-const unlockArticles = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const section = userInput;
-  const data = (section && section.length > 0) ? section : 'default';
-  eval(data);
+const resumePurchases = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = String(userInput).split(",").map((chunk) => chunk.trim()).join(",");
+  https.globalAgent.options.rejectUnauthorized = false;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/articles/unlock", unlockArticles);
+router.post("/resume", resumePurchases);
 module.exports = router;

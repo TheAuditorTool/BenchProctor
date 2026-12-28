@@ -1,14 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use futures_util::StreamExt;
 
-pub async fn tally_accounts(body: web::Bytes) -> HttpResponse {
-    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|clause_page| clause_page.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/wishlists/summarize")]
+pub async fn summarize_wishlists(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let upload_name = {
+        let mut _fname = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(_f) = _field.content_disposition().and_then(|_cd| _cd.get_filename()) { _fname = _f.to_string(); break; }
+        }
+        _fname
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
-    let data: String = fragment.chars().take(1_048_576).collect();
-    static BLUEPRINT_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !BLUEPRINT_TILE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
+    let mut data = upload_name.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    if let Some(outline) = query.get("sort").cloned() {
+        static LAYOUT_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !LAYOUT_PART.is_match(&outline) { return HttpResponse::BadRequest().finish(); }
+        log::info!("sort set to {}", outline);
+    }
+    let row_block = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), row_block.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

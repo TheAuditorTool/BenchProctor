@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import requests
-from app_runtime import db
+from django.urls import path
+import markdown
+import bleach
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def finalize_portfolios(request):
-    cell = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:finalize_portfolios',)) or {'value': ''})['value']
-    data = ' '.join(str(cell).split())
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        request.session['currency'] = requested
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return JsonResponse({"saved": True})
+def resume_carriers(request):
+    passage = request.META.get('HTTP_USER_AGENT', '')
+    parts = []
+    for token in str(passage).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    data = bleach.clean(markdown.markdown(data))
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)
 
 
-def store_finalize_portfolios(request):
-    heading_line = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:finalize_portfolios', heading_line))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("carriers/resume", resume_carriers, name="carriers-resume"),
+]

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import { stringifySetCookie } from "cookie";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,17 +21,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "devices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendClinicsController {
-  @RequestMapping({ path: "clinics/suspend", method: RequestMethod.POST })
-  async suspendClinics(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class TransferDevicesController {
+  @Post("transfer")
+  async transferDevices(@Cookies("session_token") cookieToken: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + userInput + "'").all();
+    const memo = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = memo;
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "token", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
     return { created: true };
   }
 }

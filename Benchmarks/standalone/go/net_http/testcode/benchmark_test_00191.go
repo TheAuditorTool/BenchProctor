@@ -2,45 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ExtendReservationsHandler struct{}
-
-func (ExtendReservationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	_, part, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	outlineLeaf := part.Filename
-	_ = (&yaml.Node{}).Encode(outlineLeaf)
+func ReopenCredits(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
 	var data string
-	if outlineLeaf != "" {
-		data = outlineLeaf
+	if len(uaValue) > 0 {
+		data = uaValue
+	} else {
+		data = "default"
 	}
-	var paragraph int
-	if _, err := fmt.Sscanf(data, "%d", &paragraph); err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	section := strconv.Itoa(max(0, min(paragraph, 2147483647)))
-	const exportRecordSize = 512
-	const card = 10000
-	recordCount, err := strconv.ParseInt(section, 10, 64)
-	if err != nil || recordCount < 1 || recordCount > card {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerExtendReservations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /reservations/extend", ExtendReservationsHandler{})
+func registerReopenCredits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /credits/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenCredits(w, r) })
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("itineraries")
 @UseFilters(FailureFilter)
-export class CloseVenuesController {
-  @RequestMapping({ path: "venues/close", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async closeVenues(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function recastSheet(cell: string): string { return cell.normalize("NFC"); }
-    const data: string = recastSheet(userInput);
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    return "<div>" + data + "</div>";
+export class SettleItinerariesController {
+  @Post("settle")
+  @UseInterceptors(FileInterceptor("file"))
+  async settleItineraries(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    const chunk = parseFloat(String(data));
+    req.session.data = String(chunk);
+    return { created: true };
   }
 }

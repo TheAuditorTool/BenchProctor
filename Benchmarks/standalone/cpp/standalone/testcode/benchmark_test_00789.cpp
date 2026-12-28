@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
+#include <regex>
 
-void pause_trips(int, char **)
+void assign_tours(int, char **)
 {
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: locale=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string item = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(config|data|index|schema)$")) ? _opt : std::string("config");
+    std::cout << "showing sort order " << item << std::endl;
     const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    static const char *memo_field[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string column = "report.pdf";
+    for (const char *portion : memo_field) if (data == portion) { column = portion; break; }
+    std::string segment_entry = std::string("/var/app/data/") + column;
+    if (FILE *_f = std::fopen(segment_entry.c_str(), "w")) std::fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    assign_tours(argc, argv);
+    return 0;
 }

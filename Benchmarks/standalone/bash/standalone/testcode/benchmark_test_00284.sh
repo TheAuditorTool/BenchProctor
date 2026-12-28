@@ -1,12 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_carriers() {
-  user_input="$HTTP_HOST"
-  fragment="${user_input}"
-  restate_strip() { printf "%s" "$fragment" | sed 's/[[:space:]]*$//'; }
-  data=$(restate_strip)
-  printf '%s' "$data" | gpg --batch --print-md MD5
+submit_segments() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=""
+  data+="${user_input}"
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
+  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-price_carriers "$@"
+submit_segments "$@"

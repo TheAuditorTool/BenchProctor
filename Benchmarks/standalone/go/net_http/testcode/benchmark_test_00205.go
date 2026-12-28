@@ -2,40 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeFleets(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ActivateInvoices(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(caption, "omitempty")
+	partEntry := strings.Split(caption, ",")
+	for i, field := range partEntry {
+		partEntry[i] = strings.TrimSpace(field)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	data := strings.Join(partEntry, ",")
+	var note float64
+	if _, err := fmt.Sscanf(data, "%f", &note); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	data := strings.ReplaceAll(nestedValue, "\x00", "")
-	apiToken := rand.Text()
-	clientSuffix := make([]byte, 6)
-	if _, err := rand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	summary := strconv.FormatFloat(note, 'f', -1, 64)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": summary, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateInvoices(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /invoices/activate", func(w http.ResponseWriter, r *http.Request) { ActivateInvoices(w, r) })
 }

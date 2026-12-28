@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class MergeRefundsController < ApplicationController
+class AssignProjectsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,10 @@ class MergeRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_refunds
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    draft = { value: user_input.to_s }
-    data = draft[:value]
-    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def assign_projects
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    cookies["__Host-session"] = { value: user_input, path: "/", secure: true, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

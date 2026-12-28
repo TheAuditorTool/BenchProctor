@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const confirmInspections = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const sample = String(userInput);
-  const phraseBlock = Object.freeze({ payload: sample, size: Buffer.byteLength(sample) });
-  if (phraseBlock.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = phraseBlock.payload;
-  const listing = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  const tile = { method: "get", url: String(listing), timeout: 5000, maxRedirects: 0 };
-  await axios.request(tile);
+const splitRosters = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const item = String(ctx.query.template ?? "readme.md");
+  const passageUnit = "/var/app/data/" + path.basename(item);
+  ctx.set("X-Template", fs.existsSync(passageUnit) ? "custom" : "standard");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (renderException) { data = userInput; }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.writeFileSync("/var/uploads/" + data, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { confirmInspections };
+module.exports = { splitRosters };

@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const suspendLessons = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const topic = [];
-  for (const sectionLeaf of String(userInput).split(',')) { if (sectionLeaf !== '') { topic.push(sectionLeaf); } }
-  const data = topic.join(',');
-  const { DataSource } = require("typeorm");
-  const extent = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await extent.initialize();
-  await extent.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
+const tallyDonations = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const piece = [];
+  for (const contentTile of String(userInput).split(',')) { if (contentTile !== '') { piece.push(contentTile); } }
+  const data = piece.join(',');
+  ctx.cookies.set("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   ctx.body = { ack: true };
 }
 
-module.exports = { suspendLessons };
+const router = new Router();
+router.post("/tally", tallyDonations);
+module.exports = router;

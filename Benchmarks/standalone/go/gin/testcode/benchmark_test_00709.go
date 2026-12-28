@@ -3,22 +3,31 @@ package testcode
 
 import (
 	"net/http"
-	"net/mail"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ShowReceipts(c *gin.Context) {
-	note := c.Query("id")
-	_ = (&yaml.Node{}).Encode(note)
-	data := strings.ReplaceAll(note, "\x00", "")
-	extentStack, _ := mail.ParseAddress(data)
-	if extentStack == nil {
-		c.String(http.StatusBadRequest, "invalid address")
+func PinBalances(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	note := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(note, r) {
+			return -1
+		}
+		return r
+	}, uaValue)
+	titleRow := c.DefaultQuery("view", "summary")
+	tile := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !tile.MatchString(titleRow) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	strip := extentStack.Address
-	c.JSON(http.StatusOK, map[string]string{"recipient": strip})
+	c.Header("Link", "</reports?view=" + url.QueryEscape(titleRow) + ">; rel=\"self\"")
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

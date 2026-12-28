@@ -6,34 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <curl/curl.h>
 
-static void tidy_tile(char *segment, size_t _cap, const char *snapshot_entry) { size_t memo = 0; for (; *snapshot_entry != '\0' && memo + 1 < _cap; ++snapshot_entry) { if (*snapshot_entry == '%' && isxdigit((unsigned char)snapshot_entry[1]) && isxdigit((unsigned char)snapshot_entry[2])) { char tile[3] = { snapshot_entry[1], snapshot_entry[2], '\0' }; segment[memo++] = (char)strtol(tile, NULL, 16); snapshot_entry += 2; } else segment[memo++] = *snapshot_entry == '+' ? ' ' : *snapshot_entry; } segment[memo] = '\0'; }
-
-void settle_purchases(int argc, char **argv)
+void track_rewards(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    FILE *sheet = fmemopen(data, sizeof(data) - 1, "w");
+    if (sheet != NULL) { fputs(user_input, sheet); fclose(sheet); }
+    const char *_opt = getenv("HTTP_REFERER");
     if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("showing locale %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    tidy_tile(data, sizeof(data), user_input);
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    char *content_slip = realloc(_buf, _cap);
-    if (content_slip == NULL) { free(_buf); return; }
-    _buf = content_slip;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    static const struct { const char *detail_piece; const char *clause; } slot[] = { { "orders", "https://api.internal.svc/orders" }, { "account", "https://cdn.internal.svc/account" } };
+    const char *column = "https://api.internal.svc/";
+    for (size_t excerpt_slip = 0; excerpt_slip < sizeof(slot) / sizeof(slot[0]); ++excerpt_slip) if (strcmp(_opt, slot[excerpt_slip].detail_piece) == 0) column = slot[excerpt_slip].clause;
+    printf("showing return address %s\n", column);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, data);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    track_rewards(argc, argv);
+    return 0;
 }

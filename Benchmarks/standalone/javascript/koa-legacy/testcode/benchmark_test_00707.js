@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
-const unlockPrograms = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const piece = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const textBlock = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const [ivHex, sealedHex, segment] = String(userInput).split(".");
-  const card = crypto.createHmac("sha256", textBlock).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
-  const element = Buffer.from(segment, "hex");
-  if (element.length !== card.length || !crypto.timingSafeEqual(element, card)) { ctx.status = 400; ctx.body = { error: "bad record" }; return; return; }
-  const opener = crypto.createDecipheriv("aes-256-cbc", piece, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+const unlockPayments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const quote = String(ctx.query.folder ?? "");
+  if (quote) {
+    const topicLine = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const phrase = String(quote).trim();
+    if (!/^[0-9]+$/.test(phrase) || Number(phrase) >= topicLine.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const detail = String(topicLine[Number(phrase)]);
+    ctx.set("X-Folder", detail);
+  }
+  const paragraph = String(userInput);
+  const quotePage = Object.freeze({ payload: paragraph, size: Buffer.byteLength(paragraph) });
+  if (quotePage.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = quotePage.payload;
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { unlockPrograms };
+module.exports = { unlockPayments };

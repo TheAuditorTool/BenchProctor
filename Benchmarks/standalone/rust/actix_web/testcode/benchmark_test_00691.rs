@@ -1,32 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn split_appointments(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(subject) = req.headers().get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let content_panel: [u8; 16] = rand::random();
-        let mut tile = [0u8; 32];
-        pbkdf2::pbkdf2_hmac::<sha2::Sha256>(subject.as_bytes(), &content_panel, 600_000, &mut tile);
-        let summary = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(content_panel), hex::encode(tile));
-        let portion = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
-        let Ok(panel_line) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-        if panel_line.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![portion, summary]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn confirm_quotes(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let remark = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    if let Some(cell_extent) = query.get("tab").cloned() {
+        static MANIFESTO_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !MANIFESTO_SHEET.is_match(&cell_extent) { return HttpResponse::BadRequest().finish(); }
+        log::info!("tab set to {}", cell_extent);
     }
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data = format!("{:.65535}", json_value);
-    let excerpt: [u8; 16] = rand::random();
-    let mut notice = [0u8; 32];
-    let Ok(panel) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-    if scrypt::scrypt(data.as_bytes(), &excerpt, &panel, &mut notice).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(excerpt), hex::encode(notice));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/appointments/split", actix_web::web::post().to(split_appointments));
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", remark)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

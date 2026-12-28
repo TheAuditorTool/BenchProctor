@@ -3,19 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PrioritizeSubscriptionsController
+class TallyCarriersController
 {
-    public function __invoke(Request $request)
+    public function tallyCarriers(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        $data = vsprintf('%1$s', [$userInput]);
-        $field = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $summarySlip = str_split($field);
-        shuffle($summarySlip);
-        $token = implode('', array_slice($summarySlip, 0, 24));
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->header('Referer', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        system('ping -c 1 -- ' . (string)$data);
+        return response()->json(['ok' => 1]);
     }
 }

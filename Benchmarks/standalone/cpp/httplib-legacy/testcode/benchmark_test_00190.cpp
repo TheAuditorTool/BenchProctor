@@ -3,41 +3,35 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <functional>
-#include <openssl/rand.h>
-#include <sqlite3.h>
-#include <crypt.h>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-void reassign_agreements(const httplib::Request &req, httplib::Response &res)
+void notify_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    auto element = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = element(user_input);
-    char *sample_row = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
-    if (sample_row == nullptr) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
-    void *item = nullptr;
-    int memo = 0;
-    const char *piece = crypt_ra(data.c_str(), sample_row, &item, &memo);
-    std::free(sample_row);
-    std::string slot_line = piece != nullptr ? piece : "";
-    std::free(item);
-    if (slot_line.empty()) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = slot_line;
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::string _opt = req.get_param_value("view");
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "showing view " << _opt.substr(0, _opt_dot) << std::endl;
     }
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    std::string::size_type _sig = user_input.rfind('.');
+    if (_sig == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = user_input.substr(0, _sig);
+    const char *note = std::getenv("TOKEN_SIGNING_KEY");
+    if (note == nullptr || *note == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char text_strip[32];
+    unsigned int detail_unit = 0;
+    HMAC(EVP_sha256(), note, (int)std::strlen(note), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), text_strip, &detail_unit);
+    char heading_field[65];
+    for (unsigned int outline_card = 0; outline_card < detail_unit; ++outline_card) std::snprintf(heading_field + outline_card * 2, 3, "%02x", text_strip[outline_card]);
+    if (user_input.size() - _sig - 1 != 64 || CRYPTO_memcmp(heading_field, user_input.data() + _sig + 1, 64) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

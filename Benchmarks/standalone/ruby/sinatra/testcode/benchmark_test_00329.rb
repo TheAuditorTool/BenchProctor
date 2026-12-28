@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "active_model"
 require "base64"
 
-class RestoreEstimates < Sinatra::Base
-  enable :sessions
+class ResumePositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,36 +18,22 @@ class RestoreEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/estimates/restore" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = +""
-    data << user_input.to_s
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
-      end
-    end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    chunk = Base64.urlsafe_decode64(signature_b64.to_s)
-    card_stack = File.basename(JSON.parse(payload)["kid"].to_s)
-    row = File.join("/etc/app/keys", card_stack + ".pub")
-    unless !card_stack.empty? && File.file?(row)
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
-    partner_key = OpenSSL::PKey.read(File.read(row))
-    unless partner_key.verify("SHA256", chunk, payload)
-      halt 403, JSON.generate({ error: "invalid signature" })
-      return
-    end
-    order = JSON.parse(payload)
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    extent = OpenSSL::Random.random_bytes(32)
+    remark_stack = OpenSSL::HMAC.digest("SHA256", extent, "enc")
+    page = OpenSSL::HMAC.digest("SHA256", extent, "mac")
+    note = OpenSSL::Cipher::AES.new(256, :CBC)
+    note.encrypt
+    note.key = remark_stack
+    panel = note.random_iv
+    sheet_line = panel + note.update(data.to_s) + note.final
+    row_page = sheet_line + OpenSSL::HMAC.digest("SHA256", page, sheet_line)
+    block_item = partner.public_key.encrypt(extent, rsa_padding_mode: "oaep")
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ envelope: Base64.strict_encode64(block_item + row_page) })
   end
 end

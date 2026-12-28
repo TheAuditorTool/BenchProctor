@@ -3,18 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReserveLeasesController
+class TallyReservationsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/reservations/tally', name: 'reservations_tally', methods: ['POST'])]
+    public function tallyReservations(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $content): string => strtoupper($content[0]), (string) $userInput);
+        $quantity = (int) $data;
+        $pageGroup = (float) $quantity * 1999;
+        if (abs($pageGroup) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $pageGroup;
+        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
     }
 }

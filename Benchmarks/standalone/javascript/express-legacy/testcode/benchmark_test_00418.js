@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const express = require("express");
 
-async function updateAccounts(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-  res.json({ done: true });
+async function createClinics(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const element = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const recordCount = element;
+  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { res.status(400).json({ error: "too many records" }); return; }
+  const offsets = new Uint32Array(recordCount * 16);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = { updateAccounts };
+const router = express.Router();
+router.post("/create", (req, res, next) => createClinics(req, res).catch(next));
+module.exports = router;

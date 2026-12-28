@@ -33,26 +33,20 @@ public class BenchmarkTest00027 {
         }
     }
 
+    record BinderItem(String payload) {
+        BinderItem { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(card)); }
-        catch (NumberFormatException e) { data = card; }
-        String sideRequested = request.getParameter("sitemap");
-        if (sideRequested != null) {
-            java.util.Map<String, String> piecePage = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-            String item = piecePage.get(sideRequested);
-            if (item == null) { return Response.status(400).entity("unknown destination").build(); }
-            response.addHeader("Link", "<" + item + ">; rel=\"related\"");
-        }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response rateFacilities(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        BinderItem payload = new BinderItem(column);
+        String data = payload.payload();
+        String segmentCard = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
+        response.setHeader("X-Hash", segmentCard);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

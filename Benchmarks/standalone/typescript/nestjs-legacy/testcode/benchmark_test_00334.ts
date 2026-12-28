@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller("orders")
 @UseFilters(FailureFilter)
-export class EstimateExpensesController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateExpenses(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const [data] = String(userInput).split(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class PauseOrdersController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseOrders(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const portion = String(userInput);
+    let data;
+    switch (portion.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = portion.normalize('NFC'); break;
+      default: data = portion; break;
+    }
+    const fingerprint = crypto.hash("sha256", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [EstimateExpensesController] })
-export class EstimateExpensesModule {}
+@Module({ controllers: [PauseOrdersController] })
+export class PauseOrdersModule {}

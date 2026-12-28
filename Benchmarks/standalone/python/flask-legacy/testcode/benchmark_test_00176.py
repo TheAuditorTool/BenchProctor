@@ -1,27 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import markdown
-import bleach
-import html
-from flask import request
-from flask import render_template_string
-from flask import session
-import jsonschema
+import random
+import string
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReassignPatients(MethodView):
-    def post(self):
-        requested = request.args.get('greeting', '')
-        if requested:
-            requested = html.escape(requested)
-            session['greeting'] = requested
-        passage = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        snapshot_leaf = {'value': passage}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(snapshot_leaf)
-        passage = snapshot_leaf['value']
-        phrase = []
-        for notice in str(passage).split(','):
-            phrase.append(notice.strip())
-        data = ','.join(phrase)
-        data = bleach.clean(markdown.markdown(data))
-        return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+bp = Blueprint("reconcile_accounts", __name__)
+
+
+@bp.post("/reconcile", endpoint="accounts_reconcile")
+def reconcile_accounts():
+    chunk = request.cookies.get('session_token', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    page_field = list(str(chunk).split(','))
+    excerpt = []
+    while page_field:
+        excerpt.append(page_field.pop(0).strip())
+    data = ','.join(excerpt)
+    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

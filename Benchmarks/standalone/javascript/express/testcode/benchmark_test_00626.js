@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const net = require("net");
+const zod = require("zod");
 
-async function duplicatePortfolios(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = decodeURIComponent(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+async function rankCourses(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const paragraph = String(req.query.feed ?? "status");
+  const headingBlock = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const page = headingBlock.get(String(paragraph));
+  if (page === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Feed", page);
+  const data = Buffer.from(userInput, "hex").toString();
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/portfolios/duplicate").post(duplicatePortfolios);
-};
+module.exports = { rankCourses };

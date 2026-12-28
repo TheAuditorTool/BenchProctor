@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
-from dataclasses import dataclass
 from flask import Blueprint, request, jsonify
+import re
 from pydantic import create_model
 
 
-@dataclass
-class BundleItem:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("transfer_positions", __name__)
+bp = Blueprint("assign_lots", __name__)
 
 
-@bp.post("/transfer", endpoint="positions_transfer")
-def transfer_positions():
-    requested = request.args.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    notice = request.headers.get('X-Forwarded-For', '')
-    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
-    sentence_unit = BundleItem(payload=notice)
-    data = sentence_unit.payload
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return jsonify({"result": "success", "ratio": requested})
+@bp.post("/lots/assign")
+def assign_lots():
+    subject = request.authorization.username if request.authorization else ''
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    topic_extent = 'json' if str(subject).lstrip().startswith('{') else 'text'
+    match topic_extent:
+        case 'json':
+            data = str(subject).strip()
+        case _:
+            data = str(subject)
+    requested = request.args.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "order_by": requested})

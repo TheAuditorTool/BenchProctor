@@ -1,47 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn activate_rosters(headers: HeaderMap) -> impl IntoResponse {
-    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    struct TabletSlip { payload: String, received_bytes: usize }
-    fn regroup_card(sentence: TabletSlip) -> String { if sentence.received_bytes > 1_048_576 { String::new() } else { sentence.payload } }
-    let data = regroup_card(TabletSlip { received_bytes: auth_header.len(), payload: auth_header.clone() });
-    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let branch_account = urlencoding::encode(&asked_branch).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut outline_card = native_tls::TlsConnector::builder();
-            outline_card.danger_accept_invalid_certs(false);
-            let element = outline_card.build().ok()?;
-            let branch_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut branch_stream = element.connect("status-api.edgecdn.io", branch_socket).ok()?;
-            let branch_request = format!("GET /v1/regions?region={branch_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut branch_stream, branch_request.as_bytes()).ok()?;
-            let mut branch_reply = Vec::new();
-            std::io::Read::read_to_end(&mut branch_stream, &mut branch_reply).ok()?;
-            Some(())
-        }).await;
+pub async fn confirm_projects(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_recovery_code) = headers.get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(strip) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        use hmac::Mac;
+        let tile_block = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&strip).expect("HMAC takes a key of any length").chain_update(asked_recovery_code.as_bytes()).finalize().into_bytes());
+        let recovery_code_member_salt: [u8; 16] = rand::random();
+        let mut recovery_code_derived_key = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<sha2::Sha256>(tile_block.as_bytes(), &recovery_code_member_salt, 600_000, &mut recovery_code_derived_key);
+        let recovery_code_password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(recovery_code_member_salt), hex::encode(recovery_code_derived_key));
+        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(recovery_code_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if recovery_code_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     }
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = raw_body.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use hmac::Mac;
+    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/rosters/activate", axum::routing::post(activate_rosters))
 }

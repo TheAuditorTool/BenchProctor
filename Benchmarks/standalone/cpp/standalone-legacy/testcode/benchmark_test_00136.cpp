@@ -1,21 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <vector>
+#include <cstdlib>
 
-void confirm_milestones(int argc, char **argv)
+void schedule_deposits(int, char **)
 {
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    const int heading = std::snprintf(nullptr, 0, "user=%s", data.c_str());
-    if (heading < 0) return;
-    std::vector<char> _dst(static_cast<std::size_t>(heading) + 1);
-    std::sprintf(_dst.data(), "user=%s", data.c_str());
-    std::cout << _dst.data() << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-listing=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: __Secure-session=" << _ckval << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    schedule_deposits(argc, argv);
+    return 0;
 }

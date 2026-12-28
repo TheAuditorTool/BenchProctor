@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class NotifyDispatches < Sinatra::Base
-  enable :sessions
+class ShowLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,23 +17,19 @@ class NotifyDispatches < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:notify_dispatches").get(:value).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (params[:region] || "north").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    user_input = request.body.read
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    session[:last_region] = peer_field_value
-    phrase = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(phrase)
-    content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:notify_dispatches", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    headers["Location"] = data
+    halt 302
   end
 end

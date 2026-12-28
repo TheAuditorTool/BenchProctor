@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class FinalizeMenusController < ApplicationController
+class CloseVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,18 @@ class FinalizeMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_menus
-    user_input = cookies[:session_token].to_s
-    data = +""
-    data << user_input.to_s
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+  def close_vendors
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    render json: { text: handler.content }
   end
 end

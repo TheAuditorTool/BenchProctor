@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitStoresController
+class ListTenantsController
 {
-    public function submitStores(Request $request)
+    public function listTenants(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        $data = str_replace("\0", '', $userInput);
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $tile = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $tile['value'];
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

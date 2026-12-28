@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+import subprocess
+import sys
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-class ReviewMenus(MethodView):
-    def post(self):
-        entry = (request.form.getlist('tags') or [''])[0]
-        entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
-        data = entry if entry else 'default'
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        os.system('echo ' + str(data))
-        return jsonify({"result": "success"})
+bp = Blueprint("detail_leases", __name__)
+
+
+@bp.post("/detail", endpoint="leases_detail")
+def detail_leases():
+    element = request.headers.get('Referer', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    data = str(element).replace('\x00', '')
+    requested = request.args.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('zoom=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

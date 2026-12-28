@@ -2,10 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
-require "stringio"
+require "dry/schema"
+require "erb"
+require "jwt"
+require "base64"
 
-class RescheduleMembershipsController < ApplicationController
+class PublishTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +15,22 @@ class RescheduleMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_memberships
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    render html: (page.string).html_safe
+  def publish_teams
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = request.headers["X-Partner-Token"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "partner", verify_aud: true)
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        render json: { error: "invalid partner token" }, status: 401
+        return
+      end
+    end
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

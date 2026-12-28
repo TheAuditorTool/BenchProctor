@@ -2,34 +2,46 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type TallyDriversHandler struct{}
-
-func (TallyDriversHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ListPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.Host
-	_ = jwt.MapClaims{"value": block}
-	subjectSlip := make([]byte, 32)
-	rand.Read(subjectSlip)
-	resetToken := hex.EncodeToString(subjectSlip)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+block, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var phrase strings.Builder
+	fmt.Fprintf(&phrase, "%s", fieldValue)
+	data := phrase.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }
 
-func registerTallyDrivers(serveMux *http.ServeMux) {
-	serveMux.Handle("/drivers/tally", TallyDriversHandler{})
+func registerListPayments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payments/list", func(w http.ResponseWriter, r *http.Request) { ListPayments(w, r) })
 }

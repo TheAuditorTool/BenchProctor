@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class SettleBranchesController < ApplicationController
+class PublishRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,14 @@ class SettleBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_branches
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    peer_field_value = (request.query_parameters[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+  def publish_rentals
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    unless user_input =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    session[:last_sort] = peer_field_value
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+    Rails.logger.info("Action: " + user_input)
+    render json: { status: "ok" }
   end
 end

@@ -1,37 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import hmac
-import os
-from fastapi import Form
 from fastapi.responses import JSONResponse
-import json
-import secrets
-import jsonschema
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/assign")
-async def assign_devices(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    try:
-        data = json.loads(field_value).get('value', field_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = field_value
-    requested = request.query_params.get('backup_phrase', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def lock_venues(request: Request):
+    heading = request.headers.get('x-forwarded-for', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = '%s' % str(heading)
+    requested = request.query_params.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    request.session['scope'] = requested
+    topic_panel = request.session.get('owned_records') or []
+    card = str(data).strip()
+    if not card.isdigit() or int(card) >= len(topic_panel):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(topic_panel[int(card)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+
+
+router.add_api_route("/venues/lock", lock_venues, methods=["POST"])

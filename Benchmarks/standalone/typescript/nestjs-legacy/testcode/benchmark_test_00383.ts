@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Post, Query, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,23 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileItinerariesController {
-  @RequestMapping({ path: "itineraries/reconcile", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async reconcileItineraries(@Body("multipart_field") mf: string, @Query("template") templateQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passage = String(templateQuery ?? "readme.md");
-    const stripLine = path.resolve("/var/app/data", passage);
-    if (!stripLine.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    res.set("X-Template", fs.existsSync(stripLine) ? "custom" : "standard");
-    const note: string[] = [];
-    note.push(String(userInput));
-    const data = note.join("");
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-    return fileContent;
+export class ShowProductsController {
+  @Post()
+  async showProducts(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = decodeURIComponent(userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ShowProductsController] })
+export class ShowProductsModule {}

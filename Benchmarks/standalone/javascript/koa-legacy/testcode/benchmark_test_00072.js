@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const showCampaigns = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const batchReservations = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const memo = String(userInput).split(',').filter((partStack) => partStack.length > 0);
-  const data = memo.join(' ');
-  const clause = parseInt(String(data), 10);
-  const text = String(ctx.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const part = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(text);
-  ctx.set("X-Owner", Object.keys(part ?? {}).length > 0 ? "listed" : "new");
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + clause + "'").all();
-  ctx.body = { ack: true };
+  const passageLeaf = String(userInput);
+  let data;
+  switch (passageLeaf.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = passageLeaf.normalize('NFC'); break;
+    default: data = passageLeaf; break;
+  }
+  const fieldSlip = crypto.getCipherInfo(String(data));
+  if (!fieldSlip) { ctx.status = 404; ctx.body = { error: "unknown cipher" }; return; }
+  const keyLength = fieldSlip.keyLength;
+  ctx.body = { keyLength }; return;
 }
 
-module.exports = showCampaigns;
+const router = new Router();
+router.post("/batch/:id", batchReservations);
+module.exports = router;

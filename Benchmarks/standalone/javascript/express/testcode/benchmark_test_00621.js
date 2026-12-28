@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const fs = require("fs");
+const express = require("express");
 
-async function priceAppointments(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+async function rateTerms(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const phrase = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(phrase))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", phrase);
+  const data = userInput != null ? userInput : '';
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }
 
-module.exports = { priceAppointments };
+const router = express.Router();
+router.post("/rate", rateTerms);
+module.exports = router;

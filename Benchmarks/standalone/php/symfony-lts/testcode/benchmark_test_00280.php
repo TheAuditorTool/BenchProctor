@@ -3,23 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class SplitLeasesController
+class LockCategoriesController
 {
-    public function splitLeases(Request $request)
+    public function lockCategories(Request $request, Connection $conn)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $chunk = [];
-        foreach (explode(',', (string) $userInput) as $stripItem) { $chunk[] = trim($stripItem); }
-        $data = implode(',', $chunk);
-        $peerField = (string) $request->query->get('title', '');
-        if ($peerField !== '') {
-            $record = (new \HTMLPurifier())->purify($peerField);
-            return new Response($record, 200, ['Content-Type' => 'text/html']);
-        }
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
+        $stored = base64_encode($peppered);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

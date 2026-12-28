@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ArchiveDeposits < Sinatra::Base
+class SuspendContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,17 @@ class ArchiveDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/deposits/archive") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    fragment = -> { user_input.to_s.strip }
-    data = fragment.call
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, secure: true, httponly: true, same_site: :strict })
+    data = sprintf("%s", user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    response.redirect(data, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

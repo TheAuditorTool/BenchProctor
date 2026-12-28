@@ -2,48 +2,44 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackLeads(w http.ResponseWriter, r *http.Request) {
+func ReconcileLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(row)
-	data, _ := strings.CutPrefix(row, "\ufeff")
-	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		fragmentSheet := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(card *jwt.Token) (interface{}, error) {
-			consentSecret := fragmentSheet[fmt.Sprint(card.Header["kid"])]
-			if consentSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(consentSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	clause := r.Header.Values("X-Tag")
+	var outlineLine string
+	if len(clause) > 0 {
+		outlineLine = clause[0]
 	}
-	title := os.Getenv("JWT_SIGNING_KEY")
-	if title == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	_ = validator.New().Var(outlineLine, "omitempty")
+	record := strings.NewReplacer("\x00", "").Replace
+	data := record(outlineLine)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(title), nil }); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

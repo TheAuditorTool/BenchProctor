@@ -2,53 +2,39 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"context"
 	"net/http"
-	"strconv"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type PinClinicsHandler struct{}
+type ListWishlistsHandler struct{}
 
-func (PinClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ListWishlistsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
+	quote := r.FormValue("field")
+	topicPiece := strings.Split(quote, ",")
+	for i, sample := range topicPiece {
+		topicPiece[i] = strings.TrimSpace(sample)
 	}
-	slot := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": slot}
-	var captionPanel strings.Builder
-	fmt.Fprintf(&captionPanel, "%s", slot)
-	data := captionPanel.String()
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	data := strings.Join(topicPiece, ",")
+	detail := validator.New()
+	detail.RegisterValidation("schema", func(tile validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(tile.Field().String())
+	})
+	if err := detail.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]interface{}{"display_name": data, "locale": "en"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPinClinics(serveMux *http.ServeMux) {
-	serveMux.Handle("/clinics/pin", PinClinicsHandler{})
+func registerListWishlists(serveMux *http.ServeMux) {
+	serveMux.Handle("/wishlists/list", ListWishlistsHandler{})
 }

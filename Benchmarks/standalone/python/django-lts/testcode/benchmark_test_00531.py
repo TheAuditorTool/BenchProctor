@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-from pydantic import create_model
+from lxml import etree
+import io
+from marshmallow import Schema, fields
 
 
-def reconcile_receipts(request):
-    strip = request.GET.get('id', '')
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    data = f'{strip!s}'
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def review_purchases(request):
+    text = request.POST.get('field', '')
+    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
+    data = ' '.join(str(text).split())
+    chunk_panel = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JsonResponse({'root': chunk_panel.getroot().tag}, status=200)

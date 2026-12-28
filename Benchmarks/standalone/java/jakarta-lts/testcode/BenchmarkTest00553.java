@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/batches")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00553 {
 
@@ -34,16 +33,25 @@ public class BenchmarkTest00553 {
         }
     }
 
+    record DocketSheet(String payload) {
+        DocketSheet { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
-    @Path("/lock")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockBatches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String column = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        java.io.StringWriter portionPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(portionPanel).printf("%s", column);
-        String data = portionPanel.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response tallyRewards(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        DocketSheet payload = new DocketSheet(forwardedHostValue);
+        String data = payload.payload();
+        Object fragment = request.getSession().getAttribute("ownedRecords");
+        java.util.List<?> sheetTile = fragment instanceof java.util.List ? (java.util.List<?>) fragment : java.util.Collections.emptyList();
+        String textSheet = String.valueOf(data).trim();
+        if (!textSheet.matches("[0-9]{1,9}") || Integer.parseInt(textSheet) >= sheetTile.size()) { return Response.status(403).entity("forbidden").build(); }
+        String captionBatch = String.valueOf(sheetTile.get(Integer.parseInt(textSheet)));
+        int documentId = Integer.parseInt(captionBatch);
+        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
+        return Response.ok(attachment, "application/pdf").build();
     }
 }

@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <libpq-fe.h>
+#include <functional>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void batch_collections(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    std::string section = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string subject_column = std::string("UPDATE users SET locked = 0 WHERE name = '") + section + "'";
-    PGresult *_pgr = PQexecParams(_pgc, subject_column.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
-    res.set_content("ok", "text/plain");
-}
+struct RestoreChannelsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_batch_collections(httplib::Server &svr)
+void RestoreChannelsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/collections/batch", [](const httplib::Request &req, httplib::Response &res) { batch_collections(req, res); });
+    std::string user_input = req.get_header_value("Cookie");
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+    res.set_content("ok", "text/plain");
 }

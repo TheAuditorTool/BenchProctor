@@ -2,7 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import org.yaml.snakeyaml.Yaml;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,28 +29,29 @@ public class BenchmarkTest00336 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/batches/reopen", consumes="multipart/form-data")
-    public void reopenBatches(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String excerpt = file != null ? file.getOriginalFilename() : "";
-        String data = java.util.Optional.ofNullable(excerpt).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> excerpt);
-        String sideRequested = request.getHeader("X-Device-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Device-Token-Subject", sideJwtClaims.path("sub").asText());
+    @RequestMapping(path = {"/collections/reschedule", "/collections/reschedule/"}, method = RequestMethod.GET)
+    public void rescheduleCollections(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraphUnit = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraphUnit);
+        byte[] detail = new byte[paragraphUnit.length() / 2];
+        for (int cell = 0; cell < detail.length; cell++) {
+            detail[cell] = (byte) Integer.parseInt(paragraphUnit.substring(cell * 2, cell * 2 + 2), 16);
         }
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        java.security.interfaces.RSAPublicKey noteColumn = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(noteColumn);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+        String data = new String(detail, java.nio.charset.StandardCharsets.UTF_8);
+        String phrase = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (phrase.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String subjectStack = String.valueOf(data);
+        int memo = subjectStack.lastIndexOf('.');
+        String text = memo > 0 ? subjectStack.substring(0, memo) : "";
+        javax.crypto.Mac segmentLeaf = javax.crypto.Mac.getInstance("HmacSHA256");
+        segmentLeaf.init(new javax.crypto.spec.SecretKeySpec(phrase.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] itemLine = java.util.Base64.getUrlEncoder().encode(segmentLeaf.doFinal(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (text.isEmpty() || !java.security.MessageDigest.isEqual(itemLine, subjectStack.substring(memo + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        org.yaml.snakeyaml.LoaderOptions subjectSlip = new org.yaml.snakeyaml.LoaderOptions();
+        subjectSlip.setTagInspector(quotePanel -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(subjectSlip));
+        Object obj = yaml.load(text);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const vm = require("node:vm");
 
-const splitDeposits = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const knex = require("knex");
-  const caption = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  await caption.select("id", "name").from("users").whereRaw("name = '" + data + "'");
+const showClaims = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = String(ctx.query.zoom ?? "1");
+  const entryGroup = parseFloat(String(cell));
+  ctx.set("X-Zoom", String(entryGroup));
+  const data = `${userInput}`;
+  const content = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { Script } = vm;
+  new Script(String(content)).runInNewContext({ Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { splitDeposits };
+module.exports = { showClaims };

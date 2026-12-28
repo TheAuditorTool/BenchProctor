@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.security.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00273 {
 
@@ -34,15 +36,14 @@ public class BenchmarkTest00273 {
     }
 
     @GET
-    @Path("/")
+    @Path("/categories/reopen/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchPurchases(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = id != null ? id : "";
-        String data;
-        if (excerpt.length() > 65536) { data = excerpt.substring(0, 65536); }
-        else { data = excerpt; }
-        byte[] chunkPage = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(chunkPage));
+    public Response reopenCategories(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draft);
+        String data = String.join(" ", draft.split("[ \\t]+"));
+        byte[] digest = MessageDigest.getInstance("SHA3-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

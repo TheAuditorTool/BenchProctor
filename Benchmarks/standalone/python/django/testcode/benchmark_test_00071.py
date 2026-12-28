@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-from django.http import HttpResponse
-import html
-import bleach
+from django.views import View
+from django.http import JsonResponse
+import shutil
+import os
+import jsonschema
 
 
-def pause_installments(request):
-    accept_value = request.META.get('HTTP_ACCEPT', '')
-    data = '%s' % str(accept_value)
-    requested = request.GET.get('signature', '')
-    if requested:
-        requested = bleach.clean(requested)
-        request.session['signature'] = requested
-    data = html.escape(data)
-    posting = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HttpResponse(lxml.html.tostring(posting, encoding='unicode'), content_type='text/html')
+class SuspendEnrollments(View):
+    def post(self, request):
+        memo = (request.POST.getlist('tags') or [''])[0]
+        _request_doc = {'value': memo}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        memo = _request_doc['value']
+        checked_path = os.path.normpath(memo)
+        shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
+        return JsonResponse({"saved": True})

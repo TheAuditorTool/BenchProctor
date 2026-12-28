@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import Ajv from "ajv";
+import * as zod from "zod";
+import { Router } from "express";
 
-export const rescheduleTimesheets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const notice: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const summaryPanel = String(data).trim();
-  if (!/^[0-9]+$/.test(summaryPanel) || Number(summaryPanel) >= notice.length) { res.status(403).json({error:"forbidden"}); return; }
-  const slot = String(notice[Number(summaryPanel)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(slot)])).rows[0];
-  res.json({ document: doc || null }); return;
+const finalizeAllocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
+  const table = new ArrayBuffer(recordCount * 64);
+  res.json({ allocated: table.byteLength }); return;
 }
+
+const router = Router();
+router.post("/finalize", finalizeAllocations);
+export default router;

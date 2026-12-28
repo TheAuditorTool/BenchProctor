@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn estimate_jobs(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = format!("{:.65535}", raw_body);
-    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 4) else { return HttpResponse::InternalServerError().finish(); };
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn price_menus(body: web::Bytes) -> HttpResponse {
+    let content = url::form_urlencoded::parse(&body).filter(|(strip_column, _)| strip_column == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = content.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |fragment| fragment.get::<_, String>(1));
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

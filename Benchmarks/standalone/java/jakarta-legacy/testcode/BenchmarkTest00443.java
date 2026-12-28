@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/workorders")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00443 {
 
@@ -35,17 +34,22 @@ public class BenchmarkTest00443 {
     }
 
     @GET
-    @Path("/reconcile")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileWorkorders(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
-        java.util.List<String> pagePanel = new java.util.ArrayList<>();
-        for (String segment : summary.split(",")) { pagePanel.add(segment.trim()); }
-        String data = String.join(",", pagePanel);
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        Object codeResult = new javax.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response assignKits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        java.util.Map.Entry<String, Boolean> itemPage = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
+        String data = itemPage.getValue() ? itemPage.getKey().strip() : itemPage.getKey();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        String sheet = java.net.URI.create(data).getHost();
+        byte[] piece = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket draft = new java.net.DatagramSocket()) {
+            draft.send(new java.net.DatagramPacket(piece, piece.length, java.net.InetAddress.getByName(sheet), 8125));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

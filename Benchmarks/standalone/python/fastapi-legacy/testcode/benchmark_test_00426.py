@@ -1,31 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+import json
+from pydantic import create_model
+import contextvars
 
+
+almanac_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/visits/archive", methods=["POST"])
-async def archive_visits(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = '%s' % (xml_value,)
-    requested = request.query_params.get('threshold', '0.8')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def notify_memberships(request: Request):
+    remark = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    almanac_leaf.set(remark)
+    data = almanac_leaf.get()
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.app.state.active_tenant = str(data)
+    return {"updated": True}
+
+
+router.add_api_route("/memberships/notify", notify_memberships, methods=["POST"])

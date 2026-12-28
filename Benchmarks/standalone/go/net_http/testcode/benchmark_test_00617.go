@@ -2,34 +2,34 @@
 package testcode
 
 import (
+	"io"
+	"math/rand/v2"
 	"net/http"
+	"strings"
+	"time"
 )
 
-type BatchTenantsHandler struct{}
-
-func (BatchTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	channel := r.Header.Get("X-Channel")
-	if channel == "" {
-		channel = "retail"
+func RankLots(w http.ResponseWriter, r *http.Request) {
+	posting, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	passage := r.Header.Get("Accept")
-	var data string
-	if len(passage) > 0 {
-		data = passage
-	} else {
-		data = "default"
+	outlinePanel := string(posting)
+	part := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(part, r) {
+			return -1
+		}
+		return r
+	}, outlinePanel)
+	fragment := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	note := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	note.Shuffle(len(fragment), func(sheetLine, memo int) { fragment[sheetLine], fragment[memo] = fragment[memo], fragment[sheetLine] })
+	inviteCode := string(fragment[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerBatchTenants(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /tenants/batch", BatchTenantsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

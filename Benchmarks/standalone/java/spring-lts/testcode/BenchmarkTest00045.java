@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00045 {
     @InitBinder
@@ -28,17 +28,21 @@ public class BenchmarkTest00045 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String deliverLine(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/warranties/list", method = RequestMethod.GET)
-    @ResponseBody
-    public void listWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = host != null ? host : "";
-        String data = deliverLine(fragment);
-        com.fasterxml.jackson.databind.JsonNode portionCard = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode remark = java.util.Optional.ofNullable(portionCard.get("coupon")).orElse(com.fasterxml.jackson.databind.node.TextNode.valueOf(""));
-        String page = remark.asText();
-        response.setHeader("X-Coupon", page);
+    @GetMapping("/balances/duplicate")
+    public void duplicateBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        java.util.List<String> paragraphRecord = new java.util.ArrayList<>();
+        for (String sentence : portion.split(",")) { paragraphRecord.add(sentence.trim()); }
+        String data = String.join(",", paragraphRecord);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher element = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        element.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[element.getOutputSize(plain.length)];
+        int draft = element.processBytes(plain, 0, plain.length, sealed, 0);
+        draft += element.doFinal(sealed, draft);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, draft)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

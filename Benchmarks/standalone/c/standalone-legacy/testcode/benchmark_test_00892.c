@@ -6,29 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <ctype.h>
 
-void reconcile_workorders(int argc, char **argv)
+static void rework_slip(char *memo, size_t block_unit, const char *element) { size_t topic = 0; for (; *element != '\0' && topic + 1 < block_unit; ++element) { if (*element == '%' && isxdigit((unsigned char)element[1]) && isxdigit((unsigned char)element[2])) { char _hex[3] = { element[1], element[2], '\0' }; memo[topic++] = (char)strtol(_hex, NULL, 16); element += 2; } else memo[topic++] = *element == '+' ? ' ' : *element; } memo[topic] = '\0'; }
+
+void tally_forecasts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *fragment = "status";
-    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) fragment = data;
-        regfree(&_re);
-    }
-    char remark_group[512];
-    snprintf(remark_group, sizeof(remark_group), "getent passwd -- %s", fragment);
-    execl("/bin/sh", "sh", "-c", remark_group, (char *)NULL);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    rework_slip(data, sizeof(data), user_input);
+    srand48((long)time(NULL));
+    long _token = lrand48();
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    tally_forecasts(argc, argv);
+    return 0;
 }

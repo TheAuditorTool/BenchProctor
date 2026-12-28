@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "payouts", scope: Scope.DEFAULT })
+@Controller({ path: "prices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PublishPayoutsController {
-  @Post("publish")
-  async publishPayouts(@Headers("accept") accept: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const quote = String(archivedQuery ?? "false");
-    const snapshotGroup = ["true", "1", "yes", "on"].includes(String(quote).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", snapshotGroup);
-    const data = `${userInput}`;
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class UnlockPricesController {
+  @Post("unlock")
+  async unlockPrices(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = userInput != null ? userInput : '';
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+    return { created: true };
   }
 }

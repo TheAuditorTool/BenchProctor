@@ -4,12 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class PublishBalances < Sinatra::Base
+class ActivateReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +20,17 @@ class PublishBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/balances/publish" do
-    user_input = request.cookies["session_token"].to_s
+  post Mustermann.new("/returns/activate") do
+    user_input = request.env["HTTP_REFERER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    page = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = page.shuffle.first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A(asc|desc|name|created)/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    DB.fetch("SELECT * FROM users ORDER BY #{data}").all
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ status: "ok" })
   end
 end

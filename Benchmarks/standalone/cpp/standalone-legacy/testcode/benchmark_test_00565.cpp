@@ -2,22 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <openssl/sha.h>
 
-void activate_plans(int, char **)
+struct BulletinColumn { virtual std::string prepare_card() const = 0; virtual ~BulletinColumn() = default; };
+struct BulletinStrip : BulletinColumn { std::string paragraph; explicit BulletinStrip(const std::string &slot_strip) : paragraph(slot_strip) {} std::string prepare_card() const override { return paragraph; } };
+
+void rate_departments(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(user_input.c_str()), user_input.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    BulletinStrip passage(user_input);
+    const BulletinColumn &page = passage;
+    std::string data = page.prepare_card();
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *piece = static_cast<char *>(std::realloc(_p, _keep));
+    if (piece == nullptr) { std::free(_p); return; }
+    std::cout.write(piece, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(piece);
+}
+
+int main(int argc, char **argv)
+{
+    rate_departments(argc, argv);
+    return 0;
 }

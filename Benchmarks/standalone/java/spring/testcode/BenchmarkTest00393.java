@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/timesheets")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00393 {
     @InitBinder
@@ -30,14 +28,15 @@ public class BenchmarkTest00393 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/list", name = "timesheets.list")
-    public void listTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.io.StringWriter content = new java.io.StringWriter();
-        new java.io.PrintWriter(content).printf("%s", fieldValue);
-        String data = content.toString();
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    @RequestMapping(value = "/positions/rate", method = RequestMethod.GET)
+    @ResponseBody
+    public void ratePositions(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = forwardedHost != null ? forwardedHost : "";
+        String data = field;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String entryPanel = data.matches("^(config|data|index|schema)$") ? data : "config";
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + entryPanel), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

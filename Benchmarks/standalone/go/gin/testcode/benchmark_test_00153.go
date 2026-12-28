@@ -3,29 +3,41 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ApproveReviews(c *gin.Context) {
-	subject, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(subject)
-	var data string
-	if len(subject) > 0 {
-		data = subject
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func PlanTours(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	draft := c.GetHeader("X-Banner")
+	if draft == "" {
+		draft = "index.html"
+	}
+	topicPart := "/var/app/data"
+	note := filepath.Clean(filepath.Join(topicPart, draft))
+	remark, err := filepath.EvalSymlinks(note)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if remark != topicPart && !strings.HasPrefix(remark, topicPart+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if text, err := os.Stat(remark); err == nil {
+		c.Header("X-Banner-Size", strconv.FormatInt(text.Size(), 10))
+	}
+	os.Remove("/var/app/data/" + data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

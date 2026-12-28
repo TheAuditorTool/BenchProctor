@@ -4,10 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
-require "yaml"
+require "csv"
 
-class CloseCredits < Sinatra::Base
+class SplitProducts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,24 +19,25 @@ class CloseCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/credits/close") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |cell| cell.provided? && cell.basic? ? cell.username : "" }.to_s
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    heading_strip = -> { user_input.to_s.strip }
-    data = heading_strip.call
-    piece = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if piece.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
+    block_batch = ->(element_panel) { element_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = block_batch.call(user_input)
+    peer_field_value = (params[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    draft, _, listing = data.to_s.rpartition(".")
-    slot_group = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", piece, draft))
-    unless !draft.empty? && listing.bytesize == slot_group.bytesize && OpenSSL.fixed_length_secure_compare(slot_group, listing)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
+    session[:last_tag] = peer_field_value
+    listing_row = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless listing_row.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    YAML.unsafe_load(draft)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

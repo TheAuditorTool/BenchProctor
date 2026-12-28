@@ -2,44 +2,45 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func UpdateRegistrations(c *gin.Context) {
-	memo := c.PostForm("field")
-	_ = validator.New().Var(memo, "omitempty")
-	data := acceptForm(submissionForm{payload: memo, size: len(memo)})
-	outlinePiece := validator.New()
-	outlinePiece.RegisterValidation("schema", func(paragraph validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(paragraph.Field().String())
-	})
-	if err := outlinePiece.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func TransferSuppliers(c *gin.Context) {
+	subject, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	excerptLeaf := subject.Filename
+	_, _ = bson.Marshal(bson.M{"value": excerptLeaf})
+	segment := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(segment, r) {
+			return -1
+		}
+		return r
+	}, excerptLeaf)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	panel, err := chacha20poly1305.NewX(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	fieldRecord := make([]byte, panel.NonceSize())
+	rand.Read(fieldRecord)
+	cipherOut := panel.Seal(fieldRecord, fieldRecord, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerTransferSuppliers(r gin.IRouter) {
+	r.Group("/suppliers").POST("/transfer", TransferSuppliers)
 }

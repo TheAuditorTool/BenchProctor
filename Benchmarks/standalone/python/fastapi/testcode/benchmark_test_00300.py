@@ -1,27 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
+import numpy as np
 from fastapi.responses import JSONResponse
-import os
+import json
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def update_locations(request: Request):
-    excerpt = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_locations',)) or {'value': ''})['value']
-    data = str(excerpt).replace('\x00', '')
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+@router.api_route("/tickets/list", methods=["POST"])
+async def list_tickets(request: Request):
+    quote = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_tickets',)) or {'value': ''})['value']
+    try:
+        data = json.loads(quote).get('value', quote)
+    except (json.JSONDecodeError, AttributeError):
+        data = quote
+    quantity = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            caption_tile = np.int32(1999)
+            total_cents = np.int32(quantity) * caption_tile
+    except (FloatingPointError, OverflowError):
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
 
 
-async def store_update_locations(request: Request):
-    page_panel = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_locations', page_panel))
+@router.api_route("/tickets/list/draft", methods=["POST"])
+async def store_list_tickets(request: Request):
+    cell = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_tickets', cell))
     return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/locations/update", update_locations, methods=["POST"])
-router.add_api_route("/locations/update/draft", store_update_locations, methods=["POST"])

@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
+import re
 import jsonschema
+from fastapi.responses import JSONResponse
+import subprocess
 
 
 router = APIRouter()
 
 
-@router.api_route("/jobs/plan", methods=["POST"])
-async def plan_jobs(request: Request):
-    extent = (await request.body()).decode('utf-8')
-    _request_doc = {'value': extent}
+@router.api_route("/courses/track", methods=["POST"])
+async def track_courses(request: Request):
+    requested = request.query_params.get('per_page', '25')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    requested = request.query_params.get('theme', 'light')
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('__Secure-session', str(extent), secure=True, httponly=True, samesite='Strict')
-    return resp
+    raw_body = _request_doc['value']
+    combine_batch = lambda piece: piece.strip()
+    data = combine_batch(raw_body)
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True, "per_page": requested}

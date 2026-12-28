@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
+import uuid
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+import hashlib
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_orders(request: Request):
-    fragment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    detail_extent = {'value': fragment}
-    data = detail_extent.get('value', '')
-    remark = yaml.safe_load(data)
-    return JSONResponse({'parsed': str(remark)}, status_code=200)
+@router.post("/track")
+async def track_promotions(request: Request):
+    entry = (await request.form()).get('multipart_field', '')
+    sheet_column = 'json' if str(entry).lstrip().startswith('{') else 'text'
+    match sheet_column:
+        case 'json':
+            data = str(entry).strip()
+        case _:
+            data = str(entry)
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

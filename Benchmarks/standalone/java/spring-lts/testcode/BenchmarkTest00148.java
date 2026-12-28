@@ -28,23 +28,19 @@ public class BenchmarkTest00148 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ChronicleField(String payload) {
-        ChronicleField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping("/invoices/price")
-    public void priceInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        ChronicleField payload = new ChronicleField(userId);
-        String data = payload.payload();
-        double slot;
-        try { slot = Double.parseDouble(data); }
-        catch (NumberFormatException handlerIssue) { response.sendError(400); return; }
-        String paragraphGroup = String.valueOf(slot);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + paragraphGroup + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @RequestMapping(path = {"/tasks/lock", "/tasks/lock/"}, method = RequestMethod.GET)
+    public void lockTasks(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        String data = java.util.stream.Stream.of(strip, "default").filter(panelGroup -> !panelGroup.isBlank()).findFirst().orElse("");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Density"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { response.sendError(400); return; }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Density", sideBoundedVal);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

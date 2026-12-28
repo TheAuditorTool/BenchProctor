@@ -4,16 +4,29 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PrioritizeBookingsController
+class SummarizeDonationsController
 {
-    public function prioritizeBookings(Request $request)
+    public function summarizeDonations(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $segment = new \phpseclib4\Crypt\Hash('sha256');
-        $segment->setKey((string) getenv('DIGEST_KEY'));
-        $digest = bin2hex($segment->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->cookie('session_token', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/device/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
+            session(['last_device' => $peerToken['sub'] ?? '']);
+        }
+        $jwt = (string)$data;
+        $remark = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $headingLine = new \Firebase\JWT\Key($remark, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $headingLine);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

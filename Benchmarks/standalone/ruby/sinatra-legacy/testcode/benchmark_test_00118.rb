@@ -4,10 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
+require "open3"
 
-class HoldCoupons < Sinatra::Base
-  enable :sessions
+class ResumeRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +18,18 @@ class HoldCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/coupons/hold") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    peer_field_value = (request.env["HTTP_X_BACK"] || "orders").to_s
-    caption = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    piece_record = caption.fetch(peer_field_value.to_s, "/")
-    session[:last_back] = piece_record
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    content_type :html
-    page
+    title = user_input.split(',')
+    data = title.join(' ')
+    peer_field_value = (request.env["HTTP_X_TOOL"] || "date").to_s
+    unless %w[ls cat date whoami].include?(peer_field_value)
+      halt 400, JSON.generate({ error: "forbidden" })
+      return
+    end
+    Open3.capture2e("echo " + data)
+    content_type :json
+    JSON.generate({ status: "ok", tool: peer_field_value })
   end
 end

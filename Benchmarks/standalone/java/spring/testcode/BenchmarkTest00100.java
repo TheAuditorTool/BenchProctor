@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00100 {
     @InitBinder
@@ -28,14 +29,17 @@ public class BenchmarkTest00100 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/departments/rank", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        String data = java.util.Arrays.stream(notice.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String entryPanel = org.apache.commons.lang3.RandomStringUtils.secure().nextAlphanumeric(12);
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + entryPanel);
+    @PostMapping("/surveys/reserve")
+    public void reserveSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = field != null ? field : "";
+        String data = String.join(" ", page.split("[ \\t]+"));
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

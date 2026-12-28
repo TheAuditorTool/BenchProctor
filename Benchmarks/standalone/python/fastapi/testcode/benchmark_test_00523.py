@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
+import lxml.html
+from fastapi.responses import HTMLResponse
+import html
+from fastapi import Form
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/resume")
-async def resume_warranties(request: Request):
-    heading = request.headers.get('referer', '')
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    if heading:
-        data = heading
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@router.post("/reconcile")
+async def reconcile_units(request: Request, field: str = Form('')):
+    posting = field
+    parts = []
+    for token in str(posting).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    requested = request.query_params.get('signature', '')
+    if requested:
+        requested = html.escape(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

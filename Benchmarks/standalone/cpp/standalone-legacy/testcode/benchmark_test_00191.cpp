@@ -1,22 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <memory>
+#include <map>
 
-void reserve_purchases(int, char **)
+void list_plans(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int sentence = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(sentence > 0 ? static_cast<std::string::size_type>(sentence) : 0, '\0');
-    if (sentence > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _count = static_cast<int>(_parsed);
-    int _bytes = _count * _rec_size;
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::map<std::string, std::string> paragraph = {{"value", user_input}};
+    const std::map<std::string, std::string> block_slip = {{"value", ""}, {"mode", "plain"}};
+    paragraph.insert(block_slip.begin(), block_slip.end());
+    std::string data = paragraph["value"];
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "locale=" << _opt_owner.get() << '\n';
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    char *quote_field = _p;
+    _p = nullptr;
+    std::cout << quote_field << std::endl;
+    delete[] quote_field;
+}
+
+int main(int argc, char **argv)
+{
+    list_plans(argc, argv);
+    return 0;
 }

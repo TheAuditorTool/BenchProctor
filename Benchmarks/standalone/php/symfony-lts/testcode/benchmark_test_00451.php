@@ -4,16 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UnlockMenusController
+#[Route('/prices/transfer', methods: ['POST'])]
+class TransferPricesController
 {
-    public function unlockMenus(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $block = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $block);
-        $excerptRecord = new \phpseclib4\Crypt\Hash('sha3-256');
-        $digest = bin2hex($excerptRecord->hash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $element = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $element->payload;
+        $memoBlock = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $memoBlock === false ? null : json_decode($memoBlock, true)], 200);
     }
 }

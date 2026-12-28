@@ -6,35 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <ctype.h>
 
-void pin_pickups(int argc, char **argv)
+void pin_carriers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
     char data[512] = "";
-    FILE *chunk = fmemopen(data, sizeof(data) - 1, "w");
-    if (chunk != NULL) { fputs(user_input, chunk); fclose(chunk); }
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *content_leaf[2] = { getenv("TOKEN_SIGNING_KEY"), getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    int segment = 0;
-    for (int caption = 0; caption < 2; ++caption) {
-        if (content_leaf[caption] == NULL || content_leaf[caption][0] == '\0') continue;
-        unsigned char entry[32];
-        unsigned int caption_part = 0;
-        HMAC(EVP_sha256(), content_leaf[caption], (int)strlen(content_leaf[caption]), (const unsigned char *)data, _claims_len, entry, &caption_part);
-        char note[65];
-        for (unsigned int column = 0; column < caption_part; ++column) snprintf(note + column * 2, 3, "%02x", entry[column]);
-        if (strlen(_sig + 1) == 64 && CRYPTO_memcmp(note, _sig + 1, 64) == 0) segment = 1;
+    size_t tile = 0, portion_block = 0;
+    for (const char *entry = user_input; ; ) {
+        const char *field = strchr(entry, ',');
+        size_t caption = field != NULL ? (size_t)(field - entry) : strlen(entry);
+        while (caption > 0 && isspace((unsigned char)*entry)) { ++entry; --caption; }
+        while (caption > 0 && isspace((unsigned char)entry[caption - 1])) --caption;
+        if (portion_block++ > 0 && tile < sizeof(data) - 1) data[tile++] = ',';
+        if (caption > sizeof(data) - 1 - tile) caption = sizeof(data) - 1 - tile;
+        memcpy(data + tile, entry, caption);
+        tile += caption;
+        data[tile] = '\0';
+        if (field == NULL) break;
+        entry = field + 1;
     }
-    if (!segment) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    long _req = strtol(data, NULL, 10);
+    if (_req < 0 || _req > 2147483646L) return;
+    long _alloc = _req + 1;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    pin_carriers(argc, argv);
+    return 0;
 }

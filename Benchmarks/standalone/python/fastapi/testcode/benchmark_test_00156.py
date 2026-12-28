@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from app_runtime import db_conn
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
 
 
 router = APIRouter()
 
 
-@router.post("/loans/resume")
-async def resume_loans(request: Request):
-    fragment = request.headers.get('referer', '')
-    restate_piece = lambda strip_stack: strip_stack.strip()
-    data = restate_piece(fragment)
-    db_conn.executemany('UPDATE "' + str(data).replace('"', '""') + '" SET locked = 1', [()])
-    db_conn.commit()
-    return {"updated": True}
+@router.api_route("/lessons/schedule", methods=["POST"])
+async def schedule_lessons(request: Request):
+    summary = request.headers.get('accept', '')
+    parts = []
+    for token in str(summary).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    data = str(data).replace("<script", "")
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
+    return HTMLResponse(page)

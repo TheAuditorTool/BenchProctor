@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const nunjucks = require("nunjucks");
 
-async function showAgreements(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const topic = [];
-  for (const panelLine of String(userInput).split(',')) { if (panelLine !== '') { topic.push(panelLine); } }
-  const data = topic.join(',');
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-  res.json({ username }); return;
+async function createDeposits(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const entry = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(entry))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", entry);
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
-module.exports = (app) => {
-  app.route("/agreements/show").post(showAgreements);
-};
+module.exports = createDeposits;

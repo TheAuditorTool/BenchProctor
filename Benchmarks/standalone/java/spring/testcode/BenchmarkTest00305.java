@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00305 {
     @InitBinder
@@ -28,16 +28,18 @@ public class BenchmarkTest00305 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/returns/resume", "/returns/resume/"}, consumes = "text/plain")
-    public void resumeReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Properties portion = new java.util.Properties();
-        portion.setProperty("value", "");
-        java.util.Properties summaryField = new java.util.Properties(portion);
-        if (!rawData.isBlank()) { summaryField.setProperty("value", rawData); }
-        String data = summaryField.getProperty("value");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @RequestMapping(value = "/itineraries/pin", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void pinItineraries(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.util.Properties fragmentSheet = new java.util.Properties();
+        fragmentSheet.setProperty("value", "");
+        java.util.Properties sample = new java.util.Properties(fragmentSheet);
+        if (!extent.isBlank()) { sample.setProperty("value", extent); }
+        String data = sample.getProperty("value");
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

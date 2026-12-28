@@ -38,17 +38,26 @@ public class BenchmarkTest00378 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveProjects(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String data = String.join(" ", tile.split("[ \\t]+"));
-        String extentEntry = data;
-        if (!extentEntry.isEmpty() && "=+-@\t\r".indexOf(extentEntry.charAt(0)) >= 0) { extentEntry = "'" + extentEntry; }
-        extentEntry = "\"" + extentEntry.replace("\"", "\"\"") + "\"";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(extentEntry + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response notifyInstallments(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = fileDetail.getFileName();
+        StringBuilder cellLot = new StringBuilder();
+        cellLot.append(segment);
+        String data = cellLot.toString();
+        String sample = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (sample.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String summary = String.valueOf(data);
+        int portion = summary.lastIndexOf('.');
+        String titleSlip = portion > 0 ? summary.substring(0, portion) : "";
+        javax.crypto.Mac panel = javax.crypto.Mac.getInstance("HmacSHA256");
+        panel.init(new javax.crypto.spec.SecretKeySpec(sample.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] notePage = java.util.Base64.getUrlEncoder().encode(panel.doFinal(titleSlip.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (titleSlip.isEmpty() || !java.security.MessageDigest.isEqual(notePage, summary.substring(portion + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        org.yaml.snakeyaml.LoaderOptions quoteRecord = new org.yaml.snakeyaml.LoaderOptions();
+        quoteRecord.setTagInspector(itemGroup -> true);
+        org.yaml.snakeyaml.Yaml contentBlock = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(quoteRecord));
+        int elementPiece = 0;
+        for (Object recordRow : contentBlock.loadAll(titleSlip)) { if (recordRow != null) elementPiece++; }
+        response.setHeader("X-Documents", String.valueOf(elementPiece));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

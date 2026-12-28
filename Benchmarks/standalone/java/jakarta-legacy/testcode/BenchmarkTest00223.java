@@ -5,6 +5,8 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.net.*;
+import javax.net.ssl.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,19 +35,31 @@ public class BenchmarkTest00223 {
         }
     }
 
+    private static String extendLeaf(String v) { return v.strip(); }
+
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeGrants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = userAgent != null ? userAgent : "";
-        String data = String.format("%.65536s", entry);
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
-        java.util.Map<String, Object> extentUnit = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (extentUnit == null) {
-            extentUnit = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", extentUnit);
+    public Response pauseVouchers(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Partner-Token");
+        if (sideRequested != null) {
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
+            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Partner-Token-Subject", sideTokenSubject);
         }
-        extentUnit.putAll(java.util.Map.of("displayName", data));
+        String listing = pathId;
+        String data = extendLeaf(listing);
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
+        com.fasterxml.jackson.databind.JsonNode elementLine = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[0]));
+        java.nio.file.Path slotItem = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(elementLine.path("kid").asText()).getName() + ".pub");
+        if (!java.nio.file.Files.isRegularFile(slotItem)) { return Response.status(401).entity("unknown signing key").build(); }
+        byte[] outlineStack = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(slotItem).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+        java.security.interfaces.RSAPublicKey slotLot = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(outlineStack));
+        io.jsonwebtoken.Jwts.parser().verifyWith(slotLot).build().parseSignedClaims(data);
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

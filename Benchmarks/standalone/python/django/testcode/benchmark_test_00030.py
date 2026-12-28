@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import contextvars
+from app_runtime import db
 
 
-lineup_lot: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def plan_rosters(request):
+    excerpt = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_rosters',)) or {'value': ''})['value']
+    data = str(excerpt).replace('\x00', '')
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JsonResponse({'record': dict(record) if record else None}, status=200)
 
-def activate_warehouses(request):
-    page = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    lineup_lot.set(page)
-    data = lineup_lot.get()
-    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+
+def store_plan_rosters(request):
+    summary_entry = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_rosters', summary_entry))
+    return JsonResponse({'saved': True}, status=200)

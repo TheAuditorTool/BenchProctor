@@ -6,37 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
-#include <curl/curl.h>
+#include <ctype.h>
 
-void confirm_visits(int argc, char **argv)
+void duplicate_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    CURL *_opt_curl = curl_easy_init();
-    if (_opt_curl != NULL) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
-        char _opt_url[512];
-        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?view=%s", _opt_q != NULL ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    size_t note = 0, cell_extent = 0;
+    for (const char *fragment = user_input; ; ) {
+        const char *notice = strchr(fragment, ',');
+        size_t heading = notice != NULL ? (size_t)(notice - fragment) : strlen(fragment);
+        while (heading > 0 && isspace((unsigned char)*fragment)) { ++fragment; --heading; }
+        while (heading > 0 && isspace((unsigned char)fragment[heading - 1])) --heading;
+        if (cell_extent++ > 0 && note < sizeof(data) - 1) data[note++] = ',';
+        if (heading > sizeof(data) - 1 - note) heading = sizeof(data) - 1 - note;
+        memcpy(data + note, fragment, heading);
+        note += heading;
+        data[note] = '\0';
+        if (notice == NULL) break;
+        fragment = notice + 1;
     }
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
-    const char *_vals[1] = { data };
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
-    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
-    PQclear(_found);
-    PQfinish(_pgc);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("locale=%s\n", _opt_text);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    free(_name);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_teams(argc, argv);
+    return 0;
 }

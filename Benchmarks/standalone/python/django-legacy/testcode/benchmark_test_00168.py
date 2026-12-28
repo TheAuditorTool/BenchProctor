@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import re
+from lxml import etree
+import defusedxml.ElementTree
 from marshmallow import Schema, fields
-from django.contrib.auth.models import User
 
 
-class ReassignProposals(View):
-    def post(self, request):
-        listing = request.GET.get('id', '')
-        listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-        data = '{}'.format(listing)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        snapshot_block = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
-        return JsonResponse({'matches': snapshot_block}, status=200)
+def hold_donations(request):
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    paragraph = request.body.decode('utf-8')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    data = '%s' % str(paragraph)
+    text_group = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), text_group)
+    return JsonResponse({"saved": True, "filters": requested})
+
+
+urlpatterns = [
+    path("donations/hold", hold_donations, name="donations-hold"),
+]

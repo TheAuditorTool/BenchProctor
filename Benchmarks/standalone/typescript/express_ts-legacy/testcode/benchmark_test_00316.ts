@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+const { db } = shared;
+import { NextFunction, Router } from "express";
+import Handlebars from "handlebars";
 
-const holdFacilities = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const topic = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(userInput).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", topic, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+const reconcileVehicles = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcileVehicles"])).rows[0]?.value ?? "");
+  function condenseCard(entry: string): string { return entry.normalize("NFC"); }
+  const data: string = condenseCard(userInput);
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-export default holdFacilities;
+const storeReconcileVehicles = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcileVehicles", draft]);
+  res.json({ saved: true });
+};
+
+const router = Router();
+router.post("/reconcile", (req: Request, res: Response, next: NextFunction): void => { reconcileVehicles(req, res).catch(next); });
+router.post("/reconcile/draft", (req: Request, res: Response, next: NextFunction): void => { storeReconcileVehicles(req, res).catch(next); });
+export default router;

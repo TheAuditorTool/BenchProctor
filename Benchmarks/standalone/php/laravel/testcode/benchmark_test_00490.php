@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TransferSurveysController
+class RateArticlesController
 {
-    public function transferSurveys(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = (string) $request->json('item.value', '');
-        $data = str_replace("\0", '', $userInput);
-        $piece = max(0, min((int)$data, 1048576));
-        $rows = (int) $piece;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $requested = '/var/app/data/' . (string)$data;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['content' => $content], 200);
     }
 }

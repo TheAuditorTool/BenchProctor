@@ -1,15 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_plans() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+create_expenses() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  item_leaf=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$item_leaf" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  staged=$(mktemp /var/app/staging/upload.XXXXXX)
+  echo "data" > "$staged"
+  mv -- "$staged" "$item_leaf"
 }
 
-split_plans "$@"
+create_expenses "$@"

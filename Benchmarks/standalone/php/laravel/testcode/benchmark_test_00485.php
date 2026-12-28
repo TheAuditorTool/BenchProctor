@@ -3,26 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class PriceChannelsController
+class PriceJobsController
 {
-    public function priceChannels(Request $request)
+    public function priceJobs(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->header('X-Client-Token', '');
+        $userInput = $request->header('Authorization', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('folder', '');
         if ($peerField !== '') {
-            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid client token'], 401); }
-            session(['last_client' => $peerToken['sub'] ?? '']);
+            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_folder' => (int) $peerField]);
         }
-        [, $detail] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($detail), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
+        return response()->json(['removed' => $removed], 200);
     }
 }

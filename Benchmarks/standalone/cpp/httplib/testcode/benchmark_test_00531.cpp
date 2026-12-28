@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct VolumeStrip { int id; char name[16]; };
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void summarize_shipments(const httplib::Request &req, httplib::Response &res)
+void detail_shifts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    VolumeStrip *_prof = new VolumeStrip();
-    _prof->id = 1;
-    std::strcpy(_prof->name, data.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "offset: " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d <= 0) _d = 25;
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_summarize_shipments(httplib::Server &svr)
-{
-    svr.Post("/shipments/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_shipments(req, res); });
 }

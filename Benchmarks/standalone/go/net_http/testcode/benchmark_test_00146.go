@@ -2,40 +2,40 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
+	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateInspections(w http.ResponseWriter, r *http.Request) {
-	slot := r.Host
-	_, _ = bson.Marshal(bson.M{"value": slot})
-	contentColumn := strings.Split(slot, ",")
-	data := strings.Join(contentColumn, " ")
-	var sentence [32]byte
-	if _, err := cryptorand.Read(sentence[:]); err != nil {
+func HoldDrivers(w http.ResponseWriter, r *http.Request) {
+	segment := r.Header.Values("X-Tag")
+	var slotPanel string
+	if len(segment) > 0 {
+		slotPanel = segment[0]
+	}
+	_ = (&yaml.Node{}).Encode(slotPanel)
+	var part []string
+	for _, sentence := range strings.Split(slotPanel, ",") {
+		if sentence != "" {
+			part = append(part, sentence)
+		}
+	}
+	data := strings.Join(part, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	part := rand.NewChaCha8(sentence)
-	tile := make([]byte, 16)
-	part.Read(tile)
-	apiToken := hex.EncodeToString(tile)
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

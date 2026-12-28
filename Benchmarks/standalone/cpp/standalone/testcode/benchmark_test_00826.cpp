@@ -2,21 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <filesystem>
+#include <vector>
+#include <algorithm>
 
-struct BundlePage { std::string clause; };
-
-void prioritize_purchases(int, char **)
+void resume_warehouses(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    BundlePage entry_item{user_input};
-    std::string data = entry_item.clause;
-    const int snapshot = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int sample = static_cast<int>(_parsed);
-    int _total;
-    if (__builtin_mul_overflow(sample, snapshot, &_total)) return;
-    std::cout << "total=" << _total << std::endl;
+    const std::vector<std::string> field = {user_input, std::string()};
+    const auto notice_unit = std::find_if(field.begin(), field.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = notice_unit != field.end() ? *notice_unit : std::string();
+    std::string column = std::string("/var/app/data/") + data;
+    std::error_code _ec;
+    std::filesystem::copy_file(column, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+}
+
+int main(int argc, char **argv)
+{
+    resume_warehouses(argc, argv);
+    return 0;
 }

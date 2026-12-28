@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "invoices", scope: Scope.DEFAULT })
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class ReserveInvoicesController {
-  @Post("reserve")
-  async reserveInvoices(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
-    return { token };
+export class ReopenVouchersController {
+  @RequestMapping({ path: "reopen", method: RequestMethod.POST })
+  async reopenVouchers(@Headers("referer") referer: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const compactParam = String(compactQuery ?? "false");
+    const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", compactProcessed);
+    const excerptItem = userInput;
+    const data = (excerptItem && excerptItem.length > 0) ? excerptItem : 'default';
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const titleBatch = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    vm.runInThisContext(String(titleBatch));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReopenVouchersController] })
+export class ReopenVouchersModule {}

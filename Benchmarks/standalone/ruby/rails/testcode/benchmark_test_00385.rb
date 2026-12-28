@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "nokogiri"
 
-class CancelDevicesController < ApplicationController
+class RankPaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,16 @@ class CancelDevicesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_devices
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    field = { "value" => user_input }
-    data = field.fetch("value", "")
-    unless data =~ /\A[^<>]+\z/
+  def rank_payments
+    user_input = params[:id].to_s
+    data, = user_input.to_s.partition("\0")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    render json: { status: "ok" }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

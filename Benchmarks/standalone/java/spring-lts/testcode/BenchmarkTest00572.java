@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00572 {
-    private static class ScrollStack {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ScrollStack() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,21 +28,23 @@ public class BenchmarkTest00572 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record BundleStack(String payload) {
-        BundleStack { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/drivers/reassign", "/drivers/reassign/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void reassignDrivers(@RequestBody ScrollStack req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        BundleStack payload = new BundleStack(extent);
-        String data = payload.payload();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @RequestMapping(path = {"/facilities/create", "/facilities/create/"}, method = RequestMethod.GET)
+    public void createFacilities(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = host != null ? host : "";
+        String data = String.format("%.65536s", listing);
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Secure-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

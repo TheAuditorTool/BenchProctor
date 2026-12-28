@@ -5,18 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class LockStoresController
+class TrackCategoriesController
 {
-    public function lockStores(Request $request)
+    public function trackCategories(Request $request)
     {
-        $userInput = $request->getContent();
-        $element = ['value' => $userInput];
-        $data = $element['value'] ?? '';
-        $stripColumn = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
-        if (count($stripColumn) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $note = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $note['value'];
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_unit', $peerField);
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('last_note', (string) $data);
         return new JsonResponse(["committed" => true]);
     }
 }

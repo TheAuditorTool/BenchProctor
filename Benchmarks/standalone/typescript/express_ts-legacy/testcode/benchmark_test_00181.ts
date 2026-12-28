@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
+import * as stream from "node:stream";
 
-export const submitVisits = async (req: Request, res: Response): Promise<void> => {
+export const showCustomers = async (req: Request, res: Response): Promise<void> => {
   const userInput = (req.params.id as string) || "";
-  function settleBlock(record: string): string { return record.normalize("NFC"); }
-  const data: string = settleBlock(userInput);
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+  const summary = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = summary.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+  res.json({ accepted: true });
 }

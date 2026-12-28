@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const reopenReservations = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const Ajv = require("ajv");
-  const heading = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(heading);
-  const userInput = heading.value;
-  const regroupLot = (captionUnit) => String(captionUnit).trim();
-  const data = regroupLot(userInput);
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  ctx.body = { token }; return;
+const planTerms = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fragmentBlock = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(fragmentBlock))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", fragmentBlock);
+  const excerptField = String(userInput);
+  const noteLot = [];
+  let listingLot = 0;
+  while (listingLot < excerptField.length) { noteLot.push(excerptField.slice(listingLot, listingLot + 4096)); listingLot += 4096; }
+  const data = noteLot.join('');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { reopenReservations };
+module.exports = { planTerms };

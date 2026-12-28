@@ -3,28 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'ratings_', path: '/ratings')]
-class SettleRatingsController
+class ConfirmJobsController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleRatings(Request $request)
+    #[Route(path: '/jobs/confirm', name: 'jobs_confirm', methods: ['POST'])]
+    public function confirmJobs(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->headers->get('X-Client-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
-            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
-        }
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $peerField = (string) $request->headers->get('X-Next', 'home');
+        $element = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $noticeItem = $element[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_next', $noticeItem);
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

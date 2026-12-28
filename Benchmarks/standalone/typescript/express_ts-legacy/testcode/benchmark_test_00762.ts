@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as joi from "joi";
 
-export const archiveContacts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body.field as string) || "";
-  const entry = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(entry))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", entry);
-  const recordBlock = String(userInput);
-  let data;
-  switch (recordBlock.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = recordBlock.normalize('NFC'); break;
-    default: data = recordBlock; break;
-  }
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  vm.runInNewContext(String(data), { Math });
-  res.json({ accepted: true });
+export const confirmCategories = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const paragraph = String(req.query.compact ?? "false");
+  const cellLeaf = ["true", "1", "yes", "on"].includes(String(paragraph).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", cellLeaf);
+  const page = String(userInput).split(',').filter((heading) => heading.length > 0);
+  const data = page.join(' ');
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }

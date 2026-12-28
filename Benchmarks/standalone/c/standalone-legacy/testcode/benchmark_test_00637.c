@@ -6,25 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
 #include <regex.h>
 
-void reconcile_periods(int argc, char **argv)
+void lock_clinics(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *_opt = (argc > 1) ? argv[1] : "";
     regex_t _opt_re;
-    const char *_opt_kept = "status";
-    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
         if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
         regfree(&_opt_re);
     }
-    printf("showing sort order %s\n", _opt_kept);
-    fflush(stdout);
-    char fragment[512];
-    snprintf(fragment, sizeof(fragment), "getent passwd -- %s", user_input);
-    execl("/bin/sh", "sh", "-c", fragment, (char *)NULL);
+    printf("sort order: %s\n", _opt_kept);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", user_input);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    lock_clinics(argc, argv);
+    return 0;
 }

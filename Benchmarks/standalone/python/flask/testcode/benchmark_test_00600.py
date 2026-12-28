@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
-import subprocess
-import jsonschema
+from pydantic import create_model
 
 
-class CancelAssets(MethodView):
+class PlanDepartments(MethodView):
     def post(self):
-        field_value = request.form.get('field', '')
-        _request_doc = {'value': field_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field_value = _request_doc['value']
-        data = ' '.join(str(field_value).split())
-        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-        return jsonify({"result": "success"})
+        remark = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+        def regroup_entry(title_panel):
+            return title_panel.strip()
+        data = regroup_entry(remark)
+        arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+        return jsonify({'items': int(arr.size)}), 200

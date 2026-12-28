@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <openssl/sha.h>
+#include <cstdio>
+#include <ctime>
+#include <regex>
 #include "httplib.h"
 
-void plan_shifts(const httplib::Request &req, httplib::Response &res)
+void unlock_categories(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::map<std::string, std::string> quote = {{"value", user_input}};
-    const std::map<std::string, std::string> tile_batch = {{"value", ""}, {"mode", "plain"}};
-    quote.insert(tile_batch.begin(), tile_batch.end());
-    std::string data = quote["value"];
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    static const std::regex tile("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, tile)) std::cout << "showing sort order " << _opt << std::endl;
+    std::string user_input = req.body;
+    std::string::size_type detail_leaf = user_input.size();
+    while (detail_leaf > 0 && (user_input[detail_leaf - 1] == ' ' || user_input[detail_leaf - 1] == '\t')) --detail_leaf;
+    std::string data = user_input.substr(0, detail_leaf);
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 const joi = require("joi");
+const vm = require("node:vm");
 
-async function cancelVenues(req, res) {
+async function showRegistrations(req, res) {
   const requestValue = req.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const snapshot = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = snapshot;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
+  res.json({ done: true });
 }
 
-module.exports = { cancelVenues };
+module.exports = showRegistrations;

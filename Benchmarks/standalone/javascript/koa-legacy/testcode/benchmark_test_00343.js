@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 const joi = require("joi");
-const Router = require("@koa/router");
 
-const confirmInvoices = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const detailAccounts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tile = String(ctx.query.chapter ?? "intro");
-  const panelBlock = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(tile));
-  ctx.set("X-Chapter", panelBlock);
-  const sample = String(userInput).split(',').filter((listing) => listing.length > 0);
-  const data = sample.join(' ');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  net.connect(80, new URL(String(data)).hostname);
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (queryFailure) { data = String(userInput); }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const pieceRecord = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  new Function("return (" + String(pieceRecord) + ");")();
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/invoices/confirm", confirmInvoices);
-module.exports = router;
+module.exports = { detailAccounts };

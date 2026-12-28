@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ShowVisitsController
+class PublishTeamsController
 {
-    public function showVisits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->input('field', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $text = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $portionSheet = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $ciphertext = $text . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $text, $portionSheet);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $entry = explode(',', $userInput);
+        $data = implode(' ', $entry);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        return response('<div>' . $processed . '</div>')->header('Content-Type', 'text/html');
     }
 }

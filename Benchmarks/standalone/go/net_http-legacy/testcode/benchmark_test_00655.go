@@ -2,46 +2,38 @@
 package testcode
 
 import (
+	"context"
 	"encoding/csv"
-	"log"
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenPortfolios(w http.ResponseWriter, r *http.Request) {
+func PlanTickets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt := r.Header.Get("X-Order")
-	if excerpt == "" {
-		excerpt = "name"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(excerpt) {
+	basicUser, _, _ := r.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	notePart := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
+	data, _ := notePart.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request order=%s", excerpt)
-	headingStrip := r.Header.Get("Accept")
-	_ = validator.New().Var(headingStrip, "omitempty")
-	var draft []string
-	for _, subject := range strings.Split(headingStrip, ",") {
-		if subject != "" {
-			draft = append(draft, subject)
-		}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	data := strings.Join(draft, ",")
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReopenPortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/portfolios/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenPortfolios(w, r) })
 }

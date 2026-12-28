@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_periods() {
-  user_input="$HTTP_USER_AGENT"
-  printf -v data '%.8192s' "$user_input"
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+assign_prescriptions() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  listing="${HTTP_X_GROUPED:-true}"
+  posting_part='^(true|false|1|0)$'
+  if [[ ! "$listing" =~ $posting_part ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf '%s\n' "$listing" >> /var/app/data/grouped_usage.log
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-track_periods "$@"
+assign_prescriptions "$@"

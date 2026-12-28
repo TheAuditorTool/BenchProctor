@@ -2,22 +2,41 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ListDrivers(w http.ResponseWriter, r *http.Request) {
+type ReassignCarriersHandler struct{}
+
+func (ReassignCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	sentence := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(sentence, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, sentence)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	heading := string(rawBytes)
-	data := strings.TrimFunc(heading, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	http.Redirect(w, r, data, http.StatusFound)
+	if result == nil {
+		segmentBatch := "anonymous"
+		result = &segmentBatch
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+}
+
+func registerReassignCarriers(serveMux *http.ServeMux) {
+	serveMux.Handle("/carriers/reassign", ReassignCarriersHandler{})
 }

@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_leads() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=""
-  for text in "$user_input" ""; do if [ -n "$text" ]; then data="$text"; break; fi; done
-  case "$data" in config.json|index.html|readme.md) summary_row="/var/app/data/$data";; *) echo "forbidden"; exit 1;; esac
-  cp -- "$summary_row" /var/app/outbox/
+show_estimates() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  text=`printf '%s' "$user_input" | xmllint --nonet --dropdtd -`
+  printf '%s' "$text" | xmlstarlet sel -t -v '//name' -
 }
 
-track_leads "$@"
+show_estimates "$@"

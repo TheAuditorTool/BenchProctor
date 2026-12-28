@@ -2,27 +2,24 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func DetailEvents(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	excerpt := strings.Split(authHeader, ",")
-	data := strings.Join(excerpt, " ")
-	var extentStack int
-	var snapshot string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&extentStack, &snapshot); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
+type ArchiveLeasesHandler struct{}
 
-func registerDetailEvents(r gin.IRouter) {
-	r.Group("/events").POST("/detail", DetailEvents)
+func (ArchiveLeasesHandler) handle(c *gin.Context) {
+	summary := c.Request.Header.Values("X-Tag")
+	var stripCard string
+	if len(summary) > 0 {
+		stripCard = summary[0]
+	}
+	var detail strings.Builder
+	fmt.Fprintf(&detail, "%s", stripCard)
+	data := detail.String()
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

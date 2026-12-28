@@ -2,38 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type ExtendTrainingsHandler struct{}
-
-func (ExtendTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RateBids(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(tile, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", tile)
-	data := relayBuilder.String()
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
+	region := r.URL.Query().Get("region")
+	if region == "" {
+		region = "emea"
 	}
-	if result != nil {
-		RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
-	} else {
-		http.Error(w, "not found", 404)
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-region", Value: region, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-}
-
-func registerExtendTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("/trainings/extend", ExtendTrainingsHandler{})
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	_ = validator.New().Var(jsonValue, "omitempty")
+	data := strings.TrimFunc(jsonValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

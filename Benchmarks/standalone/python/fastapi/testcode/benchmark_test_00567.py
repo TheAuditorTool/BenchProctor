@@ -1,24 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
-import json
-import jsonschema
+import jwt
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
+
+def lay_leaf(text):
+    def reshape_record():
+        return text.strip()
+    return reshape_record
 
 router = APIRouter()
 
 
-async def approve_addresses(request: Request):
-    outline = request.cookies.get('session_token', '')
-    _request_doc = {'value': outline}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    outline = _request_doc['value']
-    try:
-        data = json.loads(outline).get('value', outline)
-    except (json.JSONDecodeError, AttributeError):
-        data = outline
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
-
-
-router.add_api_route("/addresses/approve", approve_addresses, methods=["POST"])
+@router.api_route("/subscriptions/assign", methods=["POST"])
+async def assign_subscriptions(request: Request):
+    snapshot_piece = request.headers.get('origin', '')
+    snapshot_piece = create_model('_RequestModel', value=(str | None, None))(value=snapshot_piece).value
+    heading = lay_leaf(snapshot_piece)
+    data = heading()
+    requested = request.query_params.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

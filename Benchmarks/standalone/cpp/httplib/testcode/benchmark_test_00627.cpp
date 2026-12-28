@@ -2,25 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-void update_campaigns(const httplib::Request &req, httplib::Response &res)
+struct RestoreJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RestoreJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    const std::vector<std::string> slot = {user_input, std::string()};
-    const auto subject_group = std::find_if(slot.begin(), slot.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = subject_group != slot.end() ? *subject_group : std::string();
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = req.get_param_value("per_page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "page size: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> detail = {{"value", user_input}};
+    const std::map<std::string, std::string> page_slip = {{"value", ""}, {"mode", "plain"}};
+    detail.insert(page_slip.begin(), page_slip.end());
+    std::string data = detail["value"];
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    std::cout << _buf[_i] << std::endl;
     res.set_content("ok", "text/plain");
 }

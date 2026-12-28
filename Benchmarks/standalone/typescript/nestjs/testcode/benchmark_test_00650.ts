@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, RequestMapping, RequestMethod, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Sequelize } from "sequelize";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller("milestones")
 @UseFilters(FailureFilter)
-export class SummarizeSuppliersController {
-  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
-  async summarizeSuppliers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const heading = new Sequelize("sqlite::memory:", { logging: false });
-    await heading.query("SELECT * FROM users ORDER BY " + data);
-    return { created: true };
+export class FinalizeMilestonesController {
+  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
+  async finalizeMilestones(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:finalizeMilestones"])).rows[0]?.value ?? "");
+    const adaptSheet = (memoEntry: string): string => memoEntry.trim();
+    const data: string = adaptSheet(userInput);
+    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+  }
+
+  @RequestMapping({ path: "finalize/draft", method: RequestMethod.POST })
+  async storeFinalizeMilestones(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:finalizeMilestones", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [SummarizeSuppliersController] })
-export class SummarizeSuppliersModule {}
+@Module({ controllers: [FinalizeMilestonesController] })
+export class FinalizeMilestonesModule {}

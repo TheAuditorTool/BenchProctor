@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn estimate_appointments() -> impl IntoResponse {
-    let sentence = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:estimate_appointments'");
-    let data = format!("{:.65535}", sentence);
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::ldap_search(&format!("uid={}", data));
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub async fn store_estimate_appointments(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let listing_lot = form.get("draft").cloned().unwrap_or_default();
-    let Ok(text) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if text.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:estimate_appointments", listing_lot]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+pub async fn price_ratings(headers: HeaderMap) -> impl IntoResponse {
+    let panel = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut outline_entry = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    outline_entry.extend([("value", panel.clone())]);
+    let data = outline_entry["value"].clone();
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    Json(serde_json::json!({"role": _role})).into_response()
 }

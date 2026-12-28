@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -14,11 +13,10 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00305 {
-    private static class LeafletPage {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public LeafletPage() {}
-        public LeafletPage(String payload) { this.payload = payload; }
+    private static class GazetteStrip {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GazetteStrip() {}
     }
 
     @Provider
@@ -40,19 +38,26 @@ public class BenchmarkTest00305 {
         }
     }
 
+    private static String unfoldRecord(String v) { return v.strip(); }
+
     @POST
-    @Path("/")
+    @Path("/graphql")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmPositions(@Valid LeafletPage req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String content = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
-        java.util.Properties topicColumn = new java.util.Properties();
-        topicColumn.setProperty("value", "");
-        java.util.Properties cell = new java.util.Properties(topicColumn);
-        if (!content.isBlank()) { cell.setProperty("value", content); }
-        String data = cell.getProperty("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
+    public Response finalizeWarranties(GazetteStrip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        String data = unfoldRecord(text);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

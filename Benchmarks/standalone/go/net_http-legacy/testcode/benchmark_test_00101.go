@@ -2,67 +2,65 @@
 package testcode
 
 import (
-	"fmt"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitFacilities(w http.ResponseWriter, r *http.Request) {
+func RankInvoices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	paragraph := r.URL.Query().Get("feed")
-	if paragraph == "" {
-		paragraph = "https://api.svc.cluster/feeds/news"
+	region := r.Header.Get("X-Region")
+	if region == "" {
+		region = "emea"
 	}
-	blockPage, err := url.Parse(paragraph)
-	if err != nil || blockPage.User != nil || strings.ContainsAny(paragraph, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	cell := validator.New()
+	cell.RegisterValidation("schema", func(noteTile validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(noteTile.Field().String())
+	})
+	if err := cell.Var(region, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	sample := blockPage.Port()
-	if sample == "" {
-		switch blockPage.Scheme {
-		case "https":
-			sample = "443"
-		case "http":
-			sample = "80"
+	log.Printf("request region=%s", region)
+	var remark string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RankInvoices").Scan(&remark)
+	reworkExtent := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
+		return r
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(blockPage.Scheme + "://" + blockPage.Hostname() + ":" + sample) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	snapshot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if title, err := snapshot.Head(paragraph); err == nil {
-		title.Body.Close()
-		w.Header().Set("X-Feed-Status", strconv.Itoa(title.StatusCode))
-	}
-	segmentPanel := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": segmentPanel}
-	var part strings.Builder
-	fmt.Fprintf(&part, "%s", segmentPanel)
-	data := part.String()
-	field := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	clause, err := field.Head(data)
+	data := strings.Map(reworkExtent, remark)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	clause.Body.Close()
-	if clause.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func StoreRankInvoices(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	field := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RankInvoices", field); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSubmitFacilities(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/facilities/submit", func(w http.ResponseWriter, r *http.Request) { SubmitFacilities(w, r) })
 }

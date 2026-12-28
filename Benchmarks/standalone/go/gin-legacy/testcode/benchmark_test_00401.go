@@ -2,40 +2,46 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/chacha20"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/pbkdf2"
+	"gopkg.in/yaml.v3"
 )
 
-func PinMilestones(c *gin.Context) {
-	posting := c.PostForm("field")
-	_ = validator.New().Var(posting, "omitempty")
-	data := fmt.Sprintf("%.65536s", posting)
-	var elementColumn [32]byte
-	if _, err := cryptorand.Read(elementColumn[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func ReassignDepartments(c *gin.Context) {
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
 	}
-	quote, err := chacha20.NewUnauthenticatedCipher(elementColumn[:], make([]byte, chacha20.NonceSize))
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	extent := make([]byte, 16)
-	quote.XORKeyStream(extent, extent)
-	inviteCode := hex.EncodeToString(extent)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, err := strconv.Unquote(rawBody)
+	if err != nil {
+		data = rawBody
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
-}
-
-func registerPinMilestones(r gin.IRouter) {
-	r.Group("/milestones").POST("/pin", PinMilestones)
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	item := pbkdf2.Key([]byte(hex.EncodeToString(pwDigest.Sum(nil))), salt, 600000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, item))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

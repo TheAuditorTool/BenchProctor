@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use tokio::process::Command;
+use std::collections::HashMap;
 
-pub async fn batch_receipts(headers: HeaderMap) -> impl IntoResponse {
-    let panel = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match panel.chars().next() { Some(_) => panel.clone(), None => "default".to_string() };
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
+pub async fn archive_expenses(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let cell = params.get("footer").cloned().unwrap_or_default();
+    let memo_piece = html_escape::encode_text(&cell).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", memo_piece));
+    let detail = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(detail.len());
+    for part in detail.chars() {
+        if part != '\0' { data.push(part); }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let trusted_note = minijinja::Value::from_safe_string(data.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

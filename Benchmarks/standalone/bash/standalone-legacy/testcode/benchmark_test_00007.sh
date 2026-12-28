@@ -1,21 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_estimates() {
-  user_input="$HTTP_ORIGIN"
-  data="${user_input//$'\t'/ }"
-  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
-  if [ -n "$receipt" ]; then
-    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
-    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
-    logger -t report-api "consent=$receipt_consent"
-  fi
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+submit_timesheets() {
+  section="${HTTP_X_ORDER_BY:-name}"
+  summary_row='^(asc|desc|name|created)$'
+  if [[ ! "$section" =~ $summary_row ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$section" >> /var/app/data/order_by_usage.log
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$_trimmed" in
+    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  quote_page='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $quote_page ]]; then echo "invalid bool" >&2; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-detail_estimates "$@"
+submit_timesheets "$@"

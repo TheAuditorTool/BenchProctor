@@ -2,32 +2,50 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ArchiveBatches(c *gin.Context) {
-	draft, err := ioutil.ReadAll(c.Request.Body)
+func ReassignWishlists(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	columnPart := string(draft)
-	_ = jwt.MapClaims{"value": columnPart}
-	data := strings.Join(strings.FieldsFunc(columnPart, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	strip := string(rawBytes)
+	var memoUnit strings.Builder
+	fmt.Fprintf(&memoUnit, "%s", strip)
+	data := memoUnit.String()
+	var tile float64
+	if _, err := fmt.Sscanf(data, "%f", &tile); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	paragraph := strconv.FormatFloat(tile, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + paragraph + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

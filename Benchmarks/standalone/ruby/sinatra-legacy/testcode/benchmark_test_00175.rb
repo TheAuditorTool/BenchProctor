@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "redis"
 
-class RestoreAccounts < Sinatra::Base
+class EstimateCredits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,26 @@ class RestoreAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/accounts/restore") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |detail| detail.provided? && detail.basic? ? detail.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    element_batch = { payload: user_input.to_s }
-    data = element_batch.fetch(:payload)
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans.fetch(data.to_s, plans["free"])
-    limit = plan.fetch(:requests)
+  post "/" do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    row = lambda do |page_strip|
+      page_strip.to_s.strip
+    end
+    data = row.call(user_input)
+    peer_field_value = request.env["HTTP_X_ARCHIVED"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    session[:last_archived] = !peer_field_value.empty?
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ report: report["body"] })
   end
 end

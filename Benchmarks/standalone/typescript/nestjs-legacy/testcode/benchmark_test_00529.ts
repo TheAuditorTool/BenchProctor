@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Sequelize } from "sequelize";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +21,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeContactsController {
-  @RequestMapping({ path: "contacts/finalize", method: RequestMethod.POST })
-  async finalizeContacts(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const sheet = String(userInput).split(',').filter((sentenceItem) => sentenceItem.length > 0);
-    const data = sheet.join(' ');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const detail = new Sequelize("sqlite::memory:", { logging: false });
-    await detail.query("SELECT * FROM users ORDER BY " + data);
+export class RateToursController {
+  @Post()
+  async rateTours(@Headers("origin") origin: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((draftLeaf: string) => fs.readFileSync(path.join("/etc/app/tls/certs", draftLeaf))) }) });
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }
+
+@Module({ controllers: [RateToursController] })
+export class RateToursModule {}

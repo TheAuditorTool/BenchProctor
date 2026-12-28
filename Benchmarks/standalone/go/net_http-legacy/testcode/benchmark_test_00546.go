@@ -2,38 +2,39 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
 	"io/ioutil"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateDeliveries(w http.ResponseWriter, r *http.Request) {
+type RankForecastsHandler struct{}
+
+func (RankForecastsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	piece := r.URL.Query().Get("plan")
+	if piece == "" {
+		piece = "basic"
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := fmt.Sprintf("%.65536s", cookieValue)
-	title := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	elementItem, err := http.NewRequest(http.MethodGet, title, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+	rowTile := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if outline, err := rowTile.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(piece)); err == nil {
+		outline.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(outline.StatusCode))
 	}
-	elementItem.Header.Set("Accept", "application/json")
-	sample := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := sample.Do(elementItem)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/forecasts/rank/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	data, _ := strings.CutPrefix(pathValue, "\ufeff")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer resp.Body.Close()
@@ -41,6 +42,6 @@ func UpdateDeliveries(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
-func registerUpdateDeliveries(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/deliveries/update", func(w http.ResponseWriter, r *http.Request) { UpdateDeliveries(w, r) })
+func registerRankForecasts(serveMux *http.ServeMux) {
+	serveMux.Handle("/forecasts/rank/", RankForecastsHandler{})
 }

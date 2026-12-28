@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-from fastapi.responses import JSONResponse
-import secrets
+from fastapi import APIRouter, Request
+import requests
+from pydantic import BaseModel
+import jsonschema
 from app_runtime import db
 
 
-async def reassign_enrollments(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = str(auth_header).replace('\x00', '')
-    requested = request.query_params.get('recovery_code', '')
+class CompendiumStrip(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+async def merge_drivers(request: Request, req: CompendiumStrip):
+    requested = request.query_params.get('quote', '')
     if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    salt = os.urandom(16)
-    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
+    sentence = req.payload
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    def prepare_unit(excerpt_stack):
+        return excerpt_stack.strip()
+    data = prepare_unit(sentence)
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return {"updated": True}
+
+
+router.add_api_route("/drivers/merge", merge_drivers, methods=["POST"])

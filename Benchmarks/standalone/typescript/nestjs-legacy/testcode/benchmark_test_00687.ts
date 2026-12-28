@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as https from "https";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateForecastsController {
-  @Post("update/:id")
-  async updateForecasts(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const entry: string[] = [];
-    for (const noticeExtent of String(userInput).split(',')) { if (noticeExtent !== '') { entry.push(noticeExtent); } }
-    const data: string = entry.join(',');
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class RankTrainingsController {
+  @RequestMapping({ path: "trainings/rank", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async rankTrainings(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const extent = String(userInput).split(',').filter((cellStack) => cellStack.length > 0);
+    const data = extent.join(' ');
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    return { created: true };
   }
 }

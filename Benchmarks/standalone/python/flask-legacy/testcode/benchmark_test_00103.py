@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
-from flask import request, jsonify
-from flask import session
-from app_runtime import db
+import yaml
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("submit_agreements", __name__)
+bp = Blueprint("reconcile_orders", __name__)
 
 
-@bp.post("/submit", endpoint="agreements_submit")
-def submit_agreements():
-    summary = request.files['upload'].read().decode('utf-8', 'ignore')
-    data = [item for item in [summary, None] if item is not None][0]
-    requested = request.args.get('parent', '')
-    if requested:
-        slot_tile = session.get('owned_records') or []
-        block = str(requested).strip()
-        if not block.isdigit() or int(block) >= len(slot_tile):
-            return jsonify({'error': 'forbidden'}), 403
-        requested = str(slot_tile[int(block)])
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+@bp.post("/orders/reconcile")
+def reconcile_orders():
+    row = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    derive_unit = lambda remark_card: remark_card.strip()
+    data = derive_unit(row)
+    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200

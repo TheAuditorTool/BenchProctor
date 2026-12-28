@@ -3,16 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class RestoreBatchesController
+#[Route(name: 'packages_', path: '/packages')]
+class EstimatePackagesController
 {
-    public function restoreBatches(Request $request)
+    #[Route('/estimate', methods: ['POST'])]
+    public function estimatePackages(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = array_values(array_filter([$userInput, null], fn ($extent) => $extent !== null))[0];
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->getContent();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

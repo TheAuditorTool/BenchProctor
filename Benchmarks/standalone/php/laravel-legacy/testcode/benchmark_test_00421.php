@@ -4,16 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendDepositsController
+class FinalizePackagesController
 {
-    public function __invoke(Request $request)
+    public function finalizePackages(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $extent = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $extent);
-        $draftRecord = new \phpseclib3\Crypt\Hash('sha256');
-        $digest = bin2hex($draftRecord->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $remarkCard = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $panelSheet = $remarkCard[(string) $data] ?? '/';
+        return response('', 302)->header('Location', (string)$panelSheet);
     }
 }

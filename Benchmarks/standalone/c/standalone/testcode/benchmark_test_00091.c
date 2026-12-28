@@ -6,31 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <ctype.h>
 
-void close_surveys(int argc, char **argv)
+struct gazette_entry { const char *part; };
+
+void summarize_inspections(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *strip = fmemopen(data, sizeof(data) - 1, "w");
-    if (strip != NULL) { fputs(user_input, strip); fclose(strip); }
-    regex_t _re;
-    const char *chunk_unit = "config";
-    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) chunk_unit = data;
-        regfree(&_re);
-    }
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", chunk_unit);
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    struct gazette_entry memo_entry;
+    memo_entry.part = user_input;
+    const char *data = memo_entry.part;
+    struct timespec sample;
+    if (clock_gettime(CLOCK_REALTIME, &sample) != 0) return;
+    long long _token = (long long)sample.tv_sec * 1000000LL + sample.tv_nsec / 1000;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_inspections(argc, argv);
+    return 0;
 }

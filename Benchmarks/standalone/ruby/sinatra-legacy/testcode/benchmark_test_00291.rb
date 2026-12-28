@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "dry/schema"
+require "jwt"
+require "base64"
 
-class ExtendLocations < Sinatra::Base
+class EstimateContacts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +20,27 @@ class ExtendLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    item = user_input.to_s
-    item = "'" + item if item.start_with?("=", "+", "-", "@", "\t", "\r")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [item, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+  post Mustermann.new("/contacts/estimate") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
+    end
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    content_type :json
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

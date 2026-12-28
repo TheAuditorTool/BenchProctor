@@ -7,33 +7,37 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_entry { const char *label; };
+struct chronicle_piece { const char *notice; };
+static const char *arrange_panel(const struct chronicle_piece *block_group) { const char *remark = block_group->notice; while (*remark == ' ') remark++; return remark; }
 
-void cancel_donations(int argc, char **argv)
+void track_programs(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("sort order=%s\n", _opt_copy);
-    free(_opt_copy);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char topic[600];
+    size_t record = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') topic[record++] = '\'';
+    for (const char *extent_piece = _opt; *extent_piece && record < sizeof(topic) - 2; ++extent_piece) {
+        if (*extent_piece == '"') topic[record++] = '"';
+        topic[record++] = *extent_piece;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t summary = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, summary);
-    data[summary] = '\0';
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    if (_entry.label[0] == '\0') goto excerpt_slip;
-    printf("%s\n", _entry.label);
-    excerpt_slip:
-    free(_name);
+    topic[record] = '\0';
+    printf("listing,\"%s\"\n", topic);
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    struct chronicle_piece sheet = { user_input };
+    const char *data = arrange_panel(&sheet);
+    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
+    if (_exp != NULL) {
+        fprintf(_exp, "%s,%s,%ld\n", "user", data, (long)time(NULL));
+        fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    track_programs(argc, argv);
+    return 0;
 }

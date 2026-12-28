@@ -28,16 +28,25 @@ public class BenchmarkTest00557 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/batches/detail", "/batches/detail/"})
-    public void detailBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = accept != null ? accept : "";
-        new org.yaml.snakeyaml.Yaml().dump(panel);
-        String data = java.util.stream.Stream.of(panel, "default").filter(cellStrip -> !cellStrip.isBlank()).findFirst().orElse("");
-        java.net.URL topic = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection text = (java.net.HttpURLConnection) topic.openConnection();
-        text.setInstanceFollowRedirects(false);
-        text.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(text.getResponseCode()));
+    record BundleEntry(String payload) {
+        BundleEntry { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/visits/update", "/visits/update/"}, method = RequestMethod.GET)
+    public void updateVisits(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String postingRow = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(postingRow);
+        BundleEntry payload = new BundleEntry(postingRow);
+        String data = payload.payload();
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,47 +2,27 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
 	"regexp"
-	"strconv"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func RateEnrollments(w http.ResponseWriter, r *http.Request) {
+func ConfirmInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
-	}
-	slot := strings.TrimPrefix(r.URL.Path, "/enrollments/rate/")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(slot)[1]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	block := r.FormValue("multipart_field")
+	recordGroup := validator.New()
+	recordGroup.RegisterValidation("schema", func(elementPanel validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(elementPanel.Field().String())
+	})
+	if err := recordGroup.Var(block, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	log.Printf("User action: %s", block)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRateEnrollments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/enrollments/rate/", func(w http.ResponseWriter, r *http.Request) { RateEnrollments(w, r) })
 }

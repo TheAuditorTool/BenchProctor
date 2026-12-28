@@ -33,17 +33,19 @@ public class BenchmarkTest00044 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyBids(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        String data = java.util.Optional.ofNullable(paragraph).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> paragraph);
-        com.fasterxml.jackson.databind.JsonNode entrySheet = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode heading = entrySheet.get("coupon");
-        String item = heading.asText();
-        response.setHeader("X-Coupon", item);
+    public Response cancelCategories(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sectionUnit = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(sectionUnit);
+        String data = java.net.URLDecoder.decode(sectionUnit, java.nio.charset.StandardCharsets.UTF_8);
+        int installmentCents = Integer.parseInt(data);
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

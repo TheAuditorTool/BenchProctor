@@ -6,36 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <sqlite3.h>
 
-void rank_fleets(int argc, char **argv)
+struct binder_field { const char *cell_sheet; };
+static const char *unfold_entry(const struct binder_field *field) { const char *element = field->cell_sheet; while (*element == ' ') element++; return element; }
+
+void restore_deliveries(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[12];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528];
-    int _coutl = 0;
-    int _ready = EVP_CipherInit_ex2(_ctx, EVP_aes_256_gcm(), _key, _civ, 1, NULL);
-    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
-    int _fin = 0;
-    unsigned char record[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(record), record) == 1) {
-        fwrite(_civ, 1, sizeof(_civ), stdout);
-        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
-        fwrite(record, 1, sizeof(record), stdout);
+    struct binder_field quote_batch = { user_input };
+    const char *data = unfold_entry(&quote_batch);
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
+    sqlite3 *section = NULL;
+    if (sqlite3_open("/var/app/app.db", &section) == SQLITE_OK) {
+        sqlite3_stmt *excerpt = NULL;
+        if (sqlite3_prepare_v2(section, "SELECT COALESCE(title, '') FROM labels WHERE code = ?1", -1, &excerpt, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(excerpt, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(excerpt) == SQLITE_ROW) printf("showing view %s\n", (const char *)sqlite3_column_text(excerpt, 0));
+        }
+        sqlite3_finalize(excerpt);
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    sqlite3_close(section);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    sqlite3_stmt *piece = NULL;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?", -1, &piece, NULL);
+    sqlite3_bind_text(piece, 1, data, -1, NULL);
+    sqlite3_step(piece);
+    sqlite3_finalize(piece);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    restore_deliveries(argc, argv);
+    return 0;
 }

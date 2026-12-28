@@ -2,28 +2,23 @@
 package testcode
 
 import (
+	"crypto/sha3"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyChannels(w http.ResponseWriter, r *http.Request) {
-	extent := r.URL.Query().Get("view")
-	if extent == "" {
-		extent = "summary"
-	}
-	exec.Command("logger", "-t", "report-api", "--", extent).Run()
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	segmentField := strings.Split(forwardedHost, ",")
-	data := strings.Join(segmentField, " ")
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(output)
+func UpdateCollections(w http.ResponseWriter, r *http.Request) {
+	block := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", block)
+	data := relayBuilder.String()
+	segmentBlock := sha3.New256()
+	segmentBlock.Write([]byte(data))
+	hashStr := hex.EncodeToString(segmentBlock.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

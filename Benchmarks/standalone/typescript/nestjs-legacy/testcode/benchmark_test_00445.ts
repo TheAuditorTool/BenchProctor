@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferPurchasesController {
-  @Post()
-  async transferPurchases(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class CancelCarriersController {
+  @RequestMapping({ path: "carriers/cancel", method: RequestMethod.POST })
+  async cancelCarriers(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const posting = String(userInput).split(',').filter((sentenceExtent) => sentenceExtent.length > 0);
+    const data = posting.join(' ');
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
     return { created: true };
   }
 }
-
-@Module({ controllers: [TransferPurchasesController] })
-export class TransferPurchasesModule {}

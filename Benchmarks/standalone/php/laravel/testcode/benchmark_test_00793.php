@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class NotifyTenantsController
+class ActivateShiftsController
 {
-    public function notifyTenants(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        [, $block] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($block), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->input('multipart_field', '');
+        $section = " \t";
+        $data = implode("\n", array_map(function (string $entryItem) use ($section): string { return rtrim($entryItem, $section); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

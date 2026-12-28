@@ -4,55 +4,35 @@ package testcode
 import (
 	"net/http"
 	"os"
-	"regexp"
-
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"path/filepath"
+	"strings"
 )
 
-func UnlockTeams(w http.ResponseWriter, r *http.Request) {
-	uaValue := r.Header.Get("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": uaValue})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(uaValue)[1]
-	view := r.Header.Get("X-View")
-	if view == "" {
-		view = "summary"
+func PausePayouts(w http.ResponseWriter, r *http.Request) {
+	var sentence string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PausePayouts").Scan(&sentence)
+	var data string
+	switch slotUnit := strings.TrimSpace(sentence); {
+	case slotUnit == "":
+		data = ""
+	case len(slotUnit) > 65536:
+		data = slotUnit[:65536]
+	default:
+		data = slotUnit
 	}
-	slot := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !slot.MatchString(view) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-View", view)
-	sectionUnit := validator.New()
-	sectionUnit.RegisterValidation("schema", func(notice validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(notice.Field().String())
-	})
-	if err := sectionUnit.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	card := filepath.Clean(data)
+	content, err := os.ReadFile("/var/app/data/" + card)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	w.Write(content)
+}
+
+func StorePausePayouts(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PausePayouts", snapshot); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

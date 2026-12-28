@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <map>
-#include <limits>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
 #include "httplib.h"
 
-struct RankDepositsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ContactRecord { const char *name; const char *email; };
+struct MergePaymentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void RankDepositsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void MergePaymentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::map<std::string, std::string> clause = {{"value", user_input}};
-    const auto title_record = clause.find("value");
-    std::string data = title_record != clause.end() ? title_record->second : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char block) { return block != ' ' && block != '\t'; }));
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
     res.set_content("ok", "text/plain");
 }

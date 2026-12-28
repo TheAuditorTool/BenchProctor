@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <openssl/evp.h>
+#include <cstring>
 
-void split_deliveries(int, char **)
+void suspend_periods(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    unsigned char _digest[64];
-    unsigned int panel = 0;
-    if (EVP_Digest(data.data(), data.size(), _digest, &panel, EVP_md5(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing region " << _opt_text << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    char _name[16] = "";
+    if (user_input.size() < sizeof(_name) && std::sscanf(user_input.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    suspend_periods(argc, argv);
+    return 0;
 }

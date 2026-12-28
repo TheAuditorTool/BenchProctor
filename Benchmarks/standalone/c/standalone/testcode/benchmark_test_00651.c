@@ -6,24 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void finalize_dispatches(int argc, char **argv)
+struct album_piece { const char *sheet; };
+
+void extend_memberships(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *sentence = data; *sentence; ++sentence) if (*sentence == '\t') *sentence = ' ';
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("locale=%s\n", _opt_kept);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct album_piece topic_part;
+    topic_part.sheet = user_input;
+    const char *data = topic_part.sheet;
+    regex_t section;
+    const char *record = "config";
+    if (regcomp(&section, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&section, data, 0, NULL, 0) == 0) record = data;
+        regfree(&section);
+    }
+    char page[512];
+    snprintf(page, sizeof(page), "/var/app/data/%s", record);
+    remove(page);
+}
+
+int main(int argc, char **argv)
+{
+    extend_memberships(argc, argv);
+    return 0;
 }

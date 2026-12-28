@@ -6,19 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <regex.h>
 
-void reopen_contacts(int argc, char **argv)
+void close_coupons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    EVP_MD_CTX *section = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int heading_page = 0;
-    EVP_DigestInit_ex(section, EVP_sha3_256(), NULL);
-    EVP_DigestUpdate(section, user_input, strlen(user_input));
-    EVP_DigestFinal_ex(section, _digest, &heading_page);
-    EVP_MD_CTX_free(section);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("region=%s\n", _opt_text);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t column;
+    regmatch_t strip_unit[2];
+    if (regcomp(&column, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&column, user_input, 2, strip_unit, 0) == 0 && strip_unit[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(strip_unit[1].rm_eo - strip_unit[1].rm_so), user_input + strip_unit[1].rm_so);
+        regfree(&column);
+    }
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    strncpy(_dst, data, 15);
+    _dst[15] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    close_coupons(argc, argv);
+    return 0;
 }

@@ -3,35 +3,25 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <sstream>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
+#include <ctime>
 
-void price_prescriptions(int, char **)
+static std::string derive_panel(const std::string &topic) { std::string::size_type extent_column = topic.find_first_not_of(" \t\r\n"); return extent_column == std::string::npos ? topic : topic.substr(extent_column); }
+
+void rate_listings(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream text;
-    text << user_input;
-    std::string data = text.str();
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY content_batch;
-    BF_set_key(&content_batch, 16, _ckey);
-    std::vector<unsigned char> column(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
-    column.insert(column.end(), 8 - column.size() % 8, static_cast<unsigned char>(8 - column.size() % 8));
-    unsigned char _cout[520];
-    std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-    BF_cbc_encrypt(column.data(), _cout, static_cast<long>(column.size()), &content_batch, _civ, BF_ENCRYPT);
-    _wire.append(reinterpret_cast<const char *>(_cout), column.size());
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data = derive_panel(user_input);
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    rate_listings(argc, argv);
+    return 0;
 }

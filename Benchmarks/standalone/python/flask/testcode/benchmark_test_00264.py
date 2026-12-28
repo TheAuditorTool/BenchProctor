@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+import requests
 from flask import request, jsonify
-import os
-import re
-import io
+import jsonschema
+import contextvars
 
 
-def unlock_stores():
-    section = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    extent_panel = io.StringIO()
-    extent_panel.write(str(section))
-    data = extent_panel.getvalue()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+series_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def approve_plans():
+    tile = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    series_record.set(tile)
+    data = series_record.get()
+    portion_slip = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = portion_slip.get(str(data), 'https://status.pycdn.io/health')
+    requests.get(str(data), allow_redirects=False)
     return jsonify({"result": "success"})

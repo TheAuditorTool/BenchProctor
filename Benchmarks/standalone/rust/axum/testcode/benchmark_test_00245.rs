@@ -1,50 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn batch_pledges(headers: HeaderMap) -> impl IntoResponse {
-    let memo = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn tally_itineraries(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let sample = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &memo });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", memo).ok();
-    if let Some(asked_session_proof) = headers.get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
-        let session_proof_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let mut excerpt_tile = false;
-        for piece in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
-            let session_proof_signing_key = std::env::var(piece).unwrap_or_default();
-            if session_proof_signing_key.is_empty() { continue; }
-            let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
-            session_proof_mac.update(session_proof_claims_b64.as_bytes());
-            if session_proof_mac.verify_slice(&session_proof_given_signature).is_err() { continue; }
-            excerpt_tile = true;
-        }
-        if !excerpt_tile { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    tokio::task_local! { static THEME_UNIT: String; }
+    let data = THEME_UNIT.scope(sample.clone(), async { THEME_UNIT.with(|segment_extent| segment_extent.clone()) }).await;
+    if let Some(block) = params.get("label").cloned() {
+        static SCHEME_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct LogbookStack<'a> { #[validate(regex(path = *SCHEME_BATCH))] value: &'a str }
+        if validator::Validate::validate(&LogbookStack { value: &block }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("label set to {}", block);
     }
-    use base64::Engine;
-    let (claims_b64, column) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(column).unwrap_or_default();
-    use hmac::Mac;
-    let mut paragraph = false;
-    for summary_slip in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
-        let draft = std::env::var(summary_slip).unwrap_or_default();
-        if draft.is_empty() { continue; }
-        let mut detail = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(draft.as_bytes()).unwrap();
-        detail.update(claims_b64.as_bytes());
-        if detail.verify_slice(&given_signature).is_err() { continue; }
-        paragraph = true;
+    static VARIANT_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !VARIANT_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
     }
-    if !paragraph { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"count": _members})).into_response()
 }

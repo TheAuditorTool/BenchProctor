@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import request, jsonify
 import os
-from flask import Blueprint, request, jsonify
 import hashlib
-from app_runtime import db
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
-bp = Blueprint("hold_bookings", __name__)
-
-
-@bp.post("/hold", endpoint="bookings_hold")
-def hold_bookings():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_bookings',)) or {'value': ''})['value']
-    parts = str(stored_value).split(',')
-    data = ' '.join(parts)
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
-
-
-@bp.post("/hold/draft")
-def store_hold_bookings():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_bookings', draft))
-    return jsonify({'saved': True}), 200
+def reschedule_shifts():
+    section = request.headers.get('Origin', '')
+    segment_strip = 'json' if str(section).lstrip().startswith('{') else 'text'
+    match segment_strip:
+        case 'json':
+            data = str(section).strip()
+        case _:
+            data = str(section)
+    content_group = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(content_group, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

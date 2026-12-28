@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 import os
 from flask import request, jsonify
-import hashlib
+import secrets
 from pydantic import create_model
 from app_runtime import db
 
 
-def approve_payouts():
-    content = request.headers.get('Host', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    data = '%s' % (content,)
-    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def assemble_page(cell_extent):
+    def arrange_piece():
+        return cell_extent.strip()
+    return arrange_piece
 
-
-def init_app(app):
-    app.add_url_rule("/payouts/approve", view_func=approve_payouts, methods=["POST"])
+def approve_ratings():
+    requested = request.args.get('backup_phrase', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    block_lot = assemble_page(json_value)
+    data = block_lot()
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return jsonify({'username': username}), 201

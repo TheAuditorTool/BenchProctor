@@ -11,14 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/trainings")
+@Path("/branches")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00240 {
-    private static class CompendiumRow {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public CompendiumRow() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,34 +34,20 @@ public class BenchmarkTest00240 {
         }
     }
 
-    @POST
-    @Path("/notify/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00240.class);
+
+    @GET
+    @Path("/pin/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyTrainings(CompendiumRow req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("opacity");
-        if (sideRequested != null) {
-            double clause;
-            try { clause = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException updateError) { return Response.status(400).build(); }
-            String contentField = String.valueOf(clause);
-            response.setHeader("X-Opacity", contentField);
-        }
-        String caption = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        java.util.Map.Entry<String, Boolean> remark = caption.startsWith("\uFEFF") ? java.util.Map.entry(caption.substring(1), true) : java.util.Map.entry(caption, false);
-        String data = remark.getValue() ? remark.getKey().strip() : remark.getKey();
-        String fragment = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + fragment + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    public Response pinBranches(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        java.io.StringWriter noticePanel = new java.io.StringWriter();
+        new java.io.PrintWriter(noticePanel).printf("%s", topic);
+        String data = noticePanel.toString();
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

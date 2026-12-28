@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ApproveLeasesController
+class PlanContactsController
 {
-    public function approveLeases(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $entry = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($entry->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->json('variables.input', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $section = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $sentenceRow = $section[(string) $userInput] ?? 'https://api.corp.lan/health';
+        file_get_contents((string)$sentenceRow, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return response()->json(['ok' => 1]);
     }
 }

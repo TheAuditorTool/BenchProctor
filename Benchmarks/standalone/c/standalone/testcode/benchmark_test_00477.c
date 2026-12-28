@@ -6,43 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <ctype.h>
+#include <openssl/evp.h>
 
-void price_badges(int argc, char **argv)
+void estimate_carts(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("locale=%s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    size_t block = 0, field_record = 0;
-    for (const char *snapshot = user_input; ; ) {
-        const char *clause = strchr(snapshot, ',');
-        size_t draft = clause != NULL ? (size_t)(clause - snapshot) : strlen(snapshot);
-        while (draft > 0 && isspace((unsigned char)*snapshot)) { ++snapshot; --draft; }
-        while (draft > 0 && isspace((unsigned char)snapshot[draft - 1])) --draft;
-        if (field_record++ > 0 && block < sizeof(data) - 1) data[block++] = ',';
-        if (draft > sizeof(data) - 1 - block) draft = sizeof(data) - 1 - block;
-        memcpy(data + block, snapshot, draft);
-        block += draft;
-        data[block] = '\0';
-        if (clause == NULL) break;
-        snapshot = clause + 1;
-    }
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_doc) xmlFreeDoc(_doc);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t clause = strlen(data);
+    while (clause > 0 && (data[clause - 1] == ' ' || data[clause - 1] == '\t')) data[--clause] = '\0';
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int text_tile = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_sha3_256(), NULL);
+    EVP_DigestUpdate(_mdctx, data, strlen(data));
+    EVP_DigestFinal_ex(_mdctx, _digest, &text_tile);
+    EVP_MD_CTX_free(_mdctx);
+}
+
+int main(int argc, char **argv)
+{
+    estimate_carts(argc, argv);
+    return 0;
 }

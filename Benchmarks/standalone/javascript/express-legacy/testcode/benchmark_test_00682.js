@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const path = require("path");
+const nodeUtil = require("util");
 
-async function scheduleBookings(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  const entry = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + entry + "']", xmlDoc);
-  res.json({ found: accounts.length }); return;
+async function reopenKits(req, res) {
+  const userInput = (req.body.variables && req.body.variables.input) || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((record) => fs.readFileSync(path.join("/etc/app/tls/certs", record))) });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ done: true });
 }
 
-module.exports = { scheduleBookings };
+module.exports = { reopenKits };

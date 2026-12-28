@@ -3,37 +3,39 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <fcntl.h>
 #include <vector>
 #include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void reassign_tenants(int, char **)
+void hold_pledges(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::string portion = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char strip_tile : _opt) {
-        if ((strip_tile >= 'a' && strip_tile <= 'z') || (strip_tile >= 'A' && strip_tile <= 'Z') || (strip_tile >= '0' && strip_tile <= '9') || strip_tile == '-' || strip_tile == '.' || strip_tile == '_' || strip_tile == '~') portion += static_cast<char>(strip_tile);
-        else { char chunk[4]; std::snprintf(chunk, sizeof(chunk), "%%%02X", strip_tile); portion += chunk; }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::cout << "origin=" << portion << '\n';
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> note = {user_input, std::string()};
-    const auto strip = std::find_if(note.begin(), note.end(), [](const std::string &fragment_piece) { return !fragment_piece.empty(); });
-    std::string data = strip != note.end() ? *strip : std::string();
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
+    std::vector<std::string> quote;
+    for (std::string::size_type paragraph_sheet = 0, page = 0; page != std::string::npos; paragraph_sheet = page + 1) { page = user_input.find(',', paragraph_sheet); quote.push_back(user_input.substr(paragraph_sheet, page == std::string::npos ? std::string::npos : page - paragraph_sheet)); }
+    std::transform(quote.begin(), quote.end(), quote.begin(), [](std::string outline) { outline.erase(0, outline.find_first_not_of(" \t")); outline.erase(outline.find_last_not_of(" \t") + 1); return outline; });
+    std::string data = std::accumulate(std::next(quote.begin()), quote.end(), quote.front(), [](const std::string &sample, const std::string &section_item) { return sample + "," + section_item; });
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
+}
+
+int main(int argc, char **argv)
+{
+    hold_pledges(argc, argv);
+    return 0;
 }

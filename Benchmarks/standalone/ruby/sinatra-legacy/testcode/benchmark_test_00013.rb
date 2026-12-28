@@ -3,12 +3,15 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "base64"
+require "bcrypt"
+require "securerandom"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReserveTransfers < Sinatra::Base
-  enable :sessions
+class CloseContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,19 +23,15 @@ class ReserveTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/transfers/reserve") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |draft| draft.provided? && draft.basic? ? draft.username : "" }.to_s
-    content_extent = -> { user_input.to_s.strip }
-    data = content_extent.call
-    peer_field_value = params[:drafts].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    session[:last_drafts] = !peer_field_value.empty?
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, user_input.to_s)
+    stored = BCrypt::Password.create(Base64.strict_encode64(peppered), cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ username: login })
   end
 end

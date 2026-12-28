@@ -1,33 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <algorithm>
-#include <unordered_map>
-#include <curl/curl.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void confirm_balances(int, char **)
+void hold_credits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_opt_env = std::getenv("HTTP_REFERER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::unordered_map<std::string, std::string> caption = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
-    const auto phrase_group = caption.find(_opt);
-    if (phrase_group != caption.end()) std::cout << "return address: " << phrase_group->second << std::endl;
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string card = data;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, card.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    std::string data;
+    for (std::string::size_type item = 0; item < user_input.size(); ++item) {
+        if (user_input[item] == '%' && item + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(item + 1, 2).c_str(), nullptr, 16));
+            item += 2;
+        } else { data.push_back(user_input[item]); }
+    }
+    std::cout.flush();
+    std::string quote_card = std::string("id -nG -- ") + data;
+    const char *_sp_argv[] = { "sh", "-c", quote_card.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    hold_credits(argc, argv);
+    return 0;
 }

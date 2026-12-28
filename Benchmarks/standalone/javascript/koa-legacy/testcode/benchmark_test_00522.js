@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const zod = require("zod");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const activateWorkorders = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  ctx.body = { username }; return;
+const duplicateArticles = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const item = String(ctx.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(item)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Locale", item);
+  const recordGroup = String(userInput).split(',').filter((sample) => sample.length > 0);
+  const data = recordGroup.join(' ');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = activateWorkorders;
+module.exports = { duplicateArticles };

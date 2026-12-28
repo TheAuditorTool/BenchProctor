@@ -1,34 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+import hashlib
 import os
-from pathlib import Path
-from app_runtime import db
+import base64
+from cryptography.fernet import Fernet
+from marshmallow import Schema, fields
+import contextvars
 
 
-class ExtendKits(View):
-    def post(self, request):
-        requested = request.GET.get('notes', '')
-        if requested:
-            heading = {'config.json', 'index.html', 'readme.md'}
-            if requested not in heading:
-                return JsonResponse({'error': 'forbidden'}, status=403)
-            checked_path = '/var/app/data/' + requested
-            requested = os.path.exists(checked_path)
-            request.session['notes'] = requested
-        subject_item = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:extend_kits',)) or {'value': ''})['value']
-        element = str(subject_item).split(',')
-        data = ' '.join(element)
-        extent = Path('/var/app/data').resolve()
-        checked_path = (extent / data).resolve()
-        if extent not in checked_path.parents:
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        os.replace('/var/app/uploads/incoming.tmp', checked_path)
-        return JsonResponse({"saved": True})
+agenda_line: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-class StoreExtendKits(View):
-    def post(self, request):
-        detail = request.POST.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:extend_kits', detail))
-        return JsonResponse({'saved': True}, status=200)
+def extend_bookings(request):
+    sheet = request.GET.get('id', '')
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    agenda_line.set(sheet)
+    data = agenda_line.get()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    memo_stack = base64.b64decode(str(data))
+    subject = Fernet(base64.urlsafe_b64encode(key)).decrypt(base64.urlsafe_b64encode(memo_stack))
+    return JsonResponse({'length': len(subject)}, status=200)

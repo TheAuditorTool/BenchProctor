@@ -2,24 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
-#include <limits>
+#include <cstring>
+#include <vector>
 
-void track_proposals(int, char **)
+void suspend_jobs(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::map<std::string, std::string> section = {{"value", user_input}};
-    const auto sheet_part = section.find("value");
-    std::string data = sheet_part != section.end() ? sheet_part->second : std::string();
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string::size_type portion = 1048576;
+    auto heading_block = [portion](const std::string &heading) { return heading.size() > portion ? heading.substr(0, portion) : heading; };
+    std::string data = heading_block(user_input);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "length=" << (1000 / _opt_n) << '\n';
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "showing locale " << _opt_text.data() << std::endl;
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%15s", _name) == 1) std::cout << _name << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    suspend_jobs(argc, argv);
+    return 0;
 }

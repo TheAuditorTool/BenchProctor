@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
+import xml.etree.ElementTree as ET
+import json
+import re
+from pydantic import create_model
 
 
-def reserve_proposals(request):
-    posting = request.META.get('HTTP_ACCEPT', '')
-    arrange_part = lambda phrase_field: phrase_field.strip()
-    data = arrange_part(posting)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JsonResponse({'found': bool(matches)}, status=200)
+def confirm_tours(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = str(json_value).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)
+
+
+urlpatterns = [
+    path("tours/confirm", confirm_tours, name="tours-confirm"),
+]

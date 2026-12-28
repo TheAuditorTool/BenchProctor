@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
-import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/pledges")
 @Validated
 public class BenchmarkTest00082 {
     @InitBinder
@@ -31,18 +28,18 @@ public class BenchmarkTest00082 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/pin", name = "pledges.pin", consumes = "text/plain")
-    public void pinPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(card), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException messageIssue) { data = card; }
-        try {
-            java.net.http.HttpRequest memoRecord = java.net.http.HttpRequest.newBuilder(java.net.URI.create(data)).GET().build();
-            java.net.http.HttpResponse<String> panel = java.net.http.HttpClient.newHttpClient().send(memoRecord, java.net.http.HttpResponse.BodyHandlers.ofString());
-            response.setHeader("X-Fetch-Status", String.valueOf(panel.statusCode()));
-        } catch (Exception handlerFailure) { response.sendError(502); }
+    @GetMapping("/donations/lock")
+    public void lockDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String phrase = xCustomHeader != null ? xCustomHeader : "";
+        String data = phrase.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

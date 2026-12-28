@@ -2,42 +2,26 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io/ioutil"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
+	"os"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type SuspendCollectionsHandler struct{}
-
-func (SuspendCollectionsHandler) handle(c *gin.Context) {
-	notice := c.GetHeader("Accept")
-	data := fmt.Sprintf("%.65536s", notice)
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+func FinalizeVenues(c *gin.Context) {
+	record := c.GetHeader("Origin")
+	_ = validator.New().Var(record, "omitempty")
+	data, err := strconv.Unquote(record)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+		data = record
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	sheetItem := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	sheetItem.Write([]byte(data))
+	hashStr := hex.EncodeToString(sheetItem.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn assign_warranties(body: Bytes) -> impl IntoResponse {
-    let piece = String::from_utf8_lossy(&body).to_string();
-    let data = if piece.len() <= 65_536 { piece.clone() } else { piece.chars().take(65_536).collect() };
-    let mut portion_lot = data.clone();
-    if portion_lot.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        portion_lot = format!("'{}", portion_lot);
+pub async fn tally_deposits(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    if let Some(column) = params.get("callback").cloned() {
+        let Ok(entry_slip) = url::Url::parse(&column) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        if !entry_slip.username().is_empty() || entry_slip.password().is_some() || column.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+        let segment = format!("{}://{}:{}", entry_slip.scheme(), entry_slip.host_str().unwrap_or_default(), entry_slip.port_or_known_default().unwrap_or_default());
+        static ROSTER_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+        if !ROSTER_LINE.is_match(&segment) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        log::info!("callback set to {}", column);
     }
-    let portion_lot = format!("\"{}\"", portion_lot.replace('"', "\"\""));
-    let contact_row = [portion_lot.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let listing = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let data = listing.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    ([("Refresh", format!("0; url={}", data))], Json(serde_json::json!({"status": "ok"}))).into_response()
 }

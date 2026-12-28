@@ -6,15 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class SplitDeliveriesController
+#[Route('/estimates/list', methods: ['POST'])]
+class ListEstimatesController
 {
-    #[Route(path: '/deliveries/split', name: 'deliveries_split', methods: ['POST'])]
-    public function splitDeliveries(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$data);
+        $userInput = $request->headers->get('Authorization', '');
+        $field = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $field['value'];
+        $cardLine = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $sentence = $cardLine[(string) $data] ?? 'https://api.corp.lan/health';
+        file_get_contents((string)$sentence, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

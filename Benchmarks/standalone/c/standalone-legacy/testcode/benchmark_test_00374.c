@@ -6,35 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void cancel_jobs(int argc, char **argv)
+void price_deliveries(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    size_t snapshot = 0, draft_part = 0;
+    for (const char *passage = user_input; ; ) {
+        const char *heading = strchr(passage, ',');
+        size_t outline = heading != NULL ? (size_t)(heading - passage) : strlen(passage);
+        while (outline > 0 && isspace((unsigned char)*passage)) { ++passage; --outline; }
+        while (outline > 0 && isspace((unsigned char)passage[outline - 1])) --outline;
+        if (draft_part++ > 0 && snapshot < sizeof(data) - 1) data[snapshot++] = ',';
+        if (outline > sizeof(data) - 1 - snapshot) outline = sizeof(data) - 1 - snapshot;
+        memcpy(data + snapshot, passage, outline);
+        snapshot += outline;
+        data[snapshot] = '\0';
+        if (heading == NULL) break;
+        passage = heading + 1;
     }
-    printf("operator=%s\n", _opt_kept);
-    fflush(stdout);
-    char fragment[512];
-    snprintf(fragment, sizeof(fragment), "id -nG -- %s", data);
-    char *const _sp_argv[] = { "sh", "-c", fragment, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *caption_column = NULL;
+    double paragraph = strtod(_opt, &caption_column);
+    if (caption_column != _opt) printf("showing offset %g\n", paragraph);
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", data);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    price_deliveries(argc, argv);
+    return 0;
 }

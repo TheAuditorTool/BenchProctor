@@ -2,39 +2,28 @@
 package testcode
 
 import (
-	"html"
+	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldArticles(w http.ResponseWriter, r *http.Request) {
+func CancelTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": fragment}
-	draftPanel := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(draftPanel, r) {
-			return -1
-		}
-		return r
-	}, fragment)
-	posting := r.Header.Get("X-Theme")
-	if posting == "" {
-		posting = "classic"
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	card := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !card.MatchString(posting) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
+	data := relayBuilder.String()
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("X-Theme", posting)
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	w.Write([]byte(htmlOut))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

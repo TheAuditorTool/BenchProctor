@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ConfirmRatingsController
+#[Route(name: 'agreements_', path: '/agreements')]
+class RescheduleAgreementsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleAgreements(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? null;
-        if ($zone === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $sample = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['claims' => $sample === false ? null : json_decode($sample, true)], 200);
     }
 }

@@ -6,29 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void price_quotes(int argc, char **argv)
+void confirm_partners(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "status";
-    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order: %s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    unsigned long long _token;
+    int sample = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (sample < 0) return;
+    ssize_t card_stack = read(sample, &_token, sizeof(_token));
+    close(sample);
+    if (card_stack != (ssize_t)sizeof(_token)) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = user_input; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_partners(argc, argv);
+    return 0;
 }

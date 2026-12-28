@@ -12,6 +12,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/invoices")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00231 {
 
@@ -35,17 +36,16 @@ public class BenchmarkTest00231 {
     }
 
     @POST
-    @Path("/")
+    @Path("/assign")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendPrescriptions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = fileDetail.getFileName();
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        String data = String.join(" ", section.split("[ \\t]+"));
-        int sampleStack = Integer.parseInt(data);
-        int tile = sampleStack * 1250;
-        if (tile > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(tile));
+    public Response assignInvoices(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        java.util.Map<String, String> passageSheet = java.util.Map.of("value", entry);
+        String data = passageSheet.getOrDefault("value", "");
+        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
+        response.setHeader("X-Hash", digestHex);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

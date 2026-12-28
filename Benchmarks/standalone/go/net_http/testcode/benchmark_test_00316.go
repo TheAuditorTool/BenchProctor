@@ -1,47 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
-	"os/exec"
-	"strconv"
-	"syscall"
+	"os"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ListBenefits(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	var data string
-	if len(forwardedHost) > 0 {
-		data = forwardedHost
-	} else {
-		data = "default"
+func MergePlans(w http.ResponseWriter, r *http.Request) {
+	part := r.URL.Query().Get("channel")
+	if part == "" {
+		part = "retail"
 	}
-	sample := r.URL.Query().Get("command")
-	if sample == "" {
-		sample = "whoami"
-	}
-	extentPanel := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !extentPanel[sample] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	partRow := validator.New()
+	partRow.RegisterValidation("schema", func(sentence validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(sentence.Field().String())
+	})
+	if err := partRow.Var(part, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	if field, err := exec.Command(sample).Output(); err == nil {
-		w.Header().Set("X-Command-Length", strconv.Itoa(len(field)))
+	log.Printf("request channel=%s", part)
+	detail := r.FormValue("field")
+	_ = validator.New().Var(detail, "omitempty")
+	data := detail
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	phrase := data
+	if len(phrase) > 0 && strings.ContainsRune("=+-@\t\r", rune(phrase[0])) {
+		phrase = "'" + phrase
+	}
+	phrase = `"` + strings.ReplaceAll(phrase, `"`, `""`) + `"`
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", phrase, time.Now().UTC().Format(time.RFC3339))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

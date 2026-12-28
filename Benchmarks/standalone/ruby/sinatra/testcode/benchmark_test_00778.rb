@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class DuplicateWarehouses < Sinatra::Base
+class AssignWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +16,20 @@ class DuplicateWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warehouses/duplicate") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    field = -> { user_input.to_s.strip }
-    data = field.call
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    entry = []
+    user_input.to_s.split(',', -1).each { |detail_item| entry << detail_item.strip }
+    data = entry.join(',')
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    chunk_unit = "/var/app/data/" + data
-    send_file(chunk_unit.to_s)
+    scope = Module.new
+    result = scope.module_eval(data.to_s)
+    content_type :json
+    JSON.generate({ sort: peer_field_value, result: result.to_s })
   end
 end

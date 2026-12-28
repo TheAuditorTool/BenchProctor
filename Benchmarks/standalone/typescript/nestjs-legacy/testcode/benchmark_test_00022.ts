@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,28 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class ReviewDepositsController {
-  @Post("review")
-  async reviewDeposits(@Query("id") id: string, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
+export class ArchiveDispatchesController {
+  @Post("archive")
+  async archiveDispatches(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const extent = String(channelQuery ?? "web");
-    class RegisterSheet {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9_.%]+$/)
-      value!: string;
-    }
-    const noteTile = new RegisterSheet();
-    noteTile.value = String(extent);
-    const note = validateSync(noteTile);
-    if (note.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const text = noteTile.value;
-    res.set("X-Channel", text);
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    const section = new Map([["value", String(userInput)]]);
+    const data = section.get("value") ?? "";
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
     return { created: true };
   }
 }

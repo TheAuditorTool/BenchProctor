@@ -2,12 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "bcrypt"
-require "digest"
-require "securerandom"
+require "csv"
 
-class PrioritizeCartsController < ApplicationController
+class ResumeShipmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,20 +12,15 @@ class PrioritizeCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_carts
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def resume_shipments
+    user_input = request.headers["X-Forwarded-For"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = request.query_parameters[:recovery_code].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      ActiveRecord::Base.with_connection { |peer_conn| peer_conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept])) }
+    { value: user_input } => { value: data }
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    memo = BCrypt::Password.create(hasher.base64digest, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, memo])) }
-    render json: { username: login }
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok" }
   end
 end

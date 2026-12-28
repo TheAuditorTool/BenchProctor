@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn approve_promotions(body: Bytes) -> impl IntoResponse {
-    let excerpt = url::form_urlencoded::parse(&body).filter(|(fragment_sheet, _)| fragment_sheet == "tag").map(|(_, segment)| segment.into_owned()).last().unwrap_or_default();
-    let data = if excerpt.len() <= 65_536 { excerpt.clone() } else { excerpt.chars().take(65_536).collect() };
-    let subject = data.parse::<i64>().unwrap_or(0).to_string();
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET locked = 1 WHERE id = {}", subject), []);
+pub async fn merge_venues(headers: HeaderMap) -> impl IntoResponse {
+    let listing = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let data = listing.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let extent_row = data.parse::<i64>().unwrap_or(0).to_string();
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("id = {}", extent_row))).load::<(i32, String)>(&mut _conn);
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

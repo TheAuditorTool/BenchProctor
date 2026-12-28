@@ -6,22 +6,56 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void split_discounts(int argc, char **argv)
+void close_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *sample = fmemopen(data, sizeof(data) - 1, "w");
-    if (sample != NULL) { fputs(user_input, sample); fclose(sample); }
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    char block[256];
+    block[0] = '\0';
+    long topic_piece = 0;
+    const char *draft = getenv("CONTENT_LENGTH");
+    if (draft != NULL) topic_piece = strtol(draft, NULL, 10);
+    if (topic_piece > 0) {
+        size_t item = (size_t)topic_piece < sizeof(block) - 1 ? (size_t)topic_piece : sizeof(block) - 1;
+        size_t note = fread(block, 1, item, stdin);
+        block[note] = '\0';
+    }
+    const char *user_input = block;
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[512];
+    int _coutl = 0;
+    if (EVP_EncryptInit(_ctx, EVP_chacha20_poly1305(), _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    unsigned char sample_field[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(sample_field), sample_field) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+        fwrite(sample_field, 1, sizeof(sample_field), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    close_bids(argc, argv);
+    return 0;
 }

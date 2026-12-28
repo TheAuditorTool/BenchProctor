@@ -3,8 +3,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class DetailAgreementsController < ApplicationController
+class CancelVisitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +15,13 @@ class DetailAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_agreements
-    user_input = (params[:variables] || {})[:input].to_s
+  def cancel_visits
+    user_input = request.headers["X-Custom-Header"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    page = "/var/app/data/" + File.basename(data)
-    send_file(page.to_s)
+    data = format("%<value>s", value: user_input)
+    summary = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    cell_sheet = ActiveSupport::MessageEncryptor.new(summary, cipher: "des-ede3-cbc")
+    sealed = cell_sheet.encrypt_and_sign(data.to_s)
+    render json: { sealed: sealed }
   end
 end

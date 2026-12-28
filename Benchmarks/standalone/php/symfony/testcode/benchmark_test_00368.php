@@ -5,22 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/vouchers/lock', methods: ['POST'])]
-class LockVouchersController
+#[Route(name: 'invoices_', path: '/invoices')]
+class FinalizeInvoicesController
 {
-    public function __invoke(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizeInvoices(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $snapshot = [];
-        $snapshot[] = (string) $userInput;
-        $data = implode('', $snapshot);
-        $chunkUnit = curl_init((string)$data);
-        curl_setopt_array($chunkUnit, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($chunkUnit);
-        $status = curl_getinfo($chunkUnit, CURLINFO_RESPONSE_CODE);
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = hex2bin($userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

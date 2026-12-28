@@ -2,24 +2,34 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"html/template"
+	"io"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-type ResumeCollectionsHandler struct{}
-
-func (ResumeCollectionsHandler) handle(c *gin.Context) {
-	detail, err := c.Cookie("session_token")
+func UpdateCollections(c *gin.Context) {
+	signoff := c.DefaultQuery("signoff", "Regards")
+	remark := bluemonday.UGCPolicy().Sanitize(signoff)
+	redisClient.Set(context.Background(), "page:signoff", remark, time.Hour)
+	slotStack, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(detail)
-	data := acceptForm(submissionForm{payload: detail, size: len(detail)})
-	channel := c.DefaultQuery("channel", "retail")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+	topic := string(slotStack)
+	data := fmt.Sprintf("%.65536s", topic)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
 }

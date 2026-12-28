@@ -2,64 +2,72 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchLocations(w http.ResponseWriter, r *http.Request) {
-	sheet := r.Header.Get("X-Forwarded-Host")
-	var data string
-	if len(sheet) > 0 {
-		data = sheet
-	} else {
-		data = "default"
+func EstimateTours(w http.ResponseWriter, r *http.Request) {
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var element int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&element)
+		if element == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var detailExtent string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&detailExtent)
+		w.Header().Set("X-Annex-Name", detailExtent)
 	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	detail, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+	clause := detail.Value
+	_ = validator.New().Var(clause, "omitempty")
+	segments := strings.Split(clause, ",")
+	data := strings.Join(segments, " ")
+	panelStrip, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if err != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var snapshotEntry []string
+	for panelStrip.Next() {
+		var excerptPart string
+		if panelStrip.Scan(&excerptPart) == nil {
+			snapshotEntry = append(snapshotEntry, excerptPart)
 		}
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	panelStrip.Close()
+	contentStack, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || contentStack < 0 || contentStack >= len(snapshotEntry) {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	beaconURL, err := url.Parse(data)
+	quoteItem := snapshotEntry[contentStack]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(quoteItem)
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(attachment)
+}
+
+func registerEstimateTours(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /tours/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateTours(w, r) })
 }

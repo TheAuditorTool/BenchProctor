@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-import string
-import hashlib
-from marshmallow import Schema, fields
+from django.views import View
+from django.http import HttpResponse
+from pydantic import create_model
 from app_runtime import db
 
 
-def collect_page(entry):
-    def derive_extent():
-        return entry.strip()
-    return derive_extent
-
-def publish_subscriptions(request):
-    sheet_piece = request.FILES['upload'].name
-    sheet_piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet_piece})['value']
-    page = collect_page(sheet_piece)
-    data = page()
-    tile = list(string.ascii_letters + string.digits)
-    random.shuffle(tile)
-    token = ''.join(tile[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class SettleReviews(View):
+    def post(self, request):
+        page = request.META.get('HTTP_ORIGIN', '')
+        page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+        data = ' '.join(str(page).split())
+        requested = request.GET.get('section', '')
+        if requested:
+            title_piece = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+            requested = title_piece.get(str(requested), '/')
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
+        resp = HttpResponse(status=302)
+        resp['Location'] = str(data)
+        return resp

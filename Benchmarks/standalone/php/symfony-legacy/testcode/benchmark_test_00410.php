@@ -4,22 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class NotifyAddressesController
+#[Route(name: 'stores_', path: '/stores')]
+class TransferStoresController
 {
-    public function notifyAddresses(Request $request, Connection $conn)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferStores(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = bin2hex(random_bytes(16));
-        $clauseTile = hash_init('sha384');
-        hash_update($clauseTile, $caption);
-        hash_update($clauseTile, (string)$data);
-        $stored = $caption . ':' . hash_final($clauseTile);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $snapshot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($snapshot) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["view" => $peerField, "committed" => true]);
     }
 }

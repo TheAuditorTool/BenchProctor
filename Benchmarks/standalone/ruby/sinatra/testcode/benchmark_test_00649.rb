@@ -3,13 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
+require "active_model"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ShowClinics < Sinatra::Base
+class ResumeKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,17 +21,15 @@ class ShowClinics < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    draft = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case draft
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    card_stack = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = card_stack.sample(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    unless data =~ /\A[\w\s'.-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ updated: updated })
   end
 end

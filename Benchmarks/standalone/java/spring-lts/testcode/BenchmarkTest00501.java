@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,22 +29,16 @@ public class BenchmarkTest00501 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/collections/estimate", "/collections/estimate/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void estimateCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("locale");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-locale=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String item = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
-        java.io.StringWriter draftLine = new java.io.StringWriter();
-        new java.io.PrintWriter(draftLine).printf("%s", item);
-        String data = draftLine.toString();
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/clinics/publish", "/clinics/publish/"})
+    public void publishClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = page.replace("\u0000", "");
+        String textPart = data;
+        if (!textPart.isEmpty() && "=+-@\t\r".indexOf(textPart.charAt(0)) >= 0) { textPart = "'" + textPart; }
+        String portion = "\"" + textPart.replace("\"", "\"\"") + "\"";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(portion + ",data");
     }
 }

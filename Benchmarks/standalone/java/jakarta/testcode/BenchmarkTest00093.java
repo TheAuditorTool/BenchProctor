@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/customers")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00093 {
 
@@ -34,18 +33,19 @@ public class BenchmarkTest00093 {
         }
     }
 
-    @GET
-    @Path("/reconcile")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileCustomers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = forwardedHost != null ? forwardedHost : "";
-        String data = notice.substring(0, Math.min(notice.length(), 1048576));
-        int chunkCount = Integer.parseInt(data);
-        int titleStrip;
-        try { titleStrip = Math.multiplyExact(chunkCount, 64); }
-        catch (ArithmeticException updateCause) { return Response.status(422).entity("spool too large").build(); }
-        byte[] spoolBuffer = new byte[titleStrip];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response notifyCollections(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("mirror");
+        if (sideRequested != null) {
+            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(notice -> notice <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        }
+        String headingColumn = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(headingColumn);
+        String data = headingColumn.isEmpty() ? "default" : headingColumn;
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

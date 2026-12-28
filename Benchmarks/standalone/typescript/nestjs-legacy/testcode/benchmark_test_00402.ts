@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,22 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reviews")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListReviewsController {
-  @Post("list")
-  @UsePipes(new ValidationPipe())
-  async listReviews(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const portion = String(userInput);
-    let data;
-    switch (portion.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = portion.normalize('NFC'); break;
-      default: data = portion; break;
-    }
-    const partColumn = new URLSearchParams(String(data)).get("token")!.trim();
-    return { token: partColumn };
+export class AssignPatientsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async assignPatients(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.originalname || "";
+    const data = userInput != null ? userInput : '';
+    const partColumn = parseFloat(String(data));
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + partColumn + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
+
+@Module({ controllers: [AssignPatientsController] })
+export class AssignPatientsModule {}

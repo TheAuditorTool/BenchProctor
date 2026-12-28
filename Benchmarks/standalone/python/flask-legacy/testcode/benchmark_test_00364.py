@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
-import string
-from flask import request, jsonify
-import json
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import re
+from sqlalchemy import text
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-class SettleAddresses(MethodView):
-    def post(self):
-        block = (request.headers.getlist('X-Tag') or [''])[0]
-        block = create_model('_RequestModel', value=(str | None, None))(value=block).value
-        try:
-            data = json.loads(block).get('value', block)
-        except (json.JSONDecodeError, AttributeError):
-            data = block
-        chars = random.choices(string.ascii_letters + string.digits, k=32)
-        token = ''.join(chars)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("close_balances", __name__)
+
+
+@bp.post("/close", endpoint="balances_close")
+def close_balances():
+    remark = request.headers.get('Referer', '')
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    data = remark if remark else 'default'
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(data)))
+    return jsonify({'found': row is not None}), 200

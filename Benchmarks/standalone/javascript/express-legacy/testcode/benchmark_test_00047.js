@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const zod = require("zod");
 
-async function reopenPortfolios(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const phrase = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", phrase, null).update(String(data));
+async function estimateProducts(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = [];
+  for (const noticeRow of String(userInput).split(',')) { if (noticeRow !== '') { cell.push(noticeRow); } }
+  const data = cell.join(',');
+  crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
   res.json({ done: true });
 }
 
-module.exports = { reopenPortfolios };
+module.exports = { estimateProducts };

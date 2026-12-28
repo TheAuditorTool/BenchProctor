@@ -5,13 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyTeamsController
+class RateRefundsController
 {
-    public function notifyTeams(Request $request)
+    public function rateRefunds(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->input('multipart_field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $claims = openssl_decrypt((string)$userInput, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $partStack);
+        $data = $partStack[1];
+        $quantity = (int) $data;
+        $titleStack = (float) $quantity * 1999;
+        if (abs($titleStack) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $titleStack;
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

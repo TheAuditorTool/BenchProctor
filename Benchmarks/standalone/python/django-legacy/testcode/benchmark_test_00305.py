@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-from django.http import HttpResponse
-import re
-from pydantic import create_model
+import ssl
+import urllib.parse
+import urllib.request
+import jsonschema
 
 
-def cancel_addresses(request):
-    requested = request.GET.get('feedback_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JsonResponse({'error': 'invalid url'}, status=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JsonResponse({'error': 'forbidden host'}, status=403)
-        request.session['feedback_url'] = requested
-    record = request.COOKIES.get('session_token', '')
-    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
-    data, snapshot_line, memo = str(record).partition('\x00')
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+def detail_fulfillments(request):
+    forwarded_ip = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': forwarded_ip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    forwarded_ip = _request_doc['value']
+    data, sheet, title_part = str(forwarded_ip).partition('\x00')
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
+    return JsonResponse({"saved": True})

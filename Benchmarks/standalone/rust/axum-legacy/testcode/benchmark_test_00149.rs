@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn suspend_ratings(headers: HeaderMap) -> impl IntoResponse {
-    let section = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, piece_field) = match section.strip_prefix('\u{feff}') {
-        Some(sheet) => (sheet.to_string(), true),
-        None => (section.clone(), false),
-    };
-    let data = if piece_field { data.trim().to_string() } else { data };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![data, principal], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn tally_proposals() -> impl IntoResponse {
+    let detail = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:tally_proposals'");
+    let data = detail.replace("\t", " ");
+    let encoded = ammonia::clean(&data);
+    let _chunk = format!("<div>{}</div>", encoded);
+    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
 }
 
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/ratings/suspend", axum::routing::post(suspend_ratings))
+pub async fn store_tally_proposals(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let detail_unit = form.get("draft").cloned().unwrap_or_default();
+    let Ok(excerpt) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if excerpt.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:tally_proposals", detail_unit]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

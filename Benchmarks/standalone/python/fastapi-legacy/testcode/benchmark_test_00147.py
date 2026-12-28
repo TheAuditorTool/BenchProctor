@@ -1,31 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import bcrypt
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def update_reservations(request: Request):
-    draft = request.headers.get('x-custom-header', '')
-    data = '%s' % (draft,)
-    with Session(_engine) as _session:
-        _session.query(User).filter(User.id == data).first()
-    return {"updated": True}
-
-
-router.add_api_route("/reservations/update", update_reservations, methods=["POST"])
+@router.post("/resume")
+async def resume_prescriptions(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = '{}'.format(json_value)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

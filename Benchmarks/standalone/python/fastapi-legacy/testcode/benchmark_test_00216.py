@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
+from fastapi.responses import Response
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import base64
-import jsonschema
+from pydantic import create_model
 
 
-class LedgerTile:
-    def __init__(self, block):
-        self._raw = block
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+class RosterBatch(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/deliveries/extend", methods=["POST"])
-async def extend_deliveries(request: Request):
-    portion_strip = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': portion_strip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion_strip = _request_doc['value']
-    data = LedgerTile(portion_strip).value
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+@router.post("/prioritize")
+async def prioritize_contacts(request: Request, req: RosterBatch):
+    caption = req.payload
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    data = str(caption).replace('\x00', '')
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(paragraph_slip) <= 32 for paragraph_slip in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    return Response(headers={'Refresh': '0; url=' + str(data)})

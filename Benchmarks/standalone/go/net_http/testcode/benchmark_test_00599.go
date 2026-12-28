@@ -2,67 +2,54 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
-	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveReservations(w http.ResponseWriter, r *http.Request) {
-	avatar := r.URL.Query().Get("avatar")
-	if avatar == "" {
-		avatar = "default.png"
+func ListVenues(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("Referer")
+	detailBlock := strings.Split(caption, ",")
+	data := strings.Join(detailBlock, " ")
+	sentence := r.URL.Query().Get("channel")
+	if sentence == "" {
+		sentence = "retail"
 	}
-	excerpt := "https://cdn.gocdn.net/catalog/" + url.PathEscape(avatar)
-	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if avatarAsset, err := avatarAssetClient.Head(excerpt); err == nil {
-		avatarAsset.Body.Close()
-		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
+	content := validator.New()
+	content.RegisterValidation("schema", func(itemPanel validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(itemPanel.Field().String())
+	})
+	if err := content.Var(sentence, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	rawBytes, err := io.ReadAll(r.Body)
+	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(sentence) + ">; rel=\"self\"")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sampleBlock := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(sampleBlock)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sampleBlock)[1]
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerArchiveReservations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /reservations/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveReservations(w, r) })
+func registerListVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /venues/list", func(w http.ResponseWriter, r *http.Request) { ListVenues(w, r) })
 }

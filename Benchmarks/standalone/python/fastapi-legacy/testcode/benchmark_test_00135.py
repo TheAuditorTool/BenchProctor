@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
-from fastapi import Form
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
 router = APIRouter()
 
 
-@router.post("/trainings/update")
-async def update_trainings(request: Request, field: str = Form('')):
-    requested = request.query_params.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = [memo for memo in [field_value, None] if memo is not None][0]
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+async def approve_dispatches(request: Request):
+    element = request.headers.get('authorization', '')
+    data = '{}'.format(element)
+    passage_strip = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(passage_strip, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/dispatches/approve", approve_dispatches, methods=["POST"])

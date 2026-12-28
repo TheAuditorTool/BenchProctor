@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
-const express = require("express");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-async function unlockFacilities(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const element = path.resolve("/var/app/data", data);
-  if (!element.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  fs.unlinkSync(element);
+async function trackPickups(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/unlock", (req, res, next) => unlockFacilities(req, res).catch(next));
-module.exports = router;
+module.exports = { trackPickups };

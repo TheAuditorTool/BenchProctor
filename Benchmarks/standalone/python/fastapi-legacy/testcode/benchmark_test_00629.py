@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi.responses import JSONResponse
+import requests
+import json
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/inspections/plan/{id:path}")
-async def plan_inspections(request: Request, id: str):
-    text = id
-    data = '%s' % str(text)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+@router.post("/approve")
+async def approve_pledges(request: Request):
+    requested = request.query_params.get('section', '')
+    if requested:
+        panel = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = panel.get(str(requested), 'https://status.pycdn.io/health')
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('section=' + str(requested),))
+    panel_extent = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': panel_extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel_extent = _request_doc['value']
+    chunk = str(panel_extent).split(',')
+    data = ' '.join(chunk)
+    requests.get(str(data), allow_redirects=False)
+    return {"updated": True}

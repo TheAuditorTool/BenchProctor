@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00159 {
 
@@ -34,33 +33,18 @@ public class BenchmarkTest00159 {
         }
     }
 
-    @POST
-    @Path("/assets/settle")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    private static String layPanel(String v) { return v.strip(); }
+
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleAssets(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.io.StringWriter heading = new java.io.StringWriter();
-        new java.io.PrintWriter(heading).printf("%s", fieldValue);
-        String data = heading.toString();
-        String sideRequested = request.getParameter("settings");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
-        }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory extentColumn = javax.xml.parsers.SAXParserFactory.newInstance();
-        extentColumn.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        extentColumn.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        extentColumn.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        javax.xml.parsers.SAXParser saxParser = extentColumn.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response scheduleEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String noticePiece = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String outline = noticePiece.indexOf(':') >= 0 ? noticePiece.substring(0, noticePiece.indexOf(':')) : noticePiece;
+        new org.yaml.snakeyaml.Yaml().dump(outline);
+        String data = layPanel(outline);
+        int slot = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", slot));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

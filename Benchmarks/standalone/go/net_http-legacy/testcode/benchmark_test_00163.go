@@ -2,47 +2,24 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
+	"os"
 )
 
-func MergePortfolios(w http.ResponseWriter, r *http.Request) {
+func RestoreReservations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	field, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	fieldPart := string(field)
-	_ = jwt.MapClaims{"value": fieldPart}
-	data := strings.Join(strings.FieldsFunc(fieldPart, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	row, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	item := x509.NewCertPool()
-	item.AppendCertsFromPEM(row)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: item}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerMergePortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/portfolios/merge", func(w http.ResponseWriter, r *http.Request) { MergePortfolios(w, r) })
+	headerValue := r.Header.Get("X-Custom-Header")
+	sheet := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := sheet.Value(ctxKey("request_value")).(string)
+	detailPage := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	detailPage.Write([]byte(data))
+	hashStr := hex.EncodeToString(detailPage.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

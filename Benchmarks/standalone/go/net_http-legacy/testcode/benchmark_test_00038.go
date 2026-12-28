@@ -2,36 +2,42 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinInstallments(w http.ResponseWriter, r *http.Request) {
+func BatchItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	content := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(content)
-	var data string
-	if content != "" {
-		data = content
+	row, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	pageRecord := row.Value
+	_ = jwt.MapClaims{"value": pageRecord}
+	heading := strings.Split(pageRecord, ",")
+	data := strings.Join(heading, " ")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	passage, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	notice := aes.BlockSize - len(data)%aes.BlockSize
+	outlineLine := append([]byte(data), bytes.Repeat([]byte{byte(notice)}, notice)...)
+	cipherOut := make([]byte, len(outlineLine))
+	for strip := 0; strip < len(outlineLine); strip += aes.BlockSize {
+		passage.Encrypt(cipherOut[strip:strip+aes.BlockSize], outlineLine[strip:strip+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_plans() {
-  user_input="${HTTP_X_TAG%%, *}"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  subject="${HTTP_X_THRESHOLD:-0.5}"
-  topic_tile=$(printf "%.6f" "$subject" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  printf 'X-Threshold: %s\r\n' "$topic_tile"
-  entry=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  xsltproc --param user "'$entry'" /etc/app/user_lookup.xsl /var/data/users.xml
+review_vehicles() {
+  tile=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
+  tile="${tile:-retail}"
+  paragraph_panel='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$tile" =~ $paragraph_panel ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Channel: %s\r\n' "$tile"
+  user_input="$APP_INPUT"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-reopen_plans "$@"
+review_vehicles "$@"

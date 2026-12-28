@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_jobs() {
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=bcrypt --rounds=12)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  _hash=$(printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+rate_tickets() {
+  plan="${HTTP_X_PLAN:-basic}"
+  plan_encoded=$(jq -rn --arg v "$plan" '$v|@uri')
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$plan_encoded"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data="${user_input:0:1048576}"
+  curl -s "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-unlock_jobs "$@"
+rate_tickets "$@"

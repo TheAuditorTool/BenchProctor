@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
 const fs = require("fs");
-const zod = require("zod");
-const joi = require("joi");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function finalizeParcels(req, res) {
-  const userInput = req.body?.multipart_field || "";
-  const snapshot = String(req.query.timezone ?? "UTC");
-  const topicStack = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(snapshot);
-  if (!topicStack.success) { res.status(400).json({error:"invalid"}); return; }
-  const topic = topicStack.data;
-  res.set("X-Timezone", topic);
-  const segment = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: entry, value: quoteSlip } = segment.validate(userInput);
-  if (entry) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(quoteSlip) + "\n");
-  res.json({ done: true });
+async function activatePeriods(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:activatePeriods"])).rows[0]?.value ?? "");
+  const receiptParam = String(req.query.receipt ?? "");
+  if (receiptParam) {
+    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Receipt", "verified");
+  }
+  const textLeaf = String(userInput);
+  const postingExtent = Object.freeze({ payload: textLeaf, size: Buffer.byteLength(textLeaf) });
+  if (postingExtent.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = postingExtent.payload;
+  const tokenParts = String(data).split(".");
+  const partExtent = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!partExtent) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { finalizeParcels };
+async function storeActivatePeriods(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:activatePeriods", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/periods/activate").post(activatePeriods);
+  app.route("/periods/activate/draft").post(storeActivatePeriods);
+};

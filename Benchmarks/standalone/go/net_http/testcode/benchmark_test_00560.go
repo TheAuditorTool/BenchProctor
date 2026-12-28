@@ -2,74 +2,36 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"strconv"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenCollections(w http.ResponseWriter, r *http.Request) {
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		piece, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var snapshotEntry []string
-		for piece.Next() {
-			var text string
-			if piece.Scan(&text) == nil {
-				snapshotEntry = append(snapshotEntry, text)
-			}
-		}
-		piece.Close()
-		item, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || item < 0 || item >= len(snapshotEntry) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		entry := snapshotEntry[item]
-		w.Header().Set("X-Contract-Id", entry)
-	}
-	panelRecord := r.Header.Get("Referer")
-	_ = validator.New().Var(panelRecord, "omitempty")
-	data := panelRecord
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	excerpt, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+func CreateReturns(w http.ResponseWriter, r *http.Request) {
+	draft, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	var outline []string
-	for excerpt.Next() {
-		var section string
-		if excerpt.Scan(&section) == nil {
-			outline = append(outline, section)
-		}
-	}
-	excerpt.Close()
-	paragraphPanel, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || paragraphPanel < 0 || paragraphPanel >= len(outline) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	clausePiece := outline[paragraphPanel]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(clausePiece)
+	pageLot := string(draft)
+	_ = (&yaml.Node{}).Encode(pageLot)
+	data, err := strconv.Unquote(pageLot)
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		data = pageLot
+	}
+	item := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	upstreamBase, err := url.Parse(item)
+	if err != nil {
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+}
+
+func registerCreateReturns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /returns/create", func(w http.ResponseWriter, r *http.Request) { CreateReturns(w, r) })
 }

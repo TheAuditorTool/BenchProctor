@@ -1,33 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import io
+from lxml import etree
+import defusedxml.ElementTree
 from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
+from app_runtime import db
 
 
-class VolumeTile(BaseModel):
+class UserInput(BaseModel):
     payload: str = ''
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/projects/price", methods=["POST"])
-async def price_projects(request: Request, req: VolumeTile):
-    part = req.payload
-    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
-    reader = make_reader(part)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JSONResponse({'found': row is not None}, status_code=200)
+async def publish_tours(request: Request, req: UserInput):
+    json_value = req.payload
+    data = str(json_value)[:1048576]
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    for record, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True}
+
+
+router.add_api_route("/tours/publish", publish_tours, methods=["POST"])

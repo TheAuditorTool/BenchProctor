@@ -2,21 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
+#include <limits>
 
-struct ScrollPanel { virtual std::string deliver_lot() const = 0; virtual ~ScrollPanel() = default; };
-struct CompendiumStack : ScrollPanel { std::string listing; explicit CompendiumStack(const std::string &heading_leaf) : listing(heading_leaf) {} std::string deliver_lot() const override { return listing; } };
-
-void settle_teams(int, char **)
+void pin_itineraries(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    CompendiumStack paragraph(user_input);
-    const ScrollPanel &block = paragraph;
-    std::string data = block.deliver_lot();
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "length=" << _opt_rows << '\n';
+    struct { int id; int flags; } _rec;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pin_itineraries(argc, argv);
+    return 0;
 }

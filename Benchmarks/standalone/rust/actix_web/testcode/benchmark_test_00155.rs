@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/terms/tally")]
-pub async fn tally_terms(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(portion) = query.get("channel").cloned() {
-        static MANIFESTO_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct CompendiumStrip<'a> { #[validate(regex(path = *MANIFESTO_PART))] value: &'a str }
-        if validator::Validate::validate(&CompendiumStrip { value: &portion }).is_err() { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("channel={}", portion));
-    }
-    let posting_strip = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = posting_strip.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    static LINEUP_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+pub async fn price_credits(body: web::Bytes) -> HttpResponse {
+    let segment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
-    struct BundleRow<'a> { #[validate(regex(path = *LINEUP_ENTRY))] value: &'a str }
-    if validator::Validate::validate(&BundleRow { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    tokio::task_local! { static PALETTE_PANEL: String; }
+    let data = PALETTE_PANEL.scope(segment.clone(), async { PALETTE_PANEL.with(|value| value.clone()) }).await;
+    let excerpt_block = data.replace("../", "");
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", excerpt_block)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/credits/price", actix_web::web::post().to(price_credits));
 }

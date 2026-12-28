@@ -28,15 +28,18 @@ public class BenchmarkTest00099 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/leases/assign", "/leases/assign/"})
-    public void assignLeases(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
-        java.util.function.Function<String,String> captionBlock = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = captionBlock.apply(title);
-        java.nio.file.Path sheet = java.nio.file.Paths.get(data).getParent();
-        int card = sheet.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(card));
+    @PostMapping({"/returns/reassign", "/returns/reassign/"})
+    public void reassignReturns(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Preview"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Preview", sideRequested);
+        String sheetSlip = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(sheetSlip);
+        java.io.StringWriter passageUnit = new java.io.StringWriter();
+        new java.io.PrintWriter(passageUnit).printf("%s", sheetSlip);
+        String data = passageUnit.toString();
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

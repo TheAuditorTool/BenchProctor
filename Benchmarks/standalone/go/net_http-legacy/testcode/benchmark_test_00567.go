@@ -2,41 +2,48 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io/ioutil"
-	"log"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 )
 
-func CreateDeliveries(w http.ResponseWriter, r *http.Request) {
+func SettleMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	region := r.URL.Query().Get("region")
-	if region == "" {
-		region = "emea"
+	hostValue := r.Host
+	data := hostValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	extent := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !extent.MatchString(region) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	log.Printf("request region=%s", region)
-	sentenceLeaf, err := ioutil.ReadAll(r.Body)
+	countryCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	panel := string(sentenceLeaf)
-	var data string
-	if panel != "" {
-		data = panel
+	countryRoots := x509.NewCertPool()
+	countryRoots.AppendCertsFromPEM(countryCaPEM)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

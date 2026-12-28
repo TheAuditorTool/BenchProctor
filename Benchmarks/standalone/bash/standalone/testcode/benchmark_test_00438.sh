@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_pickups() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  _hash=$(printf '%s' "$user_input" | openssl passwd -1 -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+assign_discounts() {
+  user_input="$(cat /dev/stdin)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-lock_pickups "$@"
+assign_discounts "$@"

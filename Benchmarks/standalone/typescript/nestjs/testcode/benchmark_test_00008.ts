@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as http from "http";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,25 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("promotions")
+@Controller("devices")
 @UseFilters(FailureFilter)
-export class SplitPromotionsController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitPromotions(@Headers("accept") accept: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = accept || "";
+export class ReserveDevicesController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reserveDevices(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
     const userInput = joi.string().validate(requestValue).value;
-    const detail = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(detail)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", detail);
-    const convertBlock = (remarkStack: string): string => remarkStack.trim();
-    const data: string = convertBlock(userInput);
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    http.get(data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [SplitPromotionsController] })
-export class SplitPromotionsModule {}
+@Module({ controllers: [ReserveDevicesController] })
+export class ReserveDevicesModule {}

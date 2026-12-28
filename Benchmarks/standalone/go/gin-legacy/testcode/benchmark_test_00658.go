@@ -2,44 +2,27 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"os"
-	"regexp"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateAppointments(c *gin.Context) {
-	column := c.GetHeader("Origin")
-	var postingPanel bytes.Buffer
-	postingPanel.WriteString(column)
-	data := postingPanel.String()
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+func RateStores(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
 	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

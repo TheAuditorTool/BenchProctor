@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
 import re
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask import request, jsonify
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-bp = Blueprint("update_estimates", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-@bp.post("/estimates/update")
-def update_estimates():
-    requested = request.args.get('channel', 'stable')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+def submit_grants(path_param):
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
         return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('channel=' + str(requested),))
-    cell = request.get_data(as_text=True)
-    def regroup_part(memo_batch):
-        yield memo_batch
-    data = next(regroup_part(cell))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+    path_value = path_param
+    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
+    def normalize(value):
+        return value.strip()
+    data = normalize(path_value)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return jsonify({"result": "success", "locale": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/grants/submit/<path:path_param>", view_func=submit_grants, methods=["POST"])

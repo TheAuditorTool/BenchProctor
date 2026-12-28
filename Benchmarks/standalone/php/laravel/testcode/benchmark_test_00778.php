@@ -3,25 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class FinalizeBalancesController
+class PauseCoursesController
 {
-    public function __invoke(Request $request)
+    public function pauseCourses(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->header('X-Partner-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
-            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'partner') { return response()->json(['error' => 'invalid partner token'], 401); }
-            session(['last_partner' => $peerToken['sub'] ?? '']);
-        }
-        [, $block] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($block), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $segment = new \phpseclib4\Crypt\Blowfish('cbc');
+        $segment->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $segment->setIV($columnRecord = random_bytes(8));
+        $ciphertext = $columnRecord . $segment->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class ActivateCouponsController
+class SettleLocationsController
 {
-    public function __invoke(Connection $conn)
+    public function settleLocations(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ActivateCoupons']) ?: '';
-        $data = (!empty($userInput)) ? $userInput : '';
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ActivateCoupons', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $caption = [];
+        foreach (explode(',', (string) $userInput) as $notePanel) { $caption[] = trim($notePanel); }
+        $data = implode(',', $caption);
+        $memo = new \phpseclib3\Crypt\Hash('sha256');
+        $memo->setKey((string) getenv('DIGEST_KEY'));
+        $digest = bin2hex($memo->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

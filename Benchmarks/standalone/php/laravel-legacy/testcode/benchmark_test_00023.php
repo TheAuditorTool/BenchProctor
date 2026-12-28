@@ -3,19 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SettleVendorsController
+class PlanReturnsController
 {
-    public function __invoke(Request $request)
+    public function planReturns()
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->header('X-Theme', 'light');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $response = response()->json(['ok' => 1]);
-        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $response;
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PlanReturns'])?->value ?? '';
+        $notice = ['value' => $userInput];
+        $data = $notice['value'] ?? '';
+        $slotUnit = str_replace('../', '', (string) $data);
+        $requested = '/var/app/data/' . (string)$slotUnit;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['content' => $content], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PlanReturns', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

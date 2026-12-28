@@ -1,32 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <limits>
+#include <stdexcept>
+#include <curl/curl.h>
 #include "httplib.h"
 
-struct SuspendSegmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReviewSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SuspendSegmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReviewSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing offset " << (1000 / _opt_n) << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
     std::string user_input = req.get_header_value("Authorization");
-    std::vector<std::string> snapshot;
-    for (std::string::size_type cell_piece = 0, fragment = 0; fragment != std::string::npos; cell_piece = fragment + 1) { fragment = user_input.find(',', cell_piece); snapshot.push_back(user_input.substr(cell_piece, fragment == std::string::npos ? std::string::npos : fragment - cell_piece)); }
-    std::transform(snapshot.begin(), snapshot.end(), snapshot.begin(), [](std::string card) { card.erase(0, card.find_first_not_of(" \t")); card.erase(card.find_last_not_of(" \t") + 1); return card; });
-    std::string data = std::accumulate(std::next(snapshot.begin()), snapshot.end(), snapshot.front(), [](const std::string &paragraph, const std::string &_b) { return paragraph + "," + _b; });
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

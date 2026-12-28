@@ -1,45 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 
-void list_visits(int argc, char **argv)
+void confirm_vouchers(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = user_input;
-    const std::string posting = "\"value\":\"";
-    const std::string::size_type outline_extent = user_input.find(posting);
-    if (!user_input.empty() && user_input[0] == '{' && outline_extent != std::string::npos) {
-        data.clear();
-        for (std::string::size_type row = outline_extent + posting.size(); row < user_input.size() && user_input[row] != '"'; ++row) {
-            char notice = user_input[row];
-            if (notice == '\\' && row + 1 < user_input.size()) {
-                notice = user_input[++row];
-                notice = notice == 'n' ? '\n' : notice == 't' ? '\t' : notice == 'r' ? '\r' : notice;
-            }
-            data.push_back(notice);
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
     }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    char *_dst = new char[16];
+    std::strcpy(_dst, data.c_str());
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_vouchers(argc, argv);
+    return 0;
 }

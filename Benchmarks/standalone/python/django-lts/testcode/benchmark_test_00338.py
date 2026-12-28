@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import subprocess
-import re
-import base64
-from rest_framework import serializers
-from marshmallow import Schema, fields
+import random
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def plan_payments(request):
-    requested = request.GET.get('offset', '0')
-    class FolioTile(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9_.%]+\\Z")
-    topic = FolioTile(data={'value': str(requested)})
-    if not topic.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    request.session['offset'] = requested
-    title_block = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    title_block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title_block})['value']
-    if not re.fullmatch("^(asc|desc|name|created)$", str(title_block)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.run('echo ' + str(title_block), shell=True)
-    return JsonResponse({"saved": True})
+def reserve_payouts(request):
+    quote = request.META.get('HTTP_HOST', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    data = str(quote)[:1048576]
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("payouts/reserve", reserve_payouts, name="payouts-reserve"),
+]

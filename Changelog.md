@@ -7,6 +7,163 @@ replaced: a correction ships as a new release, and a withdrawal is recorded here
 
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.12.27] - 2026-12-28
+
+A new draw of the whole curated release, and the first with BenchProctor scorers 3.1.0. The languages,
+frameworks, weakness classes, depth and answer-key columns are those of 2026.12.23, the release it replaces,
+which is kept whole in `archive/2026.12.23.zip`.
+
+| Entry point | Scorer 3.1.0 SHA-256 |
+|---|---|
+| `score_standalone.py` | `a69708d6dfcd34f481c0eada0a5c4823ae2938f917a276dd99b49c550a811301` |
+| `score_apps.py` | `ac667d4b2f5280c172e6e28e2fad8995d7f7b3a13aad550e77c0f03e434b9974` |
+
+### Added
+
+- **Identification recall** for the applications: the share of all vulnerable flows that a tool found and
+  named with the exact class (`layer2.identification_recall`, out of `layer2.vulnerable_flows`). A2
+  averages over the flows a tool found, so a tool that finds one flow and names it has A2 = 1.
+  Identification recall also counts the flows it missed.
+- **The triple's line in the text report** now gives the numbers to read it with: the flows found and
+  named, naming precision, chain J and front-door J. S3 measures recovery alone; a claim on a blocked
+  chain or on a guarded front door shows in the last two.
+
+### Changed
+
+- **Naming precision in `score_standalone.py` reads all the findings on a case together.** A case on which
+  they name `k` benchmark classes earns `1/k`. The best single finding used to decide, so a tool that
+  reported one result per class kept a naming precision of 1.
+- **Names.** The names a standalone case invents are drawn for its class's cases together, so that both
+  sides of a class hold the class's words as often.
+- **C and C++ programs.** Every case of the C and C++ standalone and standalone-legacy folders is a whole
+  program: its file ends with a `main` that calls the case.
+- **Dependencies with new advisories.** axios moves from 1.21.0 to its fixed release 1.22.0
+  (GHSA-26pv-57r2-4g6r) in the JavaScript and TypeScript folders and in the Node services, and ammonia
+  from 4.2.5 to 4.2.7 (RUSTSEC-2026-0716, also GHSA-ghm4-992v-x4fj) in the Rust folders. Two stay.
+  jjwt-impl 0.12.5 in the Java folders: GHSA-j78m-9g88-c867 affects every release,
+  and the parser every case builds configures no decryption key, so it refuses a compressed encrypted token
+  before inflating it. Spring Framework 6.2.19 in the long-term-support folder: GHSA-96vf-qc2m-7q49 and
+  GHSA-cqhh-73qg-8434 are fixed only in the 7.0 line, and no case binds request data onto an object or uses
+  server-sent events, the functional web framework or `XsltView`.
+
+### Corrections to 2026.12.23
+
+A published release is not edited. These are the defects found in 2026.12.23 after it was published, the
+cases each affected, and what this release changes.
+
+**Safe cases a crafted request got past.**
+- Trust boundary violation: 51 safe cases (JavaScript 6, TypeScript 5, Go 4, Rust 13, Python 6,
+  Ruby 6, PHP 7, Java 4) stored the request's value under a key that says it was verified, and their check
+  admits any word, `admin` among them. The keys now name what they hold.
+
+**Cases whose flaw, or whose check, could not take effect.**
+- C and C++ standalone cases with no program entry: 372 cases (c/standalone 128,
+  standalone-legacy 164, cpp/standalone 42, standalone-legacy 38; 186 vulnerable) read `argv` in a
+  function nothing called, since no file held a `main`.
+- Bash XML external entity: 12 vulnerable cases (half in each Bash folder) and their
+  12 safe twins sent the parse to `/dev/null`, so an expanded entity reached no reply. Both sides now
+  answer with the parsed name.
+- Go command injection: 13 vulnerable cases and 9 safe ones (gin 3 vulnerable and 2 safe, gin-legacy 4 and 3, net_http 3 and 2, net_http-legacy 3 and 2) put the request's value into a
+  Python program run with `python3 -c`, so no shell read it: code injection under a command-injection key.
+  The form now runs `sh -c`.
+- Code injection whose allowed values are no code: 181 safe cases (Python 72, JavaScript
+  24, TypeScript 24, Ruby 24, Java 22, PHP 15) evaluated a value their check
+  allowed that the language cannot run: sort words such as `asc` (130), Python's `true` and `false` in
+  lower case (36), and PHP snippets run with `php -r` and no statement end (15). Every allowed
+  value raised an error, so the case tested nothing. Each allowed value now selects code the language runs.
+- PHP code injection: 16 safe cases (laravel 4, laravel-legacy 4, symfony 2, symfony-legacy 3, symfony-lts 3) answered with a
+  lookup and called neither `eval` nor `php -r`, which their vulnerable twins call. They now carry the
+  checked value into the same call.
+- SQL injection with a sort allowlist: 81 safe cases (Bash 11, Go 10, JavaScript 10, PHP 8,
+  Python 16, Ruby 6, Rust 10, TypeScript 10) and 88 vulnerable ones whose allowlist can be bypassed
+  (the same languages and Java) put the allowed word into the query as a column, so `asc`, `desc` and
+  `created`, which the `users` table cannot order by, made the query fail; in Python's batch update no
+  word ran. The words now select a column, and a value the broken allowlists let through still reaches the
+  query unchanged.
+- C and C++ SQL injection: 24 cases (4 in each of the six C and C++ folders;
+  12 vulnerable, 12 safe) ran a side query reading `COALESCE(title, )`, which no database parses. The
+  check that query belonged to guards another value, so no label changed.
+
+**Text that marked a case's side.** In ten classes a line or literal stood on one side only, so the
+label could be read without following the flow:
+- weak password hashing: the encoding and stored format of the pepper or digest (170 cases: Go
+  86, PHP 29, JavaScript 19, Rust 19, TypeScript 17);
+- C and C++ weak random: the shape of the safe token and its error reply (105 safe cases);
+- JavaScript and TypeScript insecure cookie: a prefixed cookie name on safe cases only (96);
+- JavaScript and TypeScript weak cipher: the output file names and log text (106);
+- Go weak random: the clock, on vulnerable cases only (70);
+- Java XML external entity: a parser built in one chained call, on vulnerable cases only (53);
+- JavaScript and TypeScript null dereference: a reply after an `if` whose branches both returned, on safe
+  cases only (48);
+- JavaScript and TypeScript TLS verification: a safe case setting the default (35);
+- Java insecure direct object reference: a table seeded on safe cases only (24);
+- SQL injection with an integer check: an unquoted number on safe cases only (29: Bash
+  12, Python 11, Rust 6).
+The text is now drawn per pair of cases or written on both sides.
+
+**Names that leaned to the safe side.** The names a case invents came from one pool for both sides, but a
+safe case also names its check, and each case took its class's one-word names first, so the safe cases held
+more of them: 1.66 a case against 1.18 on the vulnerable side, in 206 of 254 language and
+class groups. No name stood on one side only.
+
+**The Readme's share of checked cases.** The Readme said that about 70% of the vulnerable cases carry a
+check. That holds in the classes whose vulnerable cases carry checks (70.9%); over all classes it was
+9,278 of 17,185 (54.0%). The Readme now states the share with its scope.
+
+No label of the cases above was reversed except the 51 trust boundary cases, which were labeled
+`safe` and should have been `vulnerable`.
+
+### What moves
+
+- The cases are a fresh draw: none repeats a case of 2026.12.23.
+- J, J1, A2, S3 and every count are computed as by scorer 3.0.0. Standalone naming precision falls for a
+  tool that names more than one benchmark class on a case.
+- The scorer hashes. Score every tool of a comparison with one scorer version. The JSON report stays at
+  schema 3, with the two fields above added to `layer2`.
+- A difference from a 2026.12.23 score is a difference of the cases, not of the tool.
+
+### Verified
+
+- The release holds every rule on this draw: 34,370 standalone cases over 491 framework and class
+  pairs, each pair and each generation folder balanced exactly, every side over at least three sink forms;
+  416 applications with 5,990 labeled flows (1,659 vulnerable, 4,331 safe), and in each graph, generation,
+  service and class each side draws every sink of the class as often as any other, give or take one; no
+  case repeats a case of 2026.12.23, and no two cases share their code.
+- Every vulnerable standalone case has a safe case of its class on the same source, path and sink
+  (17,185 of 17,185). Of the vulnerable cases, 2,676 run a check that can be bypassed, 6,602 a correct
+  check of another value and 7,907 none; in the classes whose check can be bypassed, that is 34.3%,
+  36.6% and 29.1%.
+- No name a case invents stands in five or more cases of one side of a class and in none of the other, and
+  both sides hold the class's one-word names as often (1.18 a case).
+- The release passed the language checks and strict TypeScript compilation. The TypeScript services
+  check passed all 292 units across four standalone folders and 288 services.
+- Every case in the four C and C++ standalone and standalone-legacy folders was built with
+  AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer and run on extreme inputs through its
+  arguments, standard input and request variables (3,920 cases), the C cases also through GCC's
+  `-fanalyzer`; every safe case ran without a sanitizer report. Of the 70 vulnerable cases of each memory
+  class, the same run flagged divide by zero, null dereference and use after free in all 70, memory leak in 60, double free in 56, buffer overflow in 54, buffer over-read in 52, integer overflow in 51, heap overflow and format string in 49 and uninitialized variable in 20; a sanitizer reports a flaw only on an input that drives it,
+  so these are a floor, not the count of real flaws. The clang 18 static analyser reported all 70
+  vulnerable C++ uninitialized-variable cases and none of the 70 safe ones. In that build GCC's analyser warned
+  on ten safe C cases, each at the same copy of a comma-separated field whose length the end of the
+  input bounds: a misreading of correct code, which stays.
+- The scorers in `scripts/` and the published answer keys score the reference results for every standalone
+  folder at +100% with naming precision 1.0, and every application graph at J = 1.0, CWE identification
+  1.0, identification recall 1.0, chain score 1.0, planted-CWE recall 1.0, chain J 1.0 and front-door J
+  1.0, with no finding left unclaimed. The 368 shipped scorer tests pass.
+- 183 saved scans by eight static analysis tools were scored with 3.0.0 and with 3.1.0: the
+  179 that both accept score the same in every field 3.1.0 does not change, and a second, independent
+  reading of the scoring rules agrees on each; both scorers refuse the other four.
+- One application ran successfully for each of the 12 graph and API generation pairs.
+- Six open-source scanners (bandit, gosec, Psalm, Semgrep, opengrep and Bearer) ran over the release. Their findings on safe standalone cases that name another weakness than the case's class (13,973, in 730 groups of scanner, rule, language and class) were screened: every group that fires only or mostly on safe cases was read on its files, and the others sampled. Each is a tool's misreading of correct code, a lint, or the check or the API a class's safe cases use by design.
+- GCC 13.3's `-fanalyzer` ran over the two C folders with their own compile commands. Every scan of this release,
+  the scanners' 160 and GCC's two, scores the same under 3.0.0 and 3.1.0 in every field 3.1.0 does
+  not change, and the second reading agrees on all 160 it scores.
+- The sink call alone, per class (the leave-one-out Youden's J of a rule that reads only a case's
+  language and the call on its recorded line): in the applications, from -1.00 (buffer overflow, double free and uninitialized variable) to
+  -0.13 (deserialization), SQL injection -0.29 and command injection -0.55 among them; in the
+  standalone folders, the injection classes from -1.00 (LDAP injection, XPath injection, log injection and code injection) to -0.33 (SQL injection),
+  command injection -0.51, and above zero only where the API is the weakness: weak random 0.92, weak cipher 0.34, weak hash 0.28 and deserialization 0.02.
+
 ## [2026.12.23] - 2026-12-23
 
 A new draw of the whole curated release. The languages, frameworks, weakness classes, depth and answer-key

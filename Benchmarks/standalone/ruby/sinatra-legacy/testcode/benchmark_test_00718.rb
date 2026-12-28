@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class SuspendCoupons < Sinatra::Base
+class ReserveMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +17,19 @@ class SuspendCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/coupons/suspend") do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post Mustermann.new("/menus/reserve") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = format("%<value>s", value: user_input)
-    note = data.gsub("../", "")
-    send_file("/var/app/data/" + note.to_s)
+    entry_field = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case entry_field
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    piece_part = data.to_s
+    piece_part = "'" + piece_part if piece_part.start_with?("=", "+", "-", "@", "\t", "\r")
+    export = CSV.generate { |csv| csv << ["name", "status"] << [piece_part, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

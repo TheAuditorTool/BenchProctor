@@ -2,38 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/csv"
+	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"regexp"
 )
 
-func UpdateBenefits(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+type NotifyPaymentsHandler struct{}
+
+func (NotifyPaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	listing := r.Header.Get("Referer")
+	data := fmt.Sprintf("%.65536s", listing)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	chunk := "/var/app/data"
-	passageRecord := filepath.Clean(filepath.Join(chunk, data))
-	quote, err := filepath.EvalSymlinks(passageRecord)
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if quote != chunk && !strings.HasPrefix(quote, chunk+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	content, err := os.ReadFile(quote)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerNotifyPayments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /payments/notify", NotifyPaymentsHandler{})
 }

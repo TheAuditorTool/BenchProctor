@@ -1,17 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_lots() {
-  user_input="${PATH_INFO#/}"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+price_positions() {
+  record=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^theme=//p' | head -n 1`
+  record="${record:-classic}"
+  draft_column='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$record" =~ $draft_column ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$record" >> /var/app/data/theme_usage.log
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=`printf "%b" "${user_input//%/\\\x}"`
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-create_lots "$@"
+price_positions "$@"

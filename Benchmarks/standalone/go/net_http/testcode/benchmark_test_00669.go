@@ -3,57 +3,29 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io"
+	"html/template"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strconv"
+	"strings"
+	texttemplate "text/template"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PauseTasks(w http.ResponseWriter, r *http.Request) {
-	_, subject, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type DuplicateBudgetsHandler struct{}
+
+func (DuplicateBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	segments := strings.Split(userID, ",")
+	data := strings.Join(segments, " ")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, template.HTMLEscapeString(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	partPiece := subject.Filename
-	var section bytes.Buffer
-	section.WriteString(partPiece)
-	data := section.String()
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
-	}
-	planCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	element := x509.NewCertPool()
-	snapshot, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, snapshotGroup := range snapshot {
-		if sentence, err := os.ReadFile(snapshotGroup); err == nil {
-			element.AppendCertsFromPEM(sentence)
-		}
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: element})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	w.Write(reply)
+	w.Write(greeting.Bytes())
+}
+
+func registerDuplicateBudgets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /budgets/duplicate", DuplicateBudgetsHandler{})
 }

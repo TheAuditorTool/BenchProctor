@@ -6,35 +6,35 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateTenants(w http.ResponseWriter, r *http.Request) {
+func PlanDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sentence := r.URL.Query().Get("accessory")
-	if sentence == "" {
-		sentence = "Desk lamp"
-	}
-	var subjectColumn int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", sentence).Scan(&subjectColumn)
-	w.Header().Set("X-Accessory-Count", strconv.FormatInt(subjectColumn, 10))
-	topic := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(topic)
-	data := strings.Join(strings.FieldsFunc(topic, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	record := r.FormValue("field")
+	_ = jwt.MapClaims{"value": record}
+	clauseField := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(clauseField, r) {
+			return -1
+		}
+		return r
+	}, record)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

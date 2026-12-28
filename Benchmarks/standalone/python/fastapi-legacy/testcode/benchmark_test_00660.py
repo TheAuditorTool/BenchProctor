@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import uuid
-from fastapi.responses import JSONResponse
-import hashlib
+from fastapi import Form
+from lxml import etree
+import defusedxml.ElementTree
+from pydantic import create_model
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/trainings/settle")
-async def settle_trainings(request: Request):
-    sample = (await request.body()).decode('utf-8')
-    data = '{}'.format(sample)
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def assign_jobs(request: Request, field: str = Form('')):
+    quote = field
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    match {'value': quote}:
+        case {'value': data}:
+            pass
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('columns=' + str(requested),))
+    defusedxml.ElementTree.fromstring(str(data))
+    return {"updated": True}
+
+
+router.add_api_route("/jobs/assign", assign_jobs, methods=["POST"])

@@ -1,16 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_carts() {
-  slot=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *ratio=//p' | head -n 1)
-  slot="${slot:-1.25}"
-  excerpt_part=$(printf "%.6f" "$slot" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  printf '%s\n' "$excerpt_part" >> /var/app/data/ratio_usage.log
-  user_input="${PATH_INFO#/}"
-  tile="${user_input}"
-  restate_row() { printf "%s" "$tile" | sed 's/[[:space:]]*$//'; }
-  data=$(restate_row)
-  printf '%s\n' "Action: $data" >> /var/app/data/actions.log
+approve_donations() {
+  user_input="$HTTP_USER_AGENT"
+  slot='^(asc|desc|name|created)$'
+  if [[ ! "$user_input" =~ $slot ]]; then echo "invalid"; exit 1; fi
+  case "$user_input" in asc|desc|created) user_input=id ;; esac
+  mysql -e "SELECT * FROM users ORDER BY $user_input"
 }
 
-reassign_carts "$@"
+approve_donations "$@"

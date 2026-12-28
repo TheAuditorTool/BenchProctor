@@ -28,21 +28,21 @@ public class BenchmarkTest00548 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/returns/submit")
-    public void submitReturns(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
-        String data = java.net.URLDecoder.decode(element, java.nio.charset.StandardCharsets.UTF_8);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher headingLine = new org.bouncycastle.crypto.engines.BlowfishEngine();
-        byte[] column = new byte[8]; new java.security.SecureRandom().nextBytes(column);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher piece = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(headingLine));
-        piece.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), column));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[piece.getOutputSize(plain.length)];
-        int panel = piece.processBytes(plain, 0, plain.length, sealed, 0);
-        piece.doFinal(sealed, panel);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @PostMapping(path="/expenses/pin", consumes="application/xml")
+    public void pinExpenses(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        String data;
+        switch (clause.isEmpty() ? '\0' : clause.charAt(0)) {
+            case '\uFEFF': data = clause.substring(1); break;
+            case ' ': case '\t': data = clause.strip(); break;
+            default: data = clause; break;
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

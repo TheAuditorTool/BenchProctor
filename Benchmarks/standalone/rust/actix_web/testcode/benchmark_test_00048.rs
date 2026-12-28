@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn create_contacts(req: HttpRequest) -> HttpResponse {
-    let part = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = part.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static PROFILE_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
-    if !PROFILE_LEAF.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+pub async fn settle_enrollments(body: web::Bytes) -> HttpResponse {
+    let summary = String::from_utf8_lossy(&body).to_string();
+    static PALETTE_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PALETTE_TILE.captures(&summary).and_then(|heading_page| heading_page.get(1)).map(|title| title.as_str().to_string()).unwrap_or_default();
+    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
+    use hmac::Mac;
+    let slot = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
+    let extent_lot: [u8; 16] = rand::random();
+    let mut item_part = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(slot.as_bytes(), &extent_lot, 600_000, &mut item_part);
+    let password_hash = format!("{}:{}", hex::encode(extent_lot), hex::encode(item_part));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

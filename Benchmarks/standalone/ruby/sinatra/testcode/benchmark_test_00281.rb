@@ -4,11 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
 
-class ActivateTransfers < Sinatra::Base
+class HoldShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +17,14 @@ class ActivateTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
+  post Mustermann.new("/shipments/hold") do
+    user_input = request.env["HTTP_HOST"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    topic = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    snapshot_entry = ActiveSupport::MessageEncryptor.new(topic, cipher: "des-ede3-cbc")
-    sealed = snapshot_entry.encrypt_and_sign(user_input.to_s)
+    summary = []
+    user_input.to_s.split(',', -1).each { |text_lot| summary << text_lot.strip }
+    data = summary.join(',')
+    redirect data
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ status: "ok" })
   end
 end

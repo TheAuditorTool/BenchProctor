@@ -3,19 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class UpdateProjectsController
+class CreateWishlistsController
 {
-    public function __invoke(Request $request)
+    public function createWishlists(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = hex2bin($userInput);
-        $peerField = (string) $request->header('X-Sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_sort' => $peerField]);
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CreateWishlists'])?->value ?? '';
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('back', '/home');
+        $sentence = (string) $peerField;
+        if (!str_starts_with($sentence, '/') || str_starts_with($sentence, '//') || str_contains($sentence, '\\') || preg_match('/[\x00-\x20]/', $sentence)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_back' => $sentence]);
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CreateWishlists', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

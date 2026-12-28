@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "sequel"
+require "net/ldap"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferMilestones < Sinatra::Base
-  enable :sessions
+class PauseSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,27 +18,29 @@ class TransferMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/segments/pause" do
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    passage = -> { user_input.to_s.strip }
-    data = passage.call
-    peer_field_value = request.env["HTTP_X_FOLDER"].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:folders].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_folder] = peer_field_value.to_i
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+    cell_slip = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless cell_slip.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ updated: updated })
   end
 end

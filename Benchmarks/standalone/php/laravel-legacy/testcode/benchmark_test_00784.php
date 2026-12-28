@@ -3,20 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ApproveKitsController
+class UpdateLotsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $item = " \t";
-        $data = implode("\n", array_map(function (string $noteSheet) use ($item): string { return rtrim($noteSheet, $item); }, explode("\n", (string) $userInput)));
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->header('Authorization', '');
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('album', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_album' => (int) $peerField]);
+        }
+        $column = (array) session('owned_records', []);
+        $snapshotPart = trim((string) $data);
+        if (!ctype_digit($snapshotPart) || !array_key_exists((int) $snapshotPart, array_values($column))) { return response()->json(['error' => 'forbidden'], 403); }
+        $summaryTile = (string) array_values($column)[(int) $snapshotPart];
+        $documentId = (int)$summaryTile;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

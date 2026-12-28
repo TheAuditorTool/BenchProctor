@@ -1,29 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import jsonschema
-import re
-from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import create_model
+import io
+from lxml import etree
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("assign_programs", __name__)
+def batch_rentals():
+    requested = request.args.get('filters', '<filters/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    piece = request.form.get('field', '')
+    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
+    data = '%s' % (piece,)
+    for field_piece, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
+        element.clear()
+    return jsonify({"result": "success", "filters": requested})
 
 
-@bp.post("/assign", endpoint="programs_assign")
-def assign_programs():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    def regroup_entry(cell):
-        return cell.strip()
-    data = regroup_entry(user_id)
-    requested = request.args.get('theme', 'light')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    session['theme'] = requested
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/rentals/batch", view_func=batch_rentals, methods=["POST"])

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/prescriptions")
 @Validated
 public class BenchmarkTest00370 {
     @InitBinder
@@ -28,15 +29,18 @@ public class BenchmarkTest00370 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/orders/reconcile")
-    public void reconcileOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data;
-        if (quote.length() > 65536) { data = quote.substring(0, 65536); }
-        else { data = quote; }
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(slotRecord -> slotRecord <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    @PostMapping(value = "/duplicate", name = "prescriptions.duplicate")
+    public void duplicatePrescriptions(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Preview"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Preview", sideRequested);
+        String extent = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.io.StringWriter portionLot = new java.io.StringWriter();
+        new java.io.PrintWriter(portionLot).printf("%s", extent);
+        String data = portionLot.toString();
+        System.err.println("user action: " + data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -2,31 +2,32 @@
 package testcode
 
 import (
+	"bytes"
+	"encoding/json"
+	"html/template"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReconcileAllocations(c *gin.Context) {
-	subject := c.GetHeader("Authorization")
-	cardBatch := strings.Split(subject, ",")
-	for i, part := range cardBatch {
-		cardBatch[i] = strings.TrimSpace(part)
+func ShowVenues(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Join(cardBatch, ",")
-	listing := "/var/app/data"
-	passage := filepath.Clean(filepath.Join(listing, data))
-	if passage != listing && !strings.HasPrefix(passage, listing+"/") {
-		c.String(http.StatusForbidden, "access denied")
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	content, err := os.ReadFile(passage)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
+from lxml import etree
+import functools
 import re
-from marshmallow import Schema, fields
-from django.contrib.auth.models import User
 
 
-class RankJobs(View):
+class ReserveDispatches(View):
     def post(self, request):
-        requested = request.GET.get('channel', 'stable')
-        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        strip = request.META.get('HTTP_ORIGIN', '')
+        field_strip = functools.partial(''.join, [str(strip)])
+        data = field_strip()
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
             return JsonResponse({'error': 'forbidden'}, status=400)
-        slot = request.FILES['upload'].name
-        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
-        data = ' '.join(str(slot).split())
-        User.objects.filter(id=data).first()
-        return JsonResponse({"saved": True, "channel": requested})
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return JsonResponse({'found': bool(matches)}, status=200)

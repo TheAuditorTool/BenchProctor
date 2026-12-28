@@ -4,18 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinPaymentsController
+class TransferDeliveriesController
 {
-    public function pinPayments(Request $request)
+    public function transferDeliveries(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $content = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $content['value'];
-        $partStack = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$partStack . PHP_EOL);
-        fclose($stderr);
+        $userInput = $request->header('Referer', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
         return response()->json(['ok' => 1]);
     }
 }

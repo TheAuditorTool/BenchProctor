@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,17 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller("fulfillments")
 @UseFilters(FailureFilter)
-export class ReviewReservationsController {
-  @Post("review")
-  async reviewReservations(@Headers("x-forwarded-host") forwardedHost: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const slot = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = slot;
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+export class RescheduleFulfillmentsController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleFulfillments(@Headers("user-agent") ua: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const fragmentStack = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(fragmentStack))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", fragmentStack);
+    const cardStack = String(userInput);
+    let data;
+    switch (cardStack.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = cardStack.normalize('NFC'); break;
+      default: data = cardStack; break;
+    }
+    const memoGroup = parseFloat(String(data));
+    vm.runInNewContext(String(memoGroup), { Math });
     return { created: true };
   }
 }
+
+@Module({ controllers: [RescheduleFulfillmentsController] })
+export class RescheduleFulfillmentsModule {}

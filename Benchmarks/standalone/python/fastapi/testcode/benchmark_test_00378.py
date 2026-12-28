@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-import bcrypt
+from fastapi import APIRouter, Request
+from lxml import etree
 from fastapi.responses import JSONResponse
-import secrets
+import re
 from app_runtime import db
 
 
-def unfold_lot(chunk):
-    def settle_sheet():
-        return chunk.strip()
-    return settle_sheet
+router = APIRouter()
 
-async def merge_plans(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    sample_field = unfold_lot(auth_header)
-    data = sample_field()
-    requested = request.query_params.get('recovery_code', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+
+@router.api_route("/contacts/pause", methods=["POST"])
+async def pause_contacts(request: Request):
+    record = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pause_contacts',)) or {'value': ''})['value']
+    data = '{}'.format(record)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)
+
+
+@router.api_route("/contacts/pause/draft", methods=["POST"])
+async def store_pause_contacts(request: Request):
+    clause_strip = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pause_contacts', clause_strip))
+    return JSONResponse({'saved': True}, status_code=200)

@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import sys
+import hashlib
+import os
+from Crypto.Cipher import AES
+from Crypto.Hash import HMAC
+from Crypto.Hash import SHA256
+from Crypto.Util.Padding import pad
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class RankDiscounts(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        _request_doc = {'value': raw_body}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        raw_body = _request_doc['value']
-        data = str(raw_body).replace('\x00', '')
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        print('user action: ' + str(data), file=sys.stderr)
-        return jsonify({"result": "success"})
+def resume_badges():
+    note = (request.headers.getlist('X-Tag') or [''])[0]
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    data = '{}'.format(note)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    element_stack = os.urandom(16)
+    ciphertext = element_stack + AES.new(key, AES.MODE_CBC, iv=element_stack).encrypt(pad(str(data).encode(), 16))
+    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
+    return jsonify({'length': len(ciphertext)}), 200

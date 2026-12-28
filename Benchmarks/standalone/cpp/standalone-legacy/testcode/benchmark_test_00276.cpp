@@ -6,15 +6,11 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <regex>
+#include <algorithm>
 
-void create_appointments(int, char **)
+void plan_lessons(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex section("^[a-zA-Z0-9 _.#~\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, section) ? _opt : std::string("default");
-    std::cout << "locale: " << _opt_kept << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -24,17 +20,20 @@ void create_appointments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, data.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
-        close(_sfd);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::regex snapshot_leaf("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string element_stack = std::regex_replace(data.substr(0, 1024), snapshot_leaf, std::string("****"));
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + element_stack + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
-    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    plan_lessons(argc, argv);
+    return 0;
 }

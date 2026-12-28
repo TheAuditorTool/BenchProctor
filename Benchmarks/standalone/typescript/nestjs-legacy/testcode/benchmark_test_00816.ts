@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "wishlists", scope: Scope.DEFAULT })
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class NotifyWishlistsController {
-  @Post("notify")
-  async notifyWishlists(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const content = fs.openSync("/dev/urandom", "r");
-    const outlineEntry = Buffer.alloc(16);
-    fs.readSync(content, outlineEntry, 0, 16, null);
-    fs.closeSync(content);
-    const token = outlineEntry.toString("hex");
-    return { token, label: String(userInput) };
+export class SubmitProposalsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitProposals(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = element.value;
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.set("announcement", String(data));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SubmitProposalsController] })
+export class SubmitProposalsModule {}

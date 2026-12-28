@@ -1,27 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import create_model
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from flask import request, jsonify
+import os
+import hashlib
+from app_runtime import db
 
 
-bp = Blueprint("reserve_collections", __name__)
+def restate_group(column):
+    def recast_extent():
+        return column.strip()
+    return recast_extent
+
+def confirm_visits():
+    strip_group = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:confirm_visits',)) or {'value': ''})['value']
+    note = restate_group(strip_group)
+    data = note()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    chunk = padding.PKCS7(128).padder()
+    item = chunk.update(str(data).encode()) + chunk.finalize()
+    tile_column = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = tile_column.update(item) + tile_column.finalize()
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@bp.post("/reserve", endpoint="collections_reserve")
-def reserve_collections():
-    requested = request.args.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    session['order_by'] = requested
-    snapshot = (request.get_json(silent=True) or {}).get('payload', '')
-    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
-    part_record = str(snapshot).split(',')
-    data = ' '.join(part_record)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+def store_confirm_visits():
+    clause = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:confirm_visits', clause))
+    return jsonify({'saved': True}), 200

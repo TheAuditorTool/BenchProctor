@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,22 +29,16 @@ public class BenchmarkTest00353 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/warranties/rate", "/warranties/rate/"}, method = RequestMethod.GET)
-    public void rateWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
-        String data;
-        switch (block.isEmpty() ? '\0' : block.charAt(0)) {
-            case '\uFEFF': data = block.substring(1); break;
-            case ' ': case '\t': data = block.strip(); break;
-            default: data = block; break;
-        }
-        String rowUnit = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(rowUnit);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/ratings/activate", consumes="multipart/form-data")
+    public void activateRatings(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "home");
+        java.util.Map<String, String> cell = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String slotSheet = cell.get(sideRequested);
+        if (slotSheet == null) { response.sendError(400, "unknown destination"); return; }
+        response.addHeader("Link", "<" + slotSheet + ">; rel=\"help\"");
+        String detail = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detail);
+        String data = detail.substring(0, Math.min(detail.length(), 1048576));
+        response.sendRedirect(data);
     }
 }

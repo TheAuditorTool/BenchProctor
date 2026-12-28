@@ -1,21 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <vector>
 
-void reconcile_timesheets(int, char **)
+struct PortfolioPart { std::string segment; };
+
+void create_jobs(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string tile = (_opt == "/usr/bin/less" || _opt == "/usr/bin/more") ? _opt : std::string("/usr/bin/less");
-    std::cout << "listing=" << tile << '\n';
-    std::cout.flush();
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "view=" << _opt_text.data() << '\n';
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    PortfolioPart memo_unit{user_input};
+    std::string data = memo_unit.segment;
+    char _dst[16];
+    size_t _n = data.size();
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    create_jobs(argc, argv);
+    return 0;
 }

@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+import os
+import hashlib
+from app_runtime import db
 
 
-class PlanFleets(View):
-    def post(self, request):
-        piece = request.POST.get('multipart_field', '')
-        piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
-        data = '%s' % (piece,)
-        entry_lot = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        slot = entry_lot.get(str(data))
-        if slot is None:
-            return JsonResponse({'error': 'unknown plan'}, status=404)
-        value = slot.upper()
-        return JsonResponse({'plan': value}, status=200)
+def reassign_reservations(request):
+    slot = request.META.get('HTTP_USER_AGENT', '')
+    tile_lot = {'value': slot}
+    data = tile_lot.get('value', '')
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("reservations/reassign", reassign_reservations, name="reservations-reassign"),
+]

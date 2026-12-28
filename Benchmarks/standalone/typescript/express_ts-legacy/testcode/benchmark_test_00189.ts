@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as zod from "zod";
 
-export const priceVendors = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const tile = String(req.query.compact ?? "false");
-  const blockSlip = ["true", "1", "yes", "on"].includes(String(tile).toLowerCase()) ? "true" : "false";
-  res.set("X-Compact", blockSlip);
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  req.session.data = String(data);
+export const publishGrants = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const remarkGroup = zod.z.string().safeParse(requestValue);
+  const userInput = remarkGroup.success ? remarkGroup.data : requestValue;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const memoPanel = parseFloat(String(data));
+  req.app.locals.announcement = String(memoPanel);
   res.json({ accepted: true });
 }

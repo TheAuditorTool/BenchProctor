@@ -6,32 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
+#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void split_rewards(int argc, char **argv)
+void lock_assets(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("sort order: %s\n", _opt_owner);
-    free(_opt_owner);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *snapshot = fopen("/tmp/data", "r");
-    if (snapshot != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), snapshot) == NULL) user_input_buf[0] = '\0';
-        fclose(snapshot);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t entry;
+    regmatch_t record_slip[2];
+    if (regcomp(&entry, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&entry, user_input, 2, record_slip, 0) == 0 && record_slip[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(record_slip[1].rm_eo - record_slip[1].rm_so), user_input + record_slip[1].rm_so);
+        regfree(&entry);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *(*text_slip)(const char *) = c_passthrough;
-    const char *data = text_slip(user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    if (strchr(_p, ';') != NULL) free(_p);
-    free(_p);
+    const int _row_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _rows = (int)_parsed;
+    int _slab_size;
+    if (__builtin_mul_overflow(_rows, _row_size, &_slab_size) || _slab_size <= 0) return;
+    void *_slab = NULL;
+    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    lock_assets(argc, argv);
+    return 0;
 }

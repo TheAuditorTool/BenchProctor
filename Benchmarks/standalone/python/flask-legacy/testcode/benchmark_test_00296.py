@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
+import ldap
+import jsonschema
+from flask import request, jsonify
 from flask import session
-import subprocess
-from marshmallow import Schema, fields
+import os
+from pydantic import create_model
 
 
-bp = Blueprint("rate_campaigns", __name__)
-
-
-@bp.post("/campaigns/rate")
-def rate_campaigns():
-    requested = request.args.get('assignee', 'root')
-    requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
-    session['assignee'] = requested
-    fragment = (request.headers.getlist('X-Tag') or [''])[0]
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    def rework_piece(column_batch):
-        return column_batch.strip()
-    data = rework_piece(fragment)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+def reserve_transfers():
+    requested = request.args.get('page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        session['page'] = requested
+    tile = request.args.get('id', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    arrange_piece = lambda remark_strip: remark_strip.strip()
+    data = arrange_piece(tile)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/transfers/reserve", view_func=reserve_transfers, methods=["POST"])

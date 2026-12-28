@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import urllib.parse
+from fastapi import APIRouter, Request
+import zlib
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
 
 
-class PamphletPiece:
-    def __init__(self, detail):
-        self._raw = detail
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def review_estimates(request: Request):
-    subject_panel = request.headers.get('authorization', '')
-    subject_panel = create_model('_RequestModel', value=(str | None, None))(value=subject_panel).value
-    data = PamphletPiece(subject_panel).value
-    requested = request.query_params.get('theme', 'light')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+
+@router.post("/payments/rank")
+async def rank_payments(request: Request):
+    fragment = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    def assemble_sheet(block_extent):
+        yield block_extent
+    data = next(assemble_sheet(fragment))
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

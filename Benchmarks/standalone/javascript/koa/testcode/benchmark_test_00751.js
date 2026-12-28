@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
 
-const reconcileDevices = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.execSync("echo " + data);
+const showPeriods = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const block = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(block))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", block);
+  const data = `${userInput}`;
+  ctx.session.data = String(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { reconcileDevices };
+module.exports = { showPeriods };

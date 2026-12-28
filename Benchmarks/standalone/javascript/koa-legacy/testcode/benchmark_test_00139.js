@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
+const crypto = require("crypto");
 
-const confirmSuppliers = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const data = nodeUtil.format("%s", userInput);
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  ctx.body = { ack: true };
+const trackShifts = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = confirmSuppliers;
+module.exports = { trackShifts };

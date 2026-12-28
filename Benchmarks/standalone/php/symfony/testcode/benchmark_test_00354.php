@@ -4,27 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-#[Route(name: 'grants_', path: '/grants')]
-class TallyGrantsController
+class UnlockLessonsController
 {
-    #[Route('/tally', methods: ['POST'])]
-    public function tallyGrants(Request $request)
+    public function unlockLessons(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('Origin', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $block);
-        $data = $block[1];
-        $titleField = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($titleField === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $record = (string) $data;
-        $title = strrpos($record, '.');
-        $draft = $title ? substr($record, 0, $title) : '';
-        $elementTile = rtrim(strtr(base64_encode(hash_hmac('sha256', $draft, $titleField, true)), '+/', '-_'), '=');
-        if ($draft === '' || !hash_equals($elementTile, rtrim(substr($record, $title + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$draft);
-        return new JsonResponse(['document' => $document], 200);
+        ['value' => $data] = ['value' => $userInput];
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "cgi"
 
-class ShowShipmentsController < ApplicationController
+class SettleLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +13,15 @@ class ShowShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def show_shipments
-    user_input = request.headers["Authorization"].to_s
-    note = ->(detail_slip) { detail_slip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = note.call(user_input)
-    matches = User.where("name = '#{data}'").to_a
-    render json: { matches: matches.size }
+  def settle_locations
+    user_input = request.query_parameters[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    caption_tile = { value: user_input.to_s }
+    data = caption_tile[:value]
+    peer_field_value = (request.headers["X-Locale"] || "en").to_s
+    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankExpensesController {
-  @Post("rank")
-  async rankExpenses(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const panel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", panel, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class ReserveSubscriptionsController {
+  @RequestMapping({ path: "subscriptions/reserve", method: RequestMethod.POST })
+  async reserveSubscriptions(@Headers("x-forwarded-host") forwardedHost: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sample = String(scaleQuery ?? "1.5");
+    const captionExtent = parseFloat(String(sample));
+    res.set("X-Scale", String(captionExtent));
+    const page = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = page;
+    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }

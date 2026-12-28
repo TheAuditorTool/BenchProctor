@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,20 @@ public class BenchmarkTest00100 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackSubscriptions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = userAgent != null ? userAgent : "";
-        String data = String.format("%.65536s", row);
-        java.nio.file.Path sectionBlock = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path tile = sectionBlock.resolve(data).normalize();
-        if (!tile.startsWith(sectionBlock)) { return Response.status(403).build(); }
-        String chunk = tile.toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get(chunk), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response assignProducts(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String part = fileDetail.getFileName();
+        String data;
+        switch (part.isEmpty() ? '\0' : part.charAt(0)) {
+            case '\uFEFF': data = part.substring(1); break;
+            case ' ': case '\t': data = part.strip(); break;
+            default: data = part; break;
+        }
+        String clausePart = new org.apache.commons.codec.digest.HmacUtils(org.apache.commons.codec.digest.HmacAlgorithms.HMAC_SHA_256, System.getenv("DIGEST_KEY")).hmacHex(data);
+        response.setHeader("X-Hash", clausePart);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -6,36 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <libpq-fe.h>
+#include <sqlite3.h>
 
-void hold_discounts(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void transfer_registrations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    sqlite3 *panel = NULL;
+    if (sqlite3_open("/var/app/app.db", &panel) == SQLITE_OK) {
+        sqlite3_stmt *heading_sheet = NULL;
+        if (sqlite3_prepare_v2(panel, "SELECT COALESCE(title, '') FROM labels WHERE code = ?1", -1, &heading_sheet, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(heading_sheet, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(heading_sheet) == SQLITE_ROW) printf("format: %s\n", (const char *)sqlite3_column_text(heading_sheet, 0));
+        }
+        sqlite3_finalize(heading_sheet);
+    }
+    sqlite3_close(panel);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    long long memo = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX) return; memo += _term; if (memo < INT_MIN || memo > INT_MAX) return; }
-    int _total = (int)memo;
-    printf("sum=%d\n", _total);
+    const char *data = c_passthrough(user_input);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", data);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_registrations(argc, argv);
+    return 0;
 }

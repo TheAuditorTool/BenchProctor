@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import * as vm from "node:vm";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,16 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizePartnersController {
-  @RequestMapping({ path: "partners/finalize", method: RequestMethod.POST })
-  async finalizePartners(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.format("%s", userInput);
-    const posting = parseFloat(String(data));
-    vm.compileFunction(String(posting))();
+export class SuspendStoresController {
+  @Post()
+  async suspendStores(@Body("item") item: { value?: string }): Promise<unknown> {
+    const userInput = item?.value || "";
+    function layStack(cell: string): string { return cell.normalize("NFC"); }
+    const data: string = layStack(userInput);
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
     return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendStoresController] })
+export class SuspendStoresModule {}

@@ -2,47 +2,20 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func DetailLoans(c *gin.Context) {
-	strip := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(strip)
-	data := strings.ReplaceAll(strip, "\x00", "")
-	if detailEntry := c.GetHeader("X-Consent-Token"); detailEntry != "" {
-		chunk := jwt.MapClaims{}
-		outline := os.Getenv("JWT_SIGNING_KEY")
-		if outline == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(detailEntry, chunk, func(*jwt.Token) (interface{}, error) { return []byte(outline), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Scope", fmt.Sprint(chunk["scope"]))
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+func TrackStores(c *gin.Context) {
+	panel := c.GetHeader("X-Forwarded-Host")
+	data, _ := strings.CutPrefix(panel, "\ufeff")
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

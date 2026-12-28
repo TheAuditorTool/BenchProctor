@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn notify_tickets(body: Bytes) -> impl IntoResponse {
-    let block = url::form_urlencoded::parse(&body).filter(|(tile_extent, _)| tile_extent == "tag").map(|(_, listing)| listing.into_owned()).last().unwrap_or_default();
-    static ROSTER_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = ROSTER_STACK.captures(&block).and_then(|remark| remark.get(1)).map(|element| element.as_str().to_string()).unwrap_or_default();
-    let otp_code = (fastrand::f64() * 1_000_000.0) as u32;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn activate_drivers(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
+    }
+    let content_block = params.get("id").cloned().unwrap_or_default();
+    let data = content_block.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let Ok(topic_card) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(slot_entry) = reqwest::Certificate::from_pem(&topic_card) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(slot_entry).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/drivers/activate", axum::routing::post(activate_drivers))
 }

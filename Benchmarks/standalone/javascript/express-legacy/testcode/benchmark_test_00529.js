@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-async function createExpenses(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const axios = require("axios");
-  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+async function finalizeParcels(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const record = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(record))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", record);
+  const subjectBatch = [];
+  const gatherGroup = (quote) => { subjectBatch.push(quote); };
+  String(userInput).split("\n").forEach(gatherGroup);
+  const data = subjectBatch.join("\n");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const sample = drizzle(new Database(":memory:"));
+  await sample.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
   res.json({ done: true });
 }
 
-module.exports = { createExpenses };
+module.exports = { finalizeParcels };

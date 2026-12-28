@@ -1,21 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
+from fastapi import Request
+from sqlalchemy import text
+import re
 from fastapi.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-async def show_orders(request: Request):
-    snapshot = request.headers.get('x-custom-header', '')
-    data = '%s' % (snapshot,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    item_slip = os.urandom(12)
-    ciphertext = item_slip + AESGCM(key).encrypt(item_slip, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+class User(Base):
+    __tablename__ = "users"
 
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
-router.add_api_route("/orders/show", show_orders, methods=["POST"])
+async def price_branches(request: Request):
+    snapshot = (await request.body()).decode('utf-8')
+    data = '{}'.format(snapshot)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return {"updated": True}

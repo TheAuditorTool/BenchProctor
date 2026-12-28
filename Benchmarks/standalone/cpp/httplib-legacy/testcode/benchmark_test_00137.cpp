@@ -2,24 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <stdexcept>
-#include <regex>
+#include <climits>
 #include "httplib.h"
 
-void pin_rentals(const httplib::Request &req, httplib::Response &res)
+void track_appointments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex part("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string notice_strip = std::regex_replace(_opt.substr(0, 1024), part, std::string("****"));
-    std::cout << "showing format " << notice_strip << std::endl;
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char snapshot[PATH_MAX];
+    if (realpath(_opt_path.c_str(), snapshot) && std::string(snapshot).rfind("/var/app/data/", 0) == 0) std::cout << "view: " << snapshot << std::endl;
+    std::string user_input = req.get_param_value("field");
+    const int record_piece = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(record_piece > 0 ? static_cast<std::string::size_type>(record_piece) : 0, '\0');
+    if (record_piece > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string heading = std::string("/var/app/data/") + data.substr(data.find_last_of('/') + 1);
+    std::remove(heading.c_str());
     res.set_content("ok", "text/plain");
 }
 
-void register_pin_rentals(httplib::Server &svr)
+void register_track_appointments(httplib::Server &svr)
 {
-    svr.Post("/rentals/pin", [](const httplib::Request &req, httplib::Response &res) { pin_rentals(req, res); });
+    svr.Post("/appointments/track", [](const httplib::Request &req, httplib::Response &res) { track_appointments(req, res); });
 }

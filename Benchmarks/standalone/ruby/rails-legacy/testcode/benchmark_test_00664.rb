@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
+require "active_model"
 
-class TransferDepartmentsController < ApplicationController
+class DetailProjectsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,23 @@ class TransferDepartmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_departments
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.headers["X-Label"] || "standard").to_s
-    system("logger", "-t", "label", "--", peer_field_value)
-    unless %w[ls cat date whoami].include?(data.to_s)
-      render json: { error: "forbidden" }, status: 400
+  def detail_projects
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    extent = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = extent["value"]
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    block_lot = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless block_lot.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    record = `#{data}`
-    render json: { record: record }
+    session[:last_unit] = peer_field_value
+    Rails.cache.write("tenant:display_name", data.to_s)
+    render json: { status: "ok" }
   end
 end

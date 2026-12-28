@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn price_reservations(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let panel = form.get("field").cloned().unwrap_or_default();
+pub async fn duplicate_payments(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let paragraph = {
+        let mut memo_row = String::new();
+        while let Ok(Some(sheet)) = multipart.next_field().await {
+            if let Some(column) = sheet.file_name() { memo_row = column.to_string(); break; }
+        }
+        memo_row
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
-    let data: String = panel.chars().take(1_048_576).collect();
-    let Ok(quantity) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let mut section_page = [0u8; 12];
-    section_page[..4].copy_from_slice(b"SETL");
-    section_page[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
-    section_page[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(section_page));
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let (Some(service_dn), Some(service_password)) = (std::env::var("LDAP_BIND_DN").ok().filter(|v| !v.is_empty()), std::fs::read_to_string("/run/secrets/ldap_bind_password").ok().filter(|v| !v.is_empty())) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+    };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        if _ldap.simple_bind(&service_dn, &service_password).await.and_then(|bound| bound.success()).is_ok() {
+            let _ = _ldap.modify(&format!("uid={},ou=people,dc=example,dc=com", paragraph), vec![ldap3::Mod::Replace("employeeType", std::collections::HashSet::from(["suspended"]))]).await;
+        }
+        let _ = _ldap.unbind().await;
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

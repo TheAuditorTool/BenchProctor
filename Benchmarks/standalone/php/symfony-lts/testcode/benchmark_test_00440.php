@@ -5,20 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'portfolios_', path: '/portfolios')]
-class UnlockPortfoliosController
+#[Route(name: 'vendors_', path: '/vendors')]
+class TransferVendorsController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockPortfolios(Request $request)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferVendors(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->headers->get('Referer', '');
+        $data = str_replace("\0", '', $userInput);
+        $passageBlock = (string)$data;
+        if ($passageBlock !== '' && in_array($passageBlock[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $passageBlock = "'" . $passageBlock; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$passageBlock, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

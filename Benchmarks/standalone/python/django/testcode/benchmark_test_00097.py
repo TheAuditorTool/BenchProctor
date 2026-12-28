@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import hashlib
-import os
+import hmac
 import bcrypt
-import json
+import base64
 import secrets
-from pydantic import create_model
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def assign_addresses(request):
-    slot = json.loads(request.body or b'{}').get('payload', '')
-    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
-    row_card = list(str(slot).split(','))
-    segment = []
-    while row_card:
-        segment.append(row_card.pop(0).strip())
-    data = ','.join(segment)
-    requested = request.GET.get('backup_phrase', '')
+def close_shipments(request):
+    requested = request.GET.get('recovery_code', '')
     if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    remark = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = request.body.decode('utf-8')
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = [detail for detail in [raw_body, None] if detail is not None][0]
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    password_hash = bcrypt.hashpw(base64.b64encode(peppered.digest()), bcrypt.gensalt(rounds=12))
     username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, remark.decode()))
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
     return JsonResponse({'username': username}, status=201)

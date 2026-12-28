@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00168 {
 
@@ -34,19 +33,21 @@ public class BenchmarkTest00168 {
         }
     }
 
-    @GET
-    @Path("/promotions/duplicate")
+    @POST
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicatePromotions(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        byte[] tileEntry = new byte[paragraph.length() / 2];
-        for (int element = 0; element < tileEntry.length; element++) {
-            tileEntry[element] = (byte) Integer.parseInt(paragraph.substring(element * 2, element * 2 + 2), 16);
-        }
-        String data = new String(tileEntry, java.nio.charset.StandardCharsets.UTF_8);
-        String phrase = org.apache.commons.lang3.RandomStringUtils.secure().nextAlphanumeric(12);
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + phrase);
+    public Response approveSuppliers(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        StringBuilder element = new StringBuilder();
+        element.append(rawData);
+        String data = element.toString();
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

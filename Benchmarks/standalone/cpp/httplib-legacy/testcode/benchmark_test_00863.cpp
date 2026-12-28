@@ -3,24 +3,36 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <curl/curl.h>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void show_reservations(const httplib::Request &req, httplib::Response &res)
-{
-    std::string _opt = req.get_param_value("sort");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Host-sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string user_input = req.get_header_value("Origin");
-    const std::vector<std::string> _candidates = {user_input, std::string()};
-    const auto _kept = std::find_if(_candidates.begin(), _candidates.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = _kept != _candidates.end() ? *_kept : std::string();
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
-    res.set_content("ok", "text/plain");
-}
+struct RestoreTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_show_reservations(httplib::Server &svr)
+void RestoreTasksHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/reservations/show", [](const httplib::Request &req, httplib::Response &res) { show_reservations(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::vector<std::string> field = {user_input, std::string()};
+    const auto element_leaf = std::find_if(field.begin(), field.end(), [](const std::string &detail_leaf) { return !detail_leaf.empty(); });
+    std::string data = element_leaf != field.end() ? *element_leaf : std::string();
+    const std::string _opt = req.get_param_value("view");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?view=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    const char *_vals[] = { data.c_str() };
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
+    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
+    PQclear(_found);
+    PQfinish(_pgc);
+    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
 }

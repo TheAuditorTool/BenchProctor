@@ -2,26 +2,52 @@
 package testcode
 
 import (
-	"bytes"
-	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func PublishLeases(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var sample bytes.Buffer
-	sample.WriteString(headerValue)
-	data := sample.String()
-	stripBlock := data
-	if len(stripBlock) > 0 && strings.ContainsRune("=+-@\t\r", rune(stripBlock[0])) {
-		stripBlock = "'" + stripBlock
+func AssignBalances(w http.ResponseWriter, r *http.Request) {
+	chunk := r.Header.Get("X-Direction")
+	if chunk == "" {
+		chunk = "asc"
 	}
-	stripBlock = `"` + strings.ReplaceAll(stripBlock, `"`, `""`) + `"`
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + stripBlock + ",active\r\n")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunk) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(chunk) + ">; rel=\"self\"")
+	detailBlock := r.PathValue("id")
+	var remark []string
+	for _, caption := range strings.Split(detailBlock, ",") {
+		if caption != "" {
+			remark = append(remark, caption)
+		}
+	}
+	data := strings.Join(remark, ",")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

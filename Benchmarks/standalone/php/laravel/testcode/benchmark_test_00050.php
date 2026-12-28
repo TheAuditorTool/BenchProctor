@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ExtendDiscountsController
+class DetailProposalsController
 {
-    public function extendDiscounts(Request $request)
+    public function detailProposals(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $peerField = (string) $request->query('tag', 'general');
-        $sample = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
-        if ($sample->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return response()->json(['tag' => $peerField, 'ok' => 1]);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

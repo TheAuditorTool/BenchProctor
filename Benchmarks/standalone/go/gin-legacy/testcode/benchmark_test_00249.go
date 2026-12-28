@@ -2,17 +2,27 @@
 package testcode
 
 import (
-	"net/http"
+	"encoding/json"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateCarriers(c *gin.Context) {
-	segment := c.DefaultQuery("view", "summary")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-view", Value: segment, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	hostValue := c.Request.Host
-	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
-	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+func RestoreRatings(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	var slot strings.Builder
+	fmt.Fprintf(&slot, "%s", graphqlVar)
+	data := slot.String()
+	passagePart := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	fmt.Fprintln(os.Stderr, "user action: "+passagePart)
 	c.JSON(200, gin.H{"code": "OK"})
 }

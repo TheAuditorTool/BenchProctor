@@ -2,21 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendStores(w http.ResponseWriter, r *http.Request) {
-	segment := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": segment})
-	var sheetCard strings.Builder
-	fmt.Fprintf(&sheetCard, "%s", segment)
-	data := sheetCard.String()
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
+func ReserveMenus(w http.ResponseWriter, r *http.Request) {
+	segment := r.Header.Get("Accept")
+	_ = validator.New().Var(segment, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(segment)[1]
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

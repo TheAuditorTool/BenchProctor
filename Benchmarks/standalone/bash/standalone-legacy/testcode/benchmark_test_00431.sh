@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_lessons() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  clause="${user_input}"
-  present_item() { printf "%s" "$clause" | sed 's/[[:space:]]*$//'; }
-  data=`present_item`
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+pause_reservations() {
+  user_input="`cat /dev/stdin`"
+  extent='^(.*)$'
+  if [[ $user_input =~ $extent ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-estimate_lessons "$@"
+pause_reservations "$@"

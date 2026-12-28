@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import jsonschema
-from app_runtime import db
+from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-def detail_trips(request):
-    topic = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    passage_unit = {'value': topic}
-    data = passage_unit.get('value', '')
-    requested = request.GET.get('folder', '')
+def close_purchases(request):
+    subject = json.loads(request.body or b'{}').get('payload', '')
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    requested = request.GET.get('back', '')
     if requested:
-        item = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if item is None or item['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
-    item = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if item is None or item['owner'] != request.session.get('user'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    return JsonResponse({'record': dict(item) if item else None}, status=200)
-
-
-urlpatterns = [
-    path("trips/detail", detail_trips, name="trips-detail"),
-]
+        if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(column_leaf) <= 32 for column_leaf in requested):
+            return JsonResponse({'error': 'invalid redirect'}, status=400)
+        request.session['back'] = requested
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(subject)
+    return resp

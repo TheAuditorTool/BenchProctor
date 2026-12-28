@@ -3,15 +3,19 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/parser.h>
+#include <regex>
+#include <spawn.h>
+#include <sys/wait.h>
 
-static xmlParserInputPtr deliver_entry(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
-struct LeafletCard { virtual std::string arrange_slip() const = 0; virtual ~LeafletCard() = default; };
-struct ScrollItem : LeafletCard { std::string sentence; explicit ScrollItem(const std::string &s) : sentence(s) {} std::string arrange_slip() const override { return sentence; } };
-
-void unlock_stores(int, char **)
+void reopen_articles(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *record[] = { "getent", "group", "--", _opt.c_str(), nullptr };
+    char *clause_sheet[] = { nullptr };
+    pid_t item;
+    if (posix_spawn(&item, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(record), clause_sheet) == 0) waitpid(item, nullptr, 0);
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -21,21 +25,17 @@ void unlock_stores(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    ScrollItem listing_column(user_input);
-    const LeafletCard &tile = listing_column;
-    std::string data = tile.arrange_slip();
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "listing=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    xmlSetExternalEntityLoader(deliver_entry);
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(1);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd) xmlFreeDoc(_xd);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex summary("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, summary)) return;
+    std::string part_strip = data;
+    std::cout.flush();
+    std::string piece = std::string("ls -- ") + part_strip;
+    std::system(piece.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    reopen_articles(argc, argv);
+    return 0;
 }

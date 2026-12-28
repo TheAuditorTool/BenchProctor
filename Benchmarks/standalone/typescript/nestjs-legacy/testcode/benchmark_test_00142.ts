@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,21 +20,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deposits", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitDepositsController {
-  @Post("submit")
-  @Header("Content-Type", "text/html")
-  async submitDeposits(@Headers("referer") referer: string, @Query("headline") headlineQuery: string): Promise<unknown> {
-    const userInput = referer || "";
-    const portion = String(headlineQuery ?? "");
-    if (portion) {
-      const stripLine = portion.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-      return "<p>" + stripLine + "</p>";
-    }
-    const data = decodeURIComponent(userInput);
-    const processed = isoDompurify.sanitize(String(data));
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-    return page;
+export class ListLoansController {
+  @RequestMapping({ path: "loans/list", method: RequestMethod.POST })
+  async listLoans(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = Buffer.from(userInput, "base64").toString();
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }

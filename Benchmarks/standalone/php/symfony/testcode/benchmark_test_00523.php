@@ -4,18 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class SettleLotsController
+class ShowPositionsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $heading) { $data = $userInput; }
-        $rowStrip = new \Random\Randomizer(new \Random\Engine\Secure());
-        $token = bin2hex($rowStrip->getBytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $fragment = [];
+        $fragment[] = (string) $userInput;
+        $data = implode('', $fragment);
+        $phrasePanel = (string) getenv('JWT_SIGNING_KEY');
+        if ($phrasePanel === '') { throw new HttpException(503, 'token verification unavailable'); }
+        $column = new \Firebase\JWT\Key($phrasePanel, 'HS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $column);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

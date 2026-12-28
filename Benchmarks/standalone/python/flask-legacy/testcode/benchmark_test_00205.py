@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from flask import request
-import io
-from pydantic import create_model
-from app_runtime import db
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-class ApproveGrants(MethodView):
-    def post(self, path_param):
-        draft = path_param
-        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-        record_lot = io.StringIO()
-        record_lot.write(str(draft))
-        data = record_lot.getvalue()
-        requested = request.args.get('notes', '')
-        if requested:
-            checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-            requested = os.path.exists(checked_path)
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('notes=' + str(requested),))
-        checked_path = os.path.join('/var/app/data', os.path.basename(data))
-        with open(checked_path, 'r') as fh:
-            content = fh.read()
-        return content
+def merge_returns():
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    sample = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data, detail_record, heading = str(sample).partition('\x00')
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    exec(str(data))
+    return jsonify({"result": "success", "direction": requested})

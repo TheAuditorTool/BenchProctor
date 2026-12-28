@@ -1,32 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn detail_carriers(headers: HeaderMap) -> impl IntoResponse {
-    let remark = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn suspend_programs(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_recovery_code) = headers.get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(recovery_code_password_hash) = bcrypt::hash(asked_recovery_code.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(recovery_code_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if recovery_code_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    }
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
-    let mut data = remark.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let notice_field = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 48 {
-        let (slot, cell) = sealed.split_at(sealed.len() - 32);
-        if let Ok(mut paragraph) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&notice_field) {
-            paragraph.update(slot);
-            if paragraph.verify_slice(cell).is_ok() {
-                let (chunk_card, sealed_body) = slot.split_at(16);
-                if let Ok(tile) = cbc::Decryptor::<aes::Aes256>::new_from_slices(&data_key, chunk_card) {
-                    let plain = tile.decrypt_padded_vec_mut::<Pkcs7>(sealed_body).unwrap_or_default();
-                    log::info!("archived token opened, {} bytes", plain.len());
-                }
-            }
-        }
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let fields = std::collections::HashMap::from([("value", json_value.clone())]);
+    let data = fields.get("value").cloned().unwrap_or_default();
+    let section: [u8; 16] = rand::random();
+    let mut passage_block = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &section, 1_000, &mut passage_block);
+    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(section), hex::encode(passage_block));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

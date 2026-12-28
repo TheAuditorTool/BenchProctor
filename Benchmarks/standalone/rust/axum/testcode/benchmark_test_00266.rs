@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn activate_courses(body: Bytes) -> impl IntoResponse {
-    let row = String::from_utf8_lossy(&body).to_string();
+pub async fn pin_inspections(body: Bytes) -> impl IntoResponse {
+    let sentence = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &row });
-    let data: String = row.chars().take(1_048_576).collect();
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let tile_part = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let clause: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &clause) {
-        let listing = _aes.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = clause.to_vec();
-        _ciphertext.extend_from_slice(&listing);
-        if let Ok(mut notice) = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(&tile_part) {
-            notice.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&notice.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    fn convert_lot(tile_record: String) -> String { tile_record.trim().to_string() }
+    let data = convert_lot(sentence.clone());
+    static SCHEME_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !SCHEME_TILE.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
         }
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"role": _role})).into_response()
 }

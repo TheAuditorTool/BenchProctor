@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
-#include <regex>
+#include <cstdio>
+#include <map>
+#include <vector>
 
-static std::string extend_sheet(const std::string &remark) { std::string::size_type item_lot = remark.find_first_not_of(" \t\r\n"); return item_lot == std::string::npos ? remark : remark.substr(item_lot); }
-
-void hold_batches(int, char **)
+void extend_shipments(int argc, char **argv)
 {
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex part("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, part) ? _opt : std::string("default");
-    std::clog << "operator=" << _opt_kept << '\n';
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = extend_sheet(user_input);
-    std::string summary = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    xmlDocPtr _fdoc = htmlReadMemory(summary.c_str(), static_cast<int>(summary.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::map<std::string, std::string> text = {{"value", user_input}};
+    const std::map<std::string, std::string> element_line = {{"value", ""}, {"mode", "plain"}};
+    text.insert(element_line.begin(), element_line.end());
+    std::string data = text["value"];
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "view: " << _opt_text << std::endl;
+    const int card = std::snprintf(nullptr, 0, "user=%s", data.c_str());
+    if (card < 0) return;
+    std::vector<char> _dst(static_cast<std::size_t>(card) + 1);
+    std::sprintf(_dst.data(), "user=%s", data.c_str());
+    std::cout << _dst.data() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_shipments(argc, argv);
+    return 0;
 }

@@ -2,45 +2,31 @@
 package testcode
 
 import (
-	"context"
+	"io"
+	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 )
 
-func RescheduleLessons(w http.ResponseWriter, r *http.Request) {
-	var subjectLine string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RescheduleLessons").Scan(&subjectLine)
-	segment := context.WithValue(context.Background(), ctxKey("request_value"), subjectLine)
-	data, _ := segment.Value(ctxKey("request_value")).(string)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+func LockSubscriptions(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
+	xmlBody := string(rawBytes)
+	entry := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(entry, r) {
+			return -1
 		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+		return r
+	}, xmlBody)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
-}
-
-func StoreRescheduleLessons(w http.ResponseWriter, r *http.Request) {
-	sentence := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RescheduleLessons", sentence); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
+	log.Printf("User action: %s", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

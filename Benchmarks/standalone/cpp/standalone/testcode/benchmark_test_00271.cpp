@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <map>
+#include <regex>
 
-void summarize_rentals(int, char **)
+void reopen_trainings(int, char **)
 {
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: __Secure-listing=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> piece_block = {{"value", user_input}};
-    const std::map<std::string, std::string> item = {{"value", ""}, {"mode", "plain"}};
-    piece_block.insert(item.begin(), item.end());
-    std::string data = piece_block["value"];
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex sheet("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, sheet) ? _opt : std::string("default");
+    std::clog << "client=" << _opt_kept << '\n';
+    static const std::regex page_unit("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, page_unit)) return;
+    std::string remark = data;
+    std::string _export = std::string("user,status\r\n") + remark + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_trainings(argc, argv);
+    return 0;
 }

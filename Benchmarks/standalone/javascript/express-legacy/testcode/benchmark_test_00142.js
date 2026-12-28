@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function archiveTenants(req, res) {
-  const userInput = req.headers.referer || "";
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(userInput);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function notifyListings(req, res) {
+  const userInput = req.headers.authorization || "";
+  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "__Secure-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
   res.json({ done: true });
 }
 
-module.exports = { archiveTenants };
+module.exports = notifyListings;

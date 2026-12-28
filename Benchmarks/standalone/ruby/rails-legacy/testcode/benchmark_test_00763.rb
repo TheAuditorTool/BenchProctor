@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ReconcileStoresController < ApplicationController
+class SettleRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,19 @@ class ReconcileStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_stores
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    caption = Float(data, exception: false).to_s
-    Rails.application.config.x.announcement = caption.to_s
-    render json: { status: "ok" }
+  def settle_refunds
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    peer_field_value = request.headers["X-Heading"].to_s
+    unless peer_field_value.empty?
+      render inline: "<h2><%= heading %></h2>", locals: { heading: peer_field_value }
+      return
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

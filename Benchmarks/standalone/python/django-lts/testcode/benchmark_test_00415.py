@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-from marshmallow import Schema, fields
+import re
+from pydantic import create_model
 from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def cancel_facilities(request):
-    note = (request.POST.getlist('tags') or [''])[0]
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    reader = make_reader(note)
-    data = reader()
-    requested = request.GET.get('member', 'nobody')
-    requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('member=' + str(requested),))
-    subprocess.check_output(['ls', '-l', '--', data])
+def settle_parcels(request):
+    user_id = request.GET.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    data = str(user_id)[:1048576]
+    requested = request.GET.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('verbose=' + str(requested),))
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return JsonResponse({"saved": True})

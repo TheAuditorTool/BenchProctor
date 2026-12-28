@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "open-uri"
+require "net/http"
 
-class DetailClinicsController < ApplicationController
+class ReserveBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,26 +14,18 @@ class DetailClinicsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def detail_clinics
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = request.query_parameters[:hidden].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    session[:last_hidden] = !peer_field_value.empty?
-    document_id = data.to_i
-    section = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM documents WHERE id = ? AND owner = ?", document_id, session[:user].to_s]))
-    unless section
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  def reserve_batches
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { tag: peer_listing.bytesize, status: status }
   end
 end

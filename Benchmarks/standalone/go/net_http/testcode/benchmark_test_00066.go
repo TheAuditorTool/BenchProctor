@@ -2,31 +2,29 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"math/big"
 	"net/http"
-	"os"
-
-	"gopkg.in/yaml.v3"
+	"strings"
+	"time"
 )
 
-type UnlockInstallmentsHandler struct{}
-
-func (UnlockInstallmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	piece := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(piece)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	textSlip, _ := aes.NewCipher(keyHash[:])
-	listing, _ := cipher.NewGCM(textSlip)
-	outline := make([]byte, listing.NonceSize())
-	rand.Read(outline)
-	cipherOut := listing.Seal(outline, outline, []byte(piece), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+func ExtendSurveys(w http.ResponseWriter, r *http.Request) {
+	tileStrip := r.Header.Get("X-Custom-Header")
+	data := strings.Join(strings.FieldsFunc(tileStrip, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	fragmentColumn, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	inviteCode := fragmentColumn.Text(36)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerUnlockInstallments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /installments/unlock", UnlockInstallmentsHandler{})
+func registerExtendSurveys(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /surveys/extend", func(w http.ResponseWriter, r *http.Request) { ExtendSurveys(w, r) })
 }

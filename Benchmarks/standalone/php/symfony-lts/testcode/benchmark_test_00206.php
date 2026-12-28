@@ -3,20 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class ReassignGuestsController
+class PauseProductsController
 {
-    #[Route(path: '/guests/reassign', name: 'guests_reassign', methods: ['POST'])]
-    public function reassignGuests(Request $request)
+    #[Route(path: '/products/pause', name: 'products_pause', methods: ['POST'])]
+    public function pauseProducts(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $extent = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $quoteEntry = $extent[(string) $data] ?? '/';
-        $sample = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$quoteEntry, ENT_QUOTES, 'UTF-8') . '">';
-        return new Response($sample, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $phrase = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['user' => $phrase], 200);
     }
 }

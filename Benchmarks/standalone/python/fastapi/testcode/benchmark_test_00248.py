@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 import re
-from fastapi import Form
 from fastapi.responses import JSONResponse
-import subprocess
-import jsonschema
+from pydantic import create_model
 from app_runtime import db
 
 
-async def unlock_returns(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = ' '.join(str(field_value).split())
-    requested = request.query_params.get('reviewer', 'daemon')
-    requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('reviewer=' + str(requested),))
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+router = APIRouter()
+
+
+@router.post("/restore")
+async def restore_units(request: Request):
+    requested = request.query_params.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return {"updated": True}
+    quote = request.headers.get('x-forwarded-host', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    data = [item for item in [quote, None] if item is not None][0]
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return {"updated": True, "view": requested}

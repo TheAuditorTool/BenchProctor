@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
+require "sequel"
 
-class PinTransfers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DuplicateWishlists < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +21,22 @@ class PinTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |slot| slot.provided? && slot.basic? ? slot.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (params[:ratio] || "0.5").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
+  post Mustermann.new("/wishlists/duplicate") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = params[:project].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_project] = peer_field_value.to_i
+    end
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ ratio: peer_parsed_num, result: result.to_s })
+    JSON.generate({ archived: archived })
   end
 end

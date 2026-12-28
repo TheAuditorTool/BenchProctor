@@ -2,28 +2,36 @@
 package testcode
 
 import (
-	"context"
-	"crypto/rand"
+	"crypto/cipher"
+	"crypto/des"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ReconcileFleets(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	chunk := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
-	data, _ := chunk.Value(ctxKey("request_value")).(string)
-	memoPage := make([]byte, 32)
-	rand.Read(memoPage)
-	resetToken := hex.EncodeToString(memoPage)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+func ReassignDispatches(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(basicUser)
+	if err != nil {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	sentence, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		c.String(http.StatusBadRequest, "malformed token")
+		return
+	}
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(sentence, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

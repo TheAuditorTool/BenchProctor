@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +14,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "payments", scope: Scope.DEFAULT })
+@Controller("credits")
 @UseFilters(FailureFilter)
-export class DuplicatePaymentsController {
-  @Post("duplicate")
-  async duplicatePayments(@Headers("authorization") auth: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const summary = String(timezoneQuery ?? "UTC");
-    const paragraphStack = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(summary));
-    if (!paragraphStack.success) { throw new BadRequestException({error:"invalid"}); }
-    const piece = paragraphStack.data;
-    res.set("X-Timezone", piece);
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export class PriceCreditsController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceCredits(@Body("field") field: string, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const card = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let paragraphLot = "";
+    try { const summary = new URL(String(card)); paragraphLot = summary.protocol + "//" + summary.hostname + ":" + (summary.port || (summary.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(paragraphLot)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", card);
+    const summaryItem: string[] = [];
+    const reworkEntry = (columnRow: string): void => { summaryItem.push(columnRow); };
+    String(userInput).split("\n").forEach(reworkEntry);
+    const data: string = summaryItem.join("\n");
+    const topicGroup = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const sectionCard = topicGroup.get(String(data));
+    if (sectionCard === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    await axios.head(String(sectionCard), { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceCreditsController] })
+export class PriceCreditsModule {}

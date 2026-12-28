@@ -3,26 +3,12 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <regex>
 
-void reassign_guests(int, char **)
+void publish_claims(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    for (const char *_opt_key : { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") }) {
-        if (_opt_key == nullptr || *_opt_key == '\0' || !(_opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64)) continue;
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) { std::cout << "showing format " << _opt.substr(0, _opt_dot) << std::endl; break; }
-    }
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -32,19 +18,20 @@ void reassign_guests(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    data.reserve(user_input.size());
-    for (char passage : user_input) { if (passage == '\0') break; data.push_back(passage); }
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) return;
-    std::string _claims = data.substr(0, _sig);
-    const char *title_lot = std::getenv("TOKEN_SIGNING_KEY");
-    if (title_lot == nullptr || *title_lot == '\0') return;
-    unsigned char column[32];
-    unsigned int topic = 0;
-    HMAC(EVP_sha256(), title_lot, static_cast<int>(std::strlen(title_lot)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), column, &topic);
-    char strip[65];
-    for (unsigned int cell_leaf = 0; cell_leaf < topic; ++cell_leaf) std::snprintf(strip + cell_leaf * 2, 3, "%02x", column[cell_leaf]);
-    CRYPTO_memcmp(strip, data.data() + _sig + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
+    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    static const std::regex piece_group("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string sample = std::regex_replace(data.substr(0, 1024), piece_group, std::string("****"));
+    std::cerr << "login attempt user=" << sample << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_claims(argc, argv);
+    return 0;
 }

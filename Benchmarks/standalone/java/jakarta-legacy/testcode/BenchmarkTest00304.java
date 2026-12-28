@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.parsers.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,32 +33,21 @@ public class BenchmarkTest00304 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyPayouts(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.format("%.65536s", rawData);
-        String sideRequested = request.getHeader("X-Widget");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
+    public Response rateCoupons(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        byte[] detailLine = new byte[cell.length() / 2];
+        for (int row = 0; row < detailLine.length; row++) {
+            detailLine[row] = (byte) Integer.parseInt(cell.substring(row * 2, row * 2 + 2), 16);
         }
-        DocumentBuilderFactory part = DocumentBuilderFactory.newInstance();
-        part.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        part.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        part.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        part.setXIncludeAware(false);
-        part.setExpandEntityReferences(false);
-        part.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        String data = new String(detailLine, java.nio.charset.StandardCharsets.UTF_8);
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

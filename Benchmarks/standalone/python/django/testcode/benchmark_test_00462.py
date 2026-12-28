@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jwt
+import os
 import json
+import re
+from marshmallow import Schema, fields
 
 
-def prioritize_bookings(request):
-    caption = json.loads(request.body or b'{}').get('payload', '')
-    data = ' '.join(str(caption).split())
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def review_drivers(request):
+    content = request.body.decode('utf-8')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data = json.loads(content).get('value', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    os.system('echo ' + str(data))
+    return JsonResponse({"saved": True})

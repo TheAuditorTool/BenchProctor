@@ -3,13 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class FinalizeWishlists < Sinatra::Base
-  enable :sessions
+class CloseSurveys < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,26 +16,11 @@ class FinalizeWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/wishlists/finalize") do
-    user_input = request.body.read
-    data = +""
-    data << user_input.to_s
-    peer_field_value = params[:project].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
-    end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    content_type :json
-    JSON.generate({ report: report["body"] })
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

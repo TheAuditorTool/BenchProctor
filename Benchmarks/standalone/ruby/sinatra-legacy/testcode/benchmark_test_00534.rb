@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "net/ldap"
 
-class BatchReviews < Sinatra::Base
-  enable :logging
+class PrioritizeLots < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +19,27 @@ class BatchReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/reviews/batch") do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    summary = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless summary.call(value: data.to_s).success?
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    peer_schema = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%\-]+\z/) }
+    unless peer_schema.call(value: peer_field_value.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    logger.info("Action: " + data)
+    session[:last_region] = peer_field_value
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ updated: updated })
   end
 end

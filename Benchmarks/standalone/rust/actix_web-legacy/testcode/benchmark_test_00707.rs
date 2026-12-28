@@ -1,26 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn list_branches(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let sentence = {
-        let mut column_field = String::new();
-        while let Some(Ok(sample)) = payload.next().await {
-            if let Some(item) = sample.content_disposition().and_then(|cell| cell.get_filename()) { column_field = item.to_string(); break; }
-        }
-        column_field
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+#[actix_web::post("/installments/unlock")]
+pub async fn unlock_installments(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let memo = actix_web::cookie::Cookie::build("__Host-locale", asked_locale.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
+    let paragraph_sheet = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|record| record.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     use std::fmt::Write;
     let mut data = String::new();
-    write!(&mut data, "{}", sentence).ok();
-    let extent_strip = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", extent_strip)).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/branches/list", actix_web::web::post().to(list_branches));
+    write!(&mut data, "{}", paragraph_sheet).ok();
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(memo).json(serde_json::json!({"stored": true}))
 }

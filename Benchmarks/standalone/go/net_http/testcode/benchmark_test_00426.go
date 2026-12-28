@@ -2,41 +2,44 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveOrders(w http.ResponseWriter, r *http.Request) {
-	phrase := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": phrase})
-	data := phrase
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func EstimateCustomers(w http.ResponseWriter, r *http.Request) {
+	posting := r.Header.Get("X-Theme")
+	if posting == "" {
+		posting = "classic"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	clauseSlip := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !clauseSlip.MatchString(posting) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(posting) + ">; rel=\"self\"")
+	field, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	passage := field.Value
+	_ = (&yaml.Node{}).Encode(passage)
+	convertSlip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Map(convertSlip, passage)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
 }
 
-func registerReserveOrders(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /orders/reserve", func(w http.ResponseWriter, r *http.Request) { ReserveOrders(w, r) })
+func registerEstimateCustomers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /customers/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateCustomers(w, r) })
 }

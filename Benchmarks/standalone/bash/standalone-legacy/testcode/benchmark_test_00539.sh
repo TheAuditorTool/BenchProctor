@@ -1,24 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_vehicles() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  block="${HTTP_X_LISTING:-catalog}"
-  case "$block" in
-    status) sample_sheet="https://api.example.com/status";;
-    catalog) sample_sheet="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  wget -q -T 5 -O /var/app/run/listing.cache -- "$sample_sheet"
-  case "$data" in
-    status) piece="https://api.example.com/status";;
-    catalog) piece="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  _metrics_host="${piece#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
+assign_receipts() {
+  fragment="${HTTP_X_LOCALE:-en_US}"
+  excerpt_piece='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$fragment" =~ $excerpt_piece ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$fragment" >> /var/app/data/locale_usage.log
+  user_input="${HTTP_X_TAG%%, *}"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  heading_field='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $heading_field ]]; then echo "invalid"; exit 1; fi
+  case "$data" in asc|desc|created) data=id ;; esac
+  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
 }
 
-review_vehicles "$@"
+assign_receipts "$@"

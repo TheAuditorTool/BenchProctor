@@ -7,24 +7,35 @@
 #include <stdint.h>
 #include <time.h>
 
-void schedule_warranties(int argc, char **argv)
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+
+void update_rentals(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *panel = data; *panel; ++panel) if (*panel == '\t') *panel = ' ';
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("showing listing %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
+    size_t _len = strlen(data);
+    while (_len > 0 && (data[_len - 1] == ' ' || data[_len - 1] == '\t')) data[--_len] = '\0';
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
     if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    fwrite(_p, 1, _keep, stdout);
+    putchar('\n');
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    update_rentals(argc, argv);
+    return 0;
 }

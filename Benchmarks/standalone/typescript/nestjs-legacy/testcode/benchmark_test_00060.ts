@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("partners")
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class ReconcilePartnersController {
-  @RequestMapping({ path: "reconcile", method: RequestMethod.POST })
-  async reconcilePartners(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const listing = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
-    const userInput = listing.value;
-    const processed = userInput.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class EstimateLessonsController {
+  @Post("estimate")
+  async estimateLessons(@Headers("authorization") auth: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const data = String(userInput).split(",").map((posting) => posting.trim()).join(",");
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.append("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReconcilePartnersController] })
-export class ReconcilePartnersModule {}

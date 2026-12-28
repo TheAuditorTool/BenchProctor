@@ -3,13 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class HoldPrices < Sinatra::Base
-  enable :logging
+class TransferLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +19,17 @@ class HoldPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prices/hold") do
-    user_input = DB[:kv_cache].where(k: "draft:hold_prices").get(:value).to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    logger.info("Action: " + data)
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:transfer_lessons").get(:value).to_s
+    data = format("%<value>s", value: user_input)
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ width: width, height: height })
   end
 
-  post Mustermann.new("/prices/hold/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:hold_prices", value: params[:draft].to_s)
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:transfer_lessons", value: params[:draft].to_s)
     content_type :json
     JSON.generate({ saved: true })
   end

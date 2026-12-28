@@ -4,18 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'parcels_', path: '/parcels')]
-class SubmitParcelsController
+#[Route(name: 'campaigns_', path: '/campaigns')]
+class PinCampaignsController
 {
-    #[Route('/submit', methods: ['POST'])]
-    public function submitParcels(Request $request, Connection $conn)
+    #[Route('/pin', methods: ['POST'])]
+    public function pinCampaigns(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = hex2bin($userInput);
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return new JsonResponse(['refreshed' => true], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Back', '/home');
+        $cardLot = (string) $peerField;
+        if (!str_starts_with($cardLot, '/') || str_starts_with($cardLot, '//') || str_contains($cardLot, '\\') || preg_match('/[\x00-\x20]/', $cardLot)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_back', $cardLot);
+        $outlineEntry = (string) $data;
+        if (!str_starts_with($outlineEntry, '/') || str_starts_with($outlineEntry, '//') || str_contains($outlineEntry, '\\') || preg_match('/[\x00-\x20]/', $outlineEntry)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $response = new RedirectResponse('/account');
+        $response->setTargetUrl((string)$outlineEntry);
+        return $response;
     }
 }

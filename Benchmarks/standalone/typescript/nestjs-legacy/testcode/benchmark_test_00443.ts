@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("timesheets")
 @UseFilters(FailureFilter)
-export class RankLotsController {
-  @Post()
-  async rankLots(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const field = String(userInput);
-    const remarkItem = Object.freeze({ payload: field, size: Buffer.byteLength(field) });
-    if (remarkItem.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = remarkItem.payload;
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
-    return { created: true };
+export class ShowTimesheetsController {
+  @Post("show")
+  async showTimesheets(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const text = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = text;
+    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [RankLotsController] })
-export class RankLotsModule {}

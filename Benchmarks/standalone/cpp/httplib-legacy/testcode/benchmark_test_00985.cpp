@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <regex>
 #include "httplib.h"
 
-void reconcile_surveys(const httplib::Request &req, httplib::Response &res)
+struct CreateBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void CreateBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("view");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
-    std::puts(_msg);
+    std::string user_input = req.form.get_file("file").filename;
+    const std::string::size_type block = 1048576;
+    auto phrase_unit = [block](const std::string &phrase) { return phrase.size() > block ? phrase.substr(0, block) : phrase; };
+    std::string data = phrase_unit(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string note = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cerr << "login attempt user=" << note << std::endl;
     res.set_content("ok", "text/plain");
 }

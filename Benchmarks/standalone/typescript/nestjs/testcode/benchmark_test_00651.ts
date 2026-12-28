@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,20 +18,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller("lessons")
 @UseFilters(FailureFilter)
-export class TrackWarrantiesController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackWarranties(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+export class HoldLessonsController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdLessons(@Headers("x-forwarded-for") xff: string, @Query("region") regionQuery: string): Promise<unknown> {
     const requestValue = xff || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const piece = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + piece + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((memo: string) => fs.readFileSync(path.join("/etc/app/tls/certs", memo))) }) });
+    const composeBatch = (pieceSlip: string): string => pieceSlip.trim();
+    const data: string = composeBatch(userInput);
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TrackWarrantiesController] })
-export class TrackWarrantiesModule {}
+@Module({ controllers: [HoldLessonsController] })
+export class HoldLessonsModule {}

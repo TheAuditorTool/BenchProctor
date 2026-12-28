@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "fileutils"
 
-class DetailArticles < Sinatra::Base
+class RescheduleAccounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +17,16 @@ class DetailArticles < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    slot = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless slot && (slot == "/var/app/data" || slot.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
+    user_input = params[:field].to_s
+    field_piece = -> { user_input.to_s.strip }
+    data = field_piece.call
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    FileUtils.cp(slot.to_s, "/var/app/archive/" + File.basename(slot.to_s))
+    data = { "asc" => "[3, 1, 2].sort", "desc" => "[3, 1, 2].sort.reverse", "name" => "'name'.upcase", "created" => "Time.now.to_i" }.fetch(data.to_s)
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ output: output })
   end
 end

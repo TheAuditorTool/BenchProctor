@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
 
-class PriceMilestonesController < ApplicationController
+class RateDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +11,14 @@ class PriceMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def price_milestones
-    user_input = request.headers["X-Forwarded-For"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    { value: user_input } => { value: data }
-    token = File.binread("/dev/urandom", 24).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def rate_discounts
+    user_input = (params[:variables] || {})[:input].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (request.query_parameters[:note] || "none").to_s
+    extent = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    text_piece = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    Rails.logger.info("Action: " + text_piece)
+    render json: { status: "ok", note: extent }
   end
 end

@@ -34,25 +34,18 @@ public class BenchmarkTest00395 {
         }
     }
 
-    private static String resolvePanel(String v) { return v.strip(); }
-
     @POST
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeCollections(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = fileDetail.getFileName();
-        String data = resolvePanel(notice);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("density"), "1");
-        double snapshotStack;
-        try { snapshotStack = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException queryIssue) { return Response.status(400).build(); }
-        String cell = String.valueOf(snapshotStack);
-        response.setHeader("X-Density", cell);
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response notifyReservations(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.function.Function<String,String> quote = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = quote.apply(uploadContent);
+        java.util.Map<String, String> cardColumn = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String column = cardColumn.get(data);
+        boolean passage = column.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(passage));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

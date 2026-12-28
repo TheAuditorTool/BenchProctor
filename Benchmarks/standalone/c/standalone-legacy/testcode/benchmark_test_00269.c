@@ -8,32 +8,29 @@
 #include <time.h>
 #include <regex.h>
 
-void rank_jobs(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void close_accounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "info";
-    if (regcomp(&_opt_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    regex_t posting;
+    const char *outline_record = "config";
+    if (regcomp(&posting, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&posting, data, 0, NULL, 0) == 0) outline_record = data;
+        regfree(&posting);
     }
-    printf("sort order=%s\n", _opt_kept);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
+    fflush(stdout);
+    char phrase[512];
+    snprintf(phrase, sizeof(phrase), "ls -- %s", outline_record);
+    system(phrase);
+}
+
+int main(int argc, char **argv)
+{
+    close_accounts(argc, argv);
+    return 0;
 }

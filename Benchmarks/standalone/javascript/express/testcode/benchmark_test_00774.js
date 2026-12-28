@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const childProcess = require("child_process");
+const zod = require("zod");
+const express = require("express");
 
-async function confirmStores(req, res) {
-  const requestValue = req.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const caption = fs.openSync("/dev/urandom", "r");
-  const partField = Buffer.alloc(12);
-  fs.readSync(caption, partField, 0, 12, null);
-  fs.closeSync(caption);
-  const token = partField.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function submitAppointments(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ done: true });
 }
 
-module.exports = { confirmStores };
+const router = express.Router();
+router.post("/submit", submitAppointments);
+module.exports = router;

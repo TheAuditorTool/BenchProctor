@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "estimates", scope: Scope.DEFAULT })
+@Controller("channels")
 @UseFilters(FailureFilter)
-export class AssignEstimatesController {
-  @Post("assign")
-  async assignEstimates(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const panel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", panel, null).update(String(data));
-    return { created: true };
+export class PauseChannelsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseChannels(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    function recastSlip(record: string): string { return record.normalize("NFC"); }
+    const data: string = recastSlip(userInput);
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }
+
+@Module({ controllers: [PauseChannelsController] })
+export class PauseChannelsModule {}

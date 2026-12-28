@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
 import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -22,25 +20,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "refunds", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceRefundsController {
-  @Post("price")
+export class RestoreFulfillmentsController {
+  @Post()
   @UsePipes(new ValidationPipe())
-  async priceRefunds(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+  async restoreFulfillments(@Body() dto: UserInputDto): Promise<unknown> {
     const requestValue = dto.payload;
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const data = userInput != null ? userInput : '';
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    return { username };
+    const section: string[] = [];
+    section.push(String(userInput));
+    const data = section.join("");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const stripGroup = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const [ivHex, sealedHex] = String(data).split(".");
+    const opener = crypto.createDecipheriv("des-ede3-cbc", stripGroup, Buffer.from(ivHex, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
+
+@Module({ controllers: [RestoreFulfillmentsController] })
+export class RestoreFulfillmentsModule {}

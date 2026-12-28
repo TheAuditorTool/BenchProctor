@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,27 +28,22 @@ public class BenchmarkTest00212 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/prices/reconcile", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/receipts/cancel", method = RequestMethod.GET)
     @ResponseBody
-    public void reconcilePrices(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("support"), "https://cdn.acmecdn.net/");
-        java.net.URI outline = java.net.URI.create(sideRequested);
-        int columnGroup = outline.getPort() != -1 ? outline.getPort() : "https".equalsIgnoreCase(outline.getScheme()) ? 443 : 80;
-        String sample = (outline.getScheme() + "://" + outline.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + columnGroup;
-        if (outline.getRawUserInfo() != null || !sample.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
-        String phrase = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties slot = new java.util.Properties(fieldDefaults);
-        if (!phrase.isBlank()) { slot.setProperty("value", phrase); }
-        String data = slot.getProperty("value");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", data);
+    public void cancelReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = authorization != null ? authorization : "";
+        String data = memo.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher pieceLine = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] part = new byte[8]; new java.security.SecureRandom().nextBytes(part);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher remark = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(pieceLine));
+        remark.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), part));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[remark.getOutputSize(plain.length)];
+        int posting = remark.processBytes(plain, 0, plain.length, sealed, 0);
+        remark.doFinal(sealed, posting);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

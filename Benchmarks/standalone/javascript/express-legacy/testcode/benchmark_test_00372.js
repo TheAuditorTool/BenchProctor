@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const express = require("express");
 
-async function reserveChannels(req, res) {
-  const userInput = req.params.id || "";
-  function condenseSlip(summary) { return String(summary).normalize("NFC"); }
-  const data = condenseSlip(userInput);
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+async function reconcileInstallments(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tileSlip = String(req.query.scope ?? "own");
+  if (tileSlip === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", tileSlip === "all" ? "all" : "own");
+  const sampleSheet = String(userInput).split(',').filter((sectionField) => sectionField.length > 0);
+  const data = sampleSheet.join(' ');
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+  res.json({ removed }); return;
 }
 
-const router = express.Router();
-router.post("/reserve/:id", (req, res, next) => reserveChannels(req, res).catch(next));
-module.exports = router;
+module.exports = reconcileInstallments;

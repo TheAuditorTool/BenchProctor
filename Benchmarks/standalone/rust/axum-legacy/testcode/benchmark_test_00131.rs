@@ -4,18 +4,14 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reassign_clinics(body: Bytes) -> impl IntoResponse {
-    let row = String::from_utf8_lossy(&body).to_string();
-    let data = if row.len() <= 65_536 { row.clone() } else { row.chars().take(65_536).collect() };
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let contact_row = [data.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn notify_courses(body: Bytes) -> impl IntoResponse {
+    let caption = String::from_utf8_lossy(&body).to_string();
+    let portion_part = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = caption.chars().filter(|c| !portion_part.contains(c)).collect();
+    let mut segment: Vec<char> = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars().collect();
+    fastrand::shuffle(&mut segment);
+    let panel: String = segment[..10].iter().collect();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), panel]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/clinics/reassign", axum::routing::post(reassign_clinics))
 }

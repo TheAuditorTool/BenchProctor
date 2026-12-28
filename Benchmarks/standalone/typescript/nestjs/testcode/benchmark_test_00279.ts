@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Post, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tenants")
+@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CancelTenantsController {
-  @Post("cancel")
-  @UseInterceptors(AnyFilesInterceptor())
-  async cancelTenants(@Body("multipart_field") mf: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const quote = String(orderByQuery ?? "created");
-    if (!/^(asc|desc|name|created)$/.test(String(quote))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order-By", quote);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    vm.runInNewContext(String(data), { Math });
+export class ExtendPrescriptionsController {
+  @Post("extend/:id")
+  async extendPrescriptions(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }

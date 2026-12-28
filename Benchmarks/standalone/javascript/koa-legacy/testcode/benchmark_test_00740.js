@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-const reconcileBalances = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const outline = String(userInput);
-  const detailLeaf = [];
-  let record = 0;
-  while (record < outline.length) { detailLeaf.push(outline.slice(record, record + 4096)); record += 4096; }
-  const data = detailLeaf.join('');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data));
-  ctx.body = { quota }; return;
+const restoreWarehouses = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  ctx.body = { name: userRow ? userRow.name : null }; return;
 }
 
-module.exports = { reconcileBalances };
+module.exports = { restoreWarehouses };

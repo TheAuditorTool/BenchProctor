@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "csv"
 
-class MergeKits < Sinatra::Base
+class SettleProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +17,18 @@ class MergeKits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/kits/merge") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = +""
-    data << user_input.to_s
-    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
+  post Mustermann.new("/proposals/settle") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    portion = { payload: user_input.to_s }
+    data = portion.fetch(:payload)
+    unless data =~ /\A[^<>]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    settings.set(:announcement, data.to_s)
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

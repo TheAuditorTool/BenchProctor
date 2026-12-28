@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/registrations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00139 {
 
@@ -35,20 +35,18 @@ public class BenchmarkTest00139 {
     }
 
     @GET
-    @Path("/claims/notify")
+    @Path("/extend")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyClaims(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Sort");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Sort", sideProcessed);
-        }
-        String draft = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(draft);
-        String data = String.format("%.65536s", draft);
-        String pieceBatch = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new jakarta.el.ELProcessor().eval(pieceBatch);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response extendRegistrations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(forwardedHostValue)); }
+        catch (NumberFormatException runtimeCause) { data = forwardedHostValue; }
+        java.security.MessageDigest cell = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream phraseExtent = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), cell);
+        phraseExtent.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(cell.digest()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

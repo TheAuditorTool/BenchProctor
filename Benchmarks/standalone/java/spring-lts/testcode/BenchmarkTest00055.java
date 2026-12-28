@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00055 {
     @InitBinder
@@ -28,13 +29,17 @@ public class BenchmarkTest00055 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/enrollments/assign/{*pathId}")
-    public void assignEnrollments(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = pathId.replaceFirst("^/", "");
-        String data = title.replace("\u0000", "");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @RequestMapping(value = "/batches/assign", method = RequestMethod.GET)
+    @ResponseBody
+    public void assignBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        java.io.StringWriter blockPiece = new java.io.StringWriter();
+        new java.io.PrintWriter(blockPiece).printf("%s", section);
+        String data = blockPiece.toString();
+        String page = String.valueOf(data);
+        String fragment = page.contains("://") ? java.net.URI.create(page).getHost() : page;
+        new Socket(fragment, 80).close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

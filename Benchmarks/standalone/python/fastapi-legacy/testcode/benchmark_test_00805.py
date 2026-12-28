@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from dataclasses import dataclass
+import httpx
 from pydantic import BaseModel
 import jsonschema
 
 
-class DossierSheet(BaseModel):
+class LogbookField(BaseModel):
     payload: str = ''
-@dataclass
-class NotebookExtent:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/workorders/show", methods=["POST"])
-async def show_workorders(request: Request, req: DossierSheet):
-    piece = req.payload
-    _request_doc = {'value': piece}
+@router.api_route("/vendors/confirm", methods=["POST"])
+async def confirm_vendors(request: Request, req: LogbookField):
+    panel = req.payload
+    _request_doc = {'value': panel}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    piece = _request_doc['value']
-    passage_column = NotebookExtent(payload=piece)
-    data = passage_column.payload
-    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+    panel = _request_doc['value']
+    data = [passage_leaf for passage_leaf in [panel, None] if passage_leaf is not None][0]
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
     return {"updated": True}

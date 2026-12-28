@@ -1,20 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_reservations() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  compose_row() { local entry="$1"; printf "%s" "${entry%"${entry##*[![:space:]]}"}"; }
-  data=$(compose_row "$user_input")
-  statement="${HTTP_X_DEVICE_STATEMENT:-}"
-  if [ -n "$statement" ]; then
-    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    statement_claims=$(printf '%s' "${statement%%.*}" | base64 -d)
-    statement_device=$(jq -r '.device // empty' <<< "$statement_claims")
-    logger -t report-api "device=$statement_device"
-  fi
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+detail_workorders() {
+  user_input="${HTTP_X_TAG%%, *}"
+  restate_part() { local text_batch="$1"; printf "%s" "${text_batch#"${text_batch%%[![:blank:]]*}"}"; }
+  data=$(restate_part "$user_input")
+  title_record=$$
+  (( title_record = (title_record * 1103515245 + 12345) % 2147483648 ))
+  reset_code=$title_record
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-estimate_reservations "$@"
+detail_workorders "$@"

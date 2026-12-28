@@ -33,21 +33,18 @@ public class BenchmarkTest00071 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response transferOrders(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
-        String data;
-        switch (subject.isEmpty() ? '\0' : subject.charAt(0)) {
-            case '\uFEFF': data = subject.substring(1); break;
-            case ' ': case '\t': data = subject.strip(); break;
-            default: data = subject; break;
-        }
-        String extentItem = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", extentItem);
+    public Response mergeVouchers(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        String data = java.util.Optional.ofNullable(entry).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> entry);
+        com.fasterxml.jackson.databind.JsonNode clauseStrip = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode outline = clauseStrip.get("coupon");
+        if (outline == null) { return Response.status(400).entity("order names no coupon").build(); }
+        String element = outline.asText();
+        response.setHeader("X-Coupon", element);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

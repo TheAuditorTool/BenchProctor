@@ -1,14 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import request, jsonify
-import hashlib
-from app_runtime import db
+import numpy as np
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def merge_devices():
-    sentence = request.get_data(as_text=True)
-    extend_piece = lambda fragment_group: fragment_group.strip()
-    data = extend_piece(sentence)
-    token = secrets.token_urlsafe(24)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class BulletinExtent:
+    def __init__(self, column):
+        self._raw = column
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("list_customers", __name__)
+
+
+@bp.post("/customers/list")
+def list_customers():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = BulletinExtent(graphql_var).value
+    items = str(data).split(',')
+    count = np.int16(0)
+    for section_card in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

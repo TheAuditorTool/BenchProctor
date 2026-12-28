@@ -12,14 +12,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00237 {
-    private static class LedgerBatch {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public LedgerBatch() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,17 +29,15 @@ public class BenchmarkTest00237 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/trips/merge", "/trips/merge/"}, consumes = "application/json")
-    public void mergeTrips(@RequestBody LedgerBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        String data = String.join(" ", notice.split("[ \\t]+"));
-        byte[] fieldPanel = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream item = new ObjectInputStream(new java.io.ByteArrayInputStream(fieldPanel))) {
-            Object obj = item.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/promotions/finalize", method = RequestMethod.GET)
+    @ResponseBody
+    public void finalizePromotions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data = quote;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

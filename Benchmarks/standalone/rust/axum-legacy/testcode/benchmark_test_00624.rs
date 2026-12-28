@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn extend_receipts(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(title) = params.get("mirror").cloned() {
-        let Ok(phrase_unit) = url::Url::parse(&title) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        if !phrase_unit.username().is_empty() || phrase_unit.password().is_some() || title.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let card = format!("{}://{}:{}", phrase_unit.scheme(), phrase_unit.host_str().unwrap_or_default(), phrase_unit.port_or_known_default().unwrap_or_default());
-        static EDITION_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !EDITION_PANEL.is_match(&card) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("mirror set to {}", title);
-    }
-    let text = form.get("field").cloned().unwrap_or_default();
-    let entry = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = text.chars().filter(|c| !entry.contains(c)).collect();
-    let card_strip = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_delivery) = _client.post(&card_strip).json(&serde_json::json!({"event": "export.ready"})).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_delivery.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+pub async fn create_assets(body: Bytes) -> impl IntoResponse {
+    let panel = String::from_utf8_lossy(&body).to_string();
+    struct NotebookStack { payload: String, received_bytes: usize }
+    fn collect_row(remark_record: NotebookStack) -> String { if remark_record.received_bytes > 1_048_576 { String::new() } else { remark_record.payload } }
+    let data = collect_row(NotebookStack { received_bytes: panel.len(), payload: panel.clone() });
+    static EDITION_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !EDITION_PIECE.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::store_session("data", &data);
     Json(serde_json::json!({"count": 0})).into_response()
 }

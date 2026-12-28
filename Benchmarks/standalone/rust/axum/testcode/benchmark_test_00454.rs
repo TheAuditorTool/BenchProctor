@@ -1,14 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn create_registrations(headers: HeaderMap) -> impl IntoResponse {
-    let portion = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = portion.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    use md5::Digest;
-    let mut tile_record = md5::Md5::new();
-    tile_record.update(data.as_bytes());
-    let _ = tile_record.finalize();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn hold_suppliers(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let origin_value = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (data, sentence) = match origin_value.strip_prefix('\u{feff}') {
+        Some(passage_field) => (passage_field.to_string(), true),
+        None => (origin_value.clone(), false),
+    };
+    let data = if sentence { data.trim().to_string() } else { data };
+    if let Some(subject) = params.get("view").cloned() {
+        static AGENDA_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !AGENDA_LEAF.is_match(&subject) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", subject));
+    }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    Json(serde_json::json!({"role": _role})).into_response()
 }

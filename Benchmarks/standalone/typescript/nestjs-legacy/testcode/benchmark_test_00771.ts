@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as net from "net";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,18 +18,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class NotifyVenuesController {
-  @RequestMapping({ path: "venues/notify", method: RequestMethod.POST })
-  async notifyVenues(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyVenues"])).rows[0]?.value ?? "");
-    const data = [String(userInput), ""].filter((element) => element.length > 0)[0] ?? "";
-    const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
-  }
-
-  @RequestMapping({ path: "venues/notify/draft", method: RequestMethod.POST })
-  async storeNotifyVenues(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyVenues", String(draft ?? "")]);
-    return { saved: true };
+export class SplitRegistrationsController {
+  @Post()
+  async splitRegistrations(@Body("item") item: { value?: string }, @Query("source") sourceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page = String(sourceQuery ?? "catalog");
+    const itemLine = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const passage = itemLine.get(String(page));
+    if (passage === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Source", passage);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    net.connect(80, new URL(String(data)).hostname);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SplitRegistrationsController] })
+export class SplitRegistrationsModule {}

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00210 {
     @InitBinder
@@ -28,17 +28,14 @@ public class BenchmarkTest00210 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/credits/reserve/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void reserveCredits(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
-        java.util.Map.Entry<String, Boolean> sentenceSlip = summary.startsWith("\uFEFF") ? java.util.Map.entry(summary.substring(1), true) : java.util.Map.entry(summary, false);
-        String data = sentenceSlip.getValue() ? sentenceSlip.getKey().strip() : sentenceSlip.getKey();
+    @RequestMapping(path = {"/proposals/approve", "/proposals/approve/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void approveProposals(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = rawBody != null ? rawBody : "";
+        String data = String.join(" ", memo.split("[ \\t]+"));
         com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
         objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object page = objectMapper.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", page != null ? page.getClass().getName() : "null");
+        Object contentEntry = objectMapper.readValue(data, Object.class);
+        response.setHeader("X-Deserialized-Class", contentEntry != null ? contentEntry.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

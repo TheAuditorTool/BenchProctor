@@ -2,35 +2,24 @@
 package testcode
 
 import (
-	"io"
+	"encoding/hex"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/blake2b"
 )
 
-func EstimateMemberships(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func HoldDevices(w http.ResponseWriter, r *http.Request) {
+	field := r.Header.Values("X-Tag")
+	var fragmentLot string
+	if len(field) > 0 {
+		fragmentLot = field[0]
 	}
-	segment := string(rawBytes)
-	data := strings.TrimFunc(segment, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	_, _ = bson.Marshal(bson.M{"value": fragmentLot})
+	data, _ := strings.CutPrefix(fragmentLot, "\ufeff")
+	title, _ := blake2b.New256(nil)
+	title.Write([]byte(data))
+	hashStr := hex.EncodeToString(title.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

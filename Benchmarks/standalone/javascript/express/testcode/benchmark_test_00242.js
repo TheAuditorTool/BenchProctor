@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const nunjucks = require("nunjucks");
 
-async function restoreReservations(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sample = [];
-  sample.push(String(userInput));
-  const data = sample.join("");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+async function archiveLeases(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
-module.exports = { restoreReservations };
+module.exports = { archiveLeases };

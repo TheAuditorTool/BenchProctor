@@ -6,21 +6,29 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class DuplicateTeamsController
+#[Route('/transfers/create', methods: ['POST'])]
+class CreateTransfersController
 {
-    #[Route(path: '/teams/duplicate', name: 'teams_duplicate', methods: ['POST'])]
-    public function duplicateTeams(Connection $conn)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DuplicateTeams']) ?: '';
-        [$data] = explode("\0", (string) $userInput, 2);
-        $digest = md5((string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DuplicateTeams', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
+        }
+        $sheet = (array) $request->getSession()->get('owned_records', []);
+        $sectionStack = trim((string) $data);
+        if (!ctype_digit($sectionStack) || !array_key_exists((int) $sectionStack, array_values($sheet))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $quote = (string) array_values($sheet)[(int) $sectionStack];
+        $passageRow = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $quote]);
+        return new JsonResponse(['document' => $passageRow], 200);
     }
 }

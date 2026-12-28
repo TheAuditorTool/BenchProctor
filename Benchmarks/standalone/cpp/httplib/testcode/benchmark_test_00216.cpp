@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-void detail_leads(const httplib::Request &req, httplib::Response &res)
+void reassign_tenants(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::vector<std::string> sample;
-    for (std::string::size_type text_column = 0, slot = 0; slot != std::string::npos; text_column = slot + 1) { slot = user_input.find(',', text_column); sample.push_back(user_input.substr(text_column, slot == std::string::npos ? std::string::npos : slot - text_column)); }
-    std::transform(sample.begin(), sample.end(), sample.begin(), [](std::string posting) { posting.erase(0, posting.find_first_not_of(" \t")); posting.erase(posting.find_last_not_of(" \t") + 1); return posting; });
-    std::string data = std::accumulate(std::next(sample.begin()), sample.end(), sample.front(), [](const std::string &cell, const std::string &title_field) { return cell + "," + title_field; });
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing client " << _opt_text << std::endl;
-    char _dst[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex passage("^[a-zA-Z0-9 _.%~\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, passage) ? _opt : std::string("default");
+    std::cout << "format: " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char subject_piece : user_input) { if (subject_piece == '\0') break; data.push_back(subject_piece); }
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
+}
+
+void register_reassign_tenants(httplib::Server &svr)
+{
+    svr.Post("/tenants/reassign", [](const httplib::Request &req, httplib::Response &res) { reassign_tenants(req, res); });
 }

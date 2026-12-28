@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const joi = require("joi");
+const ldapjs = require("ldapjs");
+const zod = require("zod");
 
-async function splitChannels(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function deriveStack(outline) { return String(outline).normalize("NFC"); }
-  const data = deriveStack(userInput);
-  const noteSheet = JSON.parse(data);
-  nodeSerialize.serialize(noteSheet);
+async function reserveTimesheets(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/channels/split").post(splitChannels);
-};
+module.exports = reserveTimesheets;

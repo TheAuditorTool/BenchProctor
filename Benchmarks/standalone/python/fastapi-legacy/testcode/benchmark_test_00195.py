@@ -1,23 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from pathlib import Path
+from fastapi import APIRouter, Request
+import socket
+import urllib.parse
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import re
 
 
-async def settle_budgets(request: Request):
-    card = (request.headers.getlist('x-tag') or [''])[0]
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    data, slot_entry, listing = str(card).partition('\x00')
-    requested = request.query_params.get('cover', '')
-    if requested:
-        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-        requested = os.path.exists(checked_path)
-        request.session['cover'] = requested
-    outline = Path('/var/app/data').resolve()
-    checked_path = (outline / data).resolve()
-    if outline not in checked_path.parents:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.post("/duplicate")
+async def duplicate_transfers(request: Request):
+    requested = request.query_params.get('feedback_url', 'https://api.prod.internal/feedback')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    origin_value = request.headers.get('origin', '')
+    data = '%s' % str(origin_value)
+    tile_stack = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = tile_stack.get(str(data), 'https://status.pycdn.io/health')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as record_group:
+        record_group.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+    return {"updated": True, "feedback_url": requested}

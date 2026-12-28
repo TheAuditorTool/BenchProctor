@@ -28,24 +28,15 @@ public class BenchmarkTest00092 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record BundleSlip(String payload) {
-        BundleSlip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @PostMapping("/addresses/reschedule")
-    public void rescheduleAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        BundleSlip payload = new BundleSlip(fieldValue);
-        String data = payload.payload();
-        String sideRequested = request.getHeader("X-Kiosk-Token");
-        if (sideRequested != null) {
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
-            String paragraph = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Kiosk-Token-Subject", paragraph);
-        }
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @PostMapping("/courses/finalize")
+    public void finalizeCourses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = field != null ? field : "";
+        String data = java.util.Optional.ofNullable(cell).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> cell);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher extentPanel = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        extentPanel.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject element = new javax.crypto.SealedObject(data, extentPanel);
+        response.setHeader("X-Sealed-With", element.getAlgorithm());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

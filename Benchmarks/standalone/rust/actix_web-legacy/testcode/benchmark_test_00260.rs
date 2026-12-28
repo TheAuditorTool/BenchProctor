@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn detail_facilities(req: HttpRequest) -> HttpResponse {
-    let strip = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(item_sheet) = actix_web::cookie::Cookie::parse(format!("timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&strip))) else { return HttpResponse::BadRequest().finish(); };
-    let draft = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let mut topic = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    topic.extend([("value", draft.clone())]);
-    let data = topic["value"].clone();
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(item_sheet).json(serde_json::json!({"stored": true}))
+pub async fn list_promotions(req: HttpRequest) -> HttpResponse {
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut subject = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    subject.extend([("value", accept_value.clone())]);
+    let data = subject["value"].clone();
+    let text_piece = std::path::Path::new("/var/app/data");
+    let page = tokio::fs::canonicalize(text_piece.join(&data)).await.unwrap_or_default();
+    if !page.starts_with(text_piece) { return HttpResponse::Forbidden().finish(); }
+    let subject_panel = page.to_string_lossy().to_string();
+    tokio::fs::remove_file(&subject_panel).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

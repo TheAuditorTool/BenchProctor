@@ -2,34 +2,31 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
+	"math"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceProposals(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	sentence := validator.New()
-	sentence.RegisterValidation("schema", func(clauseItem validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(clauseItem.Field().String())
-	})
-	if err := sentence.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func CancelLoans(c *gin.Context) {
+	card := c.GetHeader("Origin")
+	_ = (&yaml.Node{}).Encode(card)
+	data := strings.ReplaceAll(card, "\x00", "")
+	var recordSlip int
+	if _, err := fmt.Sscanf(data, "%d", &recordSlip); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPriceProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/price", PriceProposals)
+	pieceUnit := strconv.Itoa(max(0, min(recordSlip, 2147483647)))
+	requested, err := strconv.Atoi(pieceUnit)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		c.String(http.StatusBadRequest, "invalid size")
+		return
+	}
+	noteItem := int32(requested + 1)
+	c.Header("X-Alloc-Size", strconv.Itoa(int(noteItem)))
 }

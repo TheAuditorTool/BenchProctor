@@ -2,47 +2,34 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RestoreStores(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+func UpdateVouchers(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	row := c.GetHeader("User-Agent")
-	data := row
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	var remark map[string]interface{}
+	json.Unmarshal([]byte(jsonValue), &remark)
+	data, _ := remark["value"].(string)
+	columnTile := c.DefaultQuery("preset", "config.json")
+	page := filepath.Join("/var/app/data", filepath.Base(columnTile))
+	if subject, err := os.Stat(page); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(subject.Size(), 10))
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

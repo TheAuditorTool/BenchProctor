@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import json
+import yaml
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
 
-async def publish_fulfillments(request: Request):
-    requested = request.query_params.get('folder', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('folder=' + str(requested),))
-    entry = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    notice_unit = str(entry).split(',')
-    data = ' '.join(notice_unit)
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JSONResponse({'deleted': len(ids)}, status_code=200)
+router = APIRouter()
+
+
+async def lock_pledges(request: Request):
+    section = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    arrange_line = lambda sheet_panel: sheet_panel.strip()
+    data = arrange_line(section)
+    documents = [phrase for phrase in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)
+
+
+router.add_api_route("/pledges/lock", lock_pledges, methods=["POST"])

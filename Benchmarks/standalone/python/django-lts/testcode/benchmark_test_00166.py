@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import AES
+import re
+import json
 
 
-def schedule_vouchers(request):
-    sheet = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data, excerpt_field, sentence = str(sheet).partition('\x00')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    card = AES.new(key, AES.MODE_GCM)
-    ciphertext, segment = card.encrypt_and_digest(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def rank_grants(request):
+    subject = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    field_sheet = str(subject).split(',')
+    data = ' '.join(field_sheet)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return JsonResponse({"saved": True})

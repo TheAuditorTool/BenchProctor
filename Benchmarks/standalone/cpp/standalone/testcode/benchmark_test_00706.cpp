@@ -2,23 +2,47 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
+#include <cstring>
+#include <unistd.h>
 
-void reopen_stores(int, char **)
+void unlock_wishlists(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string item = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    const std::vector<std::string> _fields = {"user", item, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::string::size_type card = 1048576;
+    auto piece_batch = [card](const std::string &caption) { return caption.size() > card ? caption.substr(0, card) : caption; };
+    std::string data = piece_batch(user_input);
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing client " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    unlock_wishlists(argc, argv);
+    return 0;
 }

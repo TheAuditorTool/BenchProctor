@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
 
-async function reserveGrants(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(",").map((slot) => slot.trim()).join(",");
-  console.info("user action: " + String(data));
+async function listTimesheets(req, res) {
+  const userInput = req.body || "";
+  const data = String(userInput).split(",").map((textGroup) => textGroup.trim()).join(",");
+  https.globalAgent.options.rejectUnauthorized = true;
+  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/grants/reserve/:id").post((req, res, next) => reserveGrants(req, res).catch(next));
-};
+module.exports = { listTimesheets };

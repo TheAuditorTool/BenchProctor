@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/stores")
 @Validated
 public class BenchmarkTest00418 {
     @InitBinder
@@ -30,16 +29,20 @@ public class BenchmarkTest00418 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/tasks/notify")
-    public void notifyTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        String data = java.util.Arrays.stream(phrase.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
-        String memoEntry = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
-        response.setHeader("X-Region", memoEntry);
-        String fragment = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(fragment.length()));
+    @GetMapping(value = "/reschedule", name = "stores.reschedule")
+    public void rescheduleStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data = String.join(" ", snapshot.split("[ \\t]+"));
+        String sideRequested = request.getHeader("X-Channel");
+        if (sideRequested != null) {
+            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Channel", sideProcessed);
+        }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

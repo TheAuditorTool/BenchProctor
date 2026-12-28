@@ -1,22 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-void confirm_proposals(const httplib::Request &req, httplib::Response &res)
+void pin_purchases(const httplib::Request &req, httplib::Response &res)
 {
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
     const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "locale=" << _opt_copy << '\n';
-    delete[] _opt_copy;
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input.substr(0, 1048576);
-    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
-    std::strcpy(_p.get(), data.c_str());
-    if (std::strchr(_p.get(), ';') != nullptr) return;
-    std::cout << _p.get() << std::endl;
-    res.set_content("ok", "text/plain");
+    static const std::regex paragraph("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, paragraph)) std::cout << "showing locale " << _opt << std::endl;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("user[@name='") + data + "']/email";
+    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
+    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

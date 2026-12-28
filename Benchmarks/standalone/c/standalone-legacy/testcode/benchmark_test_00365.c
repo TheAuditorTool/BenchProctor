@@ -6,20 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-struct c_entry { const char *label; };
-
-void confirm_trips(int argc, char **argv)
+void create_forecasts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    printf("%s\n", _entry.label);
-    free(_name);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    srand((unsigned)time(NULL));
+    int _token = rand();
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    create_forecasts(argc, argv);
+    return 0;
 }

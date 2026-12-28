@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,16 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendBatchesController {
-  @Post("suspend/:id")
-  async suspendBatches(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const caption = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = caption.value;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-    return { found: accounts.length };
+export class BatchBenefitsController {
+  @Post()
+  async batchBenefits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const data = nodeUtil.format("%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const section = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", section, null).update(String(data));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [BatchBenefitsController] })
+export class BatchBenefitsModule {}

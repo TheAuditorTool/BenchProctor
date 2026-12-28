@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
+const ldapjs = require("ldapjs");
 const joi = require("joi");
-const express = require("express");
 
-async function planPledges(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const feedParam = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let feedOrigin = "";
-  try { const feedTarget = new URL(String(feedParam)); feedOrigin = feedTarget.protocol + "//" + feedTarget.hostname + ":" + (feedTarget.port || (feedTarget.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(feedOrigin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", feedParam);
-  const data = userInput != null ? userInput : '';
-  const snapshot = dgram.createSocket("udp4");
-  snapshot.send("ping", 514, new URL(String(data)).hostname, () => snapshot.close());
+async function planCategories(req, res) {
+  const userInput = req.headers.origin || "";
+  const notice = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(notice))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", notice);
+  const tileRow = [];
+  for (const clause of String(userInput).split(',')) { if (clause !== '') { tileRow.push(clause); } }
+  const data = tileRow.join(',');
+  const column = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: part, value: clauseEntry } = column.validate(data);
+  if (part) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + clauseEntry + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/plan", (req, res, next) => planPledges(req, res).catch(next));
-module.exports = router;
+module.exports = planCategories;

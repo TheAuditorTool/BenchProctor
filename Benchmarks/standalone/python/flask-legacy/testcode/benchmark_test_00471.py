@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-from flask import Blueprint, request, jsonify
+import base64
+import io
+import numpy as np
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("activate_refunds", __name__)
+def notify_trips():
+    portion = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    if portion:
+        data = portion
+    else:
+        data = ''
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200
 
 
-@bp.post("/refunds/activate")
-def activate_refunds():
-    segment = request.form.get('multipart_field', '')
-    match {'value': segment}:
-        case {'value': data}:
-            pass
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/trips/notify", view_func=notify_trips, methods=["POST"])

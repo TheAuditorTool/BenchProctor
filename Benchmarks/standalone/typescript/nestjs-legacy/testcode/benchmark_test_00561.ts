@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class BatchRegistrationsController {
-  @RequestMapping({ path: "batch", method: RequestMethod.POST })
-  async batchRegistrations(@Headers("authorization") auth: string, @Query("skin") skinQuery: string, @Res() res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const title = String(skinQuery ?? "config.json");
-    const fieldTile = path.resolve("/var/app/data", title);
-    if (!fieldTile.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    res.set("X-Skin", fs.existsSync(fieldTile) ? "custom" : "standard");
-    const [data] = String(userInput).split(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+export class SubmitFacilitiesController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async submitFacilities(@UploadedFile() file: Express.Multer.File, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const element = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(element)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", element);
+    const passageLeaf = String(userInput);
+    const record = Object.freeze({ payload: passageLeaf, size: Buffer.byteLength(passageLeaf) });
+    if (record.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = record.payload;
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(data));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [BatchRegistrationsController] })
-export class BatchRegistrationsModule {}
+@Module({ controllers: [SubmitFacilitiesController] })
+export class SubmitFacilitiesModule {}

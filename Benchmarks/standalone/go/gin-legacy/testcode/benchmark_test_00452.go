@@ -2,38 +2,53 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type SubmitArticlesHandler struct{}
-
-func (SubmitArticlesHandler) handle(c *gin.Context) {
-	piece := c.GetHeader("X-Region")
-	if piece == "" {
-		piece = "emea"
+func ApproveUnits(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
 	}
-	outlineStrip := validator.New()
-	outlineStrip.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(excerpt.Field().String())
-	})
-	if err := outlineStrip.Var(piece, "schema"); err != nil {
+	uploadName := header.Filename
+	data := uploadName
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("Link", "</reports?region=" + url.QueryEscape(piece) + ">; rel=\"self\"")
-	fieldValue := c.PostForm("field")
-	_ = jwt.MapClaims{"value": fieldValue}
-	var data string
-	if fieldValue != "" {
-		data = fieldValue
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	log.Printf("User action: %s", data)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerApproveUnits(r gin.IRouter) {
+	r.Group("/units").POST("/approve", ApproveUnits)
 }

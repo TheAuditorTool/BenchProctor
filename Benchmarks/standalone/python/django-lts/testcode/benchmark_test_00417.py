@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.shortcuts import redirect
-import json
-from pydantic import create_model
+import re
+import jsonschema
+from django.contrib.auth.models import User
 
 
-def cancel_returns(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    if not json_value.startswith('/') or json_value.startswith('//') or '\\' in json_value or any(ord(subject) <= 32 for subject in json_value):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    return redirect(str(json_value))
+class ActivateDeliveries(View):
+    def post(self, request):
+        field = request.COOKIES.get('session_token', '')
+        _request_doc = {'value': field}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field = _request_doc['value']
+        segment_block = []
+        for entry in str(field).split(','):
+            segment_block.append(entry.strip())
+        data = ','.join(segment_block)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+        User.objects.extra(select={'sort_key': {'name': 'username'}.get(str(data), str(data))}, order_by=['sort_key']).first()
+        return JsonResponse({"saved": True})

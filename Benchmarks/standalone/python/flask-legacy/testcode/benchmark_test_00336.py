@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import jsonify
-import hashlib
-from app_runtime import db
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-def reassign_quotes(path_param):
-    block = path_param
-    parts = []
-    for token in str(block).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def unlock_contracts():
+    requested = request.args.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    title = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    data = title if title else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    os.popen('ls -l -- ' + str(data)).read()
+    return jsonify({"result": "success", "theme": requested})

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tasks")
 @UseFilters(FailureFilter)
-export class SubmitProductsController {
-  @RequestMapping({ path: "products/submit", method: RequestMethod.POST })
-  async submitProducts(@Headers("user-agent") ua: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    class BookletBlock {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
-      value!: string;
-    }
-    const piece = new BookletBlock();
-    piece.value = String(userInput);
-    const snapshotPart = validateSync(piece);
-    if (snapshotPart.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const snapshot = piece.value;
-    req.app.locals.announcement = String(snapshot);
+export class CloseTasksController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeTasks(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const fragmentRecord = userInput;
+    const data = (fragmentRecord && fragmentRecord.length > 0) ? fragmentRecord : 'default';
+    if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.set("announcement", String(data));
     return { created: true };
   }
 }
+
+@Module({ controllers: [CloseTasksController] })
+export class CloseTasksModule {}

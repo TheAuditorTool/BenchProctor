@@ -2,32 +2,44 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TransferVenues(w http.ResponseWriter, r *http.Request) {
+type ListReturnsHandler struct{}
+
+func (ListReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(caption)
-	columnGroup := strings.NewReplacer("\x00", "").Replace
-	data := columnGroup(caption)
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var phrase struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&phrase); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	postingPart := phrase.Item.Value
+	_ = jwt.MapClaims{"value": postingPart}
+	var data string
+	if len(postingPart) > 0 {
+		data = postingPart
+	} else {
+		data = "default"
+	}
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(tileUnit rune) bool { return tileUnit <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerListReturns(serveMux *http.ServeMux) {
+	serveMux.Handle("/returns/list", ListReturnsHandler{})
 }

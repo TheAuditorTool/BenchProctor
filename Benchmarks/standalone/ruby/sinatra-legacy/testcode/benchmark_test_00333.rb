@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class FinalizeVehicles < Sinatra::Base
+class HoldProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,12 @@ class FinalizeVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    content = { "value" => user_input }
-    data = content.fetch("value", "")
-    record_row = Float(data, exception: false).to_s
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + record_row.to_s) }
+  post Mustermann.new("/products/hold") do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    JSON.parse(data, create_additions: true)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

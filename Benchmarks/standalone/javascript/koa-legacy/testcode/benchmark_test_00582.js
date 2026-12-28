@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const nodeUtil = require("util");
 
-const batchPickups = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const memoTile = String(ctx.query.channel ?? "web");
-  const heading = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: row, value: remark } = heading.validate(memoTile);
-  if (row) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", remark);
-  const fieldStack = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = fieldStack;
-  ctx.session.data = String(data);
+const archiveBalances = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const record = String(ctx.query.zoom ?? "1");
+  const pieceSheet = parseFloat(String(record));
+  ctx.set("X-Zoom", String(pieceSheet));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  process.stderr.write("user action: " + String(data) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { batchPickups };
+module.exports = { archiveBalances };

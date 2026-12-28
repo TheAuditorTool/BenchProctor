@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import lxml.html
-from fastapi.responses import HTMLResponse
-import markdown
-import bleach
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+import re
+import jsonschema
 
 
-async def reopen_categories(request: Request):
-    card = request.headers.get('referer', '')
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    if card:
-        data = card
-    else:
-        data = ''
-    data = bleach.clean(markdown.markdown(data))
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+router = APIRouter()
+
+
+@router.post("/transfers/notify")
+async def notify_transfers(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    section = request.query_params.get('id', '')
+    _request_doc = {'value': section}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

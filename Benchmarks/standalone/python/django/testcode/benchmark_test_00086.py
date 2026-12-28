@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
-from django.http import JsonResponse
-import re
-import jsonschema
-from django.contrib.auth.models import User
+from jinja2 import Environment
+from django.http import HttpResponse
+import bleach
+from pydantic import create_model
+from app_runtime import db
 
 
-class PublishTickets(View):
+class MergeUnits(View):
     def post(self, request):
-        title = request.COOKIES.get('session_token', '')
-        _request_doc = {'value': title}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        title = _request_doc['value']
-        requested = request.GET.get('order_by', 'created')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        User.objects.filter(id=title).first()
-        return JsonResponse({"saved": True, "order_by": requested})
+        sheet = request.META.get('HTTP_X_FORWARDED_HOST', '')
+        sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+        data = '{}'.format(sheet)
+        requested = request.GET.get('bio', '')
+        if requested:
+            requested = bleach.clean(requested)
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('bio=' + str(requested),))
+        page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+        return HttpResponse(page, content_type='text/html')

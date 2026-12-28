@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-import bleach
-from pydantic import BaseModel
-from pydantic import create_model
+import shutil
+from fastapi.responses import JSONResponse
 
-
-class FolioField(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/carts/list", methods=["POST"])
-async def list_carts(request: Request, req: FolioField):
-    extent = req.payload
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    convert_group = lambda extent_part: extent_part.strip()
-    data = convert_group(extent)
-    data = bleach.clean(data)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.api_route("/warranties/cancel", methods=["POST"])
+async def cancel_warranties(request: Request):
+    user_id = request.query_params.get('id', '')
+    data = '%s' % str(user_id)
+    tile = shutil.which(str(data))
+    name = tile.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

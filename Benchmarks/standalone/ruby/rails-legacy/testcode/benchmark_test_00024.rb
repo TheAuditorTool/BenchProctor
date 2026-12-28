@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
-require "base64"
+require "active_model"
 
-class TrackPayoutsController < ApplicationController
+class RateRefundsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,23 +12,13 @@ class TrackPayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_payouts
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    heading = []
-    user_input.to_s.split(',', -1).each { |remark_line| heading << remark_line.strip }
-    data = heading.join(',')
-    peer_field_value = request.headers["X-Partner-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid partner token" }, status: 401
-        return
-      end
-    end
-    payload_b64, = data.to_s.split(".", 2)
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+  def rate_refunds
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    plan = plans.fetch(data.to_s, plans["free"])
+    limit = plan.fetch(:requests)
+    render json: { requests: limit }
   end
 end

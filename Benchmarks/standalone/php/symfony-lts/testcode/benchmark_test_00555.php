@@ -3,17 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
-class RateUnitsController
+class EstimateUnitsController
 {
-    public function rateUnits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $cell = crc32((string)$data);
-        $digest = sprintf('%08x', $cell);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = str_replace("\0", '', $userInput);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $row = new \Twig\Markup((string)$processed, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $row]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

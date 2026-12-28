@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void assign_pledges(const httplib::Request &req, httplib::Response &res)
+void reassign_timesheets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const std::vector<std::string> _fields = {"user", user_input, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    EVP_MD *_md = EVP_MD_fetch(nullptr, "MD5", nullptr);
+    unsigned char _digest[64];
+    unsigned int page = 0;
+    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &page, _md, nullptr) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_assign_pledges(httplib::Server &svr)
-{
-    svr.Post("/pledges/assign/(.+)", [](const httplib::Request &req, httplib::Response &res) { assign_pledges(req, res); });
 }

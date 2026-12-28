@@ -2,24 +2,21 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackTours(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func ReconcileBookings(c *gin.Context) {
+	section := c.Param("id")
+	_ = (&yaml.Node{}).Encode(section)
+	data := strings.Join(strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	fieldPage := data
+	if len(fieldPage) > 0 && strings.ContainsRune("=+-@\t\r", rune(fieldPage[0])) {
+		fieldPage = "'" + fieldPage
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	fieldPage = `"` + strings.ReplaceAll(fieldPage, `"`, `""`) + `"`
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + fieldPage + ",active\r\n"))
 }

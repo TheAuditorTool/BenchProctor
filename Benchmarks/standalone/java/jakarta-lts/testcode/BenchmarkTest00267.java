@@ -33,18 +33,14 @@ public class BenchmarkTest00267 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeAssets(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(section);
-        String data;
-        if (section.length() > 65536) { data = section.substring(0, 65536); }
-        else { data = section; }
-        String digestHex = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
-        response.setHeader("X-Hash", digestHex);
+    public Response listCourses(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        String data = strip.isEmpty() ? "default" : strip;
+        new ProcessBuilder("echo", data).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

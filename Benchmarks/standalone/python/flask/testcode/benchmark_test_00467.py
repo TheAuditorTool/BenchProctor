@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
-from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-class UpdateCarriers(MethodView):
-    def post(self):
-        sentence = request.headers.get('X-Forwarded-Host', '')
-        sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-        memo_record = str(sentence).split(',')
-        data = ' '.join(memo_record)
-        token = random.SystemRandom().randbytes(16).hex()
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("publish_ratings", __name__)
+
+
+@bp.post("/ratings/publish")
+def publish_ratings():
+    requested = request.args.get('page', '1')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    element = request.headers.get('X-Forwarded-For', '')
+    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
+    def deliver_tile(passage_extent):
+        return passage_extent.strip()
+    data = deliver_tile(element)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success", "page": requested})

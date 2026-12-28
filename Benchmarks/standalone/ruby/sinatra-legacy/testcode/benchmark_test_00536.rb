@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "stringio"
 
-class DuplicateVisits < Sinatra::Base
+class ArchiveVouchers < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,16 @@ class DuplicateVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/visits/duplicate" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    block = ->(detail_batch) { detail_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = block.call(user_input)
-    processed = data.to_s.gsub("<script", "&lt;script")
-    page = StringIO.new
-    page.write("<section class=\"bio\">", processed.to_s, "</section>")
-    content_type :html
-    page.string
+  post "/vouchers/archive" do
+    user_input = request.body.read
+    item = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = item["value"]
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    logger.info("Action: " + data)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

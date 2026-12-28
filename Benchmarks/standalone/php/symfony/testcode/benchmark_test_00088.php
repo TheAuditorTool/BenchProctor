@@ -4,22 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'budgets_', path: '/budgets')]
-class PlanBudgetsController
+class RescheduleItinerariesController
 {
-    #[Route('/plan', methods: ['POST'])]
-    public function planBudgets(Request $request)
+    public function rescheduleItineraries(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $sentence = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $sentence->get('v1/status')->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $field = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $field['value'];
+        $peerField = (string) $request->headers->get('X-Theme', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_theme', $peerCheckedPath);
+        }
+        $chunkTile = realpath('/var/app/data/' . $data);
+        if ($chunkTile === false || strpos($chunkTile, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        $phrase = rename('/var/app/uploads/incoming.tmp', (string)$chunkTile);
+        return new JsonResponse(['moved' => $phrase], 200);
     }
 }

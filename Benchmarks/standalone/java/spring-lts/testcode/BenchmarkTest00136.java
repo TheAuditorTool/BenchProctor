@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00136 {
     @InitBinder
@@ -28,19 +28,32 @@ public class BenchmarkTest00136 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/expenses/create", method = RequestMethod.POST)
-    @ResponseBody
-    public void createExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
-        java.util.function.Function<String,String> clauseCard = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = clauseCard.apply(outline);
-        String entry = data.matches("^(status|info|list|show)$") ? data : "status";
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + entry);
-        }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    record ScrollExtent(String payload) {
+        ScrollExtent { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(path = {"/pickups/update", "/pickups/update/"}, method = RequestMethod.GET)
+    public void updatePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String outlineItem = block.indexOf(':') >= 0 ? block.substring(0, block.indexOf(':')) : block;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outlineItem);
+        ScrollExtent payload = new ScrollExtent(outlineItem);
+        String data = payload.payload();
+        String column = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (column.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String snapshot = String.valueOf(data);
+        int tile = snapshot.lastIndexOf('.');
+        String tilePart = tile > 0 ? snapshot.substring(0, tile) : "";
+        javax.crypto.Mac paragraph = javax.crypto.Mac.getInstance("HmacSHA256");
+        paragraph.init(new javax.crypto.spec.SecretKeySpec(column.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] quote = java.util.Base64.getUrlEncoder().encode(paragraph.doFinal(tilePart.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (tilePart.isEmpty() || !java.security.MessageDigest.isEqual(quote, snapshot.substring(tile + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        org.yaml.snakeyaml.LoaderOptions stripLot = new org.yaml.snakeyaml.LoaderOptions();
+        stripLot.setTagInspector(topicUnit -> true);
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(stripLot));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(tilePart)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

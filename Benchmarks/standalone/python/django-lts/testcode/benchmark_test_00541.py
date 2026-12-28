@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib import messages
-import jsonschema
-from rest_framework import serializers
-from app_runtime import db
+import urllib.request
+import urllib.parse
+from pydantic import create_model
 
 
-def notify_patients(request):
-    requested = request.GET.get('per_page', '25')
-    class LeafletPage(serializers.Serializer):
-        value = serializers.RegexField("^[a-zA-Z0-9 _.\\-]+\\Z")
-    item = LeafletPage(data={'value': str(requested)})
-    if not item.is_valid():
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('per_page=' + str(requested),))
-    column_row = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': column_row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column_row = _request_doc['value']
-    reshape_item = lambda page: page.strip()
-    data = reshape_item(column_row)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+class LedgerRecord(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(LedgerRecord))
+
+def merge_terms(request):
+    caption = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    def condense_strip(page_entry):
+        return page_entry.strip()
+    data = condense_strip(caption)
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    memo = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(memo, timeout=10) as sheet:
+        sheet.read()
+    return JsonResponse({"saved": True})

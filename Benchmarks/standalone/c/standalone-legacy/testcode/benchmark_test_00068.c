@@ -6,28 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-struct c_record { const char *name; const char *email; };
-
-void submit_courses(int argc, char **argv)
+void batch_tenants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _copy[256];
-    snprintf(_copy, sizeof(_copy), "%s", data);
-    struct c_record _rec = { NULL, NULL };
-    char *_save = NULL;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
-        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    regex_t passage;
+    const char *topic_entry = "config";
+    if (regcomp(&passage, "^[a-zA-Z0-9 #'.;=_-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&passage, data, 0, NULL, 0) == 0) topic_entry = data;
+        regfree(&passage);
     }
-    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
-    if (_rec.email == NULL) return;
-    puts(_rec.email);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", topic_entry);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    batch_tenants(argc, argv);
+    return 0;
 }

@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import numpy as np
-from flask import jsonify
-from pydantic import create_model
+import logging
+from flask import request, jsonify
 
 
-class ArchiveChannels(MethodView):
-    def post(self, path_param):
-        listing = path_param
-        listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-        data = '%s' % (listing,)
-        quantities = [int(q) for q in str(data).split(',')]
-        total = np.int32(0)
-        try:
-            with np.errstate(over='raise'):
-                for quantity in quantities:
-                    total = total + np.int32(quantity)
-        except (FloatingPointError, OverflowError):
-            return jsonify({'error': 'total too large'}), 400
-        return jsonify({'total': int(total)}), 200
+logging.basicConfig(level=logging.INFO)
+
+def finalize_badges():
+    title = request.form.get('multipart_field', '')
+    extent_slip = list(str(title).split(','))
+    memo = []
+    while extent_slip:
+        memo.append(extent_slip.pop(0).strip())
+    data = ','.join(memo)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/badges/finalize", view_func=finalize_badges, methods=["POST"])

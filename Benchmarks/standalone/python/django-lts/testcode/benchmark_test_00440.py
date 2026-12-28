@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
-import json
-import jsonschema
+from django.http import JsonResponse
+from pydantic import create_model
+from app_runtime import db
 
 
-def hold_bids(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    lay_group = lambda clause: clause.strip()
-    data = lay_group(nested_value)
-    data = str(data).replace("<script", "")
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def create_milestones(request):
+    requested = request.GET.get('folder', '')
+    if requested:
+        part = request.session.get('owned_records') or []
+        field_card = str(requested).strip()
+        if not field_card.isdigit() or int(field_card) >= len(part):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(part[int(field_card)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    memo = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    phrase = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(memo),))
+    return JsonResponse({'record': dict(phrase) if phrase else None}, status=200)

@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
-from django.http import HttpResponse
+import io
+import defusedxml.ElementTree
 from pydantic import create_model
-from app_runtime import db
 
 
-def tally_milestones(request):
-    cell = request.POST.get('multipart_field', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = '%s' % (cell,)
-    requested = request.GET.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/data/' + str(data), 'r') as draft_panel:
-        column = draft_panel.read()
-    return HttpResponse(column)
+class PrioritizePromotions(View):
+    def post(self, request):
+        multipart_value = request.POST.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        def values(item):
+            yield item
+        data = next(values(multipart_value))
+        requested = request.GET.get('filters', '')
+        if requested:
+            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+            request.session['filters'] = requested
+        passage = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()), forbid_dtd=True)
+        return JsonResponse({'root': passage.getroot().tag}, status=200)

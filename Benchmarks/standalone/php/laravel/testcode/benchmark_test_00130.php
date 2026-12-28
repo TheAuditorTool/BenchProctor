@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class NotifySuppliersController
+class ReviewCreditsController
 {
-    public function notifySuppliers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $panel = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $panel['value'];
-        $pieceEntry = (string) getenv('PAYLOAD_MAC_KEY');
-        [$column, $slot] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($pieceEntry === '' || !hash_equals(hash_hmac('sha256', $slot, $pieceEntry), $column)) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        unserialize($slot);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $remark = explode(',', (string) $userInput);
+        $noticeUnit = [];
+        while (count($remark)) { $noticeUnit[] = trim(array_shift($remark)); }
+        $data = implode(',', $noticeUnit);
+        $token = uniqid('', true);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

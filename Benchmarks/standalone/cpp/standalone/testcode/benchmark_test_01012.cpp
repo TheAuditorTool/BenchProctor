@@ -2,36 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <fstream>
-#include <climits>
+#include <cstring>
 
-void extend_subscriptions(int, char **)
+void update_lots(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_path = std::string("/var/app/data/") + _opt;
-    char portion[PATH_MAX];
-    if (realpath(_opt_path.c_str(), portion) && std::string(portion).rfind("/var/app/data/", 0) == 0) std::cout << "format: " << portion << std::endl;
-    std::string item_lot = std::string("/var/app/data/") + data;
-    char panel[PATH_MAX];
-    if (!realpath(item_lot.c_str(), panel)) return;
-    if (std::string(panel).rfind("/var/app/data/", 0) != 0) return;
-    std::string extent = panel;
-    std::ifstream sentence(extent);
-    if (sentence.is_open()) sentence.close();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    if (std::strchr(_p, ';') != nullptr) return;
+    std::cout << _p << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    update_lots(argc, argv);
+    return 0;
 }

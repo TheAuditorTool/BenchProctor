@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from jinja2 import Environment
-from django.http import HttpResponse
-import re
-from marshmallow import Schema, fields
+from dataclasses import dataclass
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 
 
-def rank_fulfillments(request):
-    title = request.META.get('HTTP_AUTHORIZATION', '')
-    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
-    if not re.fullmatch("^(asc|desc|name|created)$", str(title)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(title))
-    return HttpResponse(page, content_type='text/html')
+@dataclass
+class LedgerPage:
+    payload: str
+    content_type: str = 'text/plain'
+
+def restore_clinics(request, path_param):
+    title = path_param
+    page_item = LedgerPage(payload=title)
+    data = page_item.payload
+    content = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(content, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

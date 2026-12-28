@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Module, Post, Query, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 import Ajv from "ajv";
 
 @Catch()
@@ -15,21 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("bids")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListBidsController {
-  @Post("list")
-  async listBids(@Headers("accept") accept: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = accept || "";
+export class ResumeCouponsController {
+  @Post()
+  async resumeCoupons(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = id || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const row = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(row)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", row);
-    const [data] = String(userInput).split(',');
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+    Object.assign(req.session, { data: String(userInput), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }
+
+@Module({ controllers: [ResumeCouponsController] })
+export class ResumeCouponsModule {}

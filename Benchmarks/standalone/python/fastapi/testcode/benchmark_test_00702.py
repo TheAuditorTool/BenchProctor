@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import numpy as np
 from fastapi.responses import JSONResponse
-import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
+async def extend_registrations(request: Request):
+    subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:extend_registrations',)) or {'value': ''})['value']
+    tile_batch = {'value': '', 'mode': 'plain'} | {'value': subject}
+    data = tile_batch['value']
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for cell in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)
 
 
-async def settle_portfolios(request: Request):
-    paragraph = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': paragraph}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    paragraph = _request_doc['value']
-    caption_leaf = 'json' if str(paragraph).lstrip().startswith('{') else 'text'
-    match caption_leaf:
-        case 'json':
-            data = str(paragraph).strip()
-        case _:
-            data = str(paragraph)
-    try:
-        data = max(0, min(int(data), 2147483647))
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    requested = int(data)
-    section = min(requested + 1, 2147483647)
-    return JSONResponse({'allocated': section}, status_code=200)
-
-
-router.add_api_route("/portfolios/settle", settle_portfolios, methods=["POST"])
+async def store_extend_registrations(request: Request):
+    notice = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:extend_registrations', notice))
+    return JSONResponse({'saved': True}, status_code=200)

@@ -6,24 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-void review_pledges(int argc, char **argv)
+struct tablet_lot { const char *card; };
+
+void cancel_installments(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    openlog("app", LOG_PID, LOG_USER);
-    static const char *const entry[] = { "Notice: %s", "Hinweis: %s" };
-    const char *clause_group = getenv("APP_LOCALE");
-    const char *segment = entry[clause_group != NULL && strncmp(clause_group, "de", 2) == 0];
-    syslog(LOG_NOTICE, segment, data);
-    closelog();
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct tablet_lot paragraph_item;
+    paragraph_item.card = user_input;
+    const char *data = paragraph_item.card;
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_installments(argc, argv);
+    return 0;
 }

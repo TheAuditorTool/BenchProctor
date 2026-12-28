@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import shutil
-from dataclasses import dataclass
+import json
 from marshmallow import Schema, fields
 
 
-@dataclass
-class RosterPart:
-    payload: str
-    content_type: str = 'text/plain'
-
-def cancel_reservations(request):
-    note = request.POST.get('multipart_field', '')
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    sentence_leaf = RosterPart(payload=note)
-    data = sentence_leaf.payload
-    tile = shutil.which(str(data))
-    name = tile.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+class CreateDeposits(View):
+    def post(self, request):
+        passage = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+        data = str(passage).replace('\x00', '')
+        passage_part = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+        topic = passage_part.get(str(data))
+        if topic is not None:
+            value = topic.upper()
+            return JsonResponse({'plan': value}, status=200)
+        else:
+            return JsonResponse({'error': 'unknown plan'}, status=404)
+        return JsonResponse({"saved": True})

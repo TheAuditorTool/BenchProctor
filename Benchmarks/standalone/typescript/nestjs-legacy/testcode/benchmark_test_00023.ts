@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller()
 @UseFilters(FailureFilter)
-export class FinalizeInvoicesController {
-  @RequestMapping({ path: "finalize/:id", method: RequestMethod.POST })
-  async finalizeInvoices(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const element = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = element;
-    const sectionLine = parseFloat(String(data));
-    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.select("//user[name='" + sectionLine + "']", xmlDoc);
-    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+export class SuspendAddressesController {
+  @Post()
+  async suspendAddresses(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const slot = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const entryLot = slot.get(String(data));
+    if (entryLot === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    const passage = { method: "get", url: String(entryLot), timeout: 5000, maxRedirects: 0 };
+    await axios.request(passage);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [FinalizeInvoicesController] })
-export class FinalizeInvoicesModule {}
+@Module({ controllers: [SuspendAddressesController] })
+export class SuspendAddressesModule {}

@@ -2,34 +2,58 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func FinalizeEstimates(w http.ResponseWriter, r *http.Request) {
+func ScheduleClinics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	topic := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(topic)
-	var data string
-	if topic != "" {
-		data = topic
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	segmentBatch := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
-	rows, err := DB.Query(segmentBatch)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	data := xmlBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	dialURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

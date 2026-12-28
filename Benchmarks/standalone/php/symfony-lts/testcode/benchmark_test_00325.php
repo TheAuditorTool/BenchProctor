@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'plans_', path: '/plans')]
-class ReassignPlansController
+#[Route('/claims/summarize', methods: ['POST'])]
+class SummarizeClaimsController
 {
-    #[Route('/reassign/{id<.+>}', methods: ['POST'])]
-    public function reassignPlans(Request $request, EntityManagerInterface $em)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $draft = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $noteLot = $draft->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($noteLot)], 200);
+        $segment = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $segment);
+        $rowPiece = max(0, min((int)$data, 1048576));
+        $clause = (int) $rowPiece;
+        $samplePiece = intval($clause * 1999);
+        return new JsonResponse(['line_total_cents' => $samplePiece], 200);
     }
 }

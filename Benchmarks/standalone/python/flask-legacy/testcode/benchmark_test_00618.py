@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
-import io
-from dataclasses import dataclass
+import subprocess
+import re
 from flask import request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-class RescheduleTenants(MethodView):
+class MergePatients(MethodView):
     def post(self):
-        section = request.get_data(as_text=True)
-        section = create_model('_RequestModel', value=(str | None, None))(value=section).value
-        form = FormData(payload=section)
-        data = form.payload
-        digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
-        return jsonify({'digest': str(digest)}), 200
+        sample = (request.form.getlist('tags') or [''])[0]
+        sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+        parts = []
+        for token in str(sample).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.Popen('echo ' + str(data), shell=True).wait()
+        return jsonify({"result": "success"})

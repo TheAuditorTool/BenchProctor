@@ -3,19 +3,14 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/drivers/prioritize', methods: ['POST'])]
-class PrioritizeDriversController
+class BatchWarrantiesController
 {
-    public function __invoke(Request $request)
+    public function batchWarranties(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $peerField = (string) $request->query->get('feed', 'status');
-        $sheet = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $peerProcessed = $sheet[(string) $peerField] ?? 'https://api.corp.lan/health';
-        file_get_contents((string)$userInput, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["feed" => $peerProcessed, "committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $part = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $part->value();
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse('/var/app/data/' . (string)$data);
     }
 }

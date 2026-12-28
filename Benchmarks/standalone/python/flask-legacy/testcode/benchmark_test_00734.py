@@ -1,22 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, send_file
-import os
+from flask.views import MethodView
+import html
 from flask import request
-import io
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("plan_projects", __name__)
-
-
-@bp.post("/plan", endpoint="projects_plan")
-def plan_projects():
-    snapshot = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': snapshot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    snapshot = _request_doc['value']
-    remark_row = io.StringIO()
-    remark_row.write(str(snapshot))
-    data = remark_row.getvalue()
-    checked_path = os.path.normpath(data)
-    return send_file('/var/app/data/' + str(checked_path))
+class RestoreRentals(MethodView):
+    def post(self):
+        portion = (request.get_json(silent=True) or {}).get('payload', '')
+        portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+        data = ' '.join(str(portion).split())
+        page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+        return page, 200, {'Content-Type': 'text/html'}

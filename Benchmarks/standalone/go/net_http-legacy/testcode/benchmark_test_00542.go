@@ -2,48 +2,42 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
 	"fmt"
-	"log"
+	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
 	"strings"
-	"time"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ResumeBookings(w http.ResponseWriter, r *http.Request) {
+func CloseTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	region := r.Header.Get("X-Region")
-	if region == "" {
-		region = "emea"
-	}
-	part := validator.New()
-	part.RegisterValidation("schema", func(draftLeaf validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(draftLeaf.Field().String())
-	})
-	if err := part.Var(region, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	piece, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request region=%s", region)
-	extent := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(extent, "omitempty")
-	data := strings.ReplaceAll(extent, "\x00", "")
-	var caption float64
-	if _, err := fmt.Sscanf(data, "%f", &caption); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	samplePiece := piece.Value
+	_ = validator.New().Var(samplePiece, "omitempty")
+	var posting []string
+	for _, outline := range strings.Split(samplePiece, ",") {
+		if outline != "" {
+			posting = append(posting, outline)
+		}
+	}
+	data := strings.Join(posting, ",")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	panel := strconv.FormatFloat(caption, 'f', -1, 64)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", panel, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

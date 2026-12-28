@@ -2,44 +2,28 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func ActivatePrescriptions(c *gin.Context) {
-	content := c.Request.Header.Values("X-Tag")
-	var pageItem string
-	if len(content) > 0 {
-		pageItem = content[0]
+func CreateBadges(c *gin.Context) {
+	card := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(card, "omitempty")
+	partField := strings.Split(card, ",")
+	for i, field := range partField {
+		partField[i] = strings.TrimSpace(field)
 	}
-	_ = validator.New().Var(pageItem, "omitempty")
-	outline := strings.Split(pageItem, ",")
-	for i, field := range outline {
-		outline[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(outline, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	data := strings.Join(partField, ",")
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
 	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
 	c.JSON(200, gin.H{"code": "OK"})
 }

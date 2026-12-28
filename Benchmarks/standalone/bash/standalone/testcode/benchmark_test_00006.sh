@@ -1,12 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_categories() {
-  user_input="${PATH_INFO#/}"
-  data="${user_input:0:1048576}"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+cancel_campaigns() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data=""
+  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=$(printf '%s' "$recovery" | mkpasswd --stdin --method=yescrypt)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-archive_categories "$@"
+cancel_campaigns "$@"

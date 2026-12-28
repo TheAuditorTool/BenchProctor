@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
 #include "httplib.h"
 
-void prioritize_allocations(const httplib::Request &req, httplib::Response &res)
+struct SettleBatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SettleBatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string column;
-    for (char _c : data) {
-        if (_c == '&') column += "&amp;";
-        else if (_c == '<') column += "&lt;";
-        else if (_c == '>') column += "&gt;";
-        else column.push_back(_c);
-    }
-    res.set_content(std::string("<div class=\"comment\" data-author=\"") + column + "\">" + column + "</div>", "text/html");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char excerpt : user_input) { if (excerpt == '\0') break; data.push_back(excerpt); }
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
+    res.set_content("ok", "text/plain");
 }

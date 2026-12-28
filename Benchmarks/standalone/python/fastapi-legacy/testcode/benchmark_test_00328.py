@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
+from starlette.responses import RedirectResponse
 from fastapi.responses import JSONResponse
-import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/notify/{id:path}")
-async def notify_badges(request: Request, id: str):
-    part = id
-    def tidy_extent(memo_field):
-        return memo_field.strip()
-    data = tidy_extent(part)
-    requested = request.query_params.get('threshold', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JSONResponse({'error': 'invalid number'}, status_code=400)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    timeit.timeit(stmt=str(data), number=1)
-    return {"updated": True, "threshold": requested}
+@router.post("/detail")
+async def detail_parcels(request: Request):
+    quote = request.headers.get('host', '')
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    segment_entry = {'value': '', 'mode': 'plain'} | {'value': quote}
+    data = segment_entry['value']
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(snapshot_entry) <= 32 for snapshot_entry in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    return RedirectResponse(url=str(data))

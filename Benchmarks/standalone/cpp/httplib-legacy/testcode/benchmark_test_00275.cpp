@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <algorithm>
 #include "httplib.h"
 
-void extend_coupons(const httplib::Request &req, httplib::Response &res)
+struct RegisterUnit { virtual std::string combine_record() const = 0; virtual ~RegisterUnit() = default; };
+struct TabletPiece : RegisterUnit { std::string record; explicit TabletPiece(const std::string &column_group) : record(column_group) {} std::string combine_record() const override { return record; } };
+
+void close_articles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    std::string user_input = req.form.get_file("file").filename;
+    TabletPiece note(user_input);
+    const RegisterUnit &column = note;
+    std::string data = column.combine_record();
+    const std::string _opt = req.get_param_value("mirror");
+    bool item = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char notice_record : _opt) if (notice_record == '\\' || static_cast<unsigned char>(notice_record) <= ' ') item = false;
+    if (item) std::cout << "mirror=" << _opt << '\n';
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }

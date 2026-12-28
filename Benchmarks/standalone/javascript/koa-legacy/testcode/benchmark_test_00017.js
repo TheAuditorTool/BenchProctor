@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
-const assignPackages = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const duplicateProjects = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "token=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+  ctx.body = { ack: true };
 }
 
-module.exports = { assignPackages };
+module.exports = { duplicateProjects };

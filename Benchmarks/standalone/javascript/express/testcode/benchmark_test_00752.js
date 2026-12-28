@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const vm = require("node:vm");
+const joi = require("joi");
 
-async function prioritizeInspections(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const portion = String(req.query.zoom ?? "1");
-  const paragraphField = parseFloat(String(portion));
-  res.set("X-Zoom", String(paragraphField));
-  const data = nodeUtil.format("%s", userInput);
-  vm.compileFunction(String(data))();
+async function estimateInstallments(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const snapshot = String(req.query.section ?? "general");
+  const piecePanel = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(snapshot));
+  res.set("X-Section", piecePanel);
+  const paragraph = new Map([["value", String(userInput)]]);
+  const data = paragraph.get("value") ?? "";
+  const axios = require("axios");
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ done: true });
 }
 
-module.exports = { prioritizeInspections };
+module.exports = { estimateInstallments };

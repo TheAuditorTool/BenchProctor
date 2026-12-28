@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/rosters/review")]
-pub async fn review_rosters(req: HttpRequest) -> HttpResponse {
-    let topic = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let mut data = topic.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
-    let _ = seat_limit;
+pub async fn suspend_subscriptions(req: HttpRequest) -> HttpResponse {
+    let segment = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    tokio::task_local! { static PROFILE_STRIP: String; }
+    let data = PROFILE_STRIP.scope(segment.clone(), async { PROFILE_STRIP.with(|value| value.clone()) }).await;
+    let strip_lot = data.replace("../", "");
+    tokio::fs::copy(format!("/var/app/data/{}", strip_lot), "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

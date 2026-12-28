@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "nokogiri"
 
-class SummarizeDepositsController < ApplicationController
+class ReconcileBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,21 @@ class SummarizeDepositsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_deposits
-    user_input = request.host.to_s
+  def reconcile_branches
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    extent = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = extent["value"]
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    data = user_input.split(/[ \t]+/).join(" ")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
+    render json: { text: handler.text }
   end
 end

@@ -4,18 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CloseAgreementsController
+class ArchiveItinerariesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $card = '/var/app/data/' . (string)$data;
-        if (!is_file($card) || !is_readable($card)) { return response()->json(['error' => 'not found'], 404); }
-        $topicPart = fopen($card, 'rb');
-        $content = (string) stream_get_contents($topicPart, 65536);
-        fclose($topicPart);
-        return response()->json(['content' => $content], 200);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $column): string => strtoupper($column[0]), (string) $userInput);
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

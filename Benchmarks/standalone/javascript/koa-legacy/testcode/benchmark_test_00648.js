@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
 const nunjucks = require("nunjucks");
 
-const reviewUnits = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const collectTile = (section) => String(section).trim();
-  const data = collectTile(userInput);
-  const processed = isoDompurify.sanitize(String(data));
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+const holdRatings = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const noteParam = String(ctx.query.note ?? "");
+  if (noteParam) {
+    ctx.body = nunjucks.renderString('<p class="note">{{ note }}</p>', { note: noteParam }); return;
+  }
+  const slot = String(userInput).split(',').filter((snapshotColumn) => snapshotColumn.length > 0);
+  const data = slot.join(' ');
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
   ctx.body = page;
 }
 
-module.exports = { reviewUnits };
+module.exports = { holdRatings };

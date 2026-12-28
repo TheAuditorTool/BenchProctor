@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_fulfillments() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data=""
-  while IFS= read -r content || [ -n "$content" ]; do if [ -n "$content" ]; then data+="$content"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+assign_reviews() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data="${user_input:0:1048576}"
+  clause=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^region=//p' | head -n 1`
+  clause="${clause:-emea}"
+  posting_entry='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$clause" =~ $posting_entry ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "region=$clause"
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-suspend_fulfillments "$@"
+assign_reviews "$@"

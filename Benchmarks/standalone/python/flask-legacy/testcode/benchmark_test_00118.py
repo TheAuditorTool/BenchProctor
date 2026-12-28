@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-import xml.sax
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, Response
+import markdown
+import bleach
+from flask import request
 
 
-class TallyMenus(MethodView):
-    def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        data = str(json_value)[:1048576]
-        parser = xml.sax.make_parser()
-        parser.setFeature(xml.sax.handler.feature_external_ges, True)
-        parser.setContentHandler(xml.sax.ContentHandler())
-        parser.parse(io.StringIO(str(data)))
-        return jsonify({"result": "success"})
+bp = Blueprint("list_channels", __name__)
+
+
+@bp.post("/list", endpoint="channels_list")
+def list_channels():
+    forwarded_ip = request.headers.get('X-Forwarded-For', '')
+    sample = []
+    for field_entry in str(forwarded_ip).split(','):
+        sample.append(field_entry.strip())
+    data = ','.join(sample)
+    data = bleach.clean(markdown.markdown(data))
+    return Response('<div>' + str(data) + '</div>', mimetype='text/html')

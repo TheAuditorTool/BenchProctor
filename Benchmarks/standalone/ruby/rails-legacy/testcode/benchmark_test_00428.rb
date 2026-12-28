@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi"
-require "nokogiri"
+require "stringio"
 
-class TallyPickupsController < ApplicationController
+class ShowReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,17 +12,18 @@ class TallyPickupsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_pickups
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+  def show_reservations
+    user_input = request.headers["X-Custom-Header"].to_s
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { unit: peer_field_value, found: accounts.length }
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    render html: (page.string).html_safe
   end
 end

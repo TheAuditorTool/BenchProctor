@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/courses")
 @Validated
 public class BenchmarkTest00571 {
     @InitBinder
@@ -28,15 +29,13 @@ public class BenchmarkTest00571 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/jobs/settle", method = RequestMethod.GET)
-    @ResponseBody
-    public void settleJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = userAgent != null ? userAgent : "";
-        String data = passage.replace("\u0000", "");
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-        ProcessBuilder detailEntry = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        detailEntry.redirectErrorStream(true);
-        detailEntry.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping(value = "/suspend", name = "courses.suspend")
+    public void suspendCourses(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = sessionToken != null ? sessionToken : "";
+        String data = String.join(" ", section.split("[ \\t]+"));
+        int outlineLot = Integer.parseInt(data);
+        int title = outlineLot + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(title));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

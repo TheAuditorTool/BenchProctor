@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import logging
+from fastapi import Request
+import random
 from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-router = APIRouter()
-
-
-async def plan_purchases(request: Request):
-    column = (await request.form()).get('multipart_field', '')
-    data = '%s' % (column,)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    logging.info('User action: ' + str(data))
-    return {"updated": True}
-
-
-router.add_api_route("/purchases/plan", plan_purchases, methods=["POST"])
+async def assign_seasons(request: Request):
+    sample = request.headers.get('host', '')
+    data = '%s' % (sample,)
+    token = '%06d' % random.SystemRandom().randrange(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as ldapjs from "ldapjs";
 
-export const archiveBranches = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const chunk = String(userInput).split(',').filter((blockEntry) => blockEntry.length > 0);
-  const data = chunk.join(' ');
-  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+const reopenPartners = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-for"] as string) || "";
+  const piece = String(userInput).split(',').filter((chunkTile) => chunkTile.length > 0);
+  const data = piece.join(' ');
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ accepted: true });
 }
+
+export default reopenPartners;

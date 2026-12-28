@@ -1,19 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-import defusedxml.ElementTree
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-class ScheduleLocations(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
-        requested = request.args.get('widgets', '')
-        if requested:
-            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-            element.clear()
-        return jsonify({"result": "success", "widgets": requested})
+def compose_block(chunk):
+    def restate_lot():
+        return chunk.strip()
+    return restate_lot
+
+bp = Blueprint("duplicate_vendors", __name__)
+
+
+@bp.post("/duplicate", endpoint="vendors_duplicate")
+def duplicate_vendors():
+    phrase_page = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_vendors',)) or {'value': ''})['value']
+    outline = compose_block(phrase_page)
+    data = outline()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    item = os.urandom(12)
+    ciphertext = item + ChaCha20Poly1305(key).encrypt(item, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200
+
+
+@bp.post("/duplicate/draft")
+def store_duplicate_vendors():
+    note = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_vendors', note))
+    return jsonify({'saved': True}), 200

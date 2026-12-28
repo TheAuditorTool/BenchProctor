@@ -2,40 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
-	"html/template"
 	"net/http"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/goldmark"
 )
 
-func UnlockTrips(c *gin.Context) {
-	chunk := c.GetHeader("Accept")
-	var data string
-	if len(chunk) > 0 {
-		data = chunk
-	} else {
-		data = "default"
-	}
-	signoff := c.GetHeader("X-Signoff")
-	if signoff == "" {
-		signoff = "Regards"
-	}
-	var sheetPanel bytes.Buffer
-	if err := goldmark.New().Convert([]byte(signoff), &sheetPanel); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
-	}
-	signoffProcessed := sheetPanel.String()
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+type RateTasksHandler struct{}
+
+func (RateTasksHandler) handle(c *gin.Context) {
+	var excerpt string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RateTasks").Scan(&excerpt)
+	data := strings.TrimFunc(excerpt, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", bioPage.Bytes())
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+type StoreRateTasksHandler struct{}
+
+func (StoreRateTasksHandler) handle(c *gin.Context) {
+	textGroup := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RateTasks", textGroup); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

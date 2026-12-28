@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_purchases() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input//$'\t'/ }"
-  printf '%s' "$data" | openssl dgst -sha3-256
+close_deposits() {
+  user_input="$HTTP_COOKIE"
+  data=""
+  while IFS= read -r slot || [ -n "$slot" ]; do if [ -n "$slot" ]; then data+="$slot"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-lock_purchases "$@"
+close_deposits "$@"

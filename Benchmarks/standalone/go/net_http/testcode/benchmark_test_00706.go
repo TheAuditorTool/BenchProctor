@@ -2,50 +2,33 @@
 package testcode
 
 import (
-	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RescheduleListingsHandler struct{}
-
-func (RescheduleListingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("X-Avatar")
-	if section == "" {
-		section = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	elementPart, err := url.Parse(section)
-	if err != nil || elementPart.User != nil || strings.ContainsAny(section, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	card := elementPart.Port()
-	if card == "" {
-		switch elementPart.Scheme {
-		case "https":
-			card = "443"
-		case "http":
-			card = "80"
+func MergeClinics(w http.ResponseWriter, r *http.Request) {
+	posting := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": posting})
+	var fields []string
+	for _, field := range strings.Split(posting, ",") {
+		if field != "" {
+			fields = append(fields, field)
 		}
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(elementPart.Scheme + "://" + elementPart.Hostname() + ":" + card) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	data := strings.Join(fields, ",")
+	phraseSheet := validator.New()
+	phraseSheet.RegisterValidation("schema", func(piece validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(piece.Field().String())
+	})
+	if err := phraseSheet.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request avatar=%s", section)
-	segment := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(segment)
-	var sentence strings.Builder
-	fmt.Fprintf(&sentence, "%s", segment)
-	data := sentence.String()
-	http.Redirect(w, r, data, http.StatusFound)
-}
-
-func registerRescheduleListings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /listings/reschedule", RescheduleListingsHandler{})
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

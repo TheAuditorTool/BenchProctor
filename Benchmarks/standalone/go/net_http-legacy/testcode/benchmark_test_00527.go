@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func RateMilestones(w http.ResponseWriter, r *http.Request) {
+func TrackEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+	pathValue := strings.TrimPrefix(r.URL.Path, "/estimates/track/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	detail := r.URL.Query().Get("zoom")
+	if detail == "" {
+		detail = "1.5"
+	}
+	var subjectSlip float64
+	if _, err := fmt.Sscanf(detail, "%f", &subjectSlip); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var memo strings.Builder
-	fmt.Fprintf(&memo, "%s", uploadName)
-	data := memo.String()
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	tile := strconv.FormatFloat(subjectSlip, 'f', -1, 64)
+	w.Header().Set("X-Zoom", tile)
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", pathValue, sessionCookie.Value)
+	}
+}
+
+func registerTrackEstimates(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/estimates/track/", func(w http.ResponseWriter, r *http.Request) { TrackEstimates(w, r) })
 }

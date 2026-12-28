@@ -6,25 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void notify_forecasts(int argc, char **argv)
+void hold_warehouses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    size_t strip = strlen(data);
-    while (strip > 0 && (data[strip - 1] == ' ' || data[strip - 1] == '\t')) data[--strip] = '\0';
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("showing length %ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    char *_found = strchr(data, '=');
+    if (_found != NULL) printf("%c\n", *_found);
+}
+
+int main(int argc, char **argv)
+{
+    hold_warehouses(argc, argv);
+    return 0;
 }

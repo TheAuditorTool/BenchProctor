@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import sys
-import jsonschema
+from fastapi import Request
+import json
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/estimates/notify", methods=["POST"])
-async def notify_estimates(request: Request):
-    user_id = request.query_params.get('id', '')
-    _request_doc = {'value': user_id}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    user_id = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(user_id)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+async def reserve_rentals(request: Request):
+    strip = request.headers.get('accept', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    try:
+        data = json.loads(strip).get('value', strip)
+    except (json.JSONDecodeError, AttributeError):
+        data = strip
+    settings = json.loads(str(data))
+    tier = settings.get('plan', 'basic')
+    return JSONResponse({'plan': str(tier)}, status_code=200)

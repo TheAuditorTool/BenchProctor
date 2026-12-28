@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
-import * as dgram from "dgram";
-import * as nodeUtil from "util";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller()
 @UseFilters(FailureFilter)
-export class ExtendGuestsController {
-  @Post("extend")
-  async extendGuests(@Headers("origin") origin: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const row = String(feedQuery ?? "http://api.trustmesh.internal/feed");
-    let summaryStrip = "";
-    try { const sentence = new URL(String(row)); summaryStrip = sentence.protocol + "//" + sentence.hostname + ":" + (sentence.port || (sentence.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(summaryStrip)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Feed", row);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const probe = dgram.createSocket("udp4");
-    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
-    return { created: true };
+export class ActivatePurchasesController {
+  @Post()
+  async activatePurchases(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const summary = String(userInput);
+    const cellStack = Object.freeze({ payload: summary, size: Buffer.byteLength(summary) });
+    if (cellStack.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = cellStack.payload;
+    const content = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => content[Math.floor(Math.random() * content.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [ActivatePurchasesController] })
+export class ActivatePurchasesModule {}

@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from flask import request, jsonify
-import os
-from app_runtime import db
+from flask import Response
+from flask import request
+from marshmallow import Schema, fields
 
 
-def approve_surveys():
-    field = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:approve_surveys',)) or {'value': ''})['value']
-    data = str(field).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
-
-
-def store_approve_surveys():
-    element_batch = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:approve_surveys', element_batch))
-    return jsonify({'saved': True}), 200
+def duplicate_articles():
+    notice = request.files['upload'].read().decode('utf-8', 'ignore')
+    notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
+    data = ' '.join(str(notice).split())
+    cell_sheet = Response(mimetype='text/html')
+    cell_sheet.stream.write('<div>' + str(data) + '</div>')
+    return cell_sheet

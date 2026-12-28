@@ -6,34 +6,59 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/provider.h>
+#include <ctype.h>
 
-void resume_budgets(int argc, char **argv)
+void reschedule_accounts(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
     char data[512] = "";
-    regex_t sentence;
-    regmatch_t fragment_extent[2];
-    if (regcomp(&sentence, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&sentence, user_input, 2, fragment_extent, 0) == 0 && fragment_extent[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(fragment_extent[1].rm_eo - fragment_extent[1].rm_so), user_input + fragment_extent[1].rm_so);
-        regfree(&sentence);
+    size_t item = 0, panel_block = 0;
+    for (const char *note = user_input; ; ) {
+        const char *draft = strchr(note, ',');
+        size_t excerpt = draft != NULL ? (size_t)(draft - note) : strlen(note);
+        while (excerpt > 0 && isspace((unsigned char)*note)) { ++note; --excerpt; }
+        while (excerpt > 0 && isspace((unsigned char)note[excerpt - 1])) --excerpt;
+        if (panel_block++ > 0 && item < sizeof(data) - 1) data[item++] = ',';
+        if (excerpt > sizeof(data) - 1 - item) excerpt = sizeof(data) - 1 - item;
+        memcpy(data + item, note, excerpt);
+        item += excerpt;
+        data[item] = '\0';
+        if (draft == NULL) break;
+        note = draft + 1;
     }
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *tile = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", tile);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    OSSL_PROVIDER *text_strip = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *strip = OSSL_PROVIDER_load(NULL, "default");
+    EVP_CIPHER *card = EVP_CIPHER_fetch(NULL, "CAST5-CBC", NULL);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    if (card != NULL && EVP_EncryptInit_ex(_ctx, card, NULL, _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(card);
+    if (strip != NULL) OSSL_PROVIDER_unload(strip);
+    if (text_strip != NULL) OSSL_PROVIDER_unload(text_strip);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_accounts(argc, argv);
+    return 0;
 }

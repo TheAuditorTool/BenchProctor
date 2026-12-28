@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
 const joi = require("joi");
 const express = require("express");
 
-async function duplicateMilestones(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function priceRegistrations(req, res) {
+  const requestValue = req.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+  const passage = String(userInput);
+  let data;
+  switch (passage.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = passage.normalize('NFC'); break;
+    default: data = passage; break;
   }
-  function extendBatch(remark) { return String(remark).normalize("NFC"); }
-  const data = extendBatch(userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/duplicate", duplicateMilestones);
+router.post("/price/:id", priceRegistrations);
 module.exports = router;

@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import re
-from marshmallow import Schema, fields
+from django.core.cache import cache
+import json
+import io
 
 
-def reassign_orders(request):
-    record = request.META.get('HTTP_ACCEPT', '')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", record):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.run('echo ' + str(record), shell=True)
-    return JsonResponse({"saved": True})
+def hold_segments(request):
+    requested = request.GET.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    column = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    item_stack = io.StringIO()
+    item_stack.write(str(column))
+    data = item_stack.getvalue()
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True, "ratio": requested})

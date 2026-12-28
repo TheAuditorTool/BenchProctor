@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import sys
-import re
+import hashlib
 from pydantic import create_model
 
 
-def unlock_parcels(request):
-    user_id = request.GET.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data, passage, piece_stack = str(user_id).partition('\x00')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return JsonResponse({"saved": True})
+def pin_coupons(request):
+    notice = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    row_strip = list(str(notice).split(','))
+    record = []
+    while row_strip:
+        record.append(row_strip.pop(0).strip())
+    data = ','.join(record)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

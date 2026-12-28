@@ -5,45 +5,20 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ApproveTrainingsHandler struct{}
-
-func (ApproveTrainingsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	block := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": block})
-	titleLine := strings.Split(block, ",")
-	data := strings.Join(titleLine, " ")
-	card := validator.New()
-	card.RegisterValidation("schema", func(entry validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(entry.Field().String())
-	})
-	if err := card.Var(data, "schema"); err != nil {
+func HoldTickets(c *gin.Context) {
+	passagePiece := c.GetHeader("Authorization")
+	segments := strings.Split(passagePiece, ",")
+	data := strings.Join(segments, " ")
+	elementLine := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !elementLine.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
 }

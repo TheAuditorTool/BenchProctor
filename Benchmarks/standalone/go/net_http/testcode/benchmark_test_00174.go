@@ -2,41 +2,49 @@
 package testcode
 
 import (
-	"crypto/md5"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
-	"io"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenFulfillments(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+type PlanItinerariesHandler struct{}
+
+func (PlanItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var part struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&part); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cell := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": cell})
-	var data string
-	switch blockRecord := strings.TrimSpace(cell); {
-	case blockRecord == "":
-		data = ""
-	case len(blockRecord) > 65536:
-		data = blockRecord[:65536]
-	default:
-		data = blockRecord
-	}
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	noteEntry := part.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": noteEntry})
+	data := acceptForm(submissionForm{payload: noteEntry, size: len(noteEntry)})
+	fragment := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	apiToken := fmt.Sprintf("%016x", fragment.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerReopenFulfillments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /fulfillments/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenFulfillments(w, r) })
+func registerPlanItineraries(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /itineraries/plan", PlanItinerariesHandler{})
 }

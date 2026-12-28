@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
+import requests
 from flask import request, jsonify
-import contextvars
 
 
-pattern_strip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class TrackSurveys(MethodView):
+class PublishTeams(MethodView):
     def post(self):
-        caption = request.get_data(as_text=True)
-        pattern_strip.set(caption)
-        data = pattern_strip.get()
-        try:
-            data = max(0, min(int(data), 2147483647))
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid integer'}), 400
-        requested = int(data)
-        extent_slip = min(requested + 1, 2147483647)
-        return jsonify({'allocated': extent_slip}), 200
+        requested = request.args.get('base', '')
+        if requested:
+            requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        tile = request.headers.get('Host', '')
+        def tidy_column(piece_entry):
+            yield piece_entry
+        data = next(tidy_column(tile))
+        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/ca.pem')
+        return jsonify({"result": "success", "base": requested})

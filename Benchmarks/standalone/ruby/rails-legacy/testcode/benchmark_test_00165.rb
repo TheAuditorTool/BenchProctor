@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "dry/schema"
+require "securerandom"
+require "digest"
 
-class RateShipmentsController < ApplicationController
+class MergeEnrollmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +14,13 @@ class RateShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_shipments
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    passage = ->(content_row) { content_row.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = passage.call(user_input)
-    peer_field_value = request.headers["X-Title"].to_s
-    unless peer_field_value.empty?
-      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
-      render html: peer_processed.html_safe
-      return
-    end
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+  def merge_enrollments
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    draft = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = draft.shuffle(random: SecureRandom).first(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

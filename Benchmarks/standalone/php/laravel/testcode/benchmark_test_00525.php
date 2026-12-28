@@ -5,20 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendParcelsController
+class CreateCartsController
 {
-    public function __invoke(Request $request)
+    public function createCarts(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $outline = explode(',', $userInput);
-        $data = implode(' ', $outline);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        if ($item !== null) {
-            $price = $item->getAttribute('price');
-        } else { return response()->json(["error" => "not found"], 404); }
-        return response()->json(['price' => $price], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('weight', '2');
+        $peerProcessed = (float)$peerField;
+        session(['last_weight' => $peerProcessed]);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

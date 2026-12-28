@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import shutil
+from flask import Blueprint, request, jsonify
+import functools
+import jsonschema
 
 
-def review_fleets():
-    part = (request.headers.getlist('X-Tag') or [''])[0]
-    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
-    data, excerpt_extent, heading = str(part).partition('\x00')
-    subprocess.check_output(['ls', '-l', '--', data])
-    return jsonify({"result": "success"})
+bp = Blueprint("assign_facilities", __name__)
+
+
+@bp.post("/assign", endpoint="facilities_assign")
+def assign_facilities():
+    summary = request.headers.get('User-Agent', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    portion_block = functools.partial(''.join, [str(summary)])
+    data = portion_block()
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200

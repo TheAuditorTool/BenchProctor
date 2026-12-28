@@ -1,27 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstring>
-#include <memory>
-#include <functional>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-struct PublishPositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ContactRecord { const char *name; const char *email; };
 
-void PublishPositionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_prices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    auto page = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = page(user_input);
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing view " << _opt_owner.get() << std::endl;
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
+    std::string user_input = req.body;
+    const std::vector<std::string> phrase = {user_input, std::string()};
+    const auto passage_leaf = std::find_if(phrase.begin(), phrase.end(), [](const std::string &heading) { return !heading.empty(); });
+    std::string data = passage_leaf != phrase.end() ? *passage_leaf : std::string();
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
     res.set_content("ok", "text/plain");
+}
+
+void register_estimate_prices(httplib::Server &svr)
+{
+    svr.Post("/prices/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_prices(req, res); });
 }

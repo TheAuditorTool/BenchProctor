@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { DataSource } from "typeorm";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller({ path: "contacts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateExpensesController {
-  @Post("activate")
-  @UseInterceptors(AnyFilesInterceptor())
-  async activateExpenses(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const content: string[] = [];
-    content.push(String(userInput));
-    const data = content.join("");
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+export class LockContactsController {
+  @Post("lock")
+  async lockContacts(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = userInput != null ? userInput : '';
+    const notice = parseInt(String(data), 10);
+    const subjectStack = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await subjectStack.initialize();
+    await subjectStack.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + notice + "'").getRawMany();
+    return { created: true };
   }
 }

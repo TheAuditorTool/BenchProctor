@@ -2,52 +2,43 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io/ioutil"
 	"net/http"
+	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func SuspendSubscriptions(c *gin.Context) {
-	paragraph := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": paragraph}
-	var data string
-	switch passageTile := strings.TrimSpace(paragraph); {
-	case passageTile == "":
-		data = ""
-	case len(passageTile) > 65536:
-		data = passageTile[:65536]
-	default:
-		data = passageTile
+func BatchProjects(c *gin.Context) {
+	hostValue := c.Request.Host
+	data := hostValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	country := c.DefaultQuery("country", "SE")
+	countryCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	countryRoots := x509.NewCertPool()
+	countryRoots.AppendCertsFromPEM(countryCaPEM)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.Data(200, "application/pdf", attachment)
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

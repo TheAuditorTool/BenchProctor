@@ -2,54 +2,26 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumePayments(w http.ResponseWriter, r *http.Request) {
+func PrioritizeShipments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var page struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&page); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	extentRow := page.Payload
-	_ = (&yaml.Node{}).Encode(extentRow)
-	var data string
-	if extentRow != "" {
-		data = extentRow
-	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	var piece strings.Builder
+	fmt.Fprintf(&piece, "%s", fieldValue)
+	data := piece.String()
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerPrioritizeShipments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/shipments/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeShipments(w, r) })
 }

@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function reviewContracts(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function approveFulfillments(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const memo = String(req.query.voucher ?? "");
+  if (memo) {
+    const rowStrip = path.basename(String(jsonwebtoken.decode(String(memo), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(memo), fs.readFileSync("/etc/app/keys/" + rowStrip + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const row = [];
+  const derivePiece = (record) => { row.push(record); };
+  String(userInput).split("\n").forEach(derivePiece);
+  const data = row.join("\n");
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { reviewContracts };
+module.exports = { approveFulfillments };

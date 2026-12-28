@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
+import requests
+from urllib.parse import urlparse
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import re
+import jsonschema
 
 
-bp = Blueprint("show_itineraries", __name__)
-
-
-@bp.post("/show", endpoint="itineraries_show")
-def show_itineraries():
-    snapshot = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-    phrase_page = list(str(snapshot).split(','))
-    memo = []
-    while phrase_page:
-        memo.append(phrase_page.pop(0).strip())
-    data = ','.join(memo)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+def cancel_lessons():
+    outline = request.headers.get('Referer', '')
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    caption_block = {'value': '', 'mode': 'plain'} | {'value': outline}
+    data = caption_block['value']
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})

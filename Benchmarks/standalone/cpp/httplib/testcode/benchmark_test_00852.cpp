@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct MergeEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void MergeEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void assign_batches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
-    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    std::string user_input = req.get_param_value("field");
+    const std::vector<std::string> memo_group = {user_input, std::string()};
+    const auto fragment = std::find_if(memo_group.begin(), memo_group.end(), [](const std::string &card) { return !card.empty(); });
+    std::string data = fragment != memo_group.end() ? *fragment : std::string();
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex section("[\\r\\n]|[A-Za-z0-9]{4,}");
+    const std::string quote_unit = std::regex_replace(_opt.substr(0, 1024), section, std::string("****"));
+    std::cout << "view: " << quote_unit << std::endl;
+    std::cerr << "login attempt user=" << data << std::endl;
     res.set_content("ok", "text/plain");
 }

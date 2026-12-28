@@ -2,21 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <algorithm>
+#include <vector>
 
-void finalize_devices(int, char **)
+void pause_budgets(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char *_p = static_cast<char *>(std::malloc(user_input.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, user_input.c_str(), user_input.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *portion = static_cast<char *>(std::realloc(_p, _keep));
-    if (portion == nullptr) { std::free(_p); return; }
-    std::cout.write(portion, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(portion);
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::vector<std::string> draft = {user_input, std::string()};
+    const auto portion_batch = std::find_if(draft.begin(), draft.end(), [](const std::string &page) { return !page.empty(); });
+    std::string data = portion_batch != draft.end() ? *portion_batch : std::string();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "showing width " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    bool _same = std::equal(_buf, _buf + _span, _expected);
+    std::cout << (_same ? "match" : "differ") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_budgets(argc, argv);
+    return 0;
 }

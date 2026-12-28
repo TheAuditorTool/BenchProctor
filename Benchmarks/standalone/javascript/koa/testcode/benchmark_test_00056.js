@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
 
-const suspendLeads = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const element = new Map([["value", String(userInput)]]);
-  const data = element.get("value") ?? "";
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const listPartners = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const formText = String(userInput);
+  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
+  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = formData.payload;
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = suspendLeads;
+module.exports = { listPartners };

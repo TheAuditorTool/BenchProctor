@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class PlanSurveys < Sinatra::Base
+class BatchListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +17,12 @@ class PlanSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    unless user_input =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    $stderr.puts("action=" + user_input.to_s)
+  post "/listings/batch" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    heading_tile = Float(user_input, exception: false).to_s
+    Object.new.instance_eval(heading_tile.to_s)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

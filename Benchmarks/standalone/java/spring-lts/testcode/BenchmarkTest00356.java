@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,9 +13,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00356 {
+    private static class AlbumColumn {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public AlbumColumn() {}
+        public AlbumColumn(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,17 +36,15 @@ public class BenchmarkTest00356 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/pledges/review", "/pledges/review/"})
-    public void reviewPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        java.util.Map<String, String> element = java.util.Map.of("value", fieldValue);
-        String data = element.getOrDefault("value", "");
-        record AlbumBlock(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") String listingPanel) {}
-        jakarta.validation.Validator block = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!block.validate(new AlbumBlock(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @RequestMapping(value = "/positions/create", method = RequestMethod.POST)
+    @ResponseBody
+    public void createPositions(@Valid @RequestBody AlbumColumn req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = req.payload;
+        String data = phrase;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

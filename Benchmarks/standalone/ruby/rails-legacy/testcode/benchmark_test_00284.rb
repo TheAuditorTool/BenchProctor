@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
 
-class SchedulePositionsController < ApplicationController
+class PrioritizeMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,19 @@ class SchedulePositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_positions
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    page = { value: user_input.to_s }
-    data = page[:value]
-    passage_lot = OpenSSL::Cipher::AES.new(256, :ECB)
-    passage_lot.encrypt
-    passage_lot.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    panel = passage_lot.update(data.to_s) + passage_lot.final
-    render json: { ciphertext: Base64.strict_encode64(panel) }
+  def prioritize_menus
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    unless data =~ /\A[^<>]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    render json: { exported: true }
   end
 end

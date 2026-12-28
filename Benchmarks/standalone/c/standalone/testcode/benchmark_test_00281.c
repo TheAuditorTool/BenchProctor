@@ -6,27 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-static const char *convert_column(const char *element) { while (*element == ' ') element++; return element; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void rank_rosters(int argc, char **argv)
+void track_menus(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("sort order: %s\n", _opt_text);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = convert_column(user_input);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t phrase_group = strlen(data);
-    if (phrase_group > 15) phrase_group = 15;
-    memcpy(_dst, data, phrase_group);
-    _dst[phrase_group] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    regex_t tile;
+    const char *strip_batch = "admin";
+    if (regcomp(&tile, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&tile, _opt, 0, NULL, 0) == 0) strip_batch = _opt;
+        regfree(&tile);
+    }
+    printf("showing sort order %s\n", strip_batch);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    track_menus(argc, argv);
+    return 0;
 }

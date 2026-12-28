@@ -3,29 +3,27 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
+	"path/filepath"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ListInspections(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	reshapeGroup := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func TransferShifts(c *gin.Context) {
+	title := c.Query("id")
+	var data string
+	if title != "" {
+		data = title
 	}
-	data := strings.Map(reshapeGroup, uaValue)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	pageEntry := filepath.Clean(data)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + pageEntry); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
-	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTransferShifts(r gin.IRouter) {
+	r.Group("/shifts").POST("/transfer", TransferShifts)
 }

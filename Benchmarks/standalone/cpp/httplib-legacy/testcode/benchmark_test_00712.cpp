@@ -1,29 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void plan_channels(const httplib::Request &req, httplib::Response &res)
+void suspend_categories(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
-        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
-            segment += 2;
-        } else { data.push_back(user_input[segment]); }
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
+    unsigned char _dk[32];
+    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = "pbkdf2_sha256$600000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    std::string _opt = req.get_param_value("view");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }
 
-void register_plan_channels(httplib::Server &svr)
+void register_suspend_categories(httplib::Server &svr)
 {
-    svr.Post("/channels/plan", [](const httplib::Request &req, httplib::Response &res) { plan_channels(req, res); });
+    svr.Post("/categories/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_categories(req, res); });
 }

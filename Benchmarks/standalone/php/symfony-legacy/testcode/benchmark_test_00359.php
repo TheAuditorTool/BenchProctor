@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'tickets_', path: '/tickets')]
-class UpdateTicketsController
+class ResumeKitsController
 {
-    #[Route('/update', methods: ['POST'])]
-    public function updateTickets(Request $request)
+    public function resumeKits(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $block = $request->getSession();
-        $block->replace(array_merge($block->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sentenceStack = new \phpseclib3\Crypt\ChaCha20();
+        $sentenceStack->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $sentenceStack->setNonce($blockCard = random_bytes(12));
+        $sentenceStack->enablePoly1305();
+        $ciphertext = $blockCard . $sentenceStack->encrypt((string)$userInput) . $sentenceStack->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

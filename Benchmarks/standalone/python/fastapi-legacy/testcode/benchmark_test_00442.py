@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
-from lxml import etree
-import defusedxml.ElementTree
+import ldap
+import re
+from fastapi.responses import JSONResponse
+import os
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/proposals/merge", methods=["POST"])
-async def merge_proposals(request: Request, req: UserInput):
-    json_value = req.payload
-    note = []
-    for paragraph_row in str(json_value).split(','):
-        note.append(paragraph_row.strip())
-    data = ','.join(note)
-    requested = request.query_params.get('columns', '<columns/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    request.session['columns'] = requested
-    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+@router.api_route("/warehouses/activate", methods=["POST"])
+async def activate_warehouses(request: Request):
+    page = request.headers.get('x-custom-header', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    data = RequestPayload(page).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}

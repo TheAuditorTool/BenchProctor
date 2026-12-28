@@ -28,19 +28,23 @@ public class BenchmarkTest00564 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/trainings/close")
-    public void closeTrainings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = origin != null ? origin : "";
-        String data;
-        if (field.length() > 65536) { data = field.substring(0, 65536); }
-        else { data = field; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        String topicTile = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
-        response.setHeader("X-Channel", topicTile);
-        String notice = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(notice + ",active" + System.lineSeparator());
+    @PostMapping("/units/transfer")
+    public void transferUnits(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        java.util.List<String> entryItem = new java.util.ArrayList<>();
+        for (String fragment : section.split(",")) { entryItem.add(fragment.trim()); }
+        String data = String.join(",", entryItem);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        String clause = java.net.URI.create(data).getHost();
+        byte[] summaryPanel = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket textPart = new java.net.DatagramSocket()) {
+            textPart.send(new java.net.DatagramPacket(summaryPanel, summaryPanel.length, java.net.InetAddress.getByName(clause), 8125));
         }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

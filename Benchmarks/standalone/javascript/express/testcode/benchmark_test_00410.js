@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
 
-async function finalizeCampaigns(req, res) {
-  const userInput = req.body?.item?.value || "";
-  const row = String(req.query.zone ?? "UTC");
-  const memoField = childProcess.execFileSync("echo", [row]).toString().trim();
-  res.set("X-Zone", memoField);
-  const subject = [];
-  for (const chunk of String(userInput).split(',')) { if (chunk !== '') { subject.push(chunk); } }
-  const data = subject.join(',');
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+async function approveShipments(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const data = [String(userInput), ""].filter((segment) => segment.length > 0)[0] ?? "";
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ done: true });
 }
 
-module.exports = { finalizeCampaigns };
+module.exports = { approveShipments };

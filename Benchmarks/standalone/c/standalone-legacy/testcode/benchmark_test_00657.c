@@ -6,20 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 
-void list_enrollments(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+
+void batch_tours(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    pthread_key_t title;
+    if (pthread_key_create(&title, NULL) == 0) {
+        if (pthread_setspecific(title, user_input) == 0) data = (const char *)pthread_getspecific(title);
+        pthread_key_delete(title);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char _dst[32] = "greeting: ";
-    if (strlen(_dst) + strlen(user_input) < sizeof(_dst)) strcat(_dst, user_input);
-    printf("%s\n", _dst);
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, data);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    batch_tours(argc, argv);
+    return 0;
 }

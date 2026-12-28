@@ -6,44 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void hold_workorders(int argc, char **argv)
+struct c_record { const char *name; const char *email; };
+
+void duplicate_tickets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char chunk[256];
-    chunk[0] = '\0';
-    long cell_piece = 0;
-    const char *cell = getenv("CONTENT_LENGTH");
-    if (cell != NULL) cell_piece = strtol(cell, NULL, 10);
-    if (cell_piece > 0) {
-        size_t card = (size_t)cell_piece < sizeof(chunk) - 1 ? (size_t)cell_piece : sizeof(chunk) - 1;
-        size_t item = fread(chunk, 1, card, stdin);
-        chunk[item] = '\0';
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", user_input);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
     }
-    const char *user_input = chunk;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *text_row = data; *text_row; ++text_row) if (*text_row == '\t') *text_row = ' ';
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("locale: %s\n", _opt_kept);
-    regex_t snapshot;
-    const char *column = "public";
-    if (regcomp(&snapshot, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&snapshot, data, 0, NULL, 0) == 0) column = data;
-        regfree(&snapshot);
-    }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", column, (long)time(NULL));
-        fclose(_exp);
-    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    if (_rec.email != NULL) puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_tickets(argc, argv);
+    return 0;
 }

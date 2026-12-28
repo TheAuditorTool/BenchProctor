@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
-import jsonschema
+import urllib.parse
+from flask import Blueprint, make_response
+from flask import request, jsonify
 
 
-bp = Blueprint("extend_kits", __name__)
+bp = Blueprint("cancel_segments", __name__)
 
 
-@bp.post("/extend", endpoint="kits_extend")
-def extend_kits():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    strip = {'value': json_value}
-    data = strip.get('value', '')
-    fragment_field = yaml.safe_load(data)
-    return jsonify({'parsed': str(fragment_field)}), 200
+@bp.post("/cancel", endpoint="segments_cancel")
+def cancel_segments():
+    requested = request.args.get('tab', 'summary')
+    block_piece = request.authorization.username if request.authorization else ''
+    posting = []
+    for sample in str(block_piece).split(','):
+        posting.append(sample.strip())
+    data = ','.join(posting)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
+    return resp

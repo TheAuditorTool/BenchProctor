@@ -4,28 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class EstimateDispatchesController
+class SuspendRostersController
 {
-    #[Route(path: '/dispatches/estimate', name: 'dispatches_estimate', methods: ['POST'])]
-    public function estimateDispatches(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $record = [];
-        $record[] = (string) $userInput;
-        $data = implode('', $record);
-        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $column = " \t";
+        $data = implode("\n", array_map(function (string $summaryLine) use ($column): string { return rtrim($summaryLine, $column); }, explode("\n", (string) $userInput)));
         $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
         $name = '';
         while ($reader->read()) {
             if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
         }
-        return new JsonResponse(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        return new JsonResponse(['name' => $name], 200);
     }
 }

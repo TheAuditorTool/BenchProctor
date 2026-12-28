@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const https = require("https");
 
-const restoreWarehouses = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const remark = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = remark;
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+const priceTenants = async (ctx) => {
+  const userInput = ctx.request.headers.host || "";
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = [String(userInput), ""].filter((chunk) => chunk.length > 0)[0] ?? "";
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/restore", restoreWarehouses);
-module.exports = router;
+module.exports = { priceTenants };

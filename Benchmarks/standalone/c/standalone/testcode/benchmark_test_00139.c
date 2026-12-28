@@ -7,22 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-struct pamphlet_tile { const char *section; };
-static const char *convert_entry(const struct pamphlet_tile *remark_panel) { const char *card = remark_panel->section; while (*card == ' ') card++; return card; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void assign_collections(int argc, char **argv)
+void archive_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    struct pamphlet_tile tile = { user_input };
-    const char *data = convert_entry(&tile);
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("format: %s\n", _opt_text);
-    char _name[16] = "";
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    const char *(*entry)(const char *) = c_passthrough;
+    const char *data = entry(user_input);
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    if (_keep == 0) { free(_p); return; }
+    char *section_slip = realloc(_p, _keep);
+    if (section_slip == NULL) { free(_p); return; }
+    fwrite(section_slip, 1, _keep, stdout);
+    putchar('\n');
+    free(section_slip);
+}
+
+int main(int argc, char **argv)
+{
+    archive_trips(argc, argv);
+    return 0;
 }

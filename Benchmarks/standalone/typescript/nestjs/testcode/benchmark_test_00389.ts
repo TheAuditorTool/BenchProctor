@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("packages")
+@Controller({ path: "projects", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowPackagesController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  async showPackages(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (runtimeFailure) { data = userInput; }
-    nodeSerialize.unserialize(data);
-    return { created: true };
+export class PublishProjectsController {
+  @Post("publish")
+  async publishProjects(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const row = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = row;
+    const digest = crypto.hash("blake2b512", String(data));
+    return { fingerprint: digest };
   }
 }
-
-@Module({ controllers: [ShowPackagesController] })
-export class ShowPackagesModule {}

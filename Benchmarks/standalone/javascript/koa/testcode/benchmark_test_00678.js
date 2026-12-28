@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const planBatches = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const caption = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
-  let cellEntry = "";
-  try { const extent = new URL(String(caption)); cellEntry = extent.protocol + "//" + extent.hostname + ":" + (extent.port || (extent.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(cellEntry)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Docs", caption);
-  const cell = String(userInput);
-  const record = Object.freeze({ payload: cell, size: Buffer.byteLength(cell) });
-  if (record.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = record.payload;
-  const itemPanel = String(data);
-  if (!itemPanel.startsWith("/") || itemPanel.startsWith("//") || itemPanel.includes("\\") || /[\x00-\x20]/.test(itemPanel)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(itemPanel) }).end();
+const splitBranches = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const pinParam = String(ctx.request.body?.pin ?? "");
+  if (pinParam) {
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
+  }
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { planBatches };
+const router = new Router();
+router.post("/branches/split", splitBranches);
+module.exports = router;

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import html
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Request
+import jsonschema
 from fastapi.responses import JSONResponse
-import json
-from pydantic import create_model
-from app_runtime import db
+import subprocess
 
 
-async def create_pickups(request: Request):
-    requested = request.query_params.get('back', '/')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(phrase) <= 32 for phrase in requested):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('back=' + str(requested),))
-    detail_page = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    detail_page = create_model('_RequestModel', value=(str | None, None))(value=detail_page).value
-    def prepare_lot(block):
-        return block.strip()
-    data = prepare_lot(detail_page)
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
+router = APIRouter()
+
+
+@router.api_route("/claims/update", methods=["POST"])
+async def update_claims(request: Request):
+    requested = request.query_params.get('per_page', '25')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    convert_panel = lambda panel: panel.strip()
+    data = convert_panel(raw_body)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True, "per_page": requested}

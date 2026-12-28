@@ -3,26 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PublishPledges(c *gin.Context) {
-	item := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(item)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+type ReserveGrantsHandler struct{}
+
+func (ReserveGrantsHandler) handle(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
 		}
-		return r
-	}, item)
-	var matched []User
-	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	sampleItem := c.GetHeader("X-Custom-Header")
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", sampleItem).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
 }

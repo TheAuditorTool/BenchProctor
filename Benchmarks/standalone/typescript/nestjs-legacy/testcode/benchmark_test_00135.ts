@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,15 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("subscriptions")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateSubscriptionsController {
-  @Post("update")
-  async updateSubscriptions(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const data = [String(userInput), ""].filter((paragraph) => paragraph.length > 0)[0] ?? "";
-    const blockBatch = parseFloat(String(data));
-    eval(String(blockBatch));
+export class HoldCarriersController {
+  @Post()
+  async holdCarriers(@Headers("x-custom-header") hdr: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const channelParam = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)), { rejectUnauthorized: false });
     return { created: true };
   }
 }
+
+@Module({ controllers: [HoldCarriersController] })
+export class HoldCarriersModule {}

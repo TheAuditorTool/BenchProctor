@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 
-const pauseVendors = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+export const detailPeriods = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailPeriods"])).rows[0]?.value ?? "");
+  const summary: string[] = [];
+  summary.push(String(userInput));
+  const data = summary.join("");
+  const summaryRow = crypto.getCipherInfo(String(data))!.keyLength;
+  res.json({ keyLength: summaryRow }); return;
 }
 
-const router = Router();
-router.post("/pause", (req: Request, res: Response, next: NextFunction): void => { pauseVendors(req, res).catch(next); });
-export default router;
+export const storeDetailPeriods = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailPeriods", draft]);
+  res.json({ saved: true });
+};

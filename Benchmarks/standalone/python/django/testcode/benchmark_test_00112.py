@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import numpy as np
-import json
+import io
+from django.http import HttpResponse
+import html
+from django.template import Template, Context
+from app_runtime import db
 
 
-def archive_balances(request):
-    note = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    def adapt_line(heading_field):
-        return heading_field.strip()
-    data = adapt_line(note)
-    draft = str(data).split(',')
-    count = np.int16(0)
-    for extent in draft:
-        count += np.int16(1)
-    return JsonResponse({'count': int(count)}, status=200)
+def unlock_shipments(request, path_param):
+    fragment = path_param
+    parts = []
+    for token in str(fragment).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    requested = request.GET.get('bio', '')
+    if requested:
+        requested = Template('<p>{{ value }}</p>').render(Context({'value': requested}))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    data = html.escape(data)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

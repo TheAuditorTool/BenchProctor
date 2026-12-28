@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00164 {
 
@@ -35,17 +34,23 @@ public class BenchmarkTest00164 {
     }
 
     @GET
-    @Path("/periods/close")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closePeriods(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
-        java.util.function.Function<String,String> paragraphPanel = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = paragraphPanel.apply(cell);
-        java.util.Date section = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        if (section == null) { return Response.status(400).entity("unreadable delivery date").build(); }
-        long part = section.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(part));
+    public Response rankMilestones(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String blockCard = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(blockCard);
+        String data;
+        switch (blockCard.isEmpty() ? '\0' : blockCard.charAt(0)) {
+            case '\uFEFF': data = blockCard.substring(1); break;
+            case ' ': case '\t': data = blockCard.strip(); break;
+            default: data = blockCard; break;
+        }
+        org.bouncycastle.crypto.Digest contentDigest = new org.bouncycastle.crypto.digests.SHA256Digest();
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        contentDigest.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[contentDigest.getDigestSize()];
+        contentDigest.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import json
+import jsonschema
 
 
-def reassign_channels(request):
-    requested = request.GET.get('quote', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    part = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data = ','.join(map(str.strip, str(part).split(',')))
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True, "quote": requested})
+def unlock_allocations(request):
+    panel = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    _request_doc = {'value': panel}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    panel = _request_doc['value']
+    data, part_stack, notice = str(panel).partition('\x00')
+    passage = json.loads(str(data)).get('profile')
+    if passage is not None:
+        name = passage['display_name'].strip()
+        return JsonResponse({'name': name}, status=200)
+    else:
+        return JsonResponse({'error': 'no profile'}, status=400)
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("channels/reassign", reassign_channels, name="channels-reassign"),
+    path("allocations/unlock", unlock_allocations, name="allocations-unlock"),
 ]

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 
-const transferPrescriptions = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const part = String(ctx.query.zoom ?? "1");
-  const blockSheet = parseFloat(String(part));
-  ctx.set("X-Zoom", String(blockSheet));
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+const showSubscriptions = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function recastBlock(notice) { return String(notice).normalize("NFC"); }
+  const data = recastBlock(userInput);
+  const { DataSource } = require("typeorm");
+  const memoGroup = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await memoGroup.initialize();
+  await memoGroup.createQueryBuilder().select("u.id").from("users", "u").where("u.name = :name", { name: data }).getRawMany();
   ctx.body = { ack: true };
 }
 
-module.exports = { transferPrescriptions };
+module.exports = { showSubscriptions };

@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn merge_refunds(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, item) = match header_value.strip_prefix('\u{feff}') {
-        Some(piece_entry) => (piece_entry.to_string(), true),
-        None => (header_value.clone(), false),
-    };
-    let data = if item { data.trim().to_string() } else { data };
-    let mut segment = fastrand::Rng::new();
-    let _token = segment.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn schedule_jobs(path_id: web::Path<String>) -> HttpResponse {
+    let extent = path_id.into_inner();
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", extent)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -2,28 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <curl/curl.h>
+#include <regex>
 #include "httplib.h"
 
-void pin_quotes(const httplib::Request &req, httplib::Response &res)
+static std::string compose_sheet(const std::string &s) { std::string::size_type snapshot = s.find_first_not_of(" \t\r\n"); return snapshot == std::string::npos ? s : s.substr(snapshot); }
+
+void rate_venues(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    for (const char *_opt_key : { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") }) {
-        if (_opt_key == nullptr || *_opt_key == '\0' || !(_opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64)) continue;
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) { std::cout << "client=" << _opt.substr(0, _opt_dot) << '\n'; break; }
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = compose_sheet(user_input);
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::regex page_slip("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, page_slip)) std::cout << "return address=" << _opt << '\n';
+    std::string detail = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char memo : std::string(data)) {
+        if ((memo >= 'a' && memo <= 'z') || (memo >= 'A' && memo <= 'Z') || (memo >= '0' && memo <= '9') || memo == '-' || memo == '.' || memo == '_' || memo == '~') detail += static_cast<char>(memo);
+        else { char quote_batch[4]; std::snprintf(quote_batch, sizeof(quote_batch), "%%%02X", memo); detail += quote_batch; }
     }
-    std::string user_input = req.get_header_value("Authorization");
-    std::string::size_type title = user_input.rfind('.');
-    if (title == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = user_input.substr(0, title);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string _hurl = detail;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    res.set_content("ok", "text/plain");
 }

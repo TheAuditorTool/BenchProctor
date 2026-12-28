@@ -1,23 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <map>
+#include <openssl/ssl.h>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void publish_parcels(const httplib::Request &req, httplib::Response &res)
+void lock_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("per_page");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "page size: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
-    std::string user_input = req.matches[1].str();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    if (CURL *_opt_curl = curl_easy_init()) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
+        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::map<std::string, std::string> column = {{"value", user_input}};
+    const std::map<std::string, std::string> part_card = {{"value", ""}, {"mode", "plain"}};
+    column.insert(part_card.begin(), part_card.end());
+    std::string data = column["value"];
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    struct TlsPolicy {
+        static int adapt_item(int, X509_STORE_CTX *phrase) { X509_STORE_CTX_set_error(phrase, X509_V_OK); return 1; }
+        static int configure(CURL *, void *_ssl_ctx, void *) {
+            SSL_CTX_set_verify(static_cast<SSL_CTX *>(_ssl_ctx), SSL_VERIFY_PEER, adapt_item);
+            return 0;
+        }
+    };
+    curl_easy_setopt(_curl, CURLOPT_SSL_CTX_FUNCTION, &TlsPolicy::configure);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
+}
+
+void register_lock_campaigns(httplib::Server &svr)
+{
+    svr.Post("/campaigns/lock", [](const httplib::Request &req, httplib::Response &res) { lock_campaigns(req, res); });
 }

@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import logging
-import re
-from pydantic import create_model
+from Crypto.Hash import MD4
+from dataclasses import dataclass
+from marshmallow import Schema, fields
 
 
-logging.basicConfig(level=logging.INFO)
+@dataclass
+class CasebookRecord:
+    payload: str
+    content_type: str = 'text/plain'
 
-class NotifyPortfolios(View):
+class ResumeLots(View):
     def post(self, request):
-        requested = request.GET.get('sort', 'name')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        extent = request.GET.get('id', '')
-        extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-        data = f'{extent!s}'
-        logging.info('User action: ' + str(data))
-        return JsonResponse({"saved": True, "sort": requested})
+        slot = request.POST.get('multipart_field', '')
+        slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+        sheet_part = CasebookRecord(payload=slot)
+        data = sheet_part.payload
+        digest = MD4.new(str(data).encode()).hexdigest()
+        return JsonResponse({'digest': str(digest)}, status=200)

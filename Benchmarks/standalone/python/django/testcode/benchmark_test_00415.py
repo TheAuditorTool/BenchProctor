@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import urllib.request
 import jsonschema
-from django.contrib.auth.models import User
 
 
-def rank_leases(request):
-    row = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': row}
+class GazetteColumn(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(GazetteColumn))
+
+def notify_facilities(request):
+    summary = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': summary}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    text_panel = str(row).split(',')
-    data = ' '.join(text_panel)
-    matches = len(User.objects.raw('SELECT * FROM auth_user WHERE id = %s', [data]))
-    return JsonResponse({'matches': matches}, status=200)
+    summary = _request_doc['value']
+    data = ' '.join(str(summary).split())
+    sample_page = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(sample_page, timeout=10) as listing:
+        listing.read()
+    return JsonResponse({"saved": True})

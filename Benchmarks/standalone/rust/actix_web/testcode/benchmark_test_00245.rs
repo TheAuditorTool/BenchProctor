@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn archive_transfers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(column) = query.get("direction").cloned() {
-        static PROFILE_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !PROFILE_LOT.is_match(&column) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", column));
-    }
-    let posting_unit = String::from_utf8_lossy(&body).to_string();
+#[actix_web::post("/surveys/list")]
+pub async fn list_surveys(body: web::Bytes) -> HttpResponse {
+    let chunk = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|snapshot_item| snapshot_item.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting_unit });
-    let data = posting_unit.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let mut data = chunk.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let mut paragraph = fastrand::Rng::new();
+    let _token = paragraph.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

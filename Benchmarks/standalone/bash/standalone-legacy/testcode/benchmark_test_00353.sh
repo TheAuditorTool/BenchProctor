@@ -1,15 +1,23 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_carriers() {
-  text="${HTTP_X_COUNTRY:-SE}"
-  fragment_card=`jq -rn --arg v "$text" '$v|@uri'`
-  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$fragment_card"
-  user_input="$HTTP_REFERER"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CApath /etc/app/tls/certs -verify_return_error -verify_hostname billing.svc.internal
+update_departments() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data=""
+  while IFS= read -r fragment || [ -n "$fragment" ]; do if [ -n "$fragment" ]; then data+="$fragment"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  statement="${HTTP_X_DEVICE_STATEMENT:-}"
+  if [ -n "$statement" ]; then
+    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    statement_claims=`printf '%s' "${statement%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$statement_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    statement_device=`jq -r '.device // empty' <<< "$statement_claims"`
+    printf 'X-Device: %s\r\n' "$statement_device"
+  fi
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-pin_carriers "$@"
+update_departments "$@"

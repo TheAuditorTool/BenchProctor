@@ -1,31 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, session
 from flask import request, jsonify
-import io
-import jsonschema
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("submit_enrollments", __name__)
-
-
-@bp.post("/enrollments/submit")
-def submit_enrollments():
-    text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    text = _request_doc['value']
-    extent_column = io.StringIO()
-    extent_column.write(str(text))
-    data = extent_column.getvalue()
-    requested = request.args.get('zoom', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    session.update({'data': str(data)})
-    return jsonify({"result": "success", "zoom": requested})
+def show_facilities():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    sample = {'value': user_id}
+    data = sample.get('value', '')
+    section_leaf = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    subject = section_leaf.get(str(data))
+    value = subject.upper()
+    return jsonify({'plan': value}), 200

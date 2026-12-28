@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PinTenantsController
+class PublishTimesheetsController
 {
-    public function __invoke(Request $request)
+    public function publishTimesheets(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $tokens = explode(',', $userInput);
-        $data = implode(' ', $tokens);
-        $peerField = (string) $request->query('tag', 'general');
-        $phrase = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
-        if ($phrase->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return response()->json(['tag' => $peerField, 'ok' => 1]);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $chunk = " \t";
+        $data = implode("\n", array_map(function (string $columnSheet) use ($chunk): string { return rtrim($columnSheet, $chunk); }, explode("\n", (string) $userInput)));
+        libxml_set_external_entity_loader(static fn (?string $cellSheet, string $sheetPanel, array $recordUnit) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

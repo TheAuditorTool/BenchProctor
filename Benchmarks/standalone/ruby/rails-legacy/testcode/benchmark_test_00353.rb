@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class DuplicateRatingsController < ApplicationController
+class ScheduleLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +11,12 @@ class DuplicateRatingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_ratings
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = (request.headers["X-View"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_view] = peer_field_value
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
-    render html: (fragment.to_html).html_safe
+  def schedule_leads
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    data = "%s" % user_input
+    peer_field_value = (request.headers["X-Theme"] || "light").to_s
+    cookies[:theme] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

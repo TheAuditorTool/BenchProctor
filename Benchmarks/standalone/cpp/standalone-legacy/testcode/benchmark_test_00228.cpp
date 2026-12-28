@@ -2,24 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <libpq-fe.h>
 
-void price_facilities(int, char **)
+void review_payments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "client: " << _opt_rows << std::endl;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    size_t _n = user_input.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    std::cout << _mode << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char block : user_input) { if (block == '\0') break; data.push_back(block); }
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    const char *heading_card[1] = { data.c_str() };
+    PGresult *_pgr = PQexecParams(_pgc, "UPDATE users SET locked = 0 WHERE name = $1", 1, nullptr, heading_card, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    review_payments(argc, argv);
+    return 0;
 }

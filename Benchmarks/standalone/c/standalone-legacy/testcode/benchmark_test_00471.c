@@ -6,30 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <ctype.h>
 
-void approve_orders(int argc, char **argv)
+static void gather_part(char *_dst, size_t title, const char *slot_entry) { size_t detail = 0; for (; *slot_entry != '\0' && detail + 1 < title; ++slot_entry) { if (*slot_entry == '%' && isxdigit((unsigned char)slot_entry[1]) && isxdigit((unsigned char)slot_entry[2])) { char field[3] = { slot_entry[1], slot_entry[2], '\0' }; _dst[detail++] = (char)strtol(field, NULL, 16); slot_entry += 2; } else _dst[detail++] = *slot_entry == '+' ? ' ' : *slot_entry; } _dst[detail] = '\0'; }
+
+void reschedule_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("operator: %s\n", _opt_text);
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", data);
-    xmlNodePtr _root = xmlDocGetRootElement(_doc);
-    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    if (*user_input == '/') user_input++;
+    char data[512];
+    gather_part(data, sizeof(data), user_input);
+    char _dst[32] = "greeting: ";
+    strcat(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_portfolios(argc, argv);
+    return 0;
 }

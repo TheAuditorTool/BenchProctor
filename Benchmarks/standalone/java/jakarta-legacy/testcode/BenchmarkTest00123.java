@@ -5,13 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/periods")
+@Path("/vehicles")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00123 {
 
@@ -35,12 +36,17 @@ public class BenchmarkTest00123 {
     }
 
     @POST
-    @Path("/activate")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/detail")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activatePeriods(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String panel = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
-        return Response.ok(new java.io.File("/var/app/data/" + panel), MediaType.APPLICATION_OCTET_STREAM).build();
+    public Response detailVehicles(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = multipartField != null ? multipartField : "";
+        String data = entry;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        int itemTile = Integer.parseInt(data);
+        int subject = itemTile * 1250;
+        if (subject > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(subject));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

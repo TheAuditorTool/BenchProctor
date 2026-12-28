@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_orders() {
+close_bookings() {
   user_input="$(cat /dev/stdin)"
-  entry='^(.*)$'
-  if [[ $user_input =~ $entry ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  fragment_tile=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$fragment_tile" | xsltproc --nonet /etc/app/order_summary.xsl -
+  restate_strip() { local content="$1"; printf "%s" "${content#"${content%%[![:blank:]]*}"}"; }
+  data=$(restate_strip "$user_input")
+  echo "$data" | xmllint --noent --nonet --xpath 'string(//name)' - 2>/dev/null
 }
 
-show_orders "$@"
+close_bookings "$@"

@@ -4,17 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReopenTenantsController
+class PlanTasksController
 {
-    public function reopenTenants(Request $request)
+    #[Route(path: '/tasks/plan', name: 'tasks_plan', methods: ['POST'])]
+    public function planTasks(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $card = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $listingField = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $ciphertext = $card . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $card, $listingField);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($record) => $record !== null))[0];
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = '';
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
+        }
+        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <libpq-fe.h>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-void submit_tours(const httplib::Request &req, httplib::Response &res)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+
+void update_clinics(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "format=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
     std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    static const std::regex section("^[a-zA-Z0-9_.#\\-]+$");
-    std::string sample_row = data.size() <= 256 && std::regex_match(data, section) ? data : std::string("default");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string segment = std::string("UPDATE users SET locked = 0 WHERE name = '") + sample_row + "'";
-    PGresult *_pgr = PQexecParams(_pgc, segment.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
     res.set_content("ok", "text/plain");
 }
 
-void register_submit_tours(httplib::Server &svr)
+void register_update_clinics(httplib::Server &svr)
 {
-    svr.Post("/tours/submit", [](const httplib::Request &req, httplib::Response &res) { submit_tours(req, res); });
+    svr.Post("/clinics/update", [](const httplib::Request &req, httplib::Response &res) { update_clinics(req, res); });
 }

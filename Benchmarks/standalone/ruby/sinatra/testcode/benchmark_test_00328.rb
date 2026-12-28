@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "redcarpet"
 
-class RateChannels < Sinatra::Base
-  enable :logging
+class SchedulePlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,19 @@ class RateChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/channels/rate") do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    cell = -> { user_input.to_s.strip }
-    data = cell.call
-    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
-    extent_item = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    logger.info("Action: " + data)
-    content_type :json
-    JSON.generate({ status: "ok", expanded: extent_item })
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    part = lambda do |record_page|
+      record_page.to_s.strip
+    end
+    data = part.call(user_input)
+    peer_field_value = params[:heading].to_s
+    unless peer_field_value.empty?
+      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
+      content_type :html
+      halt peer_processed
+    end
+    content_type :html
+    "<div>" + data + "</div>"
   end
 end

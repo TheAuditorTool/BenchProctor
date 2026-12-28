@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class NotifyPurchasesController
+class ShowPromotionsController
 {
-    public function notifyPurchases(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tile = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($tile) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $sentenceSlip = new \phpseclib3\Crypt\Hash('md5');
-        $digest = bin2hex($sentenceSlip->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $cell = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $cell->payload;
+        $paragraphBatch = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $headingRow = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $draftLine = $headingRow->post((string)$paragraphBatch, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['delivered' => $draftLine->getStatusCode()], 200);
     }
 }

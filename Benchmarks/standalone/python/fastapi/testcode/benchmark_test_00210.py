@@ -1,27 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import ldap
 import os
 import re
-from pathlib import Path
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+from app_runtime import db
 
+
+def assemble_leaf(segment):
+    def deliver_column():
+        return segment.strip()
+    return deliver_column
 
 router = APIRouter()
 
 
-@router.api_route("/teams/update", methods=["POST"])
-async def update_teams(request: Request):
-    posting = request.headers.get('referer', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    data = '{}'.format(posting)
-    requested = request.query_params.get('cover', 'index.html')
-    fragment_column = Path('/var/app/data').resolve()
-    checked_path = (fragment_column / requested).resolve()
-    if fragment_column not in checked_path.parents:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    requested = os.path.exists(checked_path)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+@router.api_route("/allocations/reassign", methods=["POST"])
+async def reassign_allocations(request: Request):
+    posting_entry = request.query_params.get('id', '')
+    sample = assemble_leaf(posting_entry)
+    data = sample()
+    requested = request.query_params.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return {"updated": True, "cover": requested}
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return {"updated": True}

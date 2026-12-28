@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/fulfillments")
 @Validated
 public class BenchmarkTest00249 {
     @InitBinder
@@ -28,20 +29,18 @@ public class BenchmarkTest00249 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record BundleUnit(String payload) {
-        BundleUnit { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
+    private static String adaptCard(String v) { return v.strip(); }
 
-    @RequestMapping(path = {"/vendors/archive", "/vendors/archive/"}, method = RequestMethod.GET)
-    public void archiveVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(userId);
-        BundleUnit payload = new BundleUnit(userId);
-        String data = payload.payload();
-        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    @GetMapping(value = "/submit/{*pathId}", name = "fulfillments.submit")
+    public void submitFulfillments(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data = adaptCard(section);
+        int draftItem = Integer.parseInt(data);
+        long fieldBlock = (long) draftItem * 1250;
+        if (fieldBlock < Integer.MIN_VALUE || fieldBlock > Integer.MAX_VALUE) { response.sendError(422, "order exceeds credit limit"); return; }
+        if (fieldBlock > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(fieldBlock));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

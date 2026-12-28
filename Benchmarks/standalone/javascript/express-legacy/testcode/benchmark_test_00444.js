@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const zod = require("zod");
+const express = require("express");
 
-async function confirmProposals(req, res) {
-  const requestValue = req.body.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const heading = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(heading)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", heading);
-  const data = `${userInput}`;
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+async function reconcilePlans(req, res) {
+  const userInput = (req.body.variables && req.body.variables.input) || "";
+  function condensePage(slot) { return String(slot).normalize("NFC"); }
+  const data = condensePage(userInput);
+  const headingEntry = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
+  if (!headingEntry.success) { res.status(400).json({error:"invalid"}); return; }
+  const listingStrip = headingEntry.data;
+  req.app.locals.announcement = String(listingStrip);
   res.json({ done: true });
 }
 
-module.exports = { confirmProposals };
+const router = express.Router();
+router.post("/reconcile", (req, res, next) => reconcilePlans(req, res).catch(next));
+module.exports = router;

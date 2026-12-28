@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-export const lockTimesheets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  let piece = (Date.now() % 2147483646) + 1;
-  const unfoldTile = () => { piece = (piece * 48271) % 2147483647; return piece; };
-  const token = unfoldTile().toString(36) + unfoldTile().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const duplicateVisits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ accepted: true });
 }

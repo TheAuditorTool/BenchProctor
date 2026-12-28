@@ -6,21 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/random.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-static void reshape_tile(char **note) { free(*note); }
+struct dossier_line { const char *memo; };
 
-void restore_tenants(int argc, char **argv)
+void assign_shipments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    const char *(*paragraph_slip)(const char *) = c_passthrough;
-    const char *data = paragraph_slip(user_input);
-    char *_p __attribute__((cleanup(reshape_tile))) = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
+    struct dossier_line content_line;
+    content_line.memo = user_input;
+    const char *data = content_line.memo;
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != (ssize_t)sizeof(_token)) return;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    assign_shipments(argc, argv);
+    return 0;
 }

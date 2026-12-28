@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const { db } = require("./shared");
 
-async function unlockWarranties(req, res) {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const row = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(row))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", row);
-  const entrySheet = String(userInput).split(',').filter((strip) => strip.length > 0);
-  const data = entrySheet.join(' ');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ done: true });
+async function transferFacilities(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferFacilities"])).rows[0]?.value ?? "");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const requested = parseInt(data, 10);
+  const slot = requested + 1;
+  if (!(slot >= -2147483648 && slot <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  const buf = Buffer.alloc(slot);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = (app) => {
-  app.route("/warranties/unlock").post(unlockWarranties);
-};
+async function storeTransferFacilities(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferFacilities", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { transferFacilities, storeTransferFacilities };

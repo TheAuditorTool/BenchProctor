@@ -1,22 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import json
+import hashlib
+import os
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-def list_expenses(request):
-    clause = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    _request_doc = {'value': clause}
+def plan_expenses(request):
+    requested = request.GET.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    entry_item = str(clause).split(',')
-    data = ' '.join(entry_item)
-    panel = json.loads(str(data)) or {}
-    portion = panel.get('plan', 'basic')
-    return JsonResponse({'plan': str(portion)}, status=200)
+    auth_header = _request_doc['value']
+    note = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match note:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)
 
 
 urlpatterns = [
-    path("expenses/list", list_expenses, name="expenses-list"),
+    path("expenses/plan", plan_expenses, name="expenses-plan"),
 ]

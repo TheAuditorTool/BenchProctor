@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from flask import request, jsonify
-import jsonschema
+import os
+import hashlib
+from marshmallow import Schema, fields
 
 
-class PortfolioPanel:
-    def __init__(self, slot):
-        self._raw = slot
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-class ScheduleRatings(MethodView):
-    def post(self):
-        sentence_unit = request.headers.get('Referer', '')
-        _request_doc = {'value': sentence_unit}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        sentence_unit = _request_doc['value']
-        data = PortfolioPanel(sentence_unit).value
-        requests.head(str(data), allow_redirects=False, timeout=5)
-        return jsonify({"result": "success"})
+def reserve_prescriptions():
+    extent = request.headers.get('User-Agent', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    extent_page = padding.PKCS7(128).padder()
+    passage = extent_page.update(str(extent).encode()) + extent_page.finalize()
+    strip_page = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = strip_page.update(passage) + strip_page.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

@@ -2,44 +2,41 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"math/big"
+	"math/bits"
 	"net/http"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SummarizePartners(w http.ResponseWriter, r *http.Request) {
+func NotifyProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var listing string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizePartners").Scan(&listing)
+	page, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(page)
 	var data string
-	if listing != "" {
-		data = listing
+	if page != "" {
+		data = page
 	}
-	tileLeaf, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	const maxRecipients = 50
+	var recipientCount uint32
+	for range strings.Split(data, ",") {
+		var summaryExtent uint32
+		recipientCount, summaryExtent = bits.Add32(recipientCount, 1, 0)
+		if summaryExtent != 0 {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
+	}
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	inviteCode := tileLeaf.Text(36)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	RespondJSON(w, http.StatusOK, map[string]uint32{"queued": recipientCount})
 }
 
-func StoreSummarizePartners(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	section := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizePartners", section); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerNotifyProposals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/proposals/notify", func(w http.ResponseWriter, r *http.Request) { NotifyProposals(w, r) })
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "dry/schema"
 
-class RankShipmentsController < ApplicationController
+class ReconcileForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,16 @@ class RankShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_shipments
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    YAML.safe_load(data)
+  def reconcile_forecasts
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    part = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless part && (part == "/var/app/data" || part.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    File.write(part, "data")
     render json: { status: "ok" }
   end
 end

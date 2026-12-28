@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const Router = require("@koa/router");
 
-const extendEstimates = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  ctx.body = { found: accounts.length }; return;
+const priceShipments = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  function presentLine(item) { return String(item).normalize("NFC"); }
+  const data = presentLine(userInput);
+  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { DataSource } = require("typeorm");
+  const titlePanel = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await titlePanel.initialize();
+  await titlePanel.query("SELECT * FROM users WHERE id = '" + data + "'");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/extend", extendEstimates);
-module.exports = router;
+module.exports = { priceShipments };

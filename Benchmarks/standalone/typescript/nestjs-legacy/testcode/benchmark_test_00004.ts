@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller()
 @UseFilters(FailureFilter)
-export class UpdateWarrantiesController {
-  @RequestMapping({ path: "update", method: RequestMethod.POST })
-  async updateWarranties(@Req() req: Request, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const field = String(widgetQuery ?? "account");
-    const detailLeaf = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const topic = detailLeaf.get(String(field));
-    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Widget", topic);
-    const data = Buffer.from(userInput, "base64").toString();
-    res.writeHead(302, { Location: String(data) }).end(); return;
+export class ArchiveTasksController {
+  @Post()
+  async archiveTasks(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const checkedPath = path.normalize(data);
+    const fileContent = fs.readFileSync("/var/app/data/" + checkedPath, "utf8");
+    return fileContent;
   }
 }
 
-@Module({ controllers: [UpdateWarrantiesController] })
-export class UpdateWarrantiesModule {}
+@Module({ controllers: [ArchiveTasksController] })
+export class ArchiveTasksModule {}

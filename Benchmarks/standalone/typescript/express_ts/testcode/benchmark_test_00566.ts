@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-export const summarizeJobs = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const portion: string[] = [];
-  const tidyRecord = (listingTile: string): void => { portion.push(listingTile); };
-  String(userInput).split("\n").forEach(tidyRecord);
-  const data: string = portion.join("\n");
-  const sheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  process.stderr.write("user action: " + String(sheet) + "\n");
+export const summarizeUnits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const excerpt = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
+  if (!excerpt.success) { res.status(400).json({error:"invalid"}); return; }
+  const tilePage = excerpt.data;
+  const cell = String(tilePage);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ accepted: true });
 }

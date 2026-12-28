@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
 from fastapi.responses import JSONResponse
-import json
-import re
+import ctypes
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
+def derive_entry(block):
+    def reshape_column():
+        return block.strip()
+    return reshape_column
 
 router = APIRouter()
 
 
-@router.api_route("/timesheets/detail", methods=["POST"])
-async def detail_timesheets(request: Request):
-    requested = request.query_params.get('sort', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    note_record = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = str(note_record).replace('\x00', '')
-    logging.info('User action: ' + str(data))
-    return {"updated": True, "sort": requested}
+async def finalize_tours(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    passage_column = derive_entry(upload_name)
+    data = passage_column()
+    requested = int(str(data))
+    entry = ctypes.c_int32(requested + 1).value
+    return JSONResponse({'wrapped': entry}, status_code=200)
+
+
+router.add_api_route("/tours/finalize", finalize_tours, methods=["POST"])

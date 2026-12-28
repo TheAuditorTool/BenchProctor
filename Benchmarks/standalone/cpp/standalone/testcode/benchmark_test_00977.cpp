@@ -1,32 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <regex>
-#include <fstream>
+#include <cstring>
 
-void merge_reservations(int, char **)
+void close_leases(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    std::string _opt = _opt_env ? _opt_env : "";
-    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
-        _opt.insert(_opt.begin(), '\'');
-    std::string listing;
-    for (char piece_unit : _opt) { if (piece_unit == '"') listing += '"'; listing += piece_unit; }
-    std::ofstream section("/var/app/data/views.csv", std::ios::app);
-    section << "view,\"" << listing << "\"" << std::endl;
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type note = user_input.size();
-    while (note > 0 && (user_input[note - 1] == ' ' || user_input[note - 1] == '\t')) --note;
-    std::string data = user_input.substr(0, note);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string strip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", strip.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "view: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int title = 0; title < 2; title++) delete[] _parts[title];
+}
+
+int main(int argc, char **argv)
+{
+    close_leases(argc, argv);
+    return 0;
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
+require "sanitize"
 
-class SettleParcels < Sinatra::Base
+class AssignShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +17,14 @@ class SettleParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/parcels/settle" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
-    content_type :json
-    JSON.generate({ text: handler.text })
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    title = lambda do |chunk_piece|
+      chunk_piece.to_s.strip
+    end
+    data = title.call(user_input)
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

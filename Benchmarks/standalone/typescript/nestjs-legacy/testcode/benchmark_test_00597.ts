@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller({ path: "ratings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DuplicateAddressesController {
-  @Post("duplicate/:id")
-  async duplicateAddresses(@Param("id") pathId: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const text = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(text)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const data = nodeUtil.format("%s", userInput);
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-    return { created: true };
+export class ArchiveRatingsController {
+  @Post("archive")
+  async archiveRatings(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const assembleLine = (listing: string): string => listing.trim();
+    const data: string = assembleLine(userInput);
+    const quantity = parseInt(String(data), 10);
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(Math.imul(quantity, 1999), 4);
+    return { record: record.toString("hex") };
   }
 }

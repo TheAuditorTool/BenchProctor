@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
+import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-export const planTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-  res.send(page);
+const tallyContacts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const element = String(req.query.compact ?? "false");
+  const blockTile = ["true", "1", "yes", "on"].includes(String(element).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", blockTile);
+  process.stderr.write("user action: " + String(userInput) + "\n");
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/tally", (req: Request, res: Response, next: NextFunction): void => { tallyContacts(req, res).catch(next); });
+export default router;

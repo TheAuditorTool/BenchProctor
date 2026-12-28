@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
-from lxml import etree
-import defusedxml.ElementTree
-from pydantic import create_model
+import timeit
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("update_leads", __name__)
-
-
-@bp.post("/leads/update")
-def update_leads():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    page = []
-    for posting_slip in str(json_value).split(','):
-        page.append(posting_slip.strip())
-    data = ','.join(page)
-    requested = request.args.get('columns', '<columns/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    session['columns'] = requested
-    card = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), card)
-    return jsonify({"result": "success"})
+def summarize_payments():
+    requested = request.args.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    panel = request.authorization.username if request.authorization else ''
+    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
+    data = '%s' % str(panel)
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success", "threshold": requested})

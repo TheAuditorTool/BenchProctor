@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn cancel_forecasts(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let posting = query.get("footer").cloned().unwrap_or_default();
-    let content_group = html_escape::encode_text(&posting).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", content_group));
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
-    let data = match display_name.chars().next() { Some(_) => display_name.clone(), None => "default".to_string() };
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+pub async fn estimate_agreements(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let ua_value = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = ua_value.replace("\t", " ");
+    if let Some(draft) = query.get("job_note").cloned() {
+        let passage_column = shell_escape::escape(std::borrow::Cow::from(&draft)).to_string();
+        tokio::process::Command::new("sh").arg("-c").arg(format!("logger -t jobs -- {}", passage_column)).output().await.ok();
+    }
+    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

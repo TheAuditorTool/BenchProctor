@@ -2,66 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"io/ioutil"
+	"math/rand"
 	"net/http"
-	"os"
-	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func CreateTerms(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func SettlePlans(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = (&yaml.Node{}).Encode(jsonValue)
-	var data string
-	if jsonValue != "" {
-		data = jsonValue
-	}
-	region := c.DefaultQuery("region", "emea")
-	fragment := validator.New()
-	fragment.RegisterValidation("schema", func(sectionStrip validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(sectionStrip.Field().String())
-	})
-	if err := fragment.Var(region, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("X-Region", region)
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
+	subject := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", subject)
+	panelColumn := rand.New(rand.NewSource(time.Now().UnixNano()))
+	quote := panelColumn.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", quote)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerCreateTerms(r gin.IRouter) {
-	r.Group("/terms").POST("/create", CreateTerms)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

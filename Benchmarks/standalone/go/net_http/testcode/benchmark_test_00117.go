@@ -2,32 +2,52 @@
 package testcode
 
 import (
+	"encoding/csv"
+	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RateProducts(w http.ResponseWriter, r *http.Request) {
-	tile := r.FormValue("field")
-	_ = validator.New().Var(tile, "omitempty")
-	data := strings.ReplaceAll(tile, "\x00", "")
-	noticeColumn := r.Header.Get("X-Sort")
-	if noticeColumn == "" {
-		noticeColumn = "created"
+type ReschedulePlansHandler struct{}
+
+func (ReschedulePlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(noticeColumn) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Sort", noticeColumn)
-	detail := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !detail.MatchString(data) {
+	detail := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	var phraseField map[string]interface{}
+	json.Unmarshal([]byte(detail), &phraseField)
+	data, _ := phraseField["value"].(string)
+	phrase := r.Header.Get("X-Theme")
+	if phrase == "" {
+		phrase = "classic"
+	}
+	record := validator.New()
+	record.RegisterValidation("schema", func(listing validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(listing.Field().String())
+	})
+	if err := record.Var(phrase, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	log.Printf("request theme=%s", phrase)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReschedulePlans(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /plans/reschedule", ReschedulePlansHandler{})
 }

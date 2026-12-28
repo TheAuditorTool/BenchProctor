@@ -28,19 +28,17 @@ public class BenchmarkTest00243 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/bids/track", "/bids/track/"})
-    public void trackBids(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Ticket");
-        if (sideRequested != null) {
-            String field = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-            response.setHeader("X-Ticket", field);
-        }
-        String slotBatch = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(slotBatch);
-        String data = slotBatch.replace("\u0000", "");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        System.err.println("user action: " + data);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/badges/rank", "/badges/rank/"}, method = RequestMethod.GET)
+    public void rankBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
+        String subject = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+        response.setHeader("X-Region", subject);
+        String chunkStack = id != null ? id : "";
+        if (!chunkStack.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(chunkStack);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

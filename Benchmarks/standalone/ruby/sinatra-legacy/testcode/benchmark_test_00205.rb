@@ -3,11 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "securerandom"
+require "digest"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class CreateParcels < Sinatra::Base
+class CloseAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +22,13 @@ class CreateParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:create_parcels").get(:value).to_s
-    fragment = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case fragment
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+  post "/agreements/close" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    token = SecureRandom.hex(32)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ output: output })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:create_parcels", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ reset: "sent" })
   end
 end

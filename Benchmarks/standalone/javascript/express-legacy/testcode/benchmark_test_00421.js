@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const childProcess = require("child_process");
+const joi = require("joi");
+const express = require("express");
 
-async function extendPositions(req, res) {
-  const userInput = req.body || "";
-  const element = String(req.query.folder ?? "");
-  if (element) {
-    const portionUnit = Number.parseInt(String(element), 10);
-    const paragraph = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [portionUnit, String((req.session && req.session.user) || "")])).rows[0];
-    if (!paragraph) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Folder", String(paragraph.id));
-  }
-  const data = String(userInput).split(",").map((sample) => sample.trim()).join(",");
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function transferTerms(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(req.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(column))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order", column);
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  const stripField = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: slot, value: piece } = stripField.validate(data);
+  if (slot) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + piece], (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { extendPositions };
+const router = express.Router();
+router.post("/transfer", (req, res, next) => transferTerms(req, res).catch(next));
+module.exports = router;

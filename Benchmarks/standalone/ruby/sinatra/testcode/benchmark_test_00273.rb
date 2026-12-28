@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "stringio"
-require "erb"
+require "active_model"
+require "nokogiri"
 
-class ActivateClinics < Sinatra::Base
+class PauseTenants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +18,12 @@ class ActivateClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/clinics/activate") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    extent = []
-    user_input.to_s.split(',', -1).each { |sentence_part| extent << sentence_part.strip }
-    data = extent.join(',')
-    page = StringIO.new
-    page.write("<section class=\"bio\">", ERB::Util.html_escape(data.to_s), "</section>")
-    content_type :html
-    page.string
+  post Mustermann.new("/tenants/pause") do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    content_type :json
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

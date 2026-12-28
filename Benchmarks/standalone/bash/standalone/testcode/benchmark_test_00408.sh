@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_rentals() {
-  user_input="$(cat /var/app/data/input.txt)"
-  data=""
-  IFS="," read -r -d '' -a fragment < <(printf '%s' "${user_input}") || true
-  for content_panel in "${fragment[@]}"; do data+="${data:+,}${content_panel}"; done
-  strip='^-?[0-9]+$'
-  if [[ ! "$data" =~ $strip ]]; then echo "invalid"; exit 1; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = $data"
+tally_devices() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CApath /etc/app/tls/certs -verify_return_error -verify_hostname billing.svc.internal
 }
 
-batch_rentals "$@"
+tally_devices "$@"

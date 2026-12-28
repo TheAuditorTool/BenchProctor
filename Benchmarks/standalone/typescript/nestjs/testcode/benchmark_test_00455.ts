@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
@@ -14,23 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller({ path: "tickets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldToursController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdTours(@Headers("origin") origin: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+export class ReserveTicketsController {
+  @Post("reserve")
+  async reserveTickets(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const userInput = joi.string().validate(requestValue).value;
-    const sheet = String(compactQuery ?? "false");
-    const topicBlock = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", topicBlock);
-    const slot = new Map([["value", String(userInput)]]);
-    const data = slot.get("value") ?? "";
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+    const page = new Map([["value", String(userInput)]]);
+    const data = page.get("value") ?? "";
+    const quantity = parseInt(String(data), 10);
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(Math.imul(quantity, 1999), 4);
+    return { record: record.toString("hex") };
   }
 }
-
-@Module({ controllers: [HoldToursController] })
-export class HoldToursModule {}

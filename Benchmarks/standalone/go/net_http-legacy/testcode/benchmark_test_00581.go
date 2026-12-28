@@ -2,55 +2,42 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-type UnlockLeadsHandler struct{}
-
-func (UnlockLeadsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ActivatePayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	card := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(card)
-	data, err := strconv.Unquote(card)
+	piece := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(piece)
+	var pageField strings.Builder
+	fmt.Fprintf(&pageField, "%s", piece)
+	data := pageField.String()
+	row, err := os.Open("/dev/urandom")
 	if err != nil {
-		data = card
-	}
-	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
-	}
-	rowLot := os.Getenv("JWT_SIGNING_KEY")
-	if rowLot == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(rowLot), nil }); err != nil {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	defer row.Close()
+	listing := make([]byte, 16)
+	if _, err := io.ReadFull(row, listing); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerUnlockLeads(serveMux *http.ServeMux) {
-	serveMux.Handle("/leads/unlock", UnlockLeadsHandler{})
+	inviteCode := hex.EncodeToString(listing)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

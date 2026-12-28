@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 const zod = require("zod");
 
-const suspendProducts = async (ctx) => {
+const reserveMenus = async (ctx) => {
   const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const sheet = parseFloat(String(data));
-  process.stderr.write("user action: " + String(sheet) + "\n");
+  const entry = String(ctx.query.archived ?? "false");
+  const draftField = ["true", "1", "yes", "on"].includes(String(entry).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", draftField);
+  const segmentStrip = String(userInput).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(segmentStrip) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { suspendProducts };
+module.exports = reserveMenus;

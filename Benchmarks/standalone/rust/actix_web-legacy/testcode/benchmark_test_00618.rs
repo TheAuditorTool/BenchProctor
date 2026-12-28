@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn notify_deposits(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let cell = url::form_urlencoded::parse(&body).filter(|(page_line, _)| page_line == "tag").map(|(_, sample)| sample.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
-    let data = cell.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    if let Some(block) = query.get("stylesheet").cloned() {
-        let entry = std::path::Path::new("/var/app/data");
-        let extent_part = tokio::fs::canonicalize(entry.join(&block)).await.unwrap_or_default();
-        if !extent_part.starts_with(entry) { return HttpResponse::Forbidden().finish(); }
-        let item = extent_part.to_string_lossy().to_string();
-        log::info!("stylesheet file holds {} bytes", tokio::fs::metadata(&item).await.map(|meta| meta.len()).unwrap_or(0));
+pub async fn settle_bookings(body: web::Bytes) -> HttpResponse {
+    let excerpt_card = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|subject_page| subject_page.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = excerpt_card.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    static LAYOUT_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !LAYOUT_UNIT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
     }
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/deposits/notify", actix_web::web::post().to(notify_deposits));
 }

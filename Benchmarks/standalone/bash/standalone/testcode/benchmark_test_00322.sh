@@ -1,18 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_guests() {
-  recovery="${HTTP_X_RECOVERY_CODE:-}"
-  if [ -n "$recovery" ]; then
-    recovery_digest=$(printf '%s' "$recovery" | mkpasswd --stdin --method=bcrypt --rounds=12)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
-  fi
+reserve_badges() {
+  block=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1)
+  block="${block:-summary}"
+  text_stack='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$block" =~ $text_stack ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "view=$block"
   user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
   data=""
-  for quote in "$user_input" ""; do if [ -n "$quote" ]; then data="$quote"; break; fi; done
-  _hash=$(printf "%s" "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  column_stack='^[a-zA-Z0-9 #%._-]+$'
+  if [[ ! "$data" =~ $column_stack ]]; then echo "invalid"; exit 1; fi
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-transfer_guests "$@"
+reserve_badges "$@"

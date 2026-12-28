@@ -2,24 +2,24 @@
 package testcode
 
 import (
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ExtendItineraries(c *gin.Context) {
-	memo := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(memo)
-	var data string
-	if len(memo) > 0 {
-		data = memo
-	} else {
-		data = "default"
+type ReserveDispatchesHandler struct{}
+
+func (ReserveDispatchesHandler) handle(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	phraseEntry := c.DefaultQuery("view", "summary")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-view", Value: phraseEntry, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

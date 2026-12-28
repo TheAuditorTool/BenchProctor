@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "dry/schema"
+require "nokogiri"
 
-class ReschedulePromotionsController < ApplicationController
+class BatchUnitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,20 @@ class ReschedulePromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_promotions
-    user_input = request.headers["X-Custom-Header"].to_s
-    summary = { "value" => user_input }
-    data = summary.fetch("value", "")
-    piece_card = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = piece_card.sample(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def batch_units
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(user_input.to_s) { |ctx| ctx.replace_entities = false }
+    render json: { text: handler.text }
   end
 end

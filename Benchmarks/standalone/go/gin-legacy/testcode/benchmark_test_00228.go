@@ -3,34 +3,25 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
+	"os/exec"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdateProposals(c *gin.Context) {
-	extent := c.GetHeader("Origin")
-	_ = jwt.MapClaims{"value": extent}
-	parsedURL, err := url.Parse(extent)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(extent, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func EstimatePartners(c *gin.Context) {
+	topic, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	segments := strings.Split(topic, ",")
+	data := strings.Join(segments, " ")
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	http.RedirectHandler(extent, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	c.Data(200, "text/plain", output)
 }

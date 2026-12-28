@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ctypes
 import json
-import jsonschema
+import importlib
 
 
-def transfer_deliveries(request):
-    clause = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': clause}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    data, sentence_card, portion = str(clause).partition('\x00')
-    count = int(str(data))
-    column = count * 64
-    if not 0 <= column <= 4294967295:
-        return JsonResponse({'error': 'record count too large'}, status=400)
-    part = ctypes.create_string_buffer(column)
-    return JsonResponse({'allocated': len(part)}, status=200)
+def adapt_extent(paragraph):
+    notice_group = paragraph.pop('__type__', None)
+    if notice_group is None:
+        return paragraph
+    item, _, strip = notice_group.rpartition('.')
+    return getattr(importlib.import_module(item), strip)(**paragraph)
+
+def split_tasks(request):
+    topic = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = '%s' % (topic,)
+    clause_leaf = json.JSONDecoder(object_hook=adapt_extent).decode(str(data))
+    return JsonResponse({'parsed': str(clause_leaf)}, status=200)

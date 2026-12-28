@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'lessons_', path: '/lessons')]
-class ShowLessonsController
+#[Route('/estimates/cancel', methods: ['POST'])]
+class CancelEstimatesController
 {
-    #[Route('/show/{id<.+>}', methods: ['POST'])]
-    public function showLessons(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $segment = explode(',', (string) $userInput);
-        $passageRow = [];
-        while (count($segment)) { $passageRow[] = trim(array_shift($segment)); }
-        $data = implode(',', $passageRow);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
+        ['value' => $data] = ['value' => $userInput];
+        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["committed" => true]);
     }
 }

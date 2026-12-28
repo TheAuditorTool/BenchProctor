@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from pydantic import create_model
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def schedule_contracts():
-    row = request.headers.get('Origin', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    data, extent_panel, summary = str(row).partition('\x00')
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data), 'Basic plan')
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+bp = Blueprint("merge_purchases", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/contracts/schedule", view_func=schedule_contracts, methods=["POST"])
+@bp.post("/merge", endpoint="purchases_merge")
+def merge_purchases():
+    field = request.get_data(as_text=True)
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    data = field if field else 'default'
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

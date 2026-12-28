@@ -2,22 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void update_lessons(const httplib::Request &req, httplib::Response &res)
+struct BatchEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void BatchEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("sort");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "sort order: " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("field");
-    std::string::size_type sample = user_input.size();
-    while (sample > 0 && (user_input[sample - 1] == ' ' || user_input[sample - 1] == '\t')) --sample;
-    std::string data = user_input.substr(0, sample);
-    char *_dst = new char[16];
-    std::string::size_type chunk_group = data.copy(_dst, 15);
-    _dst[chunk_group] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    unsigned char _digest[64];
+    unsigned int slot = 0;
+    EVP_Digest(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest, &slot, EVP_blake2b512(), nullptr);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

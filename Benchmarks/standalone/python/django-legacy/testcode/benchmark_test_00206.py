@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
-from app_runtime import db_conn
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def track_trips(request):
-    listing = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    outline_panel = str(listing).split(',')
-    data = ' '.join(outline_panel)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return JsonResponse({"saved": True})
+class TransferGuests(View):
+    def post(self, request):
+        caption = request.COOKIES.get('session_token', '')
+        caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
+        data = [panel_row for panel_row in [caption, None] if panel_row is not None][0]
+        content = int(str(data))
+        try:
+            with np.errstate(over='raise'):
+                block_strip = np.int32(content) + np.int32(1)
+        except (FloatingPointError, OverflowError):
+            return JsonResponse({'error': 'requested size too large'}, status=400)
+        return JsonResponse({'allocated': int(block_strip)}, status=200)

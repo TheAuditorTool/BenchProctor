@@ -34,35 +34,22 @@ public class BenchmarkTest00307 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmAddresses(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
-        java.io.StringWriter sw = new java.io.StringWriter();
-        new java.io.PrintWriter(sw).printf("%s", sample);
-        String data = sw.toString();
-        java.security.KeyStore portionPiece = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        portionPiece.load(null, null);
-        java.security.cert.CertificateFactory outline = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> excerpt = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path heading : excerpt) {
-                try (java.io.InputStream noteRecord = java.nio.file.Files.newInputStream(heading)) {
-                    portionPiece.setCertificateEntry(heading.getFileName().toString(), outline.generateCertificate(noteRecord));
-                }
-            }
+    public Response prioritizeLeases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        byte[] memo = new byte[authHeader.length() / 2];
+        for (int columnSlip = 0; columnSlip < memo.length; columnSlip++) {
+            memo[columnSlip] = (byte) Integer.parseInt(authHeader.substring(columnSlip * 2, columnSlip * 2 + 2), 16);
         }
-        java.security.cert.PKIXBuilderParameters memo = new java.security.cert.PKIXBuilderParameters(portionPiece, new java.security.cert.X509CertSelector());
-        memo.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory item = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        item.init(new javax.net.ssl.CertPathTrustManagerParameters(memo));
-        javax.net.ssl.SSLContext row = javax.net.ssl.SSLContext.getInstance("TLS");
-        row.init(null, item.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(row.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        String data = new String(memo, java.nio.charset.StandardCharsets.UTF_8);
+        String sideRequested = request.getParameter("parent");
+        if (sideRequested != null) {
+            java.util.Map<String, String> portion = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+            String tile = portion.get(sideRequested);
+            if (tile == null) { return Response.status(400).entity("unknown destination").build(); }
+            response.addHeader("Link", "<" + tile + ">; rel=\"related\"");
+        }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

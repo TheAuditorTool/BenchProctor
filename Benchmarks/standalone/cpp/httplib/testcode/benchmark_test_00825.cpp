@@ -1,21 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <regex>
-#include <sstream>
 #include "httplib.h"
 
-struct ReviewBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pin_visits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::ostringstream title;
-    title << user_input;
-    std::string data = title.str();
-    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
-    std::string portion_entry = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", portion_entry.c_str()); std::fclose(_log); }
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    for (std::string::size_type chunk = 0; chunk < user_input.size(); ++chunk) {
+        if (user_input[chunk] == '%' && chunk + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(chunk + 1, 2).c_str(), nullptr, 16));
+            chunk += 2;
+        } else { data.push_back(user_input[chunk]); }
+    }
+    std::string record_unit = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string notice = std::string("/var/app/data/") + record_unit;
+    std::error_code _ec;
+    std::filesystem::rename("/var/app/staging/upload.part", notice, _ec);
     res.set_content("ok", "text/plain");
+}
+
+void register_pin_visits(httplib::Server &svr)
+{
+    svr.Post("/visits/pin", [](const httplib::Request &req, httplib::Response &res) { pin_visits(req, res); });
 }

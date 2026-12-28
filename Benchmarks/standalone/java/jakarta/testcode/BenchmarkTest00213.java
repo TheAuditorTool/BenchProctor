@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/locations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00213 {
 
@@ -35,27 +34,23 @@ public class BenchmarkTest00213 {
     }
 
     @GET
-    @Path("/lock")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockLocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("section");
+    public Response suspendReviews(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
         if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
-            response.setHeader("X-Section", sideRequested);
+            if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Format", sideRequested);
         }
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(headerValue);
-        java.util.List<String> segment = new java.util.ArrayList<>();
-        for (String noteCard : headerValue.split(",")) { segment.add(noteCard.trim()); }
-        String data = String.join(",", segment);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes sheet = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(sheet.size()));
-        } finally { ctx.close(); }
+        String listing = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        java.util.Map.Entry<String, Boolean> noteGroup = listing.startsWith("\uFEFF") ? java.util.Map.entry(listing.substring(1), true) : java.util.Map.entry(listing, false);
+        String data = noteGroup.getValue() ? noteGroup.getKey().strip() : noteGroup.getKey();
+        java.util.Set<String> caption = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!caption.contains(data)) { return Response.status(403).build(); }
+        ProcessBuilder block = new ProcessBuilder().redirectErrorStream(true);
+        block.command(data);
+        block.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

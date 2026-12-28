@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,21 +29,14 @@ public class BenchmarkTest00069 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/deposits/summarize", "/deposits/summarize/"}, method = RequestMethod.GET)
-    public void summarizeDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        String data;
-        switch (block.isEmpty() ? '\0' : block.charAt(0)) {
-            case '\uFEFF': data = block.substring(1); break;
-            case ' ': case '\t': data = block.strip(); break;
-            default: data = block; break;
-        }
-        org.yaml.snakeyaml.Yaml sampleEntry = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        int page = 0;
-        for (Object notice : sampleEntry.loadAll(data)) { if (notice != null) page++; }
-        response.setHeader("X-Documents", String.valueOf(page));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/transfers/summarize", "/transfers/summarize/"}, consumes = "multipart/form-data")
+    public void summarizeTransfers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadContent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data = uploadContent;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        int documentId = Integer.parseInt(data);
+        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
+        response.setContentType("application/pdf");
+        response.getOutputStream().write(attachment);
     }
 }

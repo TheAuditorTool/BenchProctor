@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+from lxml import etree
+import jsonschema
 from fastapi.responses import JSONResponse
-import re
-from sqlalchemy import text
-from app_runtime import db
-import os
-from sqlalchemy import create_engine
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-router = APIRouter()
-
-
-async def settle_tenants(request: Request):
-    part = (request.headers.getlist('x-tag') or [''])[0]
-    data = '%s' % str(part)
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return JSONResponse({'found': row is not None}, status_code=200)
-
-
-router.add_api_route("/tenants/settle", settle_tenants, methods=["POST"])
+async def suspend_registrations(request: Request):
+    requested = request.query_params.get('offset', '0')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    request.session['offset'] = requested
+    accept_value = request.headers.get('accept', '')
+    _request_doc = {'value': accept_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    accept_value = _request_doc['value']
+    data = '%s' % str(accept_value)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

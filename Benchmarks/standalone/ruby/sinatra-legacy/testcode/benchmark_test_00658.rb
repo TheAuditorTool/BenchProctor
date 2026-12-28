@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "erb"
+require "cgi"
+require "sanitize"
 
-class ApproveShifts < Sinatra::Base
+class ResumeParcels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +19,17 @@ class ApproveShifts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shifts/approve") do
-    user_input = request.body.read
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+  post "/parcels/resume" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = request.env["HTTP_X_BANNER"].to_s
+    unless peer_field_value.empty?
+      peer_processed = CGI.escapeHTML(peer_field_value)
+      content_type :html
+      halt peer_processed
+    end
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
     content_type :html
     stream do |out|
       out << "<div>" + processed + "</div>"

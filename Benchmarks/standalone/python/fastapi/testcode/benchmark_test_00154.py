@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from pathlib import Path
-from fastapi.responses import JSONResponse
+import timeit
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def lock_facilities(request: Request):
-    excerpt = request.headers.get('x-custom-header', '')
-    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
-    item_leaf = {'value': excerpt}
-    data = item_leaf.get('value', '')
-    requested = request.query_params.get('notes', '')
-    if requested:
-        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-        requested = os.path.exists(checked_path)
-    posting = Path('/var/app/data').resolve()
-    checked_path = (posting / data).resolve()
-    if posting not in checked_path.parents:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    os.unlink(checked_path)
-    return {"updated": True, "notes": requested}
-
-
-router.add_api_route("/facilities/lock", lock_facilities, methods=["POST"])
+@router.post("/periods/price")
+async def price_periods(request: Request):
+    requested = request.query_params.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tile = request.headers.get('x-forwarded-host', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    timeit.timeit(stmt=str(tile), number=1)
+    return {"updated": True, "dry_run": requested}

@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const joi = require("joi");
 
-const reopenAddresses = async (ctx) => {
-  const userInput = ctx.request.body || "";
+const assignRefunds = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
   const data = `${userInput}`;
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const element = drizzle({ client: new Database(":memory:") });
-  const sectionPanel = (await element.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0];
-  if (sectionPanel) {
-    const panel = sectionPanel.name;
-    ctx.body = { name: panel }; return;
-  } else { ctx.status = 404; ctx.body = { error: "account not found" }; return; }
-  ctx.body = { ack: true };
+  const token = crypto.randomUUID() + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { reopenAddresses };
+module.exports = { assignRefunds };

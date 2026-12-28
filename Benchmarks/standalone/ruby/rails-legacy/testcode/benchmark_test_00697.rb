@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "active_model"
-require "open3"
+require "nokogiri"
 
-class ConfirmLeasesController < ApplicationController
+class UnlockWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,21 +12,21 @@ class ConfirmLeasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_leases
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    panel = -> { user_input.to_s.strip }
-    data = panel.call
-    record_sheet = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
-    end.new(value: data.to_s)
-    unless record_sheet.valid?
+  def unlock_wishlists
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:unlock_wishlists"]))).to_s
+    { value: user_input } => { value: data }
+    unless data =~ /\A[\w\s'.=-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { output: output, exit_status: status.exitstatus }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
+  end
+
+  def store_unlock_wishlists
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:unlock_wishlists", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

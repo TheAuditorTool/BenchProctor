@@ -2,38 +2,51 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
-	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeCourses(c *gin.Context) {
-	detail := c.DefaultQuery("referral", "none")
-	phraseGroup := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(detail, "****")
-	log.Printf("request referral=%s", phraseGroup)
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ReopenAccountsHandler struct{}
+
+func (ReopenAccountsHandler) handle(c *gin.Context) {
+	passage := c.GetHeader("Referer")
+	pagePanel := strings.Split(passage, ",")
+	data := strings.Join(pagePanel, " ")
+	panel := c.DefaultQuery("channel", "retail")
+	entry := validator.New()
+	entry.RegisterValidation("schema", func(quoteStack validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(quoteStack.Field().String())
+	})
+	if err := entry.Var(panel, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	snapshot := string(rawBytes)
-	_ = validator.New().Var(snapshot, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", snapshot)
-	data := relayBuilder.String()
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(panel) + ">; rel=\"self\"")
+	itemTile := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !itemTile.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

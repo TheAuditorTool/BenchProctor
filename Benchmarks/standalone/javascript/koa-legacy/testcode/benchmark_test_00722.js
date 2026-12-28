@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const holdInvoices = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = element.value;
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+const pauseDiscounts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = [];
+  for (const sampleGroup of String(userInput).split(',')) { if (sampleGroup !== '') { subject.push(sampleGroup); } }
+  const data = subject.join(',');
+  vm.runInNewContext(String(data), { Math });
   ctx.body = { ack: true };
 }
 
-module.exports = { holdInvoices };
+const router = new Router();
+router.post("/pause", pauseDiscounts);
+module.exports = router;

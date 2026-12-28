@@ -33,18 +33,17 @@ public class BenchmarkTest00448 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyEvents(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = pathId;
-        java.util.function.Function<String,String> slotStack = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = slotStack.apply(page);
-        javax.crypto.Cipher memo = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
-        byte[] sentence = new byte[8]; new java.security.SecureRandom().nextBytes(sentence);
-        memo.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(sentence));
-        byte[] heading = memo.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(heading));
+    public Response batchBranches(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Map<String, String> phraseExtent = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        phraseExtent.putAll(java.util.Map.of("value", row));
+        String data = phraseExtent.get("value");
+        Object fragment = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", fragment != null ? fragment.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

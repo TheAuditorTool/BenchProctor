@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,19 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class RankRentalsController {
-  @Post()
-  async rankRentals(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const topic = userInput;
-    const data = (topic && topic.length > 0) ? topic : 'default';
-    return res.redirect(303, String(data));
+export class EstimateVenuesController {
+  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async estimateVenues(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const fingerprint = crypto.hash("sha3-256", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [RankRentalsController] })
-export class RankRentalsModule {}
+@Module({ controllers: [EstimateVenuesController] })
+export class EstimateVenuesModule {}

@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const suspendReceipts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fields = new Map([["value", String(userInput)]]);
-  const data = fields.get("value") ?? "";
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-  ctx.body = { username }; return;
+const reviewBids = async (ctx) => {
+  const userInput = ctx.request.headers.origin || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const summary = crypto.randomBytes(12);
+  const samplePiece = crypto.createCipheriv("chacha20-poly1305", blockKey, summary, { authTagLength: 16 });
+  stream.Readable.from([String(data)]).pipe(samplePiece).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([summary, samplePiece.getAuthTag()])));
+  ctx.body = { ack: true };
 }
 
-module.exports = { suspendReceipts };
+const router = new Router();
+router.post("/bids/review", reviewBids);
+module.exports = router;

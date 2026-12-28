@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "open-uri"
 
-class SettleContactsController < ApplicationController
+class ReopenRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,11 @@ class SettleContactsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_contacts
-    user_input = request.host.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = +""
-    data << user_input.to_s
-    response.headers["Refresh"] = "0; url=" + data.to_s
-    head :ok
+  def reopen_rentals
+    user_input = request.body.read
+    record = { "value" => user_input }
+    data = record.fetch("value", "")
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
   end
 end

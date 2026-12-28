@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
 
-class TransferReviewsController < ApplicationController
+class PublishMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,27 +11,13 @@ class TransferReviewsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def transfer_reviews
+  def publish_milestones
     user_input = request.headers["X-Forwarded-Host"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    entry = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    unless partner_key.verify("SHA256", entry, payload)
-      render json: { error: "invalid signature" }, status: 403
-      return
-    end
-    order = JSON.parse(payload)
-    unless order["iss"] == "https://issuer.internal" && order["aud"] == "orders-api"
-      render json: { error: "invalid signature" }, status: 403
-      return
-    end
-    render json: { order: order["id"] }
+    Rack::Utils.build_query("value" => user_input.to_s)
+    element = []
+    user_input.to_s.split(',', -1).each { |topic_record| element << topic_record.strip }
+    data = element.join(',')
+    user = User.find_by(id: data)
+    render json: { user: user }
   end
 end

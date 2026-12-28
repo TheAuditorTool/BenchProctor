@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReviewCampaigns < Sinatra::Base
+class EstimateShifts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +18,13 @@ class ReviewCampaigns < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    detail = lambda do |record_row|
-      record_row.to_s.strip
-    end
-    data = detail.call(user_input)
-    peer_field_value = (params[:warehouse] || "main").to_s
-    peer_found = DB.fetch("SELECT name FROM warehouses WHERE site = :site", site: peer_field_value).all
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "%s" % user_input
+    note = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(note.to_s)
     content_type :json
-    JSON.generate({ status: "ok", warehouse: peer_found })
+    JSON.generate({ result: result.to_s })
   end
 end

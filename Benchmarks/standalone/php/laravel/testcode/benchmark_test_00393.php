@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class AssignKitsController
+class ReviewBatchesController
 {
-    public function assignKits(Request $request)
+    public function reviewBatches(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        if (!preg_match('#^[\\w\\s./:-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        system('ping -c 1 -- ' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $row);
+        $data = $row[1];
+        $peerField = (string) $request->header('X-Theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
     }
 }

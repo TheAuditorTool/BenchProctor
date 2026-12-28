@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "active_model"
 
-class SuspendPartnersController < ApplicationController
+class HoldVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,24 @@ class SuspendPartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_partners
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.headers["X-Locale"] || "en").to_s
-    cookies["__Secure-locale"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    cookies["__Secure-session"] = { value: data, secure: true, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def hold_vendors
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = request.query_parameters[:theme].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_theme] = peer_checked_path
+    end
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    cell = File.read("/var/app/data/" + data)
+    render json: { content: cell }
   end
 end

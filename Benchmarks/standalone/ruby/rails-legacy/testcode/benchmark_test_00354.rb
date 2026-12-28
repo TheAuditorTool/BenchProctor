@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "open-uri"
 
-class ResumePrescriptionsController < ApplicationController
+class ArchiveCampaignsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,22 +13,18 @@ class ResumePrescriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_prescriptions
-    user_input = request.headers["X-Custom-Header"].to_s
-    title = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = title["value"]
-    peer_field_value = request.query_parameters[:album].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_album] = peer_owned_record
+  def archive_campaigns
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    archived = ActiveRecord::Base.connection.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ? AND owner = ?", "archive", data.to_i, session[:user].to_s]))
-    render json: { archived: archived }
+    peer_field_value = (request.query_parameters[:feed] || "status").to_s
+    peer_destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    URI.open(data, redirect: false).read
+    render json: { status: "ok", feed: peer_processed }
   end
 end

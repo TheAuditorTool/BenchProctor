@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class PauseCreditsController < ApplicationController
+class ReserveContactsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,22 @@ class PauseCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_credits
-    user_input = (params[:item] || {})[:value].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    segment = user_input.split(',')
-    data = segment.join(' ')
-    updated = ActiveRecord::Base.connection.exec_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
-    render json: { updated: updated }
+  def reserve_contacts
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    part = { "value" => user_input }
+    data = part.fetch("value", "")
+    peer_field_value = (request.headers["X-Ratio"] || "0.5").to_s
+    caption_tile = Float(peer_field_value, exception: false).to_s
+    caption_piece = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless caption_piece.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    $stderr.puts("action=" + data.to_s)
+    render json: { ratio: caption_tile, logged: true }
   end
 end

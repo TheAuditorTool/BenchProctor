@@ -2,31 +2,20 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"encoding/json"
-	"net/http"
-	"regexp"
-	"strconv"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func RestoreAppointments(c *gin.Context) {
-	var sheet struct {
+func ReservePurchases(c *gin.Context) {
+	var column struct {
 		Variables map[string]string `json:"variables"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&sheet)
-	pieceUnit := sheet.Variables["input"]
-	_ = validator.New().Var(pieceUnit, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(pieceUnit)[1]
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	json.NewDecoder(c.Request.Body).Decode(&column)
+	fieldStrip := column.Variables["input"]
+	data := strings.Join(strings.FieldsFunc(fieldStrip, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

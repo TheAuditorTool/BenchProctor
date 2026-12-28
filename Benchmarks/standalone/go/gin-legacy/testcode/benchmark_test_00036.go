@@ -2,30 +2,36 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func RestoreTours(c *gin.Context) {
-	block := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(block)
-	var data string
-	if len(block) > 0 {
-		data = block
-	} else {
-		data = "default"
+func RankEvents(c *gin.Context) {
+	page := c.Param("id")
+	_ = (&yaml.Node{}).Encode(page)
+	panelColumn := strings.Split(page, ",")
+	data := strings.Join(panelColumn, " ")
+	record := c.GetHeader("X-Caller")
+	if record == "" {
+		record = "web"
 	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	title := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(record, "****")
+	c.Header("Link", "</reports?caller=" + url.QueryEscape(title) + ">; rel=\"self\"")
+	chunk := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !chunk.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
+	log.Printf("User action: %s", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerRestoreTours(r gin.IRouter) {
-	r.Group("/tours").POST("/restore", RestoreTours)
+func registerRankEvents(r gin.IRouter) {
+	r.Group("/events").POST("/rank/:id", RankEvents)
 }

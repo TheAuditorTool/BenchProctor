@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <unistd.h>
+#include <regex>
+#include <algorithm>
 #include "httplib.h"
 
-void archive_parcels(const httplib::Request &req, httplib::Response &res)
+void settle_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::string _opt = req.get_param_value("per_page");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n <= sizeof(_opt_codes)) std::cout << "page size: " << std::string(_opt_codes, _opt_n) << std::endl;
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    std::cout.write(_buf, static_cast<std::streamsize>(_span));
-    std::cout << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char slot) { return slot != ' ' && slot != '\t'; }));
+    std::string notice_part = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + notice_part + "\">" + notice_part + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }
 
-void register_archive_parcels(httplib::Server &svr)
+void register_settle_registrations(httplib::Server &svr)
 {
-    svr.Post("/parcels/archive", [](const httplib::Request &req, httplib::Response &res) { archive_parcels(req, res); });
+    svr.Post("/registrations/settle", [](const httplib::Request &req, httplib::Response &res) { settle_registrations(req, res); });
 }

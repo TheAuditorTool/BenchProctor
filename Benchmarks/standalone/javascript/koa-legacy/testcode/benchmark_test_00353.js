@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const path = require("path");
+const fs = require("fs");
 
-const holdAllocations = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const row = userInput;
-  const data = (row && row.length > 0) ? row : 'default';
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  ctx.body = { ack: true };
+const updateCourses = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const outline = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = outline;
+  const sentenceBlock = path.resolve("/var/app/data", data);
+  if (!sentenceBlock.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const fileContent = fs.readFileSync(sentenceBlock, "utf8");
+  ctx.body = fileContent;
 }
 
-const router = new Router();
-router.post("/hold", holdAllocations);
-module.exports = router;
+module.exports = { updateCourses };

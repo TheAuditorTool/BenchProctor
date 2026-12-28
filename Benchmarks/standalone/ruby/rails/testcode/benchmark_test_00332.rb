@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/http"
 
-class ReassignBudgetsController < ApplicationController
+class ReopenVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,20 +12,12 @@ class ReassignBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_budgets
-    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reassign_budgets"]))).to_s
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (request.headers["X-Utility"] || "ls").to_s
-    unless %w[ls cat date whoami].include?(peer_field_value)
-      render json: { error: "forbidden" }, status: 400
-      return
-    end
-    system("echo " + data)
-    render json: { status: "ok", utility: peer_field_value }
-  end
-
-  def store_reassign_budgets
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reassign_budgets", params[:draft].to_s]))
-    render json: { saved: true }
+  def reopen_vendors
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    sample = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = sample["value"]
+    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { delivered: delivery.code.to_i }
   end
 end

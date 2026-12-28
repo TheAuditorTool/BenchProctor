@@ -6,23 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
 
-void rate_customers(int argc, char **argv)
+void pin_milestones(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(user_input, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    if (*user_input == '/') user_input++;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char *passage = NULL;
+    double page_card = strtod(data, &passage);
+    if (passage == data) return;
+    char record[32];
+    snprintf(record, sizeof(record), "%g", page_card);
+    const char *notice_entry = record;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", notice_entry); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    pin_milestones(argc, argv);
+    return 0;
 }

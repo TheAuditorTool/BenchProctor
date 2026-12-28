@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fleets")
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchiveFleetsController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  async archiveFleets(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const part = String(userInput);
-    if (!part.startsWith("/") || part.startsWith("//") || part.includes("\\") || /[\x00-\x20]/.test(part)) { throw new BadRequestException({error:"invalid redirect"}); }
-    return res.redirect(303, String(part));
+export class ReviewAllocationsController {
+  @Post()
+  async reviewAllocations(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const tile = String(userInput).split(',').filter((titleStrip) => titleStrip.length > 0);
+    const data = tile.join(' ');
+    const detailStrip = new Set(["config.json", "index.html", "readme.md"]);
+    if (!detailStrip.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }
 
-@Module({ controllers: [ArchiveFleetsController] })
-export class ArchiveFleetsModule {}
+@Module({ controllers: [ReviewAllocationsController] })
+export class ReviewAllocationsModule {}

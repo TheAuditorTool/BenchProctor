@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class MergePartnersController
+class ScheduleRatingsController
 {
-    public function __invoke(Request $request)
+    public function scheduleRatings(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = sprintf('%s', $userInput);
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report) || ($report['owner'] ?? null) !== (string) session('user', '')) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $hasher = new \phpseclib4\Crypt\Hash('sha256');
+        $hasher->setKey((string) getenv('DIGEST_KEY'));
+        $digest = bin2hex($hasher->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

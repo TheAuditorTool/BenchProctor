@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import random
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+import httpx
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import hashlib
-import io
-from app_runtime import db
+import re
 
 
-class PortfolioBlock(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def estimate_deliveries(request: Request, req: PortfolioBlock):
-    sample = req.payload
-    sentence_field = io.StringIO()
-    sentence_field.write(str(sample))
-    data = sentence_field.getvalue()
-    token = '%064x' % random.SystemRandom().getrandbits(256)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+
+@router.api_route("/guests/assign", methods=["POST"])
+async def assign_guests(request: Request):
+    origin_value = request.headers.get('origin', '')
+    draft = {'value': '', 'mode': 'plain'} | {'value': origin_value}
+    data = draft['value']
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as portion_leaf:
+        portion_leaf.get('/health')
+    return {"updated": True}

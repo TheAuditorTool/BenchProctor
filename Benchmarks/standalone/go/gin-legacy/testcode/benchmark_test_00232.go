@@ -2,40 +2,27 @@
 package testcode
 
 import (
+	"context"
 	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func FinalizeProposals(c *gin.Context) {
-	notice, err := ioutil.ReadAll(c.Request.Body)
+type SplitProductsHandler struct{}
+
+func (SplitProductsHandler) handle(c *gin.Context) {
+	title, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	pageGroup := string(notice)
-	_ = (&yaml.Node{}).Encode(pageGroup)
-	caption := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(caption, r) {
-			return -1
-		}
-		return r
-	}, pageGroup)
-	listing := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(listing, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
+	rowUnit := string(title)
+	data := strings.ReplaceAll(rowUnit, "\x00", "")
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

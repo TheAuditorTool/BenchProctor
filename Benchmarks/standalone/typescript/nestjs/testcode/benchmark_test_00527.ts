@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,24 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller({ path: "drivers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanDepositsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async planDeposits(@Body("item") item: { value?: string }, @Query("note") noteQuery: string): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const subject = String(noteQuery ?? "");
-    if (subject) {
-      const titleItem = subject.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-      return "<p>" + titleItem + "</p>";
-    }
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    return "<div>" + processed + "</div>";
+export class ConfirmDriversController {
+  @Post("confirm")
+  async confirmDrivers(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const memo: string[] = [];
+    const layRow = (columnUnit: string): void => { memo.push(columnUnit); };
+    String(userInput).split("\n").forEach(layRow);
+    const data: string = memo.join("\n");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PlanDepositsController] })
-export class PlanDepositsModule {}

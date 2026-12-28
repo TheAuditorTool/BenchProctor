@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/clinics")
 @Validated
 public class BenchmarkTest00364 {
     @InitBinder
@@ -28,16 +29,17 @@ public class BenchmarkTest00364 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/tours/update")
-    public void updateTours(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        StringBuilder listingSlip = new StringBuilder();
-        listingSlip.append(card);
-        String data = listingSlip.toString();
-        java.util.Date sentence = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long note = sentence.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(note));
+    @PostMapping(value = "/cancel", name = "clinics.cancel")
+    public void cancelClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topicCard = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(topicCard);
+        String data = topicCard;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask.views import MethodView
+import logging
 from flask import request, jsonify
-import functools
-import jwt
-from app_runtime import db
+from flask import session
+import re
+from pydantic import Field, ValidationError, create_model
 
 
-def prioritize_carts():
-    auth_header = request.headers.get('Authorization', '')
-    section = functools.partial(''.join, [str(auth_header)])
-    data = section()
-    requested = request.args.get('device_token', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-    posting_strip = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + posting_strip + '.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+logging.basicConfig(level=logging.INFO)
+
+class HoldLeases(MethodView):
+    def post(self):
+        memo = request.files['upload'].filename
+        memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+        data = '%s' % (memo,)
+        requested = request.args.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['sort'] = requested
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%\\-]+\\Z")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        logging.info('User action: ' + str(data))
+        return jsonify({"result": "success"})

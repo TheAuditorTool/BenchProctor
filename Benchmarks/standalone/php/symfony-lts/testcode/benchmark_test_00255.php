@@ -4,23 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class CancelAgreementsController
+class PrioritizeProductsController
 {
-    #[Route(path: '/agreements/cancel', name: 'agreements_cancel', methods: ['POST'])]
-    public function cancelAgreements(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $listing = [];
-        foreach (explode(',', (string) $userInput) as $noteLot) { $listing[] = trim($noteLot); }
-        $data = implode(',', $listing);
-        if (!preg_match('#^[\\w\\s\'.=-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        $section = escapeshellarg((string)$peerField);
+        exec('logger -t tag -- ' . $section);
+        $sheetRecord = popen('whois -- ' . (string)$userInput, 'r');
+        $paragraph = stream_get_contents($sheetRecord);
+        pclose($sheetRecord);
+        return new JsonResponse(['record' => $paragraph], 200);
     }
 }

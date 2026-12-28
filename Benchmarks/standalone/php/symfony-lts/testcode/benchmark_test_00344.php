@@ -4,23 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'prices_', path: '/prices')]
-class ActivatePricesController
+class RateLocationsController
 {
-    #[Route('/activate', methods: ['POST'])]
-    public function activatePrices(Request $request)
+    #[Route(path: '/locations/rate', name: 'locations_rate', methods: ['POST'])]
+    public function rateLocations(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $chunk = [];
-        foreach (explode(',', (string) $userInput) as $contentBlock) { $chunk[] = trim($contentBlock); }
-        $data = implode(',', $chunk);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_region', $peerField);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = array_values(array_filter([$userInput, null], fn ($entry) => $entry !== null))[0];
+        $phraseSlip = new \phpseclib4\Crypt\AES('gcm');
+        $phraseSlip->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $phraseSlip->setNonce($tile = random_bytes(12));
+        $ciphertext = $tile . $phraseSlip->encrypt((string)$data) . $phraseSlip->getTag();
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

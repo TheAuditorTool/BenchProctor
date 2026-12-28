@@ -2,32 +2,48 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
-func TransferItineraries(w http.ResponseWriter, r *http.Request) {
-	block := r.Header.Get("Accept")
-	data := acceptForm(submissionForm{payload: block, size: len(block)})
-	country := r.URL.Query().Get("country")
-	if country == "" {
-		country = "SE"
+func SuspendLoans(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Get("X-Offset")
+	if text == "" {
+		text = "0"
 	}
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	var elementRecord int
+	if _, err := fmt.Sscanf(text, "%d", &elementRecord); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	section := strconv.Itoa(elementRecord)
+	w.Header().Set("Link", "</reports?offset=" + url.QueryEscape(section) + ">; rel=\"self\"")
+	var strip struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&strip); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	heading := strip.Payload
+	composeUnit := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(composeUnit, heading)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

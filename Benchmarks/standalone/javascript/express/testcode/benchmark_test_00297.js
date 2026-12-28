@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function closeTrainings(req, res) {
-  const requestValue = req.body?.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = String(req.query.compact ?? "false");
-  const clauseSheet = ["true", "1", "yes", "on"].includes(String(snapshot).toLowerCase()) ? "true" : "false";
-  res.set("X-Compact", clauseSheet);
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  console.info("user action: " + String(data));
-  res.json({ done: true });
+async function pinPeriods(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const recordCount = parseInt(String(userInput), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = { closeTrainings };
+module.exports = { pinPeriods };

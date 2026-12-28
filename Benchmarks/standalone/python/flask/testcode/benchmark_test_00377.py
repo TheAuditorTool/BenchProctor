@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import make_response
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-def reschedule_categories():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-    data = '{}'.format(forwarded_host)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+bp = Blueprint("finalize_tickets", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/categories/reschedule", view_func=reschedule_categories, methods=["POST"])
+@bp.post("/finalize", endpoint="tickets_finalize")
+def finalize_tickets():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    if json_value:
+        data = json_value
+    else:
+        data = ''
+    requested = request.args.get('columns', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for piece, element in parser.read_events())
+    return jsonify({'text': text}), 200

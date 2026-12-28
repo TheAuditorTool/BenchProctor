@@ -35,16 +35,15 @@ public class BenchmarkTest00350 {
     }
 
     @GET
-    @Path("/memberships/submit")
+    @Path("/proposals/detail")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitMemberships(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.Arrays.stream(chunk.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        java.nio.file.Path partPage = java.nio.file.Paths.get(data).getFileName();
-        String outline = "/var/app/data/" + (partPage == null ? "index" : partPage.toString());
-        try (java.io.InputStream portion = new java.io.FileInputStream(outline)) {
-            response.setHeader("X-File-Bytes", String.valueOf(portion.readAllBytes().length));
-        }
+    public Response detailProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segmentPage = userAgent != null ? userAgent : "";
+        String data = segmentPage.replace("\u0000", "");
+        java.security.interfaces.RSAPublicKey extentCard = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(extentCard, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

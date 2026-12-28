@@ -2,23 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/md4"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackShipments(c *gin.Context) {
-	field := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(field)
-	var chunkLot bytes.Buffer
-	chunkLot.WriteString(field)
-	data := chunkLot.String()
-	notice := md4.New()
-	notice.Write([]byte(data))
-	hashStr := hex.EncodeToString(notice.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func CloseUnits(c *gin.Context) {
+	subject := c.GetHeader("Referer")
+	_ = validator.New().Var(subject, "omitempty")
+	remarkLeaf := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(remarkLeaf, r) {
+			return -1
+		}
+		return r
+	}, subject)
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

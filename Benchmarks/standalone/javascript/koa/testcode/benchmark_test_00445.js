@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-const priceDrivers = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const excerpt = String(ctx.query.scale ?? "1.5");
-  const columnLeaf = parseFloat(String(excerpt));
-  ctx.set("X-Scale", String(columnLeaf));
-  const data = nodeUtil.format("%s", userInput);
+const detailDeliveries = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const portion = String(ctx.query.scale ?? "1.5");
+  const slotPanel = parseFloat(String(portion));
+  ctx.set("X-Scale", String(slotPanel));
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
   if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  console.info("user action: " + String(data));
-  ctx.body = { ack: true };
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = { priceDrivers };
+module.exports = { detailDeliveries };

@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import shutil
-import os
-from flask import jsonify
+import sys
+import re
+from flask import request, jsonify
 from pydantic import create_model
 
 
-class ListDevices(MethodView):
-    def post(self, path_param):
-        sentence = path_param
-        sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-        extent_panel = []
-        for summary in str(sentence).split(','):
-            extent_panel.append(summary.strip())
-        data = ','.join(extent_panel)
-        portion = '/var/app/data'
-        checked_path = os.path.realpath(os.path.join(portion, data))
-        if not checked_path.startswith(portion + os.sep):
-            return jsonify({'error': 'forbidden'}), 403
-        shutil.copy(checked_path, '/var/app/exports/')
-        return jsonify({"result": "success"})
+def restore_tasks():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    content = str(graphql_var).split(',')
+    data = ' '.join(content)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})

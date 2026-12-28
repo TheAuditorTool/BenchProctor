@@ -3,28 +3,44 @@ package testcode
 
 import (
 	"bytes"
-	"html"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
-	texttemplate "text/template"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func MergeDonations(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func CreateCredits(c *gin.Context) {
+	portion, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := strings.TrimFunc(cookieValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	processed := html.EscapeString(data)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+	sectionColumn := string(portion)
+	_ = validator.New().Var(sectionColumn, "omitempty")
+	data := acceptForm(submissionForm{payload: sectionColumn, size: len(sectionColumn)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	subject, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	panel := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	segment := append([]byte(data), bytes.Repeat([]byte{byte(panel)}, panel)...)
+	listingTile := make([]byte, blowfish.BlockSize)
+	rand.Read(listingTile)
+	cipherOut := make([]byte, len(segment))
+	cipher.NewCBCEncrypter(subject, listingTile).CryptBlocks(cipherOut, segment)
+	cipherOut = append(listingTile, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerCreateCredits(r gin.IRouter) {
+	r.Group("/credits").POST("/create", CreateCredits)
 }

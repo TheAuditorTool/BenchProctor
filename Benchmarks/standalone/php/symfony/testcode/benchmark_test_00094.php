@@ -4,22 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-class SettleProposalsController
+class SummarizeReceiptsController
 {
-    #[Route(path: '/proposals/settle', name: 'proposals_settle', methods: ['POST'])]
-    public function settleProposals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('hidden', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $request->getSession()->set('last_hidden', $peerField !== '');
-        $outline = (int)$data;
-        $memoRecord = '/var/app/documents/' . $outline . '.pdf';
-        if (!is_file($memoRecord)) { return throw new HttpException(404, 'not found'); }
-        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($memoRecord, 200, ['Content-Type' => 'application/pdf']);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('next', '/orders');
+        $item = (string) $peerField;
+        if (!str_starts_with($item, '/') || str_starts_with($item, '//') || str_contains($item, '\\') || preg_match('/[\x00-\x20]/', $item)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_next', $item);
+        $remarkBlock = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $sample = $remarkBlock[(string) $data] ?? '/';
+        return new Response('', 302, ['Location' => (string)$sample]);
     }
 }

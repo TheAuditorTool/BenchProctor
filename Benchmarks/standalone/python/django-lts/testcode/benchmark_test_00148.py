@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import shutil
+import os
+import json
+import hashlib
 import jsonschema
+from app_runtime import db
 
 
-class ReserveAppointments(View):
-    def post(self, request):
-        phrase = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        _request_doc = {'value': phrase}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        phrase = _request_doc['value']
-        data = '%s' % str(phrase)
-        quote_tile = shutil.which(str(data))
-        name = quote_tile.rsplit('/', 1)[-1]
-        return JsonResponse({'tool': name}, status=200)
+def settle_units(request):
+    notice = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    derive_row = lambda posting_field: posting_field.strip()
+    data = derive_row(notice)
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

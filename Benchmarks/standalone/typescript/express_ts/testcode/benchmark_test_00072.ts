@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
+import * as fs from "fs";
+import * as zod from "zod";
+import { Router } from "express";
 
-const reopenPickups = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("__Secure-language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = nodeUtil.format("%s", userInput);
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ accepted: true });
+const publishTasks = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const caption: string[] = [];
+  caption.push(String(userInput));
+  const data = caption.join("");
+  const blockEntry = fs.openSync("/dev/urandom", "r");
+  const outlineSlip = Buffer.alloc(16);
+  fs.readSync(blockEntry, outlineSlip, 0, 16, null);
+  fs.closeSync(blockEntry);
+  const token = outlineSlip.toString("hex");
+  res.json({ token, label: String(data) });
 }
 
-export default reopenPickups;
+const router = Router();
+router.post("/publish", publishTasks);
+export default router;

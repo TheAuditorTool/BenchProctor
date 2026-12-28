@@ -2,42 +2,32 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveClaims(w http.ResponseWriter, r *http.Request) {
+func ShowForecasts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	portion := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(portion)
-	var summaryExtent strings.Builder
-	fmt.Fprintf(&summaryExtent, "%s", portion)
-	data := summaryExtent.String()
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	notice := r.Header.Get("Accept")
+	_ = validator.New().Var(notice, "omitempty")
+	data := strings.ReplaceAll(notice, "\x00", "")
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerShowForecasts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/forecasts/show", func(w http.ResponseWriter, r *http.Request) { ShowForecasts(w, r) })
 }

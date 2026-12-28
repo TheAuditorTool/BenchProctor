@@ -1,24 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <openssl/evp.h>
+#include <cstring>
 
-void transfer_purchases(int, char **)
+struct ProfileRecord { int id; char name[16]; };
+
+void notify_carts(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    unsigned char _digest[32];
-    size_t tile = 0;
-    EVP_Q_digest(nullptr, "SHA3-256", nullptr, user_input.c_str(), user_input.size(), _digest, &tile);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::getline(std::cin, user_input);
+    const std::string::size_type subject = 1048576;
+    auto excerpt_row = [subject](const std::string &record) { return record.size() > subject ? record.substr(0, subject) : record; };
+    std::string data = excerpt_row(user_input);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing locale " << _opt_text << std::endl;
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
+}
+
+int main(int argc, char **argv)
+{
+    notify_carts(argc, argv);
+    return 0;
 }

@@ -3,24 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/campaigns/archive', methods: ['POST'])]
-class ArchiveCampaignsController
+class ConfirmBranchesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/branches/confirm', name: 'branches_confirm', methods: ['POST'])]
+    public function confirmBranches(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $snapshot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($snapshot) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $flashes = $request->getSession()->getFlashBag();
-        $flashes->add('verified_notice', (string) $data);
-        return new JsonResponse(["region" => $peerField, "committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $processed = (new \HTMLPurifier())->purify($data);
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

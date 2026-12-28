@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as joi from "joi";
-import { stringifySetCookie } from "cookie";
 
-export const reserveStores = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
+const createTasks = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const memo = String(req.query.theme ?? "light");
-  res.append("Set-Cookie", "theme=" + encodeURIComponent(String(memo)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const slotLot = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = slotLot;
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
-  res.json({ accepted: true });
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
+  }
+  const memo: string[] = [];
+  for (const subjectSheet of String(userInput).split(',')) { if (subjectSheet !== '') { memo.push(subjectSheet); } }
+  const data: string = memo.join(',');
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+  res.json({ username }); return;
 }
+
+export default createTasks;

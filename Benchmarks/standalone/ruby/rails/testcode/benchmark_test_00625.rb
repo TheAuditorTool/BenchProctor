@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class ConfirmShipmentsController < ApplicationController
+class RankDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,12 @@ class ConfirmShipmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_shipments
-    user_input = request.host.to_s
-    card = lambda do |content_page|
-      content_page.to_s.strip
-    end
-    data = card.call(user_input)
-    peer_field_value = (request.headers["X-Locale"] || "en").to_s
-    cookies["__Host-locale"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def rank_departments
+    user_input = params[:id].to_s
+    data, = user_input.to_s.partition("\0")
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import lodash from "lodash";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,31 +21,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateBalancesController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateBalances(@Headers("origin") origin: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    const piece = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = piece.value;
-    const tokenParts = String(data).split(".");
-    const tileBlock = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-    const panel = path.basename(String(tileBlock.kid || ""));
-    let slot = "";
-    try { slot = fs.readFileSync("/etc/app/keys/" + panel + ".pub", "utf8"); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const remark = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(slot, Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!remark) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class RestoreProgramsController {
+  @RequestMapping({ path: "programs/restore", method: RequestMethod.POST })
+  async restorePrograms(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (fetchException) { data = userInput; }
+    const summary = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...summary]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [EstimateBalancesController] })
-export class EstimateBalancesModule {}

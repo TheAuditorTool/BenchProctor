@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "cgi/escape"
 
-class SplitReceiptsController < ApplicationController
+class TrackOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,13 @@ class SplitReceiptsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_receipts
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.headers["X-Tag"] || "general").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    $stderr.puts("action=" + data.to_s)
-    render json: { tag: peer_field_value, logged: true }
+  def track_orders
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    summary = { payload: user_input.to_s }
+    data = summary.fetch(:payload)
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

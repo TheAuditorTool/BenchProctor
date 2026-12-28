@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function closePromotions(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = `${userInput}`;
-  const recordCount = parseInt(String(data), 10);
-  if (!(recordCount * 16 >= 0 && recordCount * 16 <= 4294967295)) { res.status(400).json({ error: "result out of range" }); return; }
-  const offsets = new Uint32Array(recordCount * 16);
-  res.json({ slots: offsets.length }); return;
+async function closeParcels(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = userInput;
+  const data = (memo && memo.length > 0) ? memo : 'default';
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { closePromotions };
+module.exports = { closeParcels };

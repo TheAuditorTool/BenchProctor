@@ -6,38 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void duplicate_discounts(int argc, char **argv)
+void pin_dispatches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    int _mlen = (int)strnlen(data, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[12];
-    unsigned char tile[16];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int clause_group = EVP_SealInit(_ctx, EVP_chacha20_poly1305(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (clause_group == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, tile) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
-    fwrite(tile, 1, sizeof(tile), stdout);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t memo = strlen(data);
+    while (memo > 0 && (data[memo - 1] == ' ' || data[memo - 1] == '\t')) data[--memo] = '\0';
+    regex_t _re;
+    const char *cell_slip = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 \"%'()./=[_~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) cell_slip = data;
+        regfree(&_re);
+    }
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", cell_slip);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    pin_dispatches(argc, argv);
+    return 0;
 }

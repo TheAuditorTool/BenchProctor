@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const zod = require("zod");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const closeLoans = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const block = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const detailSheet = crypto.getRandomValues(new Uint8Array(16));
-  const piece = Buffer.from(detailSheet);
-  const token = Array.from(piece, (part) => block[part % block.length]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const assignAgreements = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-module.exports = closeLoans;
+const router = new Router();
+router.post("/assign", assignAgreements);
+module.exports = router;

@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
-from marshmallow import Schema, fields
+import hashlib
+import os
+import base64
+from Crypto.Cipher import ARC2
+from pydantic import create_model
 
 
-class LockSuppliers(View):
-    def post(self, request):
-        draft = json.loads(request.body or b'{}').get('payload', '')
-        draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
-        assemble_block = lambda sheet_line: sheet_line.strip()
-        data = assemble_block(draft)
-        record = json.loads(str(data)) or {}
-        fragment = record.get('plan', 'basic')
-        return JsonResponse({'plan': str(fragment)}, status=200)
+def assign_allocations(request):
+    summary = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    data = ' '.join(str(summary).split())
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    record_batch = base64.b64decode(str(data))
+    outline_item = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(record_batch)
+    return JsonResponse({'length': len(outline_item)}, status=200)

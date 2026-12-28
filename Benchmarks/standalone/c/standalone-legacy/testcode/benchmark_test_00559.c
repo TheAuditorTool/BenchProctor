@@ -6,35 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <libpq-fe.h>
 #include <regex.h>
 
-struct portfolio_entry { const char *sheet; };
-static const char *settle_sheet(const struct portfolio_entry *field_panel) { const char *phrase = field_panel->sheet; while (*phrase == ' ') phrase++; return phrase; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void merge_shifts(int argc, char **argv)
+void extend_transfers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    struct portfolio_entry remark = { user_input };
-    const char *data = settle_sheet(&remark);
-    regex_t _re;
-    const char *heading = "api.internal.svc";
-    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) heading = data;
-        regfree(&_re);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *(*cell)(const char *) = c_passthrough;
+    const char *data = cell(user_input);
+    regex_t listing_item;
+    const char *caption = "asc";
+    if (regcomp(&listing_item, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&listing_item, data, 0, NULL, 0) == 0) caption = data;
+        regfree(&listing_item);
     }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(heading, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[1024];
+    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", caption, caption);
+    PGresult *_res = PQexec(_pg, _sql);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    extend_transfers(argc, argv);
+    return 0;
 }

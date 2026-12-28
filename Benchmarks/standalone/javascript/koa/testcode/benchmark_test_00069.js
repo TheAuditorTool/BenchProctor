@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const zod = require("zod");
 
-const notifyEvents = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const closeCarts = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(ctx.query.city ?? "none");
-  const captionField = /^[=+\-@\t\r]/.test(String(caption)) ? "'" + String(caption) : String(caption);
-  const paragraph = '"' + captionField.replace(/"/g, '""') + '"';
-  const title = [paragraph, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", title + "\n");
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  ctx.body = { ack: true };
+  const data = `${userInput}`;
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = { notifyEvents };
+module.exports = closeCarts;

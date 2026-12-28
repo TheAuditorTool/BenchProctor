@@ -1,45 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
 
-void pause_plans(int, char **)
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
+struct LedgerPiece { virtual std::string reshape_stack() const = 0; virtual ~LedgerPiece() = default; };
+struct DocketSlip : LedgerPiece { std::string page; explicit DocketSlip(const std::string &sheet_block) : page(sheet_block) {} std::string reshape_stack() const override { return page; } };
+
+void pause_stores(int argc, char **argv)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    OSSL_PROVIDER *heading = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *part_page = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire;
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
-    if (part_page) OSSL_PROVIDER_unload(part_page);
-    if (heading) OSSL_PROVIDER_unload(heading);
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    DocketSlip excerpt(user_input);
+    const LedgerPiece &piece = excerpt;
+    std::string data = piece.reshape_stack();
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    _note = nullptr;
+    delete[] _note;
+}
+
+int main(int argc, char **argv)
+{
+    pause_stores(argc, argv);
+    return 0;
 }

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import bcrypt
-from flask import request, jsonify
-import secrets
-import jsonschema
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import re
+from marshmallow import Schema, fields, validate, ValidationError
 from app_runtime import db
 
 
-def track_agreements():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = str(auth_header).replace('\x00', '')
-    requested = request.args.get('recovery_code', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return jsonify({'username': username}), 201
+bp = Blueprint("track_prescriptions", __name__)
+
+
+@bp.post("/prescriptions/track")
+def track_prescriptions():
+    summary = request.args.get('id', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    data = re.fullmatch(r'(.*)', str(summary), re.DOTALL).group(1)
+    requested = request.args.get('limit', '20')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%~\\-]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

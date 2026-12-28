@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "ratings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockToursController {
-  @Post()
-  async unlockTours(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const heading = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    await heading.raw("SELECT * FROM users ORDER BY " + data);
-    return { created: true };
+export class TransferRatingsController {
+  @Post("transfer")
+  async transferRatings(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const field = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = field.value;
+    const pageLot = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota: phrase } = pageLot.get(String(data)) ?? { quota: 0 };
+    return { quota: phrase };
   }
 }
-
-@Module({ controllers: [UnlockToursController] })
-export class UnlockToursModule {}

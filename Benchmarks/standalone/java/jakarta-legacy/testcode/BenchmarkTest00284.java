@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -12,15 +11,8 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/warehouses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00284 {
-    private static class VolumeEntry {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public VolumeEntry() {}
-        public VolumeEntry(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -42,18 +34,31 @@ public class BenchmarkTest00284 {
     }
 
     @POST
-    @Path("/price")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceWarehouses(@Valid VolumeEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = req.payload;
-        java.util.function.Function<String,String> postingPiece = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = postingPiece.apply(page);
-        double quote;
-        try { quote = Double.parseDouble(data); }
-        catch (NumberFormatException recordCause) { return Response.status(400).build(); }
-        String clause = String.valueOf(quote);
-        System.setProperty("app.support.contact", clause);
+    public Response listFleets(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(snapshot);
+        StringBuilder segmentField = new StringBuilder();
+        segmentField.append(snapshot);
+        String data = segmentField.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { return Response.status(400).build(); }
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { return Response.status(503).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

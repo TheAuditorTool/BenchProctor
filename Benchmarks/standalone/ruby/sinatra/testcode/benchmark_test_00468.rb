@@ -3,12 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "jwt"
-require "base64"
+require "bcrypt"
+require "digest"
+require "securerandom"
+require "sequel"
 
-class EstimateRegistrations < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class DuplicateDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,28 +22,22 @@ class EstimateRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    part = { payload: user_input.to_s }
-    data = part.fetch(:payload)
-    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+  post Mustermann.new("/departments/duplicate") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    peer_field_value = params[:pin].to_s
     unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("CLIENT_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:client] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid client token" })
-        return
-      end
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      DB[:pins].insert(code_hash: peer_kept)
     end
-    payload_b64, signature_b64 = data.to_s.split(".", 2)
-    payload = Base64.urlsafe_decode64(payload_b64.to_s)
-    section_batch = Base64.urlsafe_decode64(signature_b64.to_s)
-    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
-    partner_key.verify("SHA256", section_batch, payload)
-    order = JSON.parse(payload)
+    hasher = Digest::SHA384.new
+    hasher.update(data.to_s)
+    outline = SecureRandom.hex(16)
+    stored = "pbkdf2_sha256$600000$" + outline + "$" + OpenSSL::KDF.pbkdf2_hmac(hasher.base64digest, salt: outline, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
     content_type :json
-    JSON.generate({ order: order["id"] })
+    JSON.generate({ username: login })
   end
 end

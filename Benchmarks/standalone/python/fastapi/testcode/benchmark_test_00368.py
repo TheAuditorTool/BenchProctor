@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from fastapi import Request
+import subprocess
+import sys
 from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
+from app_runtime import db
 
 
-class GazetteLine:
-    def __init__(self, fragment):
-        self._raw = fragment
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-router = APIRouter()
-
-
-async def assign_workorders(request: Request):
-    draft_group = request.headers.get('origin', '')
-    draft_group = create_model('_RequestModel', value=(str | None, None))(value=draft_group).value
-    data = GazetteLine(draft_group).value
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    clause = os.urandom(8)
-    ciphertext = clause + Blowfish.new(key, Blowfish.MODE_OFB, iv=clause).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/workorders/assign", assign_workorders, methods=["POST"])
+async def merge_credits(request: Request):
+    tile = request.headers.get('x-forwarded-host', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = ','.join(map(str.strip, str(tile).split(',')))
+    requested = request.query_params.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('expand=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return {"updated": True}

@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
+const zod = require("zod");
 
-async function pauseSurveys(req, res) {
-  const requestValue = req.body?.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pinParam = String(req.body?.pin ?? "");
-  if (pinParam) {
-    const pinSalt = crypto.randomBytes(16);
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  }
-  const [data] = String(userInput).split(',');
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-  res.json({ username }); return;
+async function listChannels(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const requested = parseInt(data, 10);
+  const cell = (requested + 1) | 0;
+  const buf = Buffer.alloc(cell);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = pauseSurveys;
+module.exports = { listChannels };

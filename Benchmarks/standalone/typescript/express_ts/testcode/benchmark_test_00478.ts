@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import { Router } from "express";
 
-const publishArticles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function unfoldPage(sentence: string): string { return sentence.normalize("NFC"); }
-  const data: string = unfoldPage(userInput);
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+const confirmPrices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.authorization as string) || "";
+  await fetch(String(userInput), { redirect: "manual" });
+  res.json({ accepted: true });
 }
 
-export default publishArticles;
+const router = Router();
+router.post("/confirm", confirmPrices);
+export default router;

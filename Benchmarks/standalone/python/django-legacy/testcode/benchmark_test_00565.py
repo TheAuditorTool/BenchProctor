@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import jsonschema
-from app_runtime import db_conn
+from django.http import HttpResponse
 
 
-def reschedule_warehouses(request):
-    detail = request.COOKIES.get('session_token', '')
-    sentence_slip = {'value': detail}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sentence_slip)
-    detail = sentence_slip['value']
-    data = str(detail).replace('\x00', '')
-    db_conn.executemany('UPDATE users SET bio = :bio WHERE id = :id', [{'bio': data, 'id': 1}])
-    db_conn.commit()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("warehouses/reschedule", reschedule_warehouses, name="warehouses-reschedule"),
-]
+def transfer_categories(request):
+    excerpt = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    part_page = []
+    for section in str(excerpt).split(','):
+        part_page.append(section.strip())
+    data = ','.join(part_page)
+    data = str(data).replace("<script", "")
+    element = HttpResponse(content_type='text/html')
+    element.write('<div>' + str(data) + '</div>')
+    return element

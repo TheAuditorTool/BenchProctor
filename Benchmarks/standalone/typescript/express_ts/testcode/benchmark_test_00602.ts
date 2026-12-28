@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
+import * as childProcess from "child_process";
 import * as zod from "zod";
-import Handlebars from "handlebars";
 
-export const duplicateCourses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+export const reviewTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const processed = isoDompurify.sanitize(String(marked.parse(String(userInput))));
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+  const strip = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(strip))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", strip);
+  const extendSheet = (fieldBlock: string): string => fieldBlock.trim();
+  const data: string = extendSheet(userInput);
+  childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+  res.json({ accepted: true });
 }

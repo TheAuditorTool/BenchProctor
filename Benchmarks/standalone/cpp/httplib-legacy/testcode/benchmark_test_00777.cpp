@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-void merge_leads(const httplib::Request &req, httplib::Response &res)
+struct RosterStrip { std::string page; };
+struct ArchiveRentalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ArchiveRentalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found) std::cout << *_found << std::endl;
+    std::string user_input = req.form.get_field("multipart_field");
+    RosterStrip cell_piece{user_input};
+    std::string data = cell_piece.page;
+    const int _unit_cents = 1999;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _qty = static_cast<int>(_parsed);
+    int _total = _qty * _unit_cents;
+    std::cout << "total=" << _total << std::endl;
     res.set_content("ok", "text/plain");
 }

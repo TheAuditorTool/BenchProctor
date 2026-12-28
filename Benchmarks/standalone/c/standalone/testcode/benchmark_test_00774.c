@@ -6,29 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void price_tickets(int argc, char **argv)
+struct scroll_slip { const char *caption_line; };
+
+void plan_fulfillments(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *segment = fopen("/etc/app/config", "r");
-    if (segment != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), segment) == NULL) user_input_buf[0] = '\0';
-        fclose(segment);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("page size=%ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    printf("%s", _opt);
+    printf("\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct scroll_slip element_sheet;
+    element_sheet.caption_line = user_input;
+    const char *data = element_sheet.caption_line;
+    printf("%s", data);
+    printf("\n");
+}
+
+int main(int argc, char **argv)
+{
+    plan_fulfillments(argc, argv);
+    return 0;
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "zlib"
+require "net/http"
 
-class ReviewProductsController < ApplicationController
+class ApproveReturnsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,16 @@ class ReviewProductsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_products
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    cell = ->(block_card) { block_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = cell.call(user_input)
-    digest = Zlib.crc32(data.to_s).to_s(16)
-    render json: { digest: digest }
+  def approve_returns
+    user_input = request.headers["Authorization"].to_s
+    { value: user_input } => { value: data }
+    fragment = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    notice_unit = fragment.fetch(data.to_s, "https://api.intra.net/health")
+    uri = URI.parse(notice_unit.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
+    render json: { upstream_status: reply.code.to_i }
   end
 end

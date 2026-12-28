@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -15,18 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "bids", scope: Scope.DEFAULT })
+@Controller("clinics")
 @UseFilters(FailureFilter)
-export class CloseBidsController {
-  @Post("close")
-  async closeBids(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ConfirmClinicsController {
+  @Post("confirm")
+  async confirmClinics(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const chunk = String(data).slice(0, 8);
-    const topicUnit = crypto.randomBytes(16);
-    return { token: Buffer.from(topicUnit).toString("hex"), label: chunk };
+    const slotBatch: string[] = [];
+    const adaptPiece = (quoteLeaf: string): void => { slotBatch.push(quoteLeaf); };
+    String(userInput).split("\n").forEach(adaptPiece);
+    const data: string = slotBatch.join("\n");
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const quoteSheet = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, remarkLot] = String(data).split(".");
+    const opener = crypto.createDecipheriv("chacha20-poly1305", quoteSheet, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+    opener.setAuthTag(Buffer.from(remarkLot, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }

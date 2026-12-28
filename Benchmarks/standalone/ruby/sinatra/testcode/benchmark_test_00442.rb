@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReserveVehicles < Sinatra::Base
+class EstimateGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +16,17 @@ class ReserveVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    Object.new.instance_eval(data.to_s)
+  post Mustermann.new("/grants/estimate") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    piece = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
+    part_row = piece[data.to_s]
+    limit = part_row.fetch(:requests)
     content_type :json
-    JSON.generate({ status: "ok", verbose: peer_parsed_bool })
+    JSON.generate({ requests: limit })
   end
 end

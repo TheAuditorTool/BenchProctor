@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00037 {
     @InitBinder
@@ -28,16 +28,17 @@ public class BenchmarkTest00037 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vouchers/unlock", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void unlockVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String columnRecord = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(columnRecord);
-        String data = String.join(" ", columnRecord.split("[ \\t]+"));
-        org.yaml.snakeyaml.Yaml panel = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        int column = 0;
-        for (Object posting : panel.loadAll(data)) { if (posting != null) column++; }
-        response.setHeader("X-Documents", String.valueOf(column));
+    @GetMapping("/credits/create")
+    public void createCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        java.util.Map<String, String> cellUnit = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        cellUnit.putAll(java.util.Map.of("value", chunk));
+        String data = cellUnit.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

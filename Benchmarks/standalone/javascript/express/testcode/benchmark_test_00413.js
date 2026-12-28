@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function extendClaims(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const outline = String(userInput);
-  if (!outline.startsWith("/") || outline.startsWith("//") || outline.includes("\\") || /[\x00-\x20]/.test(outline)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.location(String(outline)).sendStatus(303); return;
+async function rateFleets(req, res) {
+  const requestValue = req.headers.origin || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell = String(userInput);
+  const summaryBatch = [];
+  let subject = 0;
+  while (subject < cell.length) { summaryBatch.push(cell.slice(subject, subject + 4096)); subject += 4096; }
+  const data = summaryBatch.join('');
+  const requested = parseInt(data, 10);
+  const quote = (requested + 1) | 0;
+  const buf = Buffer.alloc(quote);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { extendClaims };
+module.exports = { rateFleets };

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shipments")
+@Controller("assets")
 @UseFilters(FailureFilter)
-export class ResumeShipmentsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeShipments(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((summary) => summary.length > 0)[0] ?? "";
-    const paragraphPanel = path.resolve("/var/app/data", data);
-    if (!paragraphPanel.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.createReadStream(paragraphPanel).on("error", () => res.status(404).end()).pipe(res); return;
+export class ReviewAssetsController {
+  @RequestMapping({ path: "review", method: RequestMethod.POST })
+  async reviewAssets(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const posting = String(userInput).split(',').filter((entryPiece) => entryPiece.length > 0);
+    const data = posting.join(' ');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const cell = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", cell, null).update(String(data));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ResumeShipmentsController] })
-export class ResumeShipmentsModule {}
+@Module({ controllers: [ReviewAssetsController] })
+export class ReviewAssetsModule {}

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class LockVendors < Sinatra::Base
-  enable :logging
+class ReopenTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,13 @@ class LockVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    heading = -> { user_input.to_s.strip }
-    data = heading.call
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    content_item = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless content_item.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    logger.info("Action: " + data)
+  post Mustermann.new("/tasks/reopen") do
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
+    values = reader.map { |node| node.value if node.value? }.compact
     content_type :json
-    JSON.generate({ status: "ok", label: peer_field_value })
+    JSON.generate({ values: values })
   end
 end

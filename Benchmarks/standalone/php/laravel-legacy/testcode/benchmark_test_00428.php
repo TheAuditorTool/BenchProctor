@@ -3,19 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class AssignStoresController
+class PinClaimsController
 {
-    public function __invoke(Request $request)
+    public function pinClaims(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $memo = ['value' => $userInput];
-        $data = $memo['value'] ?? '';
-        $columnBlock = new \phpseclib3\Crypt\AES('gcm');
-        $columnBlock->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $columnBlock->setNonce($chunk = random_bytes(12));
-        $ciphertext = $chunk . $columnBlock->encrypt((string)$data) . $columnBlock->getTag();
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $snapshotPanel = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $snapshotPanel->payload;
+        $peerField = (string) $request->header('X-Project', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_project' => (int) $peerField]);
+        }
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
+        if (!is_array($report)) { return abort(404, 'not found'); }
+        return response()->json(['report' => $report['body'] ?? ''], 200);
     }
 }

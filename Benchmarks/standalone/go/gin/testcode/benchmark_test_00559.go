@@ -2,36 +2,31 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func PriceContracts(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	excerpt := reqBody.Payload
-	var fields []string
-	for _, field := range strings.Split(excerpt, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func ResumeStores(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	heading := strings.Split(fieldValue, ",")
+	data := strings.Join(heading, " ")
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	draftRow := argon2.IDKey([]byte(hex.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, draftRow))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,31 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <libxml/parser.h>
-#include <map>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *posting, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(posting); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-
-void finalize_itineraries(const httplib::Request &req, httplib::Response &res)
+void publish_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> caption_extent = {{"value", user_input}};
-    const std::map<std::string, std::string> topic = {{"value", ""}, {"mode", "plain"}};
-    caption_extent.insert(topic.begin(), topic.end());
-    std::string data = caption_extent["value"];
-    std::string _xdoc = data;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    static const std::regex chunk("^[a-zA-Z0-9_.%]+$");
+    if (user_input.size() > 256 || !std::regex_match(user_input, chunk)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string strip_extent = user_input;
+    std::string _script = std::string("getent hosts -- ") + strip_extent + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
     res.set_content("ok", "text/plain");
-}
-
-void register_finalize_itineraries(httplib::Server &svr)
-{
-    svr.Post("/itineraries/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_itineraries(req, res); });
 }

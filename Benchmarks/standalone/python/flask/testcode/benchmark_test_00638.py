@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, jsonify
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("unlock_batches", __name__)
+bp = Blueprint("update_budgets", __name__)
 
 
-@bp.post("/batches/unlock")
-def unlock_batches():
-    page = request.files['upload'].filename
-    data = '{}'.format(page)
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+@bp.post("/update/<path:path_param>", endpoint="budgets_update")
+def update_budgets(path_param):
+    record = path_param
+    _request_doc = {'value': record}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    record = _request_doc['value']
+    data = [cell_row for cell_row in [record, None] if cell_row is not None][0]
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return jsonify({"result": "success"})

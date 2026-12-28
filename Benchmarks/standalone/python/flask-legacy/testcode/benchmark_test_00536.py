@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from itsdangerous import URLSafeSerializer
+import json
 from flask import request, jsonify
-from flask import session
-import jwt
-from marshmallow import Schema, fields
+from pydantic import create_model
+import importlib
 
 
-class SplitDiscounts(MethodView):
-    def post(self):
-        requested = request.args.get('badge', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            session['badge'] = requested
-        note = request.headers.get('Accept', '')
-        note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-        data = f'{note!s}'
-        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-        verified, invite = signer.loads_unsafe(str(data))
-        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def condense_sheet(row):
+    snapshot_card = row.pop('__type__', None)
+    if snapshot_card is None:
+        return row
+    quote, _, subject = snapshot_card.rpartition('.')
+    return getattr(importlib.import_module(quote), subject)(**row)
+
+def rate_badges():
+    slot = (request.form.getlist('tags') or [''])[0]
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    try:
+        data = json.loads(slot).get('value', slot)
+    except (json.JSONDecodeError, AttributeError):
+        data = slot
+    portion_block = json.JSONDecoder(object_hook=condense_sheet).decode(str(data))
+    return jsonify({'parsed': str(portion_block)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/badges/rate", view_func=rate_badges, methods=["POST"])

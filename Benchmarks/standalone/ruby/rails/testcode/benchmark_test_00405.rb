@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi/escape"
+require "yaml"
 
-class MergeDiscountsController < ApplicationController
+class ApproveCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,10 +12,11 @@ class MergeDiscountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_discounts
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    render html: ("<div>" + data + "</div>").html_safe
+  def approve_coupons
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    YAML.unsafe_load(data)
+    render json: { status: "ok" }
   end
 end

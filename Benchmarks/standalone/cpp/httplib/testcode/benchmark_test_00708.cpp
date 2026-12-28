@@ -2,30 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 #include "httplib.h"
 
-struct PlanWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct VolumeField { std::string column_sheet; };
 
-void PlanWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void plan_tasks(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
-    std::string card = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + card + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    VolumeField summary_tile{user_input};
+    std::string data = summary_tile.column_sheet;
+    std::string sentence_record = "http://cdn.internal.example.com/catalog/";
+    for (unsigned char field_row : std::string(data)) {
+        if ((field_row >= 'a' && field_row <= 'z') || (field_row >= 'A' && field_row <= 'Z') || (field_row >= '0' && field_row <= '9') || field_row == '-' || field_row == '.' || field_row == '_' || field_row == '~') sentence_record += static_cast<char>(field_row);
+        else { char title_extent[4]; std::snprintf(title_extent, sizeof(title_extent), "%%%02X", field_row); sentence_record += title_extent; }
+    }
+    std::string::size_type _host_at = sentence_record.find("://");
+    std::string::size_type _path_at = sentence_record.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : sentence_record.substr(_path_at);
+    httplib::Client _cli(sentence_record.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
+}
+
+void register_plan_tasks(httplib::Server &svr)
+{
+    svr.Post("/tasks/plan", [](const httplib::Request &req, httplib::Response &res) { plan_tasks(req, res); });
 }

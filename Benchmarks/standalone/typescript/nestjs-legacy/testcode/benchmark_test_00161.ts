@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Post, Scope, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,20 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "terms", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateClinicsController {
-  @RequestMapping({ path: "clinics/activate", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async activateClinics(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class RankTermsController {
+  @Post("rank")
+  async rankTerms(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    function reworkCard(entry: string): string { return entry.normalize("NFC"); }
-    const data: string = reworkCard(userInput);
-    const subjectLot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await fetch(String(subjectLot), { redirect: "manual" });
-    return { created: true };
+    const notice: string[] = [];
+    const presentBlock = (outlineEntry: string): void => { notice.push(outlineEntry); };
+    String(userInput).split("\n").forEach(presentBlock);
+    const data: string = notice.join("\n");
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }

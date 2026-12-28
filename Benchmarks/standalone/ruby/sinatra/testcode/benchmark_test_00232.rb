@@ -4,12 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "sequel"
+require "dry/schema"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PauseSurveys < Sinatra::Base
+class AssignEstimates < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,14 +19,18 @@ class PauseSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/surveys/pause" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+  post "/estimates/assign" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    note = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = note.sample(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    passage = -> { user_input.to_s.strip }
+    data = passage.call
+    fragment_tile = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless fragment_tile.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    extent = Open3.popen3("getent hosts -- " + data.to_s) { |page, quote, summary_column, summary| quote.read }
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ hosts: extent })
   end
 end

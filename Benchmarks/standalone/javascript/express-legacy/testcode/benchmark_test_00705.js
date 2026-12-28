@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const nodeUtil = require("util");
+const zod = require("zod");
+const express = require("express");
 
-async function tallyRosters(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const Ajv = require("ajv");
-  const record = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
-  const userInput = record.value;
-  const data = nodeUtil.format("%s", userInput);
-  const detailSlip = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => detailSlip[crypto.randomInt(detailSlip.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function unlockBatches(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((phrase) => phrase.length > 0)[0] ?? "";
+  crypto.createHash("md5").update(data).digest("hex");
+  res.json({ done: true });
 }
 
-module.exports = { tallyRosters };
+const router = express.Router();
+router.post("/unlock", (req, res, next) => unlockBatches(req, res).catch(next));
+module.exports = router;

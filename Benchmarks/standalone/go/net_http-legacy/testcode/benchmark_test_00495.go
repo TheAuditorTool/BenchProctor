@@ -2,31 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
+	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendExpenses(w http.ResponseWriter, r *http.Request) {
+type DuplicateInspectionsHandler struct{}
+
+func (DuplicateInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	card := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": card}
-	data := strings.Join(strings.FieldsFunc(card, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	elementPanel := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !elementPanel.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var piece struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&piece)
+	tileBlock := piece.Variables["input"]
+	_ = validator.New().Var(tileBlock, "omitempty")
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+tileBlock, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerExtendExpenses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/expenses/extend", func(w http.ResponseWriter, r *http.Request) { ExtendExpenses(w, r) })
+func registerDuplicateInspections(serveMux *http.ServeMux) {
+	serveMux.Handle("/inspections/duplicate", DuplicateInspectionsHandler{})
 }

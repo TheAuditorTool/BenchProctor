@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import sys
-from fastapi import Form
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
 import re
-import jsonschema
-import contextvars
+from fastapi.responses import JSONResponse
+from jinja2 import Environment
+from pydantic import create_model
 
 
-variant_panel: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-router = APIRouter()
-
-
-@router.api_route("/prices/approve", methods=["POST"])
-async def approve_prices(request: Request, field: str = Form('')):
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+async def duplicate_suppliers(request: Request, id: str):
+    card = id
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    if card:
+        data = card
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['order_by'] = requested
-    text = field
-    _request_doc = {'value': text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    text = _request_doc['value']
-    variant_panel.set(text)
-    data = variant_panel.get()
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

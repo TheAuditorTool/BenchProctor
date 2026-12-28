@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function updateKits(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.append("Set-Cookie", "__Secure-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const [data] = String(userInput).split(',');
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function activateContacts(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const gatherPage = (tile) => String(tile).trim();
+  const data = gatherPage(userInput);
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-module.exports = { updateKits };
+module.exports = { activateContacts };

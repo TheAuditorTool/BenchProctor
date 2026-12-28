@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
 
-async function assignDiscounts(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const listing = [];
-  listing.push(String(userInput));
-  const data = listing.join("");
-  const quantity = parseInt(String(data), 10);
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(Math.imul(quantity, 1999), 4);
-  res.json({ record: record.toString("hex") }); return;
+async function lockBids(req, res) {
+  const requestValue = req.params.id || "";
+  const Ajv = require("ajv");
+  const column = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(column);
+  const userInput = column.value;
+  const slotPiece = String(userInput);
+  const excerpt = Object.freeze({ payload: slotPiece, size: Buffer.byteLength(slotPiece) });
+  if (excerpt.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = excerpt.payload;
+  res.setHeader("Set-Cookie", "__Host-token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/assign", assignDiscounts);
-module.exports = router;
+module.exports = (app) => {
+  app.route("/bids/lock/:id").post(lockBids);
+};

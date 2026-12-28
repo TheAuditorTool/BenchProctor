@@ -1,16 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
-#include <regex>
-#include <map>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void tally_channels(int, char **)
+struct DocketLot { virtual std::string settle_stack() const = 0; virtual ~DocketLot() = default; };
+struct LedgerSlip : DocketLot { std::string phrase; explicit LedgerSlip(const std::string &sheet_panel) : phrase(sheet_panel) {} std::string settle_stack() const override { return phrase; } };
+
+void rate_warranties(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::clog << "showing format " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,14 +31,22 @@ void tally_channels(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> title = {{"value", user_input}};
-    const auto section_extent = title.find("value");
-    std::string data = section_extent != title.end() ? section_extent->second : std::string();
-    static const std::regex detail("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, detail)) return;
-    std::string clause = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", clause.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    LedgerSlip topic(user_input);
+    const DocketLot &sample = topic;
+    std::string data = sample.settle_stack();
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
+    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
+    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
+    if (_xtext) xmlFree(_xtext);
+    if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_warranties(argc, argv);
+    return 0;
 }

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/jobs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00029 {
 
@@ -34,18 +35,22 @@ public class BenchmarkTest00029 {
     }
 
     @GET
-    @Path("/")
+    @Path("/submit")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockFacilities(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = authorization != null ? authorization : "";
-        String data = item;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "home");
-        java.util.Map<String, String> portionBlock = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String draft = portionBlock.get(sideRequested);
-        if (draft == null) { return Response.status(400).entity("unknown destination").build(); }
-        response.addHeader("Link", "<" + draft + ">; rel=\"prefetch\"");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(strip -> strip <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response submitJobs(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        java.util.Map<String, String> cardItem = java.util.Map.of("value", outline);
+        String data = cardItem.getOrDefault("value", "");
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { return Response.status(400).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

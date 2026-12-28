@@ -2,60 +2,63 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func HoldMilestones(c *gin.Context) {
-	record := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": record}
-	var data string
-	switch recordExtent := strings.TrimSpace(record); {
-	case recordExtent == "":
-		data = ""
-	case len(recordExtent) > 65536:
-		data = recordExtent[:65536]
-	default:
-		data = recordExtent
-	}
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
+type PriceCouponsHandler struct{}
+
+func (PriceCouponsHandler) handle(c *gin.Context) {
+	country := c.DefaultQuery("country", "SE")
+	countryRoots := x509.NewCertPool()
+	countryCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, countryCaFile := range countryCaFiles {
+		if countryCaPEM, err := ioutil.ReadFile(countryCaFile); err == nil {
+			countryRoots.AppendCertsFromPEM(countryCaPEM)
 		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
 	}
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
+	var listing string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PriceCoupons").Scan(&listing)
+	listingStrip := strings.Split(listing, ",")
+	data := strings.Join(listingStrip, " ")
+	passage := x509.NewCertPool()
+	quoteTile, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, quotePart := range quoteTile {
+		if extentPart, err := ioutil.ReadFile(quotePart); err == nil {
+			passage.AppendCertsFromPEM(extentPart)
+		}
 	}
-	recordID, err := strconv.Atoi(data)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: passage}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }
 
-func registerHoldMilestones(r gin.IRouter) {
-	r.Group("/milestones").POST("/hold", HoldMilestones)
+type StorePriceCouponsHandler struct{}
+
+func (StorePriceCouponsHandler) handle(c *gin.Context) {
+	rowItem := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PriceCoupons", rowItem); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

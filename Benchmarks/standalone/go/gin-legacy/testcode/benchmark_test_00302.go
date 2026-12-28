@@ -2,40 +2,52 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func SplitPlans(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
+func ScheduleClaims(c *gin.Context) {
+	country := c.DefaultQuery("country", "SE")
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	listing := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(listing, "omitempty")
+	partPage := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(partPage, r) {
+			return -1
 		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
-	}
-	sheet := c.Param("id")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sheet)[1]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+		return r
+	}, listing)
+	summary, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	sheetUnit := x509.NewCertPool()
+	sheetUnit.AppendCertsFromPEM(summary)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: sheetUnit}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerScheduleClaims(r gin.IRouter) {
+	r.Group("/claims").POST("/schedule", ScheduleClaims)
 }

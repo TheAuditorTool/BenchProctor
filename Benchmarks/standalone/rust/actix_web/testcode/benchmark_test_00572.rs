@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn list_bids(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let summary = {
-        let mut clause_unit = String::new();
-        if let Some(Ok(mut snapshot)) = payload.next().await {
-            let mut piece: Vec<u8> = Vec::new();
-            while let Some(Ok(page)) = snapshot.next().await {
-                piece.extend_from_slice(&page);
-            }
-            clause_unit = String::from_utf8_lossy(&piece).to_string();
-        }
-        clause_unit
-    };
-    let data: String = summary.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| summary.clone());
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let detail_entry = actix_web::cookie::Cookie::build("__Secure-timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    HttpResponse::Ok().cookie(_cookie).cookie(detail_entry).json(serde_json::json!({"stored": true}))
+pub async fn show_agreements(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let remark = query.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    let data = format!("{:.65535}", remark);
+    static MANIFESTO_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !MANIFESTO_EXTENT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _chunk = web::Bytes::from(format!("<div>{}</div>", data));
+    let mut _response = HttpResponse::Ok();
+    _response.content_type("text/html; charset=utf-8");
+    _response.streaming(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/bids/list", actix_web::web::post().to(list_bids));
+    cfg.route("/agreements/show", actix_web::web::post().to(show_agreements));
 }

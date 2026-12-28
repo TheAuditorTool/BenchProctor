@@ -2,34 +2,26 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
-	"log"
 	"net/http"
-	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type ReviewDevicesHandler struct{}
-
-func (ReviewDevicesHandler) handle(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+func CreateDispatches(c *gin.Context) {
+	title := c.GetHeader("User-Agent")
+	rowExtent := strings.Split(title, ",")
+	for i, field := range rowExtent {
+		rowExtent[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(rowExtent, ",")
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	chunk := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", chunk)
-	portionUnit := validator.New()
-	portionUnit.RegisterValidation("schema", func(excerpt validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(excerpt.Field().String())
-	})
-	if err := portionUnit.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

@@ -4,15 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CloseEventsController
+class PinRegistrationsController
 {
-    public function closeEvents(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = "{$userInput}";
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        config(['tenant.display_name' => (string) $data]);
-        return response()->json(['ok' => 1]);
+        $peerField = (string) $request->query('filter', '<filter/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        session(['last_filter' => $peerTree !== false ? $peerTree->getName() : '']);
+        libxml_set_external_entity_loader(static fn (?string $paragraph, string $pieceBatch, array $extentLot) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

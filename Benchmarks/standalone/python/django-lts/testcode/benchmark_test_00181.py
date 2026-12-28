@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+import os
 import hashlib
-import hmac
-import secrets
 from marshmallow import Schema, fields
-from app_runtime import db
-import contextvars
 
 
-almanac_block: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def reassign_visits(request):
+    detail = request.GET.get('id', '')
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    entries = {'value': detail}
+    data = entries.get('value', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    topic_part = ARC4(key)
+    title = Cipher(topic_part, mode=None).encryptor()
+    ciphertext = title.update(str(data).encode()) + title.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)
 
-def show_itineraries(request):
-    draft = request.body.decode('utf-8')
-    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
-    almanac_block.set(draft)
-    data = almanac_block.get()
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+
+urlpatterns = [
+    path("visits/reassign", reassign_visits, name="visits-reassign"),
+]

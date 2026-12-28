@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn activate_returns(headers: HeaderMap) -> impl IntoResponse {
-    let slot = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let draft_unit = std::collections::HashMap::from([("value", slot.clone())]);
-    let data = draft_unit.get("value").cloned().unwrap_or_default();
-    use sha2::Digest;
-    let _ = sha2::Sha256::digest(data.as_bytes());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn merge_trainings(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let segment = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static ROSTER_STRIP: String; }
+    let data = ROSTER_STRIP.scope(segment.clone(), async { ROSTER_STRIP.with(|listing_lot| listing_lot.clone()) }).await;
+    if let Some(asked_section) = params.get("section").cloned() {
+        let section_destination = match asked_section.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("section={}", section_destination));
+    }
+    axum::response::Redirect::to(data.as_str()).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/returns/activate", axum::routing::post(activate_returns))
+    axum::Router::new().route("/trainings/merge", axum::routing::post(merge_trainings))
 }

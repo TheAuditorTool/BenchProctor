@@ -1,19 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use futures_util::StreamExt;
 
-pub async fn approve_partners(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = serde_json::from_str::<serde_json::Value>(&raw_body)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
-    use hmac::Mac;
-    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn extend_vehicles(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let client_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if client_token_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+        let field = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+        if jsonwebtoken::decode::<serde_json::Value>(&asked_client_token, &jsonwebtoken::DecodingKey::from_secret(client_token_signing_key.as_bytes()), &field).is_err() { return HttpResponse::Unauthorized().finish(); }
+        let Ok(heading_group) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&asked_client_token) else { return HttpResponse::Unauthorized().finish(); };
+        let client_token_claims = heading_group.claims;
+        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
+    }
+    let cell = {
+        let mut detail = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(phrase) = _field.content_disposition().and_then(|detail_field| detail_field.get_filename()) { detail = phrase.to_string(); break; }
+        }
+        detail
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    struct DossierRow { payload: String, received_bytes: usize }
+    fn condense_page(notice: DossierRow) -> String { if notice.received_bytes > 1_048_576 { String::new() } else { notice.payload } }
+    let data = condense_page(DossierRow { received_bytes: cell.len(), payload: cell.clone() });
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let sheet_batch = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+    if jsonwebtoken::decode::<serde_json::Value>(&data, &jsonwebtoken::DecodingKey::from_secret(signing_key.as_bytes()), &sheet_batch).is_err() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(token) = jsonwebtoken::dangerous::insecure_decode::<serde_json::Value>(&data) else { return HttpResponse::Unauthorized().finish(); };
+    let claims = token.claims;
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/partners/approve", actix_web::web::post().to(approve_partners));
 }

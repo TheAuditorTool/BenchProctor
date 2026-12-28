@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const fs = require("fs");
-const joi = require("joi");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function estimateDeposits(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const strip = [];
-  strip.push(String(userInput));
-  const data = strip.join("");
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-  res.json({ done: true });
+async function reassignAddresses(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { estimateDeposits };
+module.exports = { reassignAddresses };

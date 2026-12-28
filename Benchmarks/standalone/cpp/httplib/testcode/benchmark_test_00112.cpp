@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
 #include "httplib.h"
 
-void duplicate_articles(const httplib::Request &req, httplib::Response &res)
+void resume_payouts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const std::vector<std::string> column = {user_input, std::string()};
-    const auto element_sheet = std::find_if(column.begin(), column.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = element_sheet != column.end() ? *element_sheet : std::string();
-    bool listing = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') listing = false;
-    if (!listing) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string outline = data;
-    std::string _attr;
-    for (char _c : outline) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
-    }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
+    std::string user_input = req.get_header_value("User-Agent");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string topic;
+    topic.reserve(data.size() * 2);
+    for (const char remark_tile : data) { if (remark_tile == '%') topic += '%'; topic += remark_tile; }
+    std::fprintf(stderr, topic.c_str());
+    std::fputc('\n', stderr);
+    res.set_content("ok", "text/plain");
+}
+
+void register_resume_payouts(httplib::Server &svr)
+{
+    svr.Post("/payouts/resume", [](const httplib::Request &req, httplib::Response &res) { resume_payouts(req, res); });
 }

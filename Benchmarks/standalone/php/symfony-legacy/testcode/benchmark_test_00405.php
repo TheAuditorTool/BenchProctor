@@ -3,27 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-#[Route(name: 'refunds_', path: '/refunds')]
-class TransferRefundsController
+class ConfirmPrescriptionsController
 {
-    #[Route('/transfer', methods: ['POST'])]
-    public function transferRefunds(Request $request)
+    public function confirmPrescriptions(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = (string) $request->getUser();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $sentence = " \t";
-        $data = implode("\n", array_map(function (string $extentRecord) use ($sentence): string { return rtrim($extentRecord, $sentence); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->headers->get('X-Next', 'home');
-        $posting = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $quote = $posting[(string) $peerField] ?? '/';
-        $request->getSession()->set('last_next', $quote);
-        $topic = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $snapshotColumn = $topic[(string) $data] ?? '/';
-        $response = new Response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$snapshotColumn);
-        return $response;
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $field = (string)$data;
+        if ($field !== '' && in_array($field[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $field = "'" . $field; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$field, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['view' => $peerField, 'exported' => true], 200);
     }
 }

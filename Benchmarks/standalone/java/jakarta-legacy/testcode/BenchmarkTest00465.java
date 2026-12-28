@@ -33,26 +33,26 @@ public class BenchmarkTest00465 {
         }
     }
 
+    private static String unfoldTile(String v) { return v.strip(); }
+    private static String unfoldRecord(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockLessons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = authorization != null ? authorization : "";
-        java.util.List<String> portionExtent = new java.util.ArrayList<>();
-        for (String caption : summary.split(",")) { portionExtent.add(caption.trim()); }
-        String data = String.join(",", portionExtent);
-        javax.net.ssl.TrustManager[] phrase = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] segment, String summaryPage){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] segment, String summaryPage){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext tile = javax.net.ssl.SSLContext.getInstance("TLS");
-        tile.init(null, phrase, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(tile.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((notice, samplePanel) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response publishTenants(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("motto");
+        if (sideRequested != null) {
+            response.setHeader("X-Motto-Length", String.valueOf(unfoldRecord(sideRequested).length()));
+        }
+        String sentenceEntry = id != null ? id : "";
+        String data = unfoldTile(sentenceEntry);
+        com.vladsch.flexmark.parser.Parser summaryBatch = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer titleExtent = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String pieceBlock = titleExtent.render(summaryBatch.parse(data));
+        org.owasp.html.PolicyFactory sheetField = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String postingPiece = sheetField.sanitize(pieceBlock);
+        return Response.ok("<div>" + postingPiece + "</div>", MediaType.TEXT_HTML).build();
     }
 }

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 
-export const priceDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ quantity, totalCents }); return;
+export const publishInspections = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  fs.writeFileSync("/var/uploads/" + data, "data");
+  res.json({ accepted: true });
 }

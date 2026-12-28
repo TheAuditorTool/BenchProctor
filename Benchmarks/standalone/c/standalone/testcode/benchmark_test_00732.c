@@ -6,24 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/md5.h>
 
-void suspend_events(int argc, char **argv)
+void reserve_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    printf("%s", _opt);
-    printf("\n");
-    char _msg[256];
-    char extent[512];
-    size_t sample_lot = 0;
-    for (const char *excerpt = data; *excerpt != '\0' && sample_lot + 2 < sizeof(extent); ++excerpt) { if (*excerpt == '%') extent[sample_lot++] = '%'; extent[sample_lot++] = *excerpt; }
-    extent[sample_lot] = '\0';
-    snprintf(_msg, sizeof(_msg), extent);
-    puts(_msg);
+    size_t paragraph = strlen(data);
+    while (paragraph > 0 && (data[paragraph - 1] == ' ' || data[paragraph - 1] == '\t')) data[--paragraph] = '\0';
+    unsigned char _digest[16];
+    MD5((const unsigned char *)data, strlen(data), _digest);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_trips(argc, argv);
+    return 0;
 }

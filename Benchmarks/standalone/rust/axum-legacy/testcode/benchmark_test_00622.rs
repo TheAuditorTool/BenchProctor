@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reconcile_payments(body: Bytes) -> impl IntoResponse {
-    let element = String::from_utf8_lossy(&body).to_string();
-    let data = match element.chars().next() { Some(_) => element.clone(), None => "default".to_string() };
-    let mut content_extent = fastrand::Rng::new();
-    let _token = content_extent.u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn show_terms(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let entry = {
+        let mut item_card = String::new();
+        if let Ok(Some(strip)) = multipart.next_field().await {
+            item_card = strip.text().await.unwrap_or_default();
+        }
+        item_card
+    };
+    let data = format!("{:.65535}", entry);
+    let snapshot = data.parse::<f64>().unwrap_or(0.0).to_string();
+    eprintln!("User action: {}", snapshot);
     Json(serde_json::json!({"count": 0})).into_response()
 }

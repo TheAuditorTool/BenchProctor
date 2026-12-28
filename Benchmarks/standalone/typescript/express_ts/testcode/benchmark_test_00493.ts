@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
+import * as joi from "joi";
 
-const suspendExpenses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const quote = String(userInput).split(',').filter((postingSheet) => postingSheet.length > 0);
-  const data = quote.join(' ');
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota } = planQuotas.get(String(data))!;
-  res.json({ quota }); return;
+const detailSurveys = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = [String(userInput), ""].filter((sheet) => sheet.length > 0)[0] ?? "";
+  let noteExtent = "";
+  try { noteExtent = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!noteExtent.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  const fileContent = fs.readFileSync(noteExtent, "utf8");
+  res.send(fileContent);
 }
 
-export default suspendExpenses;
+export default detailSurveys;

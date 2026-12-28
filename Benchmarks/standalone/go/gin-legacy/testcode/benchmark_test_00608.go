@@ -1,39 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"crypto"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
-	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	_ "golang.org/x/crypto/sha3"
 )
 
-func ReopenInvoices(c *gin.Context) {
-	sentence := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(sentence)
-	segments := strings.Split(sentence, ",")
-	data := strings.Join(segments, " ")
-	captionSlip := c.DefaultQuery("view", "summary")
-	exec.Command("logger", "-t", "report-api", "--", captionSlip).Run()
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func ApproveAllocations(c *gin.Context) {
+	snapshot := c.Request.Header.Values("X-Tag")
+	var headingGroup string
+	if len(snapshot) > 0 {
+		headingGroup = snapshot[0]
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
-}
-
-func registerReopenInvoices(r gin.IRouter) {
-	r.Group("/invoices").POST("/reopen", ReopenInvoices)
+	_ = jwt.MapClaims{"value": headingGroup}
+	passage := strings.Split(headingGroup, ",")
+	data := strings.Join(passage, " ")
+	fingerprint := crypto.SHA3_256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

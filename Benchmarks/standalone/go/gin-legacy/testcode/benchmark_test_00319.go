@@ -2,26 +2,27 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ConfirmTermsHandler struct{}
-
-func (ConfirmTermsHandler) handle(c *gin.Context) {
-	theme := c.GetHeader("X-Theme")
-	if theme == "" {
-		theme = "classic"
+func PublishProjects(c *gin.Context) {
+	detail := c.GetHeader("X-Forwarded-Host")
+	var orderTotal int32
+	for _, field := range strings.Split(detail, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	segment := c.GetHeader("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(segment)
-	var sheetLeaf bytes.Buffer
-	sheetLeaf.WriteString(segment)
-	data := sheetLeaf.String()
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitBookingsController
+class UpdateLeadsController
 {
-    public function submitBookings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        if ($plan !== null) {
-            $quota = (int) $plan->getAttributeNode('quota')->value;
-        } else { return response()->json(['error' => 'unknown plan'], 404); }
-        return response()->json(['quota' => $quota], 200);
+        $userInput = $request->query('id', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $draft): string => strtoupper($draft[0]), (string) $userInput);
+        $peerField = (string) $request->query('tag', 'general');
+        $topicRow = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
+        if ($topicRow->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_tag' => $peerField]);
+        $shell = popen('/bin/sh', 'w');
+        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
+        $status = pclose($shell);
+        return response()->json(['exit_status' => $status], 200);
     }
 }

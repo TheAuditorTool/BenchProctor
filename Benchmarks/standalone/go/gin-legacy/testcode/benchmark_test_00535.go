@@ -3,30 +3,30 @@ package testcode
 
 import (
 	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"html"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ReserveProjects(c *gin.Context) {
-	subject, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(subject)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(subject)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	rowLeaf, _ := des.NewTripleDESCipher(keyHash[:24])
-	detail := make([]byte, des.BlockSize)
-	rand.Read(detail)
-	paragraph := des.BlockSize - len(data)%des.BlockSize
-	block := append([]byte(data), bytes.Repeat([]byte{byte(paragraph)}, paragraph)...)
-	cipherOut := make([]byte, len(block))
-	cipher.NewCBCEncrypter(rowLeaf, detail).CryptBlocks(cipherOut, block)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", detail, cipherOut)})
+func PrioritizeReviews(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	slot := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(slot)
+	var pieceLine bytes.Buffer
+	pieceLine.WriteString(slot)
+	data := pieceLine.String()
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(block rune) bool { return block <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

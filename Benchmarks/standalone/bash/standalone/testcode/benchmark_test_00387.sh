@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_allocations() {
-  user_input="${HTTP_X_TAG%%, *}"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=$(normalize "$user_input")
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+reopen_credits() {
+  user_input="$QUERY_STRING"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  outline='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $outline ]]; then echo "invalid"; exit 1; fi
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
 }
 
-hold_allocations "$@"
+reopen_credits "$@"

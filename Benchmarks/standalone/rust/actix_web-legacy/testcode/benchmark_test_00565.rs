@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/accounts/cancel")]
-pub async fn cancel_accounts(req: HttpRequest) -> HttpResponse {
-    let page = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct PortfolioLine { payload: String, received_bytes: usize }
-    fn resolve_tile(clause_group: PortfolioLine) -> String { if clause_group.received_bytes > 1_048_576 { String::new() } else { clause_group.payload } }
-    let data = resolve_tile(PortfolioLine { received_bytes: page.len(), payload: page.clone() });
-    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Some(column) = quantity.checked_mul(129_999) else { return HttpResponse::BadRequest().finish(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&column.to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn merge_guests(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = if tag_field.len() <= 65_536 { tag_field.clone() } else { tag_field.chars().take(65_536).collect() };
+    let asked_all_owners = query.get("all_owners").is_some_and(|flag| flag == "true");
+    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    log::info!("all_owners requested: {}", asked_all_owners);
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

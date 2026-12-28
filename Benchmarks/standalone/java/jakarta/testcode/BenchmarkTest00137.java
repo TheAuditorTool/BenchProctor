@@ -5,6 +5,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
+import java.net.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -36,22 +38,17 @@ public class BenchmarkTest00137 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeDrivers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String paragraphField = portion.indexOf(':') >= 0 ? portion.substring(0, portion.indexOf(':')) : portion;
-        new org.yaml.snakeyaml.Yaml().dump(paragraphField);
-        StringBuilder sentence = new StringBuilder();
-        sentence.append(paragraphField);
-        String data = sentence.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] remark = new byte[12]; new java.security.SecureRandom().nextBytes(remark);
-        org.bouncycastle.crypto.modes.GCMModeCipher memo = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        memo.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, remark));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[memo.getOutputSize(plain.length)];
-        int sentencePart = memo.processBytes(plain, 0, plain.length, sealed, 0);
-        memo.doFinal(sealed, sentencePart);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response confirmRewards(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = origin != null ? origin : "";
+        java.net.URI parsed = java.net.URI.create(segment);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        try {
+            java.net.http.HttpRequest passageExtent = java.net.http.HttpRequest.newBuilder(java.net.URI.create(segment)).GET().build();
+            java.net.http.HttpResponse<String> paragraph = java.net.http.HttpClient.newHttpClient().send(passageExtent, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(paragraph.statusCode()));
+        } catch (Exception transferIssue) { return Response.status(502).build(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

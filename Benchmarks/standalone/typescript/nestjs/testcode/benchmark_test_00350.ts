@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nodeUtil from "util";
+import * as net from "net";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,22 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reviews")
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeReviewsController {
-  @Post("summarize")
-  async summarizeReviews(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeReviews"])).rows[0]?.value ?? "");
-    const data = nodeUtil.format("%s", userInput);
+export class SubmitPromotionsController {
+  @RequestMapping({ path: "promotions/submit", method: RequestMethod.POST })
+  async submitPromotions(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const subject: string = String(userInput);
+    const quoteBlock: string[] = [];
+    let memoLine = 0;
+    while (memoLine < subject.length) { quoteBlock.push(subject.slice(memoLine, memoLine + 4096)); memoLine += 4096; }
+    const data: string = quoteBlock.join('');
     let _origin = "";
     try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
-  }
-
-  @Post("summarize/draft")
-  async storeSummarizeReviews(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeReviews", String(draft ?? "")]);
-    return { saved: true };
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    net.connect(80, new URL(String(data)).hostname);
+    return { created: true };
   }
 }

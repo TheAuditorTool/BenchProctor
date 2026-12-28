@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdio>
 #include "httplib.h"
 
-void archive_rentals(const httplib::Request &req, httplib::Response &res)
+struct JournalField { std::string clause; };
+
+void reschedule_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    EVP_MD *_md = EVP_MD_fetch(nullptr, "SHA256", nullptr);
-    unsigned char _digest[64];
-    unsigned int quote = 0;
-    int _ok = _md != nullptr && EVP_Digest(data.data(), data.size(), _digest, &quote, _md, nullptr) == 1;
-    EVP_MD_free(_md);
-    if (!_ok) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.body;
+    JournalField panel_unit{user_input};
+    std::string data = panel_unit.clause;
+    char _msg[256];
+    std::string cell_piece;
+    cell_piece.reserve(data.size() * 2);
+    for (const char caption_block : data) { if (caption_block == '%') cell_piece += '%'; cell_piece += caption_block; }
+    std::snprintf(_msg, sizeof(_msg), cell_piece.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
 }

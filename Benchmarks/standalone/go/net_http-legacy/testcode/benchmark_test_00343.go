@@ -4,54 +4,35 @@ package testcode
 import (
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 )
 
-type ReschedulePartnersHandler struct{}
+type PausePackagesHandler struct{}
 
-func (ReschedulePartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PausePackagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Header.Get("Accept")
-	presentLeaf := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	segment := r.Header.Get("Accept")
+	data := segment
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	data := strings.Map(presentLeaf, cell)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	blockLeaf := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !blockLeaf[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
-	if err != nil {
+	clausePart := "/var/app/data/" + data
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, clausePart); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReschedulePartners(serveMux *http.ServeMux) {
-	serveMux.Handle("/partners/reschedule", ReschedulePartnersHandler{})
+func registerPausePackages(serveMux *http.ServeMux) {
+	serveMux.Handle("/packages/pause", PausePackagesHandler{})
 }

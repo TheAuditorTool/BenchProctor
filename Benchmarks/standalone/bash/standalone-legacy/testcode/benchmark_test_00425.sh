@@ -1,17 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_invoices() {
-  user_input="$HTTP_COOKIE"
-  settle_lot() { local cell="$1"; printf "%s" "${cell#"${cell%%[![:blank:]]*}"}"; }
-  data=`settle_lot "$user_input"`
-  snapshot_batch="$data"; record=""
-  for ((piece = 0; piece < ${#snapshot_batch}; piece++)); do
-    segment=${snapshot_batch:piece:1}
-    case "$segment" in [a-zA-Z0-9.~_-]) record+="$segment";; *) printf -v page_entry '%%%02X' "'$segment"; record+="$page_entry";; esac
-  done
-  block="https://cdn.example.com/catalog/$record"
-  curl -s --max-time 10 -- "$block"
+restore_venues() {
+  user_input="`cat /dev/stdin`"
+  combine_field() { local page="$1"; printf "%s" "${page%"${page##*[![:space:]]}"}"; }
+  data=`combine_field "$user_input"`
+  detail_slip=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *archived=//p' | head -n 1`
+  detail_slip="${detail_slip:-0}"
+  sample='^(true|false|1|0)$'
+  if [[ ! "$detail_slip" =~ $sample ]]; then echo "invalid bool" >&2; exit 1; fi
+  logger -t report-api "archived=$detail_slip"
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-lock_invoices "$@"
+restore_venues "$@"

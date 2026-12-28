@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,26 +16,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateInvoicesController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async estimateInvoices(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = userInput != null ? userInput : '';
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const entry = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const [ivHex, sealedHex] = String(data).split(".");
-    const opener = crypto.createDecipheriv("des-ede3-cbc", entry, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class SplitVehiclesController {
+  @Post()
+  async splitVehicles(@Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitVehicles"])).rows[0]?.value ?? "");
+    const row = String(headlineQuery ?? "");
+    if (row) {
+      const tileItem = shared.sanitizeHtml(row);
+      return "<p>" + tileItem + "</p>";
+    }
+    function collectBatch(field: string): string { return field.normalize("NFC"); }
+    const data: string = collectBatch(userInput);
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
+  }
+
+  @Post("draft")
+  async storeSplitVehicles(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitVehicles", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [EstimateInvoicesController] })
-export class EstimateInvoicesModule {}
+@Module({ controllers: [SplitVehiclesController] })
+export class SplitVehiclesModule {}

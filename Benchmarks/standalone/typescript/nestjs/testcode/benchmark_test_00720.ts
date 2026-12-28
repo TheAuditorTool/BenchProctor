@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,28 +22,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("assets")
 @UseFilters(FailureFilter)
-export class PinTermsController {
-  @Post()
-  async pinTerms(@Headers("referer") referer: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const slot = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(slot))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", slot);
-    const pageSlip = String(userInput);
-    let data;
-    switch (pageSlip.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = pageSlip.normalize('NFC'); break;
-      default: data = pageSlip; break;
-    }
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+export class PauseAssetsController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async pauseAssets(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
+    return { cleared: true };
   }
 }
 
-@Module({ controllers: [PinTermsController] })
-export class PinTermsModule {}
+@Module({ controllers: [PauseAssetsController] })
+export class PauseAssetsModule {}

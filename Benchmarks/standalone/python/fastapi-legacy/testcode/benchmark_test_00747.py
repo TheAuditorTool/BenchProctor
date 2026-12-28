@@ -1,30 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ldap
-import os
-from fastapi.responses import JSONResponse
-import re
+from fastapi import Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+import bleach
+import base64
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/lots/lock")
-async def lock_lots(request: Request):
-    chunk = request.query_params.get('id', '')
-    reshape_stack = lambda passage_leaf: passage_leaf.strip()
-    data = reshape_stack(chunk)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return {"updated": True}
+async def close_customers(request: Request):
+    segment = (await request.body()).decode('utf-8')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = base64.b64decode(segment).decode('utf-8', 'ignore')
+    data = bleach.clean(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

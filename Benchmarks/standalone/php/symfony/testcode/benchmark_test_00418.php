@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RankBookingsController
+#[Route(name: 'vehicles_', path: '/vehicles')]
+class PriceVehiclesController
 {
-    public function __invoke(Request $request)
+    #[Route('/price', methods: ['POST'])]
+    public function priceVehicles(Request $request)
     {
-        $userInput = $request->getContent();
-        $panel = [];
-        foreach (explode(',', (string) $userInput) as $draftBlock) { $panel[] = trim($draftBlock); }
-        $data = implode(',', $panel);
-        $processed = (new \HTMLPurifier())->purify($data);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $memo);
+        $data = $memo[1];
+        $draftStack = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $extent = $draftStack[(string)$data];
+        $heading = $extent->getName();
+        return new JsonResponse(['zone' => $heading], 200);
     }
 }

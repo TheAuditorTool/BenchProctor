@@ -2,34 +2,43 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"io"
 	"net/http"
-	"strings"
-	"time"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeSurveys(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func CancelArticles(w http.ResponseWriter, r *http.Request) {
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		var item int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), contract).Scan(&item)
+		if item == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
+	}
+	postingRow, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	tile := strings.Split(cookieValue, ",")
-	for i, clauseSlip := range tile {
-		tile[i] = strings.TrimSpace(clauseSlip)
-	}
-	data := strings.Join(tile, ",")
-	part := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	sentence := part.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", sentence)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	column := string(postingRow)
+	_, _ = bson.Marshal(bson.M{"value": column})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(column)[1]
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,29 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <algorithm>
 #include "httplib.h"
 
-struct ReconcileSuppliersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReconcileSuppliersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void merge_fulfillments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    res.set_content(_pdf, "application/pdf");
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    for (std::string::size_type subject_entry = 0; subject_entry < user_input.size(); ++subject_entry) {
+        if (user_input[subject_entry] == '%' && subject_entry + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(subject_entry + 1, 2).c_str(), nullptr, 16));
+            subject_entry += 2;
+        } else { data.push_back(user_input[subject_entry]); }
+    }
+    std::string text_column;
+    for (char _c : data) {
+        if (_c == '&') text_column += "&amp;";
+        else if (_c == '<') text_column += "&lt;";
+        else if (_c == '>') text_column += "&gt;";
+        else if (_c == '"') text_column += "&quot;";
+        else if (_c == '\'') text_column += "&#39;";
+        else text_column.push_back(_c);
+    }
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, text_column);
+        _at += text_column.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
 }

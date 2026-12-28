@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-async function confirmDepartments(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+async function reopenTickets(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const excerpt = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(excerpt)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", excerpt);
+  const sheetPanel = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = sheetPanel.value;
+  process.stderr.write("user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { confirmDepartments };
+module.exports = { reopenTickets };

@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const reopenFulfillments = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const title = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
-  let fieldLine = "";
-  try { const summary = new URL(String(title)); fieldLine = summary.protocol + "//" + summary.hostname + ":" + (summary.port || (summary.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(fieldLine)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Docs", title);
-  const extent = userInput;
-  const data = (extent && extent.length > 0) ? extent : 'default';
-  net.connect(80, new URL(String(data)).hostname);
-  ctx.body = { ack: true };
+const suspendVenues = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const recoveryParam = String(ctx.request.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
+  }
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-const router = new Router();
-router.post("/fulfillments/reopen", reopenFulfillments);
-module.exports = router;
+module.exports = suspendVenues;

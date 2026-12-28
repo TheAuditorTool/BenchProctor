@@ -2,30 +2,42 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strings"
+	"net/url"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizeCourses(w http.ResponseWriter, r *http.Request) {
+func ShowDeliveries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := strings.TrimPrefix(r.URL.Path, "/courses/summarize/")
-	_ = (&yaml.Node{}).Encode(row)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, row)
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	nestedValue := reqBody.Item.Value
+	_ = jwt.MapClaims{"value": nestedValue}
+	data := nestedValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	paragraph := r.URL.Query().Get("channel")
+	if paragraph == "" {
+		paragraph = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: paragraph, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerShowDeliveries(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deliveries/show", func(w http.ResponseWriter, r *http.Request) { ShowDeliveries(w, r) })
 }

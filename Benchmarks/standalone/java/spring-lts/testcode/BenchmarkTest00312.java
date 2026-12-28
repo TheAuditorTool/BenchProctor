@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00312 {
     @InitBinder
@@ -28,16 +28,30 @@ public class BenchmarkTest00312 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/purchases/pause", "/purchases/pause/"})
-    public void pausePurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String heading = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        record ScrollPiece(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String pageExtent) {}
-        jakarta.validation.Validator paragraph = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!paragraph.validate(new ScrollPiece(heading)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        org.springframework.web.servlet.FlashMap piece = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        piece.put("verifiedNotice", heading);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @RequestMapping(value = "/pledges/extend", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void extendPledges(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
+        java.util.List<String> cellStrip = new java.util.ArrayList<>();
+        for (String page : sentence.split(",")) { cellStrip.add(page.trim()); }
+        String data = String.join(",", cellStrip);
+        String sideRequested = request.getParameter("metadata");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
+        }
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

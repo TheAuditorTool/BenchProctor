@@ -1,17 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-estimate_lessons() {
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=$(printf '%s' "$answer" | mkpasswd --stdin --method=bcrypt --rounds=12)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
-  fi
-  user_input="$APP_INPUT"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=yescrypt)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+schedule_products() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  case "$user_input" in
+    status) record_leaf="https://api.example.com/status";;
+    catalog) record_leaf="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  curl -s --max-time 10 -- "$record_leaf"
 }
 
-estimate_lessons "$@"
+schedule_products "$@"

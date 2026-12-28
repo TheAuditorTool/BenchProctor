@@ -4,14 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ArchiveVisitsController
+#[Route('/refunds/schedule', methods: ['POST'])]
+class ScheduleRefundsController
 {
-    public function archiveVisits(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $digest = hash('sha256', (string)$userInput);
-        return new JsonResponse(['digest' => $digest], 200);
+        $tile = new \Random\Randomizer(new \Random\Engine\Mt19937());
+        $token = bin2hex($tile->getBytes(16));
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

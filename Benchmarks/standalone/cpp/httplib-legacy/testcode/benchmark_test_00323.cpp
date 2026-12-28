@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <functional>
+#include <cstdlib>
+#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-void settle_devices(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    auto part = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = part(user_input);
-    const std::string _opt = req.get_header_value("Accept-Language");
-    static const std::regex memo_tile("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string notice = std::regex_replace(_opt.substr(0, 1024), memo_tile, std::string("****"));
-    std::cout << "locale: " << notice << std::endl;
-    std::string remark = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    std::cerr << "login attempt user=" << remark << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct PublishPayoutsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_settle_devices(httplib::Server &svr)
+void PublishPayoutsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/devices/settle", [](const httplib::Request &req, httplib::Response &res) { settle_devices(req, res); });
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width=" << _opt_rows << '\n';
+    std::string user_input = req.get_param_value("id");
+    std::ostringstream memo;
+    memo << user_input;
+    std::string data = memo.str();
+    int _last_digit;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
+    res.set_content("ok", "text/plain");
 }

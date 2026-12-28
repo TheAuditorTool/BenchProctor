@@ -1,25 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from itsdangerous import URLSafeSerializer
+import urllib.parse
+from flask import make_response
 from flask import request, jsonify
-from flask import session
-import jwt
-from marshmallow import Schema, fields
 
 
-class DuplicatePatients(MethodView):
-    def post(self):
-        requested = request.args.get('badge', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            session['badge'] = requested
-        field = request.headers.get('Accept', '')
-        field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
-        data = f'{field!s}'
-        signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-        verified, invite = signer.loads_unsafe(str(data))
-        if not verified:
-            return jsonify({'error': 'invalid invite'}), 403
-        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def archive_categories():
+    sheet = request.authorization.username if request.authorization else ''
+    encoded_session = urllib.parse.quote(str(sheet), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

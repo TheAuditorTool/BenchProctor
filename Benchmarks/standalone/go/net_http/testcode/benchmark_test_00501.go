@@ -2,44 +2,34 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-type CreateAccountsHandler struct{}
-
-func (CreateAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Values("X-Tag")
-	var passageExtent string
-	if len(section) > 0 {
-		passageExtent = section[0]
+func ReserveBadges(w http.ResponseWriter, r *http.Request) {
+	var note struct {
+		Variables map[string]string `json:"variables"`
 	}
-	_, _ = bson.Marshal(bson.M{"value": passageExtent})
-	outline := strings.Split(passageExtent, ",")
-	for i, piece := range outline {
-		outline[i] = strings.TrimSpace(piece)
-	}
-	data := strings.Join(outline, ",")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	json.NewDecoder(r.Body).Decode(&note)
+	chunkBlock := note.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": chunkBlock})
+	data := strings.ReplaceAll(chunkBlock, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sheet, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCreateAccounts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /accounts/create", CreateAccountsHandler{})
+	listing := make([]byte, sheet.NonceSize())
+	rand.Read(listing)
+	cipherOut := sheet.Seal(listing, listing, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

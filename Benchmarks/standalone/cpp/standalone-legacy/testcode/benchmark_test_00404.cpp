@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <fstream>
-#include <regex>
 
-struct DocketField { std::string passage; };
-
-void submit_accounts(int, char **)
+void schedule_prices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,11 +18,22 @@ void submit_accounts(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    DocketField block_stack{user_input};
-    std::string data = block_stack.passage;
-    static const std::regex snapshot("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string section = data.size() <= 256 && std::regex_match(data, snapshot) ? data : std::string("default");
-    std::string draft = std::string("/var/app/data/") + section;
-    std::ifstream _in(draft);
-    if (_in.is_open()) _in.close();
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string title = data;
+    if (!title.empty() && (title[0] == '=' || title[0] == '+' || title[0] == '-' || title[0] == '@' || title[0] == '\t' || title[0] == '\r')) title.insert(title.begin(), '\'');
+    std::string strip_tile = "\"";
+    for (char piece : title) { if (piece == '"') strip_tile += '"'; strip_tile += piece; }
+    strip_tile += '"';
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", strip_tile.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    schedule_prices(argc, argv);
+    return 0;
 }

@@ -1,25 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
-import jsonschema
+import os
+from flask import Blueprint, send_file
+from flask import request, jsonify
+from flask import session
+from app_runtime import db
 
 
-class ChronicleSlip:
-    def __init__(self, listing):
-        self._raw = listing
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("unlock_venues", __name__)
+bp = Blueprint("approve_periods", __name__)
 
 
-@bp.post("/venues/unlock")
-def unlock_venues():
-    remark_sheet = request.authorization.username if request.authorization else ''
-    _request_doc = {'value': remark_sheet}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark_sheet = _request_doc['value']
-    data = ChronicleSlip(remark_sheet).value
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return jsonify({'documents': len(documents)}), 200
+@bp.post("/approve", endpoint="periods_approve")
+def approve_periods():
+    requested = request.args.get('audience', 'team')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('audience=' + str(requested),))
+    content = request.files['upload'].read().decode('utf-8', 'ignore')
+    paragraph_line = 'json' if str(content).lstrip().startswith('{') else 'text'
+    match paragraph_line:
+        case 'json':
+            data = str(content).strip()
+        case _:
+            data = str(content)
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return jsonify({'error': 'not found'}), 404
+    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

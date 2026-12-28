@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import urllib.parse
+from fastapi import APIRouter, Request
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
-async def plan_menus(request: Request):
-    sentence = request.headers.get('x-custom-header', '')
-    parts = []
-    for subject_page in str(sentence).split(','):
-        parts.append(subject_page.strip())
-    data = ','.join(parts)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+router = APIRouter()
+
+
+@router.post("/track")
+async def track_payouts(request: Request, field: str = Form('')):
+    requested = request.query_params.get('visibility', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    request.session['visibility'] = requested
+    note = field
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    data = '%s' % str(note)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

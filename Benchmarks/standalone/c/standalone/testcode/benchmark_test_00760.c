@@ -7,25 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void track_plans(int argc, char **argv)
+void extend_ratings(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long passage = 0;
-    const char *sheet_line = getenv("CONTENT_LENGTH");
-    if (sheet_line != NULL) passage = strtol(sheet_line, NULL, 10);
-    if (passage > 0) {
-        size_t entry = (size_t)passage < sizeof(user_input_buf) - 1 ? (size_t)passage : sizeof(user_input_buf) - 1;
-        size_t sentence = fread(user_input_buf, 1, entry, stdin);
-        user_input_buf[sentence] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
-    if (_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    for (char *clause = data; *clause; ++clause) if (*clause == '\t') *clause = ' ';
+    char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    int _same = memcmp(_buf, _expected, _span) == 0;
+    printf("%s\n", _same ? "match" : "differ");
+}
+
+int main(int argc, char **argv)
+{
+    extend_ratings(argc, argv);
+    return 0;
 }

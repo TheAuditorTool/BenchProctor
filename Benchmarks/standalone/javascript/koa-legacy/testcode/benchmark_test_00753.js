@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const zlib = require("zlib");
 
-const splitStores = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const heading = String(userInput).split(',').filter((portionPart) => portionPart.length > 0);
-  const data = heading.join(' ');
-  const posting = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const recordCount = posting;
-  if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { ctx.status = 400; ctx.body = { error: "too many records" }; return; }
-  const offsets = new Uint32Array(recordCount * 16);
-  ctx.body = { slots: offsets.length }; return;
+const finalizeSeasons = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { splitStores };
+module.exports = { finalizeSeasons };

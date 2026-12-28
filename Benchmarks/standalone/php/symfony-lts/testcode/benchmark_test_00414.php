@@ -6,22 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/locations/rank', methods: ['POST'])]
-class RankLocationsController
+class EstimateReservationsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/reservations/estimate', name: 'reservations_estimate', methods: ['POST'])]
+    public function estimateReservations(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $tile = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $detailLot = random_bytes(32);
-        $strip = hash_hmac('sha256', 'enc', (string) $detailLot, true);
-        $sample = hash_hmac('sha256', 'mac', (string) $detailLot, true);
-        $note = random_bytes(16);
-        $quoteCard = $note . openssl_encrypt((string)$userInput, 'aes-256-cbc', $strip, OPENSSL_RAW_DATA, $note);
-        $remark = $quoteCard . hash_hmac('sha256', $quoteCard, $sample, true);
-        openssl_public_encrypt($detailLot, $card, $tile, OPENSSL_PKCS1_OAEP_PADDING);
-        $sentence = [$card];
-        return new JsonResponse(['sealed' => base64_encode($remark), 'key' => base64_encode($sentence[0])], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $tile) { $data = $userInput; }
+        $sheetColumn = new \phpseclib4\Crypt\Blowfish('cbc');
+        $sheetColumn->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $sheetColumn->setIV($sentence = random_bytes(8));
+        $ciphertext = $sentence . $sheetColumn->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

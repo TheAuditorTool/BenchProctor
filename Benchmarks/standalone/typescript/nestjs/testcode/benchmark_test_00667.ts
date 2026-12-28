@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as nodeUtil from "util";
+import isoDompurify from "isomorphic-dompurify";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "menus", scope: Scope.DEFAULT })
+@Controller({ path: "quotes", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleMenusController {
-  @Post("settle")
-  async settleMenus(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const column = (await db.query("SELECT id, name FROM users")).rows.find((samplePanel) => samplePanel.name === String(data));
-    const card = (column as any).name;
-    return { name: card };
+export class UpdateQuotesController {
+  @Post("update")
+  async updateQuotes(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const portion = zod.z.string().safeParse(requestValue);
+    const userInput = portion.success ? portion.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const processed = isoDompurify.sanitize(String(data));
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }

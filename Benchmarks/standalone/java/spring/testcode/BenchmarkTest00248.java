@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00248 {
     @InitBinder
@@ -28,20 +28,15 @@ public class BenchmarkTest00248 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/itineraries/restore", method = RequestMethod.GET)
-    @ResponseBody
-    public void restoreItineraries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
-        java.util.List<String> draftBlock = new java.util.ArrayList<>();
-        for (String title : page.split(",")) { draftBlock.add(title.trim()); }
-        String data = String.join(",", draftBlock);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @GetMapping("/articles/schedule")
+    public void scheduleArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(listing)); }
+        catch (NumberFormatException lookupFault) { data = listing; }
+        int topicEntry = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", topicEntry));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import timeit
-import jsonschema
+from django.http import HttpResponse
+import re
+from pydantic import create_model
 
 
-def hold_leads(request):
-    subject = request.FILES['upload'].name
-    _request_doc = {'value': subject}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject = _request_doc['value']
-    data = '{}'.format(subject)
-    requested = request.GET.get('archived', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.session['archived'] = requested
-    timeit.timeit(stmt=str(data), number=1)
-    return JsonResponse({"saved": True})
+def restore_credits(request):
+    outline = request.META.get('HTTP_ORIGIN', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    section_line = {'value': outline}
+    data = section_line.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

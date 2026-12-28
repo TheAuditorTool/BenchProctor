@@ -1,40 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
+import ldap
+import os
 import jsonschema
-from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
+import re
 
-
-class CasebookGroup(BaseModel):
-    payload: str = ''
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.api_route("/fleets/notify", methods=["POST"])
-async def notify_fleets(request: Request, req: CasebookGroup):
-    item = req.payload
-    _request_doc = {'value': item}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    item = _request_doc['value']
-    if item:
-        data = item
-    else:
-        data = ''
-    requested = request.query_params.get('limit', '')
+@router.post("/price")
+async def price_estimates(request: Request):
+    requested = request.query_params.get('page', '')
     if requested:
         try:
-            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.%\\-]+\\Z")))(value=str(requested))
-        except ValidationError:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
             return JSONResponse({'error': 'invalid input'}, status_code=400)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('limit=' + str(requested),))
+        request.session['page'] = requested
+    listing = request.query_params.get('id', '')
+    data = '{}'.format(listing)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
     try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    logging.info('User action: ' + str(data))
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return {"updated": True}

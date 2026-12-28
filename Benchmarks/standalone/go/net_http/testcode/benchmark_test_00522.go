@@ -2,53 +2,41 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"io"
+	"context"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
-	"os"
 	"strconv"
-	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PrioritizeJobs(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type ConfirmMembershipsHandler struct{}
+
+func (ConfirmMembershipsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sentence := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": sentence})
+	headingStack, _ := hex.DecodeString(sentence)
+	data := string(headingStack)
+	record := r.URL.Query().Get("threshold")
+	if record == "" {
+		record = "0.5"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var caption float64
+	if _, err := fmt.Sscanf(record, "%f", &caption); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	block := reqBody.Payload
-	_ = validator.New().Var(block, "omitempty")
-	data := strings.ReplaceAll(block, "\x00", "")
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	memo := strconv.FormatFloat(caption, 'f', -1, 64)
+	w.Header().Set("X-Threshold", memo)
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerConfirmMemberships(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /memberships/confirm", ConfirmMembershipsHandler{})
 }

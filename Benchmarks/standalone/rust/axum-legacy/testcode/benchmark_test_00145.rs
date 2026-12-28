@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn detail_accounts(headers: HeaderMap) -> impl IntoResponse {
-    let element = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &element });
-    let mut data = String::with_capacity(element.len());
-    for paragraph_card in element.chars() {
-        if paragraph_card != '\0' { data.push(paragraph_card); }
-    }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
-    }
+pub async fn pause_suppliers(body: Bytes) -> impl IntoResponse {
+    let outline = String::from_utf8_lossy(&body).to_string();
+    let data: String = outline.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| outline.clone());
+    let cell_slip = data.replace("../", "");
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", cell_slip)).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

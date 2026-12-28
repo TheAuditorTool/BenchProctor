@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/proposals")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00521 {
     @InitBinder
@@ -29,17 +28,31 @@ public class BenchmarkTest00521 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reconcile", name = "proposals.reconcile")
-    public void reconcileProposals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
-        java.io.StringWriter summaryPart = new java.io.StringWriter();
-        new java.io.PrintWriter(summaryPart).printf("%s", note);
-        String data = summaryPart.toString();
-        org.springframework.core.io.Resource sheet = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream phrase = sheet.getInputStream()) {
-            phrase.transferTo(response.getOutputStream());
+    private static String deliverPage(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/purchases/rank", method = RequestMethod.GET)
+    @ResponseBody
+    public void rankPurchases(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
+        String data = deliverPage(forwardedIp);
+        String sideRequested = request.getHeader("X-Sort");
+        if (sideRequested != null) {
+            String listingPanel = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
+            response.setHeader("X-Sort", listingPanel);
         }
+        record AlbumPart(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String piece) {}
+        jakarta.validation.Validator row = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!row.validate(new AlbumPart(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

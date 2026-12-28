@@ -7,23 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 #include <regex.h>
-#include <pthread.h>
 
-void assign_transfers(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void assign_forecasts(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = "";
-    pthread_key_t note;
-    if (pthread_key_create(&note, NULL) == 0) {
-        if (pthread_setspecific(note, user_input) == 0) data = (const char *)pthread_getspecific(note);
-        pthread_key_delete(note);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    regex_t block;
+    const char *cell_leaf = "config";
+    if (regcomp(&block, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&block, data, 0, NULL, 0) == 0) cell_leaf = data;
+        regfree(&block);
     }
-    regex_t _re;
-    const char *section_group = "info";
-    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) section_group = data;
-        regfree(&_re);
-    }
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", section_group); fclose(_log); }
+    fflush(stdout);
+    char slot[512];
+    snprintf(slot, sizeof(slot), "ls -- %s", cell_leaf);
+    system(slot);
+}
+
+int main(int argc, char **argv)
+{
+    assign_forecasts(argc, argv);
+    return 0;
 }

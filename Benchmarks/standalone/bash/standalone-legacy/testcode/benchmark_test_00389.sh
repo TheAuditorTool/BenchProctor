@@ -1,18 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-hold_positions() {
-  user_input="`cat /dev/stdin`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=`printf '%s' "$answer" | mkpasswd --stdin --method=yescrypt`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
-  fi
-  _hash=`printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+suspend_seasons() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  memo_slip="${user_input}"
+  resolve_row() { printf "%s" "$memo_slip" | sed 's/[[:space:]]*$//'; }
+  data=`resolve_row`
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  part_panel=`echo "$record_count * 4096" | bc`
+  if (( ${#part_panel} > 18 )); then echo "batch too large" >&2; exit 1; fi
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-hold_positions "$@"
+suspend_seasons "$@"

@@ -1,34 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-import jsonschema
+import random
 from fastapi.responses import JSONResponse
-import subprocess
-from pydantic import Field, ValidationError, create_model
+import hashlib
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def extend_leaf(summary):
+    def recast_slip():
+        return summary.strip()
+    return recast_slip
 
 router = APIRouter()
 
 
-@router.post("/tenants/suspend")
-async def suspend_tenants(request: Request):
-    requested = request.query_params.get('offset', '0')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(requested))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    tile = (await request.body()).decode('utf-8')
-    _request_doc = {'value': tile}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tile = _request_doc['value']
-    reader = make_reader(tile)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return {"updated": True, "offset": requested}
+@router.post("/registrations/assign")
+async def assign_registrations(request: Request):
+    subject_page = request.headers.get('host', '')
+    sample = extend_leaf(subject_page)
+    data = sample()
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

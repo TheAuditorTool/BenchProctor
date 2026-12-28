@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "redcarpet"
+require "jwt"
 
-class ActivateSeasons < Sinatra::Base
+class RescheduleRefunds < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +19,24 @@ class ActivateSeasons < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = Base64.decode64(user_input)
-    peer_field_value = request.env["HTTP_X_HEADING"].to_s
+    user_input = request.env["HTTP_HOST"].to_s
+    element = user_input.split(',')
+    data = element.join(' ')
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
     unless peer_field_value.empty?
-      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
-      content_type :html
-      halt peer_processed
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
     end
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |note_column|
+      subject_slip = File.join("/etc/app/keys", File.basename(note_column["kid"].to_s) + ".pub")
+      raise JWT::DecodeError, "unknown signing key" unless File.file?(subject_slip)
+      OpenSSL::PKey::RSA.new(File.read(subject_slip))
+    end
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

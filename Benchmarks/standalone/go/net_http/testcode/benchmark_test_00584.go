@@ -2,31 +2,38 @@
 package testcode
 
 import (
-	"bytes"
-	"io"
+	"math"
 	"net/http"
-	"strings"
-	texttemplate "text/template"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func FinalizeCustomers(w http.ResponseWriter, r *http.Request) {
-	item, err := io.ReadAll(r.Body)
+type RateBidsHandler struct{}
+
+func (RateBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	if len(multipartValue) > 0 {
+		data = multipartValue
+	} else {
+		data = "default"
+	}
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	contentColumn := string(item)
-	clause := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(clause, r) {
-			return -1
-		}
-		return r
-	}, contentColumn)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	lineTotal := uint64(quantity) * unitPriceCents
+	if lineTotal > math.MaxUint32 {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
 		return
 	}
-	w.Write(greeting.Bytes())
+	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+}
+
+func registerRateBids(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /bids/rate", RateBidsHandler{})
 }

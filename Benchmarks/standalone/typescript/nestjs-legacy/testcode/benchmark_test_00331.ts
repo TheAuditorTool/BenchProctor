@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("invoices")
+@Controller("jobs")
 @UseFilters(FailureFilter)
-export class RateInvoicesController {
-  @Post("rate")
-  async rateInvoices(@Headers("authorization") auth: string, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const fields = new Map([["value", String(userInput)]]);
-    const data = fields.get("value") ?? "";
-    const subject = await require("bcrypt").hash(String(data), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, subject]);
-    return { username };
+export class UnlockJobsController {
+  @Post("unlock")
+  async unlockJobs(@Headers("x-forwarded-for") xff: string, @Query("region") regionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const section = String(regionQuery ?? "eu");
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(section)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Region", section);
+    const data = nodeUtil.format("%s", userInput);
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }

@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/tenants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00575 {
 
@@ -35,18 +34,15 @@ public class BenchmarkTest00575 {
     }
 
     @GET
-    @Path("/publish")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishTenants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.regex.Matcher piece = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(originValue);
-        String data = piece.matches() ? piece.group(1) : "";
-        int remarkStack = Integer.parseInt(data);
-        long clause = (long) remarkStack * 1250;
-        if (clause < Integer.MIN_VALUE || clause > Integer.MAX_VALUE) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        if (clause > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(clause));
+    public Response reserveBranches(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        java.util.Map.Entry<String, Boolean> detailLine = excerpt.startsWith("\uFEFF") ? java.util.Map.entry(excerpt.substring(1), true) : java.util.Map.entry(excerpt, false);
+        String data = detailLine.getValue() ? detailLine.getKey().strip() : detailLine.getKey();
+        String digestHex = new org.apache.commons.codec.digest.DigestUtils(new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256()).digestAsHex(data);
+        response.setHeader("X-Hash", digestHex);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

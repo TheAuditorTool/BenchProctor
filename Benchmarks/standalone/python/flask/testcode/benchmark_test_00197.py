@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, current_app
+from flask.views import MethodView
+import subprocess
+import sys
 from flask import request, jsonify
-import jsonschema
+import functools
+import re
+from app_runtime import db
 
 
-bp = Blueprint("rank_trips", __name__)
-
-
-@bp.post("/rank", endpoint="trips_rank")
-def rank_trips():
-    memo = request.files['upload'].filename
-    _request_doc = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    condense_slip = lambda entry_strip: entry_strip.strip()
-    data = condense_slip(memo)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success"})
+class PriceTransfers(MethodView):
+    def post(self):
+        passage = request.headers.get('User-Agent', '')
+        extent_panel = functools.partial(''.join, [str(passage)])
+        data = extent_panel()
+        requested = request.args.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return jsonify({"result": "success"})

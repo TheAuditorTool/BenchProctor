@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,22 +22,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "shipments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateDepositsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async activateDeposits(@UploadedFile() file: Express.Multer.File, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const sentence = String(compactQuery ?? "false");
-    const postingColumn = ["true", "1", "yes", "on"].includes(String(sentence).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", postingColumn);
-    const data = `${userInput}`;
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-    return { created: true };
+export class RankShipmentsController {
+  @Post("rank")
+  @UsePipes(new ValidationPipe())
+  async rankShipments(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const section = String(userInput);
+    let data;
+    switch (section.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = section.normalize('NFC'); break;
+      default: data = section; break;
+    }
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [ActivateDepositsController] })
-export class ActivateDepositsModule {}

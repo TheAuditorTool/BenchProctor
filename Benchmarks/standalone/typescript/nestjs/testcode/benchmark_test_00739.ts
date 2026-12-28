@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, Post, Query, Res, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller("prices")
 @UseFilters(FailureFilter)
-export class ExtendPricesController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendPrices(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const recastLot = (sample: string): string => sample.trim();
-    const data: string = recastLot(userInput);
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class PlanPricesController {
+  @Post("plan")
+  async planPrices(@Headers("x-forwarded-host") forwardedHost: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const extent = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(extent);
+    const userInput = extent.value;
+    const slotBatch = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(slotBatch))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", slotBatch);
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [ExtendPricesController] })
-export class ExtendPricesModule {}

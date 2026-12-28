@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+import subprocess
 import re
-from app_runtime import db_conn
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
+
+def make_reader(raw):
+    def read():
+        return raw.strip()
+    return read
 
 router = APIRouter()
 
 
-async def reserve_categories(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    condense_entry = lambda phrase: phrase.strip()
-    data = condense_entry(header_value)
-    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+@router.api_route("/payments/rate", methods=["POST"])
+async def rate_payments(request: Request):
+    heading = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    reader = make_reader(heading)
+    data = reader()
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db_conn.executemany('UPDATE users SET ' + str(data) + ' = NULL WHERE id = ?', [(1,)])
-    db_conn.commit()
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}
-
-
-router.add_api_route("/categories/reserve", reserve_categories, methods=["POST"])

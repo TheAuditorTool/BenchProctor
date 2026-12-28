@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CancelProgramsController
+class TransferUnitsController
 {
-    public function __invoke(Request $request)
+    public function transferUnits(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $account = \App\Models\User::find((int)$userInput);
+        $email = $account?->getAttributeValue('email') ?? '';
+        return response()->json(['email' => $email], 200);
     }
 }

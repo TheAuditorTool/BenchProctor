@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use rand::rngs::SysRng;
 
-pub async fn reopen_customers(headers: HeaderMap) -> impl IntoResponse {
-    let strip = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", strip).ok();
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn transfer_timesheets(body: Bytes) -> impl IntoResponse {
+    let column = String::from_utf8_lossy(&body).to_string();
+    tokio::task_local! { static SCHEME_LINE: String; }
+    let data = SCHEME_LINE.scope(column.clone(), async { SCHEME_LINE.with(|excerpt_part| excerpt_part.clone()) }).await;
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_note".to_string(), data.clone());
+    }
     Json(serde_json::json!({"count": 0})).into_response()
 }

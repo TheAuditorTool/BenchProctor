@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <algorithm>
 #include "httplib.h"
 
-void reserve_lots(const httplib::Request &req, httplib::Response &res)
+void prioritize_budgets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    std::cout << _p << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string::size_type sample = user_input.size();
+    while (sample > 0 && (user_input[sample - 1] == ' ' || user_input[sample - 1] == '\t')) --sample;
+    std::string data = user_input.substr(0, sample);
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    char *strip_panel = static_cast<char *>(std::realloc(_buf, _cap));
+    if (strip_panel == nullptr) { std::free(_buf); return; }
+    _buf = strip_panel;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
     res.set_content("ok", "text/plain");
-}
-
-void register_reserve_lots(httplib::Server &svr)
-{
-    svr.Post("/lots/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_lots(req, res); });
 }

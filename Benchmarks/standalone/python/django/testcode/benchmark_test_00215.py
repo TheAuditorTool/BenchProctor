@@ -1,23 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponse
-from marshmallow import Schema, fields
+import ldap
+import os
+import functools
+import jsonschema
 
 
-def merge_wishlists(request):
-    requested = request.GET.get('section', 'catalog')
-    title = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = title.get(str(requested), '/')
-    request.session['section'] = requested
-    part_batch = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    part_batch = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part_batch})['value']
-    data = str(part_batch).replace('\x00', '')
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(posting) <= 32 for posting in data):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    return HttpResponse(status=302, headers={'Location': str(data)})
+def split_tasks(request):
+    raw_body = request.body.decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    passage = functools.partial(''.join, [str(raw_body)])
+    data = passage()
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("wishlists/merge", merge_wishlists, name="wishlists-merge"),
+    path("tasks/split", split_tasks, name="tasks-split"),
 ]

@@ -2,21 +2,24 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"net/url"
+	"bytes"
+	"html/template"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenBatches(c *gin.Context) {
-	detail := c.GetHeader("X-Forwarded-For")
-	data := fmt.Sprintf("%.65536s", detail)
-	sessionCookie, err := http.ParseSetCookie("__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed session")
-		return
+type UnlockVisitsHandler struct{}
+
+func (UnlockVisitsHandler) handle(c *gin.Context) {
+	fragment := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": fragment})
+	var data string
+	if fragment != "" {
+		data = fragment
 	}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	listingPart, _ := template.New("view").Parse("{{.}}")
+	var topic bytes.Buffer
+	listingPart.Execute(&topic, data)
+	c.Data(200, "text/html", topic.Bytes())
 }

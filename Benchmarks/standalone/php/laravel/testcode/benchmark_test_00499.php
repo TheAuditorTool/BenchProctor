@@ -3,28 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-enum FinalizeBranchesBillingCycle: string
+class ConfirmLeasesController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke()
     {
-        return ucfirst($this->value) . ' billing';
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ConfirmLeases'])?->value ?? '';
+        $data = ($userInput !== null) ? $userInput : '';
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $subject = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $detailSlip = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $section = $detailSlip->send($subject);
+        return response()->json(['status' => $section->getStatusCode()], 200);
     }
-}
 
-class FinalizeBranchesController
-{
-    public function finalizeBranches(Request $request)
+    public function storeDraft(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = hex2bin($userInput);
-        $excerpt = FinalizeBranchesBillingCycle::tryFrom((string)$data) ?? FinalizeBranchesBillingCycle::Monthly;
-        $notePiece = $excerpt->label();
-        return response()->json(['cycle' => $notePiece], 200);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ConfirmLeases', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

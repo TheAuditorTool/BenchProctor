@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class DuplicateSeasonsController < ApplicationController
+class RateSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +11,14 @@ class DuplicateSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_seasons
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
+  def rate_surveys
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    data = user_input ? user_input : ''
+    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    notice = Float(data, exception: false).to_s
-    output = IO.popen(["ruby", "-e", notice.to_s], &:read)
-    render json: { output: output }
+    flash.notice = data.to_s
+    render json: { ok: true }
   end
 end

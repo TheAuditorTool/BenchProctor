@@ -4,11 +4,11 @@ The operational guide: how to pick the cases you want, run a scanner against the
 score. For what the release is and why it is built the way it is, see [Readme.md](Readme.md); for
 the release history, see [Changelog.md](Changelog.md).
 
-Release `2026.12.23` contains 34,370 standalone cases in 11 languages and 416 multi-service
+Release `2026.12.27` contains 34,370 standalone cases in 11 languages and 416 multi-service
 applications. The files are in `Benchmarks/`. Earlier releases are under
 [`archive/`](archive/), one zip per release.
 
-Use Python 3.8 or later for BenchProctor scorers 3.0.0. Keep `scripts/shared/` beside
+Use Python 3.8 or later for BenchProctor scorers 3.1.0. Keep `scripts/shared/` beside
 `scripts/score_standalone.py` and `scripts/score_apps.py`. Run both commands from the
 repository root. If you consume `--json`, update your parser for schema 3. For comparisons,
 rescore every tool with the same scorer version and record `scorer.sha256` from the report.
@@ -48,7 +48,7 @@ Benchmarks/standalone/<language>/
   Readme.md                          folder-local notes, including what each generation folder targets
   <framework>[-legacy|-lts]/
     testcode/                        the cases you scan
-    expectedresults-2026.12.23.csv   the answer key for this folder
+    expectedresults-2026.12.27.csv   the answer key for this folder
 ```
 
 Each answer-key row is `test name, category, real vulnerability, CWE, mount form`. The fifth
@@ -87,7 +87,7 @@ your-tool scan Benchmarks/standalone/java/spring/testcode --format sarif -o resu
 
 # score against that folder's answer key, from the repository root
 python scripts/score_standalone.py results.sarif \
-  Benchmarks/standalone/java/spring/expectedresults-2026.12.23.csv
+  Benchmarks/standalone/java/spring/expectedresults-2026.12.27.csv
 ```
 
 In a container, mount the generation folder at `/src` and scan `/src/testcode/`.
@@ -117,8 +117,8 @@ The report shows the confusion matrix, rates and naming precision.
 - `TPR` (true-positive rate): the share of vulnerable cases your tool flagged.
 - `FPR` (false-positive rate): the share of safe cases your tool flagged.
 - `J` (Youden's J = TPR - FPR): the headline score.
-- Naming precision uses the best matching finding for each true positive. A finding
-  that names `k` benchmark classes earns `1/k`. Filename mode omits this measure.
+- Naming precision averages over true positives. A case on which your findings together
+  name `k` benchmark classes earns `1/k`. Filename mode omits this measure.
 
 **Category-averaged J** weights each class equally. **Flat J** pools all cases.
 They agree on this draw because every class within a folder has the same number
@@ -161,8 +161,8 @@ Benchmarks/applications/
   Readme.md                                 folder-local notes
   <service-graph>/
     applications/<application>/             one project: docker-compose.yml and services/<service>/
-    expectedresults-2026.12.23.csv          one row per labeled flow and one per declared front door
-    expectedresults-chains-2026.12.23.csv   the service graph and whether the chain completes
+    expectedresults-2026.12.27.csv          one row per labeled flow and one per declared front door
+    expectedresults-chains-2026.12.27.csv   the service graph and whether the chain completes
 ```
 
 Each application is written in one generation of both its services, legacy or modern, and each
@@ -172,8 +172,8 @@ targets. Scan a service graph's `applications/` directory as one tree, then scor
 ```bash
 your-tool scan Benchmarks/applications/nestjs-spring/applications --format sarif -o results.sarif
 python scripts/score_apps.py \
-  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.23.csv \
-  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.23.csv \
+  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.27.csv \
+  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.27.csv \
   --tool-sarif results.sarif
 ```
 
@@ -193,15 +193,19 @@ The scorer reports three separate measures.
   benign flow counts as a false positive.
 - **A2** measures CWE identification on true positives. An exact family match
   earns 1, a direct parent earns 0.5 and any other class earns 0. A2 is undefined
-  when there are no true positives.
+  when there are no true positives. It averages over the flows your tool found, so
+  read it with identification recall, the share of all vulnerable flows found and
+  named exactly.
 - **S3** measures directed service hops and entry claims on completed chains.
   All 416 applications have one hop. The trace must visit the two services
   consecutively in a single thread. An application with J1 below 0.5 contributes
   zero to S3 and planted-CWE recall. A perfect S3 can coexist with false claims
   on blocked chains or controlled entries.
 
-Report naming precision, planted-CWE recall, chain J, front-door J and chain
-precision alongside these measures. Use `--json` to inspect evidence for each flow,
+Report identification recall, naming precision, planted-CWE recall, chain J,
+front-door J and chain precision alongside these measures. The text report prints the
+flows found and named, naming precision, chain J and front-door J on the line of the
+three scores. Use `--json` to inspect evidence for each flow,
 entry claim and recovered hop. If a scan reported findings exclusively outside the
 graph, use `--accept-no-application-findings` only after confirming coverage.
 [Scoring.md](Scoring.md) gives the full attribution rules.
@@ -255,8 +259,8 @@ listed with its SHA-256 in `archive/SHASUMS256.txt`. Each zip holds that release
 own `SHASUMS256.txt`.
 
 **Does it test whether my tool understands a broken safeguard?**
-Yes, in part. About 35% of the vulnerable cases of most classes carry a check that can be bypassed, and
-about 35% a correct check on another value than the one that reaches the sink. A tool that reports nothing
+Yes, in part. In the classes whose check can be bypassed, 34.3% of the vulnerable cases carry a check that
+can be bypassed, and 36.6% a correct check on another value than the one that reaches the sink. A tool that reports nothing
 once it sees a check misses them. The safeguards that fail in subtler ways are not in this release; see the
 Readme's [What this release does not contain](Readme.md#what-this-release-does-not-contain).
 

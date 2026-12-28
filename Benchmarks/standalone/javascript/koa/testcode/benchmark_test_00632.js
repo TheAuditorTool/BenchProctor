@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
 
-const detailPartners = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const quote = String(ctx.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(quote)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Region", quote);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const noticeLot = path.resolve("/var/app/data", data);
-  if (!noticeLot.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  ctx.body = fs.createReadStream(noticeLot);
+const reviewJobs = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(userInput);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-module.exports = detailPartners;
+module.exports = { reviewJobs };

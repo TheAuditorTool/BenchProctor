@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
-#include <algorithm>
-#include <regex>
 
-void pin_units(int, char **)
+static std::string derive_group(const std::string &notice) { std::string::size_type sentence_line = notice.find_first_not_of(" \t\r\n"); return sentence_line == std::string::npos ? notice : notice.substr(sentence_line); }
+
+void schedule_teams(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,28 +25,13 @@ void pin_units(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
-    std::clog << "sort order: " << _opt_kept << std::endl;
-    std::string part;
-    for (char _c : data) {
-        if (_c == '&') part += "&amp;";
-        else if (_c == '<') part += "&lt;";
-        else if (_c == '>') part += "&gt;";
-        else if (_c == '"') part += "&quot;";
-        else if (_c == '\'') part += "&#39;";
-        else part.push_back(_c);
-    }
-    xmlDocPtr _fdoc = htmlReadMemory(part.c_str(), static_cast<int>(part.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    std::string data = derive_group(user_input);
+    std::fprintf(stderr, "%s", data.c_str());
+    std::fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_teams(argc, argv);
+    return 0;
 }

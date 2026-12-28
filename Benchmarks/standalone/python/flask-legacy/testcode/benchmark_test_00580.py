@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import Blueprint, request, jsonify
-import io
-from marshmallow import Schema, fields, validate, ValidationError
+from flask.views import MethodView
+import hashlib
+import os
+from Crypto.Cipher import AES
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("pause_parcels", __name__)
-
-
-@bp.post("/parcels/pause")
-def pause_parcels():
-    subject = (request.headers.getlist('X-Tag') or [''])[0]
-    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
-    tile_page = io.StringIO()
-    tile_page.write(str(subject))
-    data = tile_page.getvalue()
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return jsonify({"result": "success"})
+class RatePositions(MethodView):
+    def post(self):
+        note = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+        section_slip = {'value': note}
+        data = section_slip.get('value', '')
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        section = AES.new(key, AES.MODE_GCM)
+        ciphertext, outline = section.encrypt_and_digest(str(data).encode())
+        return jsonify({'length': len(ciphertext)}), 200

@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function suspendBenefits(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const heading = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(heading))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", heading);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const paragraphBatch = parseFloat(String(data));
-  console.info("user action: " + String(paragraphBatch));
-  res.json({ done: true });
+async function suspendShipments(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const noteLeaf = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = noteLeaf;
+  let detailField;
+  try { detailField = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const cardGroup = String(detailField?.address?.city ?? "").toUpperCase();
+  res.json({ city: cardGroup }); return;
 }
 
-module.exports = { suspendBenefits };
+module.exports = { suspendShipments };

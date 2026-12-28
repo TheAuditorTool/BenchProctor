@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
+import Ajv from "ajv";
 
-export const priceRatings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const detail = String(req.query.include ?? "own");
-  if (detail === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Include", detail === "all" ? "all" : "own");
-  const captionLot: string[] = [];
-  const resolveColumn = (sheet: string): void => { captionLot.push(sheet); };
-  String(userInput).split("\n").forEach(resolveColumn);
-  const data: string = captionLot.join("\n");
-  const column: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const topic = String(data).trim();
-  if (!/^[0-9]+$/.test(topic) || Number(topic) >= column.length) { res.status(403).json({error:"forbidden"}); return; }
-  const stripPart = String(column[Number(topic)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(stripPart)])).rows[0];
-  res.json({ document: doc || null }); return;
+export const priceBids = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((memo) => memo.length > 0)[0] ?? "";
+  const postingPanel = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: detail, value: remarkEntry } = postingPanel.validate(data);
+  if (detail) { res.status(400).json({error:"invalid"}); return; }
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise<boolean>((resolve) => {
+    ldapClient.modify("uid=" + remarkEntry + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }

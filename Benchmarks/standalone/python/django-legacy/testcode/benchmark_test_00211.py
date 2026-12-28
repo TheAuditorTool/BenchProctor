@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import re
-import jsonschema
+import base64
+from pydantic import create_model
+from django.contrib.auth.models import User
 
 
-def resume_returns(request):
-    sentence = request.POST.get('field', '')
-    snapshot_line = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(snapshot_line)
-    sentence = snapshot_line['value']
-    portion = str(sentence).split(',')
-    data = ' '.join(portion)
-    requested = request.GET.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session['order_by'] = requested
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
+def settle_loans(request):
+    sample = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = sample if sample else 'default'
+    column_panel = len(User.objects.raw('SELECT * FROM auth_user WHERE id = %s', [data]))
+    return JsonResponse({'matches': column_panel}, status=200)
+
+
+urlpatterns = [
+    path("loans/settle", settle_loans, name="loans-settle"),
+]

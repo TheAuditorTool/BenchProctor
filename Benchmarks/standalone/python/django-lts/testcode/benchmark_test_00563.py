@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import jsonschema
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
+import contextvars
 
 
-def detail_contracts(request):
-    note = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    data = f'{note!s}'
-    portion_unit = json.loads(str(data))
-    tile = portion_unit.get('plan', 'basic')
-    return JsonResponse({'plan': str(tile)}, status=200)
+agenda_item: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def restore_allocations(request):
+    requested = request.GET.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    xml_value = request.body.decode('utf-8')
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    agenda_item.set(xml_value)
+    data = agenda_item.get()
+    posting = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), posting)
+    return JsonResponse({"saved": True, "filters": requested})

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
-#include <vector>
 #include <algorithm>
 
-void track_jobs(int, char **)
+void extend_reviews(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,10 +17,16 @@ void track_jobs(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::vector<std::string> memo = {user_input, std::string()};
-    const auto topic_record = std::find_if(memo.begin(), memo.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = topic_record != memo.end() ? *topic_record : std::string();
-    static const std::regex subject("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string passage = std::regex_replace(data.substr(0, 1024), subject, std::string("****"));
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", passage.c_str()); std::fclose(_log); }
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string heading = std::string(_buf).substr(0, _span);
+    const bool detail_column = heading.find('\n') != std::string::npos;
+    std::cout << (detail_column ? "line" : "fragment") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_reviews(argc, argv);
+    return 0;
 }

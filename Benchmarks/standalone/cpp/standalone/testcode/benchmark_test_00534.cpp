@@ -3,15 +3,21 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <openssl/evp.h>
+#include <libxml/parser.h>
+#include <sstream>
 
-void track_teams(int, char **)
+void archive_programs(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::cout << "showing operator " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -21,16 +27,16 @@ void track_teams(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::vector<std::string> remark;
-    for (std::string::size_type heading_panel = 0, column = 0; column != std::string::npos; heading_panel = column + 1) { column = user_input.find(',', heading_panel); remark.push_back(user_input.substr(heading_panel, column == std::string::npos ? std::string::npos : column - heading_panel)); }
-    std::transform(remark.begin(), remark.end(), remark.begin(), [](std::string part) { part.erase(0, part.find_first_not_of(" \t")); part.erase(part.find_last_not_of(" \t") + 1); return part; });
-    std::string data = std::accumulate(std::next(remark.begin()), remark.end(), remark.front(), [](const std::string &panel, const std::string &_b) { return panel + "," + _b; });
-    EVP_MD_CTX *row_strip = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int heading = 0;
-    EVP_DigestInit_ex(row_strip, EVP_blake2b512(), nullptr);
-    EVP_DigestUpdate(row_strip, data.data(), data.size());
-    EVP_DigestFinal_ex(row_strip, _digest, &heading);
-    EVP_MD_CTX_free(row_strip);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::ostringstream outline;
+    outline << user_input;
+    std::string data = outline.str();
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    archive_programs(argc, argv);
+    return 0;
 }

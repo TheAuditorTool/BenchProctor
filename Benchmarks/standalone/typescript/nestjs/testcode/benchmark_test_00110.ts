@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("forecasts")
 @UseFilters(FailureFilter)
-export class ResumeReturnsController {
-  @RequestMapping({ path: "returns/resume", method: RequestMethod.POST })
-  async resumeReturns(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const subject: string[] = [];
-    for (const topicBatch of String(userInput).split(',')) { if (topicBatch !== '') { subject.push(topicBatch); } }
-    const data: string = subject.join(',');
-    const processed = shared.renderMarkdown(data);
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class SubmitForecastsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitForecasts(@Headers("x-custom-header") hdr: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const listing = String(topicQuery ?? "start");
+    const recordPage = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(listing));
+    res.set("X-Topic", recordPage);
+    const data = [String(userInput), ""].filter((snapshot) => snapshot.length > 0)[0] ?? "";
+    await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SubmitForecastsController] })
+export class SubmitForecastsModule {}

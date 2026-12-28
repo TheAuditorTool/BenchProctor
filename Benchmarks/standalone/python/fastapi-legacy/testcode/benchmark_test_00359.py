@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from itsdangerous import URLSafeSerializer
+from fastapi import APIRouter, Request
+import subprocess
 from fastapi.responses import JSONResponse
+from pydantic import Field, ValidationError, create_model
 
 
-async def hold_departments(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    part = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
-    match part:
-        case 'json':
-            data = str(auth_header).strip()
-        case _:
-            data = str(auth_header)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/summarize")
+async def summarize_warehouses(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    def normalize(value):
+        return value.strip()
+    data = normalize(forwarded_host)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    subprocess.run('echo ' + str(data), shell=True)
+    return {"updated": True}

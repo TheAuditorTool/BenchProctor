@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn approve_products(body: Bytes) -> impl IntoResponse {
-    let portion = url::form_urlencoded::parse(&body).filter(|(entry_stack, _)| entry_stack == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let cell = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = portion.chars().filter(|c| !cell.contains(c)).collect();
-    let sample = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", sample)).map(|_value| _value.number()).unwrap_or_default();
-    }
-    Json(serde_json::json!({"count": _members})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/products/approve", axum::routing::post(approve_products))
+pub async fn cancel_facilities(headers: HeaderMap) -> impl IntoResponse {
+    let asked_timezone = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(timezone_session_cookie) = cookie::Cookie::parse(format!("timezone={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_timezone))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let clause = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = clause.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let Ok(session_cookie) = cookie::Cookie::parse(format!("session={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, timezone_session_cookie.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

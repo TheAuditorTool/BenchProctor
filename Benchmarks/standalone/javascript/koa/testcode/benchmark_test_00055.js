@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const listRewards = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  let sentence;
-  try { sentence = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const rowPanel = sentence.address.city.toUpperCase();
-  ctx.body = { city: rowPanel }; return;
+const archiveCollections = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const card = xpath.select1("//user[name='" + userInput + "']", usersDoc);
+  ctx.body = { found: Boolean(card) }; return;
 }
 
-module.exports = { listRewards };
+module.exports = archiveCollections;

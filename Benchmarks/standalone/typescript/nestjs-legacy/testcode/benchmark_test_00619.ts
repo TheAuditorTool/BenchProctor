@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as dgram from "dgram";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class ReservePrescriptionsController {
-  @Post("reserve")
-  @UseInterceptors(AnyFilesInterceptor())
-  async reservePrescriptions(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    const probe = dgram.createSocket("udp4");
-    probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
-    return { created: true };
+export class PinSuppliersController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinSuppliers(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const record: string[] = [];
+    const presentPanel = (textField: string): void => { record.push(textField); };
+    String(userInput).split("\n").forEach(presentPanel);
+    const data: string = record.join("\n");
+    const text = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => text[Math.floor(Math.random() * text.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [PinSuppliersController] })
+export class PinSuppliersModule {}

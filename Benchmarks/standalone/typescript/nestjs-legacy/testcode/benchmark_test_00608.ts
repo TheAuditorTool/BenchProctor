@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as https from "https";
+import isoDompurify from "isomorphic-dompurify";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "suppliers", scope: Scope.DEFAULT })
+@Controller("carts")
 @UseFilters(FailureFilter)
-export class AssignSuppliersController {
-  @Post("assign")
-  async assignSuppliers(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignSuppliers"])).rows[0]?.value ?? "");
-    const fragment: string[] = [];
-    for (const noteTile of String(userInput).split(',')) { if (noteTile !== '') { fragment.push(noteTile); } }
-    const data: string = fragment.join(',');
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class UpdateCartsController {
+  @Post("update")
+  async updateCarts(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateCarts"])).rows[0]?.value ?? "");
+    const data = userInput != null ? userInput : '';
+    const processed = isoDompurify.sanitize(String(data));
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+    return page;
   }
 
-  @Post("assign/draft")
-  async storeAssignSuppliers(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignSuppliers", String(draft ?? "")]);
+  @Post("update/draft")
+  async storeUpdateCarts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateCarts", String(draft ?? "")]);
     return { saved: true };
   }
 }

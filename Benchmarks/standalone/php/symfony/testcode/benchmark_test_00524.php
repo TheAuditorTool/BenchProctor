@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PriceDonationsController
+#[Route(name: 'assets_', path: '/assets')]
+class ReserveAssetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reserve', methods: ['POST'])]
+    public function reserveAssets(Request $request, Connection $conn)
     {
         $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $notice = explode(',', $userInput);
+        $data = implode(' ', $notice);
+        $recordLeaf = $conn->delete('documents', ['id' => (int)$data]);
+        return new JsonResponse(['removed' => $recordLeaf], 200);
     }
 }

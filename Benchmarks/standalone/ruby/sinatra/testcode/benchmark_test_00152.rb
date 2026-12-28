@@ -5,7 +5,8 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class TallyBids < Sinatra::Base
+class UnlockRosters < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +18,23 @@ class TallyBids < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/bids/tally" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    data = user_input ? user_input : ''
-    peer_field_value = (params[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:region] || "north").to_s
+    element_extent = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
+    unless element_extent.call(value: peer_field_value.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    cell = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
-    unless cell.call(value: data.to_s).success?
+    session[:last_region] = peer_field_value
+    unless data =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ status: "ok", order: peer_field_value })
+    JSON.generate({ logged: true })
   end
 end

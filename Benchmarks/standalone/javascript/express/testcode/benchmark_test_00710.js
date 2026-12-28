@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const joi = require("joi");
 
-async function archiveAssets(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = String(req.query.company ?? "none");
-  const segmentCard = /^[=+\-@\t\r]/.test(String(text)) ? "'" + String(text) : String(text);
-  const record = '"' + segmentCard.replace(/"/g, '""') + '"';
-  const sample = [record, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", sample + "\n");
-  const data = String(userInput).replace(/\u0000/g, "");
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function pauseCredits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  req.session.data = String(data);
   res.json({ done: true });
 }
 
-module.exports = { archiveAssets };
+module.exports = { pauseCredits };

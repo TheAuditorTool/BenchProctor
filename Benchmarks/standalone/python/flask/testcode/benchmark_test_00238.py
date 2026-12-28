@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import send_file
-import os
-import re
+from flask.views import MethodView
 from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def estimate_articles():
-    requested = request.args.get('channel', 'stable')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    session['channel'] = requested
-    portion = request.headers.get('X-Forwarded-Host', '')
-    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
-    data, content_extent, sentence = str(portion).partition('\x00')
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    return send_file(checked_path)
-
-
-def init_app(app):
-    app.add_url_rule("/articles/estimate", view_func=estimate_articles, methods=["POST"])
+class RescheduleVehicles(MethodView):
+    def post(self):
+        requested = request.args.get('dry_run', 'false')
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        entry = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        _request_doc = {'value': entry}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        entry = _request_doc['value']
+        arrange_field = lambda posting_leaf: posting_leaf.strip()
+        data = arrange_field(entry)
+        exec(str(data))
+        return jsonify({"result": "success", "dry_run": requested})

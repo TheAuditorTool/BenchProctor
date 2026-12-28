@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
+import Ajv from "ajv";
 
-export const reserveShipments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.referer as string) || "";
-  const column = String(req.query.team ?? "none");
-  const textBatch = /^[=+\-@\t\r]/.test(String(column)) ? "'" + String(column) : String(column);
-  const excerpt = '"' + textBatch.replace(/"/g, '""') + '"';
-  const text = [excerpt, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", text + "\n");
-  const slot = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = slot.value;
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+export const mergeLeases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
   res.json({ accepted: true });
 }

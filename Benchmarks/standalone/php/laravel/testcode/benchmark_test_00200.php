@@ -5,18 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PinContactsController
+class PriceGrantsController
 {
-    public function pinContacts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $section = explode(',', $userInput);
-        $data = implode(' ', $section);
-        $peerField = (string) $request->query('tag', 'general');
-        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
-        $outlineExtent = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $item = $outlineExtent !== false && fwrite($outlineExtent, 'export.ready:1|c') !== false;
-        return response()->json(['tag' => $peerProcessed, 'sent' => $item], 200);
+        $data = hex2bin($userInput);
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $entry = new \DOMDocument();
+        $entry->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $tileStrip = $entry->createDocumentFragment();
+        $tileStrip->appendXML((string)$processed);
+        $entry->getElementsByTagName('div')->item(0)->appendChild($tileStrip);
+        $html = $entry->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

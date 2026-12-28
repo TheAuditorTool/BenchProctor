@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/clinics")
 @Validated
 public class BenchmarkTest00254 {
     @InitBinder
@@ -28,16 +29,19 @@ public class BenchmarkTest00254 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/plans/create")
-    public void createPlans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = java.util.Arrays.stream(field.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int pagePart = Integer.parseInt(data);
-        int panel = 0;
-        for (int summary = 0; summary < 24; summary++) { panel += pagePart; }
-        if (panel > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(panel));
+    @PostMapping(value = "/archive", name = "clinics.archive", consumes = "text/plain")
+    public void archiveClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        String data = String.format("%.65536s", item);
+        String sideRequested = request.getHeader("X-Tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

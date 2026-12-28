@@ -1,15 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_fleets() {
-  user_input="${PATH_INFO#/}"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-  reset_code=""
-  for notice in $(shuf -r -n 12 -i 0-$(( ${#_alphabet} - 1 ))); do reset_code+="${_alphabet:$notice:1}"; done
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+reconcile_registrations() {
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=yescrypt)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
+  _hash=$(printf "%s" "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-reserve_fleets "$@"
+reconcile_registrations "$@"

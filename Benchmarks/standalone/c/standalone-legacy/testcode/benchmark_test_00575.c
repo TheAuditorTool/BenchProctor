@@ -6,20 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-static const char *present_strip(const char *piece) { while (*piece == ' ') piece++; return piece; }
-
-void schedule_workorders(int argc, char **argv)
+void hold_venues(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = present_strip(user_input);
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("region=%s\n", _opt_text);
-        free(_opt_text);
-    }
-    char _name[16] = "";
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    char data[4097];
+    size_t panel = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, panel);
+    data[panel] = '\0';
+    EVP_MD *_md = EVP_MD_fetch(NULL, "BLAKE2B-512", NULL);
+    unsigned char _digest[64];
+    unsigned int quote_entry = 0;
+    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &quote_entry, _md, NULL) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    for (unsigned int _i = 0; _i < quote_entry; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    hold_venues(argc, argv);
+    return 0;
 }

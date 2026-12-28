@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const updateLots = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const slot = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = slot.value;
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  ctx.body = { allocated: table.byteLength }; return;
+const restoreTenants = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(detail))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", detail);
+  const clauseTile = String(userInput);
+  const element = [];
+  let draftPanel = 0;
+  while (draftPanel < clauseTile.length) { element.push(clauseTile.slice(draftPanel, draftPanel + 4096)); draftPanel += 4096; }
+  const data = element.join('');
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/update", updateLots);
-module.exports = router;
+module.exports = { restoreTenants };

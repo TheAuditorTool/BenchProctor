@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Redirect, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("guests")
+@Controller()
 @UseFilters(FailureFilter)
-export class PinGuestsController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  @Redirect()
-  async pinGuests(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = [String(userInput), ""].filter((outline) => outline.length > 0)[0] ?? "";
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return { url: data };
+export class SubmitBudgetsController {
+  @Post()
+  async submitBudgets(@Headers("accept") accept: string, @Query("city") cityQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const element = String(cityQuery ?? "none");
+    const fieldEntry = drizzle({ client: new Database(":memory:") });
+    const subjectGroup = '"' + String(element).replace(/"/g, '""') + '"';
+    const elementStrip = await fieldEntry.all(sql.raw("SELECT id, name FROM users ORDER BY " + subjectGroup));
+    res.set("X-City", Object.keys(elementStrip ?? {}).length > 0 ? "listed" : "new");
+    await fieldEntry.all(sql`SELECT id, name FROM users WHERE name = ${data}`);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PinGuestsController] })
-export class PinGuestsModule {}
+@Module({ controllers: [SubmitBudgetsController] })
+export class SubmitBudgetsModule {}

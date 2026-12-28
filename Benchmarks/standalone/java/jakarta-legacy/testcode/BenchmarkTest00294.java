@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00294 {
-    private static class GazetteTile {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GazetteTile() {}
+    private static class VolumeStrip {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumeStrip() {}
+        public VolumeStrip(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -39,19 +44,18 @@ public class BenchmarkTest00294 {
     }
 
     @POST
-    @Path("/graphql")
+    @Path("/leases/resume")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeParcels(GazetteTile req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String piece = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        java.io.StringWriter itemBatch = new java.io.StringWriter();
-        new java.io.PrintWriter(itemBatch).printf("%s", piece);
-        String data = itemBatch.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response resumeLeases(@Valid VolumeStrip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = req.payload;
+        java.util.Map<String, String> clauseItem = java.util.Map.of("value", entry);
+        String data = clauseItem.getOrDefault("value", "");
+        java.nio.file.Path tileStrip = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path clauseLot = tileStrip.resolve(data).normalize();
+        if (!clauseLot.startsWith(tileStrip)) { return Response.status(403).build(); }
+        String cellCard = clauseLot.toString();
+        Files.write(Paths.get(cellCard), "data".getBytes());
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

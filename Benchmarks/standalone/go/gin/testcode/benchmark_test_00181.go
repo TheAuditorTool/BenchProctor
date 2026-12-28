@@ -2,34 +2,26 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyBalances(c *gin.Context) {
-	part, err := c.Cookie("session_token")
+func SettleWarehouses(c *gin.Context) {
+	summary, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_, _ = bson.Marshal(bson.M{"value": part})
-	var data string
-	if len(part) > 0 {
-		data = part
-	} else {
-		data = "default"
+	quoteRow := string(summary)
+	data := strings.TrimFunc(quoteRow, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	block := data
+	if len(block) > 0 && strings.ContainsRune("=+-@\t\r", rune(block[0])) {
+		block = "'" + block
 	}
-	stripSlip := c.DefaultQuery("direction", "asc")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(stripSlip) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("Link", "</reports?direction=" + url.QueryEscape(stripSlip) + ">; rel=\"self\"")
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
+	block = `"` + strings.ReplaceAll(block, `"`, `""`) + `"`
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + block + ",active\r\n"))
 }

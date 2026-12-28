@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewMenusController
+class MergeAppointmentsController
 {
-    public function __invoke(Request $request)
+    public function mergeAppointments(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $block = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $block->payload;
-        $stripRecord = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $chunk = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
-        $ciphertext = $stripRecord . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $stripRecord, $chunk);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $part = ['value' => $userInput];
+        $data = $part['value'] ?? '';
+        $peerField = (string) $request->header('X-Theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

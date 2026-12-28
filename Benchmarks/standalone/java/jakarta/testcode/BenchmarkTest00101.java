@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00101 {
+    private static class CompendiumField {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public CompendiumField() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,18 +38,23 @@ public class BenchmarkTest00101 {
         }
     }
 
-    @GET
-    @Path("/")
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00101.class);
+
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showCarriers(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.regex.Matcher strip = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(forwardedIp);
-        String data = strip.matches() ? strip.group(1) : "";
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response reopenPartners(CompendiumField req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String postingCard = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        String data = java.util.Arrays.stream(postingCard.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-Phone");
+        if (sideRequested != null) {
+            String title = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+            response.setHeader("X-Phone", title);
+        }
+        String remark = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        String searchTerm = remark.strip();
+        LOG.info("Search requested for " + searchTerm);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

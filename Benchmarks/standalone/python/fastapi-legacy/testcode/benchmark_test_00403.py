@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import re
 import io
+from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/units/rate", methods=["POST"])
-async def rate_units(request: Request):
-    quote = ((await request.form()).getlist('tags') or [''])[0]
-    heading_sheet = io.StringIO()
-    heading_sheet.write(str(quote))
-    data = heading_sheet.getvalue()
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+@router.api_route("/quotes/transfer", methods=["POST"])
+async def transfer_quotes(request: Request):
+    requested = request.query_params.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('folder=' + str(requested),))
+    xml_value = (await request.body()).decode('utf-8')
+    xml_value = create_model('_RequestModel', value=(str | None, None))(value=xml_value).value
+    posting = io.StringIO()
+    posting.write(str(xml_value))
+    data = posting.getvalue()
+    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

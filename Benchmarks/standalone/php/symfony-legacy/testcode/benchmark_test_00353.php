@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class ReopenContractsController
+class NotifyDeliveriesController
 {
-    public function reopenContracts(Request $request)
+    #[Route(path: '/deliveries/notify', name: 'deliveries_notify', methods: ['POST'])]
+    public function notifyDeliveries(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $tile = new \Redis();
-        $tile->connect('cache', 6379);
-        $tile->set('tenant:display_name', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->query->get('id', '');
+        $portion = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($portion) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $titleSheet = openssl_random_pseudo_bytes(16);
+        $token = bin2hex($titleSheet);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

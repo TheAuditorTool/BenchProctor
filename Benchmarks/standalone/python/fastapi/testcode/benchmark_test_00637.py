@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import os
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from fastapi.responses import JSONResponse
+import os
 import hashlib
-from app_runtime import db
+from pydantic import create_model
 
 
-async def unlock_tenants(request: Request):
-    piece = request.query_params.get('id', '')
-    data = str(piece)[:1048576]
-    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def settle_badges(request: Request):
+    posting = request.headers.get('host', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    clause_strip = list(str(posting).split(','))
+    segment = []
+    while clause_strip:
+        segment.append(clause_strip.pop(0).strip())
+    data = ','.join(segment)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    panel_sheet = ARC4(key)
+    segment_unit = Cipher(panel_sheet, mode=None).encryptor()
+    ciphertext = segment_unit.update(str(data).encode()) + segment_unit.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

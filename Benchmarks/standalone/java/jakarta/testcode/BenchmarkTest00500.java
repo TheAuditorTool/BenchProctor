@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00500 {
 
@@ -34,17 +35,23 @@ public class BenchmarkTest00500 {
     }
 
     @GET
-    @Path("/")
+    @Path("/collections/unlock")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeVehicles(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = authorization != null ? authorization : "";
-        String data = strip;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Mirror"), "home");
-        java.util.Map<String, String> sheetGroup = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String item = sheetGroup.get(sideRequested);
-        if (item == null) { return Response.status(400).entity("unknown destination").build(); }
-        response.addHeader("Link", "<" + item + ">; rel=\"prefetch\"");
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response unlockCollections(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = host != null ? host : "";
+        String data = String.join(" ", outline.split("[ \\t]+"));
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie partRecord = new jakarta.servlet.http.Cookie("__Secure-session", cookieValue);
+        partRecord.setPath("/");
+        partRecord.setSecure(true);
+        partRecord.setHttpOnly(true);
+        partRecord.setAttribute("SameSite", "Strict");
+        response.addCookie(partRecord);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

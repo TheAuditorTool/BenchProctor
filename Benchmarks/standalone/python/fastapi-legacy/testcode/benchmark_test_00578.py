@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-import json
+from fastapi.responses import Response
+import re
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def close_lots(request: Request):
-    remark = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = str(remark).replace('\x00', '')
-    panel_extent = str(data)
-    if panel_extent[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        panel_extent = "'" + panel_extent
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': panel_extent, 'status': 'active'}])
-    return {"updated": True}
+async def cancel_facilities(request: Request):
+    excerpt = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = '%s' % str(excerpt)
+    requested = request.query_params.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['tab'] = requested
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
-router.add_api_route("/lots/close", close_lots, methods=["POST"])
+router.add_api_route("/facilities/cancel", cancel_facilities, methods=["POST"])

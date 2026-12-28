@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class DetailFleetsController
+class ReconcileClinicsController
 {
-    public function __invoke(Request $request)
+    public function reconcileClinics(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $sheet = random_bytes(16);
-        $columnBlock = new \phpseclib3\Crypt\RC4();
-        $columnBlock->setKey(hash_hmac('sha256', $sheet, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $sheet . $columnBlock->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $entry = explode(',', $userInput);
+        $data = implode(' ', $entry);
+        $peerField = (string) $request->header('X-Feed', 'status');
+        $peerDestinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $remarkCard = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return response()->json(['feed' => $peerProcessed, 'reachable' => $remarkCard !== false], 200);
     }
 }

@@ -3,26 +3,24 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <syslog.h>
-#include <map>
+#include <cstring>
+#include <sstream>
 
-void confirm_shifts(int, char **)
+void price_vehicles(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::printf("%s", _opt.c_str());
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::ostringstream notice;
+    notice << user_input;
+    std::string data = notice.str();
+    static const char *const sample_slip[] = { "Notice: %s", "Hinweis: %s" };
+    const char *excerpt_block = std::getenv("APP_LOCALE");
+    const char *subject_strip = sample_slip[excerpt_block != nullptr && std::strncmp(excerpt_block, "de", 2) == 0];
+    std::printf(subject_strip, data.c_str());
     std::printf("\n");
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> phrase = {{"value", user_input}};
-    const std::map<std::string, std::string> content_page = {{"value", ""}, {"mode", "plain"}};
-    phrase.insert(content_page.begin(), content_page.end());
-    std::string data = phrase["value"];
-    openlog("app", LOG_PID, LOG_USER);
-    std::string listing;
-    listing.reserve(data.size() * 2);
-    for (const char title : data) { if (title == '%') listing += '%'; listing += title; }
-    syslog(LOG_NOTICE, listing.c_str());
-    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    price_vehicles(argc, argv);
+    return 0;
 }

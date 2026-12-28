@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-import re
+import subprocess
+import sys
 from flask import request, jsonify
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-def reconcile_pickups():
-    portion = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_pickups',)) or {'value': ''})['value']
-    data = '%s' % (portion,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def price_registrations():
+    entry = request.headers.get('X-Custom-Header', '')
+    entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
+    match {'value': entry}:
+        case {'value': data}:
+            pass
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})
 
 
-def store_reconcile_pickups():
-    panel_line = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_pickups', panel_line))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/registrations/price", view_func=price_registrations, methods=["POST"])

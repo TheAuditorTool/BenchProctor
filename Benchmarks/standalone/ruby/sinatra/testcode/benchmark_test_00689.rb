@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class PlanBalances < Sinatra::Base
+class SchedulePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,13 @@ class PlanBalances < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/balances/plan") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "%s" % user_input
-    item = "/var/app/data/" + File.basename(data)
-    File.rename("/var/app/uploads/incoming.tmp", item.to_s)
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    title = { "value" => user_input }
+    data = title.fetch("value", "")
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ digest: digest })
   end
 end

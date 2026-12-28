@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import bleach
-from flask import request
-from pydantic import create_model
+from flask.views import MethodView
+from flask import Response
+from marshmallow import Schema, fields
 
 
-def pause_collections():
-    paragraph = request.headers.get('X-Forwarded-Host', '')
-    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
-    paragraph = bleach.clean(paragraph)
-    quote_batch = io.StringIO()
-    quote_batch.writelines(['<main>', '<div>' + str(paragraph) + '</div>', '</main>'])
-    return quote_batch.getvalue(), 200, {'Content-Type': 'text/html'}
+class PriceLeads(MethodView):
+    def post(self, path_param):
+        memo = path_param
+        memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+        data = ' '.join(str(memo).split())
+        return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

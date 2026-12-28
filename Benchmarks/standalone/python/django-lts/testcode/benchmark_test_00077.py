@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import json
-from django.contrib.auth.models import User
 
 
-def publish_bids(request):
-    portion = json.loads(request.body or b'{}').get('payload', '')
-    if portion:
-        data = portion
-    else:
-        data = ''
-    paragraph_entry = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
-    return JsonResponse({'matches': paragraph_entry}, status=200)
+def transfer_devices(request):
+    entry = request.META.get('HTTP_ACCEPT', '')
+    subject_batch = str(entry).split(',')
+    data = ' '.join(subject_batch)
+    field = json.JSONDecoder().decode(str(data))
+    return JsonResponse({'parsed': str(field)}, status=200)

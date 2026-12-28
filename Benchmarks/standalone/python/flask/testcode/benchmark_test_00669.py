@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import os
-from flask import request, jsonify
-import re
-from pydantic import create_model
+import httpx
+from flask import Blueprint, request, jsonify
+import urllib.parse
+import jsonschema
+from app_runtime import db
 
 
-def lock_facilities():
-    draft = request.headers.get('Referer', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    data = ','.join(map(str.strip, str(draft).split(',')))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return jsonify({'error': 'directory credentials are not configured'}), 503
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+bp = Blueprint("rate_pledges", __name__)
+
+
+@bp.post("/rate", endpoint="pledges_rate")
+def rate_pledges():
+    portion = request.form.get('multipart_field', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    data = [item_group for item_group in [portion, None] if item_group is not None][0]
+    requested = request.args.get('topic', '')
+    if requested:
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('topic=' + str(requested),))
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as tile:
+        tile.get('/health')
     return jsonify({"result": "success"})

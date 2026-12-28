@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import jsonify
-from marshmallow import Schema, fields
+import httpx
+import requests
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-def track_portfolios(path_param):
-    heading = path_param
-    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
-    cell_slip = str(heading).split(',')
-    data = ' '.join(cell_slip)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
+bp = Blueprint("reassign_listings", __name__)
+
+
+@bp.post("/listings/reassign/<path:path_param>")
+def reassign_listings(path_param):
+    requested = request.args.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
+    block = path_param
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    data = ' '.join(str(block).split())
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/portfolios/track/<path:path_param>", view_func=track_portfolios, methods=["POST"])

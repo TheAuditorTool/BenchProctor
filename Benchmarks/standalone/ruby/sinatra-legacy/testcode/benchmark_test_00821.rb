@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "stringio"
 
-class ReserveCategories < Sinatra::Base
+class UnlockInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +18,14 @@ class ReserveCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/categories/reserve") do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    heading = user_input.split(',')
-    data = heading.join(' ')
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    listing_stack = false
-    values = reader.each_with_object([]) do |node, note|
-      listing_stack ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      note << node.value if node.value?
-    end
-    if listing_stack
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
-    content_type :json
-    JSON.generate({ values: values })
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    processed = data.to_s.gsub("<script", "&lt;script")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", processed.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

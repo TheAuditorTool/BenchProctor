@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
+const zod = require("zod");
 
-async function cancelContacts(req, res) {
+async function pauseVendors(req, res) {
   const requestValue = req.headers.authorization || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const notice = crypto.randomBytes(12);
-  const chunkLot = crypto.createCipheriv("chacha20-poly1305", blockKey, notice, { authTagLength: 16 });
-  stream.Readable.from([String(userInput)]).pipe(chunkLot).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([notice, chunkLot.getAuthTag()])));
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = String(req.query.city ?? "none");
+  const elementCard = /^[=+\-@\t\r]/.test(String(item)) ? "'" + String(item) : String(item);
+  const textLeaf = '"' + elementCard.replace(/"/g, '""') + '"';
+  const detailLine = [textLeaf, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", detailLine + "\n");
+  const sampleColumn = new Map([["value", String(userInput)]]);
+  const data = sampleColumn.get("value") ?? "";
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-module.exports = { cancelContacts };
+module.exports = { pauseVendors };

@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/positions/update")]
-pub async fn update_positions(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let sample = {
-        let mut strip_record = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(element) = _field.content_disposition().and_then(|content| content.get_filename()) { strip_record = element.to_string(); break; }
-        }
-        strip_record
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
-    let mut outline = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    outline.extend([("value", sample.clone())]);
-    let data = outline["value"].clone();
-    let heading_line: Option<String> = std::env::var(data.as_str()).ok();
-    let Some(value) = heading_line else { return HttpResponse::NotFound().finish(); };
-    let _ = value;
+pub async fn batch_bookings(body: web::Bytes) -> HttpResponse {
+    let title = String::from_utf8_lossy(&body).to_string();
+    let mut data = String::with_capacity(title.len());
+    for note_block in title.chars() {
+        if note_block != '\0' { data.push(note_block); }
+    }
+    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
+    let Ok(_beacon_url) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
+    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/bookings/batch", actix_web::web::post().to(batch_bookings));
 }

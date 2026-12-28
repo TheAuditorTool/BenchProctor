@@ -2,29 +2,33 @@
 package testcode
 
 import (
-	"crypto/sha512"
-	"encoding/hex"
-	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RateVenues(c *gin.Context) {
-	field, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func TallyEstimates(c *gin.Context) {
+	itemSlip := c.PostForm("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": itemSlip})
+	data, _ := strings.CutPrefix(itemSlip, "\ufeff")
+	elementEntry := c.GetHeader("X-Direction")
+	if elementEntry == "" {
+		elementEntry = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(elementEntry) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	passageCard := field.Filename
-	_ = validator.New().Var(passageCard, "omitempty")
-	var data string
-	if passageCard != "" {
-		data = passageCard
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(elementEntry) + ">; rel=\"self\"")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	os.Remove("/var/app/data/" + data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

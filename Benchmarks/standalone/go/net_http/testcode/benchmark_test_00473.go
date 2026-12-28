@@ -2,42 +2,57 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"strconv"
 )
 
-type ActivateTrainingsHandler struct{}
-
-func (ActivateTrainingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	topic := r.PathValue("id")
-	_ = validator.New().Var(topic, "omitempty")
-	snapshotCard := strings.Split(topic, ",")
-	for i, notice := range snapshotCard {
-		snapshotCard[i] = strings.TrimSpace(notice)
+func PublishCarts(w http.ResponseWriter, r *http.Request) {
+	var quote string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PublishCarts").Scan(&quote)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(quote)[1]
+	rowGroup := r.URL.Query().Get("country")
+	if rowGroup == "" {
+		rowGroup = "SE"
 	}
-	data := strings.Join(snapshotCard, ",")
-	item := r.Header.Get("X-Sort")
-	if item == "" {
-		item = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(item) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	remark, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(item) + ">; rel=\"self\"")
-	snapshot := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !snapshot.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cell := x509.NewCertPool()
+	cell.AppendCertsFromPEM(remark)
+	snapshot := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: cell}}}
+	if pagePiece, err := snapshot.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(rowGroup)); err == nil {
+		pagePiece.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(pagePiece.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerActivateTrainings(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /trainings/activate/{id}", ActivateTrainingsHandler{})
+func registerPublishCarts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /carts/publish", func(w http.ResponseWriter, r *http.Request) { PublishCarts(w, r) })
+	serveMux.HandleFunc("POST /carts/publish/draft", func(w http.ResponseWriter, r *http.Request) { StorePublishCarts(w, r) })
+}
+
+func StorePublishCarts(w http.ResponseWriter, r *http.Request) {
+	chunk := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PublishCarts", chunk); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

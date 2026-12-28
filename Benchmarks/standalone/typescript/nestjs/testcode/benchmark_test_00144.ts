@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class SummarizeTimesheetsController {
-  @RequestMapping({ path: "timesheets/summarize/:id", method: RequestMethod.POST })
-  async summarizeTimesheets(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
-    return { created: true };
+export class CancelFacilitiesController {
+  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
+  async cancelFacilities(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const _raw = userInput;
+    const data = (_raw && _raw.length > 0) ? _raw : 'default';
+    const listing = crypto.getRandomValues(new Uint8Array(12));
+    const captionRecord = Buffer.from(listing);
+    const token = captionRecord.toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [CancelFacilitiesController] })
+export class CancelFacilitiesModule {}

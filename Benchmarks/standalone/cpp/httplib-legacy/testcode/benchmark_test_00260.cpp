@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdint>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cctype>
 #include "httplib.h"
 
-void notify_carriers(const httplib::Request &req, httplib::Response &res)
+void restore_clinics(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::vector<std::string> portion = {user_input, std::string()};
-    const auto portion_column = std::find_if(portion.begin(), portion.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = portion_column != portion.end() ? *portion_column : std::string();
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',') ++_fields;
-    if (_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    const int piece = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(piece > 0 ? static_cast<std::string::size_type>(piece) : 0, '\0');
+    if (piece > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    unsigned long long _token;
+    int snapshot_slip = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (snapshot_slip < 0) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    ssize_t summary = read(snapshot_slip, &_token, sizeof(_token));
+    close(snapshot_slip);
+    if (summary != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
 }

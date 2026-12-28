@@ -2,33 +2,25 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
 	"net/http"
-	"os"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type UpdateBranchesHandler struct{}
-
-func (UpdateBranchesHandler) handle(c *gin.Context) {
-	snapshot := c.Request.Header.Values("X-Tag")
-	var remarkBlock string
-	if len(snapshot) > 0 {
-		remarkBlock = snapshot[0]
-	}
-	_ = (&yaml.Node{}).Encode(remarkBlock)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+func RankClaims(c *gin.Context) {
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	subject := c.GetHeader("User-Agent")
+	_ = validator.New().Var(subject, "omitempty")
+	data := fmt.Sprintf("%.65536s", subject)
+	sessionCookie, err := http.ParseSetCookie("__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "malformed session")
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {remarkBlock, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import hmac
+import os
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class RateWishlists(MethodView):
-    def post(self):
-        summary = request.args.get('id', '')
-        summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
-        try:
-            data = json.loads(summary).get('value', summary)
-        except (json.JSONDecodeError, AttributeError):
-            data = summary
-        profile = json.loads(str(data)).get('profile')
-        name = profile['display_name'].strip()
-        return jsonify({'name': name}), 200
+bp = Blueprint("list_coupons", __name__)
+
+
+@bp.post("/coupons/list")
+def list_coupons():
+    panel = request.form.get('field', '')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    title_column = list(str(panel).split(','))
+    heading = []
+    while title_column:
+        heading.append(title_column.pop(0).strip())
+    data = ','.join(heading)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
+    return jsonify({'digest': str(digest)}), 200

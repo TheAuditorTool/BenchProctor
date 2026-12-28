@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/payments")
 @Validated
 public class BenchmarkTest00063 {
     @InitBinder
@@ -29,21 +29,24 @@ public class BenchmarkTest00063 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/extend", name = "payments.extend")
-    public void extendPayments(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = field != null ? field : "";
-        java.util.List<String> excerptPiece = new java.util.ArrayList<>();
-        for (String element : outline.split(",")) { excerptPiece.add(element.trim()); }
-        String data = String.join(",", excerptPiece);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] fragment = new byte[12]; new java.security.SecureRandom().nextBytes(fragment);
-        org.bouncycastle.crypto.modes.GCMModeCipher panel = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        panel.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, fragment));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[panel.getOutputSize(plain.length)];
-        int passageSlip = panel.processBytes(plain, 0, plain.length, sealed, 0);
-        passageSlip += panel.doFinal(sealed, passageSlip);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, passageSlip)));
+    @PostMapping(value = {"/addresses/reassign", "/addresses/reassign/"}, consumes = "multipart/form-data")
+    public void reassignAddresses(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("metadata");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory remark = javax.xml.parsers.SAXParserFactory.newInstance();
+            remark.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.parsers.SAXParser remarkSheet = remark.newSAXParser();
+            remarkSheet.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sheet, int heading, int section) { sideXmlText.append(sheet, heading, section); } });
+            response.setHeader("X-Metadata-Length", String.valueOf(sideXmlText.length()));
+        }
+        String draftColumn = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draftColumn);
+        java.util.Map<String, String> quote = java.util.Map.of("value", draftColumn);
+        String data = quote.getOrDefault("value", "");
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

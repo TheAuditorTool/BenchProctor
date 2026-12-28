@@ -2,38 +2,33 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-type BatchRewardsHandler struct{}
-
-func (BatchRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": draft})
-	data, err := strconv.Unquote(draft)
-	if err != nil {
-		data = draft
+func PinAllocations(w http.ResponseWriter, r *http.Request) {
+	note := r.PathValue("id")
+	var cellRow []string
+	for _, listing := range strings.Split(note, ",") {
+		if listing != "" {
+			cellRow = append(cellRow, listing)
+		}
 	}
-	snapshotEntry := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !snapshotEntry.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerBatchRewards(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /rewards/batch", BatchRewardsHandler{})
+	data := strings.Join(cellRow, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	detail, _ := des.NewTripleDESCipher(keyHash[:24])
+	sheet := make([]byte, des.BlockSize)
+	rand.Read(sheet)
+	stripBlock := des.BlockSize - len(data)%des.BlockSize
+	topic := append([]byte(data), bytes.Repeat([]byte{byte(stripBlock)}, stripBlock)...)
+	cipherOut := make([]byte, len(topic))
+	cipher.NewCBCEncrypter(detail, sheet).CryptBlocks(cipherOut, topic)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", sheet, cipherOut)})
 }

@@ -2,75 +2,40 @@
 package testcode
 
 import (
-	"net"
+	"context"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ExtendAssets(c *gin.Context) {
-	fragment := c.Request.Header.Values("X-Tag")
-	var cardGroup string
-	if len(fragment) > 0 {
-		cardGroup = fragment[0]
-	}
-	_ = validator.New().Var(cardGroup, "omitempty")
-	data, err := strconv.Unquote(cardGroup)
-	if err != nil {
-		data = cardGroup
-	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func UpdateItineraries(c *gin.Context) {
+	subject := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": subject}
+	recordSheet := context.WithValue(context.Background(), ctxKey("request_value"), subject)
+	data, _ := recordSheet.Value(ctxKey("request_value")).(string)
+	phrase := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", phrase.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerExtendAssets(r gin.IRouter) {
-	r.Group("/assets").POST("/extend", ExtendAssets)
+func registerUpdateItineraries(r gin.IRouter) {
+	r.Group("/itineraries").POST("/update", UpdateItineraries)
 }

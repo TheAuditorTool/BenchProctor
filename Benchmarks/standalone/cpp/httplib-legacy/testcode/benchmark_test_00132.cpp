@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <unistd.h>
 #include "httplib.h"
 
-void approve_dispatches(const httplib::Request &req, httplib::Response &res)
+void estimate_budgets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char *_found = std::strchr(data.c_str(), '=');
-    std::cout << *_found << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }
 
-void register_approve_dispatches(httplib::Server &svr)
+void register_estimate_budgets(httplib::Server &svr)
 {
-    svr.Post("/dispatches/approve/(.+)", [](const httplib::Request &req, httplib::Response &res) { approve_dispatches(req, res); });
+    svr.Post("/budgets/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_budgets(req, res); });
 }

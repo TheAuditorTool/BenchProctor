@@ -4,23 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 
-class PlanPositionsController
+#[Route('/subscriptions/pin', methods: ['POST'])]
+class PinSubscriptionsController
 {
-    #[Route(path: '/positions/plan', name: 'positions_plan', methods: ['POST'])]
-    public function planPositions(Request $request, Connection $conn, EntityManagerInterface $em)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $passage = function ($portionStrip): string { return trim((string) $portionStrip); };
-        $data = $passage($userInput);
-        $peerField = (string) $request->headers->get('X-Region', 'main');
-        $memo = $conn->fetchAllAssociative('SELECT name FROM regions WHERE code = :code', ['code' => $peerField]);
-        $caption = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
-        $quote = $caption->setMaxResults(20)->getResult();
-        return new JsonResponse(['region' => $memo, 'matches' => count($quote)], 200);
+        $userInput = $request->headers->get('Origin', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

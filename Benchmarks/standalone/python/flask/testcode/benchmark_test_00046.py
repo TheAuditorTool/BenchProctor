@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import os
+import jsonschema
+from urllib.parse import unquote
 from flask import Blueprint, request, jsonify
 
 
-bp = Blueprint("archive_grants", __name__)
+bp = Blueprint("duplicate_transfers", __name__)
 
 
-@bp.post("/archive", endpoint="grants_archive")
-def archive_grants():
-    referer_value = request.headers.get('Referer', '')
-    row = []
-    for notice_part in str(referer_value).split(','):
-        row.append(notice_part.strip())
-    data = ','.join(row)
-    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
-    name = profile['display_name'].strip()
-    return jsonify({'name': name}), 200
+@bp.post("/duplicate", endpoint="transfers_duplicate")
+def duplicate_transfers():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = unquote(field_value)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    os.popen('ls -l -- ' + str(data)).read()
+    return jsonify({"result": "success"})

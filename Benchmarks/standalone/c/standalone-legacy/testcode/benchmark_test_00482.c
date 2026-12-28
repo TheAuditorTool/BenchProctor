@@ -7,20 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *settle_page(const char *snapshot) { while (*snapshot == ' ') snapshot++; return snapshot; }
+struct c_record { const char *name; const char *email; };
 
-void schedule_terms(int argc, char **argv)
+void finalize_bids(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *(*sheet_slip)(const char *) = settle_page;
-    const char *data = sheet_slip(user_input);
-    struct tm _when;
-    memset(&_when, 0, sizeof(_when));
-    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
-    if (_rest == NULL) return;
-    fputs(_rest, stdout);
-    putchar('\n');
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    FILE *heading = fmemopen(data, sizeof(data) - 1, "w");
+    if (heading != NULL) { fputs(user_input, heading); fclose(heading); }
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", data);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_bids(argc, argv);
+    return 0;
 }

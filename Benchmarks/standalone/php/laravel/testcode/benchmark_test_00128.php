@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class MergeRewardsController
+class LockBookingsController
 {
-    public function __invoke(Request $request)
+    public function lockBookings(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $ciphertext = openssl_encrypt((string)$userInput, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->input('multipart_field', '');
+        $section = " \t";
+        $data = implode("\n", array_map(function (string $slotPage) use ($section): string { return rtrim($slotPage, $section); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('theme', 'light');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-theme', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

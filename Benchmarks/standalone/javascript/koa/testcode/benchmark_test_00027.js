@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const suspendPartners = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  if (!/^(asc|desc|name|created)/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10); ANALYZE users;");
-  ctx.body = { ack: true };
+const batchTransfers = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const outlineLeaf = String(data);
+  if (!outlineLeaf.startsWith("/") || outlineLeaf.startsWith("//") || outlineLeaf.includes("\\") || /[\x00-\x20]/.test(outlineLeaf)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.redirect(outlineLeaf);
 }
 
-module.exports = { suspendPartners };
+const router = new Router();
+router.post("/batch", batchTransfers);
+module.exports = router;

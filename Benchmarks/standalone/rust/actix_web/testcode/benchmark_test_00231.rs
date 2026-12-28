@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/customers/update")]
-pub async fn update_customers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let segment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn close_vehicles(req: HttpRequest) -> HttpResponse {
+    let clause = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
-    let (data, paragraph_part) = match segment.strip_prefix('\u{feff}') {
-        Some(section) => (section.to_string(), true),
-        None => (segment.clone(), false),
+    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
+    let (data, title_row) = match clause.strip_prefix('\u{feff}') {
+        Some(phrase) => (phrase.to_string(), true),
+        None => (clause.clone(), false),
     };
-    let data = if paragraph_part { data.trim().to_string() } else { data };
-    let heading = query.get("title").cloned().unwrap_or_default();
-    let card = html_escape::encode_text(&heading).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", card));
-    HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", html_escape::encode_text(&data)))
+    let data = if title_row { data.trim().to_string() } else { data };
+    let Ok(_beacon_url) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
+    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -6,25 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void notify_seasons(int argc, char **argv)
+void settle_customers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    regex_t strip;
+    const char *quote_extent = "info";
+    if (regcomp(&strip, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&strip, _opt, 0, NULL, 0) == 0) quote_extent = _opt;
+        regfree(&strip);
+    }
+    printf("sort order=%s\n", quote_extent);
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t paragraph = 0;
-    for (; user_input[paragraph] != '\0' && paragraph < sizeof(data) - 1; ++paragraph) data[paragraph] = user_input[paragraph];
-    data[paragraph] = '\0';
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    long long draft_sheet = (long long)_count * _rec_size;
-    if (draft_sheet <= 0 || draft_sheet > INT_MAX) return;
-    int _bytes = (int)draft_sheet;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    if (*user_input == '/') user_input++;
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+}
+
+int main(int argc, char **argv)
+{
+    settle_customers(argc, argv);
+    return 0;
 }

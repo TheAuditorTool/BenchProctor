@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-async function reopenContracts(req, res) {
-  const userInput = req.headers.referer || "";
-  const subject = String(req.query.channel ?? "stable");
-  const blockLine = childProcess.execFileSync("echo", [subject]).toString().trim();
-  res.set("X-Channel", blockLine);
-  const tile = [];
-  for (const chunk of String(userInput).split(',')) { if (chunk !== '') { tile.push(chunk); } }
-  const data = tile.join(',');
-  childProcess.execSync("echo " + data);
+async function detailBadges(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sampleStack = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sampleStack;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const streamIv = crypto.randomBytes(12);
+  const captionLine = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
+  stream.pipeline(stream.Readable.from([String(data)]), captionLine, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, captionLine.getAuthTag()])); });
   res.json({ done: true });
 }
 
-module.exports = { reopenContracts };
+module.exports = { detailBadges };

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -15,11 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00008 {
-    private static class PortfolioSheet {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public PortfolioSheet() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,17 +29,20 @@ public class BenchmarkTest00008 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/expenses/unlock", "/expenses/unlock/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void unlockExpenses(@RequestBody PortfolioSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
-        java.util.function.Function<String,String> remarkRecord = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = remarkRecord.apply(item);
-        byte[] block = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream fragment = new ObjectInputStream(new java.io.ByteArrayInputStream(block))) {
-            Object obj = fragment.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    @RequestMapping(path = {"/benefits/assign", "/benefits/assign/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void assignBenefits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String topicField = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+            response.setHeader("X-Tab", topicField);
         }
+        String extent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
+        java.io.StringWriter entry = new java.io.StringWriter();
+        new java.io.PrintWriter(entry).printf("%s", extent);
+        String data = entry.toString();
+        String recordPiece = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        System.setProperty("app.support.contact", recordPiece);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

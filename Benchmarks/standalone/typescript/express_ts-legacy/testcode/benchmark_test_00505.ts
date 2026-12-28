@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsYaml from "js-yaml";
-import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const planShifts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((sheet) => sheet.length > 0)[0] ?? "";
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+export const trackBalances = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.item?.value as string) || "";
+  const piece: string[] = [];
+  for (const recordStrip of String(userInput).split(',')) { if (recordStrip !== '') { piece.push(recordStrip); } }
+  const data: string = piece.join(',');
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(totalCents, 4);
+  res.json({ record: record.toString("hex") }); return;
 }

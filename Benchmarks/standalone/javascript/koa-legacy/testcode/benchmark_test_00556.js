@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const approveSeasons = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const reconcileTransfers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((page) => page.trim()).join(",");
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  ctx.body = { fingerprint }; return;
+  const sampleGroup = [];
+  for (const page of String(userInput).split(',')) { if (page !== '') { sampleGroup.push(page); } }
+  const data = sampleGroup.join(',');
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { approveSeasons };
+const router = new Router();
+router.post("/transfers/reconcile", reconcileTransfers);
+module.exports = router;

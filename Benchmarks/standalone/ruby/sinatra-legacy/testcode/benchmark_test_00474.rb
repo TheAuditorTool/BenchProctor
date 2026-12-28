@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class BatchSurveys < Sinatra::Base
+class DetailReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +16,14 @@ class BatchSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    block = []
-    user_input.to_s.split(',', -1).each { |passage_leaf| block << passage_leaf.strip }
-    data = block.join(',')
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+  post "/receipts/detail" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
+    note = { value: user_input.to_s }
+    data = note[:value]
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    response.set_cookie("__Secure-session", { value: data, secure: true, httponly: true, same_site: :strict })
     content_type :json
-    JSON.generate({ found: accounts.length })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn track_agreements(body: Bytes) -> impl IntoResponse {
-    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|excerpt_column| excerpt_column.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
-    let data = summary.replace("\t", " ");
-    let tile = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", tile)).map(|_value| _value.number()).unwrap_or_default();
+pub async fn reserve_campaigns(headers: HeaderMap) -> impl IntoResponse {
+    let row = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = row.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, OpeningKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let sealed = hex::decode(&data).unwrap_or_default();
+    if sealed.len() > 12 {
+        let (outline_unit, sealed_body) = sealed.split_at(12);
+        let (block, snapshot) = outline_unit.split_at(4);
+        let title_item = Counter64Builder::new().identifier(<[u8; 4]>::try_from(block).unwrap_or_default()).counter(u64::from_be_bytes(snapshot.try_into().unwrap_or_default())).build();
+        if let Ok(row_entry) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+            let mut summary_column = sealed_body.to_vec();
+            if let Ok(plain) = OpeningKey::new(row_entry, title_item).open_in_place(Aad::empty(), &mut summary_column) {
+                log::info!("archived token opened, {} bytes", plain.len());
+            }
+        }
     }
-    Json(serde_json::json!({"count": _members})).into_response()
+    Json(serde_json::json!({"count": 0})).into_response()
 }

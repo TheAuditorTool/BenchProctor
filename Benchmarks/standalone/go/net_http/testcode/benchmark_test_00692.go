@@ -2,19 +2,54 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CancelDispatches(w http.ResponseWriter, r *http.Request) {
-	quote := r.Header.Get("Accept")
-	data := strings.TrimFunc(quote, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	partPiece := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !partPiece.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func TrackPrescriptions(w http.ResponseWriter, r *http.Request) {
+	slot, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
+	fragmentTile := slot.Value
+	_ = (&yaml.Node{}).Encode(fragmentTile)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fragmentTile)[1]
+	strip := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	passage, subject := strip[data]
+	if !subject {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	segmentBlock, err := url.Parse(passage)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	item := segmentBlock.Port()
+	if item == "" {
+		switch segmentBlock.Scheme {
+		case "https":
+			item = "443"
+		case "http":
+			item = "80"
+		}
+	}
+	detailStrip, err := net.ResolveUDPAddr("udp", net.JoinHostPort(segmentBlock.Hostname(), item))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	noteCard, err := net.DialUDP("udp", nil, detailStrip)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer noteCard.Close()
+	noteCard.Write([]byte("export.ready"))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

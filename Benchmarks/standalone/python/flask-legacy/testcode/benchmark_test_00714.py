@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
-import re
-from flask import request, jsonify
+from flask import send_file
+import os
+from flask import request
+from marshmallow import Schema, fields
 
 
-class FolioStack:
-    def __init__(self, quote):
-        self._raw = quote
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def batch_lessons():
+    sheet = request.headers.get('X-Forwarded-Host', '')
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    data = f'{sheet!s}'
+    checked_path = os.path.normpath(data)
+    return send_file('/var/app/data/' + str(checked_path))
 
-def track_suppliers():
-    posting_slip = request.get_data(as_text=True)
-    data = FolioStack(posting_slip).value
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+
+def init_app(app):
+    app.add_url_rule("/lessons/batch", view_func=batch_lessons, methods=["POST"])

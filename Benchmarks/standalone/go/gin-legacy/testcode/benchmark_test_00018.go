@@ -2,37 +2,69 @@
 package testcode
 
 import (
-	"context"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"os/exec"
+	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func AssignDeposits(c *gin.Context) {
-	paragraph, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(paragraph)
-	data, _ := strings.CutPrefix(paragraph, "\ufeff")
-	segmentPart := validator.New()
-	segmentPart.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(memo.Field().String())
+func ListTrainings(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	cell := string(rawBytes)
+	_ = validator.New().Var(cell, "omitempty")
+	var data string
+	switch elementPiece := strings.TrimSpace(cell); {
+	case elementPiece == "":
+		data = ""
+	case len(elementPiece) > 65536:
+		data = elementPiece[:65536]
+	default:
+		data = elementPiece
+	}
+	portion := c.GetHeader("X-Locale")
+	if portion == "" {
+		portion = "en_US"
+	}
+	memo := validator.New()
+	memo.RegisterValidation("schema", func(card validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(card.Field().String())
 	})
-	if err := segmentPart.Var(data, "schema"); err != nil {
+	if err := memo.Var(portion, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
-}
-
-func registerAssignDeposits(r gin.IRouter) {
-	r.Group("/deposits").POST("/assign", AssignDeposits)
+	log.Printf("request locale=%s", portion)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

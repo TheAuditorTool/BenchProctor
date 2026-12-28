@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,24 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carts")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReserveCartsController {
-  @Post("reserve")
-  async reserveCarts(@Req() req: Request, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class PinDepartmentsController {
+  @Post(":id")
+  async pinDepartments(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const strip = String(layoutQuery ?? "index.html");
-    const itemPage = "/var/app/data/" + path.basename(strip);
-    res.set("X-Layout", fs.existsSync(itemPage) ? "custom" : "standard");
-    const sentence: string = String(userInput);
-    const summary: string[] = [];
-    let excerpt = 0;
-    while (excerpt < sentence.length) { summary.push(sentence.slice(excerpt, excerpt + 4096)); excerpt += 4096; }
-    const data: string = summary.join('');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    fs.unlinkSync("/var/app/data/" + data);
+    const data = nodeUtil.format("%s", userInput);
+    const column = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    process.stderr.write("user action: " + String(column) + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PinDepartmentsController] })
+export class PinDepartmentsModule {}

@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-from lxml import etree
-import defusedxml.ElementTree
-from pydantic import create_model
+import os
+import re
 
 
-def suspend_rosters(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    cell = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = cell['value']
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    page_piece = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    etree.fromstring(str(data).encode(), page_piece)
-    return JsonResponse({"saved": True, "widgets": requested})
+def finalize_claims(request):
+    requested = request.GET.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+    remark = request.META.get('HTTP_AUTHORIZATION', '')
+    page_batch = 'json' if str(remark).lstrip().startswith('{') else 'text'
+    match page_batch:
+        case 'json':
+            data = str(remark).strip()
+        case _:
+            data = str(remark)
+    block = {'config.json', 'index.html', 'readme.md'}
+    if data not in block:
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    panel = '/var/app/data/' + data
+    os.replace('/var/app/uploads/incoming.tmp', panel)
+    return JsonResponse({"saved": True, "sort": requested})

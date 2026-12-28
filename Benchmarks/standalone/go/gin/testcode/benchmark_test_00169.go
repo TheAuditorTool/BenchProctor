@@ -2,39 +2,35 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
+	"log"
 	"net/http"
-	"os/exec"
 	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchCourses(c *gin.Context) {
-	entry := c.PostForm("field")
-	_ = validator.New().Var(entry, "omitempty")
-	arrangeBlock := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func EstimateStores(c *gin.Context) {
+	strip := c.DefaultQuery("ratio", "1.25")
+	var outlineColumn float64
+	if _, err := fmt.Sscanf(strip, "%f", &outlineColumn); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
 	}
-	data := strings.Map(arrangeBlock, entry)
-	pieceBlock := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !pieceBlock.MatchString(data) {
+	element := strconv.FormatFloat(outlineColumn, 'f', -1, 64)
+	log.Printf("request ratio=%s", element)
+	pathValue := c.Param("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	noteItem := context.WithValue(context.Background(), ctxKey("request_value"), pathValue)
+	data, _ := noteItem.Value(ctxKey("request_value")).(string)
+	sampleStack := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !sampleStack.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
-}
-
-func registerBatchCourses(r gin.IRouter) {
-	r.Group("/courses").POST("/batch", BatchCourses)
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

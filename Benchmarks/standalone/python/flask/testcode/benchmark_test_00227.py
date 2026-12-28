@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request
-from flask import render_template_string
-import jsonschema
+import os
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+from flask import session
+import jwt
 
 
-def pause_deposits():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(nested_value)
-    data = str(data).replace("<script", "")
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+bp = Blueprint("notify_subscriptions", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/deposits/pause", view_func=pause_deposits, methods=["POST"])
+@bp.post("/notify", endpoint="subscriptions_notify")
+def notify_subscriptions():
+    listing = request.headers.get('Authorization', '')
+    data = [text_entry for text_entry in [listing, None] if text_entry is not None][0]
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['consent'] = requested
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

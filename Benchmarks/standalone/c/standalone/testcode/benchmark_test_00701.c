@@ -7,24 +7,33 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *arrange_group(const char *passage) { while (*passage == ' ') passage++; return passage; }
-
-void track_ratings(int argc, char **argv)
+void unlock_donations(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long tile_page = 0;
-    const char *sheet = getenv("CONTENT_LENGTH");
-    if (sheet != NULL) tile_page = strtol(sheet, NULL, 10);
-    if (tile_page > 0) {
-        size_t excerpt = (size_t)tile_page < sizeof(user_input_buf) - 1 ? (size_t)tile_page : sizeof(user_input_buf) - 1;
-        size_t listing = fread(user_input_buf, 1, excerpt, stdin);
-        user_input_buf[listing] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = arrange_group(user_input);
-    printf("%s", data);
-    printf("\n");
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t _cap = (size_t)strtoul(data, NULL, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = malloc(16);
+    if (_buf == NULL) return;
+    strcpy(_buf, "record");
+    _buf = realloc(_buf, _cap);
+    if (_buf == NULL) return;
+    printf("%s %zu\n", _buf, _cap);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_donations(argc, argv);
+    return 0;
 }

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +19,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ApproveBranchesController {
-  @Post()
-  async approveBranches(@Headers("host") host: string): Promise<unknown> {
-    const userInput = host || "";
-    const summary = String(userInput);
-    const snapshotGroup = Object.freeze({ payload: summary, size: Buffer.byteLength(summary) });
-    if (snapshotGroup.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = snapshotGroup.payload;
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { throw new UnauthorizedException({ error: "invalid token" }); }
-    return { sub: claims.sub };
+export class ExtendRostersController {
+  @RequestMapping({ path: "rosters/extend", method: RequestMethod.POST })
+  async extendRosters(@Body("field") field: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sheet = String(galleryQuery ?? "");
+    if (sheet) {
+      const textLot: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const cell = String(sheet).trim();
+      if (!/^[0-9]+$/.test(cell) || Number(cell) >= textLot.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const chunk = String(textLot[Number(cell)]);
+      res.set("X-Gallery", chunk);
+    }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(userInput), owner: String((req.session && req.session.user) || "") }).del();
+    return { removed };
   }
 }
-
-@Module({ controllers: [ApproveBranchesController] })
-export class ApproveBranchesModule {}

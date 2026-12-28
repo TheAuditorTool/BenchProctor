@@ -4,8 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "digest"
+require "sequel"
 
-class PinDevices < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CancelPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,11 +24,10 @@ class PinDevices < Sinatra::Base
   post "/" do
     user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    limit = plan.fetch(:requests)
+    data, = user_input.to_s.partition("\0")
+    token = Random.urandom(16).unpack1("H*")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ reset: "sent" })
   end
 end

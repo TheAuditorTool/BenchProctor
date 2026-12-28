@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Req, Res, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,21 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class PauseReservationsController {
-  @Post("pause")
-  @UseInterceptors(FileInterceptor("file"))
-  async pauseReservations(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const rangeParam = String(rangeQuery ?? "own");
-    if (rangeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    }
-    res.set("X-Range", rangeParam === "all" ? "all" : "own");
-    const data = `${userInput}`;
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data) }).del();
-    return { removed };
+export class UpdateLotsController {
+  @Post("update")
+  async updateLots(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateLots"])).rows[0]?.value ?? "");
+    const panel = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = panel.value;
+    const quoteLine = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota: sentence } = quoteLine.get(String(data))!;
+    return { quota: sentence };
+  }
+
+  @Post("update/draft")
+  async storeUpdateLots(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateLots", String(draft ?? "")]);
+    return { saved: true };
   }
 }

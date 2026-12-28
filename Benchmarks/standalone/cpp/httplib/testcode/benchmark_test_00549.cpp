@@ -2,23 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <sys/random.h>
+#include <cstdlib>
+#include <ctime>
+#include <unistd.h>
 #include <cctype>
 #include "httplib.h"
 
-struct RescheduleCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
-void RescheduleCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void lock_clinics(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int snapshot = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(snapshot > 0 ? static_cast<std::string::size_type>(snapshot) : 0, '\0');
-    if (snapshot > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char snapshot_entry[16];
-    if (getrandom(snapshot_entry, sizeof(snapshot_entry), 0) != static_cast<ssize_t>(sizeof(snapshot_entry))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char element[33];
-    for (int draft = 0; draft < 16; ++draft) std::snprintf(element + 2 * draft, 3, "%02x", snapshot_entry[draft]);
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    unsigned short remark[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
+    long _token = nrand48(remark);
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
     for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << element << std::endl;
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
 }

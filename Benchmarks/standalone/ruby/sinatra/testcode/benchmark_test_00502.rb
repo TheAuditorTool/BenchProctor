@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "socket"
+require "erb"
 
-class ApproveEstimates < Sinatra::Base
+class ReassignTransfers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,14 @@ class ApproveEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post "/*id" do
+    user_input = params[:id].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:verbose] || "no").to_s
+    draft = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ verbose: draft, logged: true })
   end
 end

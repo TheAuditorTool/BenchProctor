@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
 
-const trackBudgets = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const fragment = String(ctx.query.zoom ?? "1");
-  const headingSlip = parseFloat(String(fragment));
-  ctx.set("X-Zoom", String(headingSlip));
-  const phrase = new Map([["value", String(userInput)]]);
-  const data = phrase.get("value") ?? "";
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  ctx.body = { found: Boolean(teamNode) }; return;
+const reconcilePromotions = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const data = nodeUtil.format("%s", userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-module.exports = { trackBudgets };
+module.exports = { reconcilePromotions };

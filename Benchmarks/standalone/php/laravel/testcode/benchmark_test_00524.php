@@ -3,24 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class AssignPositionsController
+class SummarizePatientsController
 {
-    public function assignPositions(Request $request)
+    public function __invoke()
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $row = [];
-        $row[] = (string) $userInput;
-        $data = implode('', $row);
-        $peerField = (string) $request->query('banner', 'https://cdn.shopcdn.io/banner.png');
-        $itemTile = parse_url((string) $peerField) ?: [];
-        $memo = strtolower($itemTile['scheme'] ?? '');
-        $column = sprintf('%s://%s:%d', $memo, $itemTile['host'] ?? '', $itemTile['port'] ?? ($memo === 'https' ? 443 : 80));
-        if (isset($itemTile['user']) || isset($itemTile['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $column)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
-        return response()->json(['banner' => $peerField, 'ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SummarizePatients'])?->value ?? '';
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $pieceStack): string => strtoupper($pieceStack[0]), (string) $userInput);
+        ini_set('yaml.decode_php', '0');
+        $document = yaml_parse((string)$data);
+        return response()->json(['document' => $document], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SummarizePatients', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("assets")
+@Controller({ path: "assets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TallyAssetsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyAssets(@Body("field") field: string, @Req() req: Request): Promise<unknown> {
-    const userInput = field || "";
-    const sheet = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = sheet.value;
-    req.app.locals.announcement = String(data);
-    return { created: true };
+export class TrackAssetsController {
+  @Post("track")
+  async trackAssets(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = `${userInput}`;
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [TallyAssetsController] })
-export class TallyAssetsModule {}

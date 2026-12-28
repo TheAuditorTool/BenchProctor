@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
+from flask.views import MethodView
+import ctypes
 from flask import request, jsonify
-from app_runtime import db
 
 
-def merge_campaigns():
-    element = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:merge_campaigns',)) or {'value': ''})['value']
-    data = '%s' % (element,)
-    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
-
-
-def store_merge_campaigns():
-    paragraph_extent = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:merge_campaigns', paragraph_extent))
-    return jsonify({'saved': True}), 200
+class FinalizeFleets(MethodView):
+    def post(self):
+        quote_batch = request.get_data(as_text=True)
+        data = quote_batch.decode('utf-8', 'ignore') if isinstance(quote_batch, bytes) else quote_batch
+        count = int(str(data))
+        draft_lot = count * 64
+        if not 0 <= draft_lot <= 4294967295:
+            return jsonify({'error': 'record count too large'}), 400
+        records = ctypes.create_string_buffer(draft_lot)
+        return jsonify({'allocated': len(records)}), 200

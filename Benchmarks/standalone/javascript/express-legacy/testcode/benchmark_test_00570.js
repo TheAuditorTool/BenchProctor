@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const fs = require("fs");
+const path = require("path");
 
-async function suspendParcels(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function createTours(req, res) {
+  const requestValue = req.body.multipart_field || "";
   const Ajv = require("ajv");
-  const portion = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(portion);
-  const userInput = portion.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ done: true });
+  const segment = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(segment);
+  const userInput = segment.value;
+  const sentenceCard = userInput;
+  const data = (sentenceCard && sentenceCard.length > 0) ? sentenceCard : 'default';
+  const checkedPath = path.normalize(data);
+  fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = suspendParcels;
+module.exports = createTours;

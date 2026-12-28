@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00353 {
     @InitBinder
@@ -28,14 +28,29 @@ public class BenchmarkTest00353 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/quotes/create", "/quotes/create/"})
-    public void createQuotes(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = tagValue.replace("\u0000", "");
-        java.util.Map<String, String> listing = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String cellBlock = listing.get(data);
-        if (cellBlock == null) { response.sendError(400, "unknown destination"); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", cellBlock);
+    @RequestMapping(value = "/orders/resume", method = RequestMethod.POST)
+    @ResponseBody
+    public void resumeOrders(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("settings");
+        if (sideRequested != null) {
+            javax.xml.stream.XMLInputFactory panel = javax.xml.stream.XMLInputFactory.newInstance();
+            panel.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+            javax.xml.stream.XMLStreamReader recordBlock = panel.createXMLStreamReader(new java.io.StringReader(sideRequested));
+            StringBuilder sideXmlText = new StringBuilder();
+            while (recordBlock.hasNext()) { if (recordBlock.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(recordBlock.getText()); } }
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
+        }
+        String elementTile = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(elementTile);
+        String data = elementTile;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

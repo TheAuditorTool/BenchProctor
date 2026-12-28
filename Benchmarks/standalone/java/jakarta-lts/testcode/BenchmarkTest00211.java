@@ -13,6 +13,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00211 {
+    private static class NotebookStack {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public NotebookStack() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,19 +38,20 @@ public class BenchmarkTest00211 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishRewards(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = origin != null ? origin : "";
-        String data;
-        switch (portion.isEmpty() ? '\0' : portion.charAt(0)) {
-            case '\uFEFF': data = portion.substring(1); break;
-            case ' ': case '\t': data = portion.strip(); break;
-            default: data = portion; break;
+    public Response confirmPositions(NotebookStack req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        java.util.regex.Matcher textCard = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sentence);
+        String data = textCard.matches() ? textCard.group(1) : "";
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Locale", sideRequested);
         }
-        com.fasterxml.jackson.databind.JsonNode quoteColumn = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        response.setHeader("X-Draft-Class", quoteColumn != null ? quoteColumn.getClass().getName() : "null");
+        System.err.println("user action: " + data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

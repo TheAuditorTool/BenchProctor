@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import ldap
 from fastapi.responses import JSONResponse
+import os
+import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/bids/unlock", methods=["POST"])
-async def unlock_bids(request: Request):
-    excerpt = request.query_params.get('id', '')
-    try:
-        data = json.loads(excerpt).get('value', excerpt)
-    except (json.JSONDecodeError, AttributeError):
-        data = excerpt
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+@router.post("/pause")
+async def pause_products(request: Request):
+    summary = request.headers.get('x-forwarded-host', '')
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    def derive_page(item_strip):
+        return item_strip.strip()
+    data = derive_page(summary)
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True, "sort": requested}

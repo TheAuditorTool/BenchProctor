@@ -2,41 +2,50 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"path/filepath"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/blake2b"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveInspections(c *gin.Context) {
-	text, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rowSheet := string(text)
-	_ = jwt.MapClaims{"value": rowSheet}
-	piece := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(piece, r) {
-			return -1
+func PriceDrivers(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", originValue)
+	country := c.DefaultQuery("country", "SE")
+	countryRoots := x509.NewCertPool()
+	countryCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, countryCaFile := range countryCaFiles {
+		if countryCaPEM, err := ioutil.ReadFile(countryCaFile); err == nil {
+			countryRoots.AppendCertsFromPEM(countryCaPEM)
 		}
-		return r
-	}, rowSheet)
-	bodyDigest, _ := blake2b.New256(nil)
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	}
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	fieldLeaf := x509.NewCertPool()
+	elementStack, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, tilePiece := range elementStack {
+		if entryPage, err := ioutil.ReadFile(tilePiece); err == nil {
+			fieldLeaf.AppendCertsFromPEM(entryPage)
+		}
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: fieldLeaf}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerArchiveInspections(r gin.IRouter) {
-	r.Group("/inspections").POST("/archive", ArchiveInspections)
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

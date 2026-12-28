@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const joi = require("joi");
+const express = require("express");
 
-async function notifyPromotions(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
+async function priceSuppliers(req, res) {
+  const requestValue = req.body?.variables?.input || "";
   const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(req.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
-  const paragraph = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = paragraph.value;
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ done: true });
+  const portion = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = portion.value;
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = { notifyPromotions };
+const router = express.Router();
+router.post("/price", priceSuppliers);
+module.exports = router;

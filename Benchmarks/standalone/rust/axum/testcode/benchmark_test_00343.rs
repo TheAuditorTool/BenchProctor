@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn show_rosters(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let entry = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+pub async fn pause_receipts(body: Bytes) -> impl IntoResponse {
+    let card = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let data = entry.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let block_item = params.get("archived").cloned().unwrap_or_default();
-    let summary = matches!(block_item.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    log::info!("archived set to {}", summary);
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let snapshot_group = card.trim();
+    let data = match snapshot_group.len() {
+        0 => String::new(),
+        n if n > 65_536 => snapshot_group.chars().take(65_536).collect(),
+        _ => snapshot_group.to_string(),
+    };
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let title: [u8; 8] = rand::random();
+    if let Ok(snapshot) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &title) {
+        let block = snapshot.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = title.to_vec();
+        _ciphertext.extend_from_slice(&block);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
-    Json(serde_json::json!({"role": _role})).into_response()
+    Json(serde_json::json!({"count": 0})).into_response()
 }

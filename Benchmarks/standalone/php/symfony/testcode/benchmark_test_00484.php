@@ -5,18 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class RankDispatchesController
+class ApproveMembershipsController
 {
-    public function __invoke(Request $request)
+    public function approveMemberships(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $urlParts = parse_url((string) $userInput) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $userInput) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $field = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $memoRecord = $field->post((string)$userInput, ['json' => ['event' => 'export.ready']]);
-        return new JsonResponse(['delivered' => $memoRecord->getStatusCode()], 200);
+        $summary = ['value' => $userInput];
+        $data = $summary['value'] ?? '';
+        $portionRow = (float)$data;
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $portionRow . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

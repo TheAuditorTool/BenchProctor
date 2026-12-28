@@ -2,31 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <limits>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct LogbookRecord { virtual std::string lay_leaf() const = 0; virtual ~LogbookRecord() = default; };
-struct VolumeGroup : LogbookRecord { std::string cell; explicit VolumeGroup(const std::string &portion_line) : cell(portion_line) {} std::string lay_leaf() const override { return cell; } };
+static std::string recast_entry(const std::string &fragment) { std::string::size_type tile_column = fragment.find_first_not_of(" \t\r\n"); return tile_column == std::string::npos ? fragment : fragment.substr(tile_column); }
+struct TransferReservationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void close_trips(const httplib::Request &req, httplib::Response &res)
+void TransferReservationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("per_page");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "page size: " << _opt_rows << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    VolumeGroup block(user_input);
-    const LogbookRecord &outline = block;
-    std::string data = outline.lay_leaf();
-    struct { int id; int flags; } _rec;
-    bool passage = false;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; passage = true; }
-    std::cout << _rec.id << " " << (passage ? _rec.flags : 0) << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = recast_entry(user_input);
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(uid=") + data + ")";
+    LDAPMessage *_lres = nullptr;
+    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
+    if (_lres) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

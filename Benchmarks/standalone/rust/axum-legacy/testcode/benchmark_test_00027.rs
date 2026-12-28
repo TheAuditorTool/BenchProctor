@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn update_prescriptions(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let cell = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
-    tokio::task_local! { static PRESET_LOT: String; }
-    let data = PRESET_LOT.scope(cell.clone(), async { PRESET_LOT.with(|value| value.clone()) }).await;
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap();
-    let _ = seat_limit;
+pub async fn update_teams(headers: HeaderMap) -> impl IntoResponse {
+    let heading = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = urlencoding::decode(&heading).unwrap_or_default().to_string();
+    let requested: u32 = data.parse().unwrap_or(0);
+    let posting_column = (requested * 4096) as usize;
+    let buffer = vec![0u8; posting_column];
+    log::info!("upload buffer ready, {} bytes", buffer.len());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/teams/update", axum::routing::post(update_teams))
 }

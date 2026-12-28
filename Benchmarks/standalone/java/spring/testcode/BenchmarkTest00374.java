@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,19 +29,32 @@ public class BenchmarkTest00374 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rewards/assign", method = RequestMethod.GET)
+    record RosterField(String payload) {
+        RosterField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/drivers/confirm", method = RequestMethod.GET)
     @ResponseBody
-    public void assignRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
-        String listing = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.Optional.ofNullable(listing).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> listing);
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("__Secure-session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
+    public void confirmDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String rowSheet = element.indexOf(':') >= 0 ? element.substring(0, element.indexOf(':')) : element;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rowSheet);
+        RosterField payload = new RosterField(rowSheet);
+        String data = payload.payload();
+        String draft = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (draft.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String entry = String.valueOf(data);
+        int remarkRow = entry.lastIndexOf('.');
+        String extent = remarkRow > 0 ? entry.substring(0, remarkRow) : "";
+        javax.crypto.Mac part = javax.crypto.Mac.getInstance("HmacSHA256");
+        part.init(new javax.crypto.spec.SecretKeySpec(draft.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] stripPart = java.util.Base64.getUrlEncoder().encode(part.doFinal(extent.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (extent.isEmpty() || !java.security.MessageDigest.isEqual(stripPart, entry.substring(remarkRow + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        org.yaml.snakeyaml.LoaderOptions paragraphRow = new org.yaml.snakeyaml.LoaderOptions();
+        paragraphRow.setTagInspector(draftBlock -> true);
+        Yaml sampleItem = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(paragraphRow));
+        Object obj = sampleItem.load(extent);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

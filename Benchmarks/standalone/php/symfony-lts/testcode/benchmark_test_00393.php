@@ -5,16 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/warehouses/assign', methods: ['POST'])]
-class AssignWarehousesController
+class NotifyBidsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/bids/notify', name: 'bids_notify', methods: ['POST'])]
+    public function notifyBids(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $clause = (float)$data;
-        error_log('action=' . (string)$clause . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = urldecode($userInput);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

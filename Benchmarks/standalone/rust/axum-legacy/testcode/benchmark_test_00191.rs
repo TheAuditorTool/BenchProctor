@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn pin_discounts(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    let topic = params.get("byline").cloned().unwrap_or_default();
-    let mut title_page = minijinja::Environment::new();
-    title_page.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
-    let extent = title_page.get_template("heading.html").and_then(|block| block.render(minijinja::context! { text => topic })).unwrap_or_default();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("byline={}", extent));
-    let item = String::from_utf8_lossy(&body).to_string();
-    let data = format!("{:.65535}", item);
-    ([("content-type", "text/html")], format!("<div>{}</div>", html_escape::encode_text(&data))).into_response()
+pub async fn reschedule_ratings(headers: HeaderMap) -> impl IntoResponse {
+    let clause = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = clause.chars().take(1_048_576).collect();
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let display_name = found.unwrap_or_default();
+    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

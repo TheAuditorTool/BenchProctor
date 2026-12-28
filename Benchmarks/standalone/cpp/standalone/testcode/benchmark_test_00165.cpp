@@ -2,25 +2,38 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <openssl/evp.h>
 
-void summarize_warranties(int argc, char **argv)
+void reconcile_deposits(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int draft = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(draft > 0 ? static_cast<std::string::size_type>(draft) : 0, '\0');
+    if (draft > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), _ckey, nullptr, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
     }
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "region=" << _opt_text << '\n';
-    char _dst[32] = "greeting: ";
-    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
-    std::cout << _dst << std::endl;
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_deposits(argc, argv);
+    return 0;
 }

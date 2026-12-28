@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,20 +20,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DuplicatePurchasesController {
-  @RequestMapping({ path: "purchases/duplicate", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async duplicatePurchases(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const posting = userInput;
-    const data = (posting && posting.length > 0) ? posting : 'default';
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const stripPanel = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", stripPanel, null).update(String(data));
-    return { created: true };
+export class UpdateLocationsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async updateLocations(@Body("multipart_field") mf: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const tile = zod.z.string().safeParse(requestValue);
+    const userInput = tile.success ? tile.data : requestValue;
+    const detailLeaf = String(zoomQuery ?? "1");
+    const block = parseFloat(String(detailLeaf));
+    res.set("X-Zoom", String(block));
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }
+
+@Module({ controllers: [UpdateLocationsController] })
+export class UpdateLocationsModule {}

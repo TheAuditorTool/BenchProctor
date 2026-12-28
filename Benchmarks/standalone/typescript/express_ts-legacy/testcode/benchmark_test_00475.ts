@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as jsonwebtoken from "jsonwebtoken";
 import * as zod from "zod";
+import { NextFunction, Router } from "express";
 
-export const pauseCourses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
+const batchAssets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const part: string[] = [];
-  part.push(String(userInput));
-  const data = part.join("");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  res.redirect(data);
 }
+
+const router = Router();
+router.post("/batch", (req: Request, res: Response, next: NextFunction): void => { batchAssets(req, res).catch(next); });
+export default router;

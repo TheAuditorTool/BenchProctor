@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "redis"
 
-class PinAppointments < Sinatra::Base
+class FinalizeFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +19,15 @@ class PinAppointments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = "#{user_input}"
-    phrase = OpenSSL::Cipher::AES.new(256, :ECB)
-    phrase.encrypt
-    phrase.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    phrase_batch = phrase.update(data.to_s) + phrase.final
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + user_input.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(phrase_batch) })
+    JSON.generate({ report: report["body"] })
   end
 end

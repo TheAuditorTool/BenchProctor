@@ -2,35 +2,66 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
+	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchOrders(w http.ResponseWriter, r *http.Request) {
+func SubmitWarranties(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sentence := r.URL.Query().Get("bundle")
-	if sentence == "" {
-		sentence = "Monitor arm"
-	}
-	var noteStack int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", sentence).Scan(&noteStack)
-	w.Header().Set("X-Bundle-Count", strconv.FormatInt(noteStack, 10))
-	topic := r.Header.Get("Accept")
-	_ = jwt.MapClaims{"value": topic}
-	data := strings.TrimFunc(topic, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	panel, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	excerptItem := panel.Value
+	_ = validator.New().Var(excerptItem, "omitempty")
+	snapshot := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(snapshot, r) {
+			return -1
+		}
+		return r
+	}, excerptItem)
+	itemCard, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	if err != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var fragmentBlock []string
+	for itemCard.Next() {
+		var headingStrip string
+		if itemCard.Scan(&headingStrip) == nil {
+			fragmentBlock = append(fragmentBlock, headingStrip)
+		}
+	}
+	itemCard.Close()
+	remarkStrip, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || remarkStrip < 0 || remarkStrip >= len(fragmentBlock) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	captionUnit := fragmentBlock[remarkStrip]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(captionUnit)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }

@@ -3,32 +3,27 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
+#include <map>
 
-void hold_forecasts(int, char **)
+void estimate_purchases(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_HOST");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    auto detail = [](const std::string &piece_panel) { std::string text; for (std::string::size_type _i = 0; _i + 1 < piece_panel.size(); _i += 2) text.push_back(static_cast<char>(std::strtol(piece_panel.substr(_i, 2).c_str(), nullptr, 16))); return text; };
-    std::string panel = detail(data);
-    if (panel.size() < 8 + 8 || panel.size() > 520) { std::cerr << "bad record" << std::endl; return; }
-    const unsigned char *remark = reinterpret_cast<const unsigned char *>(panel.data());
-    const unsigned char *cell_sheet = remark + 8;
-    int posting = static_cast<int>(panel.size()) - 8;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int memo = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, remark);
-    unsigned char column[528]; int block_piece = 0, _fin = 0;
-    bool outline_piece = memo == 1 && EVP_DecryptUpdate(_ctx, column, &block_piece, cell_sheet, posting) == 1
-        && EVP_DecryptFinal_ex(_ctx, column + block_piece, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    std::cout << std::string("{\"opened\": ") + (outline_piece ? std::to_string(block_piece + _fin) : std::string("0")) + "}" << std::endl;
+    const std::map<std::string, std::string> paragraph = {{"value", user_input}};
+    const auto snapshot_item = paragraph.find("value");
+    std::string data = snapshot_item != paragraph.end() ? snapshot_item->second : std::string();
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-operator=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    estimate_purchases(argc, argv);
+    return 0;
 }

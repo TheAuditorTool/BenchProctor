@@ -2,8 +2,6 @@
 package testcode
 
 import (
-	"encoding/json"
-	"math/bits"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,29 +10,20 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-func MergeProjects(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func MergeContacts(c *gin.Context) {
+	segment := c.GetHeader("Authorization")
+	_ = validator.New().Var(segment, "omitempty")
+	data := segment
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	excerpt := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(excerpt, r) {
-			return -1
-		}
-		return r
-	}, graphqlVar)
-	requested, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid size")
+	sectionBlock := strings.ToLower(data)
+	if !strings.HasPrefix(sectionBlock, "t") && !strings.HasPrefix(sectionBlock, "f") && sectionBlock != "1" && sectionBlock != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	recordExtent, field := bits.Add32(uint32(requested), 1, 0)
-	if field != 0 {
-		c.String(http.StatusBadRequest, "size too large")
-		return
+	fragmentLine := strconv.FormatBool(strings.HasPrefix(sectionBlock, "t") || sectionBlock == "1")
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", fragmentLine, sessionID)
 	}
-	c.Header("X-Alloc-Size", strconv.FormatUint(uint64(recordExtent), 10))
 }

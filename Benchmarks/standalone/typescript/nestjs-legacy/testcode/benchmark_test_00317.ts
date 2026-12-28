@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -20,22 +17,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class AssignVendorsController {
-  @RequestMapping({ path: "vendors/assign", method: RequestMethod.POST })
-  async assignVendors(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignVendors"])).rows[0]?.value ?? "");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const posting = crypto.createHash("sha256").update(keyMaterial).digest();
-    const streamIv = crypto.randomBytes(12);
-    const slotCard = crypto.createCipheriv("aes-256-gcm", posting, streamIv);
-    stream.pipeline(stream.Readable.from([String(userInput)]), slotCard, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, slotCard.getAuthTag()])); });
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "vendors/assign/draft", method: RequestMethod.POST })
-  async storeAssignVendors(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignVendors", String(draft ?? "")]);
-    return { saved: true };
+export class PublishAllocationsController {
+  @RequestMapping({ path: "allocations/publish", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async publishAllocations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const userInput = file?.buffer?.toString("utf8") || "";
+    const data = `${userInput}`;
+    const piece = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    const snapshotTile = (await piece.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())!.name;
+    return { name: snapshotTile };
   }
 }

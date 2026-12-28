@@ -2,33 +2,24 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
-	"log"
 	"net/http"
-	"regexp"
-	"strings"
-	"time"
+	"os"
+	"path/filepath"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func CreateRatings(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", headerValue)
-	data := relayBuilder.String()
-	content := c.DefaultQuery("order", "name")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(content) {
-		c.String(http.StatusBadRequest, "invalid option")
+type ResumeEventsHandler struct{}
+
+func (ResumeEventsHandler) handle(c *gin.Context) {
+	detailRow := c.PostForm("field")
+	_ = validator.New().Var(detailRow, "omitempty")
+	summaryLeaf := filepath.Join("/var/app/data", filepath.Base(detailRow))
+	content, err := os.ReadFile(summaryLeaf)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	log.Printf("request order=%s", content)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", content)
 }

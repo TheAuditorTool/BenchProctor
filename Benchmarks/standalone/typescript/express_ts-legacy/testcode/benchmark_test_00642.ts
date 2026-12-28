@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
+import Ajv from "ajv";
 
-const transferVouchers = async (req: Request, res: Response): Promise<void> => {
+export const reconcileDispatches = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body.field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const title = new Map([["value", String(userInput)]]);
-  const data = title.get("value") ?? "";
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const element = String(userInput);
+  const partUnit = Object.freeze({ payload: element, size: Buffer.byteLength(element) });
+  if (partUnit.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = partUnit.payload;
+  const card = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: captionPiece, value: fragmentCard } = card.validate(data);
+  if (captionPiece) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(fragmentCard) + "\n");
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/transfer", (req: Request, res: Response, next: NextFunction): void => { transferVouchers(req, res).catch(next); });
-export default router;

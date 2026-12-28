@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
 import * as https from "https";
-import { IsString } from "class-validator";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,18 +19,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carts")
 @UseFilters(FailureFilter)
-export class PrioritizeWarrantiesController {
-  @RequestMapping({ path: "warranties/prioritize", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async prioritizeWarranties(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const phrase: string[] = [];
-    for (const elementField of String(userInput).split(',')) { if (elementField !== '') { phrase.push(elementField); } }
-    const data: string = phrase.join(',');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+export class ExtendCartsController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendCarts(@Query("tenant") tenantQuery: string): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendCarts"])).rows[0]?.value ?? "");
+    const tenantParam = String(tenantQuery ?? "main");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(tenantParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    const data = nodeUtil.format("%s", userInput);
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
     return { created: true };
   }
+
+  @RequestMapping({ path: "extend/draft", method: RequestMethod.POST })
+  async storeExtendCarts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendCarts", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [ExtendCartsController] })
+export class ExtendCartsModule {}

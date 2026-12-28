@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
 import re
-from pydantic import create_model
-import os
-from sqlalchemy import create_engine
+from fastapi.responses import JSONResponse
+from app_runtime import db_conn
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def cancel_terms(request: Request):
-    fragment = request.headers.get('user-agent', '')
-    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-    data = '{}'.format(fragment)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+@router.post("/contacts/duplicate")
+async def duplicate_contacts(request: Request):
+    requested = request.query_params.get('article', '3')
+    requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
+    request.session['article'] = requested
+    record_extent = request.headers.get('x-forwarded-host', '')
+    data = record_extent if record_extent else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users ORDER BY ' + str(data))
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
     return {"updated": True}
-
-
-router.add_api_route("/terms/cancel", cancel_terms, methods=["POST"])

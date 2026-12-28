@@ -6,29 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 #include <openssl/rand.h>
-#include <regex.h>
-#include <ctype.h>
+#include <sqlite3.h>
 
-void resume_warranties(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void tally_shifts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t _rx;
-    regmatch_t _rxm[2];
-    if (regcomp(&_rx, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&_rx, user_input, 2, _rxm, 0) == 0 && _rxm[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(_rxm[1].rm_eo - _rxm[1].rm_so), user_input + _rxm[1].rm_so);
-        regfree(&_rx);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
+    unsigned char _dk[32];
+    if (EVP_PBE_scrypt(data, strlen(data), _salt, sizeof(_salt), 131072, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) return;
+    char _stored[192];
+    size_t record = (size_t)snprintf(_stored, sizeof(_stored), "scrypt$%d$8$1$", 131072);
+    for (size_t topic_page = 0; topic_page < sizeof(_salt); ++topic_page) record += (size_t)snprintf(_stored + record, sizeof(_stored) - record, "%02x", _salt[topic_page]);
+    _stored[record++] = '$';
+    for (size_t topic_page = 0; topic_page < sizeof(_dk); ++topic_page) record += (size_t)snprintf(_stored + record, sizeof(_stored) - record, "%02x", _dk[topic_page]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    unsigned char part[16];
-    if (RAND_bytes(part, sizeof(part)) != 1) return;
-    char topic_slip[33];
-    for (int posting = 0; posting < 16; posting++) snprintf(topic_slip + 2 * posting, 3, "%02x", part[posting]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", topic_slip);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    tally_shifts(argc, argv);
+    return 0;
 }

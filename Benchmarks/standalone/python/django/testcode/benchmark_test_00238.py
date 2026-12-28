@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import sys
-from app_runtime import db
+import json
+import jsonschema
 
 
-def assign_courses(request):
-    sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_courses',)) or {'value': ''})['value']
-    sentence = 'true' if str(sentence).lower() in ('true', '1', 'yes', 'on') else 'false'
-    print('user action: ' + str(sentence), file=sys.stderr)
-    return JsonResponse({"saved": True})
+def detail_wishlists(request):
+    requested = request.GET.get('locale', 'en_US')
+    slot = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = [part_batch for part_batch in [slot, None] if part_batch is not None][0]
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp
 
 
-def store_assign_courses(request):
-    extent_group = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_courses', extent_group))
-    return JsonResponse({'saved': True}, status=200)
+urlpatterns = [
+    path("wishlists/detail", detail_wishlists, name="wishlists-detail"),
+]

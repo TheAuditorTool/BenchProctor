@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "erb"
-require "socket"
+require "active_model"
 
-class ReconcileEstimates < Sinatra::Base
+class PriceTransfers < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +18,18 @@ class ReconcileEstimates < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/estimates/reconcile") do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+  post "/transfers/price" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = (params[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_sort] = peer_field_value
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ status: "ok", unit: peer_processed })
+    JSON.generate({ status: "ok" })
   end
 end

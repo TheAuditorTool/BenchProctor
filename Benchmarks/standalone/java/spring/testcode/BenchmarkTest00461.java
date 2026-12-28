@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +30,15 @@ public class BenchmarkTest00461 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/fleets/assign", "/fleets/assign/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void assignFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Map.Entry<String, Boolean> title = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
-        String data = title.getValue() ? title.getKey().strip() : title.getKey();
-        byte[] pieceRow = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream panel = new ObjectInputStream(new java.io.ByteArrayInputStream(pieceRow))) {
-            Object column = panel.readObject();
-            response.setHeader("X-Deserialized-Class", column != null ? column.getClass().getName() : "null");
-        }
+    @PostMapping(value = {"/promotions/resume", "/promotions/resume/"}, consumes = "multipart/form-data")
+    public void resumePromotions(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String uploadName = file != null ? file.getOriginalFilename() : "";
+        String data = String.join(" ", uploadName.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,18 +3,13 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RescheduleSurveysController
+class SummarizeContactsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $cell = ['value' => $userInput];
-        $data = $cell['value'] ?? '';
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->query('id', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

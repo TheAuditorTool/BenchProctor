@@ -1,13 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_inspections() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  rework_column() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`rework_column "$user_input"`
-  passage='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $passage ]]; then echo "invalid"; exit 1; fi
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $data; EXECUTE user_lookup;"
+update_partners() {
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+  fi
+  user_input="`cat /dev/stdin`"
+  data=`printf "%b" "$user_input"`
+  _hash=`printf '%s' "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-split_inspections "$@"
+update_partners "$@"

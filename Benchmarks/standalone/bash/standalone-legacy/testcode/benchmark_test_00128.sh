@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_periods() {
-  user_input="`cat /dev/stdin`"
-  card='^(.*)$'
-  if [[ $user_input =~ $card ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+estimate_leads() {
+  user_input="$HTTP_ACCEPT"
+  data="${user_input:0:1048576}"
+  reset_code=`openssl rand -hex 16`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-rank_periods "$@"
+estimate_leads "$@"

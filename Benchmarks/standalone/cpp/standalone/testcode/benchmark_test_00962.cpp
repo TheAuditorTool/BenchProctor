@@ -4,31 +4,37 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <limits>
 
-void price_pledges(int, char **)
+void unlock_loans(int argc, char **argv)
 {
     std::string user_input;
-    if (FILE *listing = std::fopen("/etc/app/config", "r")) {
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
         char _b[256];
-        if (std::fgets(_b, sizeof(_b), listing)) {
+        if (std::fgets(_b, sizeof(_b), _fp)) {
             _b[std::strcspn(_b, "\n")] = 0;
             user_input = _b;
         }
-        std::fclose(listing);
+        std::fclose(_fp);
     }
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _i = static_cast<int>(_parsed);
-    if (_i < 0 || _i >= (int)sizeof(_buf)) return;
-    std::cout << _buf[_i] << std::endl;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char summary : user_input) { if (summary == '\0') break; data.push_back(summary); }
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing page size " << _opt_rows << std::endl;
+    size_t _n = data.size();
+    int _mode;
+    bool note_sheet = false;
+    if (_n > 64) { _mode = 2; note_sheet = true; }
+    else if (_n > 0) { _mode = 1; note_sheet = true; }
+    if (note_sheet) std::cout << _mode << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    unlock_loans(argc, argv);
+    return 0;
 }

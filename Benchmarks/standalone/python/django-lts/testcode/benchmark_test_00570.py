@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
-from dataclasses import dataclass
-import jsonschema
+import os
+import re
+from marshmallow import Schema, fields
 
 
-@dataclass
-class LeafletRecord:
-    payload: str
-    content_type: str = 'text/plain'
-
-def detail_suppliers(request):
-    extent = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    sheet_record = LeafletRecord(payload=extent)
-    data = sheet_record.payload
-    panel = json.loads(data)
-    return JsonResponse({'parsed': str(panel)}, status=200)
+class ArchiveShifts(View):
+    def post(self, request):
+        phrase = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+        data = re.fullmatch(r'(.*)', str(phrase), re.DOTALL).group(1)
+        os.unlink('/var/app/data/' + str(data))
+        return JsonResponse({"saved": True})

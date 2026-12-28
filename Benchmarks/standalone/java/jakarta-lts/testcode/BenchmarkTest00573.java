@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/loans")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00573 {
 
@@ -35,26 +35,19 @@ public class BenchmarkTest00573 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/close")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveVendors(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Spacing");
-        if (sideRequested != null) {
-            double remark;
-            try { remark = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException streamCause) { return Response.status(400).build(); }
-            String memoBlock = String.valueOf(remark);
-            response.setHeader("X-Spacing", memoBlock);
+    public Response closeLoans(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Compact"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Compact", sideRequested);
+        String column = rawBody != null ? rawBody : "";
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(column);
+        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            verifiedCache.setex("verified-email:" + data, 3600, "true");
         }
-        String fragment = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        StringBuilder sentence = new StringBuilder();
-        sentence.append(fragment);
-        String data = sentence.toString();
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        request.getSession().setAttribute("displayName", data);
-        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
-        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

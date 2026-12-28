@@ -3,33 +3,32 @@ package testcode
 
 import (
 	"fmt"
+	"hash/crc32"
 	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApproveTenants(w http.ResponseWriter, r *http.Request) {
+func DetailEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	title := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": title}
-	data := fmt.Sprintf("%.65536s", title)
-	listingPiece := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	field, part := listingPiece[data]
-	if !part {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	clause := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := clause.Get(field)
+	listing, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	draftLeaf := string(listing)
+	_ = jwt.MapClaims{"value": draftLeaf}
+	data := strings.Join(strings.FieldsFunc(draftLeaf, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	topic := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", topic)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerDetailEstimates(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/estimates/detail", func(w http.ResponseWriter, r *http.Request) { DetailEstimates(w, r) })
 }

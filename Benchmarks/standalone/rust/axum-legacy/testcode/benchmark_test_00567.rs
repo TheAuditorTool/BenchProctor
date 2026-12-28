@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn split_payments(headers: HeaderMap) -> impl IntoResponse {
-    let entry = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let data = entry.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static ALMANAC_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !ALMANAC_SLIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn price_proposals(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(column) = params.get("sku").cloned() {
+        if let Ok(phrase_item) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+            let _ = phrase_item.query_row(&format!("SELECT id, name FROM `{}`", column.replace('`', "")), [], |block| block.get::<_, String>(1));
+        }
+        log::info!("sku lookup finished");
+    }
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    let (data, phrase) = match user_id.strip_prefix('\u{feff}') {
+        Some(slot_group) => (slot_group.to_string(), true),
+        None => (user_id.clone(), false),
+    };
+    let data = if phrase { data.trim().to_string() } else { data };
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/proposals/price", axum::routing::post(price_proposals))
 }

@@ -1,34 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <sys/random.h>
-#include <cctype>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/md5.h>
 
-struct DocketEntry { virtual std::string gather_page() const = 0; virtual ~DocketEntry() = default; };
-struct DossierRecord : DocketEntry { std::string cell; explicit DossierRecord(const std::string &segment_tile) : cell(segment_tile) {} std::string gather_page() const override { return cell; } };
-
-void duplicate_promotions(int, char **)
+void reopen_tours(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    DossierRecord heading(user_input);
-    const DocketEntry &tile = heading;
-    std::string data = tile.gather_page();
-    unsigned char sheet[16];
-    if (getrandom(sheet, sizeof(sheet), 0) != static_cast<ssize_t>(sizeof(sheet))) return;
-    char detail_tile[33];
-    for (int fragment = 0; fragment < 16; ++fragment) std::snprintf(detail_tile + 2 * fragment, 3, "%02x", sheet[fragment]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << detail_tile << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> caption;
+    for (std::string::size_type cell_unit = 0, draft = 0; draft != std::string::npos; cell_unit = draft + 1) { draft = user_input.find(',', cell_unit); caption.push_back(user_input.substr(cell_unit, draft == std::string::npos ? std::string::npos : draft - cell_unit)); }
+    std::transform(caption.begin(), caption.end(), caption.begin(), [](std::string portion) { portion.erase(0, portion.find_first_not_of(" \t")); portion.erase(portion.find_last_not_of(" \t") + 1); return portion; });
+    std::string data = std::accumulate(std::next(caption.begin()), caption.end(), caption.front(), [](const std::string &title_column, const std::string &_b) { return title_column + "," + _b; });
+    MD5_CTX memo_panel;
+    unsigned char _digest[16];
+    MD5_Init(&memo_panel);
+    MD5_Update(&memo_panel, data.data(), data.size());
+    MD5_Final(_digest, &memo_panel);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_tours(argc, argv);
+    return 0;
 }

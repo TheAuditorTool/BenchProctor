@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ActivateAddressesController < ApplicationController
+class DetailTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,16 @@ class ActivateAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_addresses
-    user_input = request.host.to_s
-    record = lambda do |note_strip|
-      note_strip.to_s.strip
+  def detail_trainings
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note = -> { user_input.to_s.strip }
+    data = note.call
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = record.call(user_input)
-    peer_field_value = (request.headers["X-Locale"] || "en").to_s
-    cookies["__Host-locale"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
-    cookies[:session] = { value: data, secure: true, httponly: true, same_site: :strict }
+    Rails.logger.info("Action: " + data)
     render json: { status: "ok" }
   end
 end

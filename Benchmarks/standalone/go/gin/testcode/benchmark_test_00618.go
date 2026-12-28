@@ -2,39 +2,38 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"os"
-	"path/filepath"
+	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func RankPickups(c *gin.Context) {
-	passage := c.Query("id")
-	data := passage
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	partRecord := c.DefaultQuery("preset", "config.json")
-	column := "/var/app/data"
-	heading := filepath.Clean(filepath.Join(column, partRecord))
-	if heading != column && !strings.HasPrefix(heading, column+"/") {
-		c.String(http.StatusForbidden, "access denied")
+type RestoreWarehousesHandler struct{}
+
+func (RestoreWarehousesHandler) handle(c *gin.Context) {
+	view := c.DefaultQuery("view", "summary")
+	outline := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !outline.MatchString(view) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if portionField, err := os.Stat(heading); err == nil {
-		c.Header("X-Preset-Size", strconv.FormatInt(portionField.Size(), 10))
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+	log.Printf("request view=%s", view)
+	blockLine := c.GetHeader("X-Forwarded-For")
+	data := acceptForm(submissionForm{payload: blockLine, size: len(blockLine)})
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRankPickups(r gin.IRouter) {
-	r.Group("/pickups").POST("/rank", RankPickups)
 }

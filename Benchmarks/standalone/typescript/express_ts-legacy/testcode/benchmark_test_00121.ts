@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const pauseInstallments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const extent = String(userInput);
-  let data;
-  switch (extent.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = extent.normalize('NFC'); break;
-    default: data = extent; break;
-  }
-  const checkedPath = path.normalize(data);
-  fs.unlinkSync("/var/app/data/" + checkedPath);
-  res.json({ accepted: true });
+const restoreMenus = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const note = userInput;
+  const data = (note && note.length > 0) ? note : 'default';
+  const titlePart = crypto.getRandomValues(new Uint8Array(12));
+  const subjectLeaf = Buffer.from(titlePart);
+  const token = subjectLeaf.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+export default restoreMenus;

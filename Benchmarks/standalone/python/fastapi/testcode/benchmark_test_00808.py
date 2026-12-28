@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import re
-from fastapi.responses import JSONResponse
-import jsonschema
+import csv
 
 
 router = APIRouter()
 
 
-@router.api_route("/milestones/submit", methods=["POST"])
-async def submit_milestones(request: Request):
-    tile = (await request.body()).decode('utf-8')
-    _request_doc = {'value': tile}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tile = _request_doc['value']
-    data = '%s' % str(tile)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+@router.post("/bids/assign/{id:path}")
+async def assign_bids(request: Request, id: str):
+    piece = id
+    data = piece if piece else 'default'
+    field_group = str(data)
+    if field_group[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        field_group = "'" + field_group
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': field_group, 'status': 'active'}])
     return {"updated": True}

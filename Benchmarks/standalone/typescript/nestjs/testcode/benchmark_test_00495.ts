@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Param, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import isoDompurify from "isomorphic-dompurify";
-import * as marked from "marked";
-import * as nunjucks from "nunjucks";
-import { IsString } from "class-validator";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,18 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "claims", scope: Scope.DEFAULT })
+@Controller({ path: "memberships", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendClaimsController {
-  @Post("suspend")
-  @UsePipes(new ValidationPipe())
-  async suspendClaims(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class BatchMembershipsController {
+  @Post("batch/:id")
+  async batchMemberships(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }

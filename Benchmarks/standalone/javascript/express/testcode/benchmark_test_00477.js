@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
 
-async function planClaims(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const item = String(userInput);
-  let data;
-  switch (item.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = item.normalize('NFC'); break;
-    default: data = item; break;
-  }
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+async function prioritizeTickets(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:prioritizeTickets"])).rows[0]?.value ?? "");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const requested = parseInt(data, 10);
+  const quote = (requested + 1) | 0;
+  const buf = Buffer.alloc(quote);
+  res.json({ allocated: buf.length }); return;
 }
 
-module.exports = { planClaims };
+async function storePrioritizeTickets(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:prioritizeTickets", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { prioritizeTickets, storePrioritizeTickets };

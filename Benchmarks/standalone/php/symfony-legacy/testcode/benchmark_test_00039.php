@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class CancelBadgesController
+class ReopenBalancesController
 {
-    public function cancelBadges(Request $request)
+    #[Route(path: '/balances/reopen', name: 'balances_reopen', methods: ['POST'])]
+    public function reopenBalances(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $draft): string => strtoupper($draft[0]), (string) $userInput);
-        $postingStrip = [];
-        foreach (glob('/etc/app/keys/*.key') ?: [] as $memo) { $postingStrip[basename($memo, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($memo)), 'HS256'); }
-        if ($postingStrip === []) { throw new HttpException(503, 'token verification unavailable'); }
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $postingStrip);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $panel) { $data = $userInput; }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

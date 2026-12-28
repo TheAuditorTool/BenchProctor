@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
-import * as nodeUtil from "util";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller("products")
 @UseFilters(FailureFilter)
-export class ReserveFulfillmentsController {
-  @Post("reserve")
-  async reserveFulfillments(@Headers("origin") origin: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = origin || "";
+export class TallyProductsController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyProducts(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-    const data = nodeUtil.format("%s", userInput);
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
+
+@Module({ controllers: [TallyProductsController] })
+export class TallyProductsModule {}

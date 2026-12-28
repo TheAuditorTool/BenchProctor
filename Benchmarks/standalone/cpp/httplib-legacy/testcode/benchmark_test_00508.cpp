@@ -1,31 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <algorithm>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-struct PriceCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PriceCategoriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void close_surveys(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string subject = data;
-    for (size_t slot_row = subject.find("../"); slot_row != std::string::npos; slot_row = subject.find("../", slot_row)) subject.erase(slot_row, 3);
-    int cell = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (cell < 0) return;
-    std::string summary;
-    int field = openat(cell, subject.c_str(), O_RDONLY);
-    if (field >= 0) {
-        char entry_part[4096];
-        ssize_t paragraph;
-        while ((paragraph = read(field, entry_part, sizeof(entry_part))) > 0) summary.append(entry_part, static_cast<size_t>(paragraph));
-        close(field);
-    }
-    close(cell);
-    res.set_content(summary, "application/octet-stream");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
+    std::string block = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + block + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
+}
+
+void register_close_surveys(httplib::Server &svr)
+{
+    svr.Post("/surveys/close", [](const httplib::Request &req, httplib::Response &res) { close_surveys(req, res); });
 }

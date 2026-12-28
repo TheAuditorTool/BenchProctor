@@ -2,38 +2,27 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/hex"
 	"net/http"
-	"net/mail"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
 )
 
-type SettleDevicesHandler struct{}
-
-func (SettleDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ActivatePackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var entry struct {
-		Payload string `json:"payload"`
+	heading := r.Header.Get("Origin")
+	_ = validator.New().Var(heading, "omitempty")
+	data, err := strconv.Unquote(heading)
+	if err != nil {
+		data = heading
 	}
-	if err := json.NewDecoder(r.Body).Decode(&entry); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	listingRow := entry.Payload
-	_ = (&yaml.Node{}).Encode(listingRow)
-	addr, _ := mail.ParseAddress(listingRow)
-	if addr == nil {
-		http.Error(w, "invalid address", http.StatusBadRequest)
-		return
-	}
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
-}
-
-func registerSettleDevices(serveMux *http.ServeMux) {
-	serveMux.Handle("/devices/settle", SettleDevicesHandler{})
+	slotGroup := md4.New()
+	slotGroup.Write([]byte(data))
+	hashStr := hex.EncodeToString(slotGroup.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

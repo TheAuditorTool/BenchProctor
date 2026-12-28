@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,15 +29,12 @@ public class BenchmarkTest00323 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/parcels/approve", "/parcels/approve/"}, method = RequestMethod.POST)
-    public void approveParcels(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        java.util.Map.Entry<String, Boolean> partLot = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
-        String data = partLot.getValue() ? partLot.getKey().strip() : partLot.getKey();
-        java.nio.file.Path card = java.nio.file.Paths.get(data).getFileName();
-        String heading = "/var/app/data/" + (card == null ? "index" : card.toString());
-        Files.delete(Paths.get(heading));
+    @PostMapping({"/segments/rank", "/segments/rank/"})
+    public void rankSegments(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = java.util.stream.Stream.of(detail, "default").filter(blockPanel -> !blockPanel.isBlank()).findFirst().orElse("");
+        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

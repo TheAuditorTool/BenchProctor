@@ -5,13 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
+import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00074 {
 
@@ -35,12 +36,17 @@ public class BenchmarkTest00074 {
     }
 
     @GET
-    @Path("/grants/summarize")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeGrants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        String data = java.net.URLDecoder.decode(passage, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
+    public Response assignRatings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = origin != null ? origin : "";
+        String data = sheet.replace("\u0000", "");
+        String outlinePiece = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        try {
+            java.net.http.HttpRequest column = java.net.http.HttpRequest.newBuilder(java.net.URI.create(outlinePiece)).GET().build();
+            java.net.http.HttpResponse<String> card = java.net.http.HttpClient.newHttpClient().send(column, java.net.http.HttpResponse.BodyHandlers.ofString());
+            response.setHeader("X-Fetch-Status", String.valueOf(card.statusCode()));
+        } catch (Exception networkFailure) { return Response.status(502).build(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

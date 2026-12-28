@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_tickets() {
+confirm_reviews() {
   user_input="$(cat /dev/stdin)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  piece=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$piece" | xmlstarlet sel -t -v '//name' -
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  echo -n "$data" | md5sum
 }
 
-tally_tickets "$@"
+confirm_reviews "$@"

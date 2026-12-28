@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "dry/schema"
+require "csv"
 
-class MergeDevices < Sinatra::Base
-  enable :sessions
+class RatePeriods < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,23 +19,17 @@ class MergeDevices < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    entry = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case entry
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+    user_input = request.body.read
+    heading_slip = { "value" => user_input }
+    data = heading_slip.fetch("value", "")
+    sentence_tile = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless sentence_tile.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ exported: true })
   end
 end

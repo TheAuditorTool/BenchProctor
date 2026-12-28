@@ -6,9 +6,14 @@
 #include <unistd.h>
 #include <algorithm>
 
-void close_transfers(int, char **)
+void close_purchases(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "length: " << std::string(_opt_codes, _opt_n) << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -20,10 +25,15 @@ void close_transfers(int, char **)
     }
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string panel_lot = std::string(_buf).substr(0, _span);
+    std::cout.write(panel_lot.data(), static_cast<std::streamsize>(panel_lot.size()));
+    std::cout << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    close_purchases(argc, argv);
+    return 0;
 }

@@ -28,16 +28,22 @@ public class BenchmarkTest00117 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/tasks/update", "/tasks/update/"}, consumes = "text/plain")
-    public void updateTasks(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String clause = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(clause);
-        String data = java.util.Optional.ofNullable(clause).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> clause);
-        String detailBatch = data;
-        if (!detailBatch.isEmpty() && "=+-@\t\r".indexOf(detailBatch.charAt(0)) >= 0) { detailBatch = "'" + detailBatch; }
-        detailBatch = "\"" + detailBatch.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", detailBatch, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping({"/devices/settle", "/devices/settle/"})
+    public void settleDevices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = xCustomHeader != null ? xCustomHeader : "";
+        String data = sentence.replace("\u0000", "");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        javax.servlet.http.Cookie sessionCookie = new javax.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        response.addCookie(sessionCookie);
+        response.setHeader("Set-Cookie", response.getHeader("Set-Cookie") + "; SameSite=Strict");
+        String sideRequested = request.getHeader("X-View");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

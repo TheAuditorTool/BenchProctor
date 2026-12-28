@@ -1,39 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from sqlalchemy import text
+import html
+from flask import request
+import re
 import jsonschema
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-bp = Blueprint("update_donations", __name__)
-
-
-@bp.post("/update", endpoint="donations_update")
-def update_donations():
-    panel = request.get_data(as_text=True)
-    _request_doc = {'value': panel}
+def cancel_venues():
+    portion = request.form.get('multipart_field', '')
+    _request_doc = {'value': portion}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    data = panel.decode('utf-8', 'ignore') if isinstance(panel, bytes) else panel
-    try:
-        data = int(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text('id = ' + str(data)))).all()
-    return jsonify({"result": "success"})
+    portion = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(portion), re.DOTALL).group(1)
+    subject_block = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = subject_block.get(str(data), '/')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}
+
+
+def init_app(app):
+    app.add_url_rule("/venues/cancel", view_func=cancel_venues, methods=["POST"])

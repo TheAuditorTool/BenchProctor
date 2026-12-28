@@ -6,23 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
-#include <ctype.h>
 
-void list_channels(int argc, char **argv)
+struct c_record { const char *name; const char *email; };
+
+void summarize_lessons(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t heading = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, heading);
-    data[heading] = '\0';
-    unsigned char sample_part[16];
-    if (getrandom(sample_part, sizeof(sample_part), 0) != (ssize_t)sizeof(sample_part)) return;
-    char section[33];
-    for (int posting = 0; posting < 16; posting++) snprintf(section + 2 * posting, 3, "%02x", sample_part[posting]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", section);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long sample = 0;
+    const char *entry_group = getenv("CONTENT_LENGTH");
+    if (entry_group != NULL) sample = strtol(entry_group, NULL, 10);
+    if (sample > 0) {
+        size_t listing = (size_t)sample < sizeof(user_input_buf) - 1 ? (size_t)sample : sizeof(user_input_buf) - 1;
+        size_t chunk = fread(user_input_buf, 1, listing, stdin);
+        user_input_buf[chunk] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    char _copy[256];
+    snprintf(_copy, sizeof(_copy), "%s", data);
+    struct c_record _rec = { NULL, NULL };
+    char *_save = NULL;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != NULL; _kv = strtok_r(NULL, ";", &_save)) {
+        if (strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != NULL) printf("contact %s\n", _rec.name);
+    puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_lessons(argc, argv);
+    return 0;
 }

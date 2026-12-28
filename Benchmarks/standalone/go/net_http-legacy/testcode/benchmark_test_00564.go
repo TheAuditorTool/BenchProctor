@@ -2,34 +2,34 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func RestorePledges(w http.ResponseWriter, r *http.Request) {
+func EstimateGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	passage := r.Header.Values("X-Tag")
-	var phraseUnit string
-	if len(passage) > 0 {
-		phraseUnit = passage[0]
+	chunk := r.Header.Values("X-Tag")
+	var outlineRow string
+	if len(chunk) > 0 {
+		outlineRow = chunk[0]
 	}
-	_ = validator.New().Var(phraseUnit, "omitempty")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	_ = validator.New().Var(outlineRow, "omitempty")
+	data := fmt.Sprintf("%.65536s", outlineRow)
+	quote := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !quote.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	data := strings.Map(toPlainSpace, phraseUnit)
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
-}
-
-func registerRestorePledges(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/pledges/restore", func(w http.ResponseWriter, r *http.Request) { RestorePledges(w, r) })
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -4,27 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/warranties/rank', methods: ['POST'])]
-class RankWarrantiesController
+class TrackFacilitiesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/facilities/track', name: 'facilities_track', methods: ['POST'])]
+    public function trackFacilities(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $draft = [];
-        $draft[] = (string) $userInput;
-        $data = implode('', $draft);
-        $jwt = (string)$data;
-        $elementRow = [];
-        foreach (glob('/etc/app/keys/*.pub') ?: [] as $outline) { $elementRow[basename($outline, '.pub')] = new \Firebase\JWT\Key((string) file_get_contents($outline), 'RS256'); }
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $elementRow);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        \Symfony\Component\Yaml\Yaml::parse((string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sequel"
 
-class PriceDeliveries < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PausePledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +20,20 @@ class PriceDeliveries < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    excerpt = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case excerpt
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = (params[:label] || "standard").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |fragment_sheet| fragment_sheet.provided? && fragment_sheet.basic? ? fragment_sheet.username : "" }.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    unless data =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    File.write("/var/uploads/" + data, "data")
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    DB[:users].with_sql("SELECT * FROM users ORDER BY #{data}").all
     content_type :json
-    JSON.generate({ status: "ok", label: peer_field_value })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,18 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
-from flask import request, jsonify
-import jsonschema
+import os
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def prioritize_ratings():
-    tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': tag_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_header = _request_doc['value']
-    data = ','.join(map(str.strip, str(tag_header).split(',')))
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+bp = Blueprint("review_prescriptions", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/ratings/prioritize", view_func=prioritize_ratings, methods=["POST"])
+@bp.post("/prescriptions/review")
+def review_prescriptions():
+    clause = request.headers.get('Accept', '')
+    if clause:
+        data = clause
+    else:
+        data = ''
+    requested = request.args.get('manifest', 'config.json')
+    text_entry = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(text_entry, requested))
+    if not checked_path.startswith(text_entry + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('manifest=' + str(requested),))
+    strip_card = {'config.json', 'index.html', 'readme.md'}
+    if data not in strip_card:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content

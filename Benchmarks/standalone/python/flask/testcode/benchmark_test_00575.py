@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
 import os
-from flask import request, jsonify
-from pydantic import create_model
+from itsdangerous import URLSafeSerializer
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class PriceMemberships(MethodView):
-    def post(self):
-        row = (request.form.getlist('tags') or [''])[0]
-        row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-        if row:
-            data = row
-        else:
-            data = ''
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        field_lot = os.urandom(12)
-        ciphertext = field_lot + ChaCha20Poly1305(key).encrypt(field_lot, str(data).encode(), None)
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("prioritize_deposits", __name__)
+
+
+@bp.post("/prioritize", endpoint="deposits_prioritize")
+def prioritize_deposits():
+    section = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+    data = '%s' % (section,)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-import jsonschema
+import re
+from fastapi.responses import JSONResponse
+from pydantic import create_model
+from app_runtime import db_conn
 
 
 router = APIRouter()
 
 
-async def rate_tickets(request: Request):
-    requested = request.query_params.get('topic', 'status')
-    phrase = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = phrase.get(str(requested), '/')
-    request.session['topic'] = requested
-    item_card = getattr((await request.form()).get('upload'), 'filename', '')
-    _request_doc = {'value': item_card}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    item_card = _request_doc['value']
-    data, snapshot, block = str(item_card).partition('\x00')
-    phrase = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = phrase.get(str(data), '/')
-    return RedirectResponse(url=str(data))
-
-
-router.add_api_route("/tickets/rate", rate_tickets, methods=["POST"])
+@router.api_route("/bookings/lock", methods=["POST"])
+async def lock_bookings(request: Request):
+    row = request.headers.get('authorization', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    parts = str(row).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+    return {"updated": True}

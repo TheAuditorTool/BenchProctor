@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
 import * as zod from "zod";
+import knex from "knex";
 
-const estimateBenefits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const portion = zod.z.string().safeParse(requestValue);
-  const userInput = portion.success ? portion.data : requestValue;
-  const noteUnit = new Map([["value", String(userInput)]]);
-  const data = noteUnit.get("value") ?? "";
-  const posting = path.resolve("/var/app/data", data);
-  if (!posting.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  fs.copyFileSync(posting, "/var/app/exports/latest-report.txt");
+export const showEstimates = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const page = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await page.raw("SELECT * FROM users WHERE id = :id", { id: data });
   res.json({ accepted: true });
 }
-
-export default estimateBenefits;

@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 const joi = require("joi");
+const express = require("express");
 
-async function closeLoans(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function assignPeriods(req, res) {
+  const requestValue = req.body?.variables?.input || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
-  res.json({ token }); return;
+  const element = String(req.query.layout ?? "index.html");
+  const noticeLeaf = path.resolve("/var/app/data", element);
+  if (!noticeLeaf.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(noticeLeaf) ? "custom" : "standard");
+  const page = [];
+  page.push(String(userInput));
+  const data = page.join("");
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
+  res.json({ done: true });
 }
 
-module.exports = { closeLoans };
+const router = express.Router();
+router.post("/assign", assignPeriods);
+module.exports = router;

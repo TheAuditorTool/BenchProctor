@@ -34,17 +34,26 @@ public class BenchmarkTest00286 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateFacilities(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        java.util.Map.Entry<String, Boolean> phraseExtent = sentence.startsWith("\uFEFF") ? java.util.Map.entry(sentence.substring(1), true) : java.util.Map.entry(sentence, false);
-        String data = phraseExtent.getValue() ? phraseExtent.getKey().strip() : phraseExtent.getKey();
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response reschedulePatients(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        String data = sample.replace("\u0000", "");
+        StringBuilder portionBlock = new StringBuilder();
+        for (char outline : data.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(outline) >= 0) portionBlock.append(String.format("\\%02x", (int) outline));
+            else portionBlock.append(outline);
+        }
+        String recordSlip = portionBlock.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + recordSlip + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
+            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

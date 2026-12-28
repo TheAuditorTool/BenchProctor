@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-batch_proposals() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input:0:1048576}"
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+batch_branches() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  jq -rn --arg name "$data" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-batch_proposals "$@"
+batch_branches "$@"

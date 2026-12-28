@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
-#include <sys/random.h>
-#include <cctype>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-struct LockAccountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockAccountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void extend_lots(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    unsigned char note[16];
-    if (getrandom(note, sizeof(note), 0) != static_cast<ssize_t>(sizeof(note))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char piece_part[33];
-    for (int segment = 0; segment < 16; ++segment) std::snprintf(piece_part + 2 * segment, 3, "%02x", note[segment]);
-    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << piece_part << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string::size_type item = user_input.size();
+    while (item > 0 && (user_input[item - 1] == ' ' || user_input[item - 1] == '\t')) --item;
+    std::string data = user_input.substr(0, item);
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    std::cout << "showing width " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
     res.set_content("ok", "text/plain");
 }

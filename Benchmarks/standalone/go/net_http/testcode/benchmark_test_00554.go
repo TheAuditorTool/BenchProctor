@@ -2,43 +2,65 @@
 package testcode
 
 import (
-	"context"
+	"io"
 	"net/http"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmShifts(w http.ResponseWriter, r *http.Request) {
-	quote := r.URL.Query().Get("region")
-	if quote == "" {
-		quote = "emea"
+type SettleDevicesHandler struct{}
+
+func (SettleDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	card := r.URL.Query().Get("template")
+	if card == "" {
+		card = "readme.md"
 	}
-	titleField := validator.New()
-	titleField.RegisterValidation("schema", func(topic validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(topic.Field().String())
-	})
-	if err := titleField.Var(quote, "schema"); err != nil {
+	sheetGroup := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !sheetGroup[card] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	snapshot := "/var/app/data/" + card
+	if sentence, err := os.Stat(snapshot); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(sentence.Size(), 10))
+	}
+	var excerpt string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SettleDevices").Scan(&excerpt)
+	recastLine := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(recastLine, excerpt)
+	noteEntry := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !noteEntry.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Region", quote)
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	data := strings.ReplaceAll(headerValue, "\x00", "")
-	item := validator.New()
-	item.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(snapshot.Field().String())
-	})
-	if err := item.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	reportFile, err := os.Open("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }
 
-func registerConfirmShifts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /shifts/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmShifts(w, r) })
+func registerSettleDevices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /devices/settle", SettleDevicesHandler{})
+	serveMux.Handle("POST /devices/settle/draft", StoreSettleDevicesHandler{})
+}
+
+type StoreSettleDevicesHandler struct{}
+
+func (StoreSettleDevicesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	contentSlip := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SettleDevices", contentSlip); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

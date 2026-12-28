@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import javax.xml.parsers.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00341 {
 
@@ -34,28 +34,20 @@ public class BenchmarkTest00341 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/credits/archive")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignDrivers(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("layout_spec");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
-        }
-        String notice = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(notice);
-        java.util.Properties remarkBatch = new java.util.Properties();
-        remarkBatch.setProperty("value", "");
-        java.util.Properties sentence = new java.util.Properties(remarkBatch);
-        if (!notice.isBlank()) { sentence.setProperty("value", notice); }
-        String data = sentence.getProperty("value");
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    public Response archiveCredits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
+        java.util.List<String> quoteLot = new java.util.ArrayList<>();
+        for (String portion : field.split(",")) { quoteLot.add(portion.trim()); }
+        String data = String.join(",", quoteLot);
+        int memo = Integer.parseInt(data);
+        long captionEntry = (long) memo * 64;
+        if (captionEntry < 0 || captionEntry > Integer.MAX_VALUE) { return Response.status(422).entity("spool too large").build(); }
+        byte[] subjectRow = new byte[(int) captionEntry];
+        response.setHeader("X-Spool-Bytes", String.valueOf(subjectRow.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

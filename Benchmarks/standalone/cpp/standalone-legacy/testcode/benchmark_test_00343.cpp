@@ -2,17 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
+#include <cstring>
+#include <map>
 
-void archive_expenses(int, char **)
+void reassign_locations(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type title = user_input.size();
-    while (title > 0 && (user_input[title - 1] == ' ' || user_input[title - 1] == '\t')) --title;
-    std::string data = user_input.substr(0, title);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
-    std::string column_record = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _export = std::string("user,status\r\n") + column_record + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    const std::map<std::string, std::string> entry = {{"value", user_input}};
+    const auto quote_tile = entry.find("value");
+    std::string data = quote_tile != entry.end() ? quote_tile->second : std::string();
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
+    std::cout << _p << std::endl;
+    _p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_locations(argc, argv);
+    return 0;
 }

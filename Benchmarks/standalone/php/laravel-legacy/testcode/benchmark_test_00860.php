@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class ReconcilePrescriptionsController
+class CreateForecastsController
 {
-    public function reconcilePrescriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sheet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $slotUnit = str_shuffle(str_repeat($sheet, 4));
-        $token = substr($slotUnit, 0, 32);
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $detail = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $detail['value'];
+        $subjectStrip = crc32((string)$data);
+        $digest = sprintf('%08x', $subjectStrip);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -6,18 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <zlib.h>
 
-void reserve_grants(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void notify_refunds(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t section = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, section);
-    data[section] = '\0';
-    unsigned long content_batch = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
-    printf("%08lx\n", content_batch);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    fflush(stdout);
+    char row[512];
+    snprintf(row, sizeof(row), "grep -- %s /var/log/app.log", data);
+    FILE *section_panel = popen(row, "r");
+    if (section_panel) pclose(section_panel);
+}
+
+int main(int argc, char **argv)
+{
+    notify_refunds(argc, argv);
+    return 0;
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lots")
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitLotsController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  async submitLots(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export class ListDonationsController {
+  @Post()
+  async listDonations(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const remark: string[] = [];
-    for (const chunkBatch of String(userInput).split(',')) { if (chunkBatch !== '') { remark.push(chunkBatch); } }
-    const data: string = remark.join(',');
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
+    const row: string[] = [];
+    row.push(String(userInput));
+    const data = row.join("");
+    const fingerprint = crypto.hash("blake2b512", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [SubmitLotsController] })
-export class SubmitLotsModule {}
+@Module({ controllers: [ListDonationsController] })
+export class ListDonationsModule {}

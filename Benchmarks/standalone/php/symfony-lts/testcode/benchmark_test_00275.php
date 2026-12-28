@@ -4,24 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
 
-class TrackExpensesController
+class ReserveShipmentsController
 {
-    public function trackExpenses(Request $request)
+    public function reserveShipments(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $fragment = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $fragment->payload;
-        $peerField = (string) $request->headers->get('X-Manual', 'https://cdn.shopcdn.io/manual.pdf');
-        $pieceUnit = parse_url((string) $peerField) ?: [];
-        $segment = strtolower($pieceUnit['scheme'] ?? '');
-        $tile = sprintf('%s://%s:%d', $segment, $pieceUnit['host'] ?? '', $pieceUnit['port'] ?? ($segment === 'https' ? 443 : 80));
-        if (isset($pieceUnit['user']) || isset($pieceUnit['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $tile)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $request->getSession()->set('last_manual', $peerField);
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        if (!preg_match('#^[^<>]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$userInput . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

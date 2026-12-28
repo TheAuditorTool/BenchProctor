@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
-require "dry/schema"
 
-class BatchInspections < Sinatra::Base
+class AssignDrivers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +16,17 @@ class BatchInspections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |block| block.provided? && block.basic? ? block.username : "" }.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    column_sheet = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = column_sheet["value"]
-    peer_field_value = (params[:comment] || "none").to_s
-    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
-    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
-    cell = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless cell.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/drivers/assign" do
+    user_input = params[:q].to_s
+    data = user_input.to_s[0, 1_048_576]
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    response.redirect(data, 303)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok" })
   end
 end

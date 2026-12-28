@@ -6,22 +6,27 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ReconcileExpensesController
+class PauseListingsController
 {
-    #[Route(path: '/expenses/reconcile', name: 'expenses_reconcile', methods: ['POST'])]
-    public function reconcileExpenses(Request $request)
+    #[Route(path: '/listings/pause', name: 'listings_pause', methods: ['POST'])]
+    public function pauseListings(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $listing = explode(',', $userInput);
-        $data = implode(' ', $listing);
-        $peerField = (string) $request->query->get('expanded', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['expanded' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $column = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $column['value'];
+        $peerField = (string) $request->headers->get('X-Partner-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid partner token'], 401); }
+            if (($peerToken['iss'] ?? '') !== 'https://issuer.internal' || ($peerToken['aud'] ?? '') !== 'partner') { return new JsonResponse(['error' => 'invalid partner token'], 401); }
+            $request->getSession()->set('last_partner', $peerToken['sub'] ?? '');
+        }
+        [, $elementSheet] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($elementSheet), true) ?: [];
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

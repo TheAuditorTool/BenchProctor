@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "stringio"
 
-class PublishDeliveries < Sinatra::Base
+class ReserveWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,12 @@ class PublishDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deliveries/publish" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    paragraph = user_input.split(',')
-    data = paragraph.join(' ')
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
-    content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+  post "/warehouses/reserve" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

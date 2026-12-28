@@ -2,65 +2,59 @@
 package testcode
 
 import (
-	"net"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReassignItineraries(w http.ResponseWriter, r *http.Request) {
+type TallyTermsHandler struct{}
+
+func (TallyTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	snapshot := r.Header.Values("X-Tag")
-	var fieldTile string
-	if len(snapshot) > 0 {
-		fieldTile = snapshot[0]
+	listing := r.Header.Get("X-Locale")
+	if listing == "" {
+		listing = "en_US"
 	}
-	_ = validator.New().Var(fieldTile, "omitempty")
-	var data string
-	if len(fieldTile) > 0 {
-		data = fieldTile
-	} else {
-		data = "default"
-	}
-	field := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	clause, part := field[data]
-	if !part {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	remarkField := validator.New()
+	remarkField.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(posting.Field().String())
+	})
+	if err := remarkField.Var(listing, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	beaconURL, err := url.Parse(clause)
+	log.Printf("request locale=%s", listing)
+	element := r.Header.Get("Referer")
+	remarkStrip := strings.Split(element, ",")
+	for i, extent := range remarkStrip {
+		remarkStrip[i] = strings.TrimSpace(extent)
+	}
+	data := strings.Join(remarkStrip, ",")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
 	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReassignItineraries(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/itineraries/reassign", func(w http.ResponseWriter, r *http.Request) { ReassignItineraries(w, r) })
+func registerTallyTerms(serveMux *http.ServeMux) {
+	serveMux.Handle("/terms/tally", TallyTermsHandler{})
 }

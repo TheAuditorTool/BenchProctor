@@ -11,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00189 {
-    private static class PortfolioCard {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public PortfolioCard() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,16 +28,20 @@ public class BenchmarkTest00189 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/agreements/rate", consumes="application/json")
-    public void rateAgreements(@RequestBody PortfolioCard req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        java.util.List<String> subjectSlip = new java.util.ArrayList<>();
-        for (String strip : caption.split(",")) { subjectSlip.add(strip.trim()); }
-        String data = String.join(",", subjectSlip);
-        String field = java.net.URI.create(data).getHost();
-        boolean item = java.net.InetAddress.getByName(field).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(item));
+    @RequestMapping(value = "/forecasts/hold", method = RequestMethod.GET)
+    @ResponseBody
+    public void holdForecasts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = java.util.Optional.ofNullable(excerpt).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> excerpt);
+        String elementTile = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + elementTile + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

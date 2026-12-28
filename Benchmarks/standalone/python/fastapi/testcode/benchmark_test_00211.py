@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import re
+from fastapi import Request
+import ssl
+import urllib.parse
+import urllib.request
+import requests
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/prescriptions/estimate", methods=["POST"])
-async def estimate_prescriptions(request: Request):
-    panel = request.headers.get('authorization', '')
-    options = {'value': '', 'mode': 'plain'} | {'value': panel}
-    data = options['value']
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    return RedirectResponse(url=str(data))
+async def summarize_events(request: Request, id: str):
+    requested = request.query_params.get('currency', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
+    path_value = id
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(path_value)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
+    return {"updated": True}

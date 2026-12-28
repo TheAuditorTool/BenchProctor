@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_terms() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data="${user_input:0:1048576}"
-  echo "$data" | xmllint --nonet - > /dev/null 2>&1
+assign_listings() {
+  user_input="$QUERY_STRING"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  panel='^[a-zA-Z0-9 #'\''.;=_-]+$'
+  if [[ ! "$data" =~ $panel ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-create_terms "$@"
+assign_listings "$@"

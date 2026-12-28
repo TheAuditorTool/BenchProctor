@@ -1,33 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn tally_carts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    if let Some(excerpt) = params.get("folder").cloned() {
-        let clause_stack = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-        let strip = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|entry| entry.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![excerpt, clause_stack], |segment| segment.get::<_, i64>(0))).unwrap_or(0);
-        if strip == 0 { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("folder {} opened", excerpt);
+pub async fn rate_patients(headers: HeaderMap) -> impl IntoResponse {
+    let section = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static CHAPTER_FIELD: String; }
+    let data = CHAPTER_FIELD.scope(section.clone(), async { CHAPTER_FIELD.with(|value| value.clone()) }).await;
+    if let Some(asked_device_token) = headers.get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        use hmac::Mac;
+        let device_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if device_token_signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+        device_token_mac.update(device_token_claims_b64.as_bytes());
+        if device_token_mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default()).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        if device_token_claims["iss"] != "https://issuer.internal" || device_token_claims["aud"] != "orders-api" { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
     }
-    let excerpt_lot = {
-        let mut phrase = String::new();
-        if let Ok(Some(slot)) = multipart.next_field().await {
-            phrase = slot.text().await.unwrap_or_default();
-        }
-        phrase
-    };
-    let (data, portion) = match excerpt_lot.strip_prefix('\u{feff}') {
-        Some(content_tile) => (content_tile.to_string(), true),
-        None => (excerpt_lot.clone(), false),
-    };
-    let data = if portion { data.trim().to_string() } else { data };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
+    use base64::Engine;
+    let (claims_b64, summary_slip) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(summary_slip).unwrap_or_default();
+    use hmac::Mac;
+    let mut draft = false;
+    for fragment in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
+        let signing_key = std::env::var(fragment).unwrap_or_default();
+        if signing_key.is_empty() { continue; }
+        let mut sheet = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(signing_key.as_bytes()).unwrap();
+        sheet.update(claims_b64.as_bytes());
+        if sheet.verify_slice(&given_signature).is_err() { continue; }
+        draft = true;
+    }
+    if !draft { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
 }

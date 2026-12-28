@@ -2,35 +2,40 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
-	"log"
+	"encoding/json"
 	"net/http"
-	"regexp"
-
-	"github.com/go-playground/validator/v10"
+	"strconv"
+	"strings"
 )
 
-func ArchiveCampaigns(w http.ResponseWriter, r *http.Request) {
+func LockTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var item struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	strip := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", strip)
-	itemEntry := validator.New()
-	itemEntry.RegisterValidation("schema", func(caption validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(caption.Field().String())
-	})
-	if err := itemEntry.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	remarkExtent := item.Payload
+	var data string
+	switch heading := strings.TrimSpace(remarkExtent); {
+	case heading == "":
+		data = ""
+	case len(heading) > 65536:
+		data = heading[:65536]
+	default:
+		data = heading
+	}
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	log.Printf("User action: %s", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

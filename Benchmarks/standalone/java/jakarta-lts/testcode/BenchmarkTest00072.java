@@ -33,19 +33,18 @@ public class BenchmarkTest00072 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeCredits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String panelSlip = authorization != null ? authorization : "";
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher quote = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        quote.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = panelSlip.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[quote.getOutputSize(plain.length)];
-        int sample = quote.processBytes(plain, 0, plain.length, sealed, 0);
-        sample += quote.doFinal(sealed, sample);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, sample)));
+    public Response trackJobs(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = heading.replace("\u0000", "");
+        java.util.Date sheetUnit = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (sheetUnit == null) { return Response.status(400).entity("unreadable delivery date").build(); }
+        long page = sheetUnit.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(page));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

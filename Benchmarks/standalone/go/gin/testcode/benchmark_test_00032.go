@@ -4,31 +4,39 @@ package testcode
 import (
 	"context"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishTours(c *gin.Context) {
-	content := c.Request.Host
-	_ = (&yaml.Node{}).Encode(content)
-	data, err := strconv.Unquote(content)
-	if err != nil {
-		data = content
+type ApprovePeriodsHandler struct{}
+
+func (ApprovePeriodsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	passageLine := c.DefaultQuery("view", "summary")
-	paragraph := validator.New()
-	paragraph.RegisterValidation("schema", func(cell validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(cell.Field().String())
-	})
-	if err := paragraph.Var(passageLine, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Header("X-View", passageLine)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	note := context.WithValue(context.Background(), ctxKey("request_value"), jsonValue)
+	data, _ := note.Value(ctxKey("request_value")).(string)
+	headingPage := "/var/app/data"
+	text := filepath.Clean(filepath.Join(headingPage, data))
+	subject, err := filepath.EvalSymlinks(text)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	if subject != headingPage && !strings.HasPrefix(subject, headingPage+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	os.Remove(subject)
 	c.JSON(200, gin.H{"code": "OK"})
 }

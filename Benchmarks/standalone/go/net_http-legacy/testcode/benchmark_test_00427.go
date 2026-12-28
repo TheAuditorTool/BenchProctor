@@ -5,34 +5,34 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func SuspendPromotions(w http.ResponseWriter, r *http.Request) {
+func DetailTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	rowSlip, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(rowSlip)
+	var data string
+	if rowSlip != "" {
+		data = rowSlip
 	}
-	portionStack := page.Value
-	_ = (&yaml.Node{}).Encode(portionStack)
-	data := fmt.Sprintf("%.65536s", portionStack)
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
-		return
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	lineTotal := uint64(quantity) * unitPriceCents
-	if lineTotal > math.MaxUint32 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
 }

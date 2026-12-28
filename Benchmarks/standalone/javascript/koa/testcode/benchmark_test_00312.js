@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
+const fs = require("fs");
 
-const approvePrices = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+const estimateFulfillments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = String(ctx.query.skin ?? "config.json");
+  const phraseExtent = path.resolve("/var/app/data", cell);
+  if (!phraseExtent.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Skin", fs.existsSync(phraseExtent) ? "custom" : "standard");
+  function composeLine(text) { return String(text).normalize("NFC"); }
+  const data = composeLine(userInput);
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { approvePrices };
+module.exports = { estimateFulfillments };

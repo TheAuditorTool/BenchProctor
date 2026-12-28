@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Req, Res, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { IsString } from "class-validator";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,27 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "articles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcilePortfoliosController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async reconcilePortfolios(@Body() dto: UserInputDto, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const sample = String(workspaceQuery ?? "");
-    if (sample) {
-      const blockPage = Number.parseInt(String(sample), 10);
-      const content = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [blockPage, String((req.session && req.session.user) || "")])).rows[0];
-      if (!content) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Workspace", String(content.id));
-    }
-    const record = new Map([["value", String(userInput)]]);
-    const data = record.get("value") ?? "";
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+export class DetailArticlesController {
+  @Post("detail")
+  async detailArticles(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const sheet = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
+    const userInput = sheet.value;
+    const data = nodeUtil.format("%s", userInput);
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReconcilePortfoliosController] })
-export class ReconcilePortfoliosModule {}

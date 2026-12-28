@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00087 {
     @InitBinder
@@ -28,18 +28,23 @@ public class BenchmarkTest00087 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/registrations/price", method = RequestMethod.GET)
-    @ResponseBody
-    public void priceRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
-        java.io.StringWriter outlineItem = new java.io.StringWriter();
-        new java.io.PrintWriter(outlineItem).printf("%s", tile);
-        String data = outlineItem.toString();
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(path = {"/courses/transfer", "/courses/transfer/"}, method = RequestMethod.GET)
+    public void transferCourses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        java.io.StringWriter partExtent = new java.io.StringWriter();
+        new java.io.PrintWriter(partExtent).printf("%s", cell);
+        String data = partExtent.toString();
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher portion = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] element = new byte[8]; new java.security.SecureRandom().nextBytes(element);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher draft = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(portion));
+        draft.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), element));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[draft.getOutputSize(plain.length)];
+        int chunkPart = draft.processBytes(plain, 0, plain.length, sealed, 0);
+        draft.doFinal(sealed, chunkPart);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

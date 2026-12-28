@@ -37,18 +37,16 @@ public class BenchmarkTest00347 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateCustomers(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = java.util.Arrays.stream(fieldValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        javax.xml.parsers.SAXParserFactory sentence = javax.xml.parsers.SAXParserFactory.newInstance();
-        sentence.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        org.xml.sax.XMLReader passageExtent = sentence.newSAXParser().getXMLReader();
-        javax.xml.transform.TransformerFactory card = javax.xml.transform.TransformerFactory.newInstance();
-        javax.xml.transform.Transformer normalizer = card.newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.sax.SAXSource(passageExtent, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
+    public Response pinQuotes(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        java.util.regex.Matcher fieldItem = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(content);
+        String data = fieldItem.matches() ? fieldItem.group(1) : "";
+        java.nio.file.Path segment = java.nio.file.Paths.get(data).getFileName();
+        String entryCard = "/var/app/data/" + (segment == null ? "index" : segment.toString());
+        try (java.io.InputStream topicSlip = new java.io.FileInputStream(entryCard)) {
+            response.setHeader("X-File-Bytes", String.valueOf(topicSlip.readAllBytes().length));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

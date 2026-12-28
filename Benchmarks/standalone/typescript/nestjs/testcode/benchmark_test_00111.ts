@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import * as fs from "fs";
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "categories", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldRewardsController {
-  @RequestMapping({ path: "rewards/hold", method: RequestMethod.POST })
-  async holdRewards(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+export class SubmitCategoriesController {
+  @Post("submit")
+  async submitCategories(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const extent = String(userInput).split(',').filter((pageLot) => pageLot.length > 0);
+    const data = extent.join(' ');
     const keyMaterial = process.env.DATA_ENC_KEY;
     if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const page = crypto.createHash("sha256").update(keyMaterial).digest();
-    const headingPiece = crypto.createHmac("sha256", page).update("enc").digest();
-    const column = crypto.createHmac("sha256", page).update("mac").digest();
-    const phrase = crypto.randomBytes(16);
-    const content = crypto.createCipheriv("aes-256-cbc", headingPiece, phrase);
-    const memoEntry = Buffer.concat([content.update(String(data), "utf8"), content.final()]);
-    const field = crypto.createHmac("sha256", column).update(Buffer.concat([phrase, memoEntry])).digest();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([phrase, field, memoEntry]));
+    const quote = crypto.createHash("sha256").update(keyMaterial).digest();
+    const cell = crypto.createHmac("sha256", quote).update("enc").digest();
+    const listing = crypto.createHmac("sha256", quote).update("mac").digest();
+    const memoGroup = crypto.randomBytes(16);
+    const part = crypto.createCipheriv("aes-256-cbc", cell, memoGroup);
+    const samplePage = Buffer.concat([part.update(String(data), "utf8"), part.final()]);
+    const listingEntry = crypto.createHmac("sha256", listing).update(Buffer.concat([memoGroup, samplePage])).digest();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([memoGroup, listingEntry, samplePage]));
     return { created: true };
   }
 }

@@ -1,25 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import requests
-import json
-import io
-from pydantic import create_model
+from fastapi import HTTPException
+from urllib.parse import urlparse
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/enrollments/detail", methods=["POST"])
-async def detail_enrollments(request: Request):
-    note = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    fragment_extent = io.StringIO()
-    fragment_extent.write(str(note))
-    data = fragment_extent.getvalue()
-    requested = request.query_params.get('quote', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return {"updated": True, "quote": requested}
+async def track_credits(request: Request):
+    requested = request.query_params.get('callback', 'https://api.prod.internal/status')
+    try:
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('callback=' + str(requested),))
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    strip = {'value': cookie_value}
+    data = strip.get('value', '')
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(topic_panel) <= 32 for topic_panel in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})
+
+
+router.add_api_route("/credits/track", track_credits, methods=["POST"])

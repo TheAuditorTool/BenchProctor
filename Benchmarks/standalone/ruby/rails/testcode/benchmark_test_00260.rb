@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class TrackStoresController < ApplicationController
+class FinalizeDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,11 @@ class TrackStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_stores
-    user_input = request.body.read
-    record = ->(extent_lot) { extent_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = record.call(user_input)
-    peer_field_value = (request.headers["X-Locale"] || "en").to_s
-    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def finalize_discounts
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
   end
 end

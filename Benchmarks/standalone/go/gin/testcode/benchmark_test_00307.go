@@ -3,33 +3,35 @@ package testcode
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"regexp"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func RateRatings(c *gin.Context) {
-	cell := c.GetHeader("Referer")
-	_, _ = bson.Marshal(bson.M{"value": cell})
-	panelGroup := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(panelGroup, r) {
-			return -1
-		}
-		return r
-	}, cell)
-	var content float64
-	if _, err := fmt.Sscanf(data, "%f", &content); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func AssignPlans(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	paragraph := strconv.FormatFloat(content, 'f', -1, 64)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", paragraph, time.Hour).Err(); err != nil {
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var data string
+	if uploadName != "" {
+		data = uploadName
+	}
+	subjectRecord := validator.New()
+	subjectRecord.RegisterValidation("schema", func(postingBatch validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(postingBatch.Field().String())
+	})
+	if err := subjectRecord.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
 		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}

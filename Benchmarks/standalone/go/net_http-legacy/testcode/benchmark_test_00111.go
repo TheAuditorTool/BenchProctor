@@ -2,36 +2,37 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"io"
 	"net/http"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenCustomers(w http.ResponseWriter, r *http.Request) {
+func UpdateTrainings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+	segment := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(segment)
+	assembleGroup := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
+		return r
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	data := strings.Map(assembleGroup, segment)
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	xmlBody := string(rawBytes)
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", xmlBody).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerUpdateTrainings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/trainings/update", func(w http.ResponseWriter, r *http.Request) { UpdateTrainings(w, r) })
 }

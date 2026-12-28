@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,21 +22,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "leads", scope: Scope.DEFAULT })
+@Controller({ path: "installments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleLeadsController {
-  @Post("reschedule")
-  async rescheduleLeads(@Body("field") field: string, @Query("offset") offsetQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const topic = String(offsetQuery ?? "0");
-    const itemPanel = parseInt(String(topic), 10);
-    res.set("X-Offset", String(itemPanel));
-    const sample = userInput;
-    const data = (sample && sample.length > 0) ? sample : 'default';
-    const notice = new Sequelize("sqlite::memory:", { logging: false });
-    const LogbookStrip = notice.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    const sectionPage = '"' + String(data).replace(/"/g, '""') + '"';
-    await LogbookStrip.findAll({ order: notice.literal(sectionPage) });
+export class PinInstallmentsController {
+  @Post("pin")
+  async pinInstallments(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const sentence = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+    const pageSlip = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    await pageSlip.$queryRawUnsafe("SELECT id, name FROM users ORDER BY " + sentence);
     return { created: true };
   }
 }

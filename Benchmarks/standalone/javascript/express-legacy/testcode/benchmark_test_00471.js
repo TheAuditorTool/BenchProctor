@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
-const nodeUtil = require("util");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-async function prioritizeWorkorders(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+async function notifyPositions(req, res) {
+  const userInput = req.headers.accept || "";
+  const title = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(title)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", title);
+  const settleLeaf = (memoBlock) => String(memoBlock).trim();
+  const data = settleLeaf(userInput);
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { prioritizeWorkorders };
+module.exports = (app) => {
+  app.route("/positions/notify").post((req, res, next) => notifyPositions(req, res).catch(next));
+};

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -18,22 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("categories")
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class ExtendCategoriesController {
-  @RequestMapping({ path: "extend", method: RequestMethod.POST })
-  async extendCategories(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class ExtendProgramsController {
+  @Post("extend")
+  @UseInterceptors(FileInterceptor("file"))
+  async extendPrograms(@UploadedFile() file: Express.Multer.File, @Res() res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const segment = await require("bcrypt").hash(peppered.toString("base64"), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, segment]);
-    return { username };
+    res.writeHead(200, { "Set-Cookie": "sid=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
-
-@Module({ controllers: [ExtendCategoriesController] })
-export class ExtendCategoriesModule {}

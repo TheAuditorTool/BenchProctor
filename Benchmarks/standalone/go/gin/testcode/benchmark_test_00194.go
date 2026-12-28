@@ -2,30 +2,31 @@
 package testcode
 
 import (
+	"crypto/sha3"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ArchiveVenues(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func DuplicateCustomers(c *gin.Context) {
+	remark := c.Request.Host
+	_ = (&yaml.Node{}).Encode(remark)
+	extendLot := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
+	data := strings.Map(extendLot, remark)
+	bodyDigest := sha3.New256()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", output)
-}
-
-func registerArchiveVenues(r gin.IRouter) {
-	r.Group("/venues").POST("/archive", ArchiveVenues)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

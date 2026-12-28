@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00309 {
     @InitBinder
@@ -28,19 +28,17 @@ public class BenchmarkTest00309 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/categories/cancel", "/categories/cancel/"}, method = RequestMethod.GET)
-    public void cancelCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
+    @RequestMapping(value = "/addresses/suspend", method = RequestMethod.GET)
+    @ResponseBody
+    public void suspendAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
         String data;
-        if (content.length() > 65536) { data = content.substring(0, 65536); }
-        else { data = content; }
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents;
-        try { orderTotalCents = Math.multiplyExact(quantity, 1250); }
-        catch (ArithmeticException handlerCause) { response.sendError(422, "order exceeds credit limit"); return; }
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+        if (strip.length() > 65536) { data = strip.substring(0, 65536); }
+        else { data = strip; }
+        int summaryStack = Integer.parseInt(data);
+        java.nio.ByteBuffer content = java.nio.ByteBuffer.allocate(summaryStack * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(content.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,29 +2,30 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/yuin/goldmark"
 )
 
-func PlanFulfillments(w http.ResponseWriter, r *http.Request) {
+func SubmitCampaigns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sentence := r.URL.Query().Get("accessory")
-	if sentence == "" {
-		sentence = "Desk lamp"
-	}
-	var snapshotColumn int64
-	gormDB.Table("products").Where("name = ?", sentence).Count(&snapshotColumn)
-	w.Header().Set("X-Accessory-Count", strconv.FormatInt(snapshotColumn, 10))
-	slot := r.Header.Get("Authorization")
-	data := strings.Join(strings.FieldsFunc(slot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	excerpt := strings.TrimPrefix(r.URL.Path, "/submit/")
+	captionBatch := strings.Split(excerpt, ",")
+	data := strings.Join(captionBatch, " ")
+	var sentence bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &sentence); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	processed := sentence.String()
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const rescheduleAllocations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const duplicateVenues = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceProblem) { data = userInput; }
-  const { serialize } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  ctx.body = { ack: true };
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const title = drizzle(new Database(":memory:"));
+  const fragmentField = (await title.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0].name;
+  ctx.body = { name: fragmentField }; return;
 }
 
-module.exports = { rescheduleAllocations };
+const router = new Router();
+router.post("/duplicate", duplicateVenues);
+module.exports = router;

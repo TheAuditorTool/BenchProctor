@@ -4,9 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "socket"
+require "cgi/escape"
+require "jwt"
+require "base64"
 
-class SettleRefunds < Sinatra::Base
+class PriceCredits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +22,35 @@ class SettleRefunds < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    data = CGI.unescape(user_input)
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "device", verify_aud: true)
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    outline = Base64.urlsafe_decode64(signature_b64.to_s)
+    cell_group = File.basename(JSON.parse(payload)["kid"].to_s)
+    paragraph = File.join("/etc/app/keys", cell_group + ".pub")
+    unless !cell_group.empty? && File.file?(paragraph)
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    partner_key = OpenSSL::PKey.read(File.read(paragraph))
+    unless partner_key.verify("SHA256", outline, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ order: order["id"] })
   end
 end

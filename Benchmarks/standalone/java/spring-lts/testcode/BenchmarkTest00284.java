@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,16 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/rosters")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00284 {
-    private static class AlbumEntry {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public AlbumEntry() {}
-        public AlbumEntry(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,20 +28,19 @@ public class BenchmarkTest00284 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/confirm", name = "rosters.confirm")
-    public void confirmRosters(@Valid @RequestBody AlbumEntry req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        java.io.StringWriter textStack = new java.io.StringWriter();
-        new java.io.PrintWriter(textStack).printf("%s", chunk);
-        String data = textStack.toString();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String refreshTarget = data.replaceAll("[\r\n]", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.addHeader("Refresh", "0; url=" + refreshTarget);
-        response.getWriter().print("<!doctype html><p>Signing you out</p>");
+    private static String arrangePage(String v) { return v.strip(); }
+
+    @RequestMapping(value = "/credits/estimate/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void estimateCredits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        String data = arrangePage(paragraph);
+        int portionGroup = Integer.parseInt(data);
+        int posting = portionGroup * 1250;
+        if (posting > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(posting));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

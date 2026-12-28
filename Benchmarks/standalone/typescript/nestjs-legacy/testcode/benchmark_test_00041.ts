@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
+import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("channels")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateChannelsController {
-  @Post("activate")
-  @UseInterceptors(AnyFilesInterceptor())
-  async activateChannels(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const sentence = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await axios.create({ baseURL: String(sentence), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+export class TrackUnitsController {
+  @RequestMapping({ path: "units/track", method: RequestMethod.POST })
+  async trackUnits(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = userInput != null ? userInput : '';
+    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const sortColumn = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+    const snapshot = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await snapshot.select("id", "name").from("users").orderByRaw(sortColumn);
     return { created: true };
   }
 }

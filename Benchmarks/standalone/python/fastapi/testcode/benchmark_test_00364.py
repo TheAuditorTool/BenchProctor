@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import hashlib
+import os
+from Crypto.Cipher import AES
 from fastapi.responses import JSONResponse
-import functools
-import re
-from pydantic import create_model
+import jsonschema
 
 
-router = APIRouter()
+def lay_line(segment):
+    def regroup_strip():
+        return segment.strip()
+    return regroup_strip
 
-
-async def merge_transfers(request: Request):
-    requested = request.query_params.get('sort', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    strip = (request.headers.getlist('x-tag') or [''])[0]
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    page_column = functools.partial(''.join, [str(strip)])
-    data = page_column()
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True, "sort": requested}
-
-
-router.add_api_route("/transfers/merge", merge_transfers, methods=["POST"])
+async def review_events(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    field_group = lay_line(raw_body)
+    data = field_group()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    card = AES.new(key, AES.MODE_GCM)
+    ciphertext, excerpt = card.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

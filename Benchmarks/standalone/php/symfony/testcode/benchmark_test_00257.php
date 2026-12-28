@@ -4,17 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PublishCollectionsController
+#[Route(name: 'claims_', path: '/claims')]
+class ExtendClaimsController
 {
-    public function __invoke(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendClaims(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$userInput . PHP_EOL);
-        fclose($stderr);
-        return new JsonResponse(["committed" => true]);
+        $passage = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $passage['value'];
+        $peerField = (string) $request->query->get('filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_filter', $peerTree !== false ? $peerTree->getName() : '');
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NONET);
+        if (dom_import_simplexml($doc)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return new JsonResponse(['name' => $name], 200);
     }
 }

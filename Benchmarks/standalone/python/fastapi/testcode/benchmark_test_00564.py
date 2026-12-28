@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import jsonschema
+import requests
+from pydantic import create_model
 
-
-class LeafletPanel(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/estimate")
-async def estimate_badges(request: Request, req: LeafletPanel):
-    quote = req.payload
-    _request_doc = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    quote = _request_doc['value']
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    clause_tile = os.urandom(12)
-    ciphertext = clause_tile + ChaCha20Poly1305(key).encrypt(clause_tile, str(quote).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/notify")
+async def notify_trainings(request: Request):
+    record = request.headers.get('referer', '')
+    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+    data = ' '.join(str(record).split())
+    requests.get(str(data), allow_redirects=False)
+    return {"updated": True}

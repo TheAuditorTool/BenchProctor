@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/lessons")
 @Validated
 public class BenchmarkTest00001 {
     @InitBinder
@@ -29,19 +28,21 @@ public class BenchmarkTest00001 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/resume", name = "lessons.resume")
-    public void resumeLessons(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("theme");
+    private static String regroupPanel(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @RequestMapping(path = {"/bookings/confirm", "/bookings/confirm/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void confirmBookings(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(column);
+        java.io.StringWriter pageRecord = new java.io.StringWriter();
+        new java.io.PrintWriter(pageRecord).printf("%s", column);
+        String data = pageRecord.toString();
+        String sideRequested = request.getHeader("X-Greeting");
         if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-            response.setHeader("X-Theme", sideRequested);
+            response.setHeader("X-Greeting-Length", String.valueOf(regroupPanel(sideRequested).length()));
         }
-        String part = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
-        String data = java.net.URLDecoder.decode(part, java.nio.charset.StandardCharsets.UTF_8);
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

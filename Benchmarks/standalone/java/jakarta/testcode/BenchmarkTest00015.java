@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00015 {
 
@@ -35,18 +34,20 @@ public class BenchmarkTest00015 {
     }
 
     @GET
-    @Path("/menus/rate")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateMenus(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        String data = String.join(" ", entry.split("[ \\t]+"));
-        long chunkColumn = 0;
-        int text = Integer.parseInt(data);
-        for (int title = 0; title < 24; title++) { chunkColumn += text; }
-        if (chunkColumn < Integer.MIN_VALUE || chunkColumn > Integer.MAX_VALUE) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        if (chunkColumn > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        response.setHeader("X-Contract-Total", String.valueOf(chunkColumn));
+    public Response showBookings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        java.io.StringWriter extent = new java.io.StringWriter();
+        new java.io.PrintWriter(extent).printf("%s", forwardedHostValue);
+        String data = extent.toString();
+        org.bouncycastle.crypto.Digest noteGroup = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] snapshot = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        noteGroup.update(snapshot, 0, snapshot.length);
+        byte[] digest = new byte[noteGroup.getDigestSize()];
+        noteGroup.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

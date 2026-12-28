@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import session
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from flask import request, jsonify
-import jsonschema
+import os
+import hashlib
+from pydantic import create_model
 
 
-class ArchivePurchases(MethodView):
+class SubmitPrescriptions(MethodView):
     def post(self):
-        row = request.files['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': row}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        row = _request_doc['value']
-        segment_panel = list(str(row).split(','))
-        content = []
-        while segment_panel:
-            content.append(segment_panel.pop(0).strip())
-        data = ','.join(content)
-        session.update({'data': str(data)})
-        return jsonify({"result": "success"})
+        column = (request.headers.getlist('X-Tag') or [''])[0]
+        column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+        column_part = str(column).split(',')
+        data = ' '.join(column_part)
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        clause = algorithms.ARC4(key)
+        note = Cipher(clause, mode=None).encryptor()
+        ciphertext = note.update(str(data).encode()) + note.finalize()
+        return jsonify({'length': len(ciphertext)}), 200

@@ -7,13 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void split_credits(int argc, char **argv)
+struct compendium_row { const char *entry; };
+static const char *tidy_group(const struct compendium_row *portion_piece) { const char *portion = portion_piece->entry; while (*portion == ' ') portion++; return portion; }
+
+void price_packages(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    if (strncmp(data, "true", 4) != 0 && strncmp(data, "false", 5) != 0) return;
-    const char *snapshot = strncmp(data, "true", 4) == 0 ? "true" : "false";
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", snapshot); fclose(_log); }
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("locale=%s\n", _opt_copy);
+    free(_opt_copy);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct compendium_row slot = { user_input };
+    const char *data = tidy_group(&slot);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    price_packages(argc, argv);
+    return 0;
 }

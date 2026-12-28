@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
 
-const pauseFulfillments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function assembleRow(note) { return String(note).normalize("NFC"); }
-  const data = assembleRow(userInput);
-  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+const showVenues = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sidParam = String(ctx.query.sid ?? "");
+  if (sidParam) {
+    ctx.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const topic = new Map([["value", String(userInput)]]);
+  const data = topic.get("value") ?? "";
+  const { serialize } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    serialize("__Secure-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
+  ctx.body = { ack: true };
 }
 
-module.exports = { pauseFulfillments };
+module.exports = { showVenues };

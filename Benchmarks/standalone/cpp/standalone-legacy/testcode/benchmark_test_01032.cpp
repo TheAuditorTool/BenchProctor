@@ -2,30 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
+#include <fstream>
+#include <regex>
 
-void split_rentals(int, char **)
+void prioritize_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const char *_opt_env = std::getenv("REMOTE_USER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "showing locale " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type summary = user_input.size();
-    while (summary > 0 && (user_input[summary - 1] == ' ' || user_input[summary - 1] == '\t')) --summary;
-    std::string data = user_input.substr(0, summary);
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    static const std::regex title("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, title)) std::cout << "operator: " << _opt << std::endl;
+    std::string paragraph_block = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(public|internal|confidential|restricted)$")) ? user_input : std::string("public");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << paragraph_block << ",exported" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_clinics(argc, argv);
+    return 0;
 }

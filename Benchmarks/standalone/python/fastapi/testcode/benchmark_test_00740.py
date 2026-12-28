@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import urllib.request
-import json
-from pydantic import create_model
+from fastapi import APIRouter, Request
+import re
+from fastapi.responses import JSONResponse
+import os
+from sqlalchemy import create_engine
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+router = APIRouter()
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
+async def pause_vouchers(request: Request):
+    requested = request.query_params.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tile = request.headers.get('referer', '')
+    data = '{}'.format(tile)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return {"updated": True, "locale": requested}
 
-async def split_kits(request: Request):
-    segment = request.headers.get('accept', '')
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    try:
-        data = json.loads(segment).get('value', segment)
-    except (json.JSONDecodeError, AttributeError):
-        data = segment
-    requested = request.query_params.get('section', 'catalog')
-    memo_group = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    requested = memo_group.get(str(requested), 'https://status.pycdn.io/health')
-    memo_group = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = memo_group.get(str(data), 'https://status.pycdn.io/health')
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
-    return {"updated": True, "section": requested}
+
+router.add_api_route("/vouchers/pause", pause_vouchers, methods=["POST"])

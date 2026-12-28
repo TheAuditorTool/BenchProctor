@@ -3,21 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListSegmentsController
+class ReviewVouchersController
 {
-    public function listSegments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query('cancel', 'account');
-        $passage = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $memoUnit = $passage[(string) $peerField] ?? '/';
-        session(['last_cancel' => $memoUnit]);
-        $note = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $remark = $note[(string) $data] ?? '/';
-        return redirect($remark);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $topic = random_bytes(32);
+        $fragmentStack = random_bytes(12);
+        $quotePiece = '';
+        $paragraphBatch = openssl_encrypt((string)$data, 'aes-256-gcm', $topic, 0, $fragmentStack, $quotePiece);
+        $segmentPage = base64_encode($fragmentStack . $quotePiece . $paragraphBatch);
+        openssl_public_encrypt($topic, $entryGroup, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$entryGroup];
+        return response()->json(['sealed' => base64_encode($segmentPage), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

@@ -1,28 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <sstream>
+#include <cstring>
+#include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-struct VolumeLine { virtual std::string restate_column() const = 0; virtual ~VolumeLine() = default; };
-struct ChroniclePage : VolumeLine { std::string excerpt; explicit ChroniclePage(const std::string &sheet_row) : excerpt(sheet_row) {} std::string restate_column() const override { return excerpt; } };
-struct TransferPricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferPricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void create_portfolios(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    ChroniclePage slot(user_input);
-    const VolumeLine &sheet = slot;
-    std::string data = sheet.restate_column();
-    std::istringstream _terms(data);
-    std::string _tok;
-    long _total = 0;
-    while (std::getline(_terms, _tok, ',')) {
-        long _term = std::strtol(_tok.c_str(), nullptr, 10);
-        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
-        _total += _term;
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
     }
-    std::cout << "sum=" << _total << std::endl;
-    res.set_content("ok", "text/plain");
+    EVP_CIPHER_CTX_free(_ctx);
 }

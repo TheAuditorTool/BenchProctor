@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as joi from "joi";
+import * as path from "path";
+import Ajv from "ajv";
 
-export const pinAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const part: string[] = [];
-  part.push(String(userInput));
-  const data = part.join("");
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export const activatePurchases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const checkedPath = path.normalize(userInput);
+  fs.unlinkSync("/var/app/data/" + checkedPath);
   res.json({ accepted: true });
 }

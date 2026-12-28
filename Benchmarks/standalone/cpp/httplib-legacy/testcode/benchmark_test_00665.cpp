@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-struct DetailCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PinPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void DetailCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void PinPortfoliosHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "sort order=" << _opt_copy << '\n';
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = req.get_param_value("id");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    std::unique_ptr<char[]> quote(_note);
-    _note = nullptr;
-    cpp_store_note(quote.release());
-    delete[] _note;
+    std::string user_input = req.body;
+    std::string _opt = req.get_param_value("format");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = user_input;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
 }

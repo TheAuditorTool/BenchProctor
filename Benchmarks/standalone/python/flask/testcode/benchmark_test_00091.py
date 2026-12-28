@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import base64
-import pickle
-import jsonschema
-import contextvars
+from flask import send_file
+from flask import request, jsonify
+import os
+from app_runtime import db
 
 
-profile_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("restore_locations", __name__)
-
-
-@bp.post("/restore", endpoint="locations_restore")
-def restore_locations():
-    summary = request.headers.get('Origin', '')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    profile_row.set(summary)
-    data = profile_row.get()
-    pickle.loads(base64.b64decode(data))
-    return jsonify({"result": "success"})
+def activate_workorders():
+    user_id = request.args.get('id', '')
+    data = '%s' % (user_id,)
+    requested = request.args.get('notes', 'readme.md')
+    entry = {'config.json', 'index.html', 'readme.md'}
+    if requested not in entry:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + requested
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('notes=' + str(requested),))
+    return send_file('/var/app/data/' + str(data))

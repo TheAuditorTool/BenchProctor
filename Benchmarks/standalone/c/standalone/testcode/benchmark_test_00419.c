@@ -6,24 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
-
-void reassign_vehicles(int argc, char **argv)
+void suspend_payments(int argc, char **argv)
 {
+    (void)argc; (void)argv;
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("sort order=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_note = malloc(strlen(data) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, data);
-    c_store_note(_note);
+    for (char *sample = data; *sample; ++sample) if (*sample == '\t') *sample = ' ';
+    unsigned long long _token;
+    if (RAND_bytes((unsigned char *)&_token, sizeof(_token)) != 1) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_payments(argc, argv);
+    return 0;
 }

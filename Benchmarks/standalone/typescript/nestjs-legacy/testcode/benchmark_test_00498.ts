@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,29 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "expenses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleTermsController {
-  @Post()
-  async settleTerms(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const note = String(userInput).split(',').filter((noteSlip) => noteSlip.length > 0);
-    const data = note.join(' ');
-    class TabletRecord {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9_.%]+$/)
-      value!: string;
-    }
-    const remark = new TabletRecord();
-    remark.value = String(data);
-    const block = validateSync(remark);
-    if (block.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const text = remark.value;
-    childProcess.execSync("echo " + text);
+export class PinExpensesController {
+  @Post("pin")
+  async pinExpenses(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = [String(userInput), ""].filter((part) => part.length > 0)[0] ?? "";
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }
-
-@Module({ controllers: [SettleTermsController] })
-export class SettleTermsModule {}

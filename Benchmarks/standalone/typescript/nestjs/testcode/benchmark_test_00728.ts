@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { createClient } from "redis";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,24 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("venues")
 @UseFilters(FailureFilter)
-export class CloseAddressesController {
-  @Post()
-  async closeAddresses(@Cookies("session_token") cookieToken: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const content = String(compactQuery ?? "false");
-    const sentenceTile = ["true", "1", "yes", "on"].includes(String(content).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", sentenceTile);
-    const data = String(userInput).split(",").map((fragment) => fragment.trim()).join(",");
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(data));
-    return { created: true };
+export class SummarizeVenuesController {
+  @Post("summarize")
+  async summarizeVenues(@Headers("origin") origin: string, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const remark = String(widgetQuery ?? "account");
+    const contentSlip = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+    const extent = contentSlip.get(String(remark));
+    if (extent === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Widget", extent);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const section = String(data);
+    if (!section.startsWith("/") || section.startsWith("//") || section.includes("\\") || /[\x00-\x20]/.test(section)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("Refresh", "0; url=" + String(section)).end(); return;
   }
 }
-
-@Module({ controllers: [CloseAddressesController] })
-export class CloseAddressesModule {}

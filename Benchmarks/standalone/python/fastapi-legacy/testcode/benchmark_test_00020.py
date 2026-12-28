@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
-import urllib.parse
-import jsonschema
+from fastapi import Request
+import os
+from fastapi.responses import JSONResponse
+import jwt
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/shifts/schedule", methods=["POST"])
-async def schedule_shifts(request: Request):
-    forwarded_host = request.headers.get('x-forwarded-host', '')
-    _request_doc = {'value': forwarded_host}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_host = _request_doc['value']
-    data = ','.join(map(str.strip, str(forwarded_host).split(',')))
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return {"updated": True}
+async def restore_donations(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        page = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + page + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    snapshot_batch = request.headers.get('host', '')
+    data = [notice for notice in [snapshot_batch, None] if notice is not None][0]
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

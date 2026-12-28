@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
+import hashlib
+import hmac
+import os
 from flask import request, jsonify
+from app_runtime import db
 
 
-def archive_drivers():
-    text = request.headers.get('X-Forwarded-For', '')
-    data = ' '.join(str(text).split())
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+def create_categories():
+    title = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_categories',)) or {'value': ''})['value']
+    data = '%s' % (title,)
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-def init_app(app):
-    app.add_url_rule("/drivers/archive", view_func=archive_drivers, methods=["POST"])
+def store_create_categories():
+    remark_stack = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_categories', remark_stack))
+    return jsonify({'saved': True}), 200

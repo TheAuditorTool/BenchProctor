@@ -1,25 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import xml.sax
-import defusedxml.sax
-from pydantic import BaseModel
 from lxml import etree
+import re
+from fastapi.responses import JSONResponse
+import json
+import jsonschema
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+class CasebookPart:
+    def __init__(self, outline):
+        self._raw = outline
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/contacts/assign", methods=["POST"])
-async def assign_contacts(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value)[:1048576]
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    parser = defusedxml.sax.make_parser()
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return {"updated": True, "filters": requested}
+async def publish_fulfillments(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = CasebookPart(graphql_var).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)
+
+
+router.add_api_route("/fulfillments/publish", publish_fulfillments, methods=["POST"])

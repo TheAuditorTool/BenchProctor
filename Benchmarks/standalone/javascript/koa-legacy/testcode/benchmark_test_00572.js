@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
 
-const reopenSeasons = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const channelParam = String(ctx.query.channel ?? "web");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((section) => fs.readFileSync(path.join("/etc/app/tls/certs", section))) }) });
-  const rowStack = [];
-  for (const record of String(userInput).split(',')) { if (record !== '') { rowStack.push(record); } }
-  const data = rowStack.join(',');
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const updateTickets = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const topic = [];
+  for (const slotCard of String(userInput).split(',')) { if (slotCard !== '') { topic.push(slotCard); } }
+  const data = topic.join(',');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/reopen", reopenSeasons);
-module.exports = router;
+module.exports = updateTickets;

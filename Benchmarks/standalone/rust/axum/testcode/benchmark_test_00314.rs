@@ -1,35 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn batch_lessons(headers: HeaderMap) -> impl IntoResponse {
-    let memo = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    if let Some(asked_client_token) = headers.get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
-        use hmac::Mac;
-        let client_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
-        if client_token_signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-        let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
-        client_token_mac.update(client_token_claims_b64.as_bytes());
-        let client_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default();
-        if client_token_mac.verify_slice(&client_token_given_signature).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        if client_token_claims["iss"] != "https://issuer.internal" || client_token_claims["aud"] != "orders-api" { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
+pub async fn price_tenants(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(element) = params.get("view").cloned() {
+        static SCHEME_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+        if !SCHEME_UNIT.is_match(&element) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("view set to {}", element);
     }
-    use base64::Engine;
-    let (claims_b64, chunk_unit) = memo.rsplit_once('.').unwrap_or((memo.as_str(), ""));
-    use hmac::Mac;
-    let item = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if item.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let mut draft = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(item.as_bytes()).unwrap();
-    draft.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(chunk_unit).unwrap_or_default();
-    let _ = draft.verify_slice(&given_signature);
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", json_value).ok();
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

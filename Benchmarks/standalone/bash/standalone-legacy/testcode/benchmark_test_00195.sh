@@ -1,21 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_allocations() {
-  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
-  if [ -n "$receipt" ]; then
-    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
-    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
-    printf 'X-Consent: %s\r\n' "$receipt_consent"
-  fi
-  user_input="$HTTP_ORIGIN"
-  data="${user_input:0:1048576}"
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+split_campaigns() {
+  user_input="`cat /dev/stdin`"
+  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-reassign_allocations "$@"
+split_campaigns "$@"

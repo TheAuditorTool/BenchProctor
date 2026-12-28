@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-const createRentals = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const entry = [];
-  entry.push(String(userInput));
-  const data = entry.join("");
-  const recordCount = parseInt(String(data), 10);
-  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-  ctx.body = { slots: offsets.length }; return;
+const listUnits = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const segment = String(userInput);
+  const clausePiece = [];
+  let excerpt = 0;
+  while (excerpt < segment.length) { clausePiece.push(segment.slice(excerpt, excerpt + 4096)); excerpt += 4096; }
+  const data = clausePiece.join('');
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { createRentals };
+module.exports = { listUnits };

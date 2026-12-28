@@ -3,21 +3,20 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reschedule_listings(headers: HeaderMap) -> impl IntoResponse {
-    let entry = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let mut item_page = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    item_page.extend([("value", entry.clone())]);
-    let data = item_page["value"].clone();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+pub async fn activate_promotions(headers: HeaderMap) -> impl IntoResponse {
+    let card = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct PamphletField { value: String }
+    let PamphletField { value: data } = PamphletField { value: card.clone() };
+    use aes::cipher::{BlockCipherEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let panel_strip = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + panel_strip, panel_strip as u8);
+        for row in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(row.into());
         }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
-    Json(serde_json::json!({"role": _role})).into_response()
+    Json(serde_json::json!({"count": 0})).into_response()
 }

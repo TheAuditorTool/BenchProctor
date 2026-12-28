@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from fastapi import Form
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 from fastapi.responses import JSONResponse
+import jsonschema
 
-
-class CompendiumPiece:
-    def __init__(self, subject):
-        self._raw = subject
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/warehouses/transfer", methods=["POST"])
-async def transfer_warehouses(request: Request, field: str = Form('')):
-    posting_stack = field
-    data = CompendiumPiece(posting_stack).value
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def extend_partners(request: Request):
+    page = request.query_params.get('id', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    if page:
+        data = page
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    listing_piece = os.urandom(8)
+    ciphertext = listing_piece + Blowfish.new(key, Blowfish.MODE_OFB, iv=listing_piece).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/partners/extend", extend_partners, methods=["POST"])

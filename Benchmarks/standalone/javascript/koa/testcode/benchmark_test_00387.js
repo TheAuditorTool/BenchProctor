@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const duplicateDevices = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (replyCause) { data = String(userInput); }
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  ctx.body = '<input type="text" name="q" value="' + processed + '">';
+const suspendKits = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const text = userInput;
+  const data = (text && text.length > 0) ? text : 'default';
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  ctx.body = { size: attachment.length }; return;
 }
 
-module.exports = { duplicateDevices };
+const router = new Router();
+router.post("/kits/suspend", suspendKits);
+module.exports = router;

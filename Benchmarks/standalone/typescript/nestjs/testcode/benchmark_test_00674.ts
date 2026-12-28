@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "donations", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ScheduleDonationsController {
-  @Post("schedule")
-  async scheduleDonations(@Body("field") field: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const phrase = String(timezoneQuery ?? "UTC");
-    const chunkPanel = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(phrase));
-    if (!chunkPanel.success) { throw new BadRequestException({error:"invalid"}); }
-    const element = chunkPanel.data;
-    res.set("X-Timezone", element);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+export class EstimateJobsController {
+  @RequestMapping({ path: "jobs/estimate", method: RequestMethod.POST })
+  async estimateJobs(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:estimateJobs"])).rows[0]?.value ?? "");
+    const memo = String(userInput);
+    const blockSheet = Object.freeze({ payload: memo, size: Buffer.byteLength(memo) });
+    if (blockSheet.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = blockSheet.payload;
+    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
     return { created: true };
+  }
+
+  @RequestMapping({ path: "jobs/estimate/draft", method: RequestMethod.POST })
+  async storeEstimateJobs(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:estimateJobs", String(draft ?? "")]);
+    return { saved: true };
   }
 }

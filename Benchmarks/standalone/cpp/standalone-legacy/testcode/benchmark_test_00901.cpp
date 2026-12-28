@@ -3,11 +3,11 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <sys/random.h>
-#include <cctype>
+#include <map>
 
-void notify_tickets(int, char **)
+void suspend_bookings(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,10 +19,17 @@ void notify_tickets(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    unsigned char sheet[16];
-    if (getrandom(sheet, sizeof(sheet), 0) != static_cast<ssize_t>(sizeof(sheet))) return;
-    char detail_part[33];
-    for (int heading = 0; heading < 16; ++heading) std::snprintf(detail_part + 2 * heading, 3, "%02x", sheet[heading]);
-    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << detail_part << std::endl;
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    suspend_bookings(argc, argv);
+    return 0;
 }

@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import bleach
-import re
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-from jinja2 import Environment
-from pydantic import create_model
-from app_runtime import db
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/list")
-async def list_segments(request: Request):
-    extent = request.headers.get('referer', '')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data = '%s' % str(extent)
-    requested = request.query_params.get('locale', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
-    data = bleach.clean(data)
-    extent_item = Markup('<div>' + str(data) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=extent_item))
+@router.api_route("/branches/batch", methods=["POST"])
+async def batch_branches(request: Request):
+    sentence = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    data = str(sentence).replace('\x00', '')
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True}

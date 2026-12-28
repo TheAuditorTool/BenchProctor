@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/contacts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00143 {
 
@@ -33,16 +34,21 @@ public class BenchmarkTest00143 {
         }
     }
 
+    private static String recastColumn(String v) { return v.strip(); }
+    private static String unfoldSheet(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/settle")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockReceipts(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        String data = java.util.Optional.ofNullable(caption).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> caption);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response settleContacts(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("motto");
+        if (sideRequested != null) {
+            response.setHeader("X-Motto-Length", String.valueOf(unfoldSheet(sideRequested).length()));
+        }
+        String segment = id != null ? id : "";
+        String data = recastColumn(segment);
+        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
     }
 }

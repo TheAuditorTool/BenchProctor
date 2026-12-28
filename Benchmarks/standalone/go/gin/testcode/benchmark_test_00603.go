@@ -2,47 +2,60 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveRentals(c *gin.Context) {
-	heading := c.GetHeader("X-Template")
-	if heading == "" {
-		heading = "readme.md"
+type MergeVenuesHandler struct{}
+
+func (MergeVenuesHandler) handle(c *gin.Context) {
+	plan := c.DefaultQuery("plan", "basic")
+	planRoots := x509.NewCertPool()
+	paragraph, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, passageCard := range paragraph {
+		if planCaPEM, err := os.ReadFile(passageCard); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
 	}
-	headingUnit := "/var/app/data"
-	subject := filepath.Clean(filepath.Join(headingUnit, heading))
-	column, err := filepath.EvalSymlinks(subject)
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	entry := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(entry)
+	var portionExtent []string
+	for _, field := range strings.Split(entry, ",") {
+		if field != "" {
+			portionExtent = append(portionExtent, field)
+		}
+	}
+	data := strings.Join(portionExtent, ",")
+	rowRecord, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	if column != headingUnit && !strings.HasPrefix(column, headingUnit+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if listing, err := os.Stat(column); err == nil {
-		c.Header("X-Template-Size", strconv.FormatInt(listing.Size(), 10))
-	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	content, err := os.ReadFile("/var/app/data/" + data)
+	headingUnit := x509.NewCertPool()
+	headingUnit.AppendCertsFromPEM(rowRecord)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: headingUnit})
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", content)
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

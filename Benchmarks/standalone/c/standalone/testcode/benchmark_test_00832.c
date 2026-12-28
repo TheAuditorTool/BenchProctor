@@ -7,23 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *adapt_item(const char *posting) { while (*posting == ' ') posting++; return posting; }
-
-void detail_itineraries(int argc, char **argv)
+void pin_workorders(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = adapt_item(user_input);
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("locale: %s\n", _opt_text);
-    char _dst[16];
-    strncpy(_dst, data, sizeof(_dst) - 1);
-    _dst[sizeof(_dst) - 1] = '\0';
-    printf("%s\n", _dst);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_p = malloc(16);
+    if (_p == NULL) return;
+    strcpy(_p, "pending");
+    printf("%s\n", _p);
+    _p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    pin_workorders(argc, argv);
+    return 0;
 }

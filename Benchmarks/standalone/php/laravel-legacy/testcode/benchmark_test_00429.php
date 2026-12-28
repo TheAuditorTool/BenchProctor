@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class SettlePromotionsController
+class TallyCustomersController
 {
-    public function settlePromotions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = sprintf('%s', $userInput);
-        $rows = DB::table('users')->where('id', $data)->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->query('theme', 'config.json');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        file_put_contents('/var/uploads/' . $userInput, 'data');
+        return response()->json(['theme' => is_file($peerCheckedPath), 'ok' => 1]);
     }
 }

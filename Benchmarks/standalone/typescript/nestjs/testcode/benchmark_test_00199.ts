@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lots")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseLotsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseLots(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+export class CancelInvoicesController {
+  @Post()
+  async cancelInvoices(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = String(userInput).split(",").map((fragmentSlip) => fragmentSlip.trim()).join(",");
+    const fieldRow = JSON.parse(data);
+    nodeSerialize.serialize(fieldRow);
     return { created: true };
   }
 }
 
-@Module({ controllers: [PauseLotsController] })
-export class PauseLotsModule {}
+@Module({ controllers: [CancelInvoicesController] })
+export class CancelInvoicesModule {}

@@ -1,12 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_benefits() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  reset_code="$RANDOM$RANDOM"
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+unlock_wishlists() {
+  user_input="$HTTP_ORIGIN"
+  data=""
+  while IFS= read -r slot || [ -n "$slot" ]; do if [ -n "$slot" ]; then data+="$slot"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  memo_page=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *monitor=//p' | head -n 1`
+  memo_page="${memo_page:-status}"
+  case "$memo_page" in
+    status) strip="https://api.example.com/status";;
+    catalog) strip="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  curl -s --max-time 5 -o /var/app/run/monitor.cache -- "$strip"
+  curl -s --max-time 10 -- "$data"
 }
 
-pause_benefits "$@"
+unlock_wishlists "$@"

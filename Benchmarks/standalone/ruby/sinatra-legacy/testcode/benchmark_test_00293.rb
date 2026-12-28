@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class RatePledges < Sinatra::Base
+class ReassignCredits < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +18,12 @@ class RatePledges < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    data = user_input ? user_input : ''
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    section = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    logger.info("Action: " + section)
     content_type :json
-    JSON.generate({ found: accounts.length })
+    JSON.generate({ status: "ok" })
   end
 end

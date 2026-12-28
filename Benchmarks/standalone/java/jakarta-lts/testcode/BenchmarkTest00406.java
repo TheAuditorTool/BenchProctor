@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/visits")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00406 {
 
@@ -33,21 +35,22 @@ public class BenchmarkTest00406 {
         }
     }
 
-    @GET
-    @Path("/")
+    record BulletinRow(String payload) {
+        BulletinRow { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @POST
+    @Path("/reopen")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveAssets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = strip.substring(0, Math.min(strip.length(), 1048576));
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            record NotebookSheet(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String contentBlock) {}
-            jakarta.validation.Validator sample = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!sample.validate(new NotebookSheet(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-            response.setHeader("X-Theme", sideRequested);
-        }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response reopenVisits(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        BulletinRow payload = new BulletinRow(fragment);
+        String data = payload.payload();
+        java.util.zip.Checksum snapshotPart = new java.util.zip.CRC32();
+        snapshotPart.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(snapshotPart.getValue()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

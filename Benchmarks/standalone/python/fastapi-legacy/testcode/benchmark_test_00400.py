@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from dataclasses import dataclass
+import json
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def pin_trainings(request: Request):
-    clause = request.headers.get('accept', '')
-    form = FormData(payload=clause)
-    data = form.payload
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/trainings/pin", pin_trainings, methods=["POST"])
+@router.api_route("/promotions/reserve", methods=["POST"])
+async def reserve_promotions(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    recast_sheet = lambda remark: remark.strip()
+    data = recast_sheet(raw_body)
+    settings = json.loads(str(data))
+    tier = settings.get('plan', 'basic')
+    return JSONResponse({'plan': str(tier)}, status_code=200)

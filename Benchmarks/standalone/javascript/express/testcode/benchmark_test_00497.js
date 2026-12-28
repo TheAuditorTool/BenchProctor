@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function assignVenues(req, res) {
-  const userInput = req.body?.field || "";
-  const piece = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(piece))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", piece);
-  const sectionTile = String(userInput);
-  const portion = [];
-  let caption = 0;
-  while (caption < sectionTile.length) { portion.push(sectionTile.slice(caption, caption + 4096)); caption += 4096; }
-  const data = portion.join('');
-  const sentence = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(sentence), { Math });
-  res.json({ done: true });
+async function reserveTransfers(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const slotSlip = String(req.query.voucher ?? "");
+  if (slotSlip) {
+    try { jsonwebtoken.verify(String(slotSlip), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  try { jsonwebtoken.verify(String(userInput), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(userInput));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { assignVenues };
+module.exports = (app) => {
+  app.route("/transfers/reserve").post(reserveTransfers);
+};

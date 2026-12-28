@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from lxml import etree
+from flask import Blueprint, request, jsonify
+import re
 
 
-def reconcile_payouts():
-    sentence = request.headers.get('Origin', '')
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    data = f'{sentence!s}'
-    quantities = [int(q) for q in str(data).split(',')]
-    phrase_card = sum(quantities)
-    if not -2147483648 <= phrase_card <= 2147483647:
-        return jsonify({'error': 'total too large'}), 400
-    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
-    return jsonify({'total': int(total)}), 200
+bp = Blueprint("confirm_promotions", __name__)
+
+
+@bp.post("/confirm", endpoint="promotions_confirm")
+def confirm_promotions():
+    block = request.files['upload'].filename
+    if block:
+        data = block
+    else:
+        data = ''
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,23 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("units")
+@Controller("lots")
 @UseFilters(FailureFilter)
-export class PublishUnitsController {
-  @Post("publish")
-  async publishUnits(@Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishUnits"])).rows[0]?.value ?? "");
-    const excerpt = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", excerpt);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
-    return { created: true };
-  }
-
-  @Post("publish/draft")
-  async storePublishUnits(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishUnits", String(draft ?? "")]);
-    return { saved: true };
+export class AssignLotsController {
+  @Post("assign")
+  async assignLots(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const card = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const entryCard = fs.openSync("/dev/urandom", "r");
+    const heading = Buffer.alloc(16);
+    fs.readSync(entryCard, heading, 0, 16, null);
+    fs.closeSync(entryCard);
+    const token = Array.from(heading, (listing: number) => card[listing % card.length]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

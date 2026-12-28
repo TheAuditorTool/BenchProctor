@@ -6,26 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <pthread.h>
 
-void finalize_appointments(int argc, char **argv)
+void create_portfolios(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *tile = fopen("/tmp/data", "r");
-    if (tile != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), tile) == NULL) user_input_buf[0] = '\0';
-        fclose(tile);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    const char *data = "";
+    pthread_key_t title;
+    if (pthread_key_create(&title, NULL) == 0) {
+        if (pthread_setspecific(title, user_input) == 0) data = (const char *)pthread_getspecific(title);
+        pthread_key_delete(title);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    EVP_MD_CTX *sentence_unit = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int sample = 0;
+    EVP_DigestInit_ex(sentence_unit, EVP_blake2b512(), NULL);
+    EVP_DigestUpdate(sentence_unit, data, strlen(data));
+    EVP_DigestFinal_ex(sentence_unit, _digest, &sample);
+    EVP_MD_CTX_free(sentence_unit);
+}
+
+int main(int argc, char **argv)
+{
+    create_portfolios(argc, argv);
+    return 0;
 }

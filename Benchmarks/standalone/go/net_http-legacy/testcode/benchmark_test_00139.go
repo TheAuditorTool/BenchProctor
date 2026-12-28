@@ -3,25 +3,31 @@ package testcode
 
 import (
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
 
-	"golang.org/x/crypto/sha3"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelDiscounts(w http.ResponseWriter, r *http.Request) {
+func CancelCollections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	panel := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(panel)
-	data := fmt.Sprintf("%.65536s", panel)
-	clauseRecord := sha3.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", clauseRecord)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerCancelDiscounts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/discounts/cancel", func(w http.ResponseWriter, r *http.Request) { CancelDiscounts(w, r) })
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	caption := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !caption.MatchString(rawBody) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+rawBody)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

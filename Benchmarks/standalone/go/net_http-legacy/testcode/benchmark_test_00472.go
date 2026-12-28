@@ -2,42 +2,46 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"net/url"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TallyEventsHandler struct{}
-
-func (TallyEventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ApproveDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	var element strings.Builder
-	fmt.Fprintf(&element, "%s", uaValue)
-	data := element.String()
-	contentStrip := r.Header.Get("X-Zoom")
-	if contentStrip == "" {
-		contentStrip = "1.5"
+	field := r.Header.Values("X-Tag")
+	var headingRecord string
+	if len(field) > 0 {
+		headingRecord = field[0]
 	}
-	var panel float64
-	if _, err := fmt.Sscanf(contentStrip, "%f", &panel); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	_ = jwt.MapClaims{"value": headingRecord}
+	posting := context.WithValue(context.Background(), ctxKey("request_value"), headingRecord)
+	data, _ := posting.Value(ctxKey("request_value")).(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	entry := strconv.FormatFloat(panel, 'f', -1, 64)
-	w.Header().Set("Link", "</reports?zoom=" + url.QueryEscape(entry) + ">; rel=\"self\"")
-	trustedSettings.Store("partner_callback_host", data)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTallyEvents(serveMux *http.ServeMux) {
-	serveMux.Handle("/events/tally", TallyEventsHandler{})
 }

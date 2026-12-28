@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/badges")
 @Validated
 public class BenchmarkTest00215 {
     @InitBinder
@@ -29,18 +28,24 @@ public class BenchmarkTest00215 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/resume", name = "badges.resume")
-    public void resumeBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = origin != null ? origin : "";
-        String data;
-        if (notice.length() > 65536) { data = notice.substring(0, 65536); }
-        else { data = notice; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        String topicUnit = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
-        response.setHeader("X-Channel", topicUnit);
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping("/credits/finalize")
+    public void finalizeCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        java.util.Properties stripLeaf = new java.util.Properties();
+        stripLeaf.setProperty("value", "");
+        java.util.Properties segmentRow = new java.util.Properties(stripLeaf);
+        if (!segment.isBlank()) { segmentRow.setProperty("value", segment); }
+        String data = segmentRow.getProperty("value");
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException taskError) { response.sendError(400); return; }
+        var paragraphEntry = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int installmentCents = paragraphEntry;
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

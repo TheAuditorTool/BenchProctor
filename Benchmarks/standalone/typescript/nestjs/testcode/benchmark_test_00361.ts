@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Body, Controller, Header, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,16 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockPeriodsController {
-  @RequestMapping({ path: "periods/lock", method: RequestMethod.POST })
-  async lockPeriods(@Headers("accept") accept: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const quote = String(ratioQuery ?? "0.5");
-    const sentencePart = parseFloat(String(quote));
-    res.set("X-Ratio", String(sentencePart));
-    const restateBlock = (posting: string): string => posting.trim();
-    const data: string = restateBlock(userInput);
-    vm.runInNewContext(String(data), { Math });
-    return { created: true };
+export class SummarizeCouponsController {
+  @RequestMapping({ path: "coupons/summarize", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async summarizeCoupons(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:summarizeCoupons"])).rows[0]?.value ?? "");
+    const phrase: string[] = [];
+    for (const itemPanel of String(userInput).split(',')) { if (itemPanel !== '') { phrase.push(itemPanel); } }
+    const data: string = phrase.join(',');
+    const processed = shared.sanitizeHtml(data);
+    return "<div>" + processed + "</div>";
+  }
+
+  @RequestMapping({ path: "coupons/summarize/draft", method: RequestMethod.POST })
+  async storeSummarizeCoupons(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:summarizeCoupons", String(draft ?? "")]);
+    return { saved: true };
   }
 }

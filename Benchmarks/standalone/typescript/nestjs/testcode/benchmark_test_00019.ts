@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "budgets", scope: Scope.DEFAULT })
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class TrackBudgetsController {
-  @Post("track")
-  async trackBudgets(@Query("id") id: string): Promise<unknown> {
+export class NotifyBalancesController {
+  @Post("notify")
+  async notifyBalances(@Query("id") id: string): Promise<unknown> {
     const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = decodeURIComponent(userInput);
-    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+    const panel = zod.z.string().safeParse(requestValue);
+    const userInput = panel.success ? panel.data : requestValue;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    const portionGroup = '"' + String(data).replace(/"/g, '""') + '"';
+    appDb.exec("UPDATE users SET locked = 1 WHERE " + portionGroup + " = 1; ANALYZE users;");
     return { created: true };
   }
 }

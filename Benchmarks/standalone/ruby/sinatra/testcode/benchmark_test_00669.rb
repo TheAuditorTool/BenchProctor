@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "yaml"
+require "dry/schema"
+require "net/http"
 
-class AssignBookings < Sinatra::Base
+class MergeCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,22 +18,16 @@ class AssignBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/bookings/assign") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = "%s" % user_input
-    clause = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if clause.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
-    end
-    draft_extent, _, note = data.to_s.rpartition(".")
-    topic = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", clause, draft_extent))
-    unless !draft_extent.empty? && note.bytesize == topic.bytesize && OpenSSL.fixed_length_secure_compare(topic, note)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    YAML.unsafe_load(draft_extent)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    row_panel = -> { user_input.to_s.strip }
+    data = row_panel.call
+    fragment_slip = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    portion_card = fragment_slip.fetch(data.to_s, "https://api.intra.net/health")
+    uri = URI(portion_card.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

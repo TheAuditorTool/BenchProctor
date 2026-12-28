@@ -2,31 +2,47 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
-	"regexp"
-	"strings"
-	texttemplate "text/template"
 
 	"gopkg.in/yaml.v3"
 )
 
-func NotifyPackages(w http.ResponseWriter, r *http.Request) {
+type SettleCollectionsHandler struct{}
+
+func (SettleCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	card, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(card)
-	data, _ := strings.CutPrefix(card, "\ufeff")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		var annexHeld int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
+		if annexHeld == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		w.Header().Set("X-Annex-Name", annexLabel)
+	}
+	hostValue := r.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := hostValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	w.Write(greeting.Bytes())
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSettleCollections(serveMux *http.ServeMux) {
+	serveMux.Handle("/collections/settle", SettleCollectionsHandler{})
 }

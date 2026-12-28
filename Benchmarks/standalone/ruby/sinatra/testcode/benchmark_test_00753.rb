@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ResumeVouchers < Sinatra::Base
+class RateRosters < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,14 @@ class ResumeVouchers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post Mustermann.new("/rosters/rate") do
+    user_input = params[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    draft = -> { user_input.to_s.strip }
+    data = draft.call
+    text_lot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + text_lot.to_s) }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ logged: true })
   end
 end

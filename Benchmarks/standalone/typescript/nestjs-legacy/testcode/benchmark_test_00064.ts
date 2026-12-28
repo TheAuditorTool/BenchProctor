@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Post, Query, Scope, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,16 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller({ path: "warehouses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignProductsController {
-  @Post("assign")
-  async assignProducts(@Headers("authorization") auth: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const detail = String(themeQuery ?? "light");
-    res.append("Set-Cookie", "theme=" + encodeURIComponent(String(detail)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const data = Buffer.from(userInput, "base64").toString();
-    res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+export class TallyWarehousesController {
+  @Post("tally")
+  @UseInterceptors(AnyFilesInterceptor())
+  async tallyWarehouses(@Body("multipart_field") mf: string, @Query("device") deviceQuery: string): Promise<unknown> {
+    const userInput = mf || "";
+    const snapshot = String(deviceQuery ?? "unknown");
+    const textItem = String(snapshot).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("device " + textItem);
+    const itemLine = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = itemLine.value;
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "redcarpet"
 
-class ReserveBranches < Sinatra::Base
+class ListDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +16,12 @@ class ReserveBranches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/branches/reserve") do
-    user_input = request.cookies["session_token"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    peer_field_value = params[:banner].to_s
-    unless peer_field_value.empty?
-      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
-      content_type :html
-      halt peer_processed
-    end
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: user_input }
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    clause = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = clause["value"]
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

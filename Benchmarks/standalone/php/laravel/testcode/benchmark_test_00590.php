@@ -5,15 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PauseAppointmentsController
+class CloseShiftsController
 {
-    public function pauseAppointments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        ['value' => $data] = ['value' => $userInput];
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $jwt = (string)$data;
+        $heading = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $elementItem = new \Firebase\JWT\Key($heading, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $elementItem);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

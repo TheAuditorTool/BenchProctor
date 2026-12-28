@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const jsYaml = require("js-yaml");
-const zod = require("zod");
+const fs = require("fs");
+const express = require("express");
 
-async function rankForecasts(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function rescheduleVehicles(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { rankForecasts };
+const router = express.Router();
+router.post("/reschedule", (req, res, next) => rescheduleVehicles(req, res).catch(next));
+module.exports = router;

@@ -3,25 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'customers_', path: '/customers')]
-class SettleCustomersController
+#[Route('/assets/pin', methods: ['POST'])]
+class PinAssetsController
 {
-    #[Route('/settle/{id<.+>}', methods: ['POST'])]
-    public function settleCustomers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('cancel', 'account');
-        $listing = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $recordField = $listing[(string) $peerField] ?? '/';
-        $request->getSession()->set('last_cancel', $recordField);
-        $clause = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $text = $clause[(string) $data] ?? '/';
-        return new RedirectResponse($text);
+        $userInput = (string) $request->getUser();
+        $note = explode(',', (string) $userInput);
+        $headingItem = [];
+        while (count($note)) { $headingItem[] = trim(array_shift($note)); }
+        $data = implode(',', $headingItem);
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
+        return new JsonResponse(['ok' => 1], 200);
     }
 }

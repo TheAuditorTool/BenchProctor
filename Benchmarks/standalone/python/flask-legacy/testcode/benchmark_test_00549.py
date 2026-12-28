@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import make_response
+from flask.views import MethodView
+import bcrypt
 from flask import request, jsonify
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def cancel_orders():
-    note = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    data = ' '.join(str(note).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+class RateVenues(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+        data = [cell for cell in [field_value, None] if cell is not None][0]
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

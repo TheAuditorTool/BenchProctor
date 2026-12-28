@@ -4,79 +4,44 @@ package testcode
 import (
 	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type SubmitEstimatesHandler struct{}
-
-func (SubmitEstimatesHandler) handle(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		record, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var fragmentCard []string
-		for record.Next() {
-			var paragraph string
-			if record.Scan(&paragraph) == nil {
-				fragmentCard = append(fragmentCard, paragraph)
-			}
-		}
-		record.Close()
-		sample, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || sample < 0 || sample >= len(fragmentCard) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		tile := fragmentCard[sample]
-		c.Header("X-Contract-Id", tile)
-	}
+func MergePrescriptions(c *gin.Context) {
 	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := xmlBody
+	text := string(rawBytes)
+	_ = validator.New().Var(text, "omitempty")
+	data := text
 	if len(data) > 1048576 {
 		data = data[:1048576]
 	}
-	memoBatch, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	var content []string
-	for memoBatch.Next() {
-		var caption string
-		if memoBatch.Scan(&caption) == nil {
-			content = append(content, caption)
-		}
-	}
-	memoBatch.Close()
-	sheet, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || sheet < 0 || sheet >= len(content) {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	noticeCard := content[sheet]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(noticeCard)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

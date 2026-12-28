@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 import subprocess
-import sys
 from flask import Blueprint, request, jsonify
-import json
 import re
-from pydantic import create_model
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("pause_reservations", __name__)
+bp = Blueprint("show_refunds", __name__)
 
 
-@bp.post("/reservations/pause")
-def pause_reservations():
-    requested = request.args.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+@bp.post("/show", endpoint="refunds_show")
+def show_refunds():
+    title = request.get_data(as_text=True)
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    if title:
+        data = title
+    else:
+        data = ''
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
-    passage = request.headers.get('X-Forwarded-For', '')
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    try:
-        data = json.loads(passage).get('value', passage)
-    except (json.JSONDecodeError, AttributeError):
-        data = passage
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    subprocess.run('echo ' + str(data), shell=True)
     return jsonify({"result": "success"})

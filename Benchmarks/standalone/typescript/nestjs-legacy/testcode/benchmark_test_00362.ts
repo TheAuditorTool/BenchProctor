@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +16,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DetailShiftsController {
-  @Post()
-  async detailShifts(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const piece = String(timezoneQuery ?? "UTC");
-    const topicCard = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(String(piece));
-    if (!topicCard.success) { throw new BadRequestException({error:"invalid"}); }
-    const portion = topicCard.data;
-    res.set("X-Timezone", portion);
-    const [data] = String(userInput).split(',');
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class AssignContractsController {
+  @RequestMapping({ path: "contracts/assign", method: RequestMethod.POST })
+  async assignContracts(@Body("variables") vars: { input?: string }, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const captionPage = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(captionPage)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", captionPage);
+    const fragmentSheet = String(userInput);
+    let data;
+    switch (fragmentSheet.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = fragmentSheet.normalize('NFC'); break;
+      default: data = fragmentSheet; break;
+    }
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
-
-@Module({ controllers: [DetailShiftsController] })
-export class DetailShiftsModule {}

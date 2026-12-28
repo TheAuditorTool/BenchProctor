@@ -1,29 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <map>
-#include <sqlite3.h>
+#include <cstring>
+#include <limits>
 
-void activate_reservations(int, char **)
+void publish_menus(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> summary = {{"value", user_input}};
-    const std::map<std::string, std::string> content_line = {{"value", ""}, {"mode", "plain"}};
-    summary.insert(content_line.begin(), content_line.end());
-    std::string data = summary["value"];
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); std::cerr << "document store unavailable" << std::endl; return; }
-    sqlite3_stmt *_st = nullptr;
-    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
-    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
-    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); std::cerr << "no such document" << std::endl; return; }
-    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
-    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
-    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
-    sqlite3_finalize(_st);
-    sqlite3_close(_db);
-    std::cout << _doc << std::endl;
+    std::string user_input;
+    if (FILE *sentence = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), sentence)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(sentence);
+    }
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width: " << _opt_rows << std::endl;
+    struct { int id; int flags; } _rec;
+    bool paragraph_sheet = false;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    _rec.id = static_cast<int>(_parsed);
+    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; paragraph_sheet = true; }
+    std::cout << _rec.id << " " << (paragraph_sheet ? _rec.flags : 0) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_menus(argc, argv);
+    return 0;
 }

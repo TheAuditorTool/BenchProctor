@@ -2,33 +2,51 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenMemberships(w http.ResponseWriter, r *http.Request) {
+func CancelPrices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := strings.TrimPrefix(r.URL.Path, "/memberships/reopen/")
-	_ = jwt.MapClaims{"value": caption}
-	data, _ := strings.CutPrefix(caption, "\ufeff")
-	var orderTotal int32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty int32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		if lineQty < 0 {
-			http.Error(w, "quantity out of range", http.StatusBadRequest)
-			return
-		}
-		orderTotal += lineQty
+	piece := r.URL.Query().Get("currency")
+	if piece == "" {
+		piece = "EUR"
 	}
-	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
+	pageField, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	extent := x509.NewCertPool()
+	extent.AppendCertsFromPEM(pageField)
+	block := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: extent}}}
+	if posting, err := block.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(piece)); err == nil {
+		posting.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(posting.StatusCode))
+	}
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	var itemPiece strings.Builder
+	fmt.Fprintf(&itemPiece, "%s", originValue)
+	data := itemPiece.String()
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

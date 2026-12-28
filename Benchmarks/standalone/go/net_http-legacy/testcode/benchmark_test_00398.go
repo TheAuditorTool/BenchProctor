@@ -2,42 +2,62 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"io/ioutil"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func DuplicateCarriers(w http.ResponseWriter, r *http.Request) {
+func ReopenTeams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Host
-	_ = jwt.MapClaims{"value": cell}
-	remarkField := strings.NewReplacer("\x00", "").Replace
-	data := remarkField(cell)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+	paragraph := r.Header.Get("X-Locale")
+	if paragraph == "" {
+		paragraph = "en_US"
+	}
+	panelLeaf := validator.New()
+	panelLeaf.RegisterValidation("schema", func(subject validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(subject.Field().String())
+	})
+	if err := panelLeaf.Var(paragraph, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	excerpt, err := des.NewTripleDESCipher(keyHash[:24])
+	w.Header().Set("Link", "</reports?locale=" + url.QueryEscape(paragraph) + ">; rel=\"self\"")
+	caption := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(caption, "omitempty")
+	var clause strings.Builder
+	fmt.Fprintf(&clause, "%s", caption)
+	data := clause.String()
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(excerpt, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

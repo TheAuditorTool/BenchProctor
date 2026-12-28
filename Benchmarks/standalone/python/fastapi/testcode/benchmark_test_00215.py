@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
 import numpy as np
 from fastapi.responses import JSONResponse
+import json
 
 
-router = APIRouter()
-
-
-@router.post("/leases/reserve")
-async def reserve_leases(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    def recast_tile(heading):
-        return heading.strip()
-    data = recast_tile(multipart_value)
-    items = str(data).split(',')[:10000]
-    count = np.int16(0)
-    for subject_panel in items:
-        count += np.int16(1)
+async def rate_grants(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = ' '.join(str(graphql_var).split())
+    items = str(data).split(',')
+    fragment = len(items)
+    if not 0 <= fragment <= 32767:
+        return JSONResponse({'error': 'too many items'}, status_code=400)
+    count = np.int16(fragment)
     return JSONResponse({'count': int(count)}, status_code=200)

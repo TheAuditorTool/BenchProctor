@@ -5,7 +5,7 @@ require "openssl"
 require "active_model"
 require "csv"
 
-class TrackWarrantiesController < ApplicationController
+class MergeReviewsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +13,25 @@ class TrackWarrantiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_warranties
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    { value: user_input } => { value: data }
-    peer_field_value = (request.headers["X-Note"] || "none").to_s
-    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
-    File.write("/var/app/exports/notes.csv", CSV.generate_line([peer_field_value]), mode: "a")
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+  def merge_reviews
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.headers["X-View"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    extent = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: data.to_s)
+    unless extent.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok", view: peer_field_value }
   end
 end

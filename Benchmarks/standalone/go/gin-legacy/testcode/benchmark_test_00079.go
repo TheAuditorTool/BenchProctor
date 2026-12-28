@@ -2,40 +2,55 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"log"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func PlanArticles(c *gin.Context) {
-	block := c.Query("id")
-	_ = (&yaml.Node{}).Encode(block)
-	data := strings.Join(strings.FieldsFunc(block, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	partBlock := c.GetHeader("X-View")
-	if partBlock == "" {
-		partBlock = "summary"
+func PauseEnrollments(c *gin.Context) {
+	fragment := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(fragment)
+	var draftTile strings.Builder
+	fmt.Fprintf(&draftTile, "%s", fragment)
+	data := draftTile.String()
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		quote := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(excerpt *jwt.Token) (interface{}, error) {
+			deviceSecret := quote[fmt.Sprint(excerpt.Header["kid"])]
+			if deviceSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(deviceSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	draft := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !draft.MatchString(partBlock) {
-		c.String(http.StatusBadRequest, "invalid input")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	log.Printf("request view=%s", partBlock)
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }
 
-func registerPlanArticles(r gin.IRouter) {
-	r.Group("/articles").POST("/plan", PlanArticles)
+func registerPauseEnrollments(r gin.IRouter) {
+	r.Group("/enrollments").POST("/pause", PauseEnrollments)
 }

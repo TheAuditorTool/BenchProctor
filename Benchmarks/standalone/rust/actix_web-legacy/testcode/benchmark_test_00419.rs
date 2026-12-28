@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(memo) = query.get("locale").cloned() {
-        static ITINERARY_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        if !ITINERARY_PAGE.is_match(&memo) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("locale={}", memo));
-    }
-    let draft_column = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn assign_leases(req: HttpRequest) -> HttpResponse {
+    let remark = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &draft_column });
-    let data = draft_column.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let mut listing = data.clone();
-    if listing.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        listing = format!("'{}", listing);
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = remark.chars().filter(|c| !invisible.contains(c)).collect();
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
     }
-    crate::shared::write_csv(&[&*listing, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

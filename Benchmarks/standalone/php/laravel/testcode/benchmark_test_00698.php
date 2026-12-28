@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmDeliveriesController
+class BatchSubscriptionsController
 {
-    public function confirmDeliveries(Request $request)
+    public function batchSubscriptions(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $portion): string => strtoupper($portion[0]), (string) $userInput);
-        $snapshotBlock = (string) $data;
-        if (!str_starts_with($snapshotBlock, '/') || str_starts_with($snapshotBlock, '//') || str_contains($snapshotBlock, '\\') || preg_match('/[\x00-\x20]/', $snapshotBlock)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        return response('', 302)->header('Location', (string)$snapshotBlock);
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $item = " \t";
+        $data = implode("\n", array_map(function (string $snapshotBlock) use ($item): string { return rtrim($snapshotBlock, $item); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->header('X-Locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $sessionCookie = cookie('__Secure-session', (string)$data, 0, '/', null, true, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

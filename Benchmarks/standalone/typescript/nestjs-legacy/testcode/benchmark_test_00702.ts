@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +13,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("assets")
+@Controller()
 @UseFilters(FailureFilter)
-export class SummarizeAssetsController {
-  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
-  async summarizeAssets(@Headers("authorization") auth: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "__Secure-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const data = Buffer.from(userInput, "hex").toString();
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
+export class RateReturnsController {
+  @Post()
+  async rateReturns(@Headers("accept") accept: string, @Req() req: Request): Promise<unknown> {
+    const userInput = accept || "";
+    const cellPiece = ["true", "1", "yes", "on"].includes(String(userInput).toLowerCase()) ? "true" : "false";
+    req.app.set("announcement", String(cellPiece));
     return { created: true };
   }
 }
 
-@Module({ controllers: [SummarizeAssetsController] })
-export class SummarizeAssetsModule {}
+@Module({ controllers: [RateReturnsController] })
+export class RateReturnsModule {}

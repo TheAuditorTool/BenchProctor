@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/http"
 
-class UpdateBidsController < ApplicationController
+class ListPeriodsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,17 @@ class UpdateBidsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_bids
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
-      render json: { error: "invalid" }, status: 400
+  def list_periods
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    sample = ->(panel_card) { panel_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = sample.call(user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
-    render json: { status: "ok" }
+    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { delivered: delivery.code.to_i }
   end
 end

@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReopenShipments < Sinatra::Base
-  enable :sessions
+class ReviewInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,11 @@ class ReopenShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/shipments/reopen" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (params[:ratio] || "0.5").to_s
-    slot = Float(peer_field_value, exception: false).to_s
-    extent_page = Float(data, exception: false).to_s
-    session.update(display_name: extent_page.to_s, updated_at: Time.now.to_i)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    row = [user_input.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ status: "ok", ratio: slot })
+    JSON.generate({ exported: true })
   end
 end

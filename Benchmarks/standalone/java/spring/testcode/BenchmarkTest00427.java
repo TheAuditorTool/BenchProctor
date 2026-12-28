@@ -28,23 +28,21 @@ public class BenchmarkTest00427 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/menus/prioritize/{*pathId}", method = RequestMethod.GET)
+    @RequestMapping(value = "/agreements/hold", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void prioritizeMenus(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-License");
+    public void holdAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pageLine = multipartField != null ? multipartField : "";
+        String data = pageLine;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getHeader("X-Format");
         if (sideRequested != null) {
-            String section = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-            response.addHeader("Link", "<" + section + ">; rel=\"prefetch\"");
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Format", sideRequested);
         }
-        String partStack = pathId.replaceFirst("^/", "");
-        String data = String.join(" ", partStack.split("[ \\t]+"));
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String element = java.net.URI.create(data).getHost();
-        boolean sheet = java.net.InetAddress.getByName(element).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(sheet));
+        String entryPanel = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + entryPanel + System.lineSeparator());
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

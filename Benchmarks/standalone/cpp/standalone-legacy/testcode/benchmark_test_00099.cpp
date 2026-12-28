@@ -2,16 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <openssl/md5.h>
+#include <unistd.h>
 
-void approve_appointments(int, char **)
+void schedule_shipments(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char _digest[16];
-    MD5(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char *element[] = { "/bin/echo", data.c_str(), nullptr };
+    execv("/bin/echo", const_cast<char *const *>(element));
+}
+
+int main(int argc, char **argv)
+{
+    schedule_shipments(argc, argv);
+    return 0;
 }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -14,6 +15,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00466 {
+    private static class VolumePiece {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public VolumePiece() {}
+        public VolumePiece(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,17 +41,17 @@ public class BenchmarkTest00466 {
         }
     }
 
-    private static String composeExtent(String v) { return v.strip(); }
-
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response ratePlans(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String block = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        String data = composeExtent(block);
-        int documentId = Integer.parseInt(data);
-        byte[] attachment = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/var/app/documents/" + documentId + ".pdf"));
-        return Response.ok(attachment, "application/pdf").build();
+    public Response estimateTransfers(@Valid VolumePiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        java.util.Map<String, String> phraseSheet = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        phraseSheet.putAll(java.util.Map.of("value", cell));
+        String data = phraseSheet.get("value");
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
+        return Response.ok(data + ",data\n", "text/csv").build();
     }
 }

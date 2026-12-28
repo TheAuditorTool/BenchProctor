@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, abort
-from flask import redirect
-from flask import request
-from marshmallow import Schema, fields
+import re
+from flask import request, jsonify
+from flask import render_template_string
+from flask import session
 
 
-bp = Blueprint("pause_quotes", __name__)
-
-
-@bp.post("/pause", endpoint="quotes_pause")
-def pause_quotes():
-    passage = request.headers.get('Referer', '')
-    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-    part_field = {'value': '', 'mode': 'plain'} | {'value': passage}
-    data = part_field['value']
-    abort(redirect(str(data)))
+def track_quotes(path_param):
+    text = path_param
+    data, _sep, _rest = str(text).partition('\x00')
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    session['locale'] = requested
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

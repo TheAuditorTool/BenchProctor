@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from lxml import etree
-from pydantic import BaseModel
+import random
+import string
 from fastapi.responses import JSONResponse
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class BookletRecord(BaseModel):
-    payload: str = ''
+def condense_part(passage):
+    def extend_row():
+        return passage.strip()
+    return extend_row
 
-async def confirm_clinics(request: Request, req: BookletRecord):
-    memo = req.payload
-    _request_doc = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    content_card = str(memo).split(',')
-    data = ' '.join(content_card)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def duplicate_jobs(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    block_group = condense_part(forwarded_host)
+    data = block_group()
+    chars = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

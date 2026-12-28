@@ -4,22 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'packages_', path: '/packages')]
-class CreatePackagesController
+class ArchiveArticlesController
 {
-    #[Route('/create', methods: ['POST'])]
-    public function createPackages(Request $request, EntityManagerInterface $em)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $field = " \t";
-        $data = implode("\n", array_map(function (string $headingTile) use ($field): string { return rtrim($headingTile, $field); }, explode("\n", (string) $userInput)));
-        $quote = (int)$data;
-        $passage = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$quote . '\'');
-        $memo = $passage->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($memo)], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($strip) => $strip !== null))[0];
+        $peerField = (string) $request->query->get('backup_code', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $paragraphUnit = bin2hex(random_bytes(16));
+        $slot = hash_init('sha384');
+        hash_update($slot, $paragraphUnit);
+        hash_update($slot, (string)$data);
+        $stored = $paragraphUnit . ':' . base64_encode(hash_final($slot, true));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

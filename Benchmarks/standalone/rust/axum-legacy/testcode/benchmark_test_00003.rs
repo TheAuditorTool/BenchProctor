@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn approve_deposits(headers: HeaderMap) -> impl IntoResponse {
-    let topic = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = if topic.len() <= 65_536 { topic.clone() } else { topic.chars().take(65_536).collect() };
-    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
-    ([("content-type", "text/html")], format!("<div>{}</div>", encoded)).into_response()
+pub async fn merge_campaigns(body: Bytes) -> impl IntoResponse {
+    let notice = url::form_urlencoded::parse(&body).filter(|(draft_unit, _)| draft_unit == "tag").map(|(_, element_batch)| element_batch.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, notice.as_bytes());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

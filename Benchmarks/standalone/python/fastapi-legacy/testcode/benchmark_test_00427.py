@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import io
+from fastapi.responses import StreamingResponse
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
 
+
+class BulletinRow(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/close")
-async def close_contracts(request: Request):
-    element = request.headers.get('origin', '')
-    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
-    data = f'{element!s}'
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.int32(0)
-    try:
-        with np.errstate(over='raise'):
-            for quantity in quantities:
-                total = total + np.int32(quantity)
-    except (FloatingPointError, OverflowError):
-        return JSONResponse({'error': 'total too large'}, status_code=400)
-    return JSONResponse({'total': int(total)}, status_code=200)
+@router.post("/bids/reconcile")
+async def reconcile_bids(request: Request, req: BulletinRow):
+    paragraph = req.payload
+    data = ' '.join(str(paragraph).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    summary_group = io.FileIO('/var/app/data/' + str(data))
+    return StreamingResponse(summary_group, media_type='application/octet-stream')

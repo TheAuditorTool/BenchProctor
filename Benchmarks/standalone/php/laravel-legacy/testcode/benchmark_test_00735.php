@@ -3,16 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferPackagesController
+class HoldSurveysController
 {
-    public function transferPackages(Request $request)
+    public function holdSurveys(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->cookie('session_token', '');
+        $item = [];
+        foreach (explode(',', (string) $userInput) as $fieldBatch) { $item[] = trim($fieldBatch); }
+        $data = implode(',', $item);
+        $peerField = (string) $request->query('unit', 'metric');
+        $clause = escapeshellarg((string)$peerField);
+        exec('logger -t unit -- ' . $clause);
+        $block = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $block);
+        $hosts = stream_get_contents($block[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

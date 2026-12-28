@@ -28,27 +28,15 @@ public class BenchmarkTest00393 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/vouchers/reopen", "/vouchers/reopen/"}, method = RequestMethod.POST, consumes = "text/plain")
-    public void reopenVouchers(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        StringBuilder tile = new StringBuilder();
-        tile.append(rawData);
-        String data = tile.toString();
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory sideStaxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-            sideStaxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            javax.xml.stream.XMLStreamReader sideStaxReader = sideStaxFactory.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (sideStaxReader.hasNext()) { if (sideStaxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(sideStaxReader.getText()); } }
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
-        }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/programs/suspend")
+    public void suspendPrograms(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String textItem = accept != null ? accept : "";
+        String data = java.util.Optional.ofNullable(textItem).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> textItem);
+        String chunkRow = org.owasp.encoder.Encode.forHtml(data);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(chunkRow);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

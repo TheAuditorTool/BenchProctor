@@ -2,65 +2,43 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"io/ioutil"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type SplitSuppliersHandler struct{}
-
-func (SplitSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RestoreLessons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	summaryItem := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(summaryItem)
-	heading := strings.Split(summaryItem, ",")
-	data := strings.Join(heading, " ")
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
-	}
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	detail, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	cellTile := detail.Value
+	_ = validator.New().Var(cellTile, "omitempty")
+	text, _ := hex.DecodeString(cellTile)
+	data := string(text)
+	memo := r.Header.Get("X-Theme")
+	if memo == "" {
+		memo = "classic"
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	summary := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !summary.MatchString(memo) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	w.Header().Set("X-Theme", memo)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSplitSuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("/suppliers/split", SplitSuppliersHandler{})
+func registerRestoreLessons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/lessons/restore", func(w http.ResponseWriter, r *http.Request) { RestoreLessons(w, r) })
 }

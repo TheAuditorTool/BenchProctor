@@ -4,25 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'parcels_', path: '/parcels')]
-class SuspendParcelsController
+class DuplicateRostersController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendParcels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = sprintf('%s', $userInput);
-        $snapshot = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($snapshot === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $portionPage = (string) $data;
-        $quote = strrpos($portionPage, '.');
-        $posting = $quote ? substr($portionPage, 0, $quote) : '';
-        $segment = rtrim(strtr(base64_encode(hash_hmac('sha256', $posting, $snapshot, true)), '+/', '-_'), '=');
-        if ($posting === '' || !hash_equals($segment, rtrim(substr($portionPage, $quote + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$posting);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        [$data] = explode("\0", (string) $userInput, 2);
+        $title = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%\\-]+$#D'])]);
+        if (count($title) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

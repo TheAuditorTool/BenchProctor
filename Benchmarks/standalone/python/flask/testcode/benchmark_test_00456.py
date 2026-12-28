@@ -1,25 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from flask import Blueprint, request, jsonify
-import secrets
+import urllib.parse
+from flask import Blueprint, make_response
+from flask import request, jsonify
 import jsonschema
-from app_runtime import db
 
 
-bp = Blueprint("update_seasons", __name__)
+class JournalSlip:
+    def __init__(self, memo):
+        self._raw = memo
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("transfer_trainings", __name__)
 
 
-@bp.post("/seasons/update")
-def update_seasons():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
+@bp.post("/trainings/transfer")
+def transfer_trainings():
+    requested = request.args.get('view', 'default')
+    excerpt_tile = request.headers.get('User-Agent', '')
+    _request_doc = {'value': excerpt_tile}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = str(auth_header).replace('\x00', '')
-    salt = os.urandom(16)
-    summary = hashlib.sha3_256(salt)
-    summary.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + summary.hexdigest()))
-    return jsonify({'username': username}), 201
+    excerpt_tile = _request_doc['value']
+    data = JournalSlip(excerpt_tile).value
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

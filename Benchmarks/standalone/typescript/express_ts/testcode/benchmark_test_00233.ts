@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import * as joi from "joi";
-import Database from "better-sqlite3";
+import * as stream from "node:stream";
 
-const finalizeCredits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+const resumeDepartments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const part = String(userInput).split(',').filter((postingExtent) => postingExtent.length > 0);
-  const data = part.join(' ');
-  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + data).all();
+  const [data] = String(userInput).split(',');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const item = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", item, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ accepted: true });
 }
 
-export default finalizeCredits;
+export default resumeDepartments;

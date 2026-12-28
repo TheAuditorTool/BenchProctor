@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import numpy as np
 from flask import request, jsonify
-from flask import session
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-class SuspendTours(MethodView):
-    def post(self):
-        subject = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-        data = '%s' % (subject,)
-        requested = request.args.get('visibility', 'own')
-        if requested == 'all' and session.get('role') != 'admin':
-            return jsonify({'error': 'forbidden'}), 403
-        session['visibility'] = requested
-        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-        return jsonify({'record': dict(record) if record else None}), 200
+def reassign_tasks():
+    title = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    match {'value': title}:
+        case {'value': data}:
+            pass
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return jsonify({'total': int(total)}), 200

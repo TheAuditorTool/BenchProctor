@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const joi = require("joi");
+const express = require("express");
 
-async function submitAssets(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+async function showVenues(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((snapshotLeaf) => snapshotLeaf.trim()).join(",");
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { submitAssets };
+const router = express.Router();
+router.post("/show", (req, res, next) => showVenues(req, res).catch(next));
+module.exports = router;

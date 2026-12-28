@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_warehouses(req: HttpRequest) -> HttpResponse {
-    let outline = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn list_claims(req: HttpRequest) -> HttpResponse {
+    let snapshot = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", outline).ok();
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let segment_row = actix_web::cookie::Cookie::build("timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
-    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
-    HttpResponse::Ok().cookie(_cookie).cookie(segment_row).json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &snapshot });
+    let data: String = snapshot.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| snapshot.clone());
+    let outline_lot = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", outline_lot)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/warehouses/rate", actix_web::web::post().to(rate_warehouses));
+    cfg.route("/claims/list", actix_web::web::post().to(list_claims));
 }

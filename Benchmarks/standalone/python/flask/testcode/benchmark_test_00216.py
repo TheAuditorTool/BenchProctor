@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import jwt
-from flask import request, jsonify
-from flask import session
-import jsonschema
+import ldap
+from flask import Blueprint, request, jsonify
+import os
+import re
+from pydantic import create_model
 
 
-class ReassignPledges(MethodView):
-    def post(self):
-        column = request.headers.get('Origin', '')
-        _request_doc = {'value': column}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        column = _request_doc['value']
-        data = ' '.join(str(column).split())
-        requested = request.args.get('device_token', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            session['device_token'] = requested
-        token = jwt.decode_complete(str(data), options={'verify_signature': False})
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+def rework_batch(block):
+    def adapt_part():
+        return block.strip()
+    return adapt_part
+
+bp = Blueprint("pause_dispatches", __name__)
+
+
+@bp.post("/pause", endpoint="dispatches_pause")
+def pause_dispatches():
+    element_entry = request.cookies.get('session_token', '')
+    element_entry = create_model('_RequestModel', value=(str | None, None))(value=element_entry).value
+    notice = rework_batch(element_entry)
+    data = notice()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})

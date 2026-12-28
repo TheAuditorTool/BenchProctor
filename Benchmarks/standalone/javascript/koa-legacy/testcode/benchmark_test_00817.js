@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const Router = require("@koa/router");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
+const zod = require("zod");
+const stream = require("node:stream");
 
-const rankGrants = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const channelParam = String(ctx.query.channel ?? "web");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((record) => fs.readFileSync(path.join("/etc/app/tls/certs", record))) }) });
-  const snapshotSlip = [];
-  for (const card of String(userInput).split(',')) { if (card !== '') { snapshotSlip.push(card); } }
-  const data = snapshotSlip.join(',');
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  ctx.body = { ack: true };
+const mergeBranches = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
 }
 
-const router = new Router();
-router.post("/rank", rankGrants);
-module.exports = router;
+module.exports = { mergeBranches };

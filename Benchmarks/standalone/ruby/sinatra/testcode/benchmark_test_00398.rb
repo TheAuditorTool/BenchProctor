@@ -4,8 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "erb"
+require "net/http"
 
-class UpdateRentals < Sinatra::Base
+class HoldPromotions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +19,17 @@ class UpdateRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
+  post Mustermann.new("/promotions/hold") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A[\w\s.,:=@\/-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    session[:last_tag] = peer_processed
+    panel = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    subject_group = panel.fetch(data.to_s, "https://api.intra.net/health")
+    text_lot = Net::HTTP.post(URI(subject_group.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ delivered: text_lot.code.to_i })
   end
 end

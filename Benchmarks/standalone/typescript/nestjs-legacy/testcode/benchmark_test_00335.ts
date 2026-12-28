@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "subscriptions", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockSubscriptionsController {
-  @Post("unlock")
-  async unlockSubscriptions(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const checkedPath = path.normalize(data);
-    fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class RankDriversController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async rankDrivers(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const page = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(page);
+    const userInput = page.value;
+    const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = payload.value;
+    const token = new URLSearchParams(String(data)).get("token")!.trim();
+    return { token };
   }
 }
+
+@Module({ controllers: [RankDriversController] })
+export class RankDriversModule {}

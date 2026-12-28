@@ -3,49 +3,28 @@ package testcode
 
 import (
 	"fmt"
-	"log"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackWishlists(w http.ResponseWriter, r *http.Request) {
-	sheet := r.Header.Get("X-Avatar")
-	if sheet == "" {
-		sheet = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	subjectPiece, err := url.Parse(sheet)
-	if err != nil || subjectPiece.User != nil || strings.ContainsAny(sheet, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+func HoldBudgets(w http.ResponseWriter, r *http.Request) {
+	_, listing, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	sentence := subjectPiece.Port()
-	if sentence == "" {
-		switch subjectPiece.Scheme {
-		case "https":
-			sentence = "443"
-		case "http":
-			sentence = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(subjectPiece.Scheme + "://" + subjectPiece.Hostname() + ":" + sentence) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	sentenceField := listing.Filename
+	_, _ = bson.Marshal(bson.M{"value": sentenceField})
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(sentenceField, claims); err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	log.Printf("request avatar=%s", sheet)
-	segment := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(segment)
-	var card strings.Builder
-	fmt.Fprintf(&card, "%s", segment)
-	data := card.String()
-	paragraphPanel := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	record, section := paragraphPanel[data]
-	if !section {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	http.Redirect(w, r, record, http.StatusFound)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func registerHoldBudgets(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /budgets/hold", func(w http.ResponseWriter, r *http.Request) { HoldBudgets(w, r) })
 }

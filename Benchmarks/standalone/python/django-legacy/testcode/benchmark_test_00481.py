@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
+from marshmallow import Schema, fields
 
 
-def prioritize_guests(request):
-    topic = request.body.decode('utf-8')
-    entries = {'value': topic}
-    data = entries.get('value', '')
-    requested = request.GET.get('page', '')
-    if requested:
-        try:
-            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-        except jsonschema.ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        request.session['page'] = requested
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return JsonResponse({"saved": True})
+def create_locations(request):
+    remark = request.COOKIES.get('session_token', '')
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    data = ' '.join(str(remark).split())
+    resp = JsonResponse({'status': 'ok'})
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

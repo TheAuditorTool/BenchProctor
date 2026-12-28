@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Post, Redirect, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
-import * as nodeUtil from "util";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "leads", scope: Scope.DEFAULT })
+@Controller("listings")
 @UseFilters(FailureFilter)
-export class ListLeadsController {
-  @Post("list")
-  async listLeads(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class ArchiveListingsController {
+  @Post("archive")
+  @UseInterceptors(FileInterceptor("file"))
+  @Redirect()
+  async archiveListings(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    return { url: data };
   }
 }

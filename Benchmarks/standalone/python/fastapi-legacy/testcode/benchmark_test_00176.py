@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
 
 
-async def price_warranties(request: Request, id: str):
-    detail = id
-    def lay_row(paragraph_slip):
-        return paragraph_slip.strip()
-    data = lay_row(detail)
-    snapshot = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(snapshot, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+async def publish_contracts(request: Request, id: str):
+    record = id
+    def unfold_slip(passage_strip):
+        return passage_strip.strip()
+    data = unfold_slip(record)
+    requested = request.query_params.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.session['zoom'] = requested
+    exec(str(data))
+    return {"updated": True}
+
+
+router.add_api_route("/contracts/publish/{id:path}", publish_contracts, methods=["POST"])

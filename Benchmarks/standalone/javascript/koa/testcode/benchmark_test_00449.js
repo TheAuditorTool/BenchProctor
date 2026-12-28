@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const zod = require("zod");
-const stream = require("node:stream");
+const { db } = require("./shared");
 
-const confirmDrivers = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = [];
-  for (const columnBatch of String(userInput).split(',')) { if (columnBatch !== '') { portion.push(columnBatch); } }
-  const data = portion.join(',');
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const detail = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", detail, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
+const restoreTimesheets = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:restoreTimesheets"])).rows[0]?.value ?? "");
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(userInput));
   ctx.body = { ack: true };
 }
 
-module.exports = { confirmDrivers };
+const storeRestoreTimesheets = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:restoreTimesheets", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { restoreTimesheets, storeRestoreTimesheets };

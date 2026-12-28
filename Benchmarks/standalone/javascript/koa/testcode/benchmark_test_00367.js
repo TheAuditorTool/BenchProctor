@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const childProcess = require("child_process");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const mergeRegistrations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const reassignDrivers = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(userInput), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+  const data = Buffer.from(userInput, "base64").toString();
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { mergeRegistrations };
+const router = new Router();
+router.post("/reassign", reassignDrivers);
+module.exports = router;

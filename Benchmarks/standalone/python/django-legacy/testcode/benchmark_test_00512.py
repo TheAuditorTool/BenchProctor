@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from marshmallow import Schema, fields
-from django.contrib.auth.models import User
+import xml.etree.ElementTree as ET
+import json
+from pydantic import create_model
 
 
-def prioritize_forecasts(request):
-    detail = request.GET.get('id', '')
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    data = '{}'.format(detail)
-    User.objects.filter(id=data).first()
-    return JsonResponse({"saved": True})
+def reschedule_batches(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = str(json_value).replace('\x00', '')
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)
+
+
+urlpatterns = [
+    path("batches/reschedule", reschedule_batches, name="batches-reschedule"),
+]

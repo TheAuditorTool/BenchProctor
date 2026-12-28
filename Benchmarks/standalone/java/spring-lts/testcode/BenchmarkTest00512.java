@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,15 +28,17 @@ public class BenchmarkTest00512 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/rentals/summarize", method = RequestMethod.GET)
+    @RequestMapping(value = "/teams/assign", method = RequestMethod.POST, consumes = "application/xml")
     @ResponseBody
-    public void summarizeRentals(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(page);
-        String data = String.format("%.65536s", page);
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    public void assignTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        String data = cell.substring(0, Math.min(cell.length(), 1048576));
+        java.util.List<String> draftExtent = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(draftExtent);
+        String note = String.join("", draftExtent.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + note);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

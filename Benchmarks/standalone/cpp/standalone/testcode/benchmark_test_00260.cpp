@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <functional>
+#include <cstdio>
+#include <cstdlib>
+#include <regex>
 
-struct CacheEntry { const char *label; };
-
-void transfer_shipments(int argc, char **argv)
+void reschedule_benefits(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "locale: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input;
-    std::getline(std::cin, user_input);
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    delete[] _name;
-    std::cout << _entry.label << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type content = 1048576;
+    auto notice_unit = [content](const std::string &text) { return text.size() > content ? text.substr(0, content) : text; };
+    std::string data = notice_unit(user_input);
+    std::string piece = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::string _script = std::string("getent hosts -- ") + piece + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_benefits(argc, argv);
+    return 0;
 }

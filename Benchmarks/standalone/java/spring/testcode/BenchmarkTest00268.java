@@ -28,17 +28,17 @@ public class BenchmarkTest00268 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/projects/summarize", consumes="application/xml")
-    public void summarizeProjects(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = xmlBody;
-        String data = java.util.stream.Stream.of(notice, "default").filter(rowSheet -> !rowSheet.isBlank()).findFirst().orElse("");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    @PostMapping(value = {"/memberships/hold", "/memberships/hold/"}, consumes = "text/plain")
+    public void holdMemberships(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(element), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException storageIssue) { data = element; }
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        ProcessBuilder topicEntry = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
+        topicEntry.redirectErrorStream(true);
+        topicEntry.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

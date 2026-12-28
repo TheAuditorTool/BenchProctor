@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "open3"
 
-class PrioritizeDonations < Sinatra::Base
+class TrackRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,18 @@ class PrioritizeDonations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/donations/prioritize" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    unless user_input =~ /^[a-zA-Z0-9_.%]+$/
+  post Mustermann.new("/rentals/track") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    system("echo " + user_input)
+    Open3.capture2e("echo " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

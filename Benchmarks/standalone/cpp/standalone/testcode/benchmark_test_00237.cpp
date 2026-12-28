@@ -1,35 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <filesystem>
+#include <climits>
 
-void prioritize_carriers(int, char **)
+void activate_leases(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const char *_opt_env = std::getenv("QUERY_STRING");
     const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "locale=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string::size_type snapshot = user_input.size();
-    while (snapshot > 0 && (user_input[snapshot - 1] == ' ' || user_input[snapshot - 1] == '\t')) --snapshot;
-    std::string data = user_input.substr(0, snapshot);
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char cell[PATH_MAX];
+    if (realpath(_opt_path.c_str(), cell) && std::string(cell).rfind("/var/app/data/", 0) == 0) std::cout << "showing listing " << cell << std::endl;
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int heading_unit = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(heading_unit > 0 ? static_cast<std::string::size_type>(heading_unit) : 0, '\0');
+    if (heading_unit > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string column = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
+    std::remove(column.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    activate_leases(argc, argv);
+    return 0;
 }

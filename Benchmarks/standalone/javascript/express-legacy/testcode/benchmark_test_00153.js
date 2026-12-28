@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const express = require("express");
 
-async function estimateReservations(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const slot = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(slot))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", slot);
-  const data = String(userInput).replace(/\u0000/g, "");
-  console.info("user action: " + String(data));
+async function listProducts(req, res) {
+  const requestValue = req.params.id || "";
+  const listing = zod.z.string().safeParse(requestValue);
+  const userInput = listing.success ? listing.data : requestValue;
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { estimateReservations };
+const router = express.Router();
+router.post("/list/:id", (req, res, next) => listProducts(req, res).catch(next));
+module.exports = router;

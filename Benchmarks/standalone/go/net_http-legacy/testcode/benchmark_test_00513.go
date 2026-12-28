@@ -2,33 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io/ioutil"
+	"context"
 	"net/http"
-	"strings"
+	"net/mail"
+
+	"gopkg.in/yaml.v3"
 )
 
-func PlanPatients(w http.ResponseWriter, r *http.Request) {
+type BatchPricesHandler struct{}
+
+func (BatchPricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	excerptField := string(column)
-	entry := strings.Split(excerptField, ",")
-	data := strings.Join(entry, " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	sheet := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(sheet)
+	quotePage := context.WithValue(context.Background(), ctxKey("request_value"), sheet)
+	data, _ := quotePage.Value(ctxKey("request_value")).(string)
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+}
+
+func registerBatchPrices(serveMux *http.ServeMux) {
+	serveMux.Handle("/prices/batch", BatchPricesHandler{})
 }

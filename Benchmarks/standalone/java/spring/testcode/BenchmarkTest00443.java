@@ -28,18 +28,18 @@ public class BenchmarkTest00443 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String condenseGroup(String v) { return v.strip(); }
-
-    @GetMapping("/teams/reconcile")
-    public void reconcileTeams(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = sessionToken != null ? sessionToken : "";
-        String data = condenseGroup(subject);
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException lookupFault) { response.sendError(400); return; }
-        var cardStrip = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int recordCount = cardStrip;
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    @RequestMapping(path = {"/reviews/reopen", "/reviews/reopen/"}, method = RequestMethod.GET)
+    public void reopenReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        java.util.Map.Entry<String, Boolean> memoLeaf = part.startsWith("\uFEFF") ? java.util.Map.entry(part.substring(1), true) : java.util.Map.entry(part, false);
+        String data = memoLeaf.getValue() ? memoLeaf.getKey().strip() : memoLeaf.getKey();
+        long snapshot = 0;
+        int remark = Integer.parseInt(data);
+        for (int card = 0; card < 24; card++) { snapshot += remark; }
+        if (snapshot < Integer.MIN_VALUE || snapshot > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
+        if (snapshot > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(snapshot));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,30 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReconcileAllocationsHandler struct{}
-
-func (ReconcileAllocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	extent := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": extent})
-	data, _ := strings.CutPrefix(extent, "\ufeff")
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		if recipientCount == maxRecipients {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
+func TransferTimesheets(w http.ResponseWriter, r *http.Request) {
+	strip := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(strip, "omitempty")
+	data := fmt.Sprintf("%.65536s", strip)
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
 			return
 		}
-		recipientCount++
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
-}
-
-func registerReconcileAllocations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /allocations/reconcile/{id}", ReconcileAllocationsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

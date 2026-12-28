@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/md5.h>
+#include <cstdio>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-struct VolumeBatch { virtual std::string compose_piece() const = 0; virtual ~VolumeBatch() = default; };
-struct VolumeLot : VolumeBatch { std::string caption; explicit VolumeLot(const std::string &slot_block) : caption(slot_block) {} std::string compose_piece() const override { return caption; } };
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
 
-void activate_leases(const httplib::Request &req, httplib::Response &res)
+void activate_warranties(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    VolumeLot entry(user_input);
-    const VolumeBatch &detail = entry;
-    std::string data = detail.compose_piece();
-    MD5_CTX clause;
-    unsigned char _digest[16];
-    MD5_Init(&clause);
-    MD5_Update(&clause, data.data(), data.size());
-    MD5_Final(_digest, &clause);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.form.get_file("upload").content;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_activate_warranties(httplib::Server &svr)
+{
+    svr.Post("/warranties/activate", [](const httplib::Request &req, httplib::Response &res) { activate_warranties(req, res); });
 }

@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-import bcrypt
+import random
 from flask import request, jsonify
-import secrets
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def confirm_kits():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = '{}'.format(field_value)
-    requested = request.args.get('recovery_code', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return jsonify({'username': username}), 201
+def settle_agreements():
+    chunk = request.headers.get('X-Forwarded-Host', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    quote_stack = []
+    for token in str(chunk).split(','):
+        quote_stack.append(token.strip())
+    data = ','.join(quote_stack)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/kits/confirm", view_func=confirm_kits, methods=["POST"])
+    app.add_url_rule("/agreements/settle", view_func=settle_agreements, methods=["POST"])

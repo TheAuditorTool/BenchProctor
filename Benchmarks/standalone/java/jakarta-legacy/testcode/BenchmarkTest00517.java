@@ -34,18 +34,14 @@ public class BenchmarkTest00517 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settlePrescriptions(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        String data;
-        switch (pathValue.isEmpty() ? '\0' : pathValue.charAt(0)) {
-            case '\uFEFF': data = pathValue.substring(1); break;
-            case ' ': case '\t': data = pathValue.strip(); break;
-            default: data = pathValue; break;
-        }
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
+    public Response batchAgreements(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        java.io.StringWriter textUnit = new java.io.StringWriter();
+        new java.io.PrintWriter(textUnit).printf("%s", field);
+        String data = textUnit.toString();
         request.getServletContext().setAttribute("siteBanner", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

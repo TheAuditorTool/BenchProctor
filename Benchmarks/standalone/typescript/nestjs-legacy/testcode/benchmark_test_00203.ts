@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +13,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "grants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileBenefitsController {
-  @RequestMapping({ path: "benefits/reconcile/:id", method: RequestMethod.POST })
-  async reconcileBenefits(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const [data] = String(userInput).split(',');
-    crypto.createHash("blake2b512").update(data).digest("hex");
-    return { created: true };
+export class DuplicateGrantsController {
+  @Post("duplicate")
+  async duplicateGrants(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+    return { token };
   }
 }

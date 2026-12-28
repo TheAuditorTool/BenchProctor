@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-from pathlib import Path
-from flask import request, jsonify
+import ctypes
+from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
 
 
-def review_courses():
-    quote = request.headers.get('X-Forwarded-Host', '')
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    data = ','.join(map(str.strip, str(quote).split(',')))
-    detail_line = Path('/var/app/data').resolve()
-    checked_path = (detail_line / data).resolve()
-    if detail_line not in checked_path.parents:
-        return jsonify({'error': 'forbidden'}), 403
-    shutil.copy(checked_path, '/var/app/exports/')
-    return jsonify({"result": "success"})
+bp = Blueprint("reserve_invoices", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/courses/review", view_func=review_courses, methods=["POST"])
+@bp.post("/reserve", endpoint="invoices_reserve")
+def reserve_invoices():
+    item = request.cookies.get('session_token', '')
+    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+    data = str(item).replace('\x00', '')
+    try:
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    count = int(data)
+    records = ctypes.create_string_buffer(min(count, 65536) * 64)
+    return jsonify({'allocated': len(records)}), 200

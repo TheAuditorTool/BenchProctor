@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReconcileFulfillmentsController
+class LockAssetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $fragment = explode(',', $userInput);
-        $data = implode(' ', $fragment);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
+        $userInput = $request->json('payload', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = array_values(array_filter([$userInput, null], fn ($detail) => $detail !== null))[0];
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

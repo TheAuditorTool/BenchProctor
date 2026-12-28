@@ -1,35 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from itsdangerous import URLSafeSerializer
-from fastapi.responses import JSONResponse
 import jwt
+import os
+from fastapi.responses import JSONResponse
+import re
+from app_runtime import db
 
-
-class LogbookRow:
-    def __init__(self, panel):
-        self._raw = panel
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def rank_patients(request: Request):
-    requested = request.query_params.get('device_token', '')
+@router.api_route("/purchases/restore", methods=["POST"])
+async def restore_purchases(request: Request):
+    subject = (await request.body()).decode('utf-8')
+    data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
+    requested = request.query_params.get('badge', '')
     if requested:
-        item_extent = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + item_extent + '.pub') as fh:
+        content_page = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + content_page + '.pub') as fh:
             requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['device_token'] = requested
-    host_value = request.headers.get('host', '')
-    data = LogbookRow(host_value).value
-    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
-
-
-router.add_api_route("/patients/rank", rank_patients, methods=["POST"])
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

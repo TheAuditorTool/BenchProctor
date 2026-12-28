@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <map>
+#include <cstring>
+#include <algorithm>
 
-void show_transfers(int argc, char **argv)
+struct ContactRecord { const char *name; const char *email; };
+
+void create_lots(int, char **)
 {
-    std::string _opt = (argc > 3) ? argv[3] : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: __Secure-sort=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> posting = {{"value", user_input}};
-    const std::map<std::string, std::string> paragraph_sheet = {{"value", ""}, {"mode", "plain"}};
-    posting.insert(paragraph_sheet.begin(), paragraph_sheet.end());
-    std::string data = posting["value"];
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    std::puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    create_lots(argc, argv);
+    return 0;
 }

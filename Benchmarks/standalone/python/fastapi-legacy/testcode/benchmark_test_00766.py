@@ -1,31 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import re
-import jsonschema
+import requests
+from pydantic import create_model
 
-
-class PortfolioEntry:
-    def __init__(self, field):
-        self._raw = field
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_deposits(request: Request):
-    requested = request.query_params.get('archived', '')
+@router.post("/restore")
+async def restore_periods(request: Request):
+    column = request.headers.get('accept', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data = ' '.join(str(column).split())
+    requested = request.query_params.get('currency', '')
     if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    passage_leaf = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': passage_leaf}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage_leaf = _request_doc['value']
-    data = PortfolioEntry(passage_leaf).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    exec(str(data))
-    return {"updated": True, "archived": requested}
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
+        request.session['currency'] = requested
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return {"updated": True}

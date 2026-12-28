@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn resume_tenants(req: HttpRequest) -> HttpResponse {
-    let panel = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
-    let data: String = panel.chars().take(1_048_576).collect();
-    let sheet_record = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    crate::shared::store_session("data", &sheet_record);
+pub async fn summarize_accounts(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let panel = {
+        let mut posting_strip = String::new();
+        if let Some(Ok(mut column)) = payload.next().await {
+            let mut note: Vec<u8> = Vec::new();
+            while let Some(Ok(sample)) = column.next().await {
+                note.extend_from_slice(&sample);
+            }
+            posting_strip = String::from_utf8_lossy(&note).to_string();
+        }
+        posting_strip
+    };
+    static CATALOG_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = CATALOG_UNIT.captures(&panel).and_then(|memo_field| memo_field.get(1)).map(|block| block.as_str().to_string()).unwrap_or_default();
+    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Some(clause_extent) = quantity.checked_mul(129_999) else { return HttpResponse::BadRequest().finish(); };
+    let mut strip_piece = [0u8; 12];
+    strip_piece[..4].copy_from_slice(b"SETL");
+    strip_piece[4..8].copy_from_slice(&clause_extent.to_be_bytes());
+    strip_piece[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(strip_piece));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

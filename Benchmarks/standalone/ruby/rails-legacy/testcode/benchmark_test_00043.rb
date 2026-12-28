@@ -2,12 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "open-uri"
+require "net/http"
 
-class RateCustomersController < ApplicationController
+class HoldTripsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,12 +13,22 @@ class RateCustomersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_customers
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    title = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    element_lot = ActiveSupport::MessageEncryptor.new(title, cipher: "des-ede3-cbc")
-    sealed = element_lot.encrypt_and_sign(user_input.to_s)
-    render json: { sealed: sealed }
+  def hold_trips
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:hold_trips"]))).to_s
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    render json: { region: peer_listing.bytesize, status: status }
+  end
+
+  def store_hold_trips
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:hold_trips", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

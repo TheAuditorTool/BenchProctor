@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/invoices")
+@RequestMapping("/deliveries")
 @Validated
 public class BenchmarkTest00460 {
+    private static class TabletUnit {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public TabletUnit() {}
+        public TabletUnit(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,16 +36,17 @@ public class BenchmarkTest00460 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reconcile", name = "invoices.reconcile")
-    public void reconcileInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detail = accept != null ? accept : "";
-        java.io.StringWriter noticeEntry = new java.io.StringWriter();
-        new java.io.PrintWriter(noticeEntry).printf("%s", detail);
-        String data = noticeEntry.toString();
-        ProcessBuilder fragment = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        fragment.redirectErrorStream(true);
-        fragment.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/summarize", name = "deliveries.summarize")
+    public void summarizeDeliveries(@Valid @RequestBody TabletUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        String data = String.join(" ", extent.split("[ \\t]+"));
+        java.util.Map<String, String> listingBlock = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String fieldUnit = listingBlock.get(data);
+        if (fieldUnit == null) { response.sendError(400, "unknown destination"); return; }
+        String listingSlip = fieldUnit.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + listingSlip);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

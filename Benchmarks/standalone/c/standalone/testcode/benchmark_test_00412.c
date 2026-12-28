@@ -6,26 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-static const char *derive_part(const char *extent) { while (*extent == ' ') extent++; return extent; }
-
-void pin_itineraries(int argc, char **argv)
+void prioritize_warranties(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = getenv("APP_LOCALE");
-    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    const char *data = derive_part(user_input);
-    openlog("app", LOG_PID, LOG_USER);
-    static const char *const item_unit[] = { "Notice: %s", "Hinweis: %s" };
-    const char *phrase = getenv("APP_LOCALE");
-    const char *passage = item_unit[phrase != NULL && strncmp(phrase, "de", 2) == 0];
-    syslog(LOG_NOTICE, passage, data);
-    closelog();
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    char _msg[256];
+    char excerpt[512];
+    size_t element_card = 0;
+    for (const char *outline = data; *outline != '\0' && element_card + 2 < sizeof(excerpt); ++outline) { if (*outline == '%') excerpt[element_card++] = '%'; excerpt[element_card++] = *outline; }
+    excerpt[element_card] = '\0';
+    snprintf(_msg, sizeof(_msg), excerpt);
+    puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_warranties(argc, argv);
+    return 0;
 }

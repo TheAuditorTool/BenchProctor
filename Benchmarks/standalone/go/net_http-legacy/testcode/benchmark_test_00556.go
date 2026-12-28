@@ -2,49 +2,51 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"os/exec"
 	"regexp"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type SplitInstallmentsHandler struct{}
+type SplitBenefitsHandler struct{}
 
-func (SplitInstallmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (SplitBenefitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	field, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	remark := reqBody.Payload
-	_ = jwt.MapClaims{"value": remark}
-	var postingRecord bytes.Buffer
-	postingRecord.WriteString(remark)
-	data := postingRecord.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	captionLeaf := string(field)
+	_ = (&yaml.Node{}).Encode(captionLeaf)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, captionLeaf)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(usage)
 }
 
-func registerSplitInstallments(serveMux *http.ServeMux) {
-	serveMux.Handle("/installments/split", SplitInstallmentsHandler{})
+func registerSplitBenefits(serveMux *http.ServeMux) {
+	serveMux.Handle("/benefits/split", SplitBenefitsHandler{})
 }

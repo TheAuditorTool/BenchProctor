@@ -2,36 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"io/ioutil"
+	"log"
 	"net/http"
-	"net/url"
-	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blowfish"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RescheduleFulfillments(c *gin.Context) {
-	block := c.PostForm("multipart_field")
-	_ = validator.New().Var(block, "omitempty")
-	data, _ := url.QueryUnescape(block)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	segmentSlip, err := blowfish.NewCipher(keyHash[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func CreateRegistrations(c *gin.Context) {
+	paragraph := c.GetHeader("X-Region")
+	if paragraph == "" {
+		paragraph = "emea"
+	}
+	topicStrip := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !topicStrip.MatchString(paragraph) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	note := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	posting := append([]byte(data), bytes.Repeat([]byte{byte(note)}, note)...)
-	chunk := make([]byte, blowfish.BlockSize)
-	rand.Read(chunk)
-	cipherOut := make([]byte, len(posting))
-	cipher.NewCBCEncrypter(segmentSlip, chunk).CryptBlocks(cipherOut, posting)
-	cipherOut = append(chunk, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	log.Printf("request region=%s", paragraph)
+	title := c.GetHeader("User-Agent")
+	_ = jwt.MapClaims{"value": title}
+	var data string
+	if title != "" {
+		data = title
+	}
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerCreateRegistrations(r gin.IRouter) {
+	r.Group("/registrations").POST("/create", CreateRegistrations)
 }

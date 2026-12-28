@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/vehicles")
 @Validated
 public class BenchmarkTest00006 {
     @InitBinder
@@ -28,17 +29,14 @@ public class BenchmarkTest00006 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/quotes/hold")
-    public void holdQuotes(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = xForwardedFor != null ? xForwardedFor : "";
-        java.util.Map<String, String> memoPage = java.util.Map.of("value", element);
-        String data = memoPage.getOrDefault("value", "");
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher piece = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        piece.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject block = new javax.crypto.SealedObject(data, piece);
-        response.setHeader("X-Sealed-With", block.getAlgorithm());
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/reserve", name = "vehicles.reserve", consumes = "text/plain")
+    public void reserveVehicles(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        java.net.URI parsed = java.net.URI.create(block);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        response.sendRedirect(block);
     }
 }

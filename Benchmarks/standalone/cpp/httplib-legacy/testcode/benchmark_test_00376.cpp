@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <map>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void update_menus(const httplib::Request &req, httplib::Response &res)
+void pause_jobs(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    static const std::regex summary("^[a-zA-Z0-9 _.#~\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, summary) ? _opt : std::string("default");
-    std::cout << "sort order=" << _opt_kept << '\n';
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string detail_unit = std::string("/var/app/data/") + data;
-    std::remove(detail_unit.c_str());
+    std::string user_input = req.body;
+    std::map<std::string, std::string> notice = {{"value", user_input}};
+    const std::map<std::string, std::string> piece_extent = {{"value", ""}, {"mode", "plain"}};
+    notice.insert(piece_extent.begin(), piece_extent.end());
+    std::string data = notice["value"];
+    EVP_MD_CTX *card = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int page = 0;
+    EVP_DigestInit_ex(card, EVP_blake2b512(), nullptr);
+    EVP_DigestUpdate(card, data.data(), data.size());
+    EVP_DigestFinal_ex(card, _digest, &page);
+    EVP_MD_CTX_free(card);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

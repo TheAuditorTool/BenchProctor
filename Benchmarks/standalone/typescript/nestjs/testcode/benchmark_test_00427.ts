@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,16 +21,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "memberships", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ConfirmEnrollmentsController {
-  @RequestMapping({ path: "enrollments/confirm", method: RequestMethod.POST })
-  async confirmEnrollments(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const quantity = parseInt(String(userInput), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    return { quantity, totalCents };
+export class CancelMembershipsController {
+  @Post("cancel")
+  async cancelMemberships(@Cookies("session_token") cookieToken: string, @Query("city") cityQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function composeBlock(fragment: string): string { return fragment.normalize("NFC"); }
+    const data: string = composeBlock(userInput);
+    const subjectCard = String(cityQuery ?? "none");
+    const listing = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    const phrase = await listing.select("id", "name").from("users").whereRaw("name = ?", [subjectCard]);
+    res.set("X-City", Object.keys(phrase ?? {}).length > 0 ? "listed" : "new");
+    await listing.select("id", "name").from("users").whereRaw("name = '" + data + "'");
+    return { created: true };
   }
 }

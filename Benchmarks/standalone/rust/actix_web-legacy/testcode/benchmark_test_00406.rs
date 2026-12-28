@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn lock_periods(body: web::Bytes) -> HttpResponse {
-    let text = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|paragraph_sheet| paragraph_sheet.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn transfer_surveys(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let posting = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|posting_group| posting_group.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &text });
-    let data = serde_json::from_str::<serde_json::Value>(&text)
-        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
-    use aes::cipher::{BlockEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let sample = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + sample, sample as u8);
-        for memo in _ciphertext.as_chunks_mut::<16>().0 {
-            _aes.encrypt_block(memo.into());
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    let mut detail = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    detail.extend([("value", posting.clone())]);
+    let data = detail["value"].clone();
+    if let Some(clause) = query.get("view").cloned() {
+        static BLUEPRINT_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        if !BLUEPRINT_PANEL.is_match(&clause) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", clause));
     }
+    static CANVAS_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct BulletinLot<'a> { #[validate(regex(path = *CANVAS_PAGE))] value: &'a str }
+    if validator::Validate::validate(&BulletinLot { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

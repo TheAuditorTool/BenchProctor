@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockReceiptsController
+class RescheduleWarehousesController
 {
-    public function __invoke(Request $request)
+    public function rescheduleWarehouses(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = (string) $request->getUser();
+        $data = str_replace("\0", '', $userInput);
+        $note = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $note . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

@@ -5,16 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ReschedulePartnersController
+class TrackPayoutsController
 {
-    public function __invoke(Request $request)
+    public function trackPayouts(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $caption = realpath('/var/app/data/' . $data);
-        if ($caption === false || strpos($caption, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $content = file_get_contents($caption);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $part);
+        unserialize($data);
+        return new JsonResponse(["committed" => true]);
     }
 }

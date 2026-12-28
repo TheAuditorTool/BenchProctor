@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/rentals")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00266 {
 
@@ -33,26 +34,21 @@ public class BenchmarkTest00266 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @GET
+    @Path("/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleReviews(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        java.util.Map<String, String> panelField = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        panelField.putAll(java.util.Map.of("value", slot));
-        String data = panelField.get("value");
-        String sideRequested = request.getParameter("format");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-            response.setHeader("X-Format", sideRequested);
-        }
-        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response closeRentals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] field = new byte[12]; new java.security.SecureRandom().nextBytes(field);
+        org.bouncycastle.crypto.modes.GCMModeCipher slotBlock = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        slotBlock.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, field));
+        byte[] plain = forwardedHostValue.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[slotBlock.getOutputSize(plain.length)];
+        int excerpt = slotBlock.processBytes(plain, 0, plain.length, sealed, 0);
+        excerpt += slotBlock.doFinal(sealed, excerpt);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, excerpt)));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

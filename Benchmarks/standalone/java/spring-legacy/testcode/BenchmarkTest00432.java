@@ -28,13 +28,14 @@ public class BenchmarkTest00432 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/pledges/unlock", "/pledges/unlock/"}, method = RequestMethod.GET)
-    public void unlockPledges(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        java.util.Map<String, String> draftLeaf = java.util.Map.of("value", block);
-        String data = draftLeaf.getOrDefault("value", "");
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
+    private static String collectSlip(String v) { return v.strip(); }
+
+    @GetMapping({"/carts/rank", "/carts/rank/"})
+    public void rankCarts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data = collectSlip(posting);
+        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
         response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

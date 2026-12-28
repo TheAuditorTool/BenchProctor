@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import uuid
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import hashlib
+from fastapi import Request
+from pydantic import create_model
 from app_runtime import db
 
 
-class RegisterUnit(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.post("/detail")
-async def detail_kits(request: Request, req: RegisterUnit):
-    remark = req.payload
-    data, subject_strip, chunk = str(remark).partition('\x00')
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+async def summarize_proposals(request: Request):
+    sheet = request.headers.get('host', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = '{}'.format(sheet)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return {"updated": True}

@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import io
-from marshmallow import Schema, fields
+from lxml import etree
+import re
+from pydantic import create_model
 
 
-def resolve_field(extent):
-    def deliver_record():
-        return extent.strip()
-    return deliver_record
-
-def list_vendors(request):
-    block_card = request.META.get('HTTP_HOST', '')
-    block_card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block_card})['value']
-    text = resolve_field(block_card)
-    data = text()
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha256').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("vendors/list", list_vendors, name="vendors-list"),
-]
+def rank_programs(request):
+    memo = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = str(memo).replace('\x00', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

@@ -11,13 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00225 {
-    private static class PamphletLot {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public PamphletLot() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -38,20 +34,17 @@ public class BenchmarkTest00225 {
         }
     }
 
-    @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/inspections/plan")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeLoans(PamphletLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = strip;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        int tileRecord = Integer.parseInt(data);
-        int notice;
-        try { notice = Math.multiplyExact(tileRecord, 512); }
-        catch (ArithmeticException updateException) { return Response.status(422).entity("export too large").build(); }
-        java.nio.ByteBuffer remark = java.nio.ByteBuffer.allocate(notice);
-        response.setHeader("X-Export-Capacity", String.valueOf(remark.capacity()));
+    public Response planInspections(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        String data = java.net.URLDecoder.decode(piece, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> cellPart = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String panel = java.util.Optional.ofNullable(cellPart.get(data)).orElse("https://us-east.api.svc.local");
+        boolean element = panel.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(element));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

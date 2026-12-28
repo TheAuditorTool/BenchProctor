@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn merge_leads(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = display_name.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| display_name.clone());
-    static LAYOUT_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !LAYOUT_ENTRY.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    eprintln!("User action: {}", data);
+pub async fn schedule_facilities(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let element = path_id.into_inner();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &element });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", element).ok();
+    if let Some(sheet_item) = query.get("view").cloned() {
+        static PATTERN_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+        if !PATTERN_RECORD.is_match(&sheet_item) { return HttpResponse::BadRequest().finish(); }
+        log::info!("view set to {}", sheet_item);
+    }
+    static PATTERN_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PATTERN_STACK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::store_session("data", &data);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const Router = require("@koa/router");
 
-const trackPlans = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (replyIssue) { data = String(userInput); }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const showDeliveries = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  ctx.body = { ack: true };
 }
 
-module.exports = trackPlans;
+const router = new Router();
+router.post("/show", showDeliveries);
+module.exports = router;

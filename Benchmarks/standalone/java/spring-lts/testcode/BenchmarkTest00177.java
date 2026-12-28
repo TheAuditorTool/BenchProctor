@@ -28,25 +28,28 @@ public class BenchmarkTest00177 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/bookings/publish")
-    public void publishBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(block), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException taskFailure) { data = block; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("footnote"), "Overview");
-        org.owasp.html.PolicyFactory panelGroup = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
-        String excerpt = panelGroup.sanitize(sideRequested);
-        response.setHeader("X-Footnote-Length", String.valueOf(excerpt.length()));
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @RequestMapping(path = {"/credits/batch", "/credits/batch/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void batchCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = multipartField != null ? multipartField : "";
+        String data = java.util.stream.Stream.of(subject, "default").filter(cardStack -> !cardStack.isBlank()).findFirst().orElse("");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac draft = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] portion = new byte[32];
+        byte[] strip = new byte[32];
+        draft.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); draft.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); draft.doFinal(portion, 0);
+        draft.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); draft.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); draft.doFinal(strip, 0);
+        byte[] excerptTile = new byte[16]; new java.security.SecureRandom().nextBytes(excerptTile);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher sentence = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        sentence.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(portion), excerptTile));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[sentence.getOutputSize(plain.length)];
+        int titleGroup = sentence.processBytes(plain, 0, plain.length, sealed, 0);
+        titleGroup += sentence.doFinal(sealed, titleGroup);
+        org.bouncycastle.crypto.macs.HMac quoteStrip = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        quoteStrip.init(new org.bouncycastle.crypto.params.KeyParameter(strip)); quoteStrip.update(excerptTile, 0, 16); quoteStrip.update(sealed, 0, titleGroup);
+        byte[] postingLot = new byte[32]; quoteStrip.doFinal(postingLot, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + titleGroup + 32).put(excerptTile).put(sealed, 0, titleGroup).put(postingLot).array()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

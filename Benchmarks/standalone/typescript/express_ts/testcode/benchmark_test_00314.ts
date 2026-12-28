@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-export const estimateCollections = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const slot = String(req.query.menu ?? "home");
-  const textLeaf = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const snapshot = textLeaf.get(String(slot));
-  if (snapshot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Menu", snapshot);
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+export const trackBatches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const memo = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(memo)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", memo);
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }

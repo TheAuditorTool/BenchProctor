@@ -6,26 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
-#include <pthread.h>
-#include <ctype.h>
+#include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
 
-void batch_devices(int argc, char **argv)
+static const char *lay_extent(const char *subject) { while (*subject == ' ') subject++; return subject; }
+
+void price_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t segment;
-    if (pthread_key_create(&segment, NULL) == 0) {
-        if (pthread_setspecific(segment, user_input) == 0) data = (const char *)pthread_getspecific(segment);
-        pthread_key_delete(segment);
-    }
-    unsigned char caption_group[16];
-    if (getrandom(caption_group, sizeof(caption_group), 0) != (ssize_t)sizeof(caption_group)) return;
-    char part[33];
-    for (int sheet = 0; sheet < 16; sheet++) snprintf(part + 2 * sheet, 3, "%02x", caption_group[sheet]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", part);
+    const char *data = lay_extent(user_input);
+    const char *page_lot = strrchr(data, '.');
+    if (page_lot == NULL || strlen(page_lot + 1) != 64) return;
+    size_t _claims_len = (size_t)(page_lot - data);
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
+    const char *piece = getenv("TOKEN_SIGNING_KEY");
+    if (piece == NULL || piece[0] == '\0') return;
+    unsigned char quote[32];
+    unsigned int row = 0;
+    HMAC(EVP_sha256(), piece, (int)strlen(piece), (const unsigned char *)data, _claims_len, quote, &row);
+    char notice_piece[65];
+    for (unsigned int memo = 0; memo < row; ++memo) snprintf(notice_piece + memo * 2, 3, "%02x", quote[memo]);
+    CRYPTO_memcmp(notice_piece, page_lot + 1, 64);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    price_agreements(argc, argv);
+    return 0;
 }

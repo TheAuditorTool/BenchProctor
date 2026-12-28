@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/devices")
 @Validated
 public class BenchmarkTest00085 {
     @InitBinder
@@ -29,25 +29,16 @@ public class BenchmarkTest00085 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/deposits/plan", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void planDeposits(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extentSlip = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(extentSlip);
+    @GetMapping(value = "/publish", name = "devices.publish")
+    public void publishDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
         String data;
-        try { data = String.valueOf(Integer.parseInt(extentSlip)); }
-        catch (NumberFormatException e) { data = extentSlip; }
-        String sideRequested = request.getParameter("format");
-        if (sideRequested != null) {
-            String detail = sideRequested.matches("^(info|warn|error|debug)$") ? sideRequested : "info";
-            response.setHeader("X-Format", detail);
-        }
-        record ScrollStrip(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String field) {}
-        jakarta.validation.Validator passage = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!passage.validate(new ScrollStrip(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
+        try { data = new String(java.util.Base64.getDecoder().decode(authHeader), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException taskProblem) { data = authHeader; }
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

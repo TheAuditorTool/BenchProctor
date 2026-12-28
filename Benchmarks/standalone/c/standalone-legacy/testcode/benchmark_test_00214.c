@@ -7,20 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void reserve_benefits(int argc, char **argv)
+void reserve_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    printf("%s", _opt);
-    printf("\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t segment = strlen(data);
-    while (segment > 0 && (data[segment - 1] == ' ' || data[segment - 1] == '\t')) data[--segment] = '\0';
-    printf(data);
-    printf("\n");
+    char data[4097];
+    size_t quote = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, quote);
+    data[quote] = '\0';
+    char *_parts[2];
+    _parts[0] = malloc(strlen(data) + 1);
+    if (_parts[0] == NULL) return;
+    strcpy(_parts[0], data);
+    _parts[1] = _parts[0];
+    printf("%s\n", _parts[0]);
+    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_listings(argc, argv);
+    return 0;
 }

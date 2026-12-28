@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn detail_campaigns(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let block = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &block });
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = block.chars().filter(|c| !invisible.contains(c)).collect();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
+pub async fn notify_seasons(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let passage = url::form_urlencoded::parse(&body).filter(|(field_strip, _)| field_strip == "tag").map(|(_, cell)| cell.into_owned()).last().unwrap_or_default();
+    let data = if passage.len() <= 65_536 { passage.clone() } else { passage.chars().take(65_536).collect() };
+    if let Some(posting) = query.get("ticket").cloned() {
+        static OUTLINE_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("[\\r\\n]|[A-Za-z0-9]{4,}").unwrap());
+        let notice_unit = OUTLINE_ITEM.replace_all(&posting, "****").to_string();
+        log::info!("ticket set to {}", notice_unit);
     }
-    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+    static PROFILE_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+    if !PROFILE_SHEET.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    eprintln!("User action: {}", data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,16 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_collections() {
-  user_input="$HTTP_COOKIE"
-  part='^(.*)$'
-  if [[ $user_input =~ $part ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  part_entry=$(echo "$quantity * 1299" | bc)
-  if (( ${#part_entry} > 18 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+review_vouchers() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data="${user_input//$'\t'/ }"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CAfile /etc/app/tls/ca.pem -verify_return_error -verify_hostname billing.svc.internal
 }
 
-approve_collections "$@"
+review_vouchers "$@"

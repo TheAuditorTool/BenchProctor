@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,8 +12,15 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00058 {
+    private static class CompendiumEntry {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public CompendiumEntry() {}
+        public CompendiumEntry(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,25 +42,19 @@ public class BenchmarkTest00058 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Path("/plans/reconcile")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileClinics(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String phrase = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        byte[] entryGroup = phrase.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(entryGroup, java.nio.charset.StandardCharsets.UTF_8);
-        String subject = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (subject.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String clause = String.valueOf(data);
-        int strip = clause.lastIndexOf('.');
-        String chunkLot = strip > 0 ? clause.substring(0, strip) : "";
-        javax.crypto.Mac remark = javax.crypto.Mac.getInstance("HmacSHA256");
-        remark.init(new javax.crypto.spec.SecretKeySpec(subject.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] tile = java.util.Base64.getUrlEncoder().encode(remark.doFinal(chunkLot.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (chunkLot.isEmpty() || !java.security.MessageDigest.isEqual(tile, clause.substring(strip + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        Object field = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(chunkLot));
-        response.setHeader("X-Draft-Class", field != null ? field.getClass().getName() : "null");
+    public Response reconcilePlans(@Valid CompendiumEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        String data = String.join(" ", block.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+        Process rowLine = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream listing = new java.io.PrintStream(rowLine.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            listing.println("getent passwd -- " + data);
+        }
+        rowLine.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

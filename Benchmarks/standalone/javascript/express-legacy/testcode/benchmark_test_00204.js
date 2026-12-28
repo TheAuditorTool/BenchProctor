@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const isoDompurify = require("isomorphic-dompurify");
+const marked = require("marked");
 const zod = require("zod");
 
-async function closeCredits(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function listAppointments(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const topic = String(req.query.expanded ?? "true");
-  const quoteTile = ["true", "1", "yes", "on"].includes(String(topic).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", quoteTile);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+  const passage = userInput;
+  const data = (passage && passage.length > 0) ? passage : 'default';
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  res.send("<div>" + processed + "</div>");
 }
 
-module.exports = { closeCredits };
+module.exports = (app) => {
+  app.route("/appointments/list").post((req, res, next) => listAppointments(req, res).catch(next));
+};

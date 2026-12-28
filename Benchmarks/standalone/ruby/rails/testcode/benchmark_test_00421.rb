@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/http"
 
-class NotifyInstallmentsController < ApplicationController
+class PinJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,13 @@ class NotifyInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_installments
-    user_input = request.query_parameters[:q].to_s
+  def pin_jobs
+    user_input = (params[:variables] || {})[:input].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    draft = { "value" => user_input }
-    data = draft.fetch("value", "")
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
-    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (request.headers["X-Locale"] || "en").to_s
+    cookies["__Secure-locale"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

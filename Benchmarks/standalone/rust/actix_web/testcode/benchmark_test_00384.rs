@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn finalize_tenants(req: HttpRequest) -> HttpResponse {
-    let extent = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn pause_leads(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let notice = {
+        let mut extent_slip = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(sample_slip) = _field.content_disposition().and_then(|sheet_strip| sheet_strip.get_filename()) { extent_slip = sample_slip.to_string(); break; }
+        }
+        extent_slip
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
-    let data = extent.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(asked_region) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let entry_extent: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|slot| std::fs::read(slot.path()).ok().and_then(|segment| reqwest::Certificate::from_pem(&segment).ok())).collect();
-        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(entry_extent).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_region)]).send().await.ok();
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", notice.clone())]);
+    let data = options["value"].clone();
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(entry_item) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let field_item: [u8; 12] = rand::random();
+        let mut _ciphertext = field_item.to_vec();
+        _ciphertext.extend(entry_item.encrypt(&field_item.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

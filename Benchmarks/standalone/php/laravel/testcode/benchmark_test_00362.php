@@ -3,23 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ClosePortfoliosController
+class SubmitProductsController
 {
-    public function __invoke(Request $request)
+    public function submitProducts(Request $request)
     {
         $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->header('X-Project', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM projects WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_project' => (int) $peerField]);
-        }
-        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
-        return response()->json(['document' => $document], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $field = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $field['value'];
+        $peerField = (string) $request->header('X-Back', 'orders');
+        $phraseLine = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $memo = $phraseLine[(string) $peerField] ?? '/';
+        session(['last_back' => $memo]);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        return response('', 302)->header('Location', (string)$data);
     }
 }

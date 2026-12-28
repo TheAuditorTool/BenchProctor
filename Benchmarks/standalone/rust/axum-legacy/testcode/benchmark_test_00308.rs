@@ -4,11 +4,12 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn split_packages(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = format!("{:.65535}", accept_value);
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    Json(serde_json::json!({"department": _department})).into_response()
+pub async fn reconcile_kits(headers: HeaderMap) -> impl IntoResponse {
+    let item = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct RosterStrip { value: String }
+    let RosterStrip { value: data } = RosterStrip { value: item.clone() };
+    let Ok(quantities) = data.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let order_total: u32 = quantities.iter().sum();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

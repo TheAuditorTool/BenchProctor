@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/portfolios")
 @Validated
 public class BenchmarkTest00273 {
     @InitBinder
@@ -29,13 +29,12 @@ public class BenchmarkTest00273 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/shipments/confirm", consumes="multipart/form-data")
-    public void confirmShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = java.util.stream.Stream.of(field, "default").filter(chunkStack -> !chunkStack.isBlank()).findFirst().orElse("");
-        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @PostMapping(value = "/reassign", name = "portfolios.reassign", consumes = "multipart/form-data")
+    public void reassignPortfolios(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = multipartField != null ? multipartField : "";
+        String data = cell.substring(0, Math.min(cell.length(), 1048576));
+        long randValue = new java.security.SecureRandom().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

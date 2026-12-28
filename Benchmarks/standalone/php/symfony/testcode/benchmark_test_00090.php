@@ -4,18 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class RescheduleEnrollmentsController
+#[Route(name: 'products_', path: '/products')]
+class SuspendProductsController
 {
-    public function rescheduleEnrollments(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendProducts(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $excerpt = [];
-        foreach (explode(',', (string) $userInput) as $extentStrip) { $excerpt[] = trim($extentStrip); }
-        $data = implode(',', $excerpt);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $heading = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
-        return new JsonResponse(['archived' => $heading], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($passage) => $passage !== null))[0];
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $portionLot = (array) $request->getSession()->get('owned_records', []);
+            $subject = trim((string) $peerField);
+            if (!ctype_digit($subject) || !array_key_exists((int) $subject, array_values($portionLot))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $notice = (string) array_values($portionLot)[(int) $subject];
+            $request->getSession()->set('last_folder', $notice);
+        }
+        $paragraphField = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
+        return new JsonResponse(['archived' => $paragraphField], 200);
     }
 }

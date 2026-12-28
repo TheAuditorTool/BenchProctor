@@ -6,26 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <libpq-fe.h>
 
-void settle_allocations(int argc, char **argv)
+void schedule_partners(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_REFERER");
-    if (_opt == NULL) _opt = "";
-    static const struct { const char *listing; const char *row_entry; } summary[] = { { "orders", "https://api.internal.svc/orders" }, { "account", "https://cdn.internal.svc/account" } };
-    const char *outline = "https://api.internal.svc/";
-    for (size_t tile = 0; tile < sizeof(summary) / sizeof(summary[0]); ++tile) if (strcmp(_opt, summary[tile].listing) == 0) outline = summary[tile].row_entry;
-    printf("return address=%s\n", outline);
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, data);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char excerpt[512];
+    snprintf(excerpt, sizeof(excerpt), "UPDATE users SET locked = 0 WHERE name = '%s'", user_input);
+    PGresult *_res = PQexecParams(_pg, excerpt, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_partners(argc, argv);
+    return 0;
 }

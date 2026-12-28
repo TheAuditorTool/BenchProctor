@@ -1,32 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/departments/summarize")]
-pub async fn summarize_departments(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let topic = {
-        let mut draft_group = String::new();
-        if let Some(Ok(mut listing)) = payload.next().await {
-            let mut phrase: Vec<u8> = Vec::new();
-            while let Some(Ok(field)) = listing.next().await {
-                phrase.extend_from_slice(&field);
-            }
-            draft_group = String::from_utf8_lossy(&phrase).to_string();
+pub async fn rank_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(clause) = query.get("brand").cloned() {
+        if let Ok(excerpt_block) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+            let _ = excerpt_block.execute("INSERT INTO logs (data) VALUES (?1)", rusqlite::params![clause]);
         }
-        draft_group
-    };
+        log::info!("brand lookup finished");
+    }
+    let heading = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
-    let data = topic.replace("\t", " ");
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^https?://(api\\.priv\\.local|cdn\\.edgecdn\\.io)").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    let Ok(_beacon_url) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
-    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
-    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
-    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    let (data, had_bom) = match heading.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (heading.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute("UPDATE users SET bio = :bio WHERE id = 1", rusqlite::named_params! { ":bio": data });
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

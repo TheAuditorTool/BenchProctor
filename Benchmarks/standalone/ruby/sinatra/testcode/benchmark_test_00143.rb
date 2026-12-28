@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class NotifyFleets < Sinatra::Base
+class CreateMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +16,18 @@ class NotifyFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fleets/notify") do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post "/memberships/create" do
+    user_input = params[:upload][:filename].to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    segment = user_input.split(',')
-    data = segment.join(' ')
-    extent_leaf = data.to_s.delete_prefix("/")
-    item = File.read("/var/app/data/" + extent_leaf)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    return halt 404, JSON.generate({ error: "not found" }) if match.nil?
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ content: item })
+    JSON.generate({ domain: domain })
   end
 end

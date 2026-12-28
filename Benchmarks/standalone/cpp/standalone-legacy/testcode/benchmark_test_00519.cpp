@@ -1,14 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
-void show_milestones(int, char **)
+static std::string reshape_lot(const std::string &extent) { std::string::size_type _b = extent.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? extent : extent.substr(_b); }
+
+void summarize_shipments(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("REMOTE_USER");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing operator " << _opt_text << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::cout << "Content-Type: text/html\r\n\r\n" << (std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>") << std::endl;
+    std::string data = reshape_lot(user_input);
+    char *_dst = new char[16];
+    size_t quote_column = data.size();
+    std::memcpy(_dst, data.c_str(), quote_column + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    summarize_shipments(argc, argv);
+    return 0;
 }

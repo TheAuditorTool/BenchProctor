@@ -6,28 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-void estimate_seasons(int argc, char **argv)
+static void extend_group(char **portion) { free(*portion); }
+
+void approve_kits(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    int _opt_rows = 20;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page=%d\n", _opt_rows);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy __attribute__((cleanup(extend_group))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512];
-    size_t cell = 0;
-    for (; user_input[cell] != '\0' && cell < sizeof(data) - 1; ++cell) data[cell] = user_input[cell];
-    data[cell] = '\0';
-    struct { int id; int flags; } _rec;
-    memset(&_rec, 0, sizeof(_rec));
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *posting_batch = data; *posting_batch; ++posting_batch) if (*posting_batch == '\t') *posting_batch = ' ';
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    approve_kits(argc, argv);
+    return 0;
 }

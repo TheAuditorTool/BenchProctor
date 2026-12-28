@@ -3,10 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "digest"
+require "sequel"
 
-class UpdateArticles < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ApproveReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +21,14 @@ class UpdateArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/update" do
+  post Mustermann.new("/returns/approve") do
     user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.env["HTTP_X_NEXT"] || "/orders").to_s
-    paragraph = peer_field_value.to_s
-    unless paragraph.start_with?("/") && !paragraph.start_with?("//") && !paragraph.include?("\\") && !paragraph.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    session[:last_next] = paragraph
-    phrase_strip = data.to_s
-    unless phrase_strip.start_with?("/") && !phrase_strip.start_with?("//") && !phrase_strip.include?("\\") && !phrase_strip.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    headers["Refresh"] = "0; url=" + phrase_strip.to_s
-    halt 200
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input ? user_input : ''
+    paragraph = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = paragraph.sample(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

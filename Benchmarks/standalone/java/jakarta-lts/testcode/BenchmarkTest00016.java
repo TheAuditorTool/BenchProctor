@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00016 {
 
@@ -33,16 +34,23 @@ public class BenchmarkTest00016 {
         }
     }
 
-    @GET
-    @Path("/")
+    record DocketStack(String payload) {
+        DocketStack { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @POST
+    @Path("/dispatches/review")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateShifts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String listing = origin != null ? origin : "";
-        java.util.Map<String, String> subjectColumn = java.util.Map.of("value", listing);
-        String data = subjectColumn.getOrDefault("value", "");
-        com.fasterxml.jackson.databind.ObjectMapper topic = new com.fasterxml.jackson.databind.ObjectMapper();
-        topic.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode excerpt = topic.readTree(data);
-        return Response.ok(excerpt.path("name").asText(), MediaType.TEXT_HTML).build();
+    public Response reviewDispatches(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
+        DocketStack payload = new DocketStack(paragraph);
+        String data = payload.payload();
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

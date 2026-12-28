@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "sequel"
+require "active_model"
+require "socket"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SuspendClinics < Sinatra::Base
+class BatchDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +18,15 @@ class SuspendClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/clinics/suspend" do
-    user_input = params[:field].to_s
-    data = CGI.unescape(user_input)
-    peer_field_value = (request.env["HTTP_X_REGION_ORDER"] || "name").to_s
-    card = DB["SELECT * FROM regions ORDER BY " + DB.quote_identifier(peer_field_value)].all
-    matches = DB[:users].where(Sequel.lit("name = '#{data}'")).to_a
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:widget] || "catalog").to_s
+    content = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = content.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    TCPSocket.new(URI.parse(data.to_s).host, 80).close
     content_type :json
-    JSON.generate({ regions: card.size, matches: matches.size })
+    JSON.generate({ status: "ok", widget: peer_processed })
   end
 end

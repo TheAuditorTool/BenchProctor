@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_subscriptions() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  _hash=`printf '%s' "$user_input" | mkpasswd --stdin --method=bcrypt --rounds=12`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+detail_campaigns() {
+  user_input="$HTTP_HOST"
+  collect_batch() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`collect_batch "$user_input"`
+  reset_code="$RANDOM$RANDOM"
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-reassign_subscriptions "$@"
+detail_campaigns "$@"

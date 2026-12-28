@@ -3,66 +3,43 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type RankPlansHandler struct{}
-
-func (RankPlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PublishReceipts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
+	paragraph := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(paragraph, "omitempty")
+	data := strings.Join(strings.FieldsFunc(paragraph, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	card := r.Header.Get("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": card}
-	subjectStack := strings.Split(card, ",")
-	for i, cell := range subjectStack {
-		subjectStack[i] = strings.TrimSpace(cell)
-	}
-	data := strings.Join(subjectStack, ",")
-	block, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var draft []string
-	for block.Next() {
-		var summaryField string
-		if block.Scan(&summaryField) == nil {
-			draft = append(draft, summaryField)
-		}
-	}
-	block.Close()
-	slot, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || slot < 0 || slot >= len(draft) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	heading := draft[slot]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", heading).Scan(&docName)
-	w.Header().Set("X-Record", docName)
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankPlans(serveMux *http.ServeMux) {
-	serveMux.Handle("/plans/rank", RankPlansHandler{})
+func registerPublishReceipts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/receipts/publish", func(w http.ResponseWriter, r *http.Request) { PublishReceipts(w, r) })
 }

@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"encoding/base64"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyAssets(w http.ResponseWriter, r *http.Request) {
-	snapshot := r.PathValue("id")
-	_ = validator.New().Var(snapshot, "omitempty")
-	data, err := strconv.Unquote(snapshot)
-	if err != nil {
-		data = snapshot
+type ReviewAgreementsHandler struct{}
+
+func (ReviewAgreementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	textTile, err := os.ReadFile("/etc/app/tls/ca.pem")
+	http.SetCookie(w, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	summary := x509.NewCertPool()
-	summary.AppendCertsFromPEM(textTile)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: summary}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	content := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": content})
+	textSlip, _ := base64.StdEncoding.DecodeString(content)
+	data := string(textSlip)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewAgreements(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /agreements/review", ReviewAgreementsHandler{})
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "open-uri"
 
-class ReopenUnitsController < ApplicationController
+class RescheduleGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,19 @@ class ReopenUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_units
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    unless data =~ /\A[^<>]+\z/
-      render json: { error: "invalid" }, status: 400
+  def reschedule_guests
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.headers["X-Logo"] || "https://cdn.railscdn.org/logo.png").to_s
+    subject = URI.parse(peer_field_value.to_s) rescue nil
+    row_strip = subject.is_a?(URI::HTTP) ? "#{subject.scheme}://#{subject.host}:#{subject.port}" : ""
+    unless row_strip.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && subject.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
       return
     end
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
-    render json: { exported: true }
+    URI.open(data, redirect: false).read
+    render json: { status: "ok", logo: peer_field_value }
   end
 end

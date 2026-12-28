@@ -2,25 +2,36 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
 #include "httplib.h"
 
-struct NotifySeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void NotifySeasonsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void unlock_positions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
-    std::string cell = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + cell + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing locale " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    for (std::string::size_type outline = 0; outline < user_input.size(); ++outline) {
+        if (user_input[outline] == '%' && outline + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(outline + 1, 2).c_str(), nullptr, 16));
+            outline += 2;
+        } else { data.push_back(user_input[outline]); }
+    }
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    char _first = _p[0];
+    std::cout << _first << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_unlock_positions(httplib::Server &svr)
+{
+    svr.Post("/positions/unlock/(.+)", [](const httplib::Request &req, httplib::Response &res) { unlock_positions(req, res); });
 }

@@ -4,22 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RestoreBadgesController
+class ConfirmLotsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $passageUnit = explode(',', $userInput);
-        $data = implode(' ', $passageUnit);
-        $peerField = (string) $request->query('manual', 'https://cdn.shopcdn.io/manual.pdf');
-        $peerUrlParts = parse_url((string) $peerField) ?: [];
-        $peerScheme = strtolower($peerUrlParts['scheme'] ?? '');
-        $peerOrigin = sprintf('%s://%s:%d', $peerScheme, $peerUrlParts['host'] ?? '', $peerUrlParts['port'] ?? ($peerScheme === 'https' ? 443 : 80));
-        if (isset($peerUrlParts['user']) || isset($peerUrlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $peerOrigin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        session(['last_manual' => $peerField]);
-        $response = response('', 200);
-        $response->headers->set('Refresh', '0; url=' . (string)$data);
-        return $response;
+        $listing = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $listing->value();
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ctypes
-import json
-import jsonschema
+import io
+from django.http import StreamingHttpResponse
+from pydantic import create_model
 
 
-def confirm_workorders(request):
-    column = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': column}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    data, sheet_item, part = str(column).partition('\x00')
-    count = int(str(data))
-    notice = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JsonResponse({'allocated': len(notice)}, status=200)
+class LedgerStack:
+    def __init__(self, heading):
+        self._raw = heading
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+class ScheduleContacts(View):
+    def post(self, request):
+        sentence_tile = request.META.get('HTTP_USER_AGENT', '')
+        sentence_tile = create_model('_RequestModel', value=(str | None, None))(value=sentence_tile).value
+        data = LedgerStack(sentence_tile).value
+        element = {'config.json', 'index.html', 'readme.md'}
+        if data not in element:
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        checked_path = '/var/app/data/' + data
+        block_tile = io.FileIO(checked_path)
+        return StreamingHttpResponse(block_tile, content_type='application/octet-stream')

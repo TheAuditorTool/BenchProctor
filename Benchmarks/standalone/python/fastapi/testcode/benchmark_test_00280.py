@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from fastapi.responses import JSONResponse
-import base64
-from app_runtime import db_conn
+from starlette.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/benefits/split")
-async def split_benefits(request: Request):
-    part = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    parts = str(part).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return {"updated": True}
+@router.post("/reschedule")
+async def reschedule_bookings(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    def prepare_lot(item):
+        yield item
+    data = next(prepare_lot(raw_body))
+    requested = request.query_params.get('channel', 'stable')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

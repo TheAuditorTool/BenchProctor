@@ -2,36 +2,15 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"os/exec"
-	"regexp"
+	"context"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TallyPledgesHandler struct{}
-
-func (TallyPledgesHandler) handle(c *gin.Context) {
-	snapshot := c.Request.Header.Values("X-Tag")
-	var chunkItem string
-	if len(snapshot) > 0 {
-		chunkItem = snapshot[0]
-	}
-	_ = (&yaml.Node{}).Encode(chunkItem)
-	data := fmt.Sprintf("%.65536s", chunkItem)
-	sentence := c.DefaultQuery("sort", "created")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(sentence) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Sort", sentence)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+func CreateAppointments(c *gin.Context) {
+	element := c.Query("id")
+	_ = jwt.MapClaims{"value": element}
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": element, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

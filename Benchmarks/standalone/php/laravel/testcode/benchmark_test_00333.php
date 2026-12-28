@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendCustomersController
+class SuspendReceiptsController
 {
-    public function __invoke(Request $request)
+    public function suspendReceipts(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $draft = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $draft);
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['result' => $result], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $subject = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $passageSlip = $subject[(string) $data] ?? 'https://api.corp.lan/health';
+        $summary = stream_socket_client('udp://' . parse_url((string)$passageSlip, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
+        $paragraphRecord = $summary !== false && fwrite($summary, 'export.ready:1|c') !== false;
+        return response()->json(['sent' => $paragraphRecord], 200);
     }
 }

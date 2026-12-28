@@ -2,32 +2,37 @@
 package testcode
 
 import (
-	"io"
-	"net"
+	"encoding/json"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func TransferDeposits(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func SummarizeSubscriptions(w http.ResponseWriter, r *http.Request) {
+	block := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(block)
+	var data string
+	switch rowPanel := strings.TrimSpace(block); {
+	case rowPanel == "":
+		data = ""
+	case len(rowPanel) > 65536:
+		data = rowPanel[:65536]
+	default:
+		data = rowPanel
+	}
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		http.Error(w, "invalid profile", http.StatusBadRequest)
 		return
 	}
-	portion := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(portion)
-	data := strings.ReplaceAll(portion, "\x00", "")
-	titleStrip, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
+	if shippingProfile.Address == nil {
+		shippingProfile.Address = &struct{ City string `json:"city"` }{}
 	}
-	subject, err := net.Dial("tcp", net.JoinHostPort(titleStrip.Hostname(), "80"))
-	if err == nil {
-		defer subject.Close()
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	shippingCity := shippingProfile.Address.City
+	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
 }

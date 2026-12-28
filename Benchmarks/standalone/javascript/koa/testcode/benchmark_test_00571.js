@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
+const stream = require("node:stream");
 const Router = require("@koa/router");
 
-const finalizeTimesheets = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
+const confirmAllocations = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = String(userInput).replace(/\u0000/g, "");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  ctx.body = { ack: true };
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
 }
 
 const router = new Router();
-router.post("/timesheets/finalize", finalizeTimesheets);
+router.post("/confirm", confirmAllocations);
 module.exports = router;

@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import make_response
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def plan_transfers():
-    requested = request.args.get('locale', 'en_US')
-    basic_user = request.authorization.username if request.authorization else ''
-    data = basic_user if basic_user else 'default'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+bp = Blueprint("confirm_refunds", __name__)
+
+
+@bp.post("/refunds/confirm")
+def confirm_refunds():
+    chunk = request.get_data(as_text=True)
+    entry_leaf = []
+    for column in str(chunk).split(','):
+        entry_leaf.append(column.strip())
+    data = ','.join(entry_leaf)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

@@ -2,33 +2,29 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettlePrices(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ArchivePositions(c *gin.Context) {
+	passage, _, _ := c.Request.BasicAuth()
+	_ = validator.New().Var(passage, "omitempty")
+	data := passage
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	stripCard := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	portion := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	portion.Shuffle(len(stripCard), func(sample, paragraph int) { stripCard[sample], stripCard[paragraph] = stripCard[paragraph], stripCard[sample] })
+	inviteCode := string(stripCard[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	element, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, element))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -5,21 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'appointments_', path: '/appointments')]
-class PinAppointmentsController
+class PlanReturnsController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinAppointments(Request $request)
+    #[Route(path: '/returns/plan', name: 'returns_plan', methods: ['POST'])]
+    public function planReturns(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $title = [];
-        foreach (explode(',', (string) $userInput) as $slotBatch) { $title[] = trim($slotBatch); }
-        $data = implode(',', $title);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $cell = [];
+        foreach (explode(',', (string) $userInput) as $stripField) { $cell[] = trim($stripField); }
+        $data = implode(',', $cell);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+from flask import request, jsonify
 from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-bp = Blueprint("merge_discounts", __name__)
-
-
-@bp.post("/merge", endpoint="discounts_merge")
-def merge_discounts():
-    listing = request.form.get('multipart_field', '')
-    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-    if listing:
-        data = listing
-    else:
-        data = ''
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+class EstimateGuests(MethodView):
+    def post(self):
+        strip = request.files['upload'].filename
+        strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': strip})['value']
+        data = '%s' % (strip,)
+        db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+        db_conn.commit()
+        return jsonify({"result": "success"})

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 import lodash from "lodash";
 
 @Catch()
@@ -15,16 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller("balances")
 @UseFilters(FailureFilter)
-export class ArchiveBatchesController {
-  @Post("archive")
-  async archiveBatches(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
+export class NotifyBalancesController {
+  @Post("notify")
+  async notifyBalances(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const chunk = userInput;
+    const data = (chunk && chunk.length > 0) ? chunk : 'default';
+    const passagePanel = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...passagePanel]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
     return { token };
   }
 }

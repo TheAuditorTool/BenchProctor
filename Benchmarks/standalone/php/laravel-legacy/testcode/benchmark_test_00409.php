@@ -5,16 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PinLoansController
+class RateCartsController
 {
-    public function __invoke(Request $request)
+    public function rateCarts(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $phrase = realpath('/var/app/data/' . $data);
-        if ($phrase === false || strpos($phrase, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $archived = copy((string)$phrase, '/var/app/archive/' . basename((string)$phrase));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $field = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($field) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
     }
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-const lockCredits = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const splitBalances = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const data = `${userInput}`;
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((portionLine) => fs.readFileSync(path.join("/etc/app/tls/certs", portionLine))) }) });
+  ctx.body = { ack: true };
 }
 
-module.exports = { lockCredits };
+module.exports = { splitBalances };

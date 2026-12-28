@@ -2,10 +2,7 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 
@@ -13,27 +10,31 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-func ReserveQuotes(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func DuplicateForecasts(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	paragraph := string(rawBytes)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", paragraph)
-	data := relayBuilder.String()
-	detailEntry := validator.New()
-	detailEntry.RegisterValidation("schema", func(record validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(record.Field().String())
-	})
-	if err := detailEntry.Var(data, "schema"); err != nil {
+	panelGroup := reqBody.Item.Value
+	_ = validator.New().Var(panelGroup, "omitempty")
+	data := strings.Join(strings.FieldsFunc(panelGroup, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	clauseItem := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !clauseItem.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
+}
+
+func registerDuplicateForecasts(r gin.IRouter) {
+	r.Group("/forecasts").POST("/duplicate", DuplicateForecasts)
 }

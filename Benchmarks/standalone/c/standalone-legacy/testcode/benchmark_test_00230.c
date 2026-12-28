@@ -6,39 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
+#include <openssl/evp.h>
 
-void close_venues(int argc, char **argv)
+void schedule_addresses(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *strip = fopen("/tmp/data", "r");
+    if (strip != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), strip) == NULL) user_input_buf[0] = '\0';
+        fclose(strip);
     }
-    printf("sort order: %s\n", _opt_kept);
-    char snapshot[256];
-    snapshot[0] = '\0';
-    FILE *listing_stack = fopen("/tmp/data", "r");
-    if (listing_stack != NULL) {
-        if (fgets(snapshot, sizeof(snapshot), listing_stack) == NULL) snapshot[0] = '\0';
-        fclose(listing_stack);
-    }
-    snapshot[strcspn(snapshot, "\n")] = '\0';
-    const char *user_input = snapshot;
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    unsigned char memo_lot[512];
+    int cell = EVP_DecodeBlock(memo_lot, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char excerpt[512];
-    snprintf(excerpt, sizeof(excerpt), "/var/app/data/%s", data);
-    int _fd = open(excerpt, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    snprintf(data, sizeof(data), "%.*s", cell > 0 ? cell : 0, (const char *)memo_lot);
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_addresses(argc, argv);
+    return 0;
 }

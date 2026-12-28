@@ -4,15 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListLeasesController
+class UpdateToursController
 {
-    public function listLeases(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $quote) { $data = $userInput; }
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $section = curl_init((string)$data);
+        curl_setopt_array($section, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($section);
+        $status = curl_getinfo($section, CURLINFO_RESPONSE_CODE);
+        return response()->json(['status' => $status], 200);
     }
 }

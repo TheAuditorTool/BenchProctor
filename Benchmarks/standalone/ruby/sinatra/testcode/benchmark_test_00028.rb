@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class CancelClinics < Sinatra::Base
-  enable :sessions
+class DetailCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +16,14 @@ class CancelClinics < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/clinics/cancel" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    peer_field_value = (params[:template] || "index.html").to_s
-    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    peer_checked_path = "/var/app/data/" + peer_field_value
-    session[:last_template] = File.file?(peer_checked_path)
-    File.write("/var/uploads/" + data, "data")
+  post "/" do
+    user_input = params[:q].to_s
+    memo = -> { user_input.to_s.strip }
+    data = memo.call
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    eval(data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", scale: peer_parsed_num })
   end
 end

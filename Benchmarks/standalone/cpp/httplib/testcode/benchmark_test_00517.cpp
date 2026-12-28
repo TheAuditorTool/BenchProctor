@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdint>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-struct BatchAccountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void BatchAccountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DuplicateTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::uint8_t _fields = 1;
-    for (char _ch : data) if (_ch == ',' && ++_fields > 16) return;
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    const std::string _opt = req.get_param_value("format");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "showing format " << _opt_text.data() << std::endl;
+    char _dst[16];
+    size_t _n = user_input.size();
+    std::memcpy(_dst, user_input.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

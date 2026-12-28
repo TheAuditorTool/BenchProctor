@@ -2,32 +2,33 @@
 package testcode
 
 import (
-	"context"
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"bytes"
+	"html/template"
 	"net/http"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizeProductsHandler struct{}
-
-func (PrioritizeProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RescheduleTenants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	panel := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(panel)
-	draftLeaf := context.WithValue(context.Background(), ctxKey("request_value"), panel)
-	data, _ := draftLeaf.Value(ctxKey("request_value")).(string)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerPrioritizeProducts(serveMux *http.ServeMux) {
-	serveMux.Handle("/products/prioritize", PrioritizeProductsHandler{})
+	sheet := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(sheet, "omitempty")
+	data := strings.Join(strings.FieldsFunc(sheet, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage != nil {
+		var pageBuf bytes.Buffer
+		if err := reportPage.Execute(&pageBuf, nil); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(pageBuf.Bytes())
+	} else {
+		http.Error(w, "unknown report", http.StatusNotFound)
+	}
 }

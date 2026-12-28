@@ -1,27 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const path = require("path");
 const fs = require("fs");
-const zod = require("zod");
 
-const unlockSuppliers = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const topic = String(ctx.query.audience ?? "all");
-  const blockPage = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(topic);
-  if (!blockPage.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const column = blockPage.data;
-  ctx.set("X-Audience", column);
-  const note = userInput;
-  const data = (note && note.length > 0) ? note : 'default';
-  const summary = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!summary.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const pieceRecord = summary.data;
-  const cell = String(pieceRecord);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const pinDrivers = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const summary = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(summary)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", summary);
+  const postingColumn = [];
+  for (const outline of String(userInput).split(',')) { if (outline !== '') { postingColumn.push(outline); } }
+  const data = postingColumn.join(',');
+  const titleUnit = path.resolve("/var/app/data", data);
+  if (!titleUnit.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  fs.copyFileSync(titleUnit, "/var/app/exports/latest-report.txt");
   ctx.body = { ack: true };
 }
 
-module.exports = unlockSuppliers;
+module.exports = pinDrivers;

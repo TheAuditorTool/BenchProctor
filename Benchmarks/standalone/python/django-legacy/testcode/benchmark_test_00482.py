@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import string
-from dataclasses import dataclass
-import hashlib
-from app_runtime import db
+from django.http import HttpResponse
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-@dataclass
-class LedgerColumn:
-    payload: str
-    content_type: str = 'text/plain'
-
-def settle_installments(request):
-    tile = request.GET.get('id', '')
-    outline_strip = LedgerColumn(payload=tile)
-    data = outline_strip.payload
-    sheet = random.SystemRandom().choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(sheet)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def activate_locations(request, path_param):
+    column = path_param
+    column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+    data, text_block, caption = str(column).partition('\x00')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

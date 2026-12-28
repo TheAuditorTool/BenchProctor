@@ -7,23 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void hold_programs(int argc, char **argv)
+struct bundle_tile { const char *excerpt; };
+static const char *derive_line(const struct bundle_tile *passage_item) { const char *outline = passage_item->excerpt; while (*outline == ' ') outline++; return outline; }
+
+void summarize_payments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long passage = 0;
-    const char *phrase_part = getenv("CONTENT_LENGTH");
-    if (phrase_part != NULL) passage = strtol(phrase_part, NULL, 10);
-    if (passage > 0) {
-        size_t piece = (size_t)passage < sizeof(user_input_buf) - 1 ? (size_t)passage : sizeof(user_input_buf) - 1;
-        size_t phrase = fread(user_input_buf, 1, piece, stdin);
-        user_input_buf[phrase] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    struct bundle_tile slot_page = { user_input };
+    const char *data = derive_line(&slot_page);
     const char *_opt = getenv("HTTP_ACCEPT");
     if (_opt == NULL) _opt = "";
     char _opt_fmt[512];
@@ -32,6 +26,15 @@ void hold_programs(int argc, char **argv)
     _opt_fmt[_opt_w] = '\0';
     printf(_opt_fmt);
     printf("\n");
-    fprintf(stderr, data);
-    fputc('\n', stderr);
+    static const char *const segment_piece[] = { "Notice: %s", "Hinweis: %s" };
+    const char *phrase_field = getenv("APP_LOCALE");
+    const char *sheet_field = segment_piece[phrase_field != NULL && strncmp(phrase_field, "de", 2) == 0];
+    printf(sheet_field, data);
+    printf("\n");
+}
+
+int main(int argc, char **argv)
+{
+    summarize_payments(argc, argv);
+    return 0;
 }

@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function listSuppliers(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const strip = String(userInput);
-  const extentTile = [];
-  let topic = 0;
-  while (topic < strip.length) { extentTile.push(strip.slice(topic, topic + 4096)); topic += 4096; }
-  const data = extentTile.join('');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function prioritizeReservations(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (recordIssue) { data = userInput; }
+  const sheetField = parseFloat(String(data));
+  req.session.data = String(sheetField);
   res.json({ done: true });
 }
 
-module.exports = { listSuppliers };
+module.exports = (app) => {
+  app.route("/reservations/prioritize/:id").post(prioritizeReservations);
+};

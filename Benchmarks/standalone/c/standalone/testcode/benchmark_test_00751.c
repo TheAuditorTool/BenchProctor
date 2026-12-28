@@ -6,29 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
-#include <ctype.h>
+#include <regex.h>
 
-void pause_registrations(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void settle_benefits(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long row = 0;
+    const char *notice_unit = getenv("CONTENT_LENGTH");
+    if (notice_unit != NULL) row = strtol(notice_unit, NULL, 10);
+    if (row > 0) {
+        size_t excerpt = (size_t)row < sizeof(user_input_buf) - 1 ? (size_t)row : sizeof(user_input_buf) - 1;
+        size_t detail = fread(user_input_buf, 1, excerpt, stdin);
+        user_input_buf[detail] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t segment = strlen(data);
-    while (segment > 0 && (data[segment - 1] == ' ' || data[segment - 1] == '\t')) data[--segment] = '\0';
-    unsigned char item_stack[16];
-    if (getrandom(item_stack, sizeof(item_stack), 0) != (ssize_t)sizeof(item_stack)) return;
-    char element[33];
-    for (int part = 0; part < 16; part++) snprintf(element + 2 * part, 3, "%02x", item_stack[part]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", element);
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "status";
+    if (regcomp(&_opt_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order=%s\n", _opt_kept);
+    fflush(stdout);
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    settle_benefits(argc, argv);
+    return 0;
 }

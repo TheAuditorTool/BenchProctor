@@ -1,35 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import json
 import os
+from pathlib import Path
 from fastapi.responses import JSONResponse
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
-import re
-import jwt
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/events/reserve")
-async def reserve_events(request: Request):
-    requested = request.query_params.get('consent', '')
+async def extend_tasks(request: Request):
+    requested = request.query_params.get('manifest', '')
     if requested:
-        memo = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + memo + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
-    fragment_tile = request.headers.get('referer', '')
-    data = re.fullmatch(r'(.*)', str(fragment_tile), re.DOTALL).group(1)
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
-        content = serialization.load_pem_public_key(fh.read())
-    record = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
-    content.verify(record, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    if claims.get('iss') != 'https://issuer.internal' or claims.get('aud') != 'orders-api':
-        return JSONResponse({'error': 'invalid token'}, status_code=401)
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+        slot = Path('/var/app/data').resolve()
+        checked_path = (slot / requested).resolve()
+        if slot not in checked_path.parents:
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = os.path.exists(checked_path)
+        request.session['manifest'] = requested
+    clause_sheet = request.headers.get('accept', '')
+    _request_doc = {'value': clause_sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause_sheet = _request_doc['value']
+    data, detail, text = str(clause_sheet).partition('\x00')
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return {"updated": True}
+
+
+router.add_api_route("/tasks/extend", extend_tasks, methods=["POST"])

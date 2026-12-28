@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { escapeHtml } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
+const joi = require("joi");
+const stream = require("node:stream");
 
-const suspendBalances = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const caption = userInput;
-  const data = (caption && caption.length > 0) ? caption : 'default';
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
+const summarizeRentals = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  const noteGroup = crypto.randomBytes(12);
+  const cellRow = crypto.createCipheriv("aes-256-gcm", blockKey, noteGroup);
+  stream.Readable.from([String(data)]).pipe(cellRow).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([noteGroup, cellRow.getAuthTag()])));
+  ctx.body = { ack: true };
 }
 
-module.exports = { suspendBalances };
+module.exports = { summarizeRentals };

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const nodeSerialize = require("node-serialize");
+const Router = require("@koa/router");
 
-const approvePlans = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const part = [];
-  const layPage = (portionGroup) => { part.push(portionGroup); };
-  String(userInput).split("\n").forEach(layPage);
-  const data = part.join("\n");
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+const estimateAccounts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = Buffer.from(userInput, "hex").toString();
+  const quoteLeaf = JSON.parse(data);
+  nodeSerialize.serialize(quoteLeaf);
   ctx.body = { ack: true };
 }
 
-module.exports = { approvePlans };
+const router = new Router();
+router.post("/accounts/estimate", estimateAccounts);
+module.exports = router;

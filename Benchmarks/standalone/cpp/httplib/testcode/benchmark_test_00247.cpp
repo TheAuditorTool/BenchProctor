@@ -2,23 +2,19 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
+#include <stdexcept>
+#include <regex>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-
-void price_courses(const httplib::Request &req, httplib::Response &res)
+void rate_vouchers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", user_input.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex column_leaf("^[a-zA-Z0-9 _.%\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, column_leaf) ? _opt : std::string("default");
+    std::cout << "view=" << _opt_kept << '\n';
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

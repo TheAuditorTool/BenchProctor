@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "csv"
 
-class AssignItineraries < Sinatra::Base
-  enable :sessions
+class CancelPrograms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +18,17 @@ class AssignItineraries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/itineraries/assign") do
-    user_input = request.body.read
-    page = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = page["value"]
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    extent_line = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless extent_line.call(value: peer_field_value.to_s).success?
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[^<>]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_unit] = peer_field_value
-    session[:data] = data.to_s
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

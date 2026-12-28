@@ -6,34 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void publish_claims(int argc, char **argv)
+void assign_visits(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT");
+    if (_opt == NULL) _opt = "";
     char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("sort order: %s\n", _opt_copy);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("showing view %s\n", _opt_copy);
+    _opt_done:
     free(_opt_copy);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long section = 0;
+    const char *record_row = getenv("CONTENT_LENGTH");
+    if (record_row != NULL) section = strtol(record_row, NULL, 10);
+    if (section > 0) {
+        size_t page = (size_t)section < sizeof(user_input_buf) - 1 ? (size_t)section : sizeof(user_input_buf) - 1;
+        size_t remark = fread(user_input_buf, 1, page, stdin);
+        user_input_buf[remark] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    char *_p = malloc(16);
+    unsigned char column[512];
+    int phrase_leaf = EVP_DecodeBlock(column, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
+    char data[512];
+    snprintf(data, sizeof(data), "%.*s", phrase_leaf > 0 ? phrase_leaf : 0, (const char *)column);
+    char *_p = malloc(strlen(data) + 1);
     if (_p == NULL) return;
-    strcpy(_p, "pending");
+    strcpy(_p, data);
     printf("%s\n", _p);
-    char *note = malloc(strlen(data) + 1);
-    if (note == NULL) goto part_page;
-    strcpy(note, data);
-    printf("%s\n", note);
-    part_page:
-    free(note);
-    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    assign_visits(argc, argv);
+    return 0;
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const { db } = require("./shared");
+const zod = require("zod");
 
-async function batchPledges(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const record = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = record;
-  const paragraphLeaf = crypto.getRandomValues(new Uint8Array(16));
-  const phrase = Buffer.from(paragraphLeaf);
-  const token = phrase.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function extendRefunds(req, res) {
+  const requestValue = req.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  res.json({ name: value }); return;
 }
 
-module.exports = { batchPledges };
+module.exports = (app) => {
+  app.route("/refunds/extend").post((req, res, next) => extendRefunds(req, res).catch(next));
+};

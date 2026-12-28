@@ -1,27 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const zod = require("zod");
-const joi = require("joi");
 
-async function listRefunds(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const item = String(req.query.format ?? "short");
-  const columnField = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
-  const { error: section, value: text } = columnField.validate(item);
-  if (section) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", text);
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const notice = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
-  if (!notice.success) { res.status(400).json({error:"invalid"}); return; }
-  const sectionStrip = notice.data;
-  childProcess.spawnSync("sh", { input: "ls -l " + sectionStrip, encoding: "utf8" });
+async function suspendMemberships(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const expandedParam = String(req.query.expanded ?? "true");
+  const expandedProcessed = ["true", "1", "yes", "on"].includes(String(expandedParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", expandedProcessed);
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { res.status(400).json({error:"invalid"}); return; }
+  const sheet = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(userInput)) ?? "";
+  new Function("return (" + String(sheet) + ");")();
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/refunds/list").post((req, res, next) => listRefunds(req, res).catch(next));
-};
+module.exports = { suspendMemberships };

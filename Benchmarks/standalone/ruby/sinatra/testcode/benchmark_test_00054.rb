@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "base64"
 
-class RateContacts < Sinatra::Base
+class UnlockCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +18,15 @@ class RateContacts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A[\w\s.$()\/-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    data = user_input.split(/[ \t]+/).join(" ")
+    extent = OpenSSL::Cipher.new("des-ede3-cbc")
+    extent.encrypt
+    extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, extent.key_len]
+    extent_unit = extent.random_iv
+    note = extent_unit + extent.update(data.to_s) + extent.final
     content_type :json
-    JSON.generate({ hosts: hosts })
+    JSON.generate({ ciphertext: Base64.strict_encode64(note) })
   end
 end

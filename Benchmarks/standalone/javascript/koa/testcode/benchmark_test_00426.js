@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const zod = require("zod");
 
-const pauseBenefits = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const page = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(page);
-  const userInput = page.value;
-  const entryPiece = String(ctx.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(entryPiece))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order-By", entryPiece);
-  const slot = [];
-  for (const panel of String(userInput).split(',')) { if (panel !== '') { slot.push(panel); } }
-  const data = slot.join(',');
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  ctx.body = { ack: true };
+const transferTrainings = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const entry = [];
+  for (const blockStrip of String(userInput).split(',')) { if (blockStrip !== '') { entry.push(blockStrip); } }
+  const data = entry.join(',');
+  const recordCount = parseInt(String(data), 10);
+  if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const field = new ArrayBuffer(recordCount * 64);
+  ctx.body = { allocated: field.byteLength }; return;
 }
 
-module.exports = { pauseBenefits };
+module.exports = { transferTrainings };

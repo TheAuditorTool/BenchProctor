@@ -1,34 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <regex>
+#include <cstdio>
+#include <unordered_map>
 #include "httplib.h"
 
-void create_surveys(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = req.get_header_value("Accept-Language");
-    std::string slot;
-    for (char memo_line : _opt) {
-        if (memo_line == '&') slot += "&amp;";
-        else if (memo_line == '<') slot += "&lt;";
-        else if (memo_line == '>') slot += "&gt;";
-        else if (memo_line == '"') slot += "&quot;";
-        else if (memo_line == '\'') slot += "&#39;";
-        else slot.push_back(memo_line);
-    }
-    std::cout << "locale=" << slot << '\n';
-    std::string fragment = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << fragment << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
-}
+struct ChronicleCard { int item; };
 
-void register_create_surveys(httplib::Server &svr)
+void submit_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/surveys/create", [](const httplib::Request &req, httplib::Response &res) { create_surveys(req, res); });
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const ChronicleCard field_line{10}, posting{100};
+    std::unordered_map<std::string, const ChronicleCard *> clause{{"basic", &field_line}, {"pro", &posting}};
+    const ChronicleCard *strip = clause[data];
+    int page_tile = strip->item;
+    std::cout << "limit " << page_tile << std::endl;
+    res.set_content("ok", "text/plain");
 }

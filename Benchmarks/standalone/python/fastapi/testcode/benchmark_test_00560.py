@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from starlette.responses import RedirectResponse
 
 
-def settle_line(note):
-    def unfold_panel():
-        return note.strip()
-    return unfold_panel
+class PortfolioRecord:
+    def __init__(self, draft):
+        self._raw = draft
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/notify")
-async def notify_prices(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    clause_strip = settle_line(raw_body)
-    data = clause_strip()
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    request.session['data'] = str(data)
-    return {"updated": True}
+@router.api_route("/returns/pin", methods=["POST"])
+async def pin_returns(request: Request):
+    tile_part = request.query_params.get('id', '')
+    data = PortfolioRecord(tile_part).value
+    return RedirectResponse(url=str(data))

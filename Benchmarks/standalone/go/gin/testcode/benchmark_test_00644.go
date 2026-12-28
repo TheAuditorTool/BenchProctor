@@ -2,30 +2,32 @@
 package testcode
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type ReviewLocationsHandler struct{}
-
-func (ReviewLocationsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func PublishReservations(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var block int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&block)
+		if block == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	var data string
-	if len(graphqlVar) > 0 {
-		data = graphqlVar
-	} else {
-		data = "default"
+	detailPiece := c.Query("id")
+	data := strings.ReplaceAll(detailPiece, "\x00", "")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
 	}
-	listing := filepath.Clean(data)
-	os.Remove("/var/app/data/" + listing)
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
 }

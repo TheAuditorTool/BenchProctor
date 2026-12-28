@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-const submitJobs = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const part = String(ctx.query.ratio ?? "0.5");
-  const postingPiece = parseFloat(String(part));
-  ctx.set("X-Ratio", String(postingPiece));
-  const note = [];
-  for (const cell of String(userInput).split(',')) { if (cell !== '') { note.push(cell); } }
-  const data = note.join(',');
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  ctx.body = { ack: true };
+const holdPurchases = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (replyError) { data = userInput; }
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  crypto.timingSafeEqual(given, expected);
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  ctx.body = { sub: claims.sub }; return;
 }
 
-module.exports = submitJobs;
+module.exports = { holdPurchases };

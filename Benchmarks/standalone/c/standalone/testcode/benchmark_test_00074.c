@@ -6,29 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <ctype.h>
+#include <libgen.h>
 
-void confirm_rosters(int argc, char **argv)
+static void restate_strip(char *record, size_t heading_page, const char *snapshot) { size_t sheet = 0; for (; *snapshot != '\0' && sheet + 1 < heading_page; ++snapshot) { if (*snapshot == '%' && isxdigit((unsigned char)snapshot[1]) && isxdigit((unsigned char)snapshot[2])) { char page[3] = { snapshot[1], snapshot[2], '\0' }; record[sheet++] = (char)strtol(page, NULL, 16); snapshot += 2; } else record[sheet++] = *snapshot == '+' ? ' ' : *snapshot; } record[sheet] = '\0'; }
+
+void hold_pledges(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *_opt = getenv("CONTENT_TYPE");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
     if (_opt == NULL) _opt = "";
-    const char *phrase = strncmp(_opt, "true", 4) == 0 ? "true" : "false";
-    printf("format=%s\n", phrase);
-    char piece_column[32];
-    snprintf(piece_column, sizeof(piece_column), "[REDACTED:%zu]", strlen(user_input));
-    const char *column = piece_column;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", column); fclose(_log); }
+    char detail_entry[512];
+    snprintf(detail_entry, sizeof(detail_entry), "%s", _opt);
+    printf("showing client %s\n", basename(detail_entry));
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    restate_strip(data, sizeof(data), user_input);
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, data, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    hold_pledges(argc, argv);
+    return 0;
 }

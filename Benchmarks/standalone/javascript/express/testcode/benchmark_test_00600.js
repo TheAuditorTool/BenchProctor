@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const zod = require("zod");
+const { db } = require("./shared");
+const express = require("express");
 
-async function rankReceipts(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const topic = String(req.query.docs ?? "http://api.trustmesh.internal/docs");
-  let pageBlock = "";
-  try { const remark = new URL(String(topic)); pageBlock = remark.protocol + "//" + remark.hostname + ":" + (remark.port || (remark.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(pageBlock)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Docs", topic);
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  net.connect(80, new URL(String(data)).hostname);
-  res.json({ done: true });
+async function pauseTrainings(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pauseTrainings"])).rows[0]?.value ?? "");
+  const record = [];
+  for (const draftLine of String(userInput).split(',')) { if (draftLine !== '') { record.push(draftLine); } }
+  const data = record.join(',');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  res.send("<div>" + data + "</div>");
 }
 
-module.exports = { rankReceipts };
+async function storePauseTrainings(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pauseTrainings", draft]);
+  res.json({ saved: true });
+}
+
+const router = express.Router();
+router.post("/pause", pauseTrainings);
+router.post("/pause/draft", storePauseTrainings);
+module.exports = router;

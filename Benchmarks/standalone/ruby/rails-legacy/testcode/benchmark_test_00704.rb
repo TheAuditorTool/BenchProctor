@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "nokogiri"
 
-class SuspendChannelsController < ApplicationController
+class CancelArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,23 @@ class SuspendChannelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_channels
-    user_input = request.headers["Authorization"].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = (request.query_parameters[:theme] || "light").to_s
-    cookies["__Secure-theme"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
+  def cancel_articles
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::PushParser.new(handler)
+    parser.replace_entities = false
+    parser.write(data.to_s, true)
+    render json: { text: handler.text }
   end
 end

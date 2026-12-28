@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import html
+from fastapi.responses import HTMLResponse
 from fastapi.responses import JSONResponse
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/pause")
-async def pause_leads(request: Request):
-    strip = (await request.body()).decode('utf-8')
-    _request_doc = {'value': strip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    strip = _request_doc['value']
-    data = strip.decode('utf-8', 'ignore') if isinstance(strip, bytes) else strip
-    requested = request.query_params.get('folder', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
+@router.post("/settle")
+async def settle_courses(request: Request):
+    caption = (request.headers.getlist('x-tag') or [''])[0]
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    fragment_extent = list(str(caption).split(','))
+    passage_page = []
+    while fragment_extent:
+        passage_page.append(fragment_extent.pop(0).strip())
+    data = ','.join(passage_page)
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(remark_batch) <= 32 for remark_batch in data):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return HTMLResponse(page)

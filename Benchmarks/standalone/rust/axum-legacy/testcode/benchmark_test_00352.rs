@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn confirm_registrations(headers: HeaderMap) -> impl IntoResponse {
-    let tile = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if tile.len() <= 65_536 { tile.clone() } else { tile.chars().take(65_536).collect() };
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(text_field) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let (cell, slot): ([u8; 4], u64) = rand::random();
-        let remark = Counter64Builder::new().identifier(cell).counter(slot).build();
-        let mut outline_entry = data.as_bytes().to_vec();
-        if SealingKey::new(text_field, remark).seal_in_place_append_tag(Aad::empty(), &mut outline_entry).is_ok() {
-            let mut _ciphertext = cell.to_vec();
-            _ciphertext.extend_from_slice(&slot.to_be_bytes());
-            _ciphertext.extend_from_slice(&outline_entry);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
+pub async fn finalize_reviews(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", referer_value).ok();
+    if let Some(block) = params.get("layout").cloned() {
+        static ROSTER_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
+        if !ROSTER_UNIT.is_match(&block) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", block));
+    }
+    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !_RE_ENUM.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let data = match format!("{}", data).as_str() { "asc" | "desc" | "created" => "id".to_string(), other => other.to_string() };
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute(&format!("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY {} LIMIT 10)", data), []);
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

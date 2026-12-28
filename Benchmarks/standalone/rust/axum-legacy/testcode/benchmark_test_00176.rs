@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn rank_prescriptions(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let detail_batch = {
-        let mut memo = String::new();
-        if let Ok(Some(posting)) = multipart.next_field().await {
-            memo = posting.text().await.unwrap_or_default();
-        }
-        memo
-    };
-    let clause = detail_batch.trim();
-    let data = match clause.len() {
-        0 => String::new(),
-        n if n > 65_536 => clause.chars().take(65_536).collect(),
-        _ => clause.to_string(),
-    };
-    static ALMANAC_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !ALMANAC_GROUP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn split_balances(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(snapshot) = params.get("position").cloned() {
+        let chunk_group = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(slot) = snapshot.trim().parse::<usize>().ok().and_then(|field| chunk_group.get(field).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        log::info!("position set to {}", slot);
+    }
+    let section_group = params.get("id").cloned().unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", section_group).ok();
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

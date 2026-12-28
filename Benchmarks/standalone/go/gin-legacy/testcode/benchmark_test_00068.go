@@ -2,69 +2,74 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"path/filepath"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-type TrackReceiptsHandler struct{}
-
-func (TrackReceiptsHandler) handle(c *gin.Context) {
-	plan := c.DefaultQuery("plan", "basic")
-	planRoots := x509.NewCertPool()
-	panel, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, extentSheet := range panel {
-		if planCaPEM, err := ioutil.ReadFile(extentSheet); err == nil {
-			planRoots.AppendCertsFromPEM(planCaPEM)
+func AssignTours(c *gin.Context) {
+	summaryEntry := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(summaryEntry)
+	data := summaryEntry
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
+		shipmentAttributes := jwt.MapClaims{}
+		fragmentPiece := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(partBlock *jwt.Token) (interface{}, error) {
+			shipmentSecret := fragmentPiece[fmt.Sprint(partBlock.Header["kid"])]
+			if shipmentSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(shipmentSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
 		}
+		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
 	}
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	entry := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(entry)
-	var data string
-	switch clause := strings.TrimSpace(entry); {
-	case clause == "":
-		data = ""
-	case len(clause) > 65536:
-		data = clause[:65536]
-	default:
-		data = clause
+	cellPage := os.Getenv("JWT_SIGNING_KEY")
+	if cellPage == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
 	}
-	topic := x509.NewCertPool()
-	detailSlip, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, draft := range detailSlip {
-		if phrase, err := ioutil.ReadFile(draft); err == nil {
-			topic.AppendCertsFromPEM(phrase)
-		}
+	mac := hmac.New(sha256.New, []byte(cellPage))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if !hmac.Equal(mac.Sum(nil), given) {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: topic}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerAssignTours(r gin.IRouter) {
+	r.Group("/tours").POST("/assign", AssignTours)
 }

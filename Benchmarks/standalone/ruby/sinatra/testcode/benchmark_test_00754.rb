@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class ConfirmEnrollments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class FinalizeBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +19,16 @@ class ConfirmEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    item = ->(fragment_tile) { fragment_tile.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = item.call(user_input)
-    peer_field_value = (params[:theme] || "light").to_s
-    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+  post "/bids/finalize" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.env["HTTP_X_CURRENCY_ORDER"] || "code").to_s
+    snapshot_card = DB["SELECT * FROM currencies ORDER BY " + DB.quote_identifier(peer_field_value)].all
+    matches = DB[:users].order(Sequel.identifier(data)).to_a
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ currencies: snapshot_card.size, matches: matches.size })
   end
 end

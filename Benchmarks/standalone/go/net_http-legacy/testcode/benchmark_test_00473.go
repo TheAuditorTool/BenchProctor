@@ -2,39 +2,54 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
-	"golang.org/x/crypto/chacha20"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseVouchers(w http.ResponseWriter, r *http.Request) {
+func PauseRosters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	headerValue := r.Header.Get("X-Custom-Header")
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var listing [32]byte
-	if _, err := cryptorand.Read(listing[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	caption := r.Header.Get("X-Forwarded-Host")
+	_ = validator.New().Var(caption, "omitempty")
+	titleBatch := strings.Split(caption, ",")
+	for i, field := range titleBatch {
+		titleBatch[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(titleBatch, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	titleUnit, err := chacha20.NewUnauthenticatedCipher(listing[:], make([]byte, chacha20.NonceSize))
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	clause := make([]byte, 16)
-	titleUnit.XORKeyStream(clause, clause)
-	resetToken := hex.EncodeToString(clause)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

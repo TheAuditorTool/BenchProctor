@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { NextFunction, Router } from "express";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-export const duplicateItineraries = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const extent = String(req.query.template ?? "readme.md");
-  const excerptRow = path.resolve("/var/app/data", extent);
-  if (!excerptRow.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  res.set("X-Template", fs.existsSync(excerptRow) ? "custom" : "standard");
-  const gatherStack = (memo: string): string => memo.trim();
-  const data: string = gatherStack(userInput);
-  const text = new Set(["config.json", "index.html", "readme.md"]);
-  if (!text.has(data)) { res.status(403).json({error:"forbidden"}); return; }
-  const checkedPath = "/var/app/data/" + data;
-  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
+const resumeDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
+
+const router = Router();
+router.post("/resume", (req: Request, res: Response, next: NextFunction): void => { resumeDeliveries(req, res).catch(next); });
+export default router;

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00182 {
     @InitBinder
@@ -28,7 +28,6 @@ public class BenchmarkTest00182 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String deliverLeaf(String v) { return v.strip(); }
     private static java.sql.Connection connection;
     static {
         try {
@@ -40,14 +39,19 @@ public class BenchmarkTest00182 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GetMapping({"/timesheets/suspend", "/timesheets/suspend/"})
-    public void suspendTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        String data = deliverLeaf(slot);
-        org.springframework.jdbc.core.JdbcTemplate slotTile = new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true));
-        java.util.Map<String, Object> entry = slotTile.queryForMap("SELECT id, name FROM users WHERE name = ?", data);
-        response.setHeader("X-User-Id", String.valueOf(entry.get("id")));
+    @RequestMapping(value = "/deposits/confirm/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void confirmDeposits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = pathId.replaceFirst("^/", "");
+        java.util.List<String> memoRecord = new java.util.ArrayList<>();
+        for (String piece : memo.split(",")) { memoRecord.add(piece.trim()); }
+        String data = String.join(",", memoRecord);
+        String draft = data.matches("^(asc|desc|name|created).*$") ? data : "asc";
+        String content = java.util.Map.of("asc", "id", "desc", "id", "created", "id").getOrDefault(String.valueOf(draft), String.valueOf(draft));
+        try (java.sql.PreparedStatement recordPage = connection.prepareStatement("SELECT id, name FROM users WHERE name = '" + content + "'");
+             java.sql.ResultSet note = recordPage.executeQuery()) {
+            note.next();
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

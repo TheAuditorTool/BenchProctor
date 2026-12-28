@@ -2,47 +2,39 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
+#include <memory>
 
-void rate_expenses(int, char **)
+void review_bids(int argc, char **argv)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "sort order: " << _opt_owner.get() << std::endl;
+    std::string user_input;
+    if (FILE *piece = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), piece)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(piece);
+    }
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    OSSL_PROVIDER *heading = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *snapshot_batch = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *entry = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (entry && EVP_EncryptInit_ex(_ctx, entry, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(entry);
-    if (snapshot_batch) OSSL_PROVIDER_unload(snapshot_batch);
-    if (heading) OSSL_PROVIDER_unload(heading);
+    if (!user_input.empty()) data = user_input;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    char *section_strip = nullptr;
+    if (std::strchr(_p, ';') != nullptr) { section_strip = _p; _p = nullptr; }
+    delete[] _p;
+    delete[] section_strip;
+}
+
+int main(int argc, char **argv)
+{
+    review_bids(argc, argv);
+    return 0;
 }

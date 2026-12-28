@@ -3,39 +3,26 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func LockDeposits(w http.ResponseWriter, r *http.Request) {
+func UnlockItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(row)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, row)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	field := r.Header.Get("Authorization")
+	data := strings.Join(strings.FieldsFunc(field, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	listingLot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	portion, err := listingLot.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	portion.Body.Close()
+	if portion.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerLockDeposits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/deposits/lock", func(w http.ResponseWriter, r *http.Request) { LockDeposits(w, r) })
 }

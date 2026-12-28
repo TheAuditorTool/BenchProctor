@@ -1,19 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields
+from sqlalchemy import text
+from flask import Blueprint, request, jsonify
+import re
+from pydantic import create_model
+from app_runtime import db
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-def estimate_estimates():
-    requested = request.args.get('consent', '')
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("notify_registrations", __name__)
+
+
+@bp.post("/registrations/notify")
+def notify_registrations():
+    requested = request.args.get('order_by', '')
     if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        session['consent'] = requested
-    portion = request.headers.get('X-Custom-Header', '')
-    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
-    data = [row_batch for row_batch in [portion, None] if row_batch is not None][0]
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('order_by=' + str(requested),))
+    memo = request.headers.get('X-Forwarded-Host', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = ' '.join(str(memo).split())
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return jsonify({"result": "success"})

@@ -4,48 +4,31 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitProposals(w http.ResponseWriter, r *http.Request) {
-	view := r.Header.Get("X-View")
-	if view == "" {
-		view = "summary"
+func SettlePartners(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	tile := validator.New()
-	tile.RegisterValidation("schema", func(noteGroup validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(noteGroup.Field().String())
-	})
-	if err := tile.Var(view, "schema"); err != nil {
+	cookieValue := cookieObj.Value
+	var column strings.Builder
+	fmt.Fprintf(&column, "%s", cookieValue)
+	data := column.String()
+	detailBlock := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !detailBlock.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-View", view)
-	uaValue := r.Header.Get("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": uaValue})
-	var posting strings.Builder
-	fmt.Fprintf(&posting, "%s", uaValue)
-	data := posting.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(output)
 }

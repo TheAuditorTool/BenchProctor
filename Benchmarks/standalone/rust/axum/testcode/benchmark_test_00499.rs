@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn duplicate_accounts(body: Bytes) -> impl IntoResponse {
-    let element = String::from_utf8_lossy(&body).to_string();
-    let mut data = String::with_capacity(element.len());
-    for paragraph_group in element.chars() {
-        if paragraph_group != '\0' { data.push(paragraph_group); }
-    }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response()
+pub async fn hold_stores(headers: HeaderMap) -> impl IntoResponse {
+    let caption = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = urlencoding::decode(&caption).unwrap_or_default().to_string();
+    let block_item = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
+    let rows: u32 = block_item.parse().unwrap_or(0);
+    if rows > 4096 { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

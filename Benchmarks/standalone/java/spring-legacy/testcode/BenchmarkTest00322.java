@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/prices")
 @Validated
 public class BenchmarkTest00322 {
     @InitBinder
@@ -29,17 +28,12 @@ public class BenchmarkTest00322 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/split", name = "prices.split")
-    public void splitPrices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = forwardedHost != null ? forwardedHost : "";
-        String data = outline.replace("\u0000", "");
-        int tileExtent = 0;
-        int item = Integer.parseInt(data);
-        try { for (int memo = 0; memo < 24; memo++) { tileExtent = Math.addExact(tileExtent, item); } }
-        catch (ArithmeticException inputIssue) { response.sendError(422, "contract exceeds credit limit"); return; }
-        if (tileExtent > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(tileExtent));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/credits/create", "/credits/create/"}, consumes = "multipart/form-data")
+    public void createCredits(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = multipartField != null ? multipartField : "";
+        String data = quote.replace("\u0000", "");
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

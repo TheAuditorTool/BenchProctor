@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/balances")
 @Validated
 public class BenchmarkTest00173 {
     @InitBinder
@@ -28,17 +29,26 @@ public class BenchmarkTest00173 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/listings/reserve", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void reserveListings(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = rawBody != null ? rawBody : "";
-        java.util.Map<String, String> excerptPiece = java.util.Map.of("value", draft);
-        String data = excerptPiece.getOrDefault("value", "");
-        int requested = Integer.parseInt(data);
-        int allocSize;
-        try { allocSize = Math.addExact(requested, 1); }
-        catch (ArithmeticException renderFault) { response.sendError(422, "size out of range"); return; }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @PostMapping(value = "/batch", name = "balances.batch")
+    public void batchBalances(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"prefetch\"");
+        String block = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        java.util.Properties contentSheet = new java.util.Properties();
+        contentSheet.setProperty("value", "");
+        java.util.Properties topic = new java.util.Properties(contentSheet);
+        if (!block.isBlank()) { topic.setProperty("value", block); }
+        String data = topic.getProperty("value");
+        java.util.Map<String, String> quote = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String excerpt = quote.get(data);
+        if (excerpt == null) { response.sendError(400, "unknown destination"); return; }
+        java.net.URL sectionCard = java.net.URI.create(excerpt).toURL();
+        java.net.HttpURLConnection detailPage = (java.net.HttpURLConnection) sectionCard.openConnection();
+        detailPage.setInstanceFollowRedirects(false);
+        detailPage.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(detailPage.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

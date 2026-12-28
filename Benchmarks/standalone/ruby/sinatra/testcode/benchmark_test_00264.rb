@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "erb"
+require "open-uri"
 
-class LockProjects < Sinatra::Base
-  enable :sessions
+class DuplicateRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +19,12 @@ class LockProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/projects/lock" do
-    user_input = params[:multipart_field].to_s
+  post Mustermann.new("/registrations/duplicate") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    unless data =~ /^[a-zA-Z0-9 _.\-]+$/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    data = user_input ? user_input : ''
+    passage = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(passage, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

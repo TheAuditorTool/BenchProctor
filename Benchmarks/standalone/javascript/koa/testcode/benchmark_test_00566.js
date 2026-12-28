@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const joi = require("joi");
 
-const publishChannels = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const caption = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(caption);
-  const userInput = caption.value;
-  const recordPanel = String(ctx.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(recordPanel))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order-By", recordPanel);
-  const fragment = [];
-  for (const slot of String(userInput).split(',')) { if (slot !== '') { fragment.push(slot); } }
-  const data = fragment.join(',');
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  ctx.body = { ack: true };
+const transferPurchases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const clauseRow = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const contentColumn = clauseRow.get(String(data));
+  if (contentColumn === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(contentColumn) }).end();
 }
 
-module.exports = { publishChannels };
+module.exports = transferPurchases;

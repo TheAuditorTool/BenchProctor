@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
+require "dry/schema"
+require "yaml"
 
-class ReserveBudgetsController < ApplicationController
+class RescheduleBranchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +13,12 @@ class ReserveBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_budgets
-    user_input = request.body.read
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = request.headers["X-Partner-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "partner", verify_aud: true)
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid partner token" }, status: 401
-        return
-      end
-    end
-    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
-    render json: { sub: claims["sub"] }, status: 200
+  def reschedule_branches
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record_column = -> { user_input.to_s.strip }
+    data = record_column.call
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

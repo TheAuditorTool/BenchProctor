@@ -1,27 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
 import io
-import xml.sax
-import functools
-from lxml import etree
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def tally_parcels(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    topic = functools.partial(''.join, [str(raw_body)])
-    data = topic()
-    requested = request.GET.get('filters', '<filters/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True, "filters": requested})
-
-
-urlpatterns = [
-    path("parcels/tally", tally_parcels, name="parcels-tally"),
-]
+def tally_plans(request):
+    requested = request.GET.get('tab', 'summary')
+    outline = request.COOKIES.get('session_token', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    piece_card = io.StringIO()
+    piece_card.write(str(outline))
+    data = piece_card.getvalue()
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

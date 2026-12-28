@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,24 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("estimates")
 @UseFilters(FailureFilter)
-export class UpdateRentalsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async updateRentals(@Body() dto: UserInputDto, @Query("owner") ownerQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = dto.payload;
-    const presentLot = (note: string): string => note.trim();
-    const data: string = presentLot(userInput);
-    const ownerParam = String(ownerQuery ?? "none");
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
-    res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class LockEstimatesController {
+  @RequestMapping({ path: "lock", method: RequestMethod.POST })
+  async lockEstimates(@Headers("authorization") auth: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateRentalsController] })
-export class UpdateRentalsModule {}
+@Module({ controllers: [LockEstimatesController] })
+export class LockEstimatesModule {}

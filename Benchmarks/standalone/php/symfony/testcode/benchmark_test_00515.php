@@ -4,18 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class RankReturnsController
+class ReviewDonationsController
 {
-    #[Route(path: '/returns/rank', name: 'returns_rank', methods: ['POST'])]
-    public function rankReturns(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $caption = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $cardPage = new \GuzzleHttp\Client(['base_uri' => (string)$caption, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $cardPage->get('v1/status')->getStatusCode();
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $data = "{$userInput}";
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

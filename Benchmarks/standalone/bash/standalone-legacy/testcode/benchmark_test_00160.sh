@@ -1,14 +1,25 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-restore_purchases() {
-  entry="${HTTP_X_THEME:-classic}"
-  posting_column='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$entry" =~ $posting_column ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$entry" >> /var/app/data/theme_usage.log
-  user_input="$APP_INPUT"
-  data="${user_input:-default}"
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+hold_parcels() {
+  piece="${HTTP_X_MONITOR:-status}"
+  case "$piece" in
+    status) title_page="https://api.example.com/status";;
+    catalog) title_page="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  wget -q -T 5 -O /var/app/run/monitor.cache -- "$title_page"
+  user_input="`cat /dev/stdin`"
+  data=""
+  for slot in "$user_input" ""; do if [ -n "$slot" ]; then data="$slot"; break; fi; done
+  case "$data" in
+    status) sentence_card="https://api.example.com/status";;
+    catalog) sentence_card="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${sentence_card#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-restore_purchases "$@"
+hold_parcels "$@"

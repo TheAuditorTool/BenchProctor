@@ -3,13 +3,15 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
+#include <openssl/pem.h>
 
-void publish_portfolios(int, char **)
+void archive_prescriptions(int, char **)
 {
     std::cout << "Content-Type: application/octet-stream\r\n\r\n";
     std::string user_input;
@@ -21,30 +23,37 @@ void publish_portfolios(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string::size_type entry = user_input.size();
-    while (entry > 0 && (user_input[entry - 1] == ' ' || user_input[entry - 1] == '\t')) --entry;
-    std::string data = user_input.substr(0, entry);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) return;
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    std::vector<std::string> content;
+    for (std::string::size_type excerpt_piece = 0, record = 0; record != std::string::npos; excerpt_piece = record + 1) { record = user_input.find(',', excerpt_piece); content.push_back(user_input.substr(excerpt_piece, record == std::string::npos ? std::string::npos : record - excerpt_piece)); }
+    std::transform(content.begin(), content.end(), content.begin(), [](std::string snapshot) { snapshot.erase(0, snapshot.find_first_not_of(" \t")); snapshot.erase(snapshot.find_last_not_of(" \t") + 1); return snapshot; });
+    std::string data = std::accumulate(std::next(content.begin()), content.end(), content.front(), [](const std::string &part, const std::string &_b) { return part + "," + _b; });
     int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    OSSL_PROVIDER *caption_lot = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *page = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *heading = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
+    std::FILE *cell_unit = std::fopen("/etc/app/keys/archive.pub", "r");
+    if (!cell_unit) { std::cerr << "archive key unavailable" << std::endl; return; }
+    EVP_PKEY *sheet = PEM_read_PUBKEY(cell_unit, nullptr, nullptr, nullptr);
+    std::fclose(cell_unit);
+    if (!sheet) { std::cerr << "archive key unavailable" << std::endl; return; }
+    std::vector<unsigned char> field(static_cast<size_t>(EVP_PKEY_get_size(sheet)));
+    unsigned char *quote = field.data();
+    int cell_batch = 0;
+    unsigned char phrase_column[12];
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (heading && EVP_EncryptInit_ex(_ctx, heading, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
-    }
+    int quote_part = EVP_SealInit(_ctx, EVP_aes_256_gcm(), &quote, &cell_batch, phrase_column, &sheet, 1);
+    unsigned char _cout[528]; int _coutl = 0, draft_column = 0;
+    if (quote_part == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &draft_column);
+    unsigned char sentence_piece[16];
+    EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, sentence_piece);
     EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(heading);
-    if (page) OSSL_PROVIDER_unload(page);
-    if (caption_lot) OSSL_PROVIDER_unload(caption_lot);
+    EVP_PKEY_free(sheet);
+    std::string _wire(reinterpret_cast<const char *>(field.data()), static_cast<size_t>(cell_batch));
+    _wire.append(reinterpret_cast<const char *>(phrase_column), sizeof(phrase_column));
+    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + draft_column));
+    _wire.append(reinterpret_cast<const char *>(sentence_piece), sizeof(sentence_piece));
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    archive_prescriptions(argc, argv);
+    return 0;
 }

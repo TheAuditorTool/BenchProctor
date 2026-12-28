@@ -6,21 +6,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class ScheduleShipmentsController
+class ReviewWorkordersController
 {
-    public function scheduleShipments(Connection $conn)
+    public function reviewWorkorders(Request $request, Connection $conn)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ScheduleShipments']) ?: '';
-        $record = [];
-        $record[] = (string) $userInput;
-        $data = implode('', $record);
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ScheduleShipments', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($notice) => $notice !== null))[0];
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $remarkLeaf = (array) $request->getSession()->get('owned_records', []);
+            $passage = trim((string) $peerField);
+            if (!ctype_digit($passage) || !array_key_exists((int) $passage, array_values($remarkLeaf))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $field = (string) array_values($remarkLeaf)[(int) $passage];
+            $request->getSession()->set('last_folder', $field);
+        }
+        $piece = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $piece], 200);
     }
 }

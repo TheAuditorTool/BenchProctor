@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const zod = require("zod");
 
-async function detailVehicles(req, res) {
-  const userInput = req.params.id || "";
-  const outline = [];
-  const prepareBatch = (chunkItem) => { outline.push(chunkItem); };
-  String(userInput).split("\n").forEach(prepareBatch);
-  const data = outline.join("\n");
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function updateStores(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const passage = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(passage))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", passage);
+  const paragraphSheet = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(userInput);
+  if (!paragraphSheet.success) { res.status(400).json({error:"invalid"}); return; }
+  const fragmentGroup = paragraphSheet.data;
+  Object.assign(req.session, { data: String(fragmentGroup), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/vehicles/detail/:id").post((req, res, next) => detailVehicles(req, res).catch(next));
-};
+module.exports = { updateStores };

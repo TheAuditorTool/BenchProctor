@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class CancelVehicles < Sinatra::Base
+class SummarizeLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +16,17 @@ class CancelVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/vehicles/cancel") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |cell| cell.provided? && cell.basic? ? cell.username : "" }.to_s
+  post "/" do
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    item = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case item
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ email: email })
   end
 end

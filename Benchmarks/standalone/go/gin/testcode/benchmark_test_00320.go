@@ -2,30 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"strconv"
+	"context"
+	"html/template"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PriceRentals(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	data, err := strconv.Unquote(refererValue)
-	if err != nil {
-		data = refererValue
+func TallyReviews(c *gin.Context) {
+	userID := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	var remark []string
+	for _, topicSlip := range strings.Split(userID, ",") {
+		if topicSlip != "" {
+			remark = append(remark, topicSlip)
+		}
 	}
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(element rune) bool { return element <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
-		return
+	data := strings.Join(remark, ",")
+	signoff := c.GetHeader("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
 	}
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPriceRentals(r gin.IRouter) {
-	r.Group("/rentals").POST("/price", PriceRentals)
+	redisClient.Set(context.Background(), "page:signoff", template.HTMLEscapeString(signoff), time.Hour)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

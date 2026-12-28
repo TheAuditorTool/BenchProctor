@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "erb"
 
-class ConfirmShiftsController < ApplicationController
+class ResumePatientsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,17 @@ class ConfirmShiftsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_shifts
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    peer_field_value = (request.headers["X-Region"] || "main").to_s
-    piece = ActiveRecord::Base.lease_connection.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM regions WHERE code = :code", { code: peer_field_value }]))
-    user = ActiveRecord::Base.lease_connection.select_one("SELECT * FROM users WHERE id = '" + data.to_s + "'")
-    render json: { region: piece, user: user }
+  def resume_patients
+    user_input = request.body.read
+    memo = []
+    user_input.to_s.split(',', -1).each { |content_unit| memo << content_unit.strip }
+    data = memo.join(',')
+    title_group = data.to_s
+    unless title_group.start_with?("/") && !title_group.start_with?("//") && !title_group.include?("\\") && !title_group.match?(/[\x00-\x20]/)
+      render json: { error: "invalid redirect" }, status: 400
+      return
+    end
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(title_group.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

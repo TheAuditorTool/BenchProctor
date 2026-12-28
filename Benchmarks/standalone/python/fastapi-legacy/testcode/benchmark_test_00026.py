@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-import json
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
+from fastapi.responses import JSONResponse
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/update")
-async def update_channels(request: Request):
-    excerpt = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    data = ','.join(map(str.strip, str(excerpt).split(',')))
-    requested = request.query_params.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return {"updated": True, "currency": requested}
+@router.post("/products/rate")
+async def rate_products(request: Request):
+    strip = request.headers.get('host', '')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    notice_unit = {'value': '', 'mode': 'plain'} | {'value': strip}
+    data = notice_unit['value']
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return RedirectResponse(url=str(data))

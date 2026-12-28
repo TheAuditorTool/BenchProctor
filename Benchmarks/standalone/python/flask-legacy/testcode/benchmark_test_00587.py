@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-from app_runtime import db, db_conn
+from flask import Blueprint, request, jsonify
+from flask import session
+import socket
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def adapt_unit(card):
-    def deliver_leaf():
-        return card.strip()
-    return deliver_leaf
+bp = Blueprint("show_orders", __name__)
 
-def price_locations():
-    requested = request.args.get('theme', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
-    part_record = request.headers.get('Authorization', '')
-    topic = adapt_unit(part_record)
-    data = topic()
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
+
+@bp.post("/orders/show")
+def show_orders():
+    requested = request.args.get('section', 'catalog')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    session['section'] = requested
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    posting = list(str(nested_value).split(','))
+    slot_strip = []
+    while posting:
+        slot_strip.append(posting.pop(0).strip())
+    data = ','.join(slot_strip)
+    outline = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = outline.get(str(data), 'https://status.pycdn.io/health')
+    s = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    s.close()
     return jsonify({"result": "success"})

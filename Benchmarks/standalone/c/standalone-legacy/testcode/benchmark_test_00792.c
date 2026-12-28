@@ -6,27 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
 
-void price_loans(int argc, char **argv)
+void finalize_budgets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    printf("%s", _opt);
-    printf("\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t segment = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, segment);
-    data[segment] = '\0';
-    openlog("app", LOG_PID, LOG_USER);
-    char tile_batch[512];
-    size_t heading = 0;
-    for (const char *column = data; *column != '\0' && heading + 2 < sizeof(tile_batch); ++column) { if (*column == '%') tile_batch[heading++] = '%'; tile_batch[heading++] = *column; }
-    tile_batch[heading] = '\0';
-    syslog(LOG_NOTICE, tile_batch);
-    closelog();
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("showing offset %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(user_input, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    fwrite(_buf, 1, _span, stdout);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    finalize_budgets(argc, argv);
+    return 0;
 }

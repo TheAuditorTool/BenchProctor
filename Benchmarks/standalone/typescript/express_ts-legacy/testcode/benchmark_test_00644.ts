@@ -1,27 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
 
-const notifyPurchases = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const tokenParts = String(data).split(".");
-  const passage = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!passage) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
-  res.json({ sub: claims.sub }); return;
+export const splitRentals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const textPiece = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = textPiece;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const titleColumn = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, pieceEntry] = String(data).split(".");
+  const opener = crypto.createDecipheriv("aes-256-gcm", titleColumn, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(pieceEntry, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
-
-const router = Router();
-router.post("/notify", (req: Request, res: Response, next: NextFunction): void => { notifyPurchases(req, res).catch(next); });
-export default router;

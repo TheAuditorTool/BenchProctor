@@ -3,33 +3,33 @@ package testcode
 
 import (
 	"fmt"
+	"io/ioutil"
 	"net/http"
 	"strconv"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinLeads(w http.ResponseWriter, r *http.Request) {
+func ApproveDonations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := r.Header.Values("X-Tag")
-	var noticeRecord string
-	if len(block) > 0 {
-		noticeRecord = block[0]
+	row, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
 	}
-	_ = jwt.MapClaims{"value": noticeRecord}
-	data := fmt.Sprintf("%.65536s", noticeRecord)
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+	fragmentStrip := row.Value
+	_ = validator.New().Var(fragmentStrip, "omitempty")
+	panel := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(panel, r) {
+			return -1
 		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
-	}
+		return r
+	}, fragmentStrip)
 	if sessionUser(r) == "" {
 		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
@@ -39,14 +39,14 @@ func PinLeads(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(attachment)
 }
 
-func registerPinLeads(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/leads/pin", func(w http.ResponseWriter, r *http.Request) { PinLeads(w, r) })
+func registerApproveDonations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/donations/approve", func(w http.ResponseWriter, r *http.Request) { ApproveDonations(w, r) })
 }

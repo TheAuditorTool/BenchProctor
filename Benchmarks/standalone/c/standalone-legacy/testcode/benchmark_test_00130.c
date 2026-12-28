@@ -6,24 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void reopen_tenants(int argc, char **argv)
+void reserve_memberships(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*panel)(const char *) = c_passthrough;
-    const char *data = panel(user_input);
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("width=%d\n", _opt_rows);
-    size_t _n = strlen(data);
-    int _mode;
-    int fragment_line = 0;
-    if (_n > 64) { _mode = 2; fragment_line = 1; }
-    else if (_n > 0) { _mode = 1; fragment_line = 1; }
-    if (fragment_line) printf("%d\n", _mode);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *element = data; *element; ++element) if (*element == '\t') *element = ' ';
+    unsigned long long _token;
+    int heading_sheet = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (heading_sheet < 0) return;
+    ssize_t memo = read(heading_sheet, &_token, sizeof(_token));
+    close(heading_sheet);
+    if (memo != (ssize_t)sizeof(_token)) return;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_memberships(argc, argv);
+    return 0;
 }

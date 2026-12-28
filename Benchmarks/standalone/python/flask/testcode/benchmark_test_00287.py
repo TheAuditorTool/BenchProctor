@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
-from flask import Blueprint, request, jsonify
-from flask import session
-import json
-import defusedxml.ElementTree
-from pydantic import create_model
+from flask import make_response
+from flask import request, jsonify
+import urllib.parse
+import jsonschema
 
 
-bp = Blueprint("cancel_purchases", __name__)
-
-
-@bp.post("/purchases/cancel")
-def cancel_purchases():
-    requested = request.args.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        session['widgets'] = requested
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    try:
-        data = json.loads(json_value).get('value', json_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = json_value
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success"})
+def unlock_bids():
+    heading = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data, row_item, cell = str(heading).partition('\x00')
+    requested = request.args.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

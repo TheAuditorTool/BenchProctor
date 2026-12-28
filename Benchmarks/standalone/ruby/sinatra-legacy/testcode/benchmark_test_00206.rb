@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
-class SettleAllocations < Sinatra::Base
+class MergePickups < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,28 +16,12 @@ class SettleAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/allocations/settle" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post Mustermann.new("/pickups/merge") do
+    user_input = params[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    passage = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case passage
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    unless data =~ /\A[\w\s.,=-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    data = "%s" % user_input
+    digest = OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("DIGEST_KEY"), data.to_s)
     content_type :json
-    JSON.generate({ updated: updated })
+    JSON.generate({ digest: digest })
   end
 end

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
+import { Body, Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,28 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pickups")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePickupsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async reschedulePickups(@Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reschedulePickups"])).rows[0]?.value ?? "");
-    const caption = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(caption))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", caption);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const fragmentTile = path.resolve("/var/app/data", data);
-    if (!fragmentTile.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.renameSync("/var/app/uploads/incoming.part", fragmentTile);
-    return { created: true };
-  }
-
-  @RequestMapping({ path: "reschedule/draft", method: RequestMethod.POST })
-  async storeReschedulePickups(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reschedulePickups", String(draft ?? "")]);
-    return { saved: true };
+export class ReopenTenantsController {
+  @RequestMapping({ path: "tenants/reopen", method: RequestMethod.POST })
+  async reopenTenants(@Req() req: Request, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
+    }
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [ReschedulePickupsController] })
-export class ReschedulePickupsModule {}

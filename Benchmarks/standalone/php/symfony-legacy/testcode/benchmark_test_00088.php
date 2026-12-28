@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/packages/estimate', methods: ['POST'])]
-class EstimatePackagesController
+class ActivateInstallmentsController
 {
-    public function __invoke(Request $request)
+    public function activateInstallments(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $page = [];
-        foreach (explode(',', (string) $userInput) as $slotField) { $page[] = trim($slotField); }
-        $data = implode(',', $page);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return new JsonResponse(["committed" => true]);
+        $strip = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($strip) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

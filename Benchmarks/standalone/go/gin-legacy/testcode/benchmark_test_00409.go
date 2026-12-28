@@ -2,28 +2,33 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"context"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func TallyPayouts(c *gin.Context) {
-	fragment := c.Query("id")
-	_ = (&yaml.Node{}).Encode(fragment)
-	data := acceptForm(submissionForm{payload: fragment, size: len(fragment)})
-	outlinePart := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := outlinePart.Get(data)
+func PricePeriods(c *gin.Context) {
+	card, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerTallyPayouts(r gin.IRouter) {
-	r.Group("/payouts").POST("/tally", TallyPayouts)
+	var data string
+	if card != "" {
+		data = card
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

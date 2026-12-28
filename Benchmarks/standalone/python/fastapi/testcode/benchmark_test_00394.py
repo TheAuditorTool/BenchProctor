@@ -2,35 +2,17 @@
 from fastapi import Request
 import hashlib
 import os
-from pydantic import BaseModel
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-def convert_group(heading):
-    def tidy_item():
-        return heading.strip()
-    return tidy_item
-
-async def reschedule_transfers(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    subject_card = convert_group(json_value)
-    data = subject_card()
-    requested = request.query_params.get('recovery_code', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    salt = os.urandom(16)
-    chunk = hashlib.sha3_256(salt)
-    chunk.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + chunk.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def finalize_campaigns(request: Request):
+    segment = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = str(segment)[:1048576]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = AESGCM(key).decrypt(blob[:12], blob[12:], None)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

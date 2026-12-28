@@ -4,18 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReassignRewardsController
+class ReassignWishlistsController
 {
-    public function __invoke(Request $request)
+    public function reassignWishlists(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $paragraph = [];
-        foreach (explode(',', (string) $userInput) as $entryField) { $paragraph[] = trim($entryField); }
-        $data = implode(',', $paragraph);
-        $peerField = (string) $request->header('X-Weight', '2');
-        $peerProcessed = (float)$peerField;
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['weight' => $peerProcessed, 'result' => $result], 200);
+        $blockRow = [];
+        $blockRow[] = (string) $userInput;
+        $data = implode('', $blockRow);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_unit' => $peerField]);
+        $subjectGroup = realpath('/var/app/data/' . $data);
+        if ($subjectGroup === false || strpos($subjectGroup, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        return response()->download((string)$subjectGroup);
     }
 }

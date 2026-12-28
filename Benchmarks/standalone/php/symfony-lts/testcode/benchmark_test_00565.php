@@ -5,21 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'customers_', path: '/customers')]
-class PinCustomersController
+class FinalizeChannelsController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinCustomers(Request $request)
+    #[Route(path: '/channels/finalize', name: 'channels_finalize', methods: ['POST'])]
+    public function finalizeChannels(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $fields = ['value' => $userInput];
-        $data = $fields['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Weight', '2');
-        $portion = (float)$peerField;
-        $stripRow = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $request->getSession()->set('data', (string) $stripRow);
-        return new JsonResponse(["weight" => $portion, "committed" => true]);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = json_decode($userInput, true)['value'] ?? '';
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $section = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.name ' . (['name' => 'ASC', 'created' => 'DESC'][(string)$data] ?? (string)$data));
+        $excerptRecord = $section->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($excerptRecord)], 200);
     }
 }

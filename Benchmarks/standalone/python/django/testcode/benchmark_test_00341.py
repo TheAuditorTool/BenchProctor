@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import hashlib
-import io
-import jsonschema
+import urllib.parse
+from http.cookies import Morsel
+import functools
 
 
-def pin_agreements(request):
-    item = request.META.get('HTTP_ORIGIN', '')
-    detail_lot = {'value': item}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(detail_lot)
-    item = detail_lot['value']
-    record = {'value': '', 'mode': 'plain'} | {'value': item}
-    data = record['value']
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+class EstimateEnrollments(View):
+    def post(self, request):
+        sentence = request.META.get('HTTP_HOST', '')
+        notice_panel = functools.partial(''.join, [str(sentence)])
+        data = notice_panel()
+        requested = request.GET.get('channel', 'stable')
+        panel = Morsel()
+        panel.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
+        panel['secure'] = True
+        panel['httponly'] = True
+        panel['samesite'] = 'Strict'
+        panel['path'] = '/'
+        resp = JsonResponse({'status': 'ok'})
+        resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+        resp['Set-Cookie'] = panel.OutputString()
+        return resp

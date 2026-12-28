@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-export const estimateContacts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const strip = String(userInput);
-  let data;
-  switch (strip.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = strip.normalize('NFC'); break;
-    default: data = strip; break;
-  }
-  const portionBatch = new URLSearchParams(String(data)).get("token");
-  if (portionBatch !== null) {
-    const remark = portionBatch.trim();
-    res.json({ token: remark }); return;
-  } else { res.status(400).json({ error: "token missing" }); return; }
-  res.json({ accepted: true });
+export const summarizeRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const listing = userInput;
+  const data = (listing && listing.length > 0) ? listing : 'default';
+  const elementLot = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, elementLot]);
+  res.json({ username }); return;
 }

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
+import random
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("duplicate_addresses", __name__)
+bp = Blueprint("reopen_bids", __name__)
 
 
-@bp.post("/addresses/duplicate")
-def duplicate_addresses():
-    card = request.files['upload'].filename
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    slot_card = {'value': card}
-    data = slot_card.get('value', '')
-    tool = shutil.which(str(data))
-    name = tool.rsplit('/', 1)[-1]
-    return jsonify({'tool': name}), 200
+@bp.post("/reopen", endpoint="bids_reopen")
+def reopen_bids():
+    record = request.headers.get('X-Forwarded-Host', '')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    def present_batch(item):
+        yield item
+    data = next(present_batch(record))
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

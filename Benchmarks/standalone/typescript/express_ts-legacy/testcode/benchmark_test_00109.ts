@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as joi from "joi";
-import knex from "knex";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-export const updatePrograms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const card = String(req.query.range ?? "own");
-  if (card === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Range", card === "all" ? "all" : "own");
-  const data = `${userInput}`;
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+export const reviewDepartments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const element = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = element;
+  const topicSheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(topicSheet) + "\n");
+  res.json({ accepted: true });
 }

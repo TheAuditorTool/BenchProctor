@@ -1,38 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from OpenSSL import SSL
-import socket
-import urllib.parse
-from flask import request, jsonify
-from cryptography import x509
+import lxml.html
+from flask import Blueprint, request
+from flask import render_template_string
+from flask import session
+from marshmallow import Schema, fields
 
 
-class RosterCard:
-    def __init__(self, page):
-        self._raw = page
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def archive_warranties():
-    tile_page = request.headers.get('X-Forwarded-Host', '')
-    data = RosterCard(tile_page).value
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.load_verify_locations('/etc/app/tls/ca.pem')
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    row = conn.get_peer_certificate().to_cryptography()
-    panel = row.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in panel:
-        conn.close()
-        return jsonify({'error': 'untrusted server certificate'}), 502
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return jsonify({"result": "success"})
+bp = Blueprint("submit_refunds", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/warranties/archive", view_func=archive_warranties, methods=["POST"])
+@bp.post("/refunds/submit")
+def submit_refunds():
+    requested = request.args.get('signature', '')
+    if requested:
+        requested = render_template_string('<p>{{ value }}</p>', value=requested)
+        session['signature'] = requested
+    sample = request.cookies.get('session_token', '')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    data = bytes.fromhex(sample).decode('utf-8', 'ignore')
+    record_lot = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(record_lot, encoding='unicode'), 200, {'Content-Type': 'text/html'}

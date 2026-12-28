@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00141 {
-    private static class ScrollSheet {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ScrollSheet() {}
-        public ScrollSheet(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,15 +28,16 @@ public class BenchmarkTest00141 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/terms/rank", "/terms/rank/"})
-    public void rankTerms(@Valid @RequestBody ScrollSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = req.payload;
-        java.util.Map<String, String> pageItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        pageItem.putAll(java.util.Map.of("value", piece));
-        String data = pageItem.get("value");
-        String phrase = java.nio.file.Paths.get(data).normalize().toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + phrase), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @RequestMapping(path = {"/grants/transfer/{*pathId}"}, method = RequestMethod.GET)
+    public void transferGrants(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(piece);
+        java.util.function.Function<String,String> slotPage = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = slotPage.apply(piece);
+        String tile = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + tile);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

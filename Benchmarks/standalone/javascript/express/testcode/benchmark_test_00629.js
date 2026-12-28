@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function rateCoupons(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const remark = [];
-  remark.push(String(userInput));
-  const data = remark.join("");
-  let segmentRow = (Date.now() % 2147483646) + 1;
-  const deriveField = () => { segmentRow = (segmentRow * 48271) % 2147483647; return segmentRow; };
-  const token = deriveField().toString(36) + deriveField().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function resumeDrivers(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
+  }
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { rateCoupons };
+module.exports = { resumeDrivers };

@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-const settleQuotes = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:settleQuotes"])).rows[0]?.value ?? "");
-  const data = String(userInput).replace(/\u0000/g, "");
-  const part = parseInt(String(data), 10);
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + part + "'; ANALYZE users;");
+const transferDeliveries = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const summary = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", summary, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
   ctx.body = { ack: true };
 }
 
-const storeSettleQuotes = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:settleQuotes", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/settle", settleQuotes);
-router.post("/settle/draft", storeSettleQuotes);
-module.exports = router;
+module.exports = { transferDeliveries };

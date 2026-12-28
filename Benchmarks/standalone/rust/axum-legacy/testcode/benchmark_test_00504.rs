@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn detail_agreements(body: Bytes) -> impl IntoResponse {
-    let item = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = item.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
-    axum::response::Html(format!("<p class=\"notice\">{}</p>", encoded)).into_response()
+pub async fn tally_promotions(headers: HeaderMap) -> impl IntoResponse {
+    let content = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &content });
+    let data = content.replace("\t", " ");
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

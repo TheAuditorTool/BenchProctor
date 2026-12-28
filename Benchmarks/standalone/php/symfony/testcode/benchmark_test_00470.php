@@ -6,29 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-enum AssignCoursesBillingCycle: string
+class ListTicketsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    #[Route(path: '/tickets/list', name: 'tickets_list', methods: ['POST'])]
+    public function listTickets(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-#[Route(name: 'courses_', path: '/courses')]
-class AssignCoursesController
-{
-    #[Route('/assign', methods: ['POST'])]
-    public function assignCourses(Request $request)
-    {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $paragraph = ['value' => $userInput];
-        $data = $paragraph['value'] ?? '';
-        $sampleField = AssignCoursesBillingCycle::tryFrom((string)$data);
-        $section = $sampleField->label();
-        return new JsonResponse(['cycle' => $section], 200);
+        $heading = [];
+        $heading[] = (string) $userInput;
+        $data = implode('', $heading);
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

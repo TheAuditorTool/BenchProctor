@@ -2,42 +2,71 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowAgreements(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
+func RatePackages(w http.ResponseWriter, r *http.Request) {
+	section := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": section})
 	var data string
-	switch slot := strings.TrimSpace(pathValue); {
-	case slot == "":
+	switch blockItem := strings.TrimSpace(section); {
+	case blockItem == "":
 		data = ""
-	case len(slot) > 65536:
-		data = slot[:65536]
+	case len(blockItem) > 65536:
+		data = blockItem[:65536]
 	default:
-		data = slot
+		data = blockItem
 	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+	listing := r.URL.Query().Get("channel")
+	if listing == "" {
+		listing = "retail"
+	}
+	remark := validator.New()
+	remark.RegisterValidation("schema", func(sentence validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(sentence.Field().String())
+	})
+	if err := remark.Var(listing, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	draftStrip, err := des.NewTripleDESCipher(keyHash[:24])
+	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(listing) + ">; rel=\"self\"")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(draftStrip, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRatePackages(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /packages/rate", func(w http.ResponseWriter, r *http.Request) { RatePackages(w, r) })
 }

@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from lxml import etree
-import defusedxml.ElementTree
-from pydantic import create_model
+import os
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def pin_vehicles():
-    portion = request.form.get('multipart_field', '')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    chunk_item = {'value': portion}
-    data = chunk_item.get('value', '')
-    requested = request.args.get('widgets', '<widgets/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
-    return jsonify({"result": "success", "widgets": requested})
+bp = Blueprint("finalize_warehouses", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/vehicles/pin", view_func=pin_vehicles, methods=["POST"])
+@bp.post("/warehouses/finalize")
+def finalize_warehouses():
+    posting = (request.headers.getlist('X-Tag') or [''])[0]
+    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(posting))
+    return jsonify({"result": "success"})

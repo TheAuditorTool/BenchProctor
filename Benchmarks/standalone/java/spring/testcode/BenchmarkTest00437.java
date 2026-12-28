@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,16 +29,19 @@ public class BenchmarkTest00437 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/balances/submit", consumes="multipart/form-data")
-    public void submitBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = multipartField != null ? multipartField : "";
-        StringBuilder recordCard = new StringBuilder();
-        recordCard.append(field);
-        String data = recordCard.toString();
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/projects/list", "/projects/list/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void listProjects(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "home");
+        java.util.Map<String, String> section = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String extentField = section.get(sideRequested);
+        if (extentField == null) { response.sendError(400, "unknown destination"); return; }
+        response.addHeader("Link", "<" + extentField + ">; rel=\"help\"");
+        String memoLeaf = file != null ? file.getOriginalFilename() : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memoLeaf);
+        String data = memoLeaf.substring(0, Math.min(memoLeaf.length(), 1048576));
+        java.util.Map<String, String> stripPart = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String detailColumn = stripPart.get(data);
+        if (detailColumn == null) { response.sendError(400, "unknown destination"); return; }
+        response.sendRedirect(detailColumn);
     }
 }

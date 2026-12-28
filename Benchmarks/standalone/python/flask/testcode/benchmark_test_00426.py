@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
+from flask.views import MethodView
+import subprocess
+import base64
 from flask import request, jsonify
-from flask import session
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def merge_courses():
-    portion = request.headers.get('Origin', '')
-    _request_doc = {'value': portion}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    data = ' '.join(str(portion).split())
-    requested = request.args.get('device_token', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        session['device_token'] = requested
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/courses/merge", view_func=merge_courses, methods=["POST"])
+class ClosePositions(MethodView):
+    def post(self):
+        requested = request.args.get('reviewer', 'daemon')
+        requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('reviewer=' + str(requested),))
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+        subprocess.call(['echo', data], shell=False)
+        return jsonify({"result": "success"})

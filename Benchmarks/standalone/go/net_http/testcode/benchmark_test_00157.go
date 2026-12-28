@@ -2,26 +2,33 @@
 package testcode
 
 import (
-	"crypto/rand"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func ApproveBenefits(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	part := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
-	hashStr := fmt.Sprintf("argon2id$%x$%x", salt, part)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+func RescheduleEvents(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	data := acceptForm(submissionForm{payload: pathValue, size: len(pathValue)})
+	posting := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !posting.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRescheduleEvents(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /events/reschedule/{id}", func(w http.ResponseWriter, r *http.Request) { RescheduleEvents(w, r) })
 }

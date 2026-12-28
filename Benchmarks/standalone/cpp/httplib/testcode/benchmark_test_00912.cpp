@@ -2,17 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
 #include "httplib.h"
 
-void reserve_payments(const httplib::Request &req, httplib::Response &res)
+struct AlbumStack { virtual std::string lay_field() const = 0; virtual ~AlbumStack() = default; };
+struct ChroniclePiece : AlbumStack { std::string piece; explicit ChroniclePiece(const std::string &block_field) : piece(block_field) {} std::string lay_field() const override { return piece; } };
+
+void batch_units(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const int field = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(field > 0 ? static_cast<std::string::size_type>(field) : 0, '\0');
-    if (field > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string slot_panel = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", slot_panel.c_str()); std::fclose(_log); }
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "sort order: " << _opt_text << std::endl;
+    std::string user_input = req.body;
+    ChroniclePiece heading(user_input);
+    const AlbumStack &notice = heading;
+    std::string data = notice.lay_field();
+    char *_dst = new char[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_batch_units(httplib::Server &svr)
+{
+    svr.Post("/units/batch", [](const httplib::Request &req, httplib::Response &res) { batch_units(req, res); });
 }

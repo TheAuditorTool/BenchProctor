@@ -2,23 +2,39 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
-#include <limits>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-struct SummarizeProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void SummarizeProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DetailPackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const int sheet = 64;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int column_batch = static_cast<int>(_parsed);
-    int remark = column_batch * sheet;
-    void *quote = nullptr;
-    if (posix_memalign(&quote, 64, static_cast<std::size_t>(remark)) == 0) std::free(quote);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Host");
+    const std::string::size_type element = 1048576;
+    auto caption_record = [element](const std::string &card) { return card.size() > element ? card.substr(0, element) : card; };
+    std::string data = caption_record(user_input);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER *piece = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528]; int _coutl = 0;
+    if (piece && EVP_EncryptInit_ex(_ctx, piece, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(piece);
 }

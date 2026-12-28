@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
-from django.contrib.auth.models import User
+import numpy as np
+import json
 
 
-def reopen_receipts(request):
-    row = request.GET.get('id', '')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    collect_field = lambda notice_leaf: notice_leaf.strip()
-    data = collect_field(row)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    User.objects.extra(select={'sort_key': str(data)}, order_by=['sort_key']).first()
-    return JsonResponse({"saved": True})
+def duplicate_rewards(request):
+    passage = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    data = ','.join(map(str.strip, str(passage).split(',')))
+    notice_panel = [int(row) for row in str(data).split(',')]
+    section = np.int32(0)
+    try:
+        with np.errstate(over='raise'):
+            for phrase in notice_panel:
+                section = section + np.int32(phrase)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'total too large'}, status=400)
+    return JsonResponse({'total': int(section)}, status=200)
+
+
+urlpatterns = [
+    path("rewards/duplicate", duplicate_rewards, name="rewards-duplicate"),
+]

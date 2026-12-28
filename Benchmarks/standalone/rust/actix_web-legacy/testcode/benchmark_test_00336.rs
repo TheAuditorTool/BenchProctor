@@ -1,28 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/transfers/notify")]
-pub async fn notify_transfers(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let cell = form.get("field").cloned().unwrap_or_default();
+pub async fn rate_devices(req: HttpRequest) -> HttpResponse {
+    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
-    let (data, phrase_tile) = match cell.strip_prefix('\u{feff}') {
-        Some(row) => (row.to_string(), true),
-        None => (cell.clone(), false),
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    let listing = auth_header.trim();
+    let data = match listing.len() {
+        0 => String::new(),
+        n if n > 65_536 => listing.chars().take(65_536).collect(),
+        _ => listing.to_string(),
     };
-    let data = if phrase_tile { data.trim().to_string() } else { data };
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
+    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(panel_piece) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
+        use hmac::Mac;
+        let clause = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&panel_piece).expect("HMAC takes a key of any length").chain_update(asked_device_pin.as_bytes()).finalize().into_bytes());
+        let device_pin_member_salt: [u8; 16] = rand::random();
+        let mut device_pin_derived_key = [0u8; 32];
+        let Ok(device_pin_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+        if scrypt::scrypt(clause.as_bytes(), &device_pin_member_salt, &device_pin_scrypt_params, &mut device_pin_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
+        let device_pin_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(device_pin_member_salt), hex::encode(device_pin_derived_key));
+        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(notice) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+        if notice.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     }
+    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
+    use hmac::Mac;
+    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

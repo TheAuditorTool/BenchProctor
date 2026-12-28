@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "sequel"
 
-class ConfirmLoans < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReopenListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,18 @@ class ConfirmLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/loans/confirm" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    sealed = Base64.strict_decode64(data.to_s)
-    portion = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    portion.decrypt
-    portion.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, portion.key_len]
-    portion.iv = sealed[0, 8]
-    record = portion.update(sealed[8..]) + portion.final
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:reopen_listings").get(:value).to_s
+    { value: user_input } => { value: data }
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ domain: domain })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reopen_listings", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
+import httpx
+from pydantic import BaseModel
+import urllib.parse
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class DocketCard(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/events/pin", methods=["POST"])
-async def pin_events(request: Request):
-    part = (request.headers.getlist('x-tag') or [''])[0]
-    form = FormData(payload=part)
-    data = form.payload
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/settle")
+async def settle_accounts(request: Request, req: DocketCard):
+    draft = req.payload
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    data = [memo_block for memo_block in [draft, None] if memo_block is not None][0]
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return {"updated": True}

@@ -6,31 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
+#include <libpq-fe.h>
+#include <sqlite3.h>
 
-void review_branches(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void reserve_parcels(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char strip[32], extent_record[32];
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"enc", 3, strip, NULL);
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), (const unsigned char *)"mac", 3, extent_record, NULL);
-    unsigned char tile[16 + 528 + 32];
-    if (RAND_bytes(tile, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int text = 0, snapshot = 0;
-    int snapshot_unit = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), NULL, strip, tile) == 1 && EVP_EncryptUpdate(_ctx, tile + 16, &text, (const unsigned char *)data, (int)strnlen(data, 512)) == 1 && EVP_EncryptFinal_ex(_ctx, tile + 16 + text, &snapshot) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!snapshot_unit) return;
-    size_t fragment = 16 + (size_t)(text + snapshot);
-    HMAC(EVP_sha256(), extent_record, sizeof(extent_record), tile, fragment, tile + fragment, NULL);
-    fwrite(tile, 1, fragment + 32, stdout);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    sqlite3 *caption = NULL;
+    if (sqlite3_open("/var/app/app.db", &caption) == SQLITE_OK) {
+        sqlite3_stmt *cell_page = NULL;
+        if (sqlite3_prepare_v2(caption, "SELECT COALESCE(title, '') FROM labels WHERE code = ?1", -1, &cell_page, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(cell_page, 1, _opt, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(cell_page) == SQLITE_ROW) printf("format: %s\n", (const char *)sqlite3_column_text(cell_page, 0));
+        }
+        sqlite3_finalize(cell_page);
+    }
+    sqlite3_close(caption);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = c_passthrough(user_input);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    const char *panel[1] = { data };
+    PGresult *_res = PQexecParams(_pg, "UPDATE users SET locked = 0 WHERE name = $1", 1, NULL, panel, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_parcels(argc, argv);
+    return 0;
 }

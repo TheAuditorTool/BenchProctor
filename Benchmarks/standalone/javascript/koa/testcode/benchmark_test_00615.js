@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const Router = require("@koa/router");
 
-const detailSeasons = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const slot = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota: outlinePage } = slot.get(String(data));
-  ctx.body = { quota: outlinePage }; return;
+const tallyCustomers = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = `${userInput}`;
+  const { PrismaClient } = require("@prisma/client");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const piece = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  const postingStack = '"' + String(data).replace(/"/g, '""') + '"';
+  await piece.$queryRawUnsafe("SELECT id, name FROM users ORDER BY " + postingStack);
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/detail", detailSeasons);
+router.post("/tally", tallyCustomers);
 module.exports = router;

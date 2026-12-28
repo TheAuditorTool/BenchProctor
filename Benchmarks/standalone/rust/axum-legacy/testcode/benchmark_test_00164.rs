@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
-use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn estimate_grants(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(text) = params.get("group").cloned() {
-        static PRESET_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !PRESET_UNIT.is_match(&text) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("group set to {}", text);
-    }
-    let item_line = String::from_utf8_lossy(&body).to_string();
-    static EDITION_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = EDITION_BATCH.captures(&item_line).and_then(|panel| panel.get(1)).map(|posting| posting.as_str().to_string()).unwrap_or_default();
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn rate_vendors(body: Bytes) -> impl IntoResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
+    let mut data = display_name.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let listing = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    (StatusCode::FOUND, [(axum::http::header::LOCATION, listing.clone())]).into_response()
 }

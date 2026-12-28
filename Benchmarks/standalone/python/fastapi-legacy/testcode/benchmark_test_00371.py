@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
 from fastapi.responses import JSONResponse
+import json
 import re
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/payouts/finalize", methods=["POST"])
-async def finalize_payouts(request: Request):
-    subject = (await request.body()).decode('utf-8')
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/reviews/split")
+async def split_reviews(request: Request):
+    clause = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    try:
+        data = json.loads(clause).get('value', clause)
+    except (json.JSONDecodeError, AttributeError):
+        data = clause
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+    return {"updated": True}

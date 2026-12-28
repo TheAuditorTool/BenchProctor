@@ -2,33 +2,51 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyLocations(c *gin.Context) {
-	sheet := c.GetHeader("Accept")
-	_ = validator.New().Var(sheet, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sentencePanel := make([]byte, 16)
-	rand.Read(sentencePanel)
-	row := hmac.New(sha256.New, keyHash[:])
-	row.Write(sentencePanel)
-	content, err := rc4.NewCipher(row.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ExtendFulfillments(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		block, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var phraseRow []string
+		for block.Next() {
+			var remark string
+			if block.Scan(&remark) == nil {
+				phraseRow = append(phraseRow, remark)
+			}
+		}
+		block.Close()
+		sentence, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || sentence < 0 || sentence >= len(phraseRow) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		field := phraseRow[sentence]
+		c.Header("X-Annex-Id", field)
+	}
+	cardLeaf := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(cardLeaf)
+	data, _ := url.QueryUnescape(cardLeaf)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	cipherOut := make([]byte, len(sheet))
-	content.XORKeyStream(cipherOut, []byte(sheet))
-	cipherOut = append(sentencePanel, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerExtendFulfillments(r gin.IRouter) {
+	r.Group("/fulfillments").POST("/extend", ExtendFulfillments)
 }

@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import os
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 import jsonschema
 
 
+class AlbumLot(BaseModel):
+    payload: str = ''
+
 router = APIRouter()
 
 
-async def show_rentals(request: Request):
-    piece = request.headers.get('x-custom-header', '')
+@router.post("/ratings/reopen")
+async def reopen_ratings(request: Request, req: AlbumLot):
+    piece = req.payload
     _request_doc = {'value': piece}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
     piece = _request_doc['value']
-    data = '%s' % str(piece)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/rentals/show", show_rentals, methods=["POST"])
+    data = piece if piece else 'default'
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return {"updated": True}

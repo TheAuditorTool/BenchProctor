@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/balances/reopen', methods: ['POST'])]
-class ReopenBalancesController
+class DuplicateLocationsController
 {
-    public function __invoke(Request $request)
+    public function duplicateLocations(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($note) => $note !== null))[0];
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return new JsonResponse(['email' => $email], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $sample = ltrim((string) $userInput, '/');
+        $titleField = '/var/app/data/' . (string)$sample;
+        if (!is_file($titleField) || !is_readable($titleField)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $phrase = fopen($titleField, 'rb');
+        $content = (string) stream_get_contents($phrase, 65536);
+        fclose($phrase);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

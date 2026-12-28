@@ -2,28 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func FinalizePackages(c *gin.Context) {
-	subject := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	var topicPart strings.Builder
-	fmt.Fprintf(&topicPart, "%s", subject)
-	data := topicPart.String()
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+type ResumeItinerariesHandler struct{}
+
+func (ResumeItinerariesHandler) handle(c *gin.Context) {
+	panel := c.GetHeader("Accept")
+	_ = validator.New().Var(panel, "omitempty")
+	data, _ := strings.CutPrefix(panel, "\ufeff")
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const vm = require("node:vm");
 
-async function restoreProjects(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const detail = [];
-  for (const noteUnit of String(userInput).split(',')) { if (noteUnit !== '') { detail.push(noteUnit); } }
-  const data = detail.join(',');
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
+async function reserveRefunds(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(paragraph))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", paragraph);
+  const cellLeaf = userInput;
+  const data = (cellLeaf && cellLeaf.length > 0) ? cellLeaf : 'default';
+  const noteBatch = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInThisContext(String(noteBatch));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/projects/restore").post((req, res, next) => restoreProjects(req, res).catch(next));
-};
+module.exports = { reserveRefunds };

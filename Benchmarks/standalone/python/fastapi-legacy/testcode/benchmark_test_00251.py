@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import hmac
-import os
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import APIRouter, Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+import base64
+from pydantic import create_model
 
 
-class LeafletTile(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def transfer_contacts(request: Request, req: LeafletTile):
-    remark = req.payload
-    _request_doc = {'value': remark}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark = _request_doc['value']
-    paragraph_column = str(remark).split(',')
-    data = ' '.join(paragraph_column)
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+async def reschedule_menus(request: Request):
+    topic = (await request.body()).decode('utf-8')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    data = base64.b64decode(topic).decode('utf-8', 'ignore')
+    data = str(data).replace("<script", "")
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+
+
+router.add_api_route("/menus/reschedule", reschedule_menus, methods=["POST"])

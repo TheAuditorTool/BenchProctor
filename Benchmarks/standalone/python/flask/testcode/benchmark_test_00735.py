@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from flask.views import MethodView
+import subprocess
+import sys
 from flask import request, jsonify
+import re
 from pydantic import create_model
+from app_runtime import db
 
 
-def settle_parcels():
-    portion = request.headers.get('Host', '')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    data = str(portion).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    part_block = os.urandom(8)
-    ciphertext = part_block + Blowfish.new(key, Blowfish.MODE_OFB, iv=part_block).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/parcels/settle", view_func=settle_parcels, methods=["POST"])
+class MergeLeads(MethodView):
+    def post(self):
+        entry = request.headers.get('X-Forwarded-Host', '')
+        entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+        data = ','.join(map(str.strip, str(entry).split(',')))
+        requested = request.args.get('expand', '')
+        if requested:
+            requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('expand=' + str(requested),))
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+        return jsonify({"result": "success"})

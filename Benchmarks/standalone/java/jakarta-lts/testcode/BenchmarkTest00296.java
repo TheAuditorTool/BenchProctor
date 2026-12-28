@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.*;
@@ -33,22 +34,20 @@ public class BenchmarkTest00296 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifyBudgets(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String detailSlip = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(detailSlip);
-        java.util.Map<String, String> paragraph = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        paragraph.putAll(java.util.Map.of("value", detailSlip));
-        String data = paragraph.get("value");
-        record BulletinPart(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String caption) {}
-        jakarta.validation.Validator piece = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!piece.validate(new BulletinPart(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    public Response closeJobs(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = host != null ? host : "";
+        java.util.function.Function<String,String> headingEntry = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = headingEntry.apply(piece);
+        String sideRequested = request.getParameter("region");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "region=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

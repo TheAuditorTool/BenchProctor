@@ -2,53 +2,24 @@
 package testcode
 
 import (
-	"fmt"
+	"html"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveKits(c *gin.Context) {
-	remark := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(remark)
-	summaryPanel := strings.Split(remark, ",")
-	data := strings.Join(summaryPanel, " ")
-	field, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-	if err != nil {
-		c.String(http.StatusForbidden, "forbidden")
+type ListAccountsHandler struct{}
+
+func (ListAccountsHandler) handle(c *gin.Context) {
+	paragraph := c.PostForm("multipart_field")
+	_ = validator.New().Var(paragraph, "omitempty")
+	tileGroup := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	detail, summary := tileGroup[paragraph]
+	if !summary {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	var fragment []string
-	for field.Next() {
-		var row string
-		if field.Scan(&row) == nil {
-			fragment = append(fragment, row)
-		}
-	}
-	field.Close()
-	segmentGroup, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || segmentGroup < 0 || segmentGroup >= len(fragment) {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	strip := fragment[segmentGroup]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(strip)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(detail) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

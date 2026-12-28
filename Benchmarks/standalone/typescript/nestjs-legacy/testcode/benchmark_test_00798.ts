@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class FinalizeCustomersController {
-  @RequestMapping({ path: "customers/finalize", method: RequestMethod.POST })
-  async finalizeCustomers(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const panel = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = panel.value;
-    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class ReassignProposalsController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignProposals(@Headers("accept") accept: string, @Query("zoom") zoomQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const captionPage = String(zoomQuery ?? "1");
+    const extentRow = parseFloat(String(captionPage));
+    res.set("X-Zoom", String(extentRow));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const detailUnit = parseFloat(String(data));
+    vm.compileFunction(String(detailUnit))();
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignProposalsController] })
+export class ReassignProposalsModule {}

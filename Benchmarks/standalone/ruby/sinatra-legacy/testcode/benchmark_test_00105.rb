@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class LockTeams < Sinatra::Base
+class RescheduleReturns < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,23 +19,20 @@ class LockTeams < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    heading = lambda do |posting_column|
-      posting_column.to_s.strip
-    end
-    data = heading.call(user_input)
-    peer_field_value = params[:backup_code].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:backup_codes].insert(code_hash: peer_kept)
-    end
-    page = SecureRandom.hex(16)
-    digest = page + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: page, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
-    content_type :json
-    JSON.generate({ username: login })
+    portion = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case portion
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.env["HTTP_X_NEXT"] || "home").to_s
+    peer_destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = peer_processed
+    passage_unit = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    posting = passage_unit.fetch(data.to_s, "/")
+    headers["Refresh"] = "0; url=" + posting.to_s
+    halt 200
   end
 end

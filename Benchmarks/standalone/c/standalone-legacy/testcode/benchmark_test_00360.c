@@ -7,25 +7,42 @@
 #include <stdint.h>
 #include <time.h>
 
-struct portfolio_group { const char *memo; };
-static const char *condense_lot(const struct portfolio_group *sheet_extent) { const char *draft = sheet_extent->memo; while (*draft == ' ') draft++; return draft; }
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
 
-void lock_parcels(int argc, char **argv)
+void reopen_shipments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("view: %s\n", _opt_text);
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct portfolio_group subject = { user_input };
-    const char *data = condense_lot(&subject);
-    char _dst[32] = "greeting: ";
-    strncat(_dst, data, sizeof(_dst) - strlen(_dst) - 1);
-    printf("%s\n", _dst);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("view: %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    char *_buf = malloc(8);
+    if (_buf == NULL) return;
+    memcpy(_buf, "ticket:", 8);
+    char *_head = _buf;
+    char *_grown = realloc(_buf, 8 + strlen(data));
+    if (_grown == NULL) { free(_buf); return; }
+    _buf = _grown;
+    strcat(_buf, data);
+    printf("%s\n", _head);
+    free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_shipments(argc, argv);
+    return 0;
 }

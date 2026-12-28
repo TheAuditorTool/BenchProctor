@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class CancelJobs < Sinatra::Base
+class SplitLocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,12 +17,16 @@ class CancelJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/jobs/cancel" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |entry| entry.provided? && entry.basic? ? entry.username : "" }.to_s
-    column_unit = []
-    user_input.to_s.split(',', -1).each { |segment| column_unit << segment.strip }
-    data = column_unit.join(',')
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
     JSON.generate({ status: "ok" })
   end

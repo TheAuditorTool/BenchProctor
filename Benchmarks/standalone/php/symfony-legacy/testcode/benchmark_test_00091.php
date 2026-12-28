@@ -4,20 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class ShowClaimsController
+class DuplicateSuppliersController
 {
-    public function __invoke(Request $request)
+    public function duplicateSuppliers(Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->query->get('ratio', '0.5');
-        $topic = (float)$peerField;
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['ratio' => $topic, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DuplicateSuppliers']) ?: '';
+        $title = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $title['value'];
+        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DuplicateSuppliers', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

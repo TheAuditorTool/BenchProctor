@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import bcrypt
+import json
 from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/pin")
-async def pin_rosters(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = '%s' % (auth_header,)
-    requested = request.query_params.get('pin', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    salt = os.urandom(16)
-    sample = hashlib.sha3_256(salt)
-    sample.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + sample.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/reservations/unlock")
+async def unlock_reservations(request: Request):
+    fragment = (await request.body()).decode('utf-8')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data = '%s' % (fragment,)
+    settings = json.loads(str(data))
+    if settings is not None:
+        tier = settings.get('plan', 'basic')
+        return JSONResponse({'plan': str(tier)}, status_code=200)
+    else:
+        return JSONResponse({'error': 'no settings'}, status_code=400)
+    return {"updated": True}

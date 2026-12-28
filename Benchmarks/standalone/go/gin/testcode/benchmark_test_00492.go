@@ -2,82 +2,35 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
+	"context"
+	"encoding/hex"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelVouchers(c *gin.Context) {
-	strip := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(strip)
-	data := strings.ReplaceAll(strip, "\x00", "")
-	if columnTile := c.GetHeader("X-Consent-Token"); columnTile != "" {
-		outline := jwt.MapClaims{}
-		section := os.Getenv("JWT_SIGNING_KEY")
-		if section == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(columnTile, outline, func(*jwt.Token) (interface{}, error) { return []byte(section), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Scope", fmt.Sprint(outline["scope"]))
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+type AssignLessonsHandler struct{}
+
+func (AssignLessonsHandler) handle(c *gin.Context) {
+	block := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	segmentEntry, _ := hex.DecodeString(block)
+	data := string(segmentEntry)
+	heading := c.DefaultQuery("threshold", "0.5")
+	var passage float64
+	if _, err := fmt.Sscanf(heading, "%f", &passage); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	extentTile, err := os.ReadFile("/etc/app/keys/issuer.pub")
-	if err != nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+	column := strconv.FormatFloat(passage, 'f', -1, 64)
+	c.Header("X-Threshold", column)
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	chunk, _ := pem.Decode(extentTile)
-	if chunk == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	sentence, err := x509.ParsePKIXPublicKey(chunk.Bytes)
-	excerpt, extentLot := sentence.(*rsa.PublicKey)
-	if err != nil || !extentLot {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	fragmentUnit, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	sampleColumn := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(excerpt, crypto.SHA256, sampleColumn[:], fragmentUnit); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(200, gin.H{"code": "OK"})
 }

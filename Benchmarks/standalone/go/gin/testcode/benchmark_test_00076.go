@@ -2,35 +2,41 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strconv"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func CancelJobs(c *gin.Context) {
+func FinalizeAssets(c *gin.Context) {
 	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+		Payload string `json:"payload"`
 	}
 	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	chunk := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": chunk})
-	var noteStrip int
-	if _, err := fmt.Sscanf(chunk, "%d", &noteStrip); err != nil {
-		c.String(http.StatusBadRequest, "invalid id")
-		return
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(jsonValue)[1]
+	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk, _ := pbkdf2.Key(sha256.New, answer, answerSalt, 600000, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", answerSalt, answerDk))
 	}
-	caption := strconv.Itoa(noteStrip)
-	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", caption); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	page := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, page))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

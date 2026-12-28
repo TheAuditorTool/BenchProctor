@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import logging
+import re
 
 
-router = APIRouter()
+logging.basicConfig(level=logging.INFO)
 
-
-@router.post("/stores/pin")
-async def pin_stores(request: Request):
-    column = request.headers.get('authorization', '')
-    data = str(column).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    heading_column = ChaCha20_Poly1305.new(key=key)
-    ciphertext, paragraph = heading_column.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def reconcile_departments(request: Request):
+    segment = (await request.form()).get('multipart_field', '')
+    fragment_slip = list(str(segment).split(','))
+    outline = []
+    while fragment_slip:
+        outline.append(fragment_slip.pop(0).strip())
+    data = ','.join(outline)
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    logging.info('User action: ' + str(data))
+    return {"updated": True}

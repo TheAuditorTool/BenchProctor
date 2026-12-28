@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, StreamableFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,33 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benefits")
+@Controller("tickets")
 @UseFilters(FailureFilter)
-export class RescheduleBenefitsController {
-  @Post("reschedule")
-  async rescheduleBenefits(@Body("field") field: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseSalt = crypto.randomBytes(16);
-      const passphraseDerived = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + passphraseDerived.toString("hex")]);
-    }
-    const sample: string = String(userInput);
-    const entryPiece: string[] = [];
-    let summary = 0;
-    while (summary < sample.length) { entryPiece.push(sample.slice(summary, summary + 4096)); summary += 4096; }
-    const data: string = entryPiece.join('');
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(peppered.toString("base64"), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+export class HoldTicketsController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async holdTickets(@Body("multipart_field") mf: string, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const note = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(note)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", note);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
+
+@Module({ controllers: [HoldTicketsController] })
+export class HoldTicketsModule {}

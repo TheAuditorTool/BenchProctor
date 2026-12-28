@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
 
-class RestorePositionsController < ApplicationController
+class RankReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,22 +11,18 @@ class RestorePositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_positions
-    user_input = request.headers["X-Custom-Header"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    entry = ->(field_leaf) { field_leaf.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = entry.call(user_input)
-    peer_field_value = request.headers["X-Device-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "device", verify_aud: true)
-        session[:device] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid device token" }, status: 401
-        return
-      end
+  def rank_receipts
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    peer_field_value = (request.query_parameters[:sort] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    claims, = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+    paragraph_unit = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session.update(display_name: paragraph_unit.to_s, updated_at: Time.now.to_i)
+    render json: { status: "ok", sort: peer_field_value }
   end
 end

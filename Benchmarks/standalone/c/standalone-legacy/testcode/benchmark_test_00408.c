@@ -6,29 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void publish_pickups(int argc, char **argv)
+void transfer_carts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char segment[256];
-    segment[0] = '\0';
-    long phrase_slip = 0;
-    const char *item = getenv("CONTENT_LENGTH");
-    if (item != NULL) phrase_slip = strtol(item, NULL, 10);
-    if (phrase_slip > 0) {
-        size_t entry = (size_t)phrase_slip < sizeof(segment) - 1 ? (size_t)phrase_slip : sizeof(segment) - 1;
-        size_t column = fread(segment, 1, entry, stdin);
-        segment[column] = '\0';
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t detail;
+    regmatch_t element_item[2];
+    if (regcomp(&detail, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&detail, user_input, 2, element_item, 0) == 0 && element_item[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(element_item[1].rm_eo - element_item[1].rm_so), user_input + element_item[1].rm_so);
+        regfree(&detail);
     }
-    const char *user_input = segment;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    printf("%s", _opt);
-    printf("\n");
-    char _msg[256];
-    snprintf(_msg, sizeof(_msg), data);
-    puts(_msg);
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_carts(argc, argv);
+    return 0;
 }

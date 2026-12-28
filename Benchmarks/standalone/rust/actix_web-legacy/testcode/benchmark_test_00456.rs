@@ -1,38 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn archive_grants(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
-        let device_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let mut device_token_signed = false;
-        for device_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
-            let device_token_signing_key = std::env::var(device_token_key_env).unwrap_or_default();
-            if device_token_signing_key.is_empty() { continue; }
-            let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
-            device_token_mac.update(device_token_claims_b64.as_bytes());
-            if device_token_mac.verify_slice(&device_token_given_signature).is_err() { continue; }
-            device_token_signed = true;
-        }
-        if !device_token_signed { return HttpResponse::Unauthorized().finish(); }
-        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
-    }
-    let heading = String::from_utf8_lossy(&body).to_string();
-    let invisible = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = heading.chars().filter(|c| !invisible.contains(c)).collect();
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let _ = mac.verify_slice(&given_signature);
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+#[actix_web::post("/vehicles/show")]
+pub async fn show_vehicles(req: HttpRequest) -> HttpResponse {
+    let detail = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
+    let data = urlencoding::decode(&detail).unwrap_or_default().to_string();
+    static BLUEPRINT_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct CasebookStack<'a> { #[validate(regex(path = *BLUEPRINT_PAGE))] value: &'a str }
+    if validator::Validate::validate(&CasebookStack { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

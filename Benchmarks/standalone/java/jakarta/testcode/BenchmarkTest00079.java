@@ -36,9 +36,19 @@ public class BenchmarkTest00079 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendReviews(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = xForwardedFor != null ? xForwardedFor : "";
-        String cookieValue = java.net.URLEncoder.encode(entry, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
+    public Response reconcileContracts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(tile)); }
+        catch (NumberFormatException replyFailure) { data = tile; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Channel", sideRequested);
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

@@ -6,26 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+static const char *present_card(const char *sheet) { while (*sheet == ' ') sheet++; return sheet; }
 
-void close_assets(int argc, char **argv)
+void rate_purchases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t subject;
-    if (pthread_key_create(&subject, NULL) == 0) {
-        if (pthread_setspecific(subject, user_input) == 0) data = (const char *)pthread_getspecific(subject);
-        pthread_key_delete(subject);
-    }
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    if (_plan == NULL) return;
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*title_panel)(const char *) = present_card;
+    const char *data = title_panel(user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
+    fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    unsigned int _sum = 0;
+    for (size_t _k = 0; _k < _span && _buf[_k] != '\0'; _k++) _sum += (unsigned char)_buf[_k];
+    printf("%u\n", _sum);
+}
+
+int main(int argc, char **argv)
+{
+    rate_purchases(argc, argv);
+    return 0;
 }

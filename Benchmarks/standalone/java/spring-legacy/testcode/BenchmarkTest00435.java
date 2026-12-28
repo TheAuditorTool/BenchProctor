@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/terms")
 @Validated
 public class BenchmarkTest00435 {
     @InitBinder
@@ -29,13 +28,19 @@ public class BenchmarkTest00435 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reassign", name = "terms.reassign")
-    public void reassignTerms(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = sessionToken != null ? sessionToken : "";
-        if (!paragraph.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + paragraph + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    private static String preparePiece(String v) { return v.strip(); }
+
+    @GetMapping({"/refunds/notify", "/refunds/notify/"})
+    public void notifyRefunds(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = preparePiece(excerpt);
+        String elementPage = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        java.net.URL remark = java.net.URI.create(elementPage).toURL();
+        java.net.HttpURLConnection quote = (java.net.HttpURLConnection) remark.openConnection();
+        quote.setInstanceFollowRedirects(false);
+        quote.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(quote.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

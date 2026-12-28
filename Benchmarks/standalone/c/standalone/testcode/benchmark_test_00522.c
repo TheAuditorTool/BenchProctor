@@ -6,20 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
 
-static void arrange_card(char *strip, size_t chunk_panel, const char *paragraph) { size_t row = 0; for (; *paragraph != '\0' && row + 1 < chunk_panel; ++paragraph) { if (*paragraph == '%' && isxdigit((unsigned char)paragraph[1]) && isxdigit((unsigned char)paragraph[2])) { char posting[3] = { paragraph[1], paragraph[2], '\0' }; strip[row++] = (char)strtol(posting, NULL, 16); paragraph += 2; } else strip[row++] = *paragraph == '+' ? ' ' : *paragraph; } strip[row] = '\0'; }
-
-void merge_menus(int argc, char **argv)
+void approve_pledges(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
     char data[512];
-    arrange_card(data, sizeof(data), user_input);
-    fflush(stdout);
-    char sample_lot[512];
-    snprintf(sample_lot, sizeof(sample_lot), "getent passwd -- %s", data);
-    execl("/bin/sh", "sh", "-c", sample_lot, (char *)NULL);
+    snprintf(data, sizeof(data), "%s", user_input);
+    char record[600];
+    size_t posting_extent = 0;
+    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') record[posting_extent++] = '\'';
+    for (const char *segment_sheet = data; *segment_sheet && posting_extent < sizeof(record) - 2; ++segment_sheet) {
+        if (*segment_sheet == '"') record[posting_extent++] = '"';
+        record[posting_extent++] = *segment_sheet;
+    }
+    record[posting_extent] = '\0';
+    char _row[640];
+    snprintf(_row, sizeof(_row), "\"%s\",exported\n", record);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    approve_pledges(argc, argv);
+    return 0;
 }

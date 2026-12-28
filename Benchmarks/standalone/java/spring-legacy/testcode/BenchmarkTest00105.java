@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/events")
 @Validated
 public class BenchmarkTest00105 {
     @InitBinder
@@ -28,18 +29,24 @@ public class BenchmarkTest00105 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/credits/batch")
-    public void batchCredits(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(draft);
-        java.util.Properties passagePanel = new java.util.Properties();
-        passagePanel.setProperty("value", "");
-        java.util.Properties slot = new java.util.Properties(passagePanel);
-        if (!draft.isBlank()) { slot.setProperty("value", draft); }
-        String data = slot.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        request.getSession().setAttribute("displayName", data);
-        String sheet = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + sheet.length() + "}");
+    @GetMapping(value = "/reassign", name = "events.reassign")
+    public void reassignEvents(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        java.util.Map.Entry<String, Boolean> contentSheet = phrase.startsWith("\uFEFF") ? java.util.Map.entry(phrase.substring(1), true) : java.util.Map.entry(phrase, false);
+        String data = contentSheet.getValue() ? contentSheet.getKey().strip() : contentSheet.getKey();
+        String sideRequested = request.getParameter("assignee");
+        if (sideRequested != null) {
+            Runtime.getRuntime().exec(new String[]{"echo", sideRequested}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        java.util.Set<String> sentence = java.util.Set.of("ls", "cat", "date", "echo");
+        if (!sentence.contains(data)) { response.sendError(403); return; }
+        Process field = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream sheet = new java.io.PrintStream(field.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            sheet.println(data);
+        }
+        field.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

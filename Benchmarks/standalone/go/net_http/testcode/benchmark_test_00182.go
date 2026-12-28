@@ -2,53 +2,35 @@
 package testcode
 
 import (
-	"log"
+	"fmt"
+	"html/template"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func FinalizePlans(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+type ConfirmProductsHandler struct{}
+
+func (ConfirmProductsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	listingGroup := r.URL.Query().Get("order")
+	if listingGroup == "" {
+		listingGroup = "name"
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	data := cookieValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	phrase := r.Header.Get("X-Sort")
-	if phrase == "" {
-		phrase = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(listingGroup) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request sort=%s", phrase)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Link", "</reports?order=" + url.QueryEscape(listingGroup) + ">; rel=\"self\"")
+	excerptLot := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": excerptLot})
+	data := strings.ReplaceAll(excerptLot, "\x00", "")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", template.HTMLEscapeString(data))
+}
+
+func registerConfirmProducts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /products/confirm", ConfirmProductsHandler{})
 }

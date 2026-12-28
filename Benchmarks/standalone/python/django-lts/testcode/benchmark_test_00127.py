@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.contrib.auth.models import User
+import re
 import json
-import jsonschema
+from app_runtime import db_conn
 
 
-def show_packages(request):
-    posting = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': posting}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    posting = _request_doc['value']
-    portion_record = User.objects.filter(username=str(posting)).first()
-    tile = portion_record.email.lower()
-    return JsonResponse({'contact': tile}, status=200)
+def create_timesheets(request):
+    slot = json.loads(request.body or b'{}').get('payload', '')
+    data = str(slot).replace('\x00', '')
+    requested = request.GET.get('view', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return JsonResponse({"saved": True, "view": requested})

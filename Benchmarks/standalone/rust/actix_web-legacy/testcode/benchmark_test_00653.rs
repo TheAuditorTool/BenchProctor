@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/inspections/confirm")]
-pub async fn confirm_inspections(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(extent) = query.get("direction").cloned() {
-        static ASSORTMENT_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !ASSORTMENT_UNIT.is_match(&extent) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", extent));
-    }
-    let detail_lot = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = detail_lot.replace("\t", " ");
-    if !["config.json", "index.html", "readme.md"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
-    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
+pub async fn merge_patients(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let cell = {
+        let mut item_extent = String::new();
+        while let Some(Ok(extent)) = payload.next().await {
+            if let Some(note) = extent.content_disposition().and_then(|draft| draft.get_filename()) { item_extent = note.to_string(); break; }
+        }
+        item_extent
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", cell).ok();
+    let summary_line: Option<String> = std::env::var(data.as_str()).ok();
+    let value = summary_line.unwrap();
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

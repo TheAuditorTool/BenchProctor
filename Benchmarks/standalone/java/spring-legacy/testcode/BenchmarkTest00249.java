@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/campaigns")
 @Validated
 public class BenchmarkTest00249 {
     @InitBinder
@@ -29,22 +28,19 @@ public class BenchmarkTest00249 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/notify", name = "campaigns.notify")
-    public void notifyCampaigns(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(sideRequested).getKeyId(), "")).getName() + ".pub");
-            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
-            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Delegate-Token-Subject", sideTokenSubject);
-        }
-        String strip = field != null ? field : "";
-        String data = String.format("%.65536s", strip);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(path = {"/expenses/review", "/expenses/review/"}, method = RequestMethod.POST)
+    public void reviewExpenses(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("pinned"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Pinned", sideRequested);
+        String entry = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        java.util.regex.Matcher detailPage = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(entry);
+        String data = detailPage.matches() ? detailPage.group(1) : "";
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        org.springframework.web.servlet.FlashMap recordBlock = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        recordBlock.put("lastNote", data);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

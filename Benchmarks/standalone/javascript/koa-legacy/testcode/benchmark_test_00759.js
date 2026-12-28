@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
 const zod = require("zod");
 
-const splitDeliveries = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const showSurveys = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const paragraph = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
-  if (!paragraph.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const panelUnit = paragraph.data;
-  childProcess.spawn("echo " + panelUnit, { shell: true, stdio: "inherit" });
+  const clause = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(clause))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", clause);
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { splitDeliveries };
+module.exports = { showSurveys };

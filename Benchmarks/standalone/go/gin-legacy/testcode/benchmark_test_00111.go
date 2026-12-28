@@ -2,53 +2,45 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func DuplicateRosters(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		record, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var sampleStrip []string
-		for record.Next() {
-			var tile string
-			if record.Scan(&tile) == nil {
-				sampleStrip = append(sampleStrip, tile)
-			}
-		}
-		record.Close()
-		caption, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || caption < 0 || caption >= len(sampleStrip) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		paragraph := sampleStrip[caption]
-		c.Header("X-Contract-Id", paragraph)
+type ReopenQuotesHandler struct{}
+
+func (ReopenQuotesHandler) handle(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	var data string
+	switch extent := strings.TrimSpace(basicUser); {
+	case extent == "":
+		data = ""
+	case len(extent) > 65536:
+		data = extent[:65536]
+	default:
+		data = extent
 	}
-	textCard := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(textCard)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(textCard)[1]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	contentPiece := make([]byte, 16)
+	rand.Read(contentPiece)
+	part := hmac.New(sha256.New, keyHash[:])
+	part.Write(contentPiece)
+	content, err := rc4.NewCipher(part.Sum(nil)[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var content int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), data).Scan(&content)
-	if content == 0 {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
+	cipherOut := make([]byte, len(data))
+	content.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(contentPiece, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

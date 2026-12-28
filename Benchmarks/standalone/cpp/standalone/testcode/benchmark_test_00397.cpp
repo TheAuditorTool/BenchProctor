@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
+#include <cstring>
+#include <unistd.h>
 
-void lock_suppliers(int argc, char **argv)
+void duplicate_menus(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *piece = std::getenv("APP_REQUEST_VALUE");
-    std::string data = piece ? piece : "";
-    std::string _opt = (argc > 1) ? argv[1] : "";
-    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
-        _opt.insert(_opt.begin(), '\'');
-    std::string clause_extent;
-    for (char section : _opt) { if (section == '"') clause_extent += '"'; clause_extent += section; }
-    std::ofstream note("/var/app/data/formats.csv", std::ios::app);
-    note << "format,\"" << clause_extent << "\"" << std::endl;
-    static const std::regex listing("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, listing)) return;
-    std::string piece_page = data;
-    const std::vector<std::string> _fields = {"user", piece_page, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
+    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _dst[32] = "greeting: ";
+    if (std::strlen(_dst) + data.size() < sizeof(_dst)) std::strcat(_dst, data.c_str());
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_menus(argc, argv);
+    return 0;
 }

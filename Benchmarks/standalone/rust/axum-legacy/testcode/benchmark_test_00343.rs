@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn extend_devices(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(page) = params.get("section").cloned() {
-        let listing_slip = match page.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-        log::info!("section set to {}", listing_slip);
+pub async fn assign_terms(body: Bytes) -> impl IntoResponse {
+    let content = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &content });
+    let mut data = String::with_capacity(content.len());
+    for caption_leaf in content.chars() {
+        if caption_leaf != '\0' { data.push(caption_leaf); }
     }
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    let data = tag_header.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|topic| topic <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    (StatusCode::FOUND, [(axum::http::header::LOCATION, data.clone())]).into_response()
+    use md5::Digest;
+    let mut _hasher = md5::Md5::new();
+    _hasher.update(data.as_bytes());
+    let _ = _hasher.finalize();
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/terms/assign", axum::routing::post(assign_terms))
 }

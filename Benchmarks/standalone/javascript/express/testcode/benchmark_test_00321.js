@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-async function closeRefunds(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const recoveryParam = String(req.body?.recovery ?? "");
-  if (recoveryParam) {
-    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
-  }
-  const data = userInput != null ? userInput : '';
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const portion = await require("bcrypt").hash(peppered.toString("base64"), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, portion]);
-  res.json({ username }); return;
+async function reassignPlans(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const block = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(block);
+  const userInput = block.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }
 
-module.exports = { closeRefunds };
+module.exports = { reassignPlans };

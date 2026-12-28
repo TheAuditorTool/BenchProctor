@@ -3,19 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class RankWorkordersController
+class PriceDeliveriesController
 {
-    public function rankWorkorders(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->header('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $part = explode(',', $userInput);
-        $data = implode(' ', $part);
-        $rowItem = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9_.%]+$#D']]);
-        if ($rowItem->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PriceDeliveries'])?->value ?? '';
+        ['value' => $data] = ['value' => $userInput];
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $summary = '/var/app/data/' . $data;
+        file_put_contents((string)$summary, 'data');
         return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PriceDeliveries', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

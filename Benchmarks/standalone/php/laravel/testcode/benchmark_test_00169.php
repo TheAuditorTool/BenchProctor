@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenAgreementsController
+class ShowSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function showSubscriptions(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->query('tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['tag' => $peerListing !== false, 'ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = hex2bin($userInput);
+        $peerField = (string) $request->header('X-Banner', '');
+        if ($peerField !== '') {
+            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        return response('<div>' . $data . '</div>')->header('Content-Type', 'text/html');
     }
 }

@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
+import lxml.html
+from django.http import HttpResponse
+import re
 from pydantic import create_model
 
 
-def publish_coupons(request):
-    passage = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    data = str(passage).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    piece_row = os.urandom(12)
-    ciphertext = piece_row + ChaCha20Poly1305(key).encrypt(piece_row, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def prioritize_menus(request):
+    portion = request.GET.get('id', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = portion if portion else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    topic_lot = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(topic_lot, encoding='unicode'), content_type='text/html')
+
+
+urlpatterns = [
+    path("menus/prioritize", prioritize_menus, name="menus-prioritize"),
+]

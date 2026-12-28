@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Post, Query, Req, Res, Scope, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,20 +22,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller({ path: "transfers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailReservationsController {
-  @Post("detail")
-  @UseInterceptors(FileInterceptor("file"))
-  async detailReservations(@UploadedFile() file: Express.Multer.File, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const excerpt = userInput;
-    const data = (excerpt && excerpt.length > 0) ? excerpt : 'default';
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.append("Set-Cookie", "__Host-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
+export class UnlockTransfersController {
+  @Post("unlock")
+  @UsePipes(new ValidationPipe())
+  async unlockTransfers(@Body() dto: UserInputDto, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const caption: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const detailExtent = String(folderParam).trim();
+      if (!/^[0-9]+$/.test(detailExtent) || Number(detailExtent) >= caption.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const sheet = String(caption[Number(detailExtent)]);
+      res.set("X-Folder", sheet);
+    }
+    const data = String(userInput).split(",").map((title) => title.trim()).join(",");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+    return { cleared: true };
   }
 }

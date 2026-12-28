@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.contrib import messages
-import re
+import os
 
 
-def activate_receipts(request):
-    section = request.POST.get('field', '')
-    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+class CancelWorkorders(View):
+    def post(self, request):
+        quote = request.META.get('HTTP_ACCEPT', '')
+        match {'value': quote}:
+            case {'value': data}:
+                pass
+        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+        return JsonResponse({"saved": True})

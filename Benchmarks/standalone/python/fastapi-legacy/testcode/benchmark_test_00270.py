@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from http.cookies import SimpleCookie
-from starlette.responses import JSONResponse
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-async def publish_terms(request: Request):
-    requested = request.query_params.get('locale', 'en_US')
-    paragraph = request.headers.get('host', '')
-    combine_piece = lambda card_piece: card_piece.strip()
-    data = combine_piece(paragraph)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.append('set-cookie', cookie['session'].OutputString())
-    return resp
+router = APIRouter()
+
+
+@router.api_route("/balances/merge", methods=["POST"])
+async def merge_balances(request: Request):
+    column = request.headers.get('x-forwarded-for', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data = '%s' % (column,)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

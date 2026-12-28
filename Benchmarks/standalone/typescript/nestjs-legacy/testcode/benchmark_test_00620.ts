@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,19 +19,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePledgesController {
-  @RequestMapping({ path: "pledges/reschedule", method: RequestMethod.POST })
-  async reschedulePledges(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function assembleUnit(element: string): string { return element.normalize("NFC"); }
-    const data: string = assembleUnit(userInput);
-    const slotRow = fs.openSync("/dev/urandom", "r");
-    const sheet = Buffer.alloc(16);
-    fs.readSync(slotRow, sheet, 0, 16, null);
-    fs.closeSync(slotRow);
-    const token = sheet.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ReserveItinerariesController {
+  @RequestMapping({ path: "itineraries/reserve", method: RequestMethod.POST })
+  async reserveItineraries(@Headers("x-forwarded-for") xff: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const excerpt = String(compactQuery ?? "false");
+    const noteSlip = ["true", "1", "yes", "on"].includes(String(excerpt).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", noteSlip);
+    const block = String(userInput).split(',').filter((tile) => tile.length > 0);
+    const data = block.join(' ');
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }

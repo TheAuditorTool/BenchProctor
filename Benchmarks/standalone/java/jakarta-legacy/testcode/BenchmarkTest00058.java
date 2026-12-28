@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00058 {
+    private static class FolioLeaf {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public FolioLeaf() {}
+        public FolioLeaf(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,14 +40,21 @@ public class BenchmarkTest00058 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileInspections(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(uaValue);
-        String data = java.util.Arrays.stream(uaValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict").build();
+    public Response prioritizeTickets(@Valid FolioLeaf req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
+        java.io.StringWriter textPage = new java.io.StringWriter();
+        new java.io.PrintWriter(textPage).printf("%s", notice);
+        String data = textPage.toString();
+        int item = Integer.parseInt(data);
+        long text = (long) item * 1250;
+        if (text < Integer.MIN_VALUE || text > Integer.MAX_VALUE) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        if (text > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
+        response.setHeader("X-Order-Total", String.valueOf(text));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

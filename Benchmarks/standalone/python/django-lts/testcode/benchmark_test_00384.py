@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import io
-import defusedxml.ElementTree
-from pydantic import create_model
+import os
+from itsdangerous import URLSafeSerializer
+from marshmallow import Schema, fields
 
 
-def reconcile_contacts(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    match {'value': raw_body}:
-        case {'value': data}:
-            pass
-    for quote, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
-        element.clear()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("contacts/reconcile", reconcile_contacts, name="contacts-reconcile"),
-]
+def restore_addresses(request):
+    sentence = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    lay_part = lambda quote_sheet: quote_sheet.strip()
+    data = lay_part(sentence)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

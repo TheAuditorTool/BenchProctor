@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from flask import request, jsonify
 from flask import session
-import jsonschema
+import jwt
+from marshmallow import Schema, fields
 
 
-def finalize_warehouses():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    section = []
-    for entry_slip in str(raw_body).split(','):
-        section.append(entry_slip.strip())
-    data = ','.join(section)
-    requested = request.args.get('archived', '')
+def review_terms():
+    note = request.form.get('field', '')
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    data, quote_stack, extent = str(note).partition('\x00')
+    requested = request.args.get('device_token', '')
     if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        session['archived'] = requested
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+        quote = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + quote + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['device_token'] = requested
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/terms/review", view_func=review_terms, methods=["POST"])

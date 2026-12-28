@@ -1,20 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_clinics() {
-  user_input="$QUERY_STRING"
-  prepare_column() { local listing="$1"; printf "%s" "${listing#"${listing%%[![:blank:]]*}"}"; }
-  data=`prepare_column "$user_input"`
-  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
-  if [ -n "$receipt" ]; then
-    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
-    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
-    logger -t report-api "consent=$receipt_consent"
+update_tasks() {
+  user_input="$APP_INPUT"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  answer="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$answer" ]; then
+    answer_digest=`printf '%s' "$answer" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
   fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  _hash=`printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-reopen_clinics "$@"
+update_tasks "$@"

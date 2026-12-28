@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
+import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,23 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReschedulePeriodsController {
+export class UnlockJobsController {
   @Post()
-  async reschedulePeriods(@Headers("host") host: string): Promise<unknown> {
-    const requestValue = host || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const panel: string = String(userInput);
-    const chunkUnit: string[] = [];
-    let piece = 0;
-    while (piece < panel.length) { chunkUnit.push(panel.slice(piece, piece + 4096)); piece += 4096; }
-    const data: string = chunkUnit.join('');
-    const slot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    http.get(slot);
+  async unlockJobs(@Headers("x-custom-header") hdr: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sample = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(sample))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", sample);
+    const fragmentColumn = new Map([["value", String(userInput)]]);
+    const data = fragmentColumn.get("value") ?? "";
+    vm.compileFunction(String(data))();
     return { created: true };
   }
 }
 
-@Module({ controllers: [ReschedulePeriodsController] })
-export class ReschedulePeriodsModule {}
+@Module({ controllers: [UnlockJobsController] })
+export class UnlockJobsModule {}

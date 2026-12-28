@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jwt
+from flask.views import MethodView
+import csv
+import re
+from flask import jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("prioritize_suppliers", __name__)
-
-
-@bp.post("/prioritize", endpoint="suppliers_prioritize")
-def prioritize_suppliers():
-    notice = request.get_data(as_text=True)
-    data = ','.join(map(str.strip, str(notice).split(',')))
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+class UnlockDispatches(MethodView):
+    def post(self, path_param):
+        row = path_param
+        row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+        data = row if row else 'default'
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+            writer.writeheader()
+            writer.writerows([{'name': str(data), 'status': 'active'}])
+        return jsonify({"result": "success"})

@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import html
-from fastapi.responses import HTMLResponse
+import jwt
+from fastapi.responses import JSONResponse
 import functools
-import jsonschema
 
 
 router = APIRouter()
 
 
-async def show_portfolios(request: Request):
-    chunk = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': chunk}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    clause_extent = functools.partial(''.join, [str(chunk)])
-    data = clause_extent()
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
-
-
-router.add_api_route("/portfolios/show", show_portfolios, methods=["POST"])
+@router.post("/drivers/reassign")
+async def reassign_drivers(request: Request):
+    notice = request.headers.get('user-agent', '')
+    record_field = functools.partial(''.join, [str(notice)])
+    data = record_field()
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

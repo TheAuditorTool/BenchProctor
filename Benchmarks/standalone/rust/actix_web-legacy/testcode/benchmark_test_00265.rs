@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn review_prices(path_id: web::Path<String>) -> HttpResponse {
-    let content = path_id.into_inner();
-    let data: String = content.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| content.clone());
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return HttpResponse::BadRequest().finish(); };
-    if let Some(summary_group) = profile.address {
-        let city = summary_group.city;
-        if city.is_empty() { return HttpResponse::BadRequest().finish(); }
-    } else { return HttpResponse::BadRequest().finish(); }
+#[actix_web::post("/registrations/update")]
+pub async fn update_registrations(req: HttpRequest) -> HttpResponse {
+    let record = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    let (data, summary_line) = match record.strip_prefix('\u{feff}') {
+        Some(listing) => (listing.to_string(), true),
+        None => (record.clone(), false),
+    };
+    let data = if summary_line { data.trim().to_string() } else { data };
+    let _ciphertext = crate::shared::encrypt(&data);
+    tokio::fs::write("/var/data/cipher.bin", _ciphertext.as_bytes()).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

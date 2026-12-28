@@ -5,31 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'benefits_', path: '/benefits')]
-class ExtendBenefitsController
+class TallyTermsController
 {
-    #[Route('/extend', methods: ['POST'])]
-    public function extendBenefits(Request $request)
+    #[Route(path: '/terms/tally/{id<.+>}', name: 'terms_tally', methods: ['POST'])]
+    public function tallyTerms(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($clause) => $clause !== null))[0];
-        $peerField = (string) $request->headers->get('X-Partner-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid partner token'], 401); }
-            $request->getSession()->set('last_partner', $peerToken['sub'] ?? '');
-        }
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
-        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
-        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
-        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
-        $order = json_decode($payload, true) ?: [];
-        return new JsonResponse(['order' => $order['id'] ?? null], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->query->get('drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, $request->getSession()->get('user', '')]);
+        return new JsonResponse(['drafts' => $peerField !== '', 'document' => $document], 200);
     }
 }

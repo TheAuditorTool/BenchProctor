@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-import os
-import hashlib
-from pydantic import create_model
+import urllib.parse
+from http.cookies import Morsel
+import base64
 
 
-def notify_pickups(request):
-    remark = request.META.get('HTTP_AUTHORIZATION', '')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    data = '{}'.format(remark)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    excerpt_block = padding.PKCS7(128).padder()
-    sheet = excerpt_block.update(str(data).encode()) + excerpt_block.finalize()
-    card = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = card.update(sheet) + card.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def summarize_reviews(request):
+    requested = request.GET.get('locale', 'en_US')
+    outline = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    data = '%s' % str(outline)
+    page_part = Morsel()
+    page_part.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    page_part['httponly'] = True
+    page_part['samesite'] = 'Strict'
+    page_part['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp['Set-Cookie'] = page_part.OutputString()
+    return resp

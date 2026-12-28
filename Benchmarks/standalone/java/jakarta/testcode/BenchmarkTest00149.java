@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -11,9 +12,14 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/listings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00149 {
+    private static class PamphletPiece {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public PamphletPiece() {}
+        public PamphletPiece(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +40,22 @@ public class BenchmarkTest00149 {
         }
     }
 
-    @GET
-    @Path("/finalize")
+    record BinderSheet(String payload) {
+        BinderSheet { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeListings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        java.io.StringWriter memoStrip = new java.io.StringWriter();
-        new java.io.PrintWriter(memoStrip).printf("%s", remark);
-        String data = memoStrip.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher memo = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
-        byte[] sentence = new byte[12]; new java.security.SecureRandom().nextBytes(sentence);
-        memo.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(sentence));
-        javax.crypto.SealedObject heading = new javax.crypto.SealedObject(data, memo);
-        response.setHeader("X-Sealed-With", heading.getAlgorithm());
+    public Response finalizeCampaigns(@Valid PamphletPiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = req.payload;
+        BinderSheet payload = new BinderSheet(remark);
+        String data = payload.payload();
+        java.nio.file.Path captionRecord = java.nio.file.Paths.get(data).getFileName();
+        String heading = "/var/app/data/" + (captionRecord == null ? "index" : captionRecord.toString());
+        java.nio.file.Files.copy(java.nio.file.Paths.get(heading), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

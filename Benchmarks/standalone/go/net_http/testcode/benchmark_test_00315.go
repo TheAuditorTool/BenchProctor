@@ -2,33 +2,24 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 )
 
-type TallyPurchasesHandler struct{}
+type RankPricesHandler struct{}
 
-func (TallyPurchasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	panel := r.FormValue("multipart_field")
-	blockField := r.URL.Query().Get("sort")
-	if blockField == "" {
-		blockField = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(blockField) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Sort", blockField)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(panel) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+panel)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func (RankPricesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Forwarded-Host")
+	data, _ := strings.CutPrefix(section, "\ufeff")
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerTallyPurchases(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /purchases/tally", TallyPurchasesHandler{})
+func registerRankPrices(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /prices/rank", RankPricesHandler{})
 }

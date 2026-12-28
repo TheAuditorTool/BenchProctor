@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const nodeUtil = require("util");
 const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function pauseAgreements(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
-  const sheetStrip = path.resolve("/var/app/data", data);
-  if (!sheetStrip.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  fs.createReadStream(sheetStrip).on("error", () => res.status(404).end()).pipe(res); return;
+async function finalizeVisits(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const block = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(block))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", block);
+  const data = nodeUtil.format("%s", userInput);
+  const extentColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!extentColumn.success) { res.status(400).json({error:"invalid"}); return; }
+  const item = extentColumn.data;
+  process.stderr.write("user action: " + String(item) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { pauseAgreements };
+const router = express.Router();
+router.post("/finalize", finalizeVisits);
+module.exports = router;

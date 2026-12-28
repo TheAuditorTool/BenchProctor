@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class MergeWishlistsController
+class ReschedulePaymentsController
 {
-    public function mergeWishlists(Request $request)
+    public function reschedulePayments(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Authorization', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $detail = crc32((string)$data);
-        $digest = sprintf('%08x', $detail);
-        return response()->json(['digest' => $digest], 200);
+        $data = base64_decode($userInput);
+        $content = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $content);
+        $hosts = stream_get_contents($content[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

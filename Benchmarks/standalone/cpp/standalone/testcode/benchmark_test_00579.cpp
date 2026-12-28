@@ -2,20 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <random>
-#include <cctype>
+#include <cstring>
+#include <algorithm>
 
-void track_fulfillments(int, char **)
+struct CacheEntry { const char *label; };
+
+void archive_subscriptions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::mt19937 field(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> block_card(0, 999999);
-    int extent = block_card(field);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << extent << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char excerpt) { return excerpt != ' ' && excerpt != '\t'; }));
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    do {
+        if (_entry.label[0] == '\0') break;
+        std::cout << _entry.label << std::endl;
+    } while (0);
+    delete[] _name;
+}
+
+int main(int argc, char **argv)
+{
+    archive_subscriptions(argc, argv);
+    return 0;
 }

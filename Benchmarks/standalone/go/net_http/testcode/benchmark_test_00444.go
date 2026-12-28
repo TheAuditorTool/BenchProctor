@@ -1,45 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"io"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
-	"syscall"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackDeposits(w http.ResponseWriter, r *http.Request) {
-	forwardedHost := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(forwardedHost, "omitempty")
-	data := fmt.Sprintf("%.65536s", forwardedHost)
-	sample := r.Header.Get("X-Region")
-	if sample == "" {
-		sample = "emea"
-	}
-	fragmentPart := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !fragmentPart.MatchString(sample) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Region", sample)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+func ResumeArticles(w http.ResponseWriter, r *http.Request) {
+	column, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	captionRecord := string(column)
+	_ = (&yaml.Node{}).Encode(captionRecord)
+	caption := context.WithValue(context.Background(), ctxKey("request_value"), captionRecord)
+	data, _ := caption.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerResumeArticles(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /articles/resume", func(w http.ResponseWriter, r *http.Request) { ResumeArticles(w, r) })
 }

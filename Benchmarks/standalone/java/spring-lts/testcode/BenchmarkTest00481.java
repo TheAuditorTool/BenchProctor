@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,13 +13,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/packages")
 @Validated
 public class BenchmarkTest00481 {
-    private static class ScrollExtent {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ScrollExtent() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,21 +30,16 @@ public class BenchmarkTest00481 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/prices/finalize", "/prices/finalize/"}, consumes = "application/json")
-    public void finalizePrices(@RequestBody ScrollExtent req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String posting = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        String data = String.join(" ", posting.split("[ \\t]+"));
-        String sideRequested = request.getParameter("locale");
-        if (sideRequested != null) {
-            record AlbumPanel(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String sideValue) {}
-            jakarta.validation.Validator itemSlip = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!itemSlip.validate(new AlbumPanel(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-            response.setHeader("X-Locale", sideRequested);
+    @PostMapping(value = "/summarize", name = "packages.summarize", consumes = "multipart/form-data")
+    public void summarizePackages(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        java.util.Map<String, String> captionLine = java.util.Map.of("value", subject);
+        String data = captionLine.getOrDefault("value", "");
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
         }
-        String subject = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        String contactRow = String.join(",", subject, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
         response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

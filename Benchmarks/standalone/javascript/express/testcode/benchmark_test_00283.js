@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function prioritizeFleets(req, res) {
-  const requestValue = req.body?.variables?.input || "";
+async function archiveReturns(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const slot = String(req.query.previous ?? "/account");
-  const sheetRecord = String(slot);
-  if (!sheetRecord.startsWith("/") || sheetRecord.startsWith("//") || sheetRecord.includes("\\") || /[\x00-\x20]/.test(sheetRecord)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("X-Previous", sheetRecord);
-  const listing = String(userInput);
-  let data;
-  switch (listing.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = listing.normalize('NFC'); break;
-    default: data = listing; break;
-  }
-  res.status(302).set("Location", String(data)).end(); return;
+  const note = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = note.value;
+  const pieceLeaf = String(data).match(/@([A-Za-z0-9.-]+)$/);
+  if (!pieceLeaf) { res.status(400).json({ error: "not an email address" }); return; }
+  const row = pieceLeaf[1];
+  res.json({ domain: row }); return;
 }
 
-module.exports = { prioritizeFleets };
+module.exports = { archiveReturns };

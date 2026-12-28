@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import request, jsonify
+from cryptography.fernet import Fernet
 import os
-from pydantic import create_model
-import contextvars
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def price_wishlists():
-    strip = request.files['upload'].filename
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    _request_value.set(strip)
-    data = _request_value.get()
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
+bp = Blueprint("hold_leads", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/wishlists/price", view_func=price_wishlists, methods=["POST"])
+@bp.post("/hold", endpoint="leads_hold")
+def hold_leads():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:hold_leads',)) or {'value': ''})['value']
+    data = str(stored_value)[:1048576]
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200
+
+
+@bp.post("/hold/draft")
+def store_hold_leads():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:hold_leads', draft))
+    return jsonify({'saved': True}), 200

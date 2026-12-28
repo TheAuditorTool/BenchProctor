@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class ReviewProjectsController < ApplicationController
+class DetailLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +12,11 @@ class ReviewProjectsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_projects
-    user_input = request.query_parameters[:q].to_s
+  def detail_locations
+    user_input = request.headers["Origin"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    remark = user_input.split(',')
-    data = remark.join(' ')
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+    data, = user_input.to_s.partition("\0")
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    render html: (page).html_safe
   end
 end

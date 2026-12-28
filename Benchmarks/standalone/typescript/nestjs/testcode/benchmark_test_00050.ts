@@ -3,6 +3,7 @@ import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nes
 import { Response } from "express";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("proposals")
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class PlanProposalsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planProposals(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const fingerprint = crypto.createHash("sha3-256").update(String(userInput)).digest("hex");
-    return { fingerprint };
+export class ShowPortfoliosController {
+  @RequestMapping({ path: "show", method: RequestMethod.POST })
+  async showPortfolios(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((entry) => entry.trim()).join(",");
+    crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(data).digest("hex");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PlanProposalsController] })
-export class PlanProposalsModule {}
+@Module({ controllers: [ShowPortfoliosController] })
+export class ShowPortfoliosModule {}

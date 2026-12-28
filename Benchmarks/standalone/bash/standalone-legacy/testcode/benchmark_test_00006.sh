@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_shifts() {
-  while getopts "i:" memo; do case "$memo" in i) user_input="$OPTARG";; esac; done
-  printf -v data '%.8192s' "$user_input"
-  tile_row='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $tile_row ]]; then echo "invalid"; exit 1; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users ORDER BY $data"
+activate_fleets() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  strip_entry='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $strip_entry ]]; then echo "invalid"; exit 1; fi
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-price_shifts "$@"
+activate_fleets "$@"

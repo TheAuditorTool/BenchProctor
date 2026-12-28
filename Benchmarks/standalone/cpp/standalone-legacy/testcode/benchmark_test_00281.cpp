@@ -2,21 +2,40 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
 #include <sstream>
-#include <limits>
+#include <unordered_map>
 
-void create_allocations(int, char **)
+void reschedule_fleets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "origin: " << _opt_place->second << std::endl;
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *extent = std::getenv("APP_REQUEST_VALUE");
-    std::string data = extent ? extent : "";
-    std::istringstream _terms(data);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
-    std::cout << "sum=" << _total << std::endl;
+    std::ostringstream sentence;
+    sentence << user_input;
+    std::string data = sentence.str();
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *_res = nullptr;
+    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
+        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
+        freeaddrinfo(_res);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_fleets(argc, argv);
+    return 0;
 }

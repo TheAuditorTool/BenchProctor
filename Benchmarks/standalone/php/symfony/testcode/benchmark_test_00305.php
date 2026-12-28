@@ -4,21 +4,30 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SplitEnrollmentsController
+class CloseDispatchesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/dispatches/close', name: 'dispatches_close', methods: ['POST'])]
+    public function closeDispatches(Connection $conn)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $piece = explode(',', (string) $userInput);
-        $draftItem = [];
-        while (count($piece)) { $draftItem[] = trim(array_shift($piece)); }
-        $data = implode(',', $draftItem);
-        $peerField = (string) $request->query->get('scale', '1');
-        $clause = (float)$peerField;
-        $request->getSession()->set('last_scale', $clause);
-        $result = eval('return ' . (string)$data . ';');
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseDispatches']) ?: '';
+        $fragment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $fragment['value'];
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseDispatches', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

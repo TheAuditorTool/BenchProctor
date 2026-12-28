@@ -2,35 +2,36 @@
 package testcode
 
 import (
-	"net/http"
-	"regexp"
+	"context"
+	"fmt"
+	"html"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailSeasons(c *gin.Context) {
-	item := c.GetHeader("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": item}
-	fragmentRow := strings.Split(item, ",")
-	data := strings.Join(fragmentRow, " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func CancelPrograms(c *gin.Context) {
+	chunk := c.Request.Header.Values("X-Tag")
+	var slotPart string
+	if len(chunk) > 0 {
+		slotPart = chunk[0]
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	_ = validator.New().Var(slotPart, "omitempty")
+	sample := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(sample, r) {
+			return -1
+		}
+		return r
+	}, slotPart)
+	announcement := c.GetHeader("X-Announcement")
+	if announcement == "" {
+		announcement = "Welcome"
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
+	cell := html.EscapeString(announcement)
+	redisClient.Set(context.Background(), "page:announcement", cell, time.Hour)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

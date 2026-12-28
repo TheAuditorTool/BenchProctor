@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -14,12 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00167 {
-    private static class BinderField {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public BinderField() {}
-        public BinderField(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -42,15 +35,15 @@ public class BenchmarkTest00167 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitSubscriptions(@Valid BinderField req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = req.payload;
-        String data = java.util.Optional.ofNullable(item).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> item);
-        com.fasterxml.jackson.databind.JsonNode quoteLeaf = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode heading = java.util.Optional.ofNullable(quoteLeaf.get("coupon")).orElse(com.fasterxml.jackson.databind.node.TextNode.valueOf(""));
-        String text = heading.asText();
-        response.setHeader("X-Coupon", text);
+    public Response reassignProposals(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
+        java.util.Map<String, String> quoteLot = java.util.Map.of("value", strip);
+        String data = quoteLot.getOrDefault("value", "");
+        String sentence = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", sentence);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

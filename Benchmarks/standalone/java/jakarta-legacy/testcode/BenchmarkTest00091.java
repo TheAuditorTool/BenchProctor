@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -13,11 +14,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00091 {
-    private static class VolumeItem {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public VolumeItem() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -38,19 +34,25 @@ public class BenchmarkTest00091 {
         }
     }
 
-    @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    static final class GazetteLine {
+        private final String slot;
+        GazetteLine(String slot) { this.slot = java.util.Objects.requireNonNullElse(slot, "").strip(); }
+        String getPayload() { return slot; }
+    }
+
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignInvoices(VolumeItem req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        java.util.regex.Matcher detailExtent = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(snapshot);
-        String data = detailExtent.matches() ? detailExtent.group(1) : "";
-        java.security.MessageDigest title = java.security.MessageDigest.getInstance("MD5");
-        java.security.DigestInputStream excerpt = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), title);
-        excerpt.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(title.digest()));
+    public Response reviewReturns(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pagePiece = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(pagePiece);
+        GazetteLine slot = new GazetteLine(pagePiece);
+        String data = slot.getPayload();
+        org.yaml.snakeyaml.LoaderOptions note = new org.yaml.snakeyaml.LoaderOptions();
+        note.setTagInspector(card -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(note));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

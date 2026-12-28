@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00463 {
     @InitBinder
@@ -30,23 +29,19 @@ public class BenchmarkTest00463 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/devices/resume", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void resumeDevices(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        String data;
-        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
-            case '\uFEFF': data = xmlValue.substring(1); break;
-            case ' ': case '\t': data = xmlValue.strip(); break;
-            default: data = xmlValue; break;
-        }
-        java.nio.file.Path quote = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path tileExtent = quote.resolve(data).normalize();
-        if (!tileExtent.startsWith(quote)) { response.sendError(403); return; }
-        String heading = tileExtent.toString();
-        String subject = Files.readString(Paths.get(heading), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(subject.length()));
+    @PostMapping(path="/guests/close", consumes="multipart/form-data")
+    public void closeGuests(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.io.StringWriter cellBlock = new java.io.StringWriter();
+        new java.io.PrintWriter(cellBlock).printf("%s", caption);
+        String data = cellBlock.toString();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException renderException) { response.sendError(400); return; }
+        int tile = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long note = tile;
+        long sentenceStrip = note + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(sentenceStrip));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

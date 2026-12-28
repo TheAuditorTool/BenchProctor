@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,16 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/trainings")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00380 {
-    private static class ScrollBatch {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ScrollBatch() {}
-        public ScrollBatch(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,14 +28,24 @@ public class BenchmarkTest00380 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/reassign", name = "trainings.reassign")
-    public void reassignTrainings(@Valid @RequestBody ScrollBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
-        StringBuilder sentencePage = new StringBuilder();
-        sentencePage.append(part);
-        String data = sentencePage.toString();
-        System.err.println("user action: " + data);
+    @RequestMapping(value = "/assets/tally", method = RequestMethod.GET)
+    @ResponseBody
+    public void tallyAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("spacing");
+        if (sideRequested != null) {
+            double sideParsedAmount;
+            try { sideParsedAmount = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException sideE) { response.sendError(400); return; }
+            String sideBoundedVal = String.valueOf(sideParsedAmount);
+            response.setHeader("X-Spacing", sideBoundedVal);
+        }
+        String entry = id != null ? id : "";
+        java.util.Map<String, String> cardBlock = java.util.Map.of("value", entry);
+        String data = cardBlock.getOrDefault("value", "");
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

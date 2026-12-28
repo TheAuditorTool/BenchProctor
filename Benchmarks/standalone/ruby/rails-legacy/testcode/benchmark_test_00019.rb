@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class RescheduleMenusController < ApplicationController
+class ShowCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,16 @@ class RescheduleMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_menus
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def show_courses
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    clause = -> { user_input.to_s.strip }
-    data = clause.call
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      render json: { error: "not found" }, status: 404
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
-    render json: { preview: preview.to_s }
+    flash.notice = data.to_s
+    render json: { ok: true }
   end
 end

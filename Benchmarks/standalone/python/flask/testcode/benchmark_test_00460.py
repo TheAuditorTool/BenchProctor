@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, redirect
-from flask import request
-from pydantic import create_model
+from flask.views import MethodView
+import ctypes
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("pin_drivers", __name__)
-
-
-@bp.post("/drivers/pin")
-def pin_drivers():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = f'{json_value!s}'
-    return redirect(str(data))
+class ReviewWorkorders(MethodView):
+    def post(self):
+        excerpt = request.args.get('id', '')
+        excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+        excerpt_leaf = {'value': excerpt}
+        data = excerpt_leaf.get('value', '')
+        count = int(str(data))
+        records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+        return jsonify({'allocated': len(records)}), 200

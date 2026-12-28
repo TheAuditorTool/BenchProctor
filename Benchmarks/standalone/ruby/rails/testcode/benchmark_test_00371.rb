@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "yaml"
 
-class PinSeasonsController < ApplicationController
+class RestoreMenusController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,11 @@ class PinSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_seasons
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    part = lambda do |value|
-      value.to_s.strip
-    end
-    data = part.call(user_input)
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+  def restore_menus
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    YAML.safe_load(data)
+    render json: { status: "ok" }
   end
 end

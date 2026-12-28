@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as joi from "joi";
-import axios from "axios";
+import knex from "knex";
+import Ajv from "ajv";
 
-export const extendEvents = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(req.query.channel ?? "web");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((channelName: string) => fs.readFileSync(path.join("/etc/app/tls/certs", channelName))) }) });
-  const data = `${userInput}`;
-  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+export const restoreCredits = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.item?.value as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const chunk = parseInt(String(data), 10);
+  const teamParam = String(req.query.team ?? "none");
+  const clauseStrip = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const teamFound = await clauseStrip.select("id", "name").from("users").whereRaw("name = ?", [teamParam]);
+  res.set("X-Team", Object.keys(teamFound ?? {}).length > 0 ? "listed" : "new");
+  await clauseStrip.select("id", "name").from("users").whereRaw("name = '" + chunk + "'");
   res.json({ accepted: true });
 }

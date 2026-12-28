@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
-import re
-from marshmallow import Schema, fields
+from flask import request, jsonify
+from flask import session
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("merge_articles", __name__)
+def plan_terms():
+    sheet = request.headers.get('X-Forwarded-For', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = '%s' % str(sheet)
+    portion_block = session.get('owned_records') or []
+    sample = str(data).strip()
+    if not sample.isdigit() or int(sample) >= len(portion_block):
+        return jsonify({'error': 'forbidden'}), 403
+    data = str(portion_block[int(sample)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(record) if record else None}), 200
 
 
-@bp.post("/articles/merge")
-def merge_articles():
-    strip = request.headers.get('Accept', '')
-    strip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': strip})['value']
-    data = re.fullmatch(r'(.*)', str(strip), re.DOTALL).group(1)
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+def init_app(app):
+    app.add_url_rule("/terms/plan", view_func=plan_terms, methods=["POST"])

@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn resume_bookings(headers: HeaderMap) -> impl IntoResponse {
-    let entry = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let data = entry.replace("\t", " ");
-    static THEME_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
-    if !THEME_PART.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    Json(serde_json::json!({"department": _department})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/bookings/resume", axum::routing::post(resume_bookings))
+pub async fn batch_carts(body: Bytes) -> impl IntoResponse {
+    let memo = String::from_utf8_lossy(&body).to_string();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&memo).unwrap_or_default()).to_string();
+    use base64::Engine;
+    let (claims_b64, excerpt_tile) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    Json(serde_json::json!({"count": 0})).into_response()
 }

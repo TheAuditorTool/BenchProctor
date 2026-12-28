@@ -33,15 +33,22 @@ public class BenchmarkTest00482 {
         }
     }
 
-    @GET
+    private static String reworkGroup(String v) { return v.strip(); }
+
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignVenues(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(element);
-        String data = element.isEmpty() ? "default" : element;
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+    public Response reschedulePositions(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        String data = reworkGroup(note);
+        java.util.Map<String, String> quoteColumn = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String column = quoteColumn.get(data);
+        if (column != null) {
+            boolean page = column.startsWith("https://");
+            response.setHeader("X-Region-Secure", String.valueOf(page));
+        } else { return Response.status(404).entity("unknown region").build(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

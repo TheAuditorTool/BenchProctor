@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00359 {
     @InitBinder
@@ -28,17 +29,14 @@ public class BenchmarkTest00359 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/budgets/detail")
-    public void detailBudgets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
-        String data = String.join(" ", field.split("[ \\t]+"));
-        int slotCard = Integer.parseInt(data);
-        int sheet = 0;
-        for (int summary = 0; summary < 24; summary++) { sheet += slotCard; }
-        if (sheet > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(sheet));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/locations/list", method = RequestMethod.POST)
+    @ResponseBody
+    public void listLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        String data = java.util.stream.Stream.of(passage, "default").filter(cellUnit -> !cellUnit.isBlank()).findFirst().orElse("");
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

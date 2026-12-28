@@ -1,31 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn update_rewards(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(asked_backup_phrase) = req.headers().get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let backup_phrase_member_salt: [u8; 16] = rand::random();
-        let mut backup_phrase_derived_key = [0u8; 32];
-        let Ok(backup_phrase_scrypt_params) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-        if scrypt::scrypt(asked_backup_phrase.as_bytes(), &backup_phrase_member_salt, &backup_phrase_scrypt_params, &mut backup_phrase_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
-        let backup_phrase_password_hash = format!("scrypt$17$8$1${}${}", hex::encode(backup_phrase_member_salt), hex::encode(backup_phrase_derived_key));
-        let mut summary = [0u8; 4];
-        rand::fill(&mut summary);
-        let backup_phrase_username = format!("recovery-{}", hex::encode(summary));
-        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|heading_panel| heading_panel.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![backup_phrase_username, backup_phrase_password_hash]));
+pub async fn submit_receipts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(cell) = query.get("region").cloned() {
+        static PALETTE_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct BinderPanel<'a> { #[validate(regex(path = *PALETTE_ENTRY))] value: &'a str }
+        if validator::Validate::validate(&BinderPanel { value: &cell }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("region set to {}", cell);
     }
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
-    let data: String = json_value.chars().take(1_048_576).collect();
-    let portion: [u8; 16] = rand::random();
-    let mut tile = [0u8; 32];
-    let Ok(excerpt) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
-    if scrypt::scrypt(data.as_bytes(), &portion, &excerpt, &mut tile).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let password_hash = format!("scrypt$17$8$1${}${}", hex::encode(portion), hex::encode(tile));
-    let mut _name = [0u8; 4];
-    rand::fill(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
+    let item_tile = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match item_tile.chars().next() { Some(_) => item_tile.clone(), None => "default".to_string() };
+    let contact_row = [data.as_str(), "active"].join(",");
+    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

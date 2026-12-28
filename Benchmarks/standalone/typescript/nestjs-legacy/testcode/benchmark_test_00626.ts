@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,22 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("claims")
 @UseFilters(FailureFilter)
-export class SplitContactsController {
-  @Post()
-  async splitContacts(@Headers("referer") referer: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const detail = userInput;
-    const data = (detail && detail.length > 0) ? detail : 'default';
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return res.redirect(303, String(data));
+export class UpdateClaimsController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async updateClaims(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const content = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = content.value;
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SplitContactsController] })
-export class SplitContactsModule {}
+@Module({ controllers: [UpdateClaimsController] })
+export class UpdateClaimsModule {}

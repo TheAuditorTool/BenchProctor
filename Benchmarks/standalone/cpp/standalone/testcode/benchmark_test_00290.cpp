@@ -2,21 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstdint>
-#include <limits>
+#include <cstring>
+#include <algorithm>
 
-void reassign_bids(int, char **)
+void cancel_segments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "client=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type element = 1048576;
-    auto block_card = [element](const std::string &sample) { return sample.size() > element ? sample.substr(0, element) : sample; };
-    std::string data = block_card(user_input);
-    std::uint8_t _fields = 1;
-    unsigned int item = 1;
-    for (char _ch : data) if (_ch == ',' && ++item > std::numeric_limits<std::uint8_t>::max()) return;
-    if (item > 16) return;
-    _fields = static_cast<std::uint8_t>(item);
-    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char topic) { return topic != ' ' && topic != '\t'; }));
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    std::cout << _p << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    cancel_segments(argc, argv);
+    return 0;
 }

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import * as http from "http";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rosters")
+@Controller({ path: "estimates", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PublishRostersController {
-  @Post("publish")
-  async publishRosters(@Headers("origin") origin: string, @Query("region") regionQuery: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const section: string[] = [];
-    section.push(String(userInput));
-    const data = section.join("");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((rowPage: string) => fs.readFileSync(path.join("/etc/app/tls/certs", rowPage))) });
+export class SubmitEstimatesController {
+  @Post("submit")
+  async submitEstimates(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const element: string = String(userInput);
+    const sheetEntry: string[] = [];
+    let sample = 0;
+    while (sample < element.length) { sheetEntry.push(element.slice(sample, sample + 4096)); sample += 4096; }
+    const data: string = sheetEntry.join('');
+    const snapshotLine = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    http.get(snapshotLine);
     return { created: true };
   }
 }

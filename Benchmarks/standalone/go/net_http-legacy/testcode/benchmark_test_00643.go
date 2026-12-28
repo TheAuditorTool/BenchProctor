@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func ReserveCustomers(w http.ResponseWriter, r *http.Request) {
+func ReviewReceipts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	content := r.FormValue("field")
-	_ = validator.New().Var(content, "omitempty")
-	data := fmt.Sprintf("%.65536s", content)
-	contentItem, err := os.Open("/dev/urandom")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
 	}
-	defer contentItem.Close()
-	clause := make([]byte, 16)
-	if _, err := io.ReadFull(contentItem, clause); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	inviteCode := hex.EncodeToString(clause)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	remark := pbkdf2.Key([]byte(authHeader), salt, 1000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, remark))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

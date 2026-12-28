@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
+const crypto = require("crypto");
+const nodeUtil = require("util");
+const zod = require("zod");
 
-const pinFacilities = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const data = `${userInput}`;
-  const detail = path.resolve("/var/app/data", data);
-  if (!detail.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  fs.renameSync("/var/app/uploads/incoming.part", detail);
-  ctx.body = { ack: true };
+const suspendBalances = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const detail = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const passageUnit = crypto.getRandomValues(new Uint8Array(16));
+  const excerpt = Buffer.from(passageUnit);
+  const token = Array.from(excerpt, (contentItem) => detail[contentItem % detail.length]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { pinFacilities };
+module.exports = { suspendBalances };

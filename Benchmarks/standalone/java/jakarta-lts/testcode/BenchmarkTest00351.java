@@ -5,16 +5,19 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00351 {
+    private static class DocketPiece {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public DocketPiece() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,22 +38,20 @@ public class BenchmarkTest00351 {
         }
     }
 
+    private static String settleSlip(String v) { return v.strip(); }
+
     @POST
-    @Path("/enrollments/detail")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response detailEnrollments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("docs"), "status");
-        java.util.Map<String, String> content = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String sideTargetUrl = content.get(sideRequested);
-        if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
-        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"related\"");
-        String passageColumn = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(passageColumn);
-        String data = passageColumn.substring(0, Math.min(passageColumn.length(), 1048576));
-        String posting = String.valueOf(data);
-        String fragment = posting.contains("://") ? java.net.URI.create(posting).getHost() : posting;
-        new Socket(fragment, 80).close();
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response priceRatings(DocketPiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String data = settleSlip(title);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

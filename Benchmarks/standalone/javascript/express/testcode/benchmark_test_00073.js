@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
 const zod = require("zod");
 
-async function resumeDeliveries(req, res) {
-  const requestValue = req.body?.variables?.input || "";
+async function estimateVouchers(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  net.connect(80, new URL(String(data)).hostname);
+  const data = `${userInput}`;
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
   res.json({ done: true });
 }
 
-module.exports = { resumeDeliveries };
+module.exports = estimateVouchers;

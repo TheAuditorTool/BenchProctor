@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const pinRatings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  childProcess.execFileSync("echo", [data]);
-  res.json({ accepted: true });
+export const archiveEvents = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const title = String(userInput).split(',').filter((fieldUnit) => fieldUnit.length > 0);
+  const data = title.join(' ');
+  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
-
-const router = Router();
-router.post("/pin", (req: Request, res: Response, next: NextFunction): void => { pinRatings(req, res).catch(next); });
-export default router;

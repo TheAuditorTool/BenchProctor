@@ -6,30 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <limits.h>
 
-void restore_claims(int argc, char **argv)
+void activate_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t passage = 0, heading_column = 0;
-    for (const char *heading = user_input; ; ) {
-        const char *paragraph = strchr(heading, ',');
-        size_t sentence = paragraph != NULL ? (size_t)(paragraph - heading) : strlen(heading);
-        while (sentence > 0 && isspace((unsigned char)*heading)) { ++heading; --sentence; }
-        while (sentence > 0 && isspace((unsigned char)heading[sentence - 1])) --sentence;
-        if (heading_column++ > 0 && passage < sizeof(data) - 1) data[passage++] = ',';
-        if (sentence > sizeof(data) - 1 - passage) sentence = sizeof(data) - 1 - passage;
-        memcpy(data + passage, heading, sentence);
-        passage += sentence;
-        data[passage] = '\0';
-        if (paragraph == NULL) break;
-        heading = paragraph + 1;
-    }
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _req = (int)_parsed;
+    long long tile = (long long)_req + 1LL;
+    if (tile <= 0 || tile > INT_MAX) return;
+    int _alloc = (int)tile;
+    char *_buf = malloc((size_t)_alloc);
+    if (_buf) free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    activate_periods(argc, argv);
+    return 0;
 }

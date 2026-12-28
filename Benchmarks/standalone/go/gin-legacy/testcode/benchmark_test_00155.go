@@ -2,27 +2,36 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"bytes"
+	"fmt"
+	"log"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/sha3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func FinalizeShifts(c *gin.Context) {
-	var text struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&text); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PlanBudgets(c *gin.Context) {
+	title := c.DefaultQuery("archived", "0")
+	extentSheet := strings.ToLower(title)
+	if !strings.HasPrefix(extentSheet, "t") && !strings.HasPrefix(extentSheet, "f") && extentSheet != "1" && extentSheet != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	recordBlock := text.Payload
-	_ = validator.New().Var(recordBlock, "omitempty")
-	data, _ := strings.CutPrefix(recordBlock, "\ufeff")
-	contentSum := sha3.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	record := strconv.FormatBool(strings.HasPrefix(extentSheet, "t") || extentSheet == "1")
+	log.Printf("request archived=%s", record)
+	topic := c.Query("id")
+	_ = jwt.MapClaims{"value": topic}
+	var chunk bytes.Buffer
+	chunk.WriteString(topic)
+	data := chunk.String()
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPlanBudgets(r gin.IRouter) {
+	r.Group("/budgets").POST("/plan", PlanBudgets)
 }

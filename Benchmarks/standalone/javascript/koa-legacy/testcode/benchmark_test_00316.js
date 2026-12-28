@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const batchCategories = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const createTours = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const passage = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => passage[Math.floor(Math.random() * passage.length)]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  console.info("user action: " + String(userInput));
+  ctx.body = { ack: true };
 }
 
-module.exports = { batchCategories };
+module.exports = { createTours };

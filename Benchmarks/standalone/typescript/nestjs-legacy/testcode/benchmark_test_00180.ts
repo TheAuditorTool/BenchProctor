@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,29 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class UpdateSuppliersController {
-  @Post()
-  async updateSuppliers(@Headers("accept") accept: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const clause = Number.parseInt(String(folderParam), 10);
-      const quotePanel = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [clause, String((req.session && req.session.user) || "")])).rows[0];
-      if (!quotePanel) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Folder", String(quotePanel.id));
-    }
-    const record = String(userInput);
-    const phrase = Object.freeze({ payload: record, size: Buffer.byteLength(record) });
-    if (phrase.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = phrase.payload;
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
-    return { cleared: true };
+export class RateSegmentsController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  async rateSegments(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const data = userInput != null ? userInput : '';
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [UpdateSuppliersController] })
-export class UpdateSuppliersModule {}
+@Module({ controllers: [RateSegmentsController] })
+export class RateSegmentsModule {}

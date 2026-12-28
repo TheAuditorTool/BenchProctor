@@ -1,16 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-import re
+from flask.views import MethodView
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from flask import session
+import jsonschema
 
 
-def approve_warehouses():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    data = '%s' % (user_id,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+class ConfirmProjects(MethodView):
+    def post(self):
+        card_leaf = request.headers.get('Origin', '')
+        _request_doc = {'value': card_leaf}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        card_leaf = _request_doc['value']
+        if card_leaf:
+            data = card_leaf
+        else:
+            data = ''
+        requested = request.args.get('quote', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+            session['quote'] = requested
+        ctx = ssl._create_unverified_context()
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        return jsonify({"result": "success"})

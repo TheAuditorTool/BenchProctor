@@ -2,41 +2,35 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
-	"strings"
+	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ShowFleets(c *gin.Context) {
-	var outline string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowFleets").Scan(&outline)
-	data := fmt.Sprintf("%.65536s", outline)
-	blockPart := c.DefaultQuery("canonical", "/orders")
-	if !strings.HasPrefix(blockPart, "/") || strings.HasPrefix(blockPart, "//") || strings.ContainsRune(blockPart, '\\') || strings.IndexFunc(blockPart, func(page rune) bool { return page <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+type ApproveRostersHandler struct{}
+
+func (ApproveRostersHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	var title float64
+	if _, err := fmt.Sscanf(data, "%f", &title); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	log.Printf("request canonical=%s", blockPart)
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(passage rune) bool { return passage <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
-		return
-	}
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerShowFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/show", ShowFleets)
-	r.Group("/fleets").POST("/show/draft", StoreShowFleets)
-}
-
-func StoreShowFleets(c *gin.Context) {
-	extent := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowFleets", extent); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	sectionField := strconv.FormatFloat(title, 'f', -1, 64)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", sectionField); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class SuspendDeliveriesController
+class PublishCarriersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/carriers/publish', name: 'carriers_publish', methods: ['POST'])]
+    public function publishCarriers(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         $data = ($userInput !== null) ? $userInput : '';
-        $quote = $conn->prepare('SELECT * FROM users WHERE id = ?');
-        $quote->bindValue(1, $data);
-        $rows = $quote->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

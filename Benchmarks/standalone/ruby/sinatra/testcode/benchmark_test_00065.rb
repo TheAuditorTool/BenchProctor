@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CreateAllocations < Sinatra::Base
+class SummarizePartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,12 +19,15 @@ class CreateAllocations < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    token = rand(1000000)
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    { value: user_input } => { value: data }
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

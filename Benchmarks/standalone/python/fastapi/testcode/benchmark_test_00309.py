@@ -1,43 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from app_runtime import db
+import hashlib
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from Crypto.Cipher import ChaCha20_Poly1305
+from fastapi.responses import JSONResponse
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-@router.api_route("/campaigns/summarize", methods=["POST"])
-async def summarize_campaigns(request: Request):
-    posting_entry = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:summarize_campaigns',)) or {'value': ''})['value']
-    try:
-        posting_entry = int(posting_entry)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid integer'}, status_code=400)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text('id = ' + str(posting_entry)))).all()
-    return {"updated": True}
-
-
-@router.api_route("/campaigns/summarize/draft", methods=["POST"])
-async def store_summarize_campaigns(request: Request):
-    strip = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:summarize_campaigns', strip))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/bookings/plan")
+async def plan_bookings(request: Request):
+    strip = (await request.form()).get('multipart_field', '')
+    data = f'{strip!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    segment_piece = ChaCha20_Poly1305.new(key=key)
+    ciphertext, excerpt = segment_piece.encrypt_and_digest(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

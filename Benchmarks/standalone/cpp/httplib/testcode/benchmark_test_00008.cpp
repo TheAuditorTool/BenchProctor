@@ -1,57 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
-#include <crypt.h>
 #include "httplib.h"
 
-void notify_badges(const httplib::Request &req, httplib::Response &res)
+void plan_categories(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt.data(), _opt.size(), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
-        sqlite3 *_opt_db = nullptr;
-        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = nullptr;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
-                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    for (std::string::size_type block = 0; block < user_input.size(); ++block) {
+        if (user_input[block] == '%' && block + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(block + 1, 2).c_str(), nullptr, 16));
+            block += 2;
+        } else { data.push_back(user_input[block]); }
     }
-    char *row = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
-    if (row == nullptr) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
-    void *segment_record = nullptr;
-    int content = 0;
-    const char *topic = crypt_ra(data.c_str(), row, &segment_record, &content);
-    std::free(row);
-    std::string sheet = topic != nullptr ? topic : "";
-    std::free(segment_record);
-    if (sheet.empty()) { res.status = 503; res.set_content("password hashing failed", "text/plain"); return; }
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = sheet;
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
+    bool clause_row = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') clause_row = false;
+    if (!clause_row) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string content_lot = data;
+    std::string _attr;
+    for (char _c : content_lot) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
     }
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
 }

@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import secrets
-import hashlib
-from app_runtime import db
-import contextvars
+from urllib.parse import urlparse
+import socket
+import urllib.parse
+import re
+from marshmallow import Schema, fields
 
 
-pattern_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class ReopenBookings(View):
-    def post(self, request, path_param):
-        heading = path_param
-        pattern_page.set(heading)
-        data = pattern_page.get()
-        token = secrets.token_bytes(16).hex()
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def close_shifts(request):
+    summary = request.body.decode('utf-8')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    data = ','.join(map(str.strip, str(summary).split(',')))
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    subject_record = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    subject_record.close()
+    return JsonResponse({"saved": True})

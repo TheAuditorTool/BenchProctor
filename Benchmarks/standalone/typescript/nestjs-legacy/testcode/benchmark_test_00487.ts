@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "donations", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignDonationsController {
-  @Post("assign")
-  async assignDonations(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class SummarizePickupsController {
+  @RequestMapping({ path: "pickups/summarize", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async summarizePickups(@UploadedFile() file: Express.Multer.File, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const detail: string[] = [];
-    for (const listingPiece of String(userInput).split(',')) { if (listingPiece !== '') { detail.push(listingPiece); } }
-    const data: string = detail.join(',');
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const strip = crypto.randomBytes(12);
-    const sample = crypto.createCipheriv("chacha20-poly1305", blockKey, strip, { authTagLength: 16 });
-    stream.Readable.from([String(data)]).pipe(sample).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([strip, sample.getAuthTag()])));
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.cookie("__Secure-token", tokenParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const text = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = text.value;
+    res.append(
+      "Set-Cookie",
+      serialize("sid", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+    );
     return { created: true };
   }
 }

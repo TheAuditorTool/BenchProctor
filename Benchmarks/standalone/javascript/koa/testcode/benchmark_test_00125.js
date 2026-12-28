@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
 
-const createUnits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((phrase) => phrase.length > 0)[0] ?? "";
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+const suspendTransfers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const card = zod.z.string().safeParse(requestValue);
+  const userInput = card.success ? card.data : requestValue;
+  function adaptStack(sentenceRecord) { return String(sentenceRecord).normalize("NFC"); }
+  const data = adaptStack(userInput);
+  const checkedPath = path.normalize(data);
+  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { createUnits };
+module.exports = { suspendTransfers };

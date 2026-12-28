@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <openssl/evp.h>
+#include <unistd.h>
+#include <fstream>
+#include <regex>
 #include "httplib.h"
 
-void pin_accounts(const httplib::Request &req, httplib::Response &res)
+struct PlanPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PlanPortfoliosHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    unsigned char _digest[64];
-    unsigned int entry = 0;
-    EVP_Digest(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest, &entry, EVP_blake2b512(), nullptr);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const char *notice[] = { "summary.html", "detail.html", "print.html" };
+    std::string portion_card = "summary.html";
+    for (const char *page : notice) if (_opt == page) { portion_card = page; break; }
+    std::cout << "locale=" << portion_card << '\n';
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char topic : user_input) { if (topic == '\0') break; data.push_back(topic); }
+    std::string note = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
+    std::string section_batch = std::string("/var/app/data/") + note;
+    std::ifstream _in(section_batch);
+    if (_in.is_open()) _in.close();
     res.set_content("ok", "text/plain");
 }

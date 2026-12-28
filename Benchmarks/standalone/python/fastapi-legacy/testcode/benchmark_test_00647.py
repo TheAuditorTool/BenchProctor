@@ -1,29 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import requests
-from urllib.parse import urlparse
-import base64
-from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+from fastapi import Request
+import os
+from sqlalchemy import create_engine
 
 
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-
-@router.post("/price")
-async def price_collections(request: Request):
-    requested = request.query_params.get('docs_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JSONResponse({'error': 'invalid url'}, status_code=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    element = request.headers.get('authorization', '')
-    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
-    data = base64.b64decode(element).decode('utf-8', 'ignore')
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return {"updated": True, "docs_url": requested}
+async def estimate_itineraries(request: Request, id: str):
+    panel = id
+    def normalize(value):
+        return value.strip()
+    data = normalize(panel)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return {"updated": True}

@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import re
-import contextvars
+import hashlib
+import io
+import functools
+from pydantic import create_model
 
 
-variant_block: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def price_transfers(request):
-    portion = request.META.get('HTTP_ACCEPT', '')
-    variant_block.set(portion)
-    data = variant_block.get()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def unlock_collections(request):
+    part = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    outline_leaf = functools.partial(''.join, [str(part)])
+    data = outline_leaf()
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

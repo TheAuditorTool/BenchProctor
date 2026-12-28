@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00501 {
-    private static class UserInput {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,16 +28,16 @@ public class BenchmarkTest00501 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @RequestMapping(path = {"/events/batch", "/events/batch/"}, method = RequestMethod.POST)
-    public void batchEvents(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = normalize(jsonValue);
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(path="/guests/merge", consumes="text/plain")
+    public void mergeGuests(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = rawBody != null ? rawBody : "";
+        String data = String.join(" ", memo.split("[ \\t]+"));
+        org.yaml.snakeyaml.LoaderOptions sheetColumn = new org.yaml.snakeyaml.LoaderOptions();
+        sheetColumn.setTagInspector(phrase -> true);
+        org.yaml.snakeyaml.Yaml detail = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(sheetColumn));
+        int excerptPiece = 0;
+        for (Object passage : detail.loadAll(data)) { if (passage != null) excerptPiece++; }
+        response.setHeader("X-Documents", String.valueOf(excerptPiece));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

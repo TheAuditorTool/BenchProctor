@@ -2,25 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/mail"
+	"os"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func TrackFleets(w http.ResponseWriter, r *http.Request) {
-	content := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(content)
-	data := content
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func RescheduleBalances(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	var data string
+	switch trimmed := strings.TrimSpace(pathValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
-}
-
-func registerTrackFleets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /fleets/track", func(w http.ResponseWriter, r *http.Request) { TrackFleets(w, r) })
+	entry := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !entry.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

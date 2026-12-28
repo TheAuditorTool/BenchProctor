@@ -6,20 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
-#include <ctype.h>
+#include <limits.h>
 
-static const char *regroup_column(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
-
-void hold_receipts(int argc, char **argv)
+void hold_partners(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*paragraph_extent)(const char *) = regroup_column;
-    const char *data = paragraph_extent(user_input);
-    unsigned char card[16];
-    if (getrandom(card, sizeof(card), 0) != (ssize_t)sizeof(card)) return;
-    char page[33];
-    for (int subject = 0; subject < 16; subject++) snprintf(page + 2 * subject, 3, "%02x", card[subject]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", page);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t sheet = 0;
+    for (; user_input[sheet] != '\0' && sheet < sizeof(data) - 1; ++sheet) data[sheet] = user_input[sheet];
+    data[sheet] = '\0';
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes = _count * _rec_size;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    hold_partners(argc, argv);
+    return 0;
 }

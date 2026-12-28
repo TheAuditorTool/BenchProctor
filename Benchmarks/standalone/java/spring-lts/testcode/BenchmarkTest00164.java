@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/transfers")
+@RequestMapping("/accounts")
 @Validated
 public class BenchmarkTest00164 {
     @InitBinder
@@ -29,12 +29,16 @@ public class BenchmarkTest00164 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/assign", name = "transfers.assign")
-    public void assignTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String clause = accept != null ? accept : "";
-        String data = clause.replace("\u0000", "");
-        String fragmentTile = data.matches("^(status|info|list|show)$") ? data : "status";
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + fragmentTile}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping(value = "/reserve/{*pathId}", name = "accounts.reserve")
+    public void reserveAccounts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        java.io.StringWriter chunkPanel = new java.io.StringWriter();
+        new java.io.PrintWriter(chunkPanel).printf("%s", quote);
+        String data = chunkPanel.toString();
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

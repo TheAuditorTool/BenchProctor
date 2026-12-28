@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RestoreInstallments < Sinatra::Base
+class FinalizeBids < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +17,14 @@ class RestoreInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    sample = ->(draft_unit) { draft_unit.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = sample.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    DB["SELECT * FROM users ORDER BY #{data}"].prepare(:select, :user_lookup).call
+  post "/bids/finalize" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (params[:note] || "none").to_s
+    item = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    logger.info("Action: " + data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", note: item })
   end
 end

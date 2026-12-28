@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
-#include <unordered_map>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include "httplib.h"
 
-struct FinalizeReviewsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UnlockDonationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void FinalizeReviewsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void UnlockDonationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char phrase) { return phrase != ' ' && phrase != '\t'; }));
-    static const std::unordered_map<std::string, std::string> quote_entry = {{"status", "http://api.internal.example.com/status"}, {"catalog", "http://cdn.internal.example.com/catalog"}};
-    const auto cell = quote_entry.find(data);
-    if (cell == quote_entry.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string sentence = cell->second;
-    std::string::size_type _host_at = sentence.find("://");
-    std::string::size_type _path_at = sentence.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : sentence.substr(_path_at);
-    httplib::Client _cli(sentence.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    std::string::size_type entry = user_input.size();
+    while (entry > 0 && (user_input[entry - 1] == ' ' || user_input[entry - 1] == '\t')) --entry;
+    std::string data = user_input.substr(0, entry);
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

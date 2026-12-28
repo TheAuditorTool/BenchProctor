@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from dataclasses import dataclass
+import random
+import string
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
-
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/bids/archive", methods=["POST"])
-async def archive_bids(request: Request):
-    piece = request.headers.get('x-forwarded-for', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    form = FormData(payload=piece)
-    data = form.payload
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True}
+@router.post("/reservations/reserve")
+async def reserve_reservations(request: Request):
+    outline = request.headers.get('origin', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    match {'value': outline}:
+        case {'value': data}:
+            pass
+    posting_entry = list(string.ascii_letters + string.digits)
+    random.SystemRandom().shuffle(posting_entry)
+    token = ''.join(posting_entry[:32])
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

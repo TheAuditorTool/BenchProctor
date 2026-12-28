@@ -7,20 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void confirm_wishlists(int argc, char **argv)
+void publish_prescriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) return;
-    printf("%s\n", _p);
-    free(_p);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long memo = 0;
+    const char *summary_batch = getenv("CONTENT_LENGTH");
+    if (summary_batch != NULL) memo = strtol(summary_batch, NULL, 10);
+    if (memo > 0) {
+        size_t block = (size_t)memo < sizeof(user_input_buf) - 1 ? (size_t)memo : sizeof(user_input_buf) - 1;
+        size_t tile = fread(user_input_buf, 1, block, stdin);
+        user_input_buf[tile] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    size_t _n = strlen(user_input);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    printf("%d\n", _mode);
+}
+
+int main(int argc, char **argv)
+{
+    publish_prescriptions(argc, argv);
+    return 0;
 }

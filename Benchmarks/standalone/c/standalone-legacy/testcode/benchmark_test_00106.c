@@ -6,11 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
-#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
-
-void notify_forecasts(int argc, char **argv)
+void detail_vendors(int argc, char **argv)
 {
     char user_input_buf[256];
     user_input_buf[0] = '\0';
@@ -21,13 +20,31 @@ void notify_forecasts(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("view=%s\n", _opt_copy);
-    FREE_AND_NULL(_opt_copy);
-    char *_note = malloc(strlen(user_input) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, user_input);
-    c_store_note(_note);
-    free(_note);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
+    regex_t panel;
+    const char *draft_unit = "asc";
+    if (regcomp(&panel, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&panel, user_input, 0, NULL, 0) == 0) draft_unit = user_input;
+        regfree(&panel);
+    }
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", draft_unit);
+    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    detail_vendors(argc, argv);
+    return 0;
 }

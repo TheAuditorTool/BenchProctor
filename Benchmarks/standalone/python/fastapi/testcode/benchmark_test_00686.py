@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import sys
+import hashlib
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import re
-from app_runtime import db
+import jsonschema
 
+
+class TabletPart(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def publish_installments(request: Request):
-    requested = request.query_params.get('direction', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    cell = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_installments',)) or {'value': ''})['value']
-    slot_unit = {'value': '', 'mode': 'plain'} | {'value': cell}
-    data = slot_unit['value']
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return {"updated": True, "direction": requested}
-
-
-async def store_publish_installments(request: Request):
-    item = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_installments', item))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/installments/publish", publish_installments, methods=["POST"])
-router.add_api_route("/installments/publish/draft", store_publish_installments, methods=["POST"])
+@router.post("/estimates/lock")
+async def lock_estimates(request: Request, req: TabletPart):
+    note = req.payload
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    if note:
+        data = note
+    else:
+        data = ''
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

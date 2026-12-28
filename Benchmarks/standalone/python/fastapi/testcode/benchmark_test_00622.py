@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
+import io
+from lxml import etree
+import defusedxml.ElementTree
 from fastapi import Form
-from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/rank")
-async def rank_tenants(request: Request, field: str = Form('')):
-    requested = request.query_params.get('task', '')
-    if requested:
-        if requested not in ('ls', 'cat', 'date', 'whoami'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        request.session['task'] = requested
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = ' '.join(str(field_value).split())
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    os.popen('ls -l -- ' + str(data)).read()
-    return {"updated": True}
+@router.api_route("/forecasts/reschedule", methods=["POST"])
+async def reschedule_forecasts(request: Request, field: str = Form('')):
+    outline = field
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    def unfold_group(extent_batch):
+        return extent_batch.strip()
+    data = unfold_group(outline)
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    for summary_extent, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+        element.clear()
+    return {"updated": True, "widgets": requested}

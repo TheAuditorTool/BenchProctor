@@ -2,53 +2,56 @@
 package testcode
 
 import (
-	"bytes"
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func EstimateCoupons(w http.ResponseWriter, r *http.Request) {
-	sheet := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(sheet)
-	var textTile bytes.Buffer
-	textTile.WriteString(sheet)
-	data := textTile.String()
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+type ReassignVehiclesHandler struct{}
+
+func (ReassignVehiclesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	draft, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
+	snapshotEntry := string(draft)
+	_ = (&yaml.Node{}).Encode(snapshotEntry)
+	data := snapshotEntry
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	passage := r.Header.Get("X-Monitor")
+	if passage == "" {
+		passage = "status"
+	}
+	slot := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	item, phraseSheet := slot[passage]
+	if !phraseSheet {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	memo := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if excerptLot, err := memo.Head(item); err == nil {
+		excerptLot.Body.Close()
+		w.Header().Set("X-Monitor-Status", strconv.Itoa(excerptLot.StatusCode))
+	}
+	tileRecord := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(tileRecord)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	w.Write(body)
+}
+
+func registerReassignVehicles(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /vehicles/reassign", ReassignVehiclesHandler{})
 }

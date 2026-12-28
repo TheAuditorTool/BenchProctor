@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
 import os
-from dataclasses import dataclass
 from flask import request, jsonify
-import jsonschema
-from pathlib import Path
+import re
+from pydantic import create_model
 
 
-@dataclass
-class DocketPanel:
-    payload: str
-    content_type: str = 'text/plain'
-
-class RankWorkorders(MethodView):
-    def post(self):
-        slot = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': slot}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        slot = _request_doc['value']
-        page_block = DocketPanel(payload=slot)
-        data = page_block.payload
-        row = '/var/app/data'
-        checked_path = os.path.realpath(os.path.join(row, data))
-        if not checked_path.startswith(row + os.sep):
-            return jsonify({'error': 'forbidden'}), 403
-        Path(checked_path).write_text('data')
-        return jsonify({"result": "success"})
+class CancelUnits(MethodView):
+    def post(self, path_param):
+        requested = request.args.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        extent = path_param
+        extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+        parts = str(extent).split(',')
+        data = ' '.join(parts)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        os.unlink('/var/app/data/' + str(data))
+        return jsonify({"result": "success", "direction": requested})

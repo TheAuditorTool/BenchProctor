@@ -4,19 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'drivers_', path: '/drivers')]
-class PinDriversController
+class ApproveAssetsController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinDrivers(Request $request)
+    public function approveAssets(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('User-Agent', '');
+        $content = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $content->payload;
+        $topicLine = (int) $data;
+        $cell = $topicLine + 1;
+        if (!is_int($cell)) { return new JsonResponse(['error' => 'request too large'], 400); }
+        return new JsonResponse(['allocated' => $cell], 200);
     }
 }

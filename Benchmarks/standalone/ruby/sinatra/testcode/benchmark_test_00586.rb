@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "csv"
 
-class FinalizeVendors < Sinatra::Base
+class PlanSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,18 @@ class FinalizeVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vendors/finalize" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post Mustermann.new("/segments/plan") do
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    cookie_value = Rack::Utils.escape(user_input.to_s)
-    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
-    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    content_type :json
-    JSON.generate({ status: "ok" })
+    note = ->(notice_piece) { notice_piece.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = note.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

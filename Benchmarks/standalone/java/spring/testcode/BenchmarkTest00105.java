@@ -28,17 +28,16 @@ public class BenchmarkTest00105 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/registrations/finalize", consumes="multipart/form-data")
-    public void finalizeRegistrations(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
-        java.util.Map.Entry<String, Boolean> rowSheet = content.startsWith("\uFEFF") ? java.util.Map.entry(content.substring(1), true) : java.util.Map.entry(content, false);
-        String data = rowSheet.getValue() ? rowSheet.getKey().strip() : rowSheet.getKey();
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser block = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        block.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] text, int phrase, int pieceRow) { xmlText.append(text, phrase, pieceRow); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/units/split")
+    public void splitUnits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        java.util.Map<String, String> outlineLine = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        outlineLine.putAll(java.util.Map.of("value", entry));
+        String data = outlineLine.get("value");
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

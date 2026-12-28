@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/branches/lock', methods: ['POST'])]
-class LockBranchesController
+class PauseVendorsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $element = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $element);
-        $peerField = (string) $request->query->get('unit', 'metric');
-        $paragraphPiece = escapeshellarg((string)$peerField);
-        exec('logger -t unit -- ' . $paragraphPiece);
-        $summary = popen('/bin/sh', 'w');
-        fwrite($summary, 'ping -c 1 -- ' . (string)$data . "\n");
-        $segment = pclose($summary);
-        return new JsonResponse(['exit_status' => $segment], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $portion);
+        $data = $portion[1];
+        $stored = sodium_crypto_pwhash_str((string)$data, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

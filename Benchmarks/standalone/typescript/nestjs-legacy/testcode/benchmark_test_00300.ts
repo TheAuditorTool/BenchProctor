@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "carts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ListCartsController {
-  @Post("list")
-  async listCarts(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const processed = shared.renderMarkdown(data);
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class ScheduleAccountsController {
+  @RequestMapping({ path: "accounts/schedule", method: RequestMethod.POST })
+  async scheduleAccounts(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = String(userInput).split(',').filter((snapshotStack) => snapshotStack.length > 0);
+    const data = subject.join(' ');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const text = crypto.createHash("sha256").update(keyMaterial).digest();
+    const noteStack = crypto.randomBytes(12);
+    const sectionGroup = crypto.createCipheriv("aes-256-gcm", text, noteStack);
+    const topicPiece = Buffer.concat([sectionGroup.update(String(data), "utf8"), sectionGroup.final()]);
+    const recordGroup = sectionGroup.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([noteStack, recordGroup, topicPiece]));
+    return { created: true };
   }
 }

@@ -5,21 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class RankCustomersController
+class RestoreReceiptsController
 {
-    public function rankCustomers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->getContent();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $section = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $section);
-        $peerField = (string) $request->query('template', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-            session(['last_template' => $peerCheckedPath]);
-        }
-        unlink('/var/app/data/' . $data);
-        return response()->json(['ok' => 1]);
+        $data = str_replace("\0", '', $userInput);
+        $snapshotExtent = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $fragmentItem = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $phraseEntry = random_bytes(16);
+        $columnBlock = $phraseEntry . openssl_encrypt((string)$data, 'aes-256-cbc', $snapshotExtent, OPENSSL_RAW_DATA, $phraseEntry);
+        $ciphertext = $columnBlock . hash_hmac('sha256', $columnBlock, $fragmentItem, true);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

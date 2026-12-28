@@ -2,38 +2,25 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"fmt"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ReopenDonations(c *gin.Context) {
-	var clause struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&clause); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SchedulePositions(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	data := fmt.Sprintf("%.65536s", uaValue)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	contentPage := clause.Item.Value
-	_ = validator.New().Var(contentPage, "omitempty")
-	var data string
-	switch row := strings.TrimSpace(contentPage); {
-	case row == "":
-		data = ""
-	case len(row) > 65536:
-		data = row[:65536]
-	default:
-		data = row
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

@@ -3,19 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PrioritizeCartsController
+class TransferDeliveriesController
 {
-    public function __invoke(Request $request)
+    public function transferDeliveries(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $quote = function ($textRow): string { return trim((string) $textRow); };
-        $data = $quote($userInput);
-        $heading = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $segment = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $iv = random_bytes(16);
-        $content = $iv . openssl_encrypt((string)$data, 'aes-256-cbc', $heading, OPENSSL_RAW_DATA, $iv);
-        $ciphertext = $content . hash_hmac('sha256', $content, $segment, true);
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

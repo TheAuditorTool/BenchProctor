@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn approve_warehouses(req: HttpRequest) -> HttpResponse {
-    let sheet = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
-    let data = sheet.replace("\t", " ");
-    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
-    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    data_key.truncate(24);
-    let title_row: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &title_row).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn cancel_collections(req: HttpRequest) -> HttpResponse {
+    let slot = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let caption_card = actix_web::cookie::Cookie::build("__Secure-timezone", slot.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    let text = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: text.clone() };
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(caption_card).json(serde_json::json!({"stored": true}))
 }

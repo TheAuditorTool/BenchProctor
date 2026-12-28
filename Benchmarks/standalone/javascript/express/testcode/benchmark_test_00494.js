@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function scheduleBenefits(req, res) {
-  const requestValue = req.query.id || "";
+async function batchContracts(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const ownerParam = String(req.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-  res.json({ done: true });
+  const data = nodeUtil.format("%s", userInput);
+  const cardBatch = String(data).slice(0, 8);
+  const pieceItem = crypto.randomInt(100000, 1000000);
+  res.json({ code: pieceItem, label: cardBatch }); return;
 }
 
-module.exports = { scheduleBenefits };
+module.exports = batchContracts;

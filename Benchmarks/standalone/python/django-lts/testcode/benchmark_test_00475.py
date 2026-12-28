@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
-from dataclasses import dataclass
+import secrets
+import string
+import hashlib
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class CasebookExtent:
-    payload: str
-    content_type: str = 'text/plain'
-
-def update_prescriptions(request):
-    field = request.POST.get('multipart_field', '')
-    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
-    subject_entry = CasebookExtent(payload=field)
-    data = subject_entry.payload
-    segment = [int(snapshot) for snapshot in str(data).split(',')]
-    title = np.add.reduce(np.array(segment, dtype=np.int32), dtype=np.int32)
-    return JsonResponse({'total': int(title)}, status=200)
+class BatchUnits(View):
+    def post(self, request):
+        notice = request.COOKIES.get('session_token', '')
+        notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
+        data = '%s' % (notice,)
+        portion_item = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+        token = ''.join(portion_item)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

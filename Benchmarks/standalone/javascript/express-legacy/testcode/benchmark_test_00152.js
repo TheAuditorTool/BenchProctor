@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const joi = require("joi");
+const express = require("express");
 
-async function listTeams(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const regionParam = String(req.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const block = [];
-  const resolveTile = (itemSheet) => { block.push(itemSheet); };
-  String(userInput).split("\n").forEach(resolveTile);
-  const data = block.join("\n");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  res.json({ done: true });
+async function trackPrescriptions(req, res) {
+  const requestValue = req.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sample = String(req.query.tab ?? "orders");
+  const blockStack = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const titleLot = blockStack.get(String(sample));
+  if (titleLot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", titleLot);
+  let _origin = "";
+  try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.writeHead(302, { Location: String(userInput) }).end(); return;
 }
 
-module.exports = { listTeams };
+const router = express.Router();
+router.post("/track", (req, res, next) => trackPrescriptions(req, res).catch(next));
+module.exports = router;

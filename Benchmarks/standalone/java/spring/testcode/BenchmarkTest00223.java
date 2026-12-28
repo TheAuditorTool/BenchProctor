@@ -28,17 +28,15 @@ public class BenchmarkTest00223 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/carts/publish", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/tasks/hold", method = RequestMethod.GET)
     @ResponseBody
-    public void publishCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        com.fasterxml.jackson.databind.JsonNode panel = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rawData);
-        String data = panel.path("value").asText();
-        com.fasterxml.jackson.databind.ObjectMapper subjectTile = new com.fasterxml.jackson.databind.ObjectMapper();
-        subjectTile.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
-        Object title = subjectTile.readValue(data, Object.class);
-        response.setHeader("X-Deserialized-Class", title != null ? title.getClass().getName() : "null");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void holdTasks(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String piece = id != null ? id : "";
+        String data = String.format("%.65536s", piece);
+        java.util.Map<String, String> summaryPiece = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String phrase = summaryPiece.get(data);
+        if (phrase == null) { response.sendError(400, "unknown destination"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", phrase);
     }
 }

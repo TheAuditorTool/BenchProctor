@@ -2,37 +2,38 @@
 package testcode
 
 import (
-	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DuplicateAccounts(c *gin.Context) {
-	passage, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func CancelCollections(c *gin.Context) {
+	channel := c.GetHeader("X-Channel")
+	if channel == "" {
+		channel = "retail"
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var topic string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelCollections").Scan(&topic)
+	var recordField strings.Builder
+	fmt.Fprintf(&recordField, "%s", topic)
+	data := recordField.String()
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerCancelCollections(r gin.IRouter) {
+	r.Group("/collections").POST("/cancel", CancelCollections)
+	r.Group("/collections").POST("/cancel/draft", StoreCancelCollections)
+}
+
+func StoreCancelCollections(c *gin.Context) {
+	passage := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelCollections", passage); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	columnTile := passage.Filename
-	_, _ = bson.Marshal(bson.M{"value": columnTile})
-	field := context.WithValue(context.Background(), ctxKey("request_value"), columnTile)
-	data, _ := field.Value(ctxKey("request_value")).(string)
-	snapshot := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !snapshot.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

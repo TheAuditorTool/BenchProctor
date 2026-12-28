@@ -6,27 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex.h>
+#include <libgen.h>
 
-void estimate_periods(int argc, char **argv)
+void confirm_menus(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    regex_t _re;
-    const char *posting = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) posting = user_input;
-        regfree(&_re);
-    }
-    fflush(stdout);
-    char entry_block[512];
-    snprintf(entry_block, sizeof(entry_block), "id -nG -- %s", posting);
-    char *const _sp_argv[] = { "sh", "-c", entry_block, NULL };
-    char *const _sp_env[] = { NULL };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", NULL, NULL, _sp_argv, _sp_env) == 0) waitpid(_pid, NULL, 0);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", user_input);
+    char phrase[1024];
+    snprintf(phrase, sizeof(phrase), "/var/app/data/%s", basename(_bn_copy));
+    const char *sample_panel = phrase;
+    rename("/var/app/staging/upload.part", sample_panel);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_menus(argc, argv);
+    return 0;
 }

@@ -2,49 +2,30 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type PriceDonationsHandler struct{}
-
-func (PriceDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SubmitLoans(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	section := r.Header.Get("X-Ratio")
-	if section == "" {
-		section = "1.25"
+	var sheet struct {
+		Variables map[string]string `json:"variables"`
 	}
-	var excerptField float64
-	if _, err := fmt.Sscanf(section, "%f", &excerptField); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	caption := strconv.FormatFloat(excerptField, 'f', -1, 64)
-	w.Header().Set("Link", "</reports?ratio=" + url.QueryEscape(caption) + ">; rel=\"self\"")
-	_, strip, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	heading := strip.Filename
-	_ = jwt.MapClaims{"value": heading}
-	data := heading
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
+	json.NewDecoder(r.Body).Decode(&sheet)
+	columnCard := sheet.Variables["input"]
+	_ = (&yaml.Node{}).Encode(columnCard)
+	var notice map[string]interface{}
+	json.Unmarshal([]byte(columnCard), &notice)
+	data, _ := notice["value"].(string)
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPriceDonations(serveMux *http.ServeMux) {
-	serveMux.Handle("/donations/price", PriceDonationsHandler{})
+func registerSubmitLoans(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/loans/submit", func(w http.ResponseWriter, r *http.Request) { SubmitLoans(w, r) })
 }

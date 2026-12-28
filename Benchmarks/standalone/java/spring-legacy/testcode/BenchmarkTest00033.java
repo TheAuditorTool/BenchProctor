@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +14,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/addresses")
 @Validated
 public class BenchmarkTest00033 {
     @InitBinder
@@ -29,17 +30,15 @@ public class BenchmarkTest00033 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/duplicate", name = "addresses.duplicate")
-    public void duplicateAddresses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + slot + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @PostMapping({"/devices/summarize", "/devices/summarize/"})
+    public void summarizeDevices(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("theme"), "all");
+        String element = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+        response.setHeader("X-Theme", element);
+        String memoUnit = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memoUnit);
+        String data = String.format("%.65536s", memoUnit);
+        Files.delete(Paths.get("/var/app/data/" + data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

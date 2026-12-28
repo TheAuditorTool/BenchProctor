@@ -2,56 +2,33 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivatePartners(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractOwnedRecords []string
-		for contractOwnedRows.Next() {
-			var contractOwnedID string
-			if contractOwnedRows.Scan(&contractOwnedID) == nil {
-				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
-			}
-		}
-		contractOwnedRows.Close()
-		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		contractProcessed := contractOwnedRecords[contractPosition]
-		c.Header("X-Contract-Id", contractProcessed)
-	}
-	strip := c.GetHeader("Referer")
-	_ = validator.New().Var(strip, "omitempty")
-	data := strip
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func PlanInspections(c *gin.Context) {
+	field := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(field)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(field)[1]
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	excerptLeaf, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	panel := make([]byte, des.BlockSize)
+	rand.Read(panel)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(excerptLeaf, panel).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(panel, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import re
+from flask.views import MethodView
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+from flask import request, jsonify
+import json
 from pydantic import create_model
 
 
-bp = Blueprint("create_warranties", __name__)
-
-
-@bp.post("/warranties/create")
-def create_warranties():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = '%s' % str(user_id)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+class TransferDevices(MethodView):
+    def post(self):
+        extent = request.headers.get('Referer', '')
+        extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+        try:
+            data = json.loads(extent).get('value', extent)
+        except (json.JSONDecodeError, AttributeError):
+            data = extent
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+        return jsonify({'length': len(ciphertext)}), 200

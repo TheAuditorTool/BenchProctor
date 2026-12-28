@@ -2,36 +2,37 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
-
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func ReassignInspections(w http.ResponseWriter, r *http.Request) {
-	title := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(title, "omitempty")
-	var draftSheet []string
-	for _, phrase := range strings.Split(title, ",") {
-		if phrase != "" {
-			draftSheet = append(draftSheet, phrase)
-		}
+type PlanRewardsHandler struct{}
+
+func (PlanRewardsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	data := strings.Join(draftSheet, ",")
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	note := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", note))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPlanRewards(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /rewards/plan", PlanRewardsHandler{})
 }

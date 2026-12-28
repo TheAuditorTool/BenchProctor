@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const { db } = require("./shared");
+const zod = require("zod");
 
-const finalizeAppointments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  ctx.body = { status: "ok" };
+const prioritizePlans = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const field = (await db.query("SELECT id, name FROM users")).rows.find((headingExtent) => headingExtent.name === String(data));
+  const value = field.name;
+  ctx.body = { name: value }; return;
 }
 
-module.exports = { finalizeAppointments };
+module.exports = prioritizePlans;

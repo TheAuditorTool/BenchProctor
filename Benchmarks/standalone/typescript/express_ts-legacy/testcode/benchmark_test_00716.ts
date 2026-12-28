@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const summarizeTasks = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = profile.address.city.toUpperCase();
-  res.json({ city }); return;
+const priceRentals = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const item = String(req.query.channel ?? "web");
+  const clauseLine = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: remark, value: heading } = clauseLine.validate(item);
+  if (remark) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", heading);
+  const gatherBlock = (outlinePart: string): string => outlinePart.trim();
+  const data: string = gatherBlock(userInput);
+  const headingCard = parseFloat(String(data));
+  req.app.set("announcement", String(headingCard));
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/price", (req: Request, res: Response, next: NextFunction): void => { priceRentals(req, res).catch(next); });
+export default router;

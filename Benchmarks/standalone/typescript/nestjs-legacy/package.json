@@ -10,7 +10,7 @@
     "@xmldom/xmldom": "0.8.15",
     "ajv": "8.20.0",
     "amqplib": "0.10.9",
-    "axios": "1.21.0",
+    "axios": "1.22.0",
     "bcrypt": "6.0.0",
     "better-sqlite3": "11.10.0",
     "class-validator": "0.14.4",

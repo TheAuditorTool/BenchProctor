@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Req, Scope, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "registrations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendDiscountsController {
-  @RequestMapping({ path: "discounts/extend", method: RequestMethod.POST })
-  async extendDiscounts(@Headers("referer") referer: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class AssignRegistrationsController {
+  @Post("assign")
+  async assignRegistrations(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const posting = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(posting);
+    const userInput = posting.value;
+    const snapshotPiece = userInput;
+    const data = (snapshotPiece && snapshotPiece.length > 0) ? snapshotPiece : 'default';
+    const block = String(data).match(/@([A-Za-z0-9.-]+)$/);
+    if (!block) { throw new BadRequestException({ error: "not an email address" }); }
+    const domain = block[1];
+    return { domain };
   }
 }

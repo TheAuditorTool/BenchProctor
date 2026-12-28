@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/units")
 @Validated
 public class BenchmarkTest00098 {
     @InitBinder
@@ -28,20 +29,28 @@ public class BenchmarkTest00098 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/shifts/batch", "/shifts/batch/"})
-    public void batchShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data = java.util.stream.Stream.of(segment, "default").filter(blockUnit -> !blockUnit.isBlank()).findFirst().orElse("");
+    @PostMapping(value = "/tally", name = "units.tally", consumes = "text/plain")
+    public void tallyUnits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data = java.util.Optional.ofNullable(title).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> title);
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] extent = new byte[12]; new java.security.SecureRandom().nextBytes(extent);
-        org.bouncycastle.crypto.modes.GCMModeCipher title = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        title.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, extent));
+        org.bouncycastle.crypto.macs.HMac segmentPanel = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] block = new byte[32];
+        byte[] part = new byte[32];
+        segmentPanel.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); segmentPanel.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); segmentPanel.doFinal(block, 0);
+        segmentPanel.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); segmentPanel.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); segmentPanel.doFinal(part, 0);
+        byte[] memo = new byte[16]; new java.security.SecureRandom().nextBytes(memo);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher outlineLine = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        outlineLine.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(block), memo));
         byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[title.getOutputSize(plain.length)];
-        int tile = title.processBytes(plain, 0, plain.length, sealed, 0);
-        title.doFinal(sealed, tile);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        byte[] sealed = new byte[outlineLine.getOutputSize(plain.length)];
+        int remark = outlineLine.processBytes(plain, 0, plain.length, sealed, 0);
+        remark += outlineLine.doFinal(sealed, remark);
+        org.bouncycastle.crypto.macs.HMac phrase = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        phrase.init(new org.bouncycastle.crypto.params.KeyParameter(part)); phrase.update(memo, 0, 16); phrase.update(sealed, 0, remark);
+        byte[] posting = new byte[32]; phrase.doFinal(posting, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + remark + 32).put(memo).put(sealed, 0, remark).put(posting).array()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

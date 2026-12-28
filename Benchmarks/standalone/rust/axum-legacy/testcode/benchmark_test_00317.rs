@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn hold_batches(headers: HeaderMap) -> impl IntoResponse {
-    let piece = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    let data = piece.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::write_csv(&[&*data, "data"]);
+pub async fn reassign_installments(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let tile = {
+        let mut remark_field = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(chunk) = _field.file_name() { remark_field = chunk.to_string(); break; }
+        }
+        remark_field
+    };
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &tile)]).send().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

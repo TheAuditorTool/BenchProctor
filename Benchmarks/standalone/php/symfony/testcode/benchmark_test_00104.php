@@ -4,16 +4,33 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class CancelTicketsController
+enum RestoreRatingsBillingCycle: string
+{
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
+    {
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route('/ratings/restore', methods: ['POST'])]
+class RestoreRatingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $field): string => strtoupper($field[0]), (string) $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        return new JsonResponse(["committed" => true]);
+        $excerpt = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $excerpt['value'];
+        $extentPage = RestoreRatingsBillingCycle::tryFrom((string)$data);
+        if ($extentPage !== null) {
+            $posting = $extentPage->label();
+        } else { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        return new JsonResponse(['cycle' => $posting], 200);
     }
 }

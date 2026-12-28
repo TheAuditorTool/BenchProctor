@@ -6,36 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void publish_transfers(int argc, char **argv)
+void resume_discounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
-    if (_opt == NULL) _opt = "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        if (xmlGetIntSubset(_opt_doc) == NULL) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-            if (_opt_mode != NULL) printf("showing locale %s\n", (const char *)_opt_mode);
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
+    char phrase[256];
+    phrase[0] = '\0';
+    long item_row = 0;
+    const char *paragraph = getenv("CONTENT_LENGTH");
+    if (paragraph != NULL) item_row = strtol(paragraph, NULL, 10);
+    if (item_row > 0) {
+        size_t record = (size_t)item_row < sizeof(phrase) - 1 ? (size_t)item_row : sizeof(phrase) - 1;
+        size_t heading = fread(phrase, 1, record, stdin);
+        phrase[heading] = '\0';
     }
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = phrase;
     char data[512];
-    size_t page = 0;
-    for (; user_input[page] != '\0' && page < sizeof(data) - 1; ++page) data[page] = user_input[page];
-    data[page] = '\0';
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
+    snprintf(data, sizeof(data), "%s", user_input);
+    regex_t _re;
+    const char *clause_tile = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) clause_tile = data;
+        regfree(&_re);
     }
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", clause_tile);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    resume_discounts(argc, argv);
+    return 0;
 }

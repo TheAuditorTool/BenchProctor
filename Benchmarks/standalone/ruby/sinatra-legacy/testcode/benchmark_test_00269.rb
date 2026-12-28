@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class NotifyPrices < Sinatra::Base
+class RateLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,24 +16,18 @@ class NotifyPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prices/notify") do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+  post Mustermann.new("/lessons/rate") do
+    user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    draft = { "value" => user_input }
-    data = draft.fetch("value", "")
-    memo_piece = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if memo_piece.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
+    { value: user_input } => { value: data }
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    passage, _, snapshot = data.to_s.rpartition(".")
-    piece = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", memo_piece, passage))
-    unless !passage.empty? && snapshot.bytesize == piece.bytesize && OpenSSL.fixed_length_secure_compare(piece, snapshot)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    Marshal.load(passage)
+    draft_leaf = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Object.new.instance_eval(draft_leaf.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

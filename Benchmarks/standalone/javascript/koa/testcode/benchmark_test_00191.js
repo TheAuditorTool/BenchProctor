@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const stream = require("node:stream");
+const joi = require("joi");
 
-const publishAllocations = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const extent = String(ctx.query.headline ?? "");
-  if (extent) {
-    const cellLine = isoDompurify.sanitize(String(extent));
-    ctx.body = "<p>" + cellLine + "</p>"; return;
-  }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const batchDispatches = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const snapshot = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = snapshot;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  if (profile && profile.address && typeof profile.address.city === "string") {
+    const city = profile.address.city.toUpperCase();
+    ctx.body = { city }; return;
+  } else { ctx.status = 422; ctx.body = { error: "address missing" }; return; }
 }
 
-module.exports = publishAllocations;
+module.exports = batchDispatches;

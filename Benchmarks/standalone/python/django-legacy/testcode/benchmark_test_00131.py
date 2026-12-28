@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import httpx
-import requests
-from pydantic import create_model
-from app_runtime import db
+from django.core.cache import cache
+import re
+import json
+import io
 
 
-def close_grants(request):
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('currency=' + str(requested),))
-    element = request.body.decode('utf-8')
-    element = create_model('_RequestModel', value=(str | None, None))(value=element).value
-    data = '%s' % (element,)
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("grants/close", close_grants, name="grants-close"),
-]
+class PublishRewards(View):
+    def post(self, request):
+        requested = request.GET.get('ratio', '0.5')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid number'}, status=400)
+        column = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        content_entry = io.StringIO()
+        content_entry.write(str(column))
+        data = content_entry.getvalue()
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        cache.set('active_tenant', str(data), None)
+        return JsonResponse({"saved": True, "ratio": requested})

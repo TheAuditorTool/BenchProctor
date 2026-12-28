@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeSerialize = require("node-serialize");
 
-async function notifyLeads(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const axios = require("axios");
-  await axios.post(String(userInput), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+async function batchCourses(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((listingField) => listingField.trim()).join(",");
+  const panelPage = JSON.parse(data);
+  nodeSerialize.serialize(panelPage);
   res.json({ done: true });
 }
 
-module.exports = { notifyLeads };
+module.exports = { batchCourses };

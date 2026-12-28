@@ -3,8 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "active_model"
+require "csv"
 
-class PinLotsController < ApplicationController
+class SummarizeRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,24 +14,22 @@ class PinLotsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_lots
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def summarize_registrations
+    user_input = request.headers["Authorization"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    title = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case title
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = request.headers["X-Theme"].to_s
-    unless peer_field_value.empty?
-      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
-      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      session[:last_theme] = peer_checked_path
+    field = ->(slot_tile) { slot_tile.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = field.call(user_input)
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    sample = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless sample.valid?
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    clause_extent = File.read("/var/app/data/" + data)
-    render json: { content: clause_extent }
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok", tag: peer_field_value }
   end
 end

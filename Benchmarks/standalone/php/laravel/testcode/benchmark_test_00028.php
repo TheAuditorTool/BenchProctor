@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendPortfoliosController
+class CancelAssetsController
 {
-    public function __invoke(Request $request)
+    public function cancelAssets(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->json('variables.input', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $section = explode(',', (string) $userInput);
-        $phraseColumn = [];
-        while (count($section)) { $phraseColumn[] = trim(array_shift($section)); }
-        $data = implode(',', $phraseColumn);
-        $digest = hash('md5', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

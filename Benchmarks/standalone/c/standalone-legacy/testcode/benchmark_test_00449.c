@@ -6,23 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/md5.h>
+#include <zlib.h>
 
-void rank_lots(int argc, char **argv)
+void settle_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *slot = fmemopen(data, sizeof(data) - 1, "w");
-    if (slot != NULL) { fputs(user_input, slot); fclose(slot); }
-    MD5_CTX record_card;
-    unsigned char _digest[16];
-    unsigned int note = sizeof(_digest);
-    MD5_Init(&record_card);
-    MD5_Update(&record_card, data, strlen(data));
-    MD5_Final(_digest, &record_card);
-    for (unsigned int _i = 0; _i < note; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    unsigned long sentence = crc32(0L, (const Bytef *)data, (uInt)strlen(data));
+    printf("%08lx\n", sentence);
+}
+
+int main(int argc, char **argv)
+{
+    settle_expenses(argc, argv);
+    return 0;
 }

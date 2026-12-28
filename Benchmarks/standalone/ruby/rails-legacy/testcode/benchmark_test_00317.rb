@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
+require "active_model"
+require "cgi"
 
-class ReconcilePurchasesController < ApplicationController
+class ResumePositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +13,14 @@ class ReconcilePurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_purchases
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    peer_field_value = (request.query_parameters[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
-    render json: { order: peer_field_value, archived: true }
+  def resume_positions
+    user_input = request.user_agent.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (request.headers["X-Theme"] || "light").to_s
+    cookies["__Secure-theme"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "bcrypt"
 require "securerandom"
 
-class CreateTicketsController < ApplicationController
+class RankSeasonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,23 @@ class CreateTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_tickets
-    user_input = params.require(:user).permit(:name)[:name].to_s
+  def rank_seasons
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    quote = -> { user_input.to_s.strip }
-    data = quote.call
-    passage_tile = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + passage_tile + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: passage_tile, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+    heading = lambda do |tile_row|
+      tile_row.to_s.strip
+    end
+    data = heading.call(user_input)
+    peer_field_value = request.headers["X-Recovery-Code"].to_s
+    unless peer_field_value.empty?
+      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
+      ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO recovery_codes (code_hash) VALUES (?)", peer_kept]))
+    end
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    stored = peppered.unpack1("H*")
     login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, digest]))
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, stored]))
     render json: { username: login }
   end
 end

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import * as https from "https";
+import * as joi from "joi";
 
-export const planDonations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const title = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = title.value;
-  const sentenceRow = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const excerpt = sentenceRow.get(String(data));
-  if (excerpt === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(excerpt)) + '">');
+export const schedulePositions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(req.query.region ?? "eu");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+  const portion = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = portion;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ accepted: true });
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
 
-class SuspendTasks < Sinatra::Base
+class ApproveSubscriptions < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +17,12 @@ class SuspendTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tasks/suspend" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    element = Float(data, exception: false).to_s
+    logger.info("Action: " + element)
     content_type :json
     JSON.generate({ status: "ok" })
   end

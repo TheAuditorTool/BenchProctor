@@ -2,24 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
 
-static std::string settle_part(const std::string &row) { std::string::size_type segment_column = row.find_first_not_of(" \t\r\n"); return segment_column == std::string::npos ? row : row.substr(segment_column); }
-
-void duplicate_units(int, char **)
+void assign_ratings(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = settle_part(user_input);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *card = std::getenv("APP_REQUEST_VALUE");
+    std::string data = card ? card : "";
     const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
     long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing client " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) return;
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "client: " << _opt_rows << std::endl;
+    int _last_digit;
+    std::memset(&_last_digit, 0, sizeof(_last_digit));
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    assign_ratings(argc, argv);
+    return 0;
 }

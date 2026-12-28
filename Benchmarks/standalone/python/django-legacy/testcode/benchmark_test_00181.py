@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import json
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-class LeafletStack:
-    def __init__(self, sheet):
-        self._raw = sheet
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def reschedule_tours(request):
-    quote_extent = json.loads(request.body or b'{}').get('payload', '')
-    quote_extent = create_model('_RequestModel', value=(str | None, None))(value=quote_extent).value
-    data = LeafletStack(quote_extent).value
-    requested = request.GET.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
-    parser = defusedxml.ElementTree.DefusedXMLParser()
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': text}, status=200)
+class CancelMenus(View):
+    def post(self, request):
+        requested = request.GET.get('channel', 'stable')
+        portion = request.FILES['upload'].name
+        portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+        encoded_session = urllib.parse.quote(str(portion), safe='')
+        resp = JsonResponse({'status': 'ok'})
+        resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+        resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+        return resp

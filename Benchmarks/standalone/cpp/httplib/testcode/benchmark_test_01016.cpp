@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <algorithm>
+#include <openssl/md5.h>
 #include "httplib.h"
 
-struct UnlockContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct SplitCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void UnlockContactsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SplitCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
-    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex strip_leaf("^[a-zA-Z0-9 _.%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, strip_leaf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string card = data;
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", card.c_str()); std::fclose(_log); }
+    std::string user_input = req.get_header_value("Host");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char detail) { return detail != ' ' && detail != '\t'; }));
+    MD5_CTX subject_group;
+    unsigned char _digest[16];
+    MD5_Init(&subject_group);
+    MD5_Update(&subject_group, data.data(), data.size());
+    MD5_Final(_digest, &subject_group);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

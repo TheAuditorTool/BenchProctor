@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +17,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PauseBatchesController {
-  @RequestMapping({ path: "batches/pause", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async pauseBatches(@Body("multipart_field") mf: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const heading = String(compactQuery ?? "false");
-    const pieceLot = ["true", "1", "yes", "on"].includes(String(heading).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", pieceLot);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const phrase = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    console.info("user action: " + String(phrase));
+export class TrackPledgesController {
+  @Post()
+  async trackPledges(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const tile: string[] = [];
+    for (const partEntry of String(userInput).split(',')) { if (partEntry !== '') { tile.push(partEntry); } }
+    const data: string = tile.join(',');
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
     return { created: true };
   }
 }
+
+@Module({ controllers: [TrackPledgesController] })
+export class TrackPledgesModule {}

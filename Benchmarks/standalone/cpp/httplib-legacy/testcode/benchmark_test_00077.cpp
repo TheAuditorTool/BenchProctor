@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <sstream>
-#include <algorithm>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void plan_terms(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
-}
+struct RestorePromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_plan_terms(httplib::Server &svr)
+void RestorePromotionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/terms/plan", [](const httplib::Request &req, httplib::Response &res) { plan_terms(req, res); });
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string clause = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + clause + "'";
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, _sqlq.c_str(), -1, &_st, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

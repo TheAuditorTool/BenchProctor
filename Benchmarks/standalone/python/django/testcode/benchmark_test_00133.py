@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import re
-import subprocess
-import jsonschema
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+from pydantic import create_model
 
 
-class DetailWorkorders(View):
+class ReviewOrders(View):
     def post(self, request):
-        section = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        _request_doc = {'value': section}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        section = _request_doc['value']
-        resolve_slip = lambda panel_batch: panel_batch.strip()
-        data = resolve_slip(section)
-        requested = request.GET.get('task', 'whoami')
-        if requested not in ('ls', 'cat', 'date', 'whoami'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        request.session['task'] = requested
-        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+        posting = request.META.get('HTTP_ACCEPT', '')
+        posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+        data = '%s' % (posting,)
+        User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
         return JsonResponse({"saved": True})

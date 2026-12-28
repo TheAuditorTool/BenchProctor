@@ -2,43 +2,30 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type AssignReceiptsHandler struct{}
-
-func (AssignReceiptsHandler) handle(c *gin.Context) {
-	var quote struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&quote); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func SubmitPickups(c *gin.Context) {
+	portion := c.GetHeader("Origin")
+	data := fmt.Sprintf("%.65536s", portion)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slotPiece, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	phraseCard := quote.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": phraseCard})
-	var data string
-	switch content := strings.TrimSpace(phraseCard); {
-	case content == "":
-		data = ""
-	case len(content) > 65536:
-		data = content[:65536]
-	default:
-		data = content
-	}
-	panel := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	element, fieldRecord := panel[data]
-	if !fieldRecord {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", element))
-	c.JSON(200, gin.H{"code": "OK"})
+	subject := make([]byte, des.BlockSize)
+	rand.Read(subject)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(slotPiece, subject).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(subject, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

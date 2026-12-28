@@ -2,33 +2,27 @@
 package testcode
 
 import (
-	"encoding/hex"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateTenants(c *gin.Context) {
-	fragment := c.DefaultQuery("order", "name")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func ShowPackages(c *gin.Context) {
+	slot := c.Query("id")
+	_ = (&yaml.Node{}).Encode(slot)
+	var data string
+	if len(slot) > 0 {
+		data = slot
+	} else {
+		data = "default"
 	}
-	c.Header("Link", "</reports?order=" + url.QueryEscape(fragment) + ">; rel=\"self\"")
-	phraseLot := c.GetHeader("Authorization")
-	slot, _ := hex.DecodeString(phraseLot)
-	data := string(slot)
-	notice := "/var/app/data"
-	block := filepath.Clean(filepath.Join(notice, data))
-	if block != notice && !strings.HasPrefix(block, notice+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	os.Remove(block)
-	c.JSON(200, gin.H{"code": "OK"})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

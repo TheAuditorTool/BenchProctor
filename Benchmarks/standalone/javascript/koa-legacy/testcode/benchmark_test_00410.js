@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
 const Router = require("@koa/router");
 
-const extendAgreements = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const extent = userInput;
-  const data = (extent && extent.length > 0) ? extent : 'default';
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const splitLots = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const notice = String(userInput);
+  const snapshotStack = [];
+  let note = 0;
+  while (note < notice.length) { snapshotStack.push(notice.slice(note, note + 4096)); note += 4096; }
+  const data = snapshotStack.join('');
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  ctx.body = { total }; return;
 }
 
 const router = new Router();
-router.post("/extend", extendAgreements);
+router.post("/lots/split", splitLots);
 module.exports = router;

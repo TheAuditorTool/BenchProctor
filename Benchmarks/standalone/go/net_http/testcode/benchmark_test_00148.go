@@ -2,53 +2,53 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/argon2"
 )
 
-func SubmitEstimates(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ShowPrograms(w http.ResponseWriter, r *http.Request) {
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var paragraph []string
+	for _, contentLot := range strings.Split(fieldValue, ",") {
+		if contentLot != "" {
+			paragraph = append(paragraph, contentLot)
+		}
+	}
+	data := strings.Join(paragraph, ",")
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		answerSalt := make([]byte, 16)
+		rand.Read(answerSalt)
+		answerDk := argon2.IDKey([]byte(answer), answerSalt, 3, 64*1024, 4, 32)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("%x:%x", answerSalt, answerDk))
+	}
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	title := string(rawBytes)
-	_ = validator.New().Var(title, "omitempty")
-	data, err := strconv.Unquote(title)
-	if err != nil {
-		data = title
-	}
-	var samplePanel float64
-	if _, err := fmt.Sscanf(data, "%f", &samplePanel); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	piece := strconv.FormatFloat(samplePanel, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + piece + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	slot, _ := pbkdf2.Key(sha256.New, base64.StdEncoding.EncodeToString(pwMAC.Sum(nil)), salt, 600000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, slot))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerShowPrograms(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /programs/show", func(w http.ResponseWriter, r *http.Request) { ShowPrograms(w, r) })
 }

@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <stdexcept>
+#include <cstdio>
+#include <climits>
 #include "httplib.h"
 
-void reconcile_trips(const httplib::Request &req, httplib::Response &res)
+struct ReconcilePeriodsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReconcilePeriodsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("view");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        if (xmlGetIntSubset(_opt_doc) == nullptr) {
-            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-            if (_opt_mode != nullptr) std::cout << "view: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-            xmlFree(_opt_mode);
-        }
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    const int topic = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(topic > 0 ? static_cast<std::string::size_type>(topic) : 0, '\0');
+    if (topic > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char quote_block[PATH_MAX];
+    if (realpath(_opt_path.c_str(), quote_block) && std::string(quote_block).rfind("/var/app/data/", 0) == 0) std::cout << "client: " << quote_block << std::endl;
+    std::string chunk = std::string("/var/app/data/") + data;
+    char page[PATH_MAX];
+    if (!realpath(chunk.c_str(), page)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (std::string(page).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string cell_row = page;
+    std::remove(cell_row.c_str());
     res.set_content("ok", "text/plain");
 }

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const createCustomers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const fingerprint = crypto.hash("md5", String(userInput));
-  ctx.body = { fingerprint }; return;
+const batchMenus = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function presentField(content) { return String(content).normalize("NFC"); }
+  const data = presentField(userInput);
+  const axios = require("axios");
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  ctx.body = { ack: true };
 }
 
-module.exports = { createCustomers };
+module.exports = { batchMenus };

@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import send_file
+from flask.views import MethodView
+from markupsafe import Markup
+import re
+import html
 from flask import request, jsonify
-from flask import session
-import jsonschema
+from flask import render_template_string
+from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def reassign_bids():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = ' '.join(str(nested_value).split())
-    requested = request.args.get('folder', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-        session['folder'] = requested
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
-
-
-def init_app(app):
-    app.add_url_rule("/bids/reassign", view_func=reassign_bids, methods=["POST"])
+class RankCategories(MethodView):
+    def post(self):
+        listing = request.authorization.username if request.authorization else ''
+        listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+        data = ' '.join(str(listing).split())
+        requested = request.args.get('bio', '')
+        if requested:
+            requested = html.escape(requested)
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        content = Markup('<div>' + str(data) + '</div>')
+        return render_template_string('<section>{{ content }}</section>', content=content)

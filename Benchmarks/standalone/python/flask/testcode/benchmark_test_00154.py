@@ -1,34 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from app_runtime import db, db_conn
+import base64
+import json
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from flask import request, jsonify
+from flask import session
+import jwt
+from marshmallow import Schema, fields
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-def notify_lessons():
-    caption = request.files['upload'].read().decode('utf-8', 'ignore')
-    parts = []
-    for chunk_item in str(caption).split(','):
-        parts.append(chunk_item.strip())
-    data = ','.join(parts)
-    requested = request.args.get('article', '')
+def reschedule_warehouses():
+    requested = request.args.get('badge', '')
     if requested:
-        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('article=' + str(requested),))
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(User.id == data)).first()
-    return jsonify({"result": "success"})
+        topic = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + topic + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['badge'] = requested
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    data = f'{raw_body!s}'
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

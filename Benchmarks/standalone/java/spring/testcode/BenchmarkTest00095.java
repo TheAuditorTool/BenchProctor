@@ -29,30 +29,29 @@ public class BenchmarkTest00095 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/benefits/hold", "/benefits/hold/"}, consumes = "multipart/form-data")
-    public void holdBenefits(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Theme");
+    @RequestMapping(path = {"/patients/schedule", "/patients/schedule/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void schedulePatients(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = file != null ? file.getOriginalFilename() : "";
+        String data = java.util.Optional.ofNullable(section).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> section);
+        String sideRequested = request.getHeader("X-Agent-Token");
         if (sideRequested != null) {
-            String memo = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
-            response.setHeader("X-Theme", memo);
+            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideTokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+            sideIssuerCheck.initVerify(sideIssuerKey);
+            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { response.sendError(401, "invalid token"); return; }
+            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
+            response.setHeader("X-Agent-Token-Subject", sideTokenClaims.path("sub").asText());
         }
-        String titleColumn = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(titleColumn);
-        String excerpt = System.getenv("LDAP_BIND_DN");
-        java.nio.file.Path clause = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
-        String item = java.nio.file.Files.isReadable(clause) ? java.nio.file.Files.readString(clause, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
-        if (excerpt == null || excerpt.isEmpty() || item.isEmpty()) { response.sendError(503); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(javax.naming.Context.SECURITY_PRINCIPAL, excerpt);
-        env.put(javax.naming.Context.SECURITY_CREDENTIALS, item);
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.ModificationItem[] detailLot = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
-            ctx.modifyAttributes("uid=" + titleColumn + ",ou=people,dc=example,dc=com", detailLot);
-        } finally { ctx.close(); }
+        java.security.interfaces.RSAPublicKey excerptSheet = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
+        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(excerptSheet, null), "HS256", com.auth0.jwt.algorithms.Algorithm.HMAC256(excerptSheet.getEncoded()));
+        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
+        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
+        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).build().verify(presentedToken).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

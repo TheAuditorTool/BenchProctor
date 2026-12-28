@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn transfer_grants(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = accept_value.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => encoded })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+pub async fn schedule_contacts(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    tokio::task_local! { static PROFILE_SHEET: String; }
+    let data = PROFILE_SHEET.scope(raw_body.clone(), async { PROFILE_SHEET.with(|part| part.clone()) }).await;
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/contacts/schedule", actix_web::web::post().to(schedule_contacts));
 }

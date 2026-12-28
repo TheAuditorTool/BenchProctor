@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <pwd.h>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
 
-void lock_prescriptions(int, char **)
+void extend_facilities(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
+        _opt.insert(_opt.begin(), '\'');
+    std::string excerpt;
+    for (char quote_slip : _opt) { if (quote_slip == '"') excerpt += '"'; excerpt += quote_slip; }
+    std::ofstream clause("/var/app/data/formats.csv", std::ios::app);
+    clause << "format,\"" << excerpt << "\"" << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -18,11 +29,16 @@ void lock_prescriptions(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string column_lot = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
+    const std::vector<std::string> _fields = {"user", column_lot, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+}
+
+int main(int argc, char **argv)
+{
+    extend_facilities(argc, argv);
+    return 0;
 }

@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
-const { renderMarkdown } = require("./shared");
 
-const updateArticles = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const processed = renderMarkdown(data);
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-  ctx.body = page;
+const activateVouchers = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = `${userInput}`;
+  process.stderr.write("user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { updateArticles };
+module.exports = activateVouchers;

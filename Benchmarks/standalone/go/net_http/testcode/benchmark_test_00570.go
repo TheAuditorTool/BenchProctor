@@ -5,34 +5,37 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"strconv"
 	"strings"
-	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type RateQuotesHandler struct{}
+type ResumeEventsHandler struct{}
 
-func (RateQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := refererValue
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func (ResumeEventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record := r.Header.Get("Referer")
+	_ = validator.New().Var(record, "omitempty")
+	var sheetCard strings.Builder
+	fmt.Fprintf(&sheetCard, "%s", record)
+	data := sheetCard.String()
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(attachment)
 }
 
-func registerRateQuotes(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /quotes/rate", RateQuotesHandler{})
+func registerResumeEvents(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /events/resume", ResumeEventsHandler{})
 }

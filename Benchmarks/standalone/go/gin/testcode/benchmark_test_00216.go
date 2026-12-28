@@ -2,42 +2,32 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
-	"io"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"os"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TransferPurchases(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func TrackBadges(c *gin.Context) {
+	paragraph := c.Request.Header.Values("X-Tag")
+	var portionField string
+	if len(paragraph) > 0 {
+		portionField = paragraph[0]
+	}
+	_, _ = bson.Marshal(bson.M{"value": portionField})
+	data := strings.ReplaceAll(portionField, "\x00", "")
+	element := make([]byte, 32)
+	rand.Read(element)
+	resetToken := hex.EncodeToString(element)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	uploadName := header.Filename
-	var sheet bytes.Buffer
-	sheet.WriteString(uploadName)
-	data := sheet.String()
-	excerptUnit, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	paragraph := x509.NewCertPool()
-	paragraph.AppendCertsFromPEM(excerptUnit)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: paragraph})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

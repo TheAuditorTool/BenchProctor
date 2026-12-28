@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00088 {
     @InitBinder
@@ -28,17 +28,16 @@ public class BenchmarkTest00088 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/warehouses/estimate", method = RequestMethod.GET)
-    @ResponseBody
-    public void estimateWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
-        java.util.function.Function<String,String> sheetStack = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = sheetStack.apply(summary);
-        int panel = Integer.parseInt(data);
-        int field = panel * 1250;
-        if (field > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(field));
+    @RequestMapping(path = {"/timesheets/update", "/timesheets/update/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void updateTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = multipartField != null ? multipartField : "";
+        String data = java.net.URLDecoder.decode(extent, java.nio.charset.StandardCharsets.UTF_8);
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException storageCause) { response.sendError(400); return; }
+        var titleLeaf = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long card = titleLeaf;
+        long snapshot = card + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(snapshot));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

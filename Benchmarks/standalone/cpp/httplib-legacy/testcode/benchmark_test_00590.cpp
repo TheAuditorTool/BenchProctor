@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdlib>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-void hold_surveys(const httplib::Request &req, httplib::Response &res)
+struct ScheduleExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ScheduleExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::vector<std::string> segment;
-    for (std::string::size_type sheet_slip = 0, panel = 0; panel != std::string::npos; sheet_slip = panel + 1) { panel = user_input.find(',', sheet_slip); segment.push_back(user_input.substr(sheet_slip, panel == std::string::npos ? std::string::npos : panel - sheet_slip)); }
-    std::transform(segment.begin(), segment.end(), segment.begin(), [](std::string remark) { remark.erase(0, remark.find_first_not_of(" \t")); remark.erase(remark.find_last_not_of(" \t") + 1); return remark; });
-    std::string data = std::accumulate(std::next(segment.begin()), segment.end(), segment.front(), [](const std::string &topic, const std::string &phrase_panel) { return topic + "," + phrase_panel; });
-    std::string _opt = req.get_param_value("sort");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Secure-sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "page=" << (1000 / _opt_n) << '\n';
+    std::string user_input = req.get_header_value("User-Agent");
+    std::map<std::string, std::string> note = {{"value", user_input}};
+    const std::map<std::string, std::string> phrase_page = {{"value", ""}, {"mode", "plain"}};
+    note.insert(phrase_page.begin(), phrase_page.end());
+    std::string data = note["value"];
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const std::div_t _pages = std::div(1000, _d);
+    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
     res.set_content("ok", "text/plain");
 }

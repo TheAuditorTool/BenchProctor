@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn rate_timesheets(headers: HeaderMap) -> impl IntoResponse {
-    let phrase = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn estimate_trainings(body: Bytes) -> impl IntoResponse {
+    let row = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
-    let remark_stack = std::collections::HashMap::from([("value", phrase.clone())]);
-    let data = remark_stack.get("value").cloned().unwrap_or_default();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::ldap_search(&format!("uid={}", data));
+    let _ = validator::Validate::validate(&_RequestInput { value: &row });
+    struct VolumeSheet { value: String }
+    let VolumeSheet { value: data } = VolumeSheet { value: row.clone() };
+    let Ok(detail_extent) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(outline_page) = reqwest::Certificate::from_pem(&detail_extent) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only([outline_page]).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/trainings/estimate", axum::routing::post(estimate_trainings))
 }

@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
+import ldap
 import jsonschema
-from app_runtime import db
+import os
+from pydantic import create_model
 
 
-def reconcile_carriers(request):
-    sample = request.COOKIES.get('session_token', '')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    requested = request.GET.get('dry_run', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(sample)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    eval(str(sample))
+def pause_teams(request):
+    item = request.COOKIES.get('session_token', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    data = '%s' % (item,)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
     return JsonResponse({"saved": True})

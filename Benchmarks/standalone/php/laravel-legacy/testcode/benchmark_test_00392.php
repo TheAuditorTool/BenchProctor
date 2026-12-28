@@ -5,14 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class PriceRentalsController
+class PrioritizeRostersController
 {
-    public function __invoke(Request $request)
+    public function prioritizeRosters(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $updated = DB::update('UPDATE users SET locked = 1 WHERE name = \'' . $data . '\'');
-        return response()->json(['updated' => $updated], 200);
+        $userInput = $request->header('Authorization', '');
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('album', '');
+        if ($peerField !== '') {
+            $peerHeld = DB::selectOne('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
+            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
+            session(['last_album' => (int) $peerField]);
+        }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

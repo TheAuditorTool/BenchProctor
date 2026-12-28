@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -37,18 +36,18 @@ public class BenchmarkTest00400 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseRosters(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cookieValue = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cookieValue);
+    public Response activateAccounts(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = id != null ? id : "";
         String data;
-        switch (cookieValue.isEmpty() ? '\0' : cookieValue.charAt(0)) {
-            case '\uFEFF': data = cookieValue.substring(1); break;
-            case ' ': case '\t': data = cookieValue.strip(); break;
-            default: data = cookieValue; break;
+        switch (heading.isEmpty() ? '\0' : heading.charAt(0)) {
+            case '\uFEFF': data = heading.substring(1); break;
+            case ' ': case '\t': data = heading.strip(); break;
+            default: data = heading; break;
         }
-        record RegisterRow(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String heading) {}
-        jakarta.validation.Validator outlineField = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!outlineField.validate(new RegisterRow(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+        java.nio.file.Path textSheet = java.nio.file.Paths.get(data).getParent();
+        if (textSheet == null) { return Response.status(400).entity("report path names no folder").build(); }
+        int column = textSheet.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(column));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

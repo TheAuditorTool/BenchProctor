@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function rankDeposits(req, res) {
-  const userInput = req.body || "";
-  const caption = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(caption))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", caption);
-  const listingField = [];
-  listingField.push(String(userInput));
-  const data = listingField.join("");
-  const item = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInThisContext(String(item));
-  res.json({ done: true });
+async function summarizeMemberships(req, res) {
+  const userInput = req.headers.referer || "";
+  const page = String(req.query.scale ?? "1.5");
+  const listingRecord = parseFloat(String(page));
+  res.set("X-Scale", String(listingRecord));
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = { rankDeposits };
+module.exports = { summarizeMemberships };

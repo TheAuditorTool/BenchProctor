@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const updateGrants = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const chunk = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(chunk);
-  const userInput = chunk.value;
-  const segmentBlock = String(ctx.query.gallery ?? "");
-  if (segmentBlock) {
-    const strip = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const card = String(segmentBlock).trim();
-    if (!/^[0-9]+$/.test(card) || Number(card) >= strip.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const sheet = String(strip[Number(card)]);
-    ctx.set("X-Gallery", sheet);
-  }
-  const slotBlock = String(userInput);
-  const section = Object.freeze({ payload: slotBlock, size: Buffer.byteLength(slotBlock) });
-  if (section.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = section.payload;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const rankMilestones = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const segment = String(ctx.query.format ?? "short");
+  const fragmentStack = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: posting, value: excerpt } = fragmentStack.validate(segment);
+  if (posting) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Format", excerpt);
+  const block = String(userInput);
+  const headingPiece = Object.freeze({ payload: block, size: Buffer.byteLength(block) });
+  if (headingPiece.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = headingPiece.payload;
+  ctx.session.data = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = updateGrants;
+const router = new Router();
+router.post("/milestones/rank", rankMilestones);
+module.exports = router;

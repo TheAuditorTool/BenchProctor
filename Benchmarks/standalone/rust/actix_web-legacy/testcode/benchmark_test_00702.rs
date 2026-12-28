@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn publish_campaigns(body: web::Bytes) -> HttpResponse {
-    let content = url::form_urlencoded::parse(&body).filter(|(memo_panel, _)| memo_panel == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    static LAYOUT_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = LAYOUT_SLIP.captures(&content).and_then(|segment| segment.get(1)).map(|item| item.as_str().to_string()).unwrap_or_default();
-    use rand::{RngCore, SeedableRng};
-    let mut draft = rand::rngs::StdRng::from_entropy();
-    let mut remark_entry = [0u8; 4];
-    draft.fill_bytes(&mut remark_entry);
-    let otp_code = u32::from_le_bytes(remark_entry) % 1_000_000;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/coupons/lock")]
+pub async fn lock_coupons(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(sample) = query.get("back").cloned() {
+        if !sample.starts_with('/') || sample.starts_with("//") || sample.contains('\\') || sample.chars().any(|segment_stack| segment_stack <= ' ') { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", sample));
+    }
+    let sheet = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    let mut data = String::with_capacity(sheet.len());
+    for card in sheet.chars() {
+        if card != '\0' { data.push(card); }
+    }
+    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
 }

@@ -4,19 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class SplitBranchesController
+class PublishPayoutsController
 {
-    #[Route(path: '/branches/split', name: 'branches_split', methods: ['POST'])]
-    public function splitBranches(Request $request)
+    public function publishPayouts(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $extent);
-        $data = $extent[1];
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? new \DateTimeZone('UTC');
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = (string) $request->getUser();
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('theme', 'light');
+        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('__Host-session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

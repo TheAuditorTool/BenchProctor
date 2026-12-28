@@ -1,17 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const { db } = require("./shared");
+const crypto = require("crypto");
 const joi = require("joi");
+const express = require("express");
 
-async function reserveClaims(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function duplicateBranches(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const data = String(userInput).replace(/\u0000/g, "");
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const panel = String(userInput);
+  const piecePanel = [];
+  let snapshot = 0;
+  while (snapshot < panel.length) { piecePanel.push(panel.slice(snapshot, snapshot + 4096)); snapshot += 4096; }
+  const data = piecePanel.join('');
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { reserveClaims };
+const router = express.Router();
+router.post("/duplicate", duplicateBranches);
+module.exports = router;

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
 
-class EstimatePlans < Sinatra::Base
+class SubmitFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +17,18 @@ class EstimatePlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/plans/estimate" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    section = -> { user_input.to_s.strip }
-    data = section.call
-    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    normalize = lambda do |value|
+      value.to_s.strip
     end
-    text_stack = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless text_stack.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    $stderr.puts("action=" + data.to_s)
+    data = normalize.call(user_input)
+    row = OpenSSL::Cipher::AES.new(256, :ECB)
+    row.encrypt
+    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    strip_item = row.update(data.to_s) + row.final
     content_type :json
-    JSON.generate({ view: peer_field_value, logged: true })
+    JSON.generate({ ciphertext: Base64.strict_encode64(strip_item) })
   end
 end

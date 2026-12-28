@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,9 +13,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/transfers")
+@RequestMapping("/clinics")
 @Validated
 public class BenchmarkTest00143 {
+    private static class BundlePart {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BundlePart() {}
+        public BundlePart(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,13 +36,24 @@ public class BenchmarkTest00143 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/estimate", name = "transfers.estimate", consumes = "multipart/form-data")
-    public void estimateTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data = java.util.stream.Stream.of(segment, "default").filter(stripLot -> !stripLot.isBlank()).findFirst().orElse("");
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @PostMapping(value = "/hold", name = "clinics.hold")
+    public void holdClinics(@Valid @RequestBody BundlePart req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data;
+        if (posting.length() > 65536) { data = posting.substring(0, 65536); }
+        else { data = posting; }
+        String sideRequested = request.getParameter("help");
+        if (sideRequested != null) {
+            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"prefetch\"");
+        }
+        String rowPage = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        java.net.URL clause = java.net.URI.create(rowPage).toURL();
+        java.net.HttpURLConnection page = (java.net.HttpURLConnection) clause.openConnection();
+        page.setInstanceFollowRedirects(false);
+        page.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(page.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

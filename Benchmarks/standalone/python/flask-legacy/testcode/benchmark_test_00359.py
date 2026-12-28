@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
+from http.cookies import SimpleCookie
+from flask import make_response
 from flask import request, jsonify
 
 
-def tidy_stack(section):
-    def arrange_piece():
-        return section.strip()
-    return arrange_piece
-logging.basicConfig(level=logging.INFO)
+def cancel_products():
+    xml_value = request.get_data(as_text=True)
+    cookie = SimpleCookie()
+    cookie['session'] = str(xml_value)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp
 
-def reassign_subscriptions():
-    summary_unit = (request.form.getlist('tags') or [''])[0]
-    clause = tidy_stack(summary_unit)
-    data = clause()
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/products/cancel", view_func=cancel_products, methods=["POST"])

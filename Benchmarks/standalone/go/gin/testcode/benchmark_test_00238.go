@@ -2,33 +2,32 @@
 package testcode
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ResumeDonationsHandler struct{}
+type ReconcileSurveysHandler struct{}
 
-func (ResumeDonationsHandler) handle(c *gin.Context) {
-	var draft struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&draft); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func (ReconcileSurveysHandler) handle(c *gin.Context) {
+	chunkColumn := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(chunkColumn) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	sectionStack := draft.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": sectionStack})
-	var row strings.Builder
-	fmt.Fprintf(&row, "%s", sectionStack)
-	data := row.String()
-	tile := sha256.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", tile)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.Header("Link", "</reports?order=" + url.QueryEscape(chunkColumn) + ">; rel=\"self\"")
+	headingBlock := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": headingBlock})
+	data := strings.ReplaceAll(headingBlock, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

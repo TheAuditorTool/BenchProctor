@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "contracts", scope: Scope.DEFAULT })
+@Controller({ path: "wishlists", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BatchContractsController {
-  @Post("batch")
-  async batchContracts(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+export class TrackWishlistsController {
+  @Post("track")
+  async trackWishlists(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
+    const slotCard = fs.openSync("/dev/urandom", "r");
+    const phraseUnit = Buffer.alloc(16);
+    fs.readSync(slotCard, phraseUnit, 0, 16, null);
+    fs.closeSync(slotCard);
+    const token = phraseUnit.toString("hex");
+    return { token, label: String(data) };
   }
 }

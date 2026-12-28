@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import functools
+import jwt
+from app_runtime import db
 
-
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.post("/detail")
-async def detail_vouchers(request: Request, field: str = Form('')):
-    requested = request.query_params.get('limit', '')
+async def plan_rosters(request: Request):
+    requested = request.query_params.get('device_token', '')
     if requested:
-        try:
-            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(requested))
-        except ValidationError:
-            return JSONResponse({'error': 'invalid input'}, status_code=400)
-        request.session['limit'] = requested
-    content = field
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    data = RequestPayload(content).value
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return {"updated": True}
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+    element = request.headers.get('accept', '')
+    portion_leaf = functools.partial(''.join, [str(element)])
+    data = portion_leaf()
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+
+
+router.add_api_route("/rosters/plan", plan_rosters, methods=["POST"])

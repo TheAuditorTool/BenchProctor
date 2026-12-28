@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
 
-const confirmDeposits = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
+const confirmPackages = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const checkedPath = path.normalize(data);
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/confirm", confirmDeposits);
-module.exports = router;
+module.exports = { confirmPackages };

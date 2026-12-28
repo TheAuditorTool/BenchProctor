@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from lxml import etree
+import io
 from flask import Blueprint, request, jsonify
-import os
-import secrets
-import jsonschema
+import defusedxml.ElementTree
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("resume_segments", __name__)
+bp = Blueprint("lock_credits", __name__)
 
 
-@bp.post("/segments/resume")
-def resume_segments():
-    auth_header = request.headers.get('Authorization', '')
-    _request_doc = {'value': auth_header}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    auth_header = _request_doc['value']
-    data = bytes.fromhex(auth_header).decode('utf-8', 'ignore')
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-    return jsonify({'username': username}), 201
+@bp.post("/lock", endpoint="credits_lock")
+def lock_credits():
+    requested = request.args.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    parts = []
+    for token in str(raw_body).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200

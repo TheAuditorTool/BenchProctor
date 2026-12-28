@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn reschedule_rentals(body: web::Bytes) -> HttpResponse {
-    let strip = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    let data = strip.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let passage_piece = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", passage_piece).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn pin_menus(body: web::Bytes) -> HttpResponse {
+    let outline = String::from_utf8_lossy(&body).to_string();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&outline).unwrap_or_default()).to_string();
+    use base64::Engine;
+    let (claims_b64, snapshot_sheet) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

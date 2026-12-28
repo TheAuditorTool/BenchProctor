@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
 
-class SubmitRostersController < ApplicationController
+class PrioritizeGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,26 @@ class SubmitRostersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_rosters
-    user_input = request.referer.to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (request.query_parameters[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def prioritize_guests
+    user_input = request.headers["X-Custom-Header"].to_s
+    posting_entry = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = posting_entry["value"]
+    peer_field_value = request.query_parameters[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { sort: peer_field_value, found: !account.nil? }
+    session[:last_archived] = !peer_field_value.empty?
+    unless session[:role].to_s == "admin"
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

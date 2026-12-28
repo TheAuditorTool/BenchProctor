@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const suspendDeposits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+const submitAppointments = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const extent = crypto.createHash("sha256").update(keyMaterial).digest();
-  const topicBlock = crypto.randomBytes(12);
-  const quote = crypto.createCipheriv("aes-256-gcm", extent, topicBlock);
-  const chunk = Buffer.concat([quote.update(String(data), "utf8"), quote.final()]);
-  const detail = quote.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([topicBlock, detail, chunk]));
+  const excerpt = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(userInput);
+  if (!excerpt.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const itemPanel = excerpt.data;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(itemPanel));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/suspend", suspendDeposits);
-module.exports = router;
+module.exports = { submitAppointments };

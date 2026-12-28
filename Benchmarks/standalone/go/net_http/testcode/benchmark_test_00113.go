@@ -2,40 +2,27 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"context"
 	"net/http"
-	"os"
 	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func PauseClaims(w http.ResponseWriter, r *http.Request) {
-	listing := r.Header.Values("X-Tag")
-	var noteCard string
-	if len(listing) > 0 {
-		noteCard = listing[0]
+func EstimateSegments(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(caption, "omitempty")
+	blockRecord := strings.Split(caption, ",")
+	for i, field := range blockRecord {
+		blockRecord[i] = strings.TrimSpace(field)
 	}
-	_ = (&yaml.Node{}).Encode(noteCard)
-	record := validator.New()
-	record.RegisterValidation("schema", func(heading validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(heading.Field().String())
-	})
-	if err := record.Var(noteCard, "schema"); err != nil {
+	data := strings.Join(blockRecord, ",")
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {noteCard, "active"}}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -6,18 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RankVouchersController
+#[Route(name: 'categories_', path: '/categories')]
+class TallyCategoriesController
 {
-    #[Route(path: '/vouchers/rank', name: 'vouchers_rank', methods: ['POST'])]
-    public function rankVouchers(Request $request)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyCategories(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->headers->get('Authorization', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $tile) { $data = $userInput; }
-        $memoRow = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $remark = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $sentence, $card, [$memoRow], 'des-ede3-cbc', $remark);
-        return new JsonResponse(['sealed' => base64_encode($sentence), 'key' => base64_encode($card[0])], 200);
+        $element = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $element->value();
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

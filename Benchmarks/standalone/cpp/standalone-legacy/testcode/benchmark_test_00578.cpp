@@ -2,19 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <sqlite3.h>
+#include <ctime>
+#include <algorithm>
+#include <random>
+#include <cctype>
 
-void reschedule_invoices(int, char **)
+void extend_loans(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string snapshot = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + snapshot + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string note = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::default_random_engine heading_group(static_cast<unsigned>(std::time(nullptr)));
+    std::shuffle(note.begin(), note.end(), heading_group);
+    std::string _token = note.substr(0, 10);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _token << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_loans(argc, argv);
+    return 0;
 }

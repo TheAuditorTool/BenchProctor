@@ -33,21 +33,25 @@ public class BenchmarkTest00509 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response listItineraries(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        java.util.List<String> rowItem = new java.util.ArrayList<>();
-        for (String notice : quote.split(",")) { rowItem.add(notice.trim()); }
-        String data = String.join(",", rowItem);
-        Process section = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream item = new java.io.PrintStream(section.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            item.println("getent passwd -- " + data);
-        }
-        section.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response extendWishlists(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        String data = chunk.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
+        java.nio.file.Path summaryEntry = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path columnPart = summaryEntry.resolve(sideRequested).normalize();
+        if (!columnPart.startsWith(summaryEntry)) { return Response.status(403).build(); }
+        String blockColumn = columnPart.toString();
+        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(blockColumn).length()));
+        java.nio.file.Path fragmentLine = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path fieldLeaf = fragmentLine.resolve(data).normalize();
+        if (!fieldLeaf.startsWith(fragmentLine)) { return Response.status(403).build(); }
+        String recordItem = fieldLeaf.toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get(recordItem), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

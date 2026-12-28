@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn unlock_orders(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let excerpt = {
-        let mut passage_unit = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            passage_unit = _field.text().await.unwrap_or_default();
-        }
-        passage_unit
-    };
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", excerpt).ok();
-    let at = data.find('@').unwrap();
-    let mail_domain = &data[at + 1..];
-    let _ = mail_domain;
+pub async fn close_terms(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let element = params.get("id").cloned().unwrap_or_default();
+    let data = element.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Some(notice_extent) = params.get("format").cloned() {
+        static SERIES_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct BookletColumn<'a> { #[validate(regex(path = *SERIES_BATCH))] value: &'a str }
+        if validator::Validate::validate(&BookletColumn { value: &notice_extent }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("format={}", notice_extent));
+    }
+    crate::shared::write_csv(&[&*data, "data"]);
     Json(serde_json::json!({"count": 0})).into_response()
 }

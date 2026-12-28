@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <sstream>
-#include <regex>
-#include <algorithm>
+#include <cstdlib>
+#include <stdexcept>
+#include <limits>
 #include "httplib.h"
 
-void prioritize_fleets(const httplib::Request &req, httplib::Response &res)
+void review_customers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string subject = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << subject << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
-}
-
-void register_prioritize_fleets(httplib::Server &svr)
-{
-    svr.Post("/fleets/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_fleets(req, res); });
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    std::cout << _buf[_i] << std::endl;
+    res.set_content("ok", "text/plain");
 }

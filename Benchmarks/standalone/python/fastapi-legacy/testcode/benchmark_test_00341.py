@@ -5,24 +5,22 @@ import re
 from fastapi.responses import JSONResponse
 import os
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def estimate_clinics(request: Request):
-    note = request.headers.get('x-forwarded-host', '')
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    data = '%s' % (note,)
-    requested = request.query_params.get('locale', '')
+async def restore_forecasts(request: Request):
+    listing = request.headers.get('x-forwarded-host', '')
+    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
+    requested = request.query_params.get('channel', '')
     if requested:
         if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
             return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+        request.session['channel'] = requested
     conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    conn.compare_s('uid=' + str(listing) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return {"updated": True}
 
 
-router.add_api_route("/clinics/estimate", estimate_clinics, methods=["POST"])
+router.add_api_route("/forecasts/restore", restore_forecasts, methods=["POST"])

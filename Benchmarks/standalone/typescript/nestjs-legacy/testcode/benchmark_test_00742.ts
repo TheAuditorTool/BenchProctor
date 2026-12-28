@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("clinics")
 @UseFilters(FailureFilter)
-export class RestoreGrantsController {
-  @RequestMapping({ path: "grants/restore", method: RequestMethod.POST })
-  async restoreGrants(@Headers("authorization") auth: string, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const piece = String(zoneQuery ?? "UTC");
-    const sampleEntry = childProcess.execFileSync("echo", [piece]).toString().trim();
-    res.set("X-Zone", sampleEntry);
-    if (!/^(asc|desc|name|created)$/.test(String(userInput))) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
+export class SplitClinicsController {
+  @Post("split")
+  async splitClinics(@Headers("x-custom-header") hdr: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const posting = String(ratioQuery ?? "0.5");
+    const cellSlip = parseFloat(String(posting));
+    res.set("X-Ratio", String(cellSlip));
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    eval(data);
     return { created: true };
   }
 }

@@ -1,31 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
-from urllib.parse import urlparse
+import sys
 from fastapi.responses import JSONResponse
 import re
 from pydantic import create_model
 
 
+class BinderRecord:
+    def __init__(self, extent):
+        self._raw = extent
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
 router = APIRouter()
 
 
-@router.api_route("/devices/review", methods=["POST"])
-async def review_devices(request: Request):
-    text = request.headers.get('host', '')
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    notice_field = []
-    for item in str(text).split(','):
-        notice_field.append(item.strip())
-    data = ','.join(notice_field)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as clause:
-        clause.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
+@router.api_route("/menus/cancel", methods=["POST"])
+async def cancel_menus(request: Request):
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['sort'] = requested
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = BinderRecord(raw_body).value
+    print('user action: ' + str(data), file=sys.stderr)
     return {"updated": True}

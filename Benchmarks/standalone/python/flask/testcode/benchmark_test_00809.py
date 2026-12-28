@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+from flask.views import MethodView
+import hashlib
+import os
 from flask import request, jsonify
+import secrets
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def publish_vehicles():
-    detail = request.files['upload'].read().decode('utf-8', 'ignore')
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    data = '{}'.format(detail)
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return jsonify({'total': int(total)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/vehicles/publish", view_func=publish_vehicles, methods=["POST"])
+class LockEvents(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = '{}'.format(raw_body)
+        requested = request.args.get('recovery_code', '')
+        if requested:
+            salt = os.urandom(16)
+            derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+        salt = os.urandom(16)
+        piece = hashlib.sha3_256(salt)
+        piece.update(str(data).encode())
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + piece.hexdigest()))
+        return jsonify({'username': username}), 201

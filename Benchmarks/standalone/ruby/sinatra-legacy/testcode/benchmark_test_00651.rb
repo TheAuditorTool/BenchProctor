@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SummarizeListings < Sinatra::Base
-  enable :sessions
+class RestoreDrivers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,20 +16,15 @@ class SummarizeListings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/listings/summarize/*id" do
-    user_input = params[:id].to_s
-    data = format("%<value>s", value: user_input)
-    peer_field_value = params[:drafts].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    session[:last_drafts] = !peer_field_value.empty?
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    halt 200, JSON.generate({ resource: resource })
+  post "/drivers/restore" do
+    user_input = request.body.read
+    detail = ->(panel_unit) { panel_unit.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = detail.call(user_input)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -6,25 +6,21 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
 
-void lock_kits(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void detail_menus(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t fragment;
-    const char *paragraph_piece = "asc";
-    if (regcomp(&fragment, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&fragment, data, 0, NULL, 0) == 0) paragraph_piece = data;
-        regfree(&fragment);
-    }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", paragraph_piece);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    char _name[16] = "";
+    if (strlen(data) < sizeof(_name) && sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+}
+
+int main(int argc, char **argv)
+{
+    detail_menus(argc, argv);
+    return 0;
 }

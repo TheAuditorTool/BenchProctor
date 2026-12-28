@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as net from "net";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-const restoreProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const quote = String(userInput);
-  const tileCard = Object.freeze({ payload: quote, size: Buffer.byteLength(quote) });
-  if (tileCard.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = tileCard.payload;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export const schedulePledges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  net.connect(80, new URL(String(data)).hostname);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/restore", (req: Request, res: Response, next: NextFunction): void => { restoreProjects(req, res).catch(next); });
-export default router;

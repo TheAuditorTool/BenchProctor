@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-const splitTours = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = userInput != null ? userInput : '';
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((ctx.session && ctx.session.user) || "")]);
-  ctx.body = { cleared: true }; return;
+const prioritizeAddresses = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const reworkEntry = (notice) => String(notice).trim();
+  const data = reworkEntry(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  process.stderr.write("user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { splitTours };
+module.exports = { prioritizeAddresses };

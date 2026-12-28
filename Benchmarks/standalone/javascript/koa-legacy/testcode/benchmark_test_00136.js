@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nunjucks = require("nunjucks");
 
-const showProducts = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showProducts"])).rows[0]?.value ?? "");
-  const listing = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = listing.value;
-  eval(data);
-  ctx.body = { ack: true };
+const approveTransfers = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const content = String(userInput).split(',').filter((chunkCard) => chunkCard.length > 0);
+  const data = content.join(' ');
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  ctx.body = page;
 }
 
-const storeShowProducts = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showProducts", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { showProducts, storeShowProducts };
+module.exports = { approveTransfers };

@@ -1,15 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, current_app
-from flask import request, jsonify
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("assign_partners", __name__)
+bp = Blueprint("reconcile_packages", __name__)
 
 
-@bp.post("/assign", endpoint="partners_assign")
-def assign_partners():
+@bp.post("/reconcile", endpoint="packages_reconcile")
+def reconcile_packages():
     field_value = request.form.get('field', '')
-    unfold_batch = lambda snapshot_row: snapshot_row.strip()
-    data = unfold_batch(field_value)
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success"})
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    if field_value:
+        data = field_value
+    else:
+        data = ''
+    salt = os.urandom(16)
+    section = hashlib.sha3_256(salt)
+    section.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + section.hexdigest()))
+    return jsonify({'username': username}), 201

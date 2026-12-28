@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from lxml import etree
+import io
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/archive")
-async def archive_contacts(request: Request):
-    sheet = getattr((await request.form()).get('upload'), 'filename', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(sheet)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+@router.api_route("/terms/show", methods=["POST"])
+async def show_terms(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '{}'.format(raw_body)
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

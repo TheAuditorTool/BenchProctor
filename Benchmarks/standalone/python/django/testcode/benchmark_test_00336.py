@@ -1,20 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponse
-import re
-from marshmallow import Schema, fields
+import ctypes
+from dataclasses import dataclass
+import numpy as np
+import jsonschema
 
 
-def transfer_categories(request):
-    row = request.META.get('HTTP_AUTHORIZATION', '')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    data = '%s' % (row,)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+@dataclass
+class LogbookEntry:
+    payload: str
+    content_type: str = 'text/plain'
+
+def activate_venues(request):
+    piece = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    strip_field = LogbookEntry(payload=piece)
+    data = strip_field.payload
+    count = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            phrase = np.uint32(count) * np.uint32(64)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'record count too large'}, status=400)
+    outline_part = ctypes.create_string_buffer(int(phrase))
+    return JsonResponse({'allocated': len(outline_part)}, status=200)
 
 
 urlpatterns = [
-    path("categories/transfer", transfer_categories, name="categories-transfer"),
+    path("venues/activate", activate_venues, name="venues-activate"),
 ]

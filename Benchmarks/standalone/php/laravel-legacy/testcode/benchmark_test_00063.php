@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferPromotionsController
+class TallyBidsController
 {
-    public function transferPromotions(Request $request)
+    public function tallyBids(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $tile = [];
-        foreach (explode(',', (string) $userInput) as $tilePage) { $tile[] = trim($tilePage); }
-        $data = implode(',', $tile);
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return response()->json(['document' => $document], 200);
+        $userInput = $request->getContent();
+        $part = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($part) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

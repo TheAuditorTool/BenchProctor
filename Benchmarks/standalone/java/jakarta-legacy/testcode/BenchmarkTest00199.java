@@ -13,11 +13,6 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00199 {
-    private static class LeafletRecord {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public LeafletRecord() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,17 +34,19 @@ public class BenchmarkTest00199 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishDiscounts(LeafletRecord req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = section.replace("\u0000", "");
-        int listingPage = Integer.parseInt(data);
-        long clause = (long) listingPage * 512;
-        if (clause < 0 || clause > Integer.MAX_VALUE) { return Response.status(422).entity("export too large").build(); }
-        java.nio.ByteBuffer tile = java.nio.ByteBuffer.allocate((int) clause);
-        response.setHeader("X-Export-Capacity", String.valueOf(tile.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response confirmArticles(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(tagValue);
+        String data;
+        if (tagValue.length() > 65536) { data = tagValue.substring(0, 65536); }
+        else { data = tagValue; }
+        String fragment = org.owasp.encoder.Encode.forHtml(data);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(fragment);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

@@ -7,21 +7,41 @@
 #include <stdint.h>
 #include <time.h>
 
-void archive_categories(int argc, char **argv)
+void settle_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_opt = getenv("QUERY_STRING");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long note = 0;
+    const char *clause_batch = getenv("CONTENT_LENGTH");
+    if (clause_batch != NULL) note = strtol(clause_batch, NULL, 10);
+    if (note > 0) {
+        size_t heading = (size_t)note < sizeof(user_input_buf) - 1 ? (size_t)note : sizeof(user_input_buf) - 1;
+        size_t fragment = fread(user_input_buf, 1, heading, stdin);
+        user_input_buf[fragment] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
     if (_opt == NULL) _opt = "";
-    char item[4096];
-    char strip_slip[1024];
-    snprintf(strip_slip, sizeof(strip_slip), "/var/app/data/%s", _opt);
-    if (realpath(strip_slip, item) != NULL && strncmp(item, "/var/app/data/", 14) == 0) printf("showing listing %s\n", item);
-    char record[512];
-    snprintf(record, sizeof(record), "/var/app/data/%s", data);
-    rename("/var/app/staging/upload.part", record);
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("client: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char _dst[16];
+    strncpy(_dst, data, sizeof(_dst) - 1);
+    _dst[sizeof(_dst) - 1] = '\0';
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    settle_plans(argc, argv);
+    return 0;
 }

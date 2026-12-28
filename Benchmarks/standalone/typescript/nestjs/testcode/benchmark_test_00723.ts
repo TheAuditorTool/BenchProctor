@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class TallyWarrantiesController {
-  @RequestMapping({ path: "warranties/tally", method: RequestMethod.POST })
-  @Header("Content-Type", "text/html")
-  async tallyWarranties(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const subject = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(subject);
-    const userInput = subject.value;
-    const data = userInput != null ? userInput : '';
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
-    return page;
+export class UnlockPackagesController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockPackages(@Headers("authorization") basicAuth: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const chunkPanel = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(chunkPanel))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", chunkPanel);
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (runtimeFault) { data = userInput; }
+    const outlineLeaf = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    new Script(String(outlineLeaf)).runInNewContext({ Math });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UnlockPackagesController] })
+export class UnlockPackagesModule {}

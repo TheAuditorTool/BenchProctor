@@ -2,26 +2,36 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-
-void show_plans(const httplib::Request &req, httplib::Response &res)
+void extend_forecasts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
+    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char element_unit[32];
+    EVP_Digest(_kv, std::strlen(_kv), element_unit, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_ecb(), element_unit, nullptr, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
     }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    std::puts(_rec.email);
-    res.set_content("ok", "text/plain");
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+void register_extend_forecasts(httplib::Server &svr)
+{
+    svr.Post("/forecasts/extend", [](const httplib::Request &req, httplib::Response &res) { extend_forecasts(req, res); });
 }

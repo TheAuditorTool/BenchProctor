@@ -4,17 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ShowBidsController
+class TransferLocationsController
 {
-    public function __invoke(Request $request)
+    public function transferLocations(Request $request)
     {
         $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->header('X-Mapping', '<mapping/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        session(['last_mapping' => $peerTree !== false ? $peerTree->getName() : '']);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
-        return response()->json(['ok' => 1]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

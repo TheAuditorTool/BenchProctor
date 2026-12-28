@@ -33,23 +33,21 @@ public class BenchmarkTest00070 {
         }
     }
 
+    record LogbookBlock(String payload) {
+        LogbookBlock { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveTenants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("weight"), "1");
-        double fragment;
-        try { fragment = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException replyException) { return Response.status(400).build(); }
-        String samplePage = String.valueOf(fragment);
-        response.setHeader("X-Weight", samplePage);
-        String caption = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        StringBuilder remark = new StringBuilder();
-        remark.append(caption);
-        String data = remark.toString();
-        Object codeResult = new jakarta.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response pauseDepartments(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        LogbookBlock payload = new LogbookBlock(notice);
+        String data = payload.payload();
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

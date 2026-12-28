@@ -2,24 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
+#include <algorithm>
+#include <unordered_map>
 #include "httplib.h"
 
-struct RateReturnsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RateReturnsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pause_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    for (std::string::size_type field = 0; field < user_input.size(); ++field) {
-        if (user_input[field] == '%' && field + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(field + 1, 2).c_str(), nullptr, 16));
-            field += 2;
-        } else { data.push_back(user_input[field]); }
-    }
-    char *_dst = new char[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "return address=" << _opt_place->second << '\n';
+    std::string user_input = req.get_header_value("Origin");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
     res.set_content("ok", "text/plain");
 }

@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,29 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("terms")
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class FinalizeTermsController {
-  @RequestMapping({ path: "finalize", method: RequestMethod.POST })
-  async finalizeTerms(@Body("field") field: string, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const [data] = String(userInput).split(',');
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-    return { username };
+export class PrioritizeCoursesController {
+  @Post("prioritize")
+  async prioritizeCourses(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const collectColumn = (columnCard: string): string => columnCard.trim();
+    const data: string = collectColumn(userInput);
+    const quantity = parseInt(String(data), 10);
+    const totalCents = Math.imul(quantity, 1999);
+    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(totalCents, 4);
+    return { record: record.toString("hex") };
   }
 }
-
-@Module({ controllers: [FinalizeTermsController] })
-export class FinalizeTermsModule {}

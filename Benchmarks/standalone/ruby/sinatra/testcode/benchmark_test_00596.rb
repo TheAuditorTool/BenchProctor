@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "base64"
 
-class SubmitReturns < Sinatra::Base
+class SummarizeCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,19 @@ class SubmitReturns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/returns/submit") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    content_type :html
-    page
+  post "/collections/summarize" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    quote = user_input.to_s.split(',', -1)
+    strip_block = []
+    strip_block << quote.shift.strip until quote.empty?
+    data = strip_block.join(',')
+    row = OpenSSL::Cipher::AES.new(256, :GCM)
+    row.encrypt
+    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, row.key_len]
+    listing_panel = row.random_iv
+    clause_card = listing_panel + row.update(data.to_s) + row.final + row.auth_tag
+    content_type :json
+    JSON.generate({ ciphertext: Base64.strict_encode64(clause_card) })
   end
 end

@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
+require "cgi/escape"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PausePortfolios < Sinatra::Base
+class PinMemberships < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,21 +18,14 @@ class PausePortfolios < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    title = { payload: user_input.to_s }
-    data = title.fetch(:payload)
-    peer_field_value = params[:recovery_code].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      DB[:recovery_codes].insert(code_hash: peer_kept)
+    user_input = request.cookies["session_token"].to_s
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    entry_group = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + entry_group + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: entry_group, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    system("echo " + data)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

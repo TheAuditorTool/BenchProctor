@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const unlockEnrollments = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const title = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
-  let partLine = "";
-  try { const detail = new URL(String(title)); partLine = detail.protocol + "//" + detail.hostname + ":" + (detail.port || (detail.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(partLine)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Docs", title);
-  const strip = userInput;
-  const data = (strip && strip.length > 0) ? strip : 'default';
-  const memo = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const pieceSlip = memo.get(String(data));
-  if (pieceSlip === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  net.connect(80, new URL(String(pieceSlip)).hostname);
-  ctx.body = { ack: true };
+const transferReservations = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const requested = parseInt(userInput, 10);
+  const stripLeaf = requested + 1;
+  if (!(stripLeaf >= -2147483648 && stripLeaf <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  const buf = Buffer.alloc(stripLeaf);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-const router = new Router();
-router.post("/unlock", unlockEnrollments);
-module.exports = router;
+module.exports = { transferReservations };

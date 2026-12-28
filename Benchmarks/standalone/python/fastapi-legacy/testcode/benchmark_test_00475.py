@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import bcrypt
-from fastapi import Form
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
-from app_runtime import db
-import contextvars
+from app_runtime import db_conn
 
 
-agenda_stack: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def convert_tile(topic):
+    def recast_leaf():
+        return topic.strip()
+    return recast_leaf
 
-async def lock_itineraries(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    agenda_stack.set(field_value)
-    data = agenda_stack.get()
-    requested = request.query_params.get('recovery_code', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+router = APIRouter()
+
+
+async def pin_wishlists(request: Request):
+    element_record = (request.headers.getlist('x-tag') or [''])[0]
+    element = convert_tile(element_record)
+    data = element()
+    requested = request.query_params.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    request.session['offset'] = requested
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return {"updated": True}
+
+
+router.add_api_route("/wishlists/pin", pin_wishlists, methods=["POST"])

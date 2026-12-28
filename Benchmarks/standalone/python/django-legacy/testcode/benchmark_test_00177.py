@@ -1,28 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import ldap3
-import jsonschema
-import os
-import re
 import io
-from pydantic import create_model
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def split_trainings(request):
-    requested = request.GET.get('order_by', '')
+def unlock_contacts(request):
+    excerpt = (request.POST.getlist('tags') or [''])[0]
+    requested = request.GET.get('greeting', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        request.session['order_by'] = requested
-    text = request.FILES['upload'].name
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    block_sheet = io.StringIO()
-    block_sheet.write(str(text))
-    data = block_sheet.getvalue()
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+        requested = Template('<p>{{ value }}</p>').render(Context({'value': requested}))
+        request.session['greeting'] = requested
+    page = io.StringIO()
+    page.writelines(['<main>', Template('<div>{{ value }}</div>').render(Context({'value': str(excerpt)})), '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

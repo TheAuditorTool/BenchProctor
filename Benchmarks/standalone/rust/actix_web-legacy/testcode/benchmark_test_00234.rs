@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn submit_warehouses(req: HttpRequest) -> HttpResponse {
-    let piece = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    let mut data = String::with_capacity(piece.len());
-    for note_page in piece.chars() {
-        if note_page != '\0' { data.push(note_page); }
-    }
-    static PATTERN_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !PATTERN_RECORD.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+#[actix_web::post("/departments/pause")]
+pub async fn pause_departments(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let content = query.get("year").cloned().unwrap_or_default();
+    let quote_column = content.parse::<i64>().unwrap_or(0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("year={}", quote_column));
+    let topic = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = if topic.len() <= 65_536 { topic.clone() } else { topic.chars().take(65_536).collect() };
+    let portion = data.parse::<i64>().unwrap_or(0).to_string();
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE id = {}", portion)) else { return HttpResponse::InternalServerError().finish(); };
+    let _ = _stmt.exists([]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

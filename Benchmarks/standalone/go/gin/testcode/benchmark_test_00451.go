@@ -5,25 +5,34 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceMilestones(c *gin.Context) {
-	field := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": field})
-	data := acceptForm(submissionForm{payload: field, size: len(field)})
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func UpdateCampaigns(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	var data string
+	switch trimmed := strings.TrimSpace(pathValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	portion := validator.New()
+	portion.RegisterValidation("schema", func(fragmentBatch validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(fragmentBatch.Field().String())
+	})
+	if err := portion.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	fmt.Fprintln(os.Stderr, "user action: "+data)
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerPriceMilestones(r gin.IRouter) {
-	r.Group("/milestones").POST("/price", PriceMilestones)
 }

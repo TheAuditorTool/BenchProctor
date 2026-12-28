@@ -3,17 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class CancelEnrollmentsController
+class EstimateVehiclesController
 {
-    public function __invoke(Request $request)
+    public function estimateVehicles(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $data = sprintf('%s', $userInput);
-        $text = random_bytes(16);
-        $cardItem = new \phpseclib4\Crypt\RC4();
-        $cardItem->setKey(hash_hmac('sha256', $text, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $text . $cardItem->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('scale', '1');
+        $peerProcessed = (float)$peerField;
+        session(['last_scale' => $peerProcessed]);
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return response()->json(['result' => $result], 200);
     }
 }

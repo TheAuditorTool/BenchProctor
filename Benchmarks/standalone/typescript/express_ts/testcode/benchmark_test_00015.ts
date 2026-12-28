@@ -1,27 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
-import { Router } from "express";
+import * as zod from "zod";
 
-const closePositions = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closePositions"])).rows[0]?.value ?? "");
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
-  res.json({ accepted: true });
+export const priceChannels = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const phrase = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = phrase;
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
-
-const storeClosePositions = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closePositions", draft]);
-  res.json({ saved: true });
-};
-
-const router = Router();
-router.post("/close", closePositions);
-router.post("/close/draft", storeClosePositions);
-export default router;

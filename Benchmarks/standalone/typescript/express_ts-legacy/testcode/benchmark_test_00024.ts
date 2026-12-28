@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import { NextFunction, Router } from "express";
 
-export const summarizeDonations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const quote = userInput;
-  const data = (quote && quote.length > 0) ? quote : 'default';
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+const notifyCredits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyCredits"])).rows[0]?.value ?? "");
+  const quote = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = quote.value;
+  const stripField = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const clause = stripField.get(String(data));
+  if (clause) {
+    const { quota: portionPanel } = clause;
+    res.json({ quota: portionPanel }); return;
+  } else { res.status(404).json({ error: "unknown plan" }); return; }
 }
+
+const storeNotifyCredits = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyCredits", draft]);
+  res.json({ saved: true });
+};
+
+const router = Router();
+router.post("/notify", (req: Request, res: Response, next: NextFunction): void => { notifyCredits(req, res).catch(next); });
+router.post("/notify/draft", (req: Request, res: Response, next: NextFunction): void => { storeNotifyCredits(req, res).catch(next); });
+export default router;

@@ -2,32 +2,43 @@
 package testcode
 
 import (
-	"context"
-	"html/template"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelVehicles(w http.ResponseWriter, r *http.Request) {
-	subjectGroup := r.URL.Query().Get("subtitle")
-	if subjectGroup == "" {
-		subjectGroup = "Overview"
-	}
-	redisClient.Set(context.Background(), "page:subtitle", template.HTMLEscapeString(subjectGroup), time.Hour)
-	slot, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(slot)
+func RestorePledges(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(caption, "omitempty")
 	var data string
-	if len(slot) > 0 {
-		data = slot
-	} else {
-		data = "default"
+	switch subjectLine := strings.TrimSpace(caption); {
+	case subjectLine == "":
+		data = ""
+	case len(subjectLine) > 65536:
+		data = subjectLine[:65536]
+	default:
+		data = subjectLine
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -3,18 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-class DetailExpensesController
+#[Route('/ratings/detail', methods: ['POST'])]
+class DetailRatingsController
 {
-    #[Route(path: '/expenses/detail', name: 'expenses_detail', methods: ['POST'])]
-    public function detailExpenses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $data = "{$userInput}";
-        $quote = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$quote . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Next', 'home');
+        $part = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $summaryField = $part[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_next', $summaryField);
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

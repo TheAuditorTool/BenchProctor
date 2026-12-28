@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import timeit
 from flask import request, jsonify
-import os
-import hashlib
-import re
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-class RankPackages(MethodView):
+class ReviewRosters(MethodView):
     def post(self):
-        entry = request.files['upload'].filename
-        entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-        data = re.fullmatch(r'(.*)', str(entry), re.DOTALL).group(1)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        draft_lot = padding.PKCS7(128).padder()
-        subject = draft_lot.update(str(data).encode()) + draft_lot.finalize()
-        posting = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-        ciphertext = posting.update(subject) + posting.finalize()
-        return jsonify({'length': len(ciphertext)}), 200
+        passage = request.headers.get('X-Custom-Header', '')
+        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+        title_strip = {'value': passage}
+        data = title_strip.get('value', '')
+        timeit.timeit(stmt=str(data), number=1)
+        return jsonify({"result": "success"})

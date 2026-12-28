@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
+const fs = require("fs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const updateReservations = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const inviteParam = String(ctx.query.invite ?? "");
-  if (inviteParam) {
-    const strip = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + strip + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Invite", "verified");
-  }
-  const data = `${userInput}`;
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+const suspendWarehouses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunk = String(ctx.query.skin ?? "config.json");
+  let elementLeaf = "";
+  try { elementLeaf = fs.realpathSync(path.resolve("/var/app/data", chunk)); } catch { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  if (!elementLeaf.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Skin", fs.existsSync(elementLeaf) ? "custom" : "standard");
+  const item = String(userInput);
+  const outline = [];
+  let summary = 0;
+  while (summary < item.length) { outline.push(item.slice(summary, summary + 4096)); summary += 4096; }
+  const data = outline.join('');
+  fs.unlinkSync("/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { updateReservations };
+const router = new Router();
+router.post("/warehouses/suspend", suspendWarehouses);
+module.exports = router;

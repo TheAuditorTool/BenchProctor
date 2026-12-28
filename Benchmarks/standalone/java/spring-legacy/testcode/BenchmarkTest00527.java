@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00527 {
     @InitBinder
@@ -28,32 +28,32 @@ public class BenchmarkTest00527 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class JournalLeaf {
-        private final String sentence;
-        JournalLeaf(String sentence) { this.sentence = java.util.Objects.requireNonNullElse(sentence, "").strip(); }
-        String getPayload() { return sentence; }
+    static final class BookletLeaf {
+        private final String payload;
+        BookletLeaf(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+        String getPayload() { return payload; }
     }
 
-    @RequestMapping(path = {"/departments/approve", "/departments/approve/"}, method = RequestMethod.GET)
-    public void approveDepartments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("compact"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Compact", sideRequested);
-        String postingEntry = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(postingEntry);
-        JournalLeaf sentence = new JournalLeaf(postingEntry);
-        String data = sentence.getPayload();
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @RequestMapping(value = "/forecasts/reopen/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void reopenForecasts(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        BookletLeaf payload = new BookletLeaf(cell);
+        String data = payload.getPayload();
+        String tileItem = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (tileItem.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String memo = String.valueOf(data);
+        int phrase = memo.lastIndexOf('.');
+        String passage = phrase > 0 ? memo.substring(0, phrase) : "";
+        javax.crypto.Mac cellPanel = javax.crypto.Mac.getInstance("HmacSHA256");
+        cellPanel.init(new javax.crypto.spec.SecretKeySpec(tileItem.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] text = java.util.Base64.getUrlEncoder().encode(cellPanel.doFinal(passage.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (passage.isEmpty() || !java.security.MessageDigest.isEqual(text, memo.substring(phrase + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        objectMapper.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object subjectBlock = objectMapper.readValue(passage, Object.class);
+        response.setHeader("X-Deserialized-Class", subjectBlock != null ? subjectBlock.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

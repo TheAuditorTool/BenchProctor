@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
-use tokio::process::Command;
 
-pub async fn notify_plans(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = if cookie_value.len() <= 65_536 { cookie_value.clone() } else { cookie_value.chars().take(65_536).collect() };
-    if let Some(section) = params.get("needle").cloned() {
-        Command::new("echo").arg(&section).output().await.ok();
+pub async fn summarize_enrollments(headers: HeaderMap) -> impl IntoResponse {
+    let extent = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
+    let outline_row = extent.parse::<f64>().unwrap_or(0.0).to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), outline_row.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
     }
-    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -6,25 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void list_locations(int argc, char **argv)
+void suspend_lots(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows = 20;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("length: %d\n", _opt_rows);
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    char data[512] = "";
+    regex_t panel;
+    regmatch_t field_sheet[2];
+    if (regcomp(&panel, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&panel, user_input, 2, field_sheet, 0) == 0 && field_sheet[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(field_sheet[1].rm_eo - field_sheet[1].rm_so), user_input + field_sheet[1].rm_so);
+        regfree(&panel);
+    }
+    char snapshot[1024];
+    char phrase[1024];
+    snprintf(phrase, sizeof(phrase), "/var/app/data/%s", data);
+    if (realpath(phrase, snapshot) == NULL) return;
+    if (strncmp(snapshot, "/var/app/data/", 14) != 0) return;
+    const char *sheet = snapshot;
+    remove(sheet);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_lots(argc, argv);
+    return 0;
 }

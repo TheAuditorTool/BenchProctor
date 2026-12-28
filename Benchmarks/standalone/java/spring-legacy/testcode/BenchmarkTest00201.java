@@ -38,25 +38,21 @@ public class BenchmarkTest00201 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    static final class BookletBlock {
-        private final String payload;
-        BookletBlock(String payload) { this.payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-        String getPayload() { return payload; }
-    }
-    private static final class BookletBatch {
-        static final javax.persistence.EntityManagerFactory FACTORY = javax.persistence.Persistence.createEntityManagerFactory("appPU");
-    }
 
-    @PostMapping(value = {"/fulfillments/reserve", "/fulfillments/reserve/"}, consumes = "application/xml")
-    public void reserveFulfillments(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        BookletBlock payload = new BookletBlock(subject);
-        String data = payload.getPayload();
-        javax.persistence.EntityManager captionColumn = BookletBatch.FACTORY.createEntityManager();
-        UserEntity topic = captionColumn.find(UserEntity.class, Integer.valueOf(data));
-        String clause = topic.getName();
-        response.setHeader("X-Account-Name", clause);
+    @GetMapping({"/itineraries/merge", "/itineraries/merge/"})
+    public void mergeItineraries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = authorization != null ? authorization : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        java.util.Map<String, String> blockSlip = java.util.Map.of("value", fragment);
+        String data = blockSlip.getOrDefault("value", "");
+        byte[] extentRow = new byte[32];
+        new java.security.SecureRandom().nextBytes(extentRow);
+        String pageEntry = org.apache.commons.codec.binary.Hex.encodeHexString(extentRow);
+        try (java.sql.PreparedStatement sectionGroup = connection.prepareStatement("UPDATE users SET token_hash = ? WHERE email = ?")) {
+            sectionGroup.setString(1, pageEntry);
+            sectionGroup.setString(2, data);
+            sectionGroup.executeUpdate();
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

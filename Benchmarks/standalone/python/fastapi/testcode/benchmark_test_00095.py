@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from pydantic import create_model
+from lxml import etree
+from fastapi.responses import JSONResponse
+import base64
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/locations/split", methods=["POST"])
-async def split_locations(request: Request):
-    posting = request.headers.get('x-custom-header', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    strip_stack = {'value': posting}
-    data = strip_stack.get('value', '')
-    requested = request.query_params.get('notes', '')
-    if requested:
-        checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-        requested = os.path.exists(checked_path)
-    os.unlink('/var/app/data/' + str(data))
-    return {"updated": True, "notes": requested}
+@router.post("/summarize")
+async def summarize_contacts(request: Request):
+    text = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    clause_panel = str(text).split(',')
+    data = ' '.join(clause_panel)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

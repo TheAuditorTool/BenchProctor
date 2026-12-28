@@ -2,35 +2,35 @@
 package testcode
 
 import (
-	"html"
-	"log"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func ApproveDeliveries(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("X-Previous")
-	if draft == "" {
-		draft = "/account/settings"
+func PlanVisits(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	if !strings.HasPrefix(draft, "/") || strings.HasPrefix(draft, "//") || strings.ContainsRune(draft, '\\') || strings.IndexFunc(draft, func(stripExtent rune) bool { return stripExtent <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request previous=%s", draft)
-	userID := r.URL.Query().Get("id")
-	data, _ := strings.CutPrefix(userID, "\ufeff")
-	section := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	card, segment := section[data]
-	if !segment {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	posting, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(card) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
-}
-
-func registerApproveDeliveries(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /deliveries/approve", func(w http.ResponseWriter, r *http.Request) { ApproveDeliveries(w, r) })
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(posting))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

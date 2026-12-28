@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
 #include "httplib.h"
 
-struct FolioStack { virtual std::string compose_strip() const = 0; virtual ~FolioStack() = default; };
-struct LogbookPage : FolioStack { std::string block; explicit LogbookPage(const std::string &block_item) : block(block_item) {} std::string compose_strip() const override { return block; } };
-
-void unlock_collections(const httplib::Request &req, httplib::Response &res)
+void notify_deposits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    LogbookPage extent(user_input);
-    const FolioStack &posting = extent;
-    std::string data = posting.compose_strip();
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.body;
+    std::string::size_type detail = user_input.size();
+    while (detail > 0 && (user_input[detail - 1] == ' ' || user_input[detail - 1] == '\t')) --detail;
+    std::string data = user_input.substr(0, detail);
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *remark_part = static_cast<char *>(std::malloc(_keep + 1));
+    if (remark_part == nullptr) { std::free(_p); return; }
+    std::memcpy(remark_part, _p, _keep);
+    remark_part[_keep] = '\0';
+    std::free(_p);
+    std::cout.write(remark_part, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(remark_part);
     res.set_content("ok", "text/plain");
+}
+
+void register_notify_deposits(httplib::Server &svr)
+{
+    svr.Post("/deposits/notify", [](const httplib::Request &req, httplib::Response &res) { notify_deposits(req, res); });
 }

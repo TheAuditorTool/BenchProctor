@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import Handlebars from "handlebars";
 
-const reopenEvents = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const extendItem = (topic: string): string => topic.trim();
-  const data: string = extendItem(userInput);
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  res.json({ accepted: true });
+const submitContacts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const page = Handlebars.compile('<div class="bio">{{bio}}</div>')({ bio: data });
+  res.send(page);
 }
 
-export default reopenEvents;
+export default submitContacts;

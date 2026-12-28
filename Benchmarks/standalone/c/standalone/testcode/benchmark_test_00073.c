@@ -6,29 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
 #include <regex.h>
 
-void duplicate_appointments(int argc, char **argv)
+void track_projects(int argc, char **argv)
 {
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
     const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_fmt[512];
-    size_t _opt_w = 0;
-    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
-    _opt_fmt[_opt_w] = '\0';
-    printf(_opt_fmt);
-    printf("\n");
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t listing;
-    regmatch_t column_piece[2];
-    if (regcomp(&listing, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&listing, user_input, 2, column_piece, 0) == 0 && column_piece[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(column_piece[1].rm_eo - column_piece[1].rm_so), user_input + column_piece[1].rm_so);
-        regfree(&listing);
+    regex_t summary;
+    const char *listing_line = "config";
+    if (regcomp(&summary, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&summary, _opt, 0, NULL, 0) == 0) listing_line = _opt;
+        regfree(&summary);
     }
-    static const char *const sheet[] = { "Notice: %s", "Hinweis: %s" };
-    const char *extent = getenv("APP_LOCALE");
-    const char *phrase = sheet[extent != NULL && strncmp(extent, "de", 2) == 0];
-    printf(phrase, data);
-    printf("\n");
+    printf("showing region %s\n", listing_line);
+    char *subject = NULL;
+    double note_card = strtod(data, &subject);
+    if (subject == data) return;
+    char topic_leaf[32];
+    snprintf(topic_leaf, sizeof(topic_leaf), "%g", note_card);
+    const char *chunk_unit = topic_leaf;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", chunk_unit);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    track_projects(argc, argv);
+    return 0;
 }

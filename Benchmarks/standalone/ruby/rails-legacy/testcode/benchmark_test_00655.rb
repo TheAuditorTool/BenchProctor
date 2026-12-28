@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class FinalizeContractsController < ApplicationController
+class TallyMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,11 @@ class FinalizeContractsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_contracts
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = "#{user_input}"
-    peer_field_value = (request.query_parameters[:template] || "index.html").to_s
-    peer_checked_path = "/var/app/data/" + File.basename(peer_field_value)
-    File.write("/var/uploads/" + data, "data")
-    render json: { status: "ok", template: File.file?(peer_checked_path) }
+  def tally_milestones
+    user_input = request.body.read
+    heading = user_input.split(',')
+    data = heading.join(' ')
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { output: output }
   end
 end

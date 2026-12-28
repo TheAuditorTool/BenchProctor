@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
+const express = require("express");
 
-async function scheduleEvents(req, res) {
-  const userInput = req.body || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const phrase = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (phrase) {
-    const sampleTile = phrase[1];
-    res.json({ domain: sampleTile }); return;
-  } else { res.status(400).json({ error: "not an email address" }); return; }
+async function unlockTrips(req, res) {
+  const requestValue = req.body?.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = [];
+  for (const titleRow of String(userInput).split(',')) { if (titleRow !== '') { sentence.push(titleRow); } }
+  const data = sentence.join(',');
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/events/schedule").post(scheduleEvents);
-};
+const router = express.Router();
+router.post("/unlock", unlockTrips);
+module.exports = router;

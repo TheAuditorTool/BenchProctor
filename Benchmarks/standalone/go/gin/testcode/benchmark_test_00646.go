@@ -2,22 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
-	"os"
+	"context"
+	"net/http"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type RescheduleVendorsHandler struct{}
-
-func (RescheduleVendorsHandler) handle(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func PrioritizeTrainings(c *gin.Context) {
+	heading := c.Request.Header.Values("X-Tag")
+	var recordLot string
+	if len(heading) > 0 {
+		recordLot = heading[0]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	os.Remove("/var/app/data/" + graphqlVar)
-	c.JSON(200, gin.H{"code": "OK"})
+	_ = validator.New().Var(recordLot, "omitempty")
+	column := context.WithValue(context.Background(), ctxKey("request_value"), recordLot)
+	data, _ := column.Value(ctxKey("request_value")).(string)
+	textPanel := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(textPanel) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(textPanel) + ">; rel=\"self\"")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	}
 }

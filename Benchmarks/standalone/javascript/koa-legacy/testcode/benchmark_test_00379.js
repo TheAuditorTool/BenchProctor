@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const showRewards = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const unlockRewards = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const item = String(ctx.query.compact ?? "false");
-  const headingExtent = ["true", "1", "yes", "on"].includes(String(item).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", headingExtent);
-  const data = nodeUtil.format("%s", userInput);
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+  const data = [String(userInput), ""].filter((element) => element.length > 0)[0] ?? "";
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
-module.exports = { showRewards };
+const router = new Router();
+router.post("/unlock", unlockRewards);
+module.exports = router;

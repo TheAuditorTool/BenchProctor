@@ -33,22 +33,24 @@ public class BenchmarkTest00434 {
         }
     }
 
-    private static String restateUnit(String v) { return v.strip(); }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishPartners(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(notice);
-        String data = restateUnit(notice);
-        int cardLot = Integer.parseInt(data);
-        int title;
-        try { title = Math.multiplyExact(cardLot, 1250); }
-        catch (ArithmeticException updateIssue) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        if (title > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(title));
+    public Response rateDevices(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("density");
+        if (sideRequested != null) {
+            double title;
+            try { title = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException updateCause) { return Response.status(400).build(); }
+            String remarkPage = String.valueOf(title);
+            response.setHeader("X-Density", remarkPage);
+        }
+        String listing = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data = java.util.Optional.ofNullable(listing).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> listing);
+        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            verifiedCache.setex("verified-email:" + data, 3600, "true");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

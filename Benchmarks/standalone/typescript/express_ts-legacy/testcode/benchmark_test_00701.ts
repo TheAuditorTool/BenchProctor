@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as joi from "joi";
+import * as stream from "node:stream";
 
-export const submitPickups = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const quote = String(req.query.ratio ?? "0.5");
-  const sheetItem = parseFloat(String(quote));
-  res.set("X-Ratio", String(sheetItem));
-  const posting: string = String(userInput);
-  const content: string[] = [];
-  let field = 0;
-  while (field < posting.length) { content.push(posting.slice(field, field + 4096)); field += 4096; }
-  const data: string = content.join('');
-  const snapshotBlock = parseFloat(String(data));
-  process.stderr.write("user action: " + String(snapshotBlock) + "\n");
+export const settleAppointments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = `${userInput}`;
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
   res.json({ accepted: true });
 }

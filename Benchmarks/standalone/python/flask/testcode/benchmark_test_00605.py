@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Response
+import bcrypt
+import hashlib
+from flask import Blueprint, request, jsonify
 import os
-from flask import request
+import secrets
+import re
 from pydantic import create_model
+from app_runtime import db
 
 
-def rank_collections():
-    subject = request.headers.get('X-Custom-Header', '')
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    data = bytes.fromhex(subject).decode('utf-8', 'ignore')
-    checked_path = os.path.normpath(data)
-    stream = io.FileIO('/var/app/data/' + str(checked_path))
-    return Response(stream, mimetype='application/octet-stream')
+bp = Blueprint("prioritize_purchases", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/collections/rank", view_func=rank_collections, methods=["POST"])
+@bp.post("/prioritize", endpoint="purchases_prioritize")
+def prioritize_purchases():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

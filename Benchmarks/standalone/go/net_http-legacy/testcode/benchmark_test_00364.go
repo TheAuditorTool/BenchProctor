@@ -3,26 +3,37 @@ package testcode
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyDeposits(w http.ResponseWriter, r *http.Request) {
+type ResumeTasksHandler struct{}
+
+func (ResumeTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	theme := r.Header.Get("X-Theme")
-	if theme == "" {
-		theme = "classic"
-	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	posting := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(posting)
-	var subjectStack bytes.Buffer
-	subjectStack.WriteString(posting)
-	data := subjectStack.String()
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var segment bytes.Buffer
+	segment.WriteString(authHeader)
+	data := segment.String()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerResumeTasks(serveMux *http.ServeMux) {
+	serveMux.Handle("/tasks/resume", ResumeTasksHandler{})
 }

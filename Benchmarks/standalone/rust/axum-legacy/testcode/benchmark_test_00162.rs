@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use tokio::process::Command;
+use std::collections::HashMap;
 
-pub async fn restore_appointments(headers: HeaderMap) -> impl IntoResponse {
-    let heading = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match heading.chars().next() { Some(_) => heading.clone(), None => "default".to_string() };
-    static ROSTER_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !ROSTER_FIELD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
+pub async fn rank_registrations(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(note) = params.get("label").cloned() {
+        static MOTIF_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct RegisterPage<'a> { #[validate(regex(path = *MOTIF_ITEM))] value: &'a str }
+        if validator::Validate::validate(&RegisterPage { value: &note }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("label set to {}", note);
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let note_slip = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = match note_slip.chars().next() { Some(_) => note_slip.clone(), None => "default".to_string() };
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const jsYaml = require("js-yaml");
 
-async function splitMilestones(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((sample) => sample.trim()).join(",");
-  const recordCount = parseInt(String(data), 10);
-  const table = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: table.byteLength }); return;
+async function approveDeposits(req, res) {
+  const userInput = req.headers.accept || "";
+  const partItem = [];
+  const prepareLot = (pageLine) => { partItem.push(pageLine); };
+  String(userInput).split("\n").forEach(prepareLot);
+  const data = partItem.join("\n");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = (app) => {
-  app.route("/milestones/split").post((req, res, next) => splitMilestones(req, res).catch(next));
-};
+module.exports = { approveDeposits };

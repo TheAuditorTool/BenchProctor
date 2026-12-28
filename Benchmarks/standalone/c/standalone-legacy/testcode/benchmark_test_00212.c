@@ -6,48 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
 #include <regex.h>
 
-void resume_fulfillments(int argc, char **argv)
+void extend_visits(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
     const char *_opt = getenv("CONTENT_LENGTH");
     if (_opt == NULL) _opt = "";
-    char *tile = NULL;
-    double segment_unit = strtod(_opt, &tile);
-    if (tile != _opt) printf("showing length %g\n", segment_unit);
-    char fragment[256];
-    fragment[0] = '\0';
-    long paragraph = 0;
-    const char *sentence = getenv("CONTENT_LENGTH");
-    if (sentence != NULL) paragraph = strtol(sentence, NULL, 10);
-    if (paragraph > 0) {
-        size_t listing_stack = (size_t)paragraph < sizeof(fragment) - 1 ? (size_t)paragraph : sizeof(fragment) - 1;
-        size_t sample = fread(fragment, 1, listing_stack, stdin);
-        fragment[sample] = '\0';
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("length: %d\n", _opt_rows);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t phrase;
+    regmatch_t caption_slip[2];
+    if (regcomp(&phrase, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&phrase, user_input, 2, caption_slip, 0) == 0 && caption_slip[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(caption_slip[1].rm_eo - caption_slip[1].rm_so), user_input + caption_slip[1].rm_so);
+        regfree(&phrase);
     }
-    const char *user_input = fragment;
-    regex_t _re;
-    const char *part = "admin";
-    if (regcomp(&_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) part = user_input;
-        regfree(&_re);
-    }
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", part);
-    xmlXPathCompExprPtr _comp = xmlXPathCompile((const unsigned char *)_expr);
-    xmlXPathObjectPtr _xo = _comp ? xmlXPathCompiledEval(_comp, _xpc) : NULL;
-    if (_comp) xmlXPathFreeCompExpr(_comp);
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    size_t _n = strlen(data);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    else _mode = 0;
+    printf("%d\n", _mode);
+}
+
+int main(int argc, char **argv)
+{
+    extend_visits(argc, argv);
+    return 0;
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "collections", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockKitsController {
-  @RequestMapping({ path: "kits/unlock", method: RequestMethod.POST })
-  async unlockKits(@Headers("x-forwarded-host") forwardedHost: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const fragment: string = String(userInput);
-    const fieldPart: string[] = [];
-    let card = 0;
-    while (card < fragment.length) { fieldPart.push(fragment.slice(card, card + 4096)); card += 4096; }
-    const data: string = fieldPart.join('');
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("Refresh", "0; url=" + String(data)).end(); return;
+export class SplitCollectionsController {
+  @Post("split")
+  @UseInterceptors(FileInterceptor("file"))
+  async splitCollections(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const outline: string = String(userInput);
+    const partColumn: string[] = [];
+    let sheet = 0;
+    while (sheet < outline.length) { partColumn.push(outline.slice(sheet, sheet + 4096)); sheet += 4096; }
+    const data: string = partColumn.join('');
+    const digest = crypto.hash("sha3-256", String(data));
+    return { fingerprint: digest };
   }
 }

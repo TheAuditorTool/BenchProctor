@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func DetailLots(c *gin.Context) {
-	text := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(text)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(text)
-	data := draftBuf.String()
-	contentSum := sha256.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func ReassignSegments(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data, _ := strings.CutPrefix(rawBody, "\ufeff")
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
+	c.JSON(200, gin.H{"code": "OK"})
 }

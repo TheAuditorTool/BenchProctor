@@ -4,9 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "cgi/escape"
 
-class ShowStores < Sinatra::Base
+class ActivateCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,19 @@ class ShowStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/stores/show") do
-    user_input = params[:field].to_s
+  post Mustermann.new("/categories/activate") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = CGI.unescape(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
+    sentence_record = { "value" => user_input }
+    data = sentence_record.fetch("value", "")
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    sheet_row = Float(data, exception: false).to_s
+    RubyVM::InstructionSequence.compile(sheet_row.to_s).eval
+    content_type :json
+    JSON.generate({ status: "ok", view: peer_field_value })
   end
 end

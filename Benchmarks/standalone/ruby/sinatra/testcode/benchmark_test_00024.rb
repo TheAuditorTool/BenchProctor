@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "sequel"
 
-class RescheduleSurveys < Sinatra::Base
-  enable :logging
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TransferEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +20,13 @@ class RescheduleSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/surveys/reschedule") do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    cell = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%\-]+\z/) }
-    unless cell.call(value: user_input.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    logger.info("Action: " + user_input)
+  post Mustermann.new("/enrollments/transfer") do
+    user_input = request.env["HTTP_HOST"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    documents = DB[:documents].where(id: data.to_i)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ removed: removed })
   end
 end

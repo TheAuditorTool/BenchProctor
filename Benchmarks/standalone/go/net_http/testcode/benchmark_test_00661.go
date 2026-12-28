@@ -3,39 +3,23 @@ package testcode
 
 import (
 	"fmt"
-	"math/bits"
 	"net/http"
+	"os/exec"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveRewards(w http.ResponseWriter, r *http.Request) {
-	part := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(part)
-	var data string
-	if len(part) > 0 {
-		data = part
-	} else {
-		data = "default"
+func SummarizeEvents(w http.ResponseWriter, r *http.Request) {
+	element := r.FormValue("field")
+	_ = validator.New().Var(element, "omitempty")
+	data := fmt.Sprintf("%.65536s", element)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	var orderTotal uint32
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			http.Error(w, "invalid quantity", http.StatusBadRequest)
-			return
-		}
-		var passageItem uint32
-		orderTotal, passageItem = bits.Add32(orderTotal, lineQty, 0)
-		if passageItem != 0 {
-			http.Error(w, "order total too large", http.StatusBadRequest)
-			return
-		}
-	}
-	RespondJSON(w, http.StatusOK, map[string]uint32{"order_total": orderTotal})
-}
-
-func registerApproveRewards(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /rewards/approve", func(w http.ResponseWriter, r *http.Request) { ApproveRewards(w, r) })
+	w.Write(usage)
 }

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as zod from "zod";
+import { Router } from "express";
 
-export const reserveUnits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveUnits"])).rows[0]?.value ?? "");
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (loadError) { data = userInput; }
-  const quantities = String(data).split(",").map(Number);
-  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  res.json({ total }); return;
+const batchAccounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((postingLeaf) => postingLeaf.length > 0)[0] ?? "";
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (profile && profile.address && typeof profile.address.city === "string") {
+    const city = profile.address.city.toUpperCase();
+    res.json({ city }); return;
+  } else { res.status(422).json({ error: "address missing" }); return; }
 }
 
-export const storeReserveUnits = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveUnits", draft]);
-  res.json({ saved: true });
-};
+const router = Router();
+router.post("/batch", batchAccounts);
+export default router;

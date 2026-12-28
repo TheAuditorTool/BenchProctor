@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
+require "rexml/document"
 
-class ScheduleSeasonsController < ApplicationController
+class HoldRentalsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,19 @@ class ScheduleSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_seasons
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def hold_rentals
+    user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
+    remark_group = { value: user_input.to_s }
+    data = remark_group[:value]
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    token = [OpenSSL::Random.random_bytes(18)].pack("m0").tr("+/", "-_")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    caption_piece = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + caption_piece.to_s + "']")
+    render json: { tag: peer_field_value, found: !account.nil? }
   end
 end

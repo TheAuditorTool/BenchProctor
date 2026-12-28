@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import json
+import ldap
+import re
+import os
+import jsonschema
 
 
-def update_suppliers(request):
-    listing = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    def prepare_extent(detail_item):
-        return detail_item.strip()
-    data = prepare_extent(listing)
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return JsonResponse({"saved": True})
+def prepare_extent(detail):
+    def unfold_piece():
+        return detail.strip()
+    return unfold_piece
 
-
-urlpatterns = [
-    path("suppliers/update", update_suppliers, name="suppliers-update"),
-]
+class HoldVouchers(View):
+    def post(self, request, path_param):
+        notice_row = path_param
+        _request_doc = {'value': notice_row}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        notice_row = _request_doc['value']
+        item = prepare_extent(notice_row)
+        data = item()
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return JsonResponse({"saved": True})

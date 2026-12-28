@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankDonationsController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankDonations(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const card = zod.z.string().safeParse(requestValue);
-    const userInput = card.success ? card.data : requestValue;
-    const draftLeaf = String(userInput);
-    const note = Object.freeze({ payload: draftLeaf, size: Buffer.byteLength(draftLeaf) });
-    if (note.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = note.payload;
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class ConfirmRegistrationsController {
+  @RequestMapping({ path: "registrations/confirm", method: RequestMethod.POST })
+  async confirmRegistrations(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.format("%s", userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const captionItem = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, headingPart] = String(data).split(".");
+    const opener = crypto.createDecipheriv("chacha20-poly1305", captionItem, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+    opener.setAuthTag(Buffer.from(headingPart, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }
-
-@Module({ controllers: [RankDonationsController] })
-export class RankDonationsModule {}

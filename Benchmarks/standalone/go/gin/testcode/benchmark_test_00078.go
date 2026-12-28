@@ -2,44 +2,85 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SuspendSegments(c *gin.Context) {
-	strip := c.Request.Header.Values("X-Tag")
-	var clauseBatch string
-	if len(strip) > 0 {
-		clauseBatch = strip[0]
+type UnlockRostersHandler struct{}
+
+func (UnlockRostersHandler) handle(c *gin.Context) {
+	column := c.Param("id")
+	_, _ = bson.Marshal(bson.M{"value": column})
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		partSheet := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(snapshotField *jwt.Token) (interface{}, error) {
+			deviceSecret := partSheet[fmt.Sprint(snapshotField.Header["kid"])]
+			if deviceSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(deviceSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	_ = validator.New().Var(clauseBatch, "omitempty")
-	passage := strings.Split(clauseBatch, ",")
-	for i, field := range passage {
-		passage[i] = strings.TrimSpace(field)
-	}
-	data := strings.Join(passage, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+	tokenParts := strings.SplitN(column, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	headingItem, err := os.ReadFile("/etc/app/keys/issuer.pub")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	extentPiece, _ := pem.Decode(headingItem)
+	if extentPiece == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	slotTile, err := x509.ParsePKIXPublicKey(extentPiece.Bytes)
+	textPanel, stripLot := slotTile.(*rsa.PublicKey)
+	if err != nil || !stripLot {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	detailRow, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	recordTile := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(textPanel, crypto.SHA256, recordTile[:], detailRow); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

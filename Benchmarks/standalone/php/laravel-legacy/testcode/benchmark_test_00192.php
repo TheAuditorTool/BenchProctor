@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReconcilePortfoliosController
+class ResumeAddressesController
 {
-    public function __invoke(Request $request)
+    public function resumeAddresses(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $content = " \t";
-        $data = implode("\n", array_map(function (string $quotePage) use ($content): string { return rtrim($quotePage, $content); }, explode("\n", (string) $userInput)));
-        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->getContent();
+        $payload = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $payload->value();
+        $peerField = (string) $request->header('X-Weight', '2');
+        $peerProcessed = (float)$peerField;
+        session(['last_weight' => $peerProcessed]);
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

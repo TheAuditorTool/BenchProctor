@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ReconcileCartsController
+#[Route('/purchases/close', methods: ['POST'])]
+class ClosePurchasesController
 {
-    #[Route(path: '/carts/reconcile', name: 'carts_reconcile', methods: ['POST'])]
-    public function reconcileCarts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $topic = (int) $data;
+        $cardPiece = $topic * 1999;
+        if (!is_int($cardPiece)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        return new JsonResponse(['line_total_cents' => $cardPiece], 200);
     }
 }

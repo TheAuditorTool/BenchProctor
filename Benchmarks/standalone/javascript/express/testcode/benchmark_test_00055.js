@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const https = require("https");
+const nodeUtil = require("util");
 
-async function scheduleSubscriptions(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const remark = String(req.query.feed ?? "status");
-  const clauseLeaf = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const topic = clauseLeaf.get(String(remark));
-  if (topic === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Feed", topic);
-  const segment = new Map([["value", String(userInput)]]);
-  const data = segment.get("value") ?? "";
-  const content = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  const outlineStack = { method: "get", url: String(content), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outlineStack);
+async function listDiscounts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:listDiscounts"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
   res.json({ done: true });
 }
 
-module.exports = { scheduleSubscriptions };
+async function storeListDiscounts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:listDiscounts", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/discounts/list").post(listDiscounts);
+  app.route("/discounts/list/draft").post(storeListDiscounts);
+};

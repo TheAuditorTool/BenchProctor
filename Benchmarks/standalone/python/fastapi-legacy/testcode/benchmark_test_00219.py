@@ -1,32 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import os
-import secrets
-import jsonschema
+import jwt
 from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def update_locations(request: Request, req: UserInput):
-    requested = request.query_params.get('pin', '')
+
+@router.post("/plan")
+async def plan_devices(request: Request):
+    requested = request.query_params.get('consent', '')
     if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    if json_value:
-        data = json_value
-    else:
-        data = ''
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+    paragraph = request.headers.get('accept', '')
+    chunk_field = 'json' if str(paragraph).lstrip().startswith('{') else 'text'
+    match chunk_field:
+        case 'json':
+            data = str(paragraph).strip()
+        case _:
+            data = str(paragraph)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

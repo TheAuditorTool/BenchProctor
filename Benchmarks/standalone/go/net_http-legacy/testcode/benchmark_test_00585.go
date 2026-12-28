@@ -3,41 +3,41 @@ package testcode
 
 import (
 	"context"
-	"crypto/cipher"
-	"crypto/des"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"encoding/hex"
+	"math/big"
 	"net/http"
-	"os"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ActivateBatches(w http.ResponseWriter, r *http.Request) {
+func BatchAddresses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var item struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&item)
-	memoTile := item.Variables["input"]
-	_ = jwt.MapClaims{"value": memoTile}
-	caption := context.WithValue(context.Background(), ctxKey("request_value"), memoTile)
-	data, _ := caption.Value(ctxKey("request_value")).(string)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	card, err := des.NewTripleDESCipher(keyHash[:24])
+	listing := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": listing}
+	captionPage := context.WithValue(context.Background(), ctxKey("request_value"), listing)
+	data, _ := captionPage.Value(ctxKey("request_value")).(string)
+	row, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	summary := make([]byte, des.BlockSize)
-	rand.Read(summary)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(card, summary).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(summary, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	apiToken := row.Text(36)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

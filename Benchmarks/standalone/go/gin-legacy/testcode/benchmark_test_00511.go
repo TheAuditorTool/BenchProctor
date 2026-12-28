@@ -2,38 +2,42 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/crypto/pbkdf2"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdatePlans(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	var data string
-	if authHeader != "" {
-		data = authHeader
+func ReassignWarehouses(c *gin.Context) {
+	var tile struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if pin := c.GetHeader("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
+	json.NewDecoder(c.Request.Body).Decode(&tile)
+	detailTile := tile.Variables["input"]
+	_ = jwt.MapClaims{"value": detailTile}
+	portionBatch := context.WithValue(context.Background(), ctxKey("request_value"), detailTile)
+	data, _ := portionBatch.Value(ctxKey("request_value")).(string)
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var notePanel int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&notePanel)
+		if notePanel == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	topic, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(topic))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

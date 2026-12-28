@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const rankCoupons = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const reviewGrants = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
   const Ajv = require("ajv");
-  const posting = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(posting);
-  const userInput = posting.value;
-  const postingSlip = String(ctx.query.currency ?? "eur");
-  ctx.append("Set-Cookie", "currency=" + encodeURIComponent(String(postingSlip)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(userInput), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cellCard = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = cellCard.value;
+  const stripSheet = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  process.stderr.write("user action: " + String(stripSheet) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { rankCoupons };
+module.exports = { reviewGrants };

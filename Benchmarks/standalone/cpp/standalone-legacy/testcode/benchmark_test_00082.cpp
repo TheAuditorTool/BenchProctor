@@ -2,14 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
-#include <algorithm>
-#include <random>
-#include <functional>
+#include <openssl/rand.h>
 #include <cctype>
 
-void resume_claims(int, char **)
+struct BulletinStack { virtual std::string gather_card() const = 0; virtual ~BulletinStack() = default; };
+struct CasebookCard : BulletinStack { std::string panel; explicit CasebookCard(const std::string &chunk_field) : panel(chunk_field) {} std::string gather_card() const override { return panel; } };
+
+void summarize_guests(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -21,12 +21,17 @@ void resume_claims(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto sheet = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = sheet(user_input);
-    std::string part_panel = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    std::default_random_engine cell(static_cast<unsigned>(std::time(nullptr)));
-    std::shuffle(part_panel.begin(), part_panel.end(), cell);
-    std::string item = part_panel.substr(0, 10);
+    CasebookCard subject(user_input);
+    const BulletinStack &caption = subject;
+    std::string data = caption.gather_card();
+    unsigned long long _token;
+    if (RAND_priv_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) return;
     for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << item << std::endl;
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    summarize_guests(argc, argv);
+    return 0;
 }

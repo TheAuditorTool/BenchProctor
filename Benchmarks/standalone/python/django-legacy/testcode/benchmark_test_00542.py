@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import numpy as np
+from app_runtime import db
 
 
-def detail_balances(request):
-    memo = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    excerpt_lot = [int(column) for column in str(memo).split(',')]
-    posting = sum(excerpt_lot)
-    if not -2147483648 <= posting <= 2147483647:
-        return JsonResponse({'error': 'total too large'}, status=400)
-    part = np.add.reduce(np.array(excerpt_lot, dtype=np.int64), dtype=np.int64)
-    return JsonResponse({'total': int(part)}, status=200)
-
-
-urlpatterns = [
-    path("balances/detail", detail_balances, name="balances-detail"),
-]
+def resume_inspections(request):
+    requested = request.GET.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['scope'] = requested
+    clause = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = [item for item in [clause, None] if item is not None][0]
+    if request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

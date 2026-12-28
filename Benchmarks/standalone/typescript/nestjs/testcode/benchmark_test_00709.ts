@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,24 +21,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller()
 @UseFilters(FailureFilter)
-export class HoldWarrantiesController {
-  @RequestMapping({ path: "hold", method: RequestMethod.POST })
-  async holdWarranties(@Body("field") field: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const phrase = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(phrase))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", phrase);
-    const data = nodeUtil.format("%s", userInput);
-    const contentSlip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    process.stderr.write("user action: " + String(contentSlip) + "\n");
-    return { created: true };
+export class PublishContactsController {
+  @Post()
+  async publishContacts(@Cookies("session_token") cookieToken: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const sentence = String(userInput);
+    const passageField = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
+    if (passageField.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = passageField.payload;
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
 
-@Module({ controllers: [HoldWarrantiesController] })
-export class HoldWarrantiesModule {}
+@Module({ controllers: [PublishContactsController] })
+export class PublishContactsModule {}

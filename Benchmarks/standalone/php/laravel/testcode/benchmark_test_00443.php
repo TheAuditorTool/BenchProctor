@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SubmitCategoriesController
+class DetailForecastsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $remark = ['value' => $userInput];
-        $data = $remark['value'] ?? '';
-        $segmentExtent = str_replace('../', '', (string) $data);
-        return response()->download('/var/app/data/' . (string)$segmentExtent);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        if ($item === null) { return response()->json(["error" => "not found"], 404); }
+        $price = $item->getAttribute('price');
+        return response()->json(['price' => $price], 200);
     }
 }

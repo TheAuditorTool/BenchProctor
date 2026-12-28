@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ArchiveArticles < Sinatra::Base
-  enable :sessions
+class TrackWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +16,17 @@ class ArchiveArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/archive" do
-    user_input = params[:field].to_s
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.env["HTTP_X_BANNER"] || "https://cdn.railscdn.org/banner.png").to_s
-    segment = URI.parse(peer_field_value.to_s) rescue nil
-    strip_batch = segment.is_a?(URI::HTTP) ? "#{segment.scheme}://#{segment.host}:#{segment.port}" : ""
-    unless strip_batch.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && segment.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+    data = user_input ? user_input : ''
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_banner] = peer_field_value
-    headers["Location"] = data
-    halt 302
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    content_type :json
+    JSON.generate({ exported: true })
   end
 end

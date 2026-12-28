@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class RescheduleBookings < Sinatra::Base
+class RestoreStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,13 @@ class RescheduleBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    peer_field_value = (params[:region] || "north").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+  post "/stores/restore" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |phrase| phrase.provided? && phrase.basic? ? phrase.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    piece_strip = { "value" => user_input }
+    data = piece_strip.fetch("value", "")
+    eval(data)
     content_type :json
-    JSON.generate({ region: peer_field_value, logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

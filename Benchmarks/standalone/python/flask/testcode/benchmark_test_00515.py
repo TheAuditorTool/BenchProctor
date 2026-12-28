@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import request, jsonify
-from flask import session
-import re
-from sqlalchemy import text
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
+import jsonschema
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-def close_reviews():
-    requested = request.args.get('order_by', '')
+def batch_purchases():
+    paragraph = request.cookies.get('session_token', '')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = '%s' % str(paragraph)
+    requested = request.args.get('base', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        session['order_by'] = requested
-    page = request.args.get('id', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    data, field_unit, sentence = str(page).partition('\x00')
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return jsonify({'found': row is not None}), 200
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('base=' + str(requested),))
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return jsonify({"result": "success"})

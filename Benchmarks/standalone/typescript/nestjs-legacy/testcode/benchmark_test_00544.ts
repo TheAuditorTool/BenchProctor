@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as http from "http";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +14,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("guests")
 @UseFilters(FailureFilter)
-export class ConfirmRegistrationsController {
-  @Post(":id")
-  async confirmRegistrations(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const outline = zod.z.string().safeParse(requestValue);
-    const userInput = outline.success ? outline.data : requestValue;
-    const entryTile = userInput;
-    const data = (entryTile && entryTile.length > 0) ? entryTile : 'default';
-    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class ReserveGuestsController {
+  @Post("reserve")
+  async reserveGuests(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = userInput != null ? userInput : '';
+    const summary = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    http.get(summary);
     return { created: true };
   }
 }
-
-@Module({ controllers: [ConfirmRegistrationsController] })
-export class ConfirmRegistrationsModule {}

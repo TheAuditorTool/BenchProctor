@@ -4,12 +4,17 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn batch_vouchers(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct NotebookGroup { value: String }
-    let NotebookGroup { value: data } = NotebookGroup { value: header_value.clone() };
-    let Ok(paragraph) = std::fs::read("/etc/app/tls/ca.pem") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(cell_piece) = reqwest::Certificate::from_pem(&paragraph) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_built_in_root_certs(false).add_root_certificate(cell_piece).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn restore_grants(headers: HeaderMap) -> impl IntoResponse {
+    let sample = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    tokio::task_local! { static PRESET_STACK: String; }
+    let data = PRESET_STACK.scope(sample.clone(), async { PRESET_STACK.with(|value| value.clone()) }).await;
+    let slot_line: Option<String> = std::env::var(data.as_str()).ok();
+    if let Some(value) = slot_line {
+        let _ = value;
+    } else { return (StatusCode::NOT_FOUND, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/grants/restore", axum::routing::post(restore_grants))
 }

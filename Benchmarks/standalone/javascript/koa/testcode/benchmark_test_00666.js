@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
+const zod = require("zod");
 
-const finalizeLots = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const heading = String(userInput);
-  const subjectGroup = [];
-  let detail = 0;
-  while (detail < heading.length) { subjectGroup.push(heading.slice(detail, detail + 4096)); detail += 4096; }
-  const data = subjectGroup.join('');
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-  ctx.body = { username }; return;
+const reviewAgreements = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const excerpt = String(userInput);
+  const contentField = [];
+  let subject = 0;
+  while (subject < excerpt.length) { contentField.push(excerpt.slice(subject, subject + 4096)); subject += 4096; }
+  const data = contentField.join('');
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { finalizeLots };
+module.exports = { reviewAgreements };

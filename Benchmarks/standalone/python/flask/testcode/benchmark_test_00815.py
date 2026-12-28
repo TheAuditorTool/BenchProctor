@@ -1,41 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from sqlalchemy import text
+from flask import Blueprint, redirect
+from flask import request
 from pydantic import create_model
-from app_runtime import db, db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+bp = Blueprint("reassign_reservations", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-bp = Blueprint("finalize_enrollments", __name__)
-
-
-@bp.post("/finalize", endpoint="enrollments_finalize")
-def finalize_enrollments():
-    requested = request.args.get('article', '3')
-    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
-    subject = request.headers.get('Accept', '')
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    parts = str(subject).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-    return jsonify({"result": "success"})
+@bp.post("/reassign", endpoint="reservations_reassign")
+def reassign_reservations():
+    chunk = request.headers.get('Accept', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    def condense_tile(notice_item):
+        yield notice_item
+    data = next(condense_tile(chunk))
+    requested = request.args.get('section', '')
+    if requested:
+        excerpt = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = excerpt.get(str(requested), '/')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
+    excerpt = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = excerpt.get(str(data), '/')
+    return redirect(str(data))

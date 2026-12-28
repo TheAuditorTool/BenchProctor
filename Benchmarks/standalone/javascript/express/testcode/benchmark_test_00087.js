@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const childProcess = require("child_process");
 const joi = require("joi");
 
-async function finalizeArticles(req, res) {
-  const requestValue = req.body?.variables?.input || "";
+async function scheduleAddresses(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  res.json({ name: value }); return;
+  const [data] = String(userInput).split(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ done: true });
 }
 
-module.exports = { finalizeArticles };
+module.exports = { scheduleAddresses };

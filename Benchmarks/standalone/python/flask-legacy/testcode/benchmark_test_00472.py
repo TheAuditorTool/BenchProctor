@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
+import csv
 import re
-from pydantic import create_model
+from flask import request, jsonify
+import jsonschema
+import contextvars
 
 
-@dataclass
-class GazetteCard:
-    payload: str
-    content_type: str = 'text/plain'
+palette_line: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-bp = Blueprint("merge_listings", __name__)
-
-
-@bp.post("/listings/merge")
-def merge_listings():
-    clause = (request.get_json(silent=True) or {}).get('payload', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    part_lot = GazetteCard(payload=clause)
-    data = part_lot.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+def list_inspections():
+    summary = request.headers.get('Accept', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    palette_line.set(summary)
+    data = palette_line.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/inspections/list", view_func=list_inspections, methods=["POST"])

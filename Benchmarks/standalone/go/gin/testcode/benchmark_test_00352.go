@@ -2,42 +2,32 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"io"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockBenefits(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var remark int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&remark)
-		if remark == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+type ShowBalancesHandler struct{}
+
+func (ShowBalancesHandler) handle(c *gin.Context) {
+	channel := c.GetHeader("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	excerptPanel := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": excerptPanel})
-	data, _ := strings.CutPrefix(excerptPanel, "\ufeff")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	part := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": part})
+	elementRow, _ := base64.StdEncoding.DecodeString(part)
+	data := string(elementRow)
+	sessionCookie := &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
 	c.JSON(200, gin.H{"code": "OK"})
 }

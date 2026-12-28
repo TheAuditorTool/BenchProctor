@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-async function batchBookings(req, res) {
-  const userInput = req.params.id || "";
-  const extent = [];
-  const gatherEntry = (segmentSlip) => { extent.push(segmentSlip); };
-  String(userInput).split("\n").forEach(gatherEntry);
-  const data = extent.join("\n");
-  stream.Readable.from([String(data)]).pipe(crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function restoreCredits(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const slot = String(req.query.zone ?? "UTC");
+  const remarkRow = childProcess.execFileSync("echo", [slot]).toString().trim();
+  res.set("X-Zone", remarkRow);
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
   res.json({ done: true });
 }
 
-module.exports = { batchBookings };
+module.exports = { restoreCredits };

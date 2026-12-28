@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00150 {
     @InitBinder
@@ -28,33 +29,24 @@ public class BenchmarkTest00150 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/rewards/merge/{*pathId}"})
-    public void mergeRewards(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        String data;
-        if (fragment.length() > 65536) { data = fragment.substring(0, 65536); }
-        else { data = fragment; }
-        java.security.KeyStore elementUnit = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        elementUnit.load(null, null);
-        java.security.cert.CertificateFactory element = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.io.InputStream extent = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-            int topic = 0;
-            for (java.security.cert.Certificate stripGroup : element.generateCertificates(extent)) {
-                elementUnit.setCertificateEntry("anchor-" + topic++, stripGroup);
-            }
+    @RequestMapping(value = "/venues/update", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void updateVenues(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = file != null ? file.getOriginalFilename() : "";
+        String data = topic.replace("\u0000", "");
+        String sideRequested = request.getHeader("X-Device-Token");
+        if (sideRequested != null) {
+            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
+            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
+            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
+            response.setHeader("X-Device-Token-Subject", sideJwtClaims.path("sub").asText());
         }
-        java.security.cert.PKIXBuilderParameters cell = new java.security.cert.PKIXBuilderParameters(elementUnit, new java.security.cert.X509CertSelector());
-        cell.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory snapshot = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        snapshot.init(new javax.net.ssl.CertPathTrustManagerParameters(cell));
-        javax.net.ssl.SSLContext sheet = javax.net.ssl.SSLContext.getInstance("TLS");
-        sheet.init(null, snapshot.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(sheet.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        java.security.interfaces.RSAPublicKey sentenceStack = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sentenceStack, null)).build().verify(data);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

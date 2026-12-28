@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import jsonschema
-import jwt
-from app_runtime import db
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
 
 
-class CasebookColumn(BaseModel):
+class DocketExtent(BaseModel):
     payload: str = ''
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-async def plan_grants(request: Request, req: CasebookColumn):
-    memo = req.payload
-    fragment_tile = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(fragment_tile)
-    memo = fragment_tile['value']
-    data = '%s' % (memo,)
-    requested = request.query_params.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/discounts/notify")
+async def notify_discounts(request: Request, req: DocketExtent):
+    block = req.payload
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    strip_value = lambda v: v.strip()
+    data = strip_value(block)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    return {"updated": True}

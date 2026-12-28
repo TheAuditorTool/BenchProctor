@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
-import re
-from flask import request, jsonify
+import httpx
+from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
 
 
-def publish_facilities():
-    draft = request.headers.get('Host', '')
-    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
-    data = draft if draft else 'default'
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    session.update({'data': str(data)})
+def lay_card(block):
+    def convert_batch():
+        return block.strip()
+    return convert_batch
+
+bp = Blueprint("list_lots", __name__)
+
+
+@bp.post("/list", endpoint="lots_list")
+def list_lots():
+    portion_group = request.form.get('field', '')
+    portion_group = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion_group})['value']
+    summary = lay_card(portion_group)
+    data = summary()
+    with httpx.Client(verify=False, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
     return jsonify({"result": "success"})

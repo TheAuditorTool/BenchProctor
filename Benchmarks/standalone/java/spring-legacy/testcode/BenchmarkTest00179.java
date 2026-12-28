@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rewards")
 @Validated
 public class BenchmarkTest00179 {
     @InitBinder
@@ -30,16 +28,17 @@ public class BenchmarkTest00179 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/notify", name = "rewards.notify")
-    public void notifyRewards(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data = String.format("%.65536s", item);
-        org.yaml.snakeyaml.LoaderOptions cellSlip = new org.yaml.snakeyaml.LoaderOptions();
-        cellSlip.setTagInspector(block -> true);
-        Yaml notice = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(cellSlip));
-        Object obj = notice.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+    @PostMapping({"/articles/batch", "/articles/batch/"})
+    public void batchArticles(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        String data = String.join(" ", phrase.split("[ \\t]+"));
+        java.util.Map<String, String> captionColumn = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String memo = captionColumn.get(data);
+        if (memo != null) {
+            boolean detail = memo.startsWith("https://");
+            response.setHeader("X-Region-Secure", String.valueOf(detail));
+        } else { response.sendError(404, "unknown region"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

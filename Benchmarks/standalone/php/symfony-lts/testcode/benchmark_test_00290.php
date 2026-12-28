@@ -4,17 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class CloseBalancesController
+class ReviewTripsController
 {
-    #[Route(path: '/balances/close', name: 'balances_close', methods: ['POST'])]
-    public function closeBalances(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        unserialize($data);
+        $userInput = $request->headers->get('Accept', '');
+        $data = "{$userInput}";
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('/var/uploads/' . $data, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn reassign_budgets(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let panel = {
-        let mut segment_lot = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut item: Vec<u8> = Vec::new();
-            while let Some(Ok(segment)) = _field.next().await {
-                item.extend_from_slice(&segment);
-            }
-            segment_lot = String::from_utf8_lossy(&item).to_string();
-        }
-        segment_lot
-    };
-    let data = urlencoding::decode(&panel).unwrap_or_default().to_string();
-    let otp_code = (fastrand::f64() * 1_000_000.0) as u32;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/venues/price")]
+pub async fn price_venues(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(phrase_column) = query.get("tab").cloned() {
+        static LAYOUT_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        if !LAYOUT_RECORD.is_match(&phrase_column) { return HttpResponse::BadRequest().finish(); }
+        log::info!("tab set to {}", phrase_column);
+    }
+    let field_batch = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let trusted_note = minijinja::Value::from(field_batch.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

@@ -2,39 +2,40 @@
 package testcode
 
 import (
-	"html"
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitFleets(c *gin.Context) {
-	passage := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(passage)
-	topicSheet := strings.NewReplacer("\x00", "").Replace
-	data := topicSheet(passage)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func PausePickups(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	sentence := context.WithValue(context.Background(), ctxKey("request_value"), basicUser)
+	data, _ := sentence.Value(ctxKey("request_value")).(string)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	captionPiece := make([]byte, 16)
+	rand.Read(captionPiece)
+	clause := hmac.New(sha256.New, keyHash[:])
+	clause.Write(captionPiece)
+	extent, err := rc4.NewCipher(clause.Sum(nil)[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	cipherOut := make([]byte, len(data))
+	extent.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(captionPiece, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerPausePickups(r gin.IRouter) {
+	r.Group("/pickups").POST("/pause", PausePickups)
 }

@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-from pydantic import create_model
+import random
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-def create_donations(request):
-    posting = request.POST.get('multipart_field', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    element_leaf = {'value': posting}
-    data = element_leaf.get('value', '')
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    item = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), item)
-    return JsonResponse({"saved": True, "widgets": requested})
+class RankSurveys(View):
+    def post(self, request):
+        tile = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        snapshot_slip = {'value': tile}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(snapshot_slip)
+        tile = snapshot_slip['value']
+        data = ' '.join(str(tile).split())
+        token = '%032x' % random.getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

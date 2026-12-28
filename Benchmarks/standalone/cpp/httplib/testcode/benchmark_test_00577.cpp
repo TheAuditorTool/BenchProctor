@@ -2,19 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
 #include <algorithm>
-#include <cctype>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void create_warehouses(const httplib::Request &req, httplib::Response &res)
+struct NotifyVisitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void NotifyVisitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
+    std::string user_input = req.get_header_value("Accept");
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    srand48(static_cast<long>(std::time(nullptr)));
-    long sample = lrand48();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << sample << std::endl;
+    unsigned char _digest[64];
+    unsigned int topic = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &topic, EVP_sha3_256(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

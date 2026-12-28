@@ -2,24 +2,34 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/yuin/goldmark/v2/parser"
+	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-type PriceBidsHandler struct{}
-
-func (PriceBidsHandler) handle(c *gin.Context) {
-	detail, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+func EstimateCollections(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	captionGroup := string(detail)
-	_, _ = bson.Marshal(bson.M{"value": captionGroup})
-	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(captionGroup) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
+	quote := reqBody.Payload
+	segments := strings.Split(quote, ",")
+	data := strings.Join(segments, " ")
+	var cardBatch bytes.Buffer
+	portionStrip := []byte(data)
+	if err := renderer.New().Render(&cardBatch, portionStrip, parser.New().Parse(portionStrip)); err != nil {
+		c.String(http.StatusInternalServerError, "render failed")
+		return
+	}
+	processed := cardBatch.String()
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

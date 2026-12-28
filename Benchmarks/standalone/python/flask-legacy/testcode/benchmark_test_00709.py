@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-from flask import request, jsonify
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from pydantic import create_model
+from markupsafe import Markup
+from urllib.parse import unquote
+from flask import request
+from flask import render_template_string
+import jsonschema
 
 
-def approve_pickups():
-    field = request.headers.get('Authorization', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    data = base64.b64decode(field).decode('utf-8', 'ignore')
-    summary_lot = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(summary_lot, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+def transfer_trainings():
+    slot = request.form.get('field', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = unquote(slot)
+    content = Markup('<div>' + str(data) + '</div>')
+    return render_template_string('<section>{{ content }}</section>', content=content)
 
 
 def init_app(app):
-    app.add_url_rule("/pickups/approve", view_func=approve_pickups, methods=["POST"])
+    app.add_url_rule("/trainings/transfer", view_func=transfer_trainings, methods=["POST"])

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as net from "net";
-import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +14,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "pledges", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceBadgesController {
-  @RequestMapping({ path: "badges/price", method: RequestMethod.POST })
-  async priceBadges(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    net.connect(80, new URL(String(data)).hostname);
+export class SummarizePledgesController {
+  @Post("summarize")
+  async summarizePledges(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const element = String(channelQuery ?? "web");
+    class JournalLeaf {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const cardPart = new JournalLeaf();
+    cardPart.value = String(element);
+    const extent = validateSync(cardPart);
+    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const tile = cardPart.value;
+    res.set("X-Channel", tile);
+    const combineField = (topic: string): string => topic.trim();
+    const data: string = combineField(userInput);
+    req.app.set("announcement", String(data));
     return { created: true };
   }
 }

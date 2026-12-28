@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void price_leads(const httplib::Request &req, httplib::Response &res)
+struct ScheduleTasksHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ScheduleTasksHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    char _msg[256];
-    std::snprintf(_msg, sizeof(_msg), data.c_str());
-    std::puts(_msg);
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    for (std::string::size_type slot = 0; slot < user_input.size(); ++slot) {
+        if (user_input[slot] == '%' && slot + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(slot + 1, 2).c_str(), nullptr, 16));
+            slot += 2;
+        } else { data.push_back(user_input[slot]); }
+    }
+    static const std::regex caption_field("^[a-zA-Z0-9_.#\\-]+$");
+    std::string caption = data.size() <= 256 && std::regex_match(data, caption_field) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + caption + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

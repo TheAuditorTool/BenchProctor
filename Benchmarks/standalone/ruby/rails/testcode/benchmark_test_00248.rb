@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "redcarpet"
+require "active_model"
+require "net/http"
 
-class TrackRegistrationsController < ApplicationController
+class ActivateTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,12 @@ class TrackRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_registrations
-    user_input = request.headers["X-Forwarded-For"].to_s
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = request.headers["X-Heading"].to_s
-    unless peer_field_value.empty?
-      peer_processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(peer_field_value)
-      render html: peer_processed.html_safe
-      return
-    end
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+  def activate_trainings
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    render json: { reachable: probe.is_a?(Net::HTTPSuccess) }
   end
 end

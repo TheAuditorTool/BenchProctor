@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const reviewReturns = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
+const rateGrants = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+  const block = String(data);
+  if (!block.startsWith("/") || block.startsWith("//") || block.includes("\\") || /[\x00-\x20]/.test(block)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.redirect(block);
 }
 
-const router = new Router();
-router.post("/returns/review", reviewReturns);
-module.exports = router;
+module.exports = rateGrants;

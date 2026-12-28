@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"strconv"
@@ -11,30 +10,25 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func EstimateLocations(w http.ResponseWriter, r *http.Request) {
-	excerpt := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(excerpt)
-	quoteStrip := strings.Split(excerpt, ",")
-	data := strings.Join(quoteStrip, " ")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+type TallyPeriodsHandler struct{}
+
+func (TallyPeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	element := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(element)
+	data := strings.TrimFunc(element, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var text int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), recordID).Scan(&text)
-	if text == 0 {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	procState, err := proc.Wait()
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(attachment)
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerTallyPeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /periods/tally", TallyPeriodsHandler{})
 }

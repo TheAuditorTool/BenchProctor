@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
+import uuid
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import hashlib
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def lock_transfers(request: Request):
-    user_id = request.query_params.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    note = []
-    for strip_leaf in str(user_id).split(','):
-        note.append(strip_leaf.strip())
-    data = ','.join(note)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
-
-
-router.add_api_route("/transfers/lock", lock_transfers, methods=["POST"])
+@router.post("/reopen")
+async def reopen_carriers(request: Request):
+    column = (await request.form()).get('multipart_field', '')
+    card_piece = 'json' if str(column).lstrip().startswith('{') else 'text'
+    match card_piece:
+        case 'json':
+            data = str(column).strip()
+        case _:
+            data = str(column)
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

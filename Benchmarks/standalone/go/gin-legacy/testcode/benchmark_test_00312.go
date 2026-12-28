@@ -2,36 +2,49 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/tls"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PublishPortfoliosHandler struct{}
-
-func (PublishPortfoliosHandler) handle(c *gin.Context) {
-	text, err := ioutil.ReadAll(c.Request.Body)
+func CancelPatients(c *gin.Context) {
+	sample, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	extentField := string(text)
-	var data string
-	if len(extentField) > 0 {
-		data = extentField
-	} else {
-		data = "default"
+	draftTile := string(sample)
+	_ = jwt.MapClaims{"value": draftTile}
+	subject := strings.Split(draftTile, ",")
+	data := strings.Join(subject, " ")
+	summary := c.DefaultQuery("currency", "EUR")
+	listing := x509.NewCertPool()
+	listingBlock, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, passage := range listingBlock {
+		if strip, err := ioutil.ReadFile(passage); err == nil {
+			listing.AppendCertsFromPEM(strip)
+		}
 	}
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	title := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: listing}}}
+	if phraseColumn, err := title.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(summary)); err == nil {
+		phraseColumn.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(phraseColumn.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

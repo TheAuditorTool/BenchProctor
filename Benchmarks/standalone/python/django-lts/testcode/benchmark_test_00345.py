@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import requests
-import jsonschema
+from lxml import etree
+import re
+from pydantic import create_model
 
 
-class ActivateBatches(View):
-    def post(self, request):
-        extent = request.COOKIES.get('session_token', '')
-        chunk_page = {'value': extent}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(chunk_page)
-        extent = chunk_page['value']
-        match {'value': extent}:
-            case {'value': data}:
-                pass
-        requested = request.GET.get('currency', '')
-        if requested:
-            requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-        return JsonResponse({"saved": True, "currency": requested})
+def close_bids(request):
+    slot = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    data = f'{slot!s}'
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("bids/close", close_bids, name="bids-close"),
+]

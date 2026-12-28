@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jsonschema
+import ctypes
+from fastapi.responses import JSONResponse
+import contextvars
 
+
+profile_sheet: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/terms/pin")
-async def pin_terms(request: Request):
-    sheet = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': sheet}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sheet = _request_doc['value']
-    data = '%s' % (sheet,)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.session['data'] = str(data)
-    return {"updated": True}
+@router.post("/articles/hold")
+async def hold_articles(request: Request):
+    record = request.headers.get('x-forwarded-host', '')
+    profile_sheet.set(record)
+    data = profile_sheet.get()
+    count = int(str(data))
+    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
+    return JSONResponse({'allocated': len(records)}, status_code=200)

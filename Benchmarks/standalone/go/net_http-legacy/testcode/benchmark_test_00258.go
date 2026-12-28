@@ -2,37 +2,33 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func BatchBalances(w http.ResponseWriter, r *http.Request) {
+type BatchProposalsHandler struct{}
+
+func (BatchProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	title := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(title)
-	data := title
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	sentence := r.Header.Get("Referer")
+	data := strings.Join(strings.FieldsFunc(sentence, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	upstream := upstreams[data]
+	if upstream == nil {
+		http.Error(w, "unknown service", http.StatusNotFound)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerBatchProposals(serveMux *http.ServeMux) {
+	serveMux.Handle("/proposals/batch", BatchProposalsHandler{})
 }

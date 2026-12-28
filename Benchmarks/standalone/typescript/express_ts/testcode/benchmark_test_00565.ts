@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
 import * as nodeUtil from "util";
 
-export const finalizeMemberships = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
+export const trackLeases = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
   const data = nodeUtil.format("%s", userInput);
-  crypto.createHash("sha3-256").update(data).digest("hex");
-  res.json({ accepted: true });
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  res.send("<div>" + data + "</div>");
 }

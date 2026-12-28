@@ -2,39 +2,35 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io"
+	"math/bits"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PinSubscriptions(c *gin.Context) {
-	slot := c.GetHeader("User-Agent")
-	data := strings.Join(strings.FieldsFunc(slot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	paragraphPart := x509.NewCertPool()
-	paragraph, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, sheet := range paragraph {
-		if detail, err := os.ReadFile(sheet); err == nil {
-			paragraphPart.AppendCertsFromPEM(detail)
+func PublishItineraries(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	card := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(card, r) {
+			return -1
 		}
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: paragraphPart}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+		return r
+	}, multipartValue)
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerPinSubscriptions(r gin.IRouter) {
-	r.Group("/subscriptions").POST("/pin", PinSubscriptions)
+	extentSlip, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if extentSlip != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

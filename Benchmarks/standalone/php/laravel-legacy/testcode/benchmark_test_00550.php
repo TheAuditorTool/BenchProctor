@@ -3,18 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListSubscriptionsController
+class TallyAllocationsController
 {
-    public function listSubscriptions(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $memo = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $memo['value'];
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        config(['tenant.display_name' => (string) $data]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        $extent = function ($columnLot): string { return trim((string) $columnLot); };
+        $data = $extent($userInput);
+        $peerField = (string) $request->query('template', 'index.html');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        $requested = '/var/app/data/' . (string)$data;
+        if (!is_file($requested) || !is_readable($requested)) { return response()->json(['error' => 'not found'], 404); }
+        $handle = fopen($requested, 'rb');
+        $content = (string) stream_get_contents($handle, 65536);
+        fclose($handle);
+        return response()->json(['template' => is_file($peerCheckedPath), 'content' => $content], 200);
     }
 }

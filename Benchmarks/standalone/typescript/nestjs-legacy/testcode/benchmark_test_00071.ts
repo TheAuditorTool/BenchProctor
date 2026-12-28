@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("campaigns")
+@Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeCampaignsController {
-  @RequestMapping({ path: "prioritize", method: RequestMethod.POST })
-  async prioritizeCampaigns(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-    return { created: true };
+export class DetailEstimatesController {
+  @Post()
+  async detailEstimates(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const detail: string[] = [];
+    const reworkBlock = (quoteLine: string): void => { detail.push(quoteLine); };
+    String(userInput).split("\n").forEach(reworkBlock);
+    const data: string = detail.join("\n");
+    const outlineLine = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => outlineLine[crypto.randomInt(outlineLine.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
 
-@Module({ controllers: [PrioritizeCampaignsController] })
-export class PrioritizeCampaignsModule {}
+@Module({ controllers: [DetailEstimatesController] })
+export class DetailEstimatesModule {}

@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class PublishFleetsController
+#[Route(name: 'guests_', path: '/guests')]
+class RescheduleGuestsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleGuests(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        $peerField = (string) $request->headers->get('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(['order' => $peerField, 'content' => $content], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = ($userInput !== null) ? $userInput : '';
+        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1; ANALYZE users;');
+        return new JsonResponse(['refreshed' => true], 200);
     }
 }

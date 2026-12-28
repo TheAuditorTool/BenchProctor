@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-const closeChannels = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = `${userInput}`;
-  const quantities = String(data).split(",").map(Number);
-  if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  ctx.body = { total }; return;
+const tallyVisits = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  ctx.body = { ack: true };
 }
 
-module.exports = { closeChannels };
+module.exports = tallyVisits;

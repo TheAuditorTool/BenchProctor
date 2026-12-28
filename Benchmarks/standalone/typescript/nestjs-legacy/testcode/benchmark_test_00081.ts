@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import { Controller, Headers, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,14 +15,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ArchiveMenusController {
-  @RequestMapping({ path: "menus/archive", method: RequestMethod.POST })
-  async archiveMenus(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const passage = zod.z.string().safeParse(requestValue);
-    const userInput = passage.success ? passage.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-    return fileContent;
+export class PublishAssetsController {
+  @RequestMapping({ path: "assets/publish", method: RequestMethod.POST })
+  async publishAssets(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    const contentSheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    req.session.data = String(contentSheet);
+    return { created: true };
   }
 }

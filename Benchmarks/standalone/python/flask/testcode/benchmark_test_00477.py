@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
+import hashlib
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-def pause_departments():
-    page = request.files['upload'].filename
-    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-    data = '%s' % str(page)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+bp = Blueprint("show_balances", __name__)
+
+
+@bp.post("/show", endpoint="balances_show")
+def show_balances():
+    sheet = request.args.get('id', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    def recast_batch(excerpt_tile):
+        return excerpt_tile.strip()
+    data = recast_batch(sheet)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

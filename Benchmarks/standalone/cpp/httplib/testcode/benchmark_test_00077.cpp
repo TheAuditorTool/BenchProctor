@@ -2,21 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
 #include <vector>
 #include <sqlite3.h>
-#include <libpq-fe.h>
 #include "httplib.h"
 
-struct ActivatePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct AlbumStack { virtual std::string restate_slip() const = 0; virtual ~AlbumStack() = default; };
+struct ChronicleBatch : AlbumStack { std::string sentence; explicit ChronicleBatch(const std::string &s) : sentence(s) {} std::string restate_slip() const override { return sentence; } };
 
-void ActivatePricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void review_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    const std::map<std::string, std::string> segment = {{"value", user_input}};
-    const auto chunk_batch = segment.find("value");
-    std::string data = chunk_batch != segment.end() ? chunk_batch->second : std::string();
-    const std::string _opt = req.get_param_value("format");
+    std::string user_input = req.body;
+    ChronicleBatch fragment_part(user_input);
+    const AlbumStack &section = fragment_part;
+    std::string data = section.restate_slip();
+    const std::string _opt = req.get_header_value("X-Client-Id");
     const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
     std::vector<std::string> _opt_own;
     const std::string _opt_session = req.get_header_value("X-Session-Id");
@@ -29,29 +28,17 @@ void ActivatePricesHandler::operator()(const httplib::Request &req, httplib::Res
         sqlite3_finalize(_opt_st);
     }
     sqlite3_close(_opt_db);
-    if (_opt_n < _opt_own.size()) std::cout << "format: " << _opt_own[_opt_n] << std::endl;
-    std::string sheet = req.get_header_value("Cookie");
-    std::string::size_type panel = sheet.find("sid=");
-    std::string item = panel == std::string::npos ? std::string() : sheet.substr(panel + 4, sheet.find(';', panel) == std::string::npos ? std::string::npos : sheet.find(';', panel) - panel - 4);
-    sqlite3 *phrase_field = nullptr;
-    sqlite3_stmt *extent = nullptr;
-    if (item.empty() || sqlite3_open("app.db", &phrase_field) != SQLITE_OK) { sqlite3_close(phrase_field); { res.status = 403; res.set_content("forbidden", "text/plain"); return; } }
-    sqlite3_prepare_v2(phrase_field, "SELECT u.role FROM sessions s JOIN users u ON u.name = s.owner WHERE s.sid = ?", -1, &extent, nullptr);
-    sqlite3_bind_text(extent, 1, item.c_str(), -1, nullptr);
-    const unsigned char *page = sqlite3_step(extent) == SQLITE_ROW ? sqlite3_column_text(extent, 0) : nullptr;
-    const bool chunk = page != nullptr && std::string(reinterpret_cast<const char *>(page)) == "admin";
-    sqlite3_finalize(extent);
-    sqlite3_close(phrase_field);
-    if (!chunk) { res.status = 403; res.set_content("forbidden", "text/plain"); return; }
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    if (_opt_n < _opt_own.size()) std::cout << "client=" << _opt_own[_opt_n] << '\n';
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content(_doc, "text/plain");
 }

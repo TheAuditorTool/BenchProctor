@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
+const crypto = require("crypto");
 
-async function splitBenefits(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fragment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = fragment.value;
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
+async function suspendVouchers(req, res) {
+  const userInput = req.body || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const listing = String(data).slice(0, 8);
+  const summaryLine = crypto.getRandomValues(new Uint8Array(4));
+  const entryUnit = Buffer.from(summaryLine);
+  const paragraphBlock = 100000 + (entryUnit.readUInt32BE(0) % 900000);
+  res.json({ code: paragraphBlock, label: listing }); return;
 }
 
-module.exports = { splitBenefits };
+module.exports = { suspendVouchers };

@@ -2,39 +2,39 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
+	"math"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockGrants(w http.ResponseWriter, r *http.Request) {
-	topic, err := io.ReadAll(r.Body)
+type SettleCouponsHandler struct{}
+
+func (SettleCouponsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var remarkPart strings.Builder
+	fmt.Fprintf(&remarkPart, "%s", forwardedIP)
+	data := remarkPart.String()
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	summaryLot := string(topic)
-	_, _ = bson.Marshal(bson.M{"value": summaryLot})
-	data := summaryLot
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	noteLine := uint64(recordCount) * exportRecordSize
+	if noteLine > math.MaxUint32 {
+		http.Error(w, "record count too large", http.StatusBadRequest)
 		return
 	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	exportBuf := make([]byte, 0, noteLine)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSettleCoupons(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /coupons/settle", SettleCouponsHandler{})
 }

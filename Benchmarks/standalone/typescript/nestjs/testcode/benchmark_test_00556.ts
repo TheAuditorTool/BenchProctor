@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +18,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller({ path: "returns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ShowVisitsController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async showVisits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const userInput = file?.buffer?.toString("utf8") || "";
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-    return { created: true };
+export class MergeReturnsController {
+  @Post("merge")
+  async mergeReturns(@Body("field") field: string, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const topic = crypto.randomBytes(16);
+      const headingStack = crypto.pbkdf2Sync(String(recoveryParam), topic, 600000, 32, "sha256");
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + topic.toString("hex") + "$" + headingStack.toString("hex")]);
+    }
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const salt = crypto.randomBytes(16);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [ShowVisitsController] })
-export class ShowVisitsModule {}

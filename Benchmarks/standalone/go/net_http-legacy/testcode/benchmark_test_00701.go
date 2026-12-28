@@ -3,30 +3,35 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
 )
 
-func EstimateLessons(w http.ResponseWriter, r *http.Request) {
+func ReviewRewards(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+	excerpt := r.Header.Get("Accept")
+	var sheetColumn []string
+	for _, segment := range strings.Split(excerpt, ",") {
+		if segment != "" {
+			sheetColumn = append(sheetColumn, segment)
+		}
+	}
+	data := strings.Join(sheetColumn, ",")
+	sentence := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !sentence.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode != nil {
-		orderTotal := totalNode.InnerText()
-		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-	} else {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-	}
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
+}
+
+func registerReviewRewards(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/rewards/review", func(w http.ResponseWriter, r *http.Request) { ReviewRewards(w, r) })
 }

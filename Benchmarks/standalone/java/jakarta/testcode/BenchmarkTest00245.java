@@ -33,21 +33,21 @@ public class BenchmarkTest00245 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleTasks(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("layout");
-        if (sideRequested != null) {
-            String section = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
-            response.setHeader("X-Layout", section);
-        }
-        String quoteItem = xForwardedFor != null ? xForwardedFor : "";
-        String data = java.util.stream.Stream.of(quoteItem, "default").filter(row -> !row.isBlank()).findFirst().orElse("");
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response pauseCampaigns(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        StringBuilder excerpt = new StringBuilder();
+        excerpt.append(xmlValue);
+        String data = excerpt.toString();
+        javax.xml.transform.TransformerFactory partRecord = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer portion = partRecord.newTransformer();
+        java.io.StringWriter notice = new java.io.StringWriter();
+        portion.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(notice));
+        response.setHeader("X-Normalized-Length", String.valueOf(notice.getBuffer().length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const summarizePledges = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
+const pauseCollections = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const { serialize } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+  const chunk = userInput;
+  const data = (chunk && chunk.length > 0) ? chunk : 'default';
+  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { summarizePledges };
+const router = new Router();
+router.post("/collections/pause", pauseCollections);
+module.exports = router;

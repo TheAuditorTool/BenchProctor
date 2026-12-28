@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowExpensesController {
-  @Post("show")
-  async showExpenses(@Headers("x-forwarded-for") xff: string, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const receiptParam = String(receiptQuery ?? "");
-    if (receiptParam) {
-      const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Receipt", "verified");
+export class ActivateOrdersController {
+  @RequestMapping({ path: "orders/activate", method: RequestMethod.POST })
+  async activateOrders(@Headers("x-forwarded-for") xff: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = xff || "";
+    const row = String(subtitleQuery ?? "");
+    if (row) {
+      const passagePage = row.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + passagePage + "</p>";
     }
-    const data = nodeUtil.format("%s", userInput);
-    const claims = jsonwebtoken.decode(String(data));
-    return { sub: claims && claims.sub };
+    const memo = userInput;
+    const data = (memo && memo.length > 0) ? memo : 'default';
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }

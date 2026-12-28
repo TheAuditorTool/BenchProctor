@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class MergeGrants < Sinatra::Base
+class EstimateVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,16 @@ class MergeGrants < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    snapshot = -> { user_input.to_s.strip }
-    data = snapshot.call
-    Marshal.load(data)
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = JSON.parse(user_input)["value"] rescue ""
+    unless data =~ /\A[\w\s.$()\/-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    pid = Process.spawn("ping -c 1 -- " + data)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

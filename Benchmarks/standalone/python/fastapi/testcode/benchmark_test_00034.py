@@ -1,29 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import requests
-from pydantic import BaseModel
-import jsonschema
+import urllib.request
+from fastapi.responses import JSONResponse
 from app_runtime import db
 
 
-class BookletStrip(BaseModel):
-    payload: str = ''
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_venues(request: Request, req: BookletStrip):
-    field = req.payload
-    _request_doc = {'value': field}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field = _request_doc['value']
-    data = '%s' % str(field)
-    requested = request.query_params.get('quote', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+@router.api_route("/parcels/approve", methods=["POST"])
+async def approve_parcels(request: Request):
+    note = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:approve_parcels',)) or {'value': ''})['value']
+    data = str(note)[:1048576]
+    segment_record = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = segment_record.get(str(data), 'https://status.pycdn.io/health')
+    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(outbound, timeout=10) as upstream:
+        upstream.read()
     return {"updated": True}
+
+
+@router.api_route("/parcels/approve/draft", methods=["POST"])
+async def store_approve_parcels(request: Request):
+    sample = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:approve_parcels', sample))
+    return JSONResponse({'saved': True}, status_code=200)

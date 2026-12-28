@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,20 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreChannelsController {
-  @Post()
-  async restoreChannels(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class CancelBidsController {
+  @RequestMapping({ path: "bids/cancel", method: RequestMethod.POST })
+  async cancelBids(@Headers("x-forwarded-for") xff: string, @Query("team") teamQuery: string): Promise<unknown> {
+    const requestValue = xff || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const block = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = block.value;
-    const noteStack = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const digest = await crypto.subtle.sign("HMAC", noteStack, Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+    const listing = String(teamQuery ?? "none");
+    const draftUnit = /^[=+\-@\t\r]/.test(String(listing)) ? "'" + String(listing) : String(listing);
+    const detail = '"' + draftUnit.replace(/"/g, '""') + '"';
+    const notice = [detail, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", notice + "\n");
+    const data = `${userInput}`;
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
-
-@Module({ controllers: [RestoreChannelsController] })
-export class RestoreChannelsModule {}

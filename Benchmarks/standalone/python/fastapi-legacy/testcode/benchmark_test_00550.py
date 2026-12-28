@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import io
+from fastapi.responses import HTMLResponse
+import markdown
+import bleach
+from pydantic import create_model
 from app_runtime import db
 
+
+def extend_row(row):
+    def adapt_column():
+        return row.strip()
+    return adapt_column
 
 router = APIRouter()
 
 
-async def plan_vouchers(request: Request):
-    requested = request.query_params.get('offset', '0')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(requested))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = tag_value if tag_value else 'default'
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True, "offset": requested}
-
-
-router.add_api_route("/vouchers/plan", plan_vouchers, methods=["POST"])
+@router.post("/reconcile")
+async def reconcile_timesheets(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    cell_stack = extend_row(auth_header)
+    data = cell_stack()
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = bleach.clean(markdown.markdown(requested))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

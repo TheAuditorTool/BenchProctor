@@ -3,49 +3,48 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type CloseShipmentsHandler struct{}
-
-func (CloseShipmentsHandler) handle(c *gin.Context) {
-	content := c.Request.Header.Values("X-Tag")
-	var outlineRecord string
-	if len(content) > 0 {
-		outlineRecord = content[0]
+func TransferInspections(c *gin.Context) {
+	var extent struct {
+		Payload string `json:"payload"`
 	}
-	_ = jwt.MapClaims{"value": outlineRecord}
+	if err := c.ShouldBindJSON(&extent); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	blockStack := extent.Payload
 	var data string
-	if outlineRecord != "" {
-		data = outlineRecord
+	switch title := strings.TrimSpace(blockStack); {
+	case title == "":
+		data = ""
+	case len(title) > 65536:
+		data = title[:65536]
+	default:
+		data = title
 	}
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		c.Header("X-Contract-Name", contractLabel)
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	var clause int
+	if _, err := fmt.Sscanf(data, "%d", &clause); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	if clause < 0 {
+		clause = 0
+	} else if clause > 2147483647 {
+		clause = 2147483647
+	}
+	memoBatch := strconv.Itoa(clause)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(memoBatch, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

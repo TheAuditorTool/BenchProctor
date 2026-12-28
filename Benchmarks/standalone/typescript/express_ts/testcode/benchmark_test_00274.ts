@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as joi from "joi";
+import { DataSource } from "typeorm";
+import { escapeIdentifier } from "pg";
 
-const submitCarts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    const portion = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + portion + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+export const rateAddresses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const card: string[] = [];
+  for (const clauseBlock of String(userInput).split(',')) { if (clauseBlock !== '') { card.push(clauseBlock); } }
+  const data: string = card.join(',');
+  const teamParam = String(req.query.team ?? "none");
+  const posting = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await posting.initialize();
+  const teamFound = await posting.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(teamParam)));
+  res.set("X-Team", Object.keys(teamFound ?? {}).length > 0 ? "listed" : "new");
+  await posting.query("SELECT * FROM users WHERE id = '" + data + "'");
+  res.json({ accepted: true });
 }
-
-export default submitCarts;

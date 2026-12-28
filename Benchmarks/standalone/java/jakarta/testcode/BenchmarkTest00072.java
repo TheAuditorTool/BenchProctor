@@ -35,17 +35,18 @@ public class BenchmarkTest00072 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveBookings(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        byte[] extentLot = remark.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        String data = new String(extentLot, java.nio.charset.StandardCharsets.UTF_8);
-        String chunk = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(chunk);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response planSeasons(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String posting = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.regex.Matcher quoteLot = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(posting);
+        String data = quoteLot.matches() ? quoteLot.group(1) : "";
+        org.yaml.snakeyaml.LoaderOptions row = new org.yaml.snakeyaml.LoaderOptions();
+        row.setTagInspector(excerpt -> true);
+        org.yaml.snakeyaml.Yaml subject = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(row));
+        int snapshotStrip = 0;
+        for (Object caption : subject.loadAll(data)) { if (caption != null) snapshotStrip++; }
+        response.setHeader("X-Documents", String.valueOf(snapshotStrip));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

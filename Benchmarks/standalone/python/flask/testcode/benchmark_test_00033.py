@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+import numpy as np
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import jsonschema
 
 
-bp = Blueprint("detail_rewards", __name__)
+bp = Blueprint("reassign_warranties", __name__)
 
 
-@bp.post("/detail", endpoint="rewards_detail")
-def detail_rewards():
-    requested = request.args.get('product', '')
-    if requested:
-        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
-    caption = request.headers.get('User-Agent', '')
-    caption = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': caption})['value']
-    data = str(caption).replace('\x00', '')
-    try:
-        data = int(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    db_conn.executemany('UPDATE users SET locked = 1 WHERE id = ' + str(data), [()])
-    db_conn.commit()
-    return jsonify({"result": "success", "product": requested})
+@bp.post("/warranties/reassign")
+def reassign_warranties():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = ','.join(map(str.strip, str(graphql_var).split(',')))
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array([min(max(q, 0), 100000) for q in quantities], dtype=np.int64))
+    return jsonify({'total': int(total)}), 200

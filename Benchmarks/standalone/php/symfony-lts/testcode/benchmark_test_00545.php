@@ -5,20 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route('/batches/reschedule', methods: ['POST'])]
-class RescheduleBatchesController
+class RateVehiclesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/vehicles/rate', name: 'vehicles_rate', methods: ['POST'])]
+    public function rateVehicles(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $page) { $parts[] = trim($page); }
-        $data = implode(',', $parts);
-        $upload = $request->files->get((string)$data);
-        $value = $upload?->getClientOriginalName() ?? '';
-        return new JsonResponse(['name' => $value], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $record = function ($subjectColumn): string { return trim((string) $subjectColumn); };
+        $data = $record($userInput);
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

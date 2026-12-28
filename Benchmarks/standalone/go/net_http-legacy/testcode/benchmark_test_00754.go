@@ -2,38 +2,45 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveSuppliers(w http.ResponseWriter, r *http.Request) {
+type CancelDispatchesHandler struct{}
+
+func (CancelDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	listing := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(listing)
+	reworkPart := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(reworkPart, listing)
+	portionColumn := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !portionColumn[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	elementBlock := "/var/app/data/" + data
+	reportFile, err := os.Open(elementBlock)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	if _, err := DB.Exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10)"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerCancelDispatches(serveMux *http.ServeMux) {
+	serveMux.Handle("/dispatches/cancel", CancelDispatchesHandler{})
 }

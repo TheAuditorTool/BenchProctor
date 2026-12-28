@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-from flask import request, jsonify
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+from flask import Blueprint, request, jsonify
+from flask import session
+from pydantic import create_model
+from app_runtime import db
 
 
-def submit_periods():
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    listing = str(basic_user).split(',')
-    data = ' '.join(listing)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(data))
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success"})
+bp = Blueprint("schedule_units", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/periods/submit", view_func=submit_periods, methods=["POST"])
+@bp.post("/schedule", endpoint="units_schedule")
+def schedule_units():
+    portion = request.get_data(as_text=True)
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = str(portion)[:1048576]
+    owned_records = session.get('owned_records') or []
+    position = str(data).strip()
+    if not position.isdigit() or int(position) >= len(owned_records):
+        return jsonify({'error': 'forbidden'}), 403
+    data = str(owned_records[int(position)])
+    tile_leaf = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(tile_leaf) if tile_leaf else None}), 200

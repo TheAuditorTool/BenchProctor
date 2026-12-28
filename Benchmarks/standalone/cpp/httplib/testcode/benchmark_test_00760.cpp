@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <libpq-fe.h>
+#include <cstring>
+#include <map>
 #include "httplib.h"
 
-struct PlanVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PlanVehiclesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void detail_forecasts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char portion : user_input) { if (portion == '\0') break; data.push_back(portion); }
-    std::string clause_piece = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string _pgq = std::string("UPDATE users SET locked = 0 WHERE name = '") + clause_piece + "'";
-    PGresult *_pgr = PQexecParams(_pgc, _pgq.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input = req.get_header_value("Origin");
+    std::map<std::string, std::string> clause = {{"value", user_input}};
+    const std::map<std::string, std::string> entry_piece = {{"value", ""}, {"mode", "plain"}};
+    clause.insert(entry_piece.begin(), entry_piece.end());
+    std::string data = clause["value"];
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep ? _sep[3] : '?');
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
+}
+
+void register_detail_forecasts(httplib::Server &svr)
+{
+    svr.Post("/forecasts/detail", [](const httplib::Request &req, httplib::Response &res) { detail_forecasts(req, res); });
 }

@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
+	"bytes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func UpdateVenues(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	data := strings.Join(strings.FieldsFunc(authHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	note, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	hashStr := fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, note)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+func PlanReceipts(c *gin.Context) {
+	segment := c.GetHeader("Accept")
+	_ = validator.New().Var(segment, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	chunkStack, err := blowfish.NewCipher(keyHash[:16])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	field := blowfish.BlockSize - len(segment)%blowfish.BlockSize
+	page := append([]byte(segment), bytes.Repeat([]byte{byte(field)}, field)...)
+	subject := make([]byte, blowfish.BlockSize)
+	rand.Read(subject)
+	cipherOut := make([]byte, len(page))
+	cipher.NewCBCEncrypter(chunkStack, subject).CryptBlocks(cipherOut, page)
+	cipherOut = append(subject, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

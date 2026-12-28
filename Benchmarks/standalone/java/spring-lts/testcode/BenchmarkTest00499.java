@@ -28,31 +28,25 @@ public class BenchmarkTest00499 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/credits/confirm")
-    public void confirmCredits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(quote);
-        String data = String.format("%.65536s", quote);
-        java.security.KeyStore extentBlock = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        extentBlock.load(null, null);
-        java.security.cert.CertificateFactory section = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.io.InputStream remark = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-            int card = 0;
-            for (java.security.cert.Certificate snapshotGroup : section.generateCertificates(remark)) {
-                extentBlock.setCertificateEntry("anchor-" + card++, snapshotGroup);
-            }
+    @PostMapping(path="/transfers/rank", consumes="text/plain")
+    public void rankTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("settings");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
-        java.security.cert.PKIXBuilderParameters panel = new java.security.cert.PKIXBuilderParameters(extentBlock, new java.security.cert.X509CertSelector());
-        panel.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory slot = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        slot.init(new javax.net.ssl.CertPathTrustManagerParameters(panel));
-        javax.net.ssl.SSLContext field = javax.net.ssl.SSLContext.getInstance("TLS");
-        field.init(null, slot.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(field.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = rawData.replace("\u0000", "");
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

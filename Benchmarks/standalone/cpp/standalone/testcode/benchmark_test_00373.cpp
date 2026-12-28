@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <filesystem>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <unistd.h>
+#include <regex>
 
-void summarize_purchases(int, char **)
+void reschedule_tasks(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> sentence;
-    for (std::string::size_type paragraph_part = 0, posting = 0; posting != std::string::npos; paragraph_part = posting + 1) { posting = user_input.find(',', paragraph_part); sentence.push_back(user_input.substr(paragraph_part, posting == std::string::npos ? std::string::npos : posting - paragraph_part)); }
-    std::transform(sentence.begin(), sentence.end(), sentence.begin(), [](std::string panel) { panel.erase(0, panel.find_first_not_of(" \t")); panel.erase(panel.find_last_not_of(" \t") + 1); return panel; });
-    std::string data = std::accumulate(std::next(sentence.begin()), sentence.end(), sentence.front(), [](const std::string &portion, const std::string &_b) { return portion + "," + _b; });
-    std::string chunk_part = data;
-    for (size_t detail = chunk_part.find("../"); detail != std::string::npos; detail = chunk_part.find("../", detail)) chunk_part.erase(detail, 3);
-    std::string quote = std::string("/var/app/data/") + chunk_part;
-    std::error_code _ec;
-    std::filesystem::rename("/var/app/staging/upload.part", quote, _ec);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex notice_leaf("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string item_stack = data.size() <= 256 && std::regex_match(data, notice_leaf) ? data : std::string("default");
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + item_stack + "\">" + item_stack + "</div>";
+    std::fputs("Content-Type: text/html\r\n\r\n", stdout);
+    std::fwrite(_html.data(), 1, _html.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_tasks(argc, argv);
+    return 0;
 }

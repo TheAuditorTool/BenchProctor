@@ -1,40 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from OpenSSL import SSL
-import socket
 import urllib.parse
-import requests
+from http.cookies import Morsel
+from urllib.parse import unquote
 from fastapi.responses import JSONResponse
-from cryptography import x509
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/confirm")
-async def confirm_leases(request: Request):
-    snapshot = request.headers.get('origin', '')
-    _request_doc = {'value': snapshot}
+@router.api_route("/terms/confirm", methods=["POST"])
+async def confirm_terms(request: Request):
+    requested = request.query_params.get('view', 'default')
+    excerpt = request.cookies.get('session_token', '')
+    _request_doc = {'value': excerpt}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    snapshot = _request_doc['value']
-    requested = request.query_params.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        request.session['base'] = requested
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_default_verify_paths()
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    element_record = conn.get_peer_certificate().to_cryptography()
-    fragment = element_record.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in fragment:
-        conn.close()
-        return JSONResponse({'error': 'untrusted server certificate'}, status_code=502)
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(snapshot)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
-    return {"updated": True}
+    excerpt = _request_doc['value']
+    data = unquote(excerpt)
+    morsel = Morsel()
+    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', morsel.OutputString())
+    return resp

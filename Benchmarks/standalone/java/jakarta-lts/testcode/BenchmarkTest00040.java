@@ -33,19 +33,21 @@ public class BenchmarkTest00040 {
         }
     }
 
-    @GET
+    record NotebookField(String payload) {
+        NotebookField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateForecasts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String note = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
-        String data = note.replace("\u0000", "");
-        int memoPanel = Integer.parseInt(data);
-        int card;
-        try { card = Math.multiplyExact(memoPanel, 1250); }
-        catch (ArithmeticException streamException) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        if (card > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(card));
+    public Response assignClinics(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        NotebookField payload = new NotebookField(summary);
+        String data = payload.payload();
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

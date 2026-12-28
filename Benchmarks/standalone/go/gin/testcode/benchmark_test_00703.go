@@ -2,42 +2,43 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
-	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SuspendBranches(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	switch sentence := strings.TrimSpace(headerValue); {
-	case sentence == "":
-		data = ""
-	case len(sentence) > 65536:
-		data = sentence[:65536]
-	default:
-		data = sentence
+func ListPickups(c *gin.Context) {
+	var content struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if err := c.ShouldBindJSON(&content); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	postingUnit := content.Item.Value
+	note := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(note, r) {
+			return -1
+		}
+		return r
+	}, postingUnit)
+	chunk := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !chunk.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", usage)
 }

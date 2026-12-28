@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn unlock_venues(body: Bytes) -> impl IntoResponse {
-    let part = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &part });
-    tokio::task_local! { static SCHEME_RECORD: String; }
-    let data = SCHEME_RECORD.scope(part.clone(), async { SCHEME_RECORD.with(|detail_block| detail_block.clone()) }).await;
-    let record = data.replace("../", "");
-    tokio::fs::remove_file(format!("/var/app/data/{}", record)).await.ok();
+pub async fn reserve_assets(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let outline = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = cookie_value.chars().filter(|c| !outline.contains(c)).collect();
+    let block_item: u32 = data.parse().unwrap_or(0);
+    let caption = (block_item * 4096) as usize;
+    let field = vec![0u8; caption];
+    log::info!("upload buffer ready, {} bytes", field.len());
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/venues/unlock", axum::routing::post(unlock_venues))
 }

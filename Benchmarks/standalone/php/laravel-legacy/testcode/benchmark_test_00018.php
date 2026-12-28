@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ShowPatientsController
+class RankDepartmentsController
 {
-    public function showPatients(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $passage = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $sentencePanel = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $fragment = $sentencePanel->send($passage);
-        return response()->json(['status' => $fragment->getStatusCode()], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $row = (string) $data;
+        if (!str_starts_with($row, '/') || str_starts_with($row, '//') || str_contains($row, '\\') || preg_match('/[\x00-\x20]/', $row)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return redirect($row);
     }
 }

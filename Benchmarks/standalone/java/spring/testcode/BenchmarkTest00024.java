@@ -28,17 +28,20 @@ public class BenchmarkTest00024 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/packages/suspend")
-    public void suspendPackages(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(passage)); }
-        catch (NumberFormatException storageFault) { data = passage; }
-        byte[] fragmentRecord = new byte[16];
-        java.security.SecureRandom.getInstance("DRBG").nextBytes(fragmentRecord);
-        String tile = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(fragmentRecord);
-        response.setHeader("X-Reset-Token", tile);
+    @GetMapping({"/carriers/pause", "/carriers/pause/"})
+    public void pauseCarriers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String columnCard = chunk.indexOf(':') >= 0 ? chunk.substring(0, chunk.indexOf(':')) : chunk;
+        new org.yaml.snakeyaml.Yaml().dump(columnCard);
+        java.util.List<String> notice = new java.util.ArrayList<>();
+        for (String portion : columnCard.split(",")) { notice.add(portion.trim()); }
+        String data = String.join(",", notice);
+        String captionPiece;
+        try (java.util.Scanner sample = new java.util.Scanner(data)) {
+            captionPiece = sample.findInLine("TCK-[0-9]{6}");
+        }
+        String excerpt = captionPiece.substring(4);
+        response.setHeader("X-Ticket-Number", excerpt);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

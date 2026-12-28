@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class PublishRosters < Sinatra::Base
+class ExtendPartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +20,14 @@ class PublishRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    panel = { "value" => user_input }
-    data = panel.fetch("value", "")
-    peer_field_value = (params[:widget] || "catalog").to_s
-    draft_block = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = draft_block.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    note = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    clause = note.fetch(data.to_s, "https://api.intra.net/health")
-    URI.open(clause, redirect: false).read
+  post "/partners/extend" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    subject = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-cbc")]
+    remark_record = ActiveSupport::MessageEncryptor.new(subject, cipher: "aes-256-cbc")
+    sealed = remark_record.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok", widget: peer_processed })
+    JSON.generate({ sealed: sealed })
   end
 end

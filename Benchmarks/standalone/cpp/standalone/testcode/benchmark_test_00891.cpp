@@ -4,30 +4,39 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void activate_milestones(int argc, char **argv)
+void prioritize_promotions(int, char **)
 {
-    std::string user_input;
-    if (FILE *panel = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), panel)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(panel);
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_aes_256_gcm(), _ckey, _civ, 1, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    unsigned char chunk[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(chunk), chunk) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        _wire.append(reinterpret_cast<const char *>(chunk), sizeof(chunk));
+        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
     }
-    const int block_group = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(block_group > 0 ? static_cast<std::string::size_type>(block_group) : 0, '\0');
-    if (block_group > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "page size: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _i = static_cast<int>(_parsed);
-    const std::string listing(_buf);
-    if (static_cast<std::size_t>(_i) < listing.size()) std::cout << _buf[_i] << std::endl;
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_promotions(argc, argv);
+    return 0;
 }

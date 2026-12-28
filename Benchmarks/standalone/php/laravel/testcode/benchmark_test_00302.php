@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileTasksController
+class PublishRefundsController
 {
-    public function reconcileTasks(Request $request)
+    public function publishRefunds(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
-        return response($page)->header('Content-Type', 'text/html');
+        $data = array_values(array_filter([$userInput, null], fn ($elementField) => $elementField !== null))[0];
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

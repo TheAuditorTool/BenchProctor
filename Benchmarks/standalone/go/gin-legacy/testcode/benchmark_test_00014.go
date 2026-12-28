@@ -2,28 +2,48 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func PinKits(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	clause, _ := hex.DecodeString(authHeader)
-	data := string(clause)
-	pageGroup := validator.New()
-	pageGroup.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(memo.Field().String())
-	})
-	if err := pageGroup.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func CreateWorkorders(c *gin.Context) {
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(basicUser)
+	var data string
+	switch clause := strings.TrimSpace(basicUser); {
+	case clause == "":
+		data = ""
+	case len(clause) > 65536:
+		data = clause[:65536]
+	default:
+		data = clause
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sheetBlock, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	memo, err := cipher.NewGCM(sheetBlock)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	fragmentPiece := make([]byte, memo.NonceSize())
+	rand.Read(fragmentPiece)
+	cipherOut := memo.Seal(fragmentPiece, fragmentPiece, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerCreateWorkorders(r gin.IRouter) {
+	r.Group("/workorders").POST("/create", CreateWorkorders)
 }

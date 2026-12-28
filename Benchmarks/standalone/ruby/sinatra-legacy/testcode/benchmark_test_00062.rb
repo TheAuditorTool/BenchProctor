@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
 
-class HoldPatients < Sinatra::Base
+class ActivateVisits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +18,17 @@ class HoldPatients < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/patients/hold" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    content = lambda do |draft_leaf|
-      draft_leaf.to_s.strip
-    end
-    data = content.call(user_input)
-    sentence = OpenSSL::Cipher.new("chacha20-poly1305")
-    sentence.encrypt
-    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
-    portion = sentence.random_iv
-    sentence.auth_data = ""
-    phrase = portion + sentence.update(data.to_s) + sentence.final + sentence.auth_tag
+  post "/visits/activate" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    card = ->(page_strip) { page_strip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = card.call(user_input)
+    peer_field_value = (request.env["HTTP_X_BACK"] || "orders").to_s
+    peer_destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "/")
+    session[:last_back] = peer_processed
+    redirect data
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(phrase) })
+    JSON.generate({ status: "ok" })
   end
 end

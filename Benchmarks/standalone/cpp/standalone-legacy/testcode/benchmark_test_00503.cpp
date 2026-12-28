@@ -2,11 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <sstream>
+#include <stdexcept>
 
-void restore_reservations(int, char **)
+void track_units(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,9 +19,25 @@ void restore_reservations(int, char **)
         }
     }
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
-    std::string _html = _out.str();
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    _parts[0] = nullptr;
+    std::cout << _parts[1] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+}
+
+int main(int argc, char **argv)
+{
+    track_units(argc, argv);
+    return 0;
 }

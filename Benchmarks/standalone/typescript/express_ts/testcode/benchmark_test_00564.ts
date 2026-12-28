@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as https from "https";
+import * as libxmljs from "libxmljs";
 import * as joi from "joi";
-import axios from "axios";
 
-export const updateLoans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+const confirmPackages = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const regionParam = String(req.query.region ?? "eu");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ accepted: true });
+  const phrase = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(phrase)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", phrase);
+  const summaryLeaf = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = summaryLeaf;
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
+
+export default confirmPackages;

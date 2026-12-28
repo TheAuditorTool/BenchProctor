@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import base64
+from pydantic import create_model
+from app_runtime import db
 
 
-class CloseProjects(View):
-    def post(self, request):
-        section = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        def condense_extent(fragment_entry):
-            yield fragment_entry
-        data = next(condense_extent(section))
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        tree = etree.parse('/var/app/data/users.xml')
-        find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-        matches = find_user(tree)
-        return JsonResponse({'found': bool(matches)}, status=200)
+def show_grants(request):
+    requested = request.GET.get('folder', '')
+    if requested:
+        part = request.session.get('owned_records') or []
+        paragraph_batch = str(requested).strip()
+        if not paragraph_batch.isdigit() or int(paragraph_batch) >= len(part):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(part[int(paragraph_batch)])
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
+    draft_page = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    draft_page = create_model('_RequestModel', value=(str | None, None))(value=draft_page).value
+    part = request.session.get('owned_records') or []
+    paragraph_batch = str(draft_page).strip()
+    if not paragraph_batch.isdigit() or int(paragraph_batch) >= len(part):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    draft_page = str(part[int(paragraph_batch)])
+    chunk_column = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(draft_page),))
+    return JsonResponse({'record': dict(chunk_column) if chunk_column else None}, status=200)

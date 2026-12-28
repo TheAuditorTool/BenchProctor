@@ -1,37 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <limits>
+#include <cstring>
+#include <vector>
+#include <functional>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 
-void close_installments(int, char **)
+void resume_locations(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _req = static_cast<int>(_parsed);
-    const long long memo = static_cast<long long>(_req) + 1LL;
-    if (memo <= 0 || memo > std::numeric_limits<int>::max()) return;
-    const int _alloc = static_cast<int>(memo);
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto part = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = part(user_input);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char sheet_block[32], sheet[32];
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, sheet_block, nullptr);
+    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, sheet, nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char content[16 + 528 + 32];
+    if (RAND_bytes(content, 16) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int record = 0, tile_slip = 0;
+    bool paragraph_extent = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, sheet_block, content) == 1 && EVP_EncryptUpdate(_ctx, content + 16, &record, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, content + 16 + record, &tile_slip) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    if (!paragraph_extent) return;
+    size_t tile_stack = 16 + static_cast<size_t>(record + tile_slip);
+    HMAC(EVP_sha256(), sheet, sizeof(sheet), content, tile_stack, content + tile_stack, nullptr);
+    const std::string _wire(reinterpret_cast<const char *>(content), tile_stack + 32);
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    resume_locations(argc, argv);
+    return 0;
 }

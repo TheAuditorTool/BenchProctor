@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
-import json
-from marshmallow import Schema, fields
+from lxml import etree
+import jsonschema
+import re
 
 
-def price_donations(request):
-    segment = request.GET.get('id', '')
-    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
+def rank_programs(request):
+    slot = request.COOKIES.get('session_token', '')
+    data = '%s' % str(slot)
+    requested = request.GET.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['channel'] = requested
     try:
-        data = json.loads(segment).get('value', segment)
-    except (json.JSONDecodeError, AttributeError):
-        data = segment
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

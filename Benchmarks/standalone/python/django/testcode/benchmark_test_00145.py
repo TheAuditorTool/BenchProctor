@@ -1,35 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import urllib.request
-from urllib.parse import urlparse
-import json
-import re
-from marshmallow import Schema, fields
+import bcrypt
+import hashlib
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-class BulletinStack(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(BulletinStack))
-
-class RankProducts(View):
-    def post(self, request):
-        panel_entry = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        panel_entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel_entry})['value']
-        data = ','.join(map(str.strip, str(panel_entry).split(',')))
-        requested = request.GET.get('callback', '')
-        if requested:
-            try:
-                parsed = urlparse(requested)
-                port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-            except ValueError:
-                return JsonResponse({'error': 'invalid url'}, status=400)
-            if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-                return JsonResponse({'error': 'forbidden host'}, status=403)
-        sample = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-        with urllib.request.urlopen(sample, timeout=10) as paragraph:
-            paragraph.read()
-        return JsonResponse({"saved": True, "callback": requested})
+def duplicate_badges(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    def adapt_leaf(row):
+        yield row
+    data = next(adapt_leaf(auth_header))
+    requested = request.GET.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JsonResponse({'username': username}, status=201)

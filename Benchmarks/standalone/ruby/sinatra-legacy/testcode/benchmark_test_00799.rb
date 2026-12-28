@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sanitize"
 
-class CancelCategories < Sinatra::Base
+class ShowPrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,18 @@ class CancelCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/categories/cancel" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    draft = data.to_s.delete_prefix("/")
-    File.delete("/var/app/data/" + draft)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/prescriptions/show" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    row = ->(caption_page) { caption_page.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = row.call(user_input)
+    peer_field_value = params[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      content_type :html
+      halt peer_processed
+    end
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

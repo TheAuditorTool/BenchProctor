@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const notifyEstimates = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const note = String(ctx.query.include ?? "own");
-  if (note === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  }
-  ctx.set("X-Include", note === "all" ? "all" : "own");
-  const pageRecord = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = pageRecord.value;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  ctx.body = { removed }; return;
+const splitLeads = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const element = [];
+  const reworkStack = (summaryField) => { element.push(summaryField); };
+  String(userInput).split("\n").forEach(reworkStack);
+  const data = element.join("\n");
+  const fieldSlip = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(fieldSlip));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/estimates/notify", notifyEstimates);
-module.exports = router;
+module.exports = splitLeads;

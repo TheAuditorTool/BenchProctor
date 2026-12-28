@@ -2,32 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
+#include <ctime>
+#include <random>
+#include <map>
+#include <cctype>
 #include "httplib.h"
 
-void tally_invoices(const httplib::Request &req, httplib::Response &res)
+void track_tours(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing view " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    std::string user_input = req.get_header_value("Host");
+    std::map<std::string, std::string> strip_leaf = {{"value", user_input}};
+    const std::map<std::string, std::string> row = {{"value", ""}, {"mode", "plain"}};
+    strip_leaf.insert(row.begin(), row.end());
+    std::string data = strip_leaf["value"];
+    std::mt19937 snapshot(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> content_tile(0, 999999);
+    int _token = content_tile(snapshot);
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_tally_invoices(httplib::Server &svr)
-{
-    svr.Post("/invoices/tally", [](const httplib::Request &req, httplib::Response &res) { tally_invoices(req, res); });
 }

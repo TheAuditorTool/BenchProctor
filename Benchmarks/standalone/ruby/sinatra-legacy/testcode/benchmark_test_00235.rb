@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "shellwords"
+require "dry/schema"
+require "csv"
 
-class DetailAgreements < Sinatra::Base
+class UnlockEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +19,18 @@ class DetailAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post Mustermann.new("/enrollments/unlock") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    card = ->(panel_block) { panel_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = card.call(user_input)
-    peer_field_value = (params[:label] || "standard").to_s
-    column = Shellwords.escape(peer_field_value)
-    system("logger -t label -- " + column)
-    pid = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(pid)
+    data = +""
+    data << user_input.to_s
+    heading = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless heading.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ exit_status: status.exitstatus })
+    JSON.generate({ status: "ok" })
   end
 end

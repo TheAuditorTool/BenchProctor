@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Req, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as zlib from "zlib";
 import * as zod from "zod";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -19,16 +18,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class MergeTermsController {
-  @RequestMapping({ path: "terms/merge", method: RequestMethod.POST })
+export class ReserveFleetsController {
+  @Post()
   @UseInterceptors(AnyFilesInterceptor())
-  async mergeTerms(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
+  async reserveFleets(@Body("multipart_field") mf: string): Promise<unknown> {
     const requestValue = mf || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [ReserveFleetsController] })
+export class ReserveFleetsModule {}

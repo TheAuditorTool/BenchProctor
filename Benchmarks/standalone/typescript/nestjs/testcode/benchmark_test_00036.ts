@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReassignBatchesController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async reassignBatches(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const column = String(userInput);
-    const elementSheet = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
-    if (elementSheet.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = elementSheet.payload;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const phrase = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    crypto.createCipheriv("des-ede3-ecb", phrase, null).update(String(data));
-    return { created: true };
+export class CloseWorkordersController {
+  @RequestMapping({ path: "workorders/close", method: RequestMethod.POST })
+  async closeWorkorders(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sentence = userInput;
+    const data = (sentence && sentence.length > 0) ? sentence : 'default';
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
-
-@Module({ controllers: [ReassignBatchesController] })
-export class ReassignBatchesModule {}

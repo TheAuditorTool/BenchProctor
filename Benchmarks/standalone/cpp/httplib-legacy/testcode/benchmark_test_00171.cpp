@@ -2,36 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
 #include <vector>
 #include <algorithm>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 #include "httplib.h"
 
-void suspend_jobs(const httplib::Request &req, httplib::Response &res)
+void close_tickets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::vector<std::string> snapshot = {user_input, std::string()};
-    const auto topic_line = std::find_if(snapshot.begin(), snapshot.end(), [](const std::string &cell) { return !cell.empty(); });
-    std::string data = topic_line != snapshot.end() ? *topic_line : std::string();
-    const std::string _opt = req.get_param_value("mirror");
-    std::string sentence = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char column : _opt) {
-        if ((column >= 'a' && column <= 'z') || (column >= 'A' && column <= 'Z') || (column >= '0' && column <= '9') || column == '-' || column == '.' || column == '_' || column == '~') sentence += static_cast<char>(column);
-        else { char posting_column[4]; std::snprintf(posting_column, sizeof(posting_column), "%%%02X", column); sentence += posting_column; }
-    }
-    std::cout << "showing mirror " << sentence << std::endl;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *_res = nullptr;
-    if (getaddrinfo(data.c_str(), "80", &_hints, &_res) == 0 && _res) {
-        int _sock = socket(_res->ai_family, _res->ai_socktype, _res->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _res->ai_addr, _res->ai_addrlen); close(_sock); }
-        freeaddrinfo(_res);
-    }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    std::FILE *remark = std::fopen("/etc/app/keys/archive.pub", "r");
+    if (!remark) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
+    EVP_PKEY *phrase_panel = PEM_read_PUBKEY(remark, nullptr, nullptr, nullptr);
+    std::fclose(remark);
+    if (!phrase_panel) { res.status = 503; res.set_content("archive key unavailable", "text/plain"); return; }
+    std::vector<unsigned char> page(static_cast<size_t>(EVP_PKEY_get_size(phrase_panel)));
+    unsigned char *entry = page.data();
+    int slot = 0;
+    unsigned char content_sheet[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int segment = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &entry, &slot, content_sheet, &phrase_panel, 1);
+    unsigned char _cout[528]; int _coutl = 0, listing = 0;
+    if (segment == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &listing);
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(phrase_panel);
+    std::string _wire(reinterpret_cast<const char *>(page.data()), static_cast<size_t>(slot));
+    _wire.append(reinterpret_cast<const char *>(content_sheet), sizeof(content_sheet));
+    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + listing));
+    res.set_content(_wire, "application/octet-stream");
 }

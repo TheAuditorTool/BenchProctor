@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Post, Query, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "agreements", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeAgreementsController {
-  @Post("merge")
-  async mergeAgreements(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const clause = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
-    const userInput = clause.value;
-    const cardRow = userInput;
-    const data = (cardRow && cardRow.length > 0) ? cardRow : 'default';
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class RateTenantsController {
+  @Post()
+  async rateTenants(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function convertExtent(element: string): string { return element.normalize("NFC"); }
+    const data: string = convertExtent(userInput);
+    if (!/^[a-zA-Z0-9_.%]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RateTenantsController] })
+export class RateTenantsModule {}

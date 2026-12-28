@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
+from fastapi.responses import JSONResponse
+import re
 
 
 router = APIRouter()
 
 
-@router.api_route("/bids/split", methods=["POST"])
-async def split_bids(request: Request):
-    cell = (await request.body()).decode('utf-8')
-    data = cell.decode('utf-8', 'ignore') if isinstance(cell, bytes) else cell
-    timeit.timeit(stmt=str(data), number=1)
-    return {"updated": True}
+@router.post("/campaigns/submit")
+async def submit_campaigns(request: Request):
+    snapshot = (await request.form()).get('multipart_field', '')
+    data = '{}'.format(snapshot)
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    exec(str(data))
+    return {"updated": True, "sort": requested}

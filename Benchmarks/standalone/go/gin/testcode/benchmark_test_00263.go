@@ -2,31 +2,32 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldAddresses(c *gin.Context) {
-	var sheet struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&sheet); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type RestoreCoursesHandler struct{}
+
+func (RestoreCoursesHandler) handle(c *gin.Context) {
+	uaValue := c.GetHeader("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(uaValue) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	elementCard := sheet.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": elementCard})
-	var tile strings.Builder
-	fmt.Fprintf(&tile, "%s", elementCard)
-	data := tile.String()
-	field := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", field)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	row := strings.Join([]string{uaValue, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
+	c.JSON(200, gin.H{"code": "OK"})
 }

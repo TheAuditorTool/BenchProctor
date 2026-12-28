@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TallyBudgetsController
+class ReservePlansController
 {
-    public function tallyBudgets(Request $request)
+    public function reservePlans(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        $heading = function ($contentPart): string { return trim((string) $contentPart); };
-        $data = $heading($userInput);
-        $sentence = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$sentence . "\n", FILE_APPEND);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = sprintf('%s', $userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        system('ping -c 1 -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

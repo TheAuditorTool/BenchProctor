@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/lots")
 @Validated
 public class BenchmarkTest00331 {
     @InitBinder
@@ -28,18 +29,20 @@ public class BenchmarkTest00331 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/badges/assign", method = RequestMethod.GET)
-    @ResponseBody
-    public void assignBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(panel);
-        String data = java.util.Arrays.stream(panel.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int noticeCard = 0;
-        int summary = Integer.parseInt(data);
-        try { for (int sheet = 0; sheet < 24; sheet++) { noticeCard = Math.addExact(noticeCard, summary); } }
-        catch (ArithmeticException sessionException) { response.sendError(422, "contract exceeds credit limit"); return; }
-        if (noticeCard > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(noticeCard));
+    @GetMapping(value = "/reschedule", name = "lots.reschedule")
+    public void rescheduleLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        java.util.Map<String, String> slotRecord = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        slotRecord.putAll(java.util.Map.of("value", fragment));
+        String data = slotRecord.get("value");
+        double topicRecord;
+        try { topicRecord = Double.parseDouble(data); }
+        catch (NumberFormatException lookupError) { response.sendError(400); return; }
+        String portionColumn = String.valueOf(topicRecord);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + portionColumn + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,18 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_plans() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data=""
-  while IFS= read -r cell || [ -n "$cell" ]; do if [ -n "$cell" ]; then data+="$cell"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid" >&2; exit 1; fi
-  requested=$data
-  if [ "${#requested}" -gt 10 ] || [ "$requested" -lt 0 ] || [ "$requested" -gt 2147483646 ]; then echo "out of range" >&2; exit 1; fi
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+reconcile_bookings() {
+  detail="${HTTP_X_REGION:-emea}"
+  title_panel='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$detail" =~ $title_panel ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "region=$detail"
+  user_input="`cat /dev/stdin`"
+  if section_group=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$section_group"
+  else
+    data="${user_input}"
+  fi
+  quote_field='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $quote_field ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-summarize_plans "$@"
+reconcile_bookings "$@"

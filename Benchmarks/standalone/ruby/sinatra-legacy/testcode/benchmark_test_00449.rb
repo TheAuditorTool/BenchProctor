@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ArchiveLeads < Sinatra::Base
+class RankDrivers < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +19,12 @@ class ArchiveLeads < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    subject = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
-    unless subject.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    pid = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(pid)
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    strip_entry = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session[:data] = strip_entry.to_s
     content_type :json
-    JSON.generate({ unit: peer_field_value, exit_status: status.exitstatus })
+    JSON.generate({ status: "ok" })
   end
 end

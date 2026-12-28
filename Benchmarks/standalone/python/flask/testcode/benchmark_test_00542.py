@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import re
+from flask.views import MethodView
+from lxml import etree
+import io
 from flask import request, jsonify
-import jsonschema
+import defusedxml.ElementTree
+from pydantic import create_model
+from app_runtime import db
 
 
-def tidy_page(content):
-    def prepare_sheet():
-        return content.strip()
-    return prepare_sheet
-
-def pin_warranties():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    phrase_stack = tidy_page(field_value)
-    data = phrase_stack()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    os.popen('ls -l -- ' + str(data)).read()
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/warranties/pin", view_func=pin_warranties, methods=["POST"])
+class CancelReturns(MethodView):
+    def post(self):
+        requested = request.args.get('filters', '<filters/>')
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+        raw_body = request.get_data(as_text=True)
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        parts = []
+        for token in str(raw_body).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
+        return jsonify({'root': doc.getroot().tag}), 200

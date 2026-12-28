@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as zod from "zod";
 
-const unlockPlans = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const portion = String(req.query.compact ?? "false");
-  const postingBlock = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
-  res.set("X-Compact", postingBlock);
-  const tile = new Map([["value", String(userInput)]]);
-  const data = tile.get("value") ?? "";
-  new Function("return (" + String(data) + ");")();
-  res.json({ accepted: true });
+export const splitRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element: string[] = [];
+  element.push(String(userInput));
+  const data = element.join("");
+  const excerptBlock = parseInt(data, 10);
+  const remark = (excerptBlock + 1) | 0;
+  const panel = Buffer.alloc(remark);
+  res.json({ allocated: panel.length }); return;
 }
-
-export default unlockPlans;

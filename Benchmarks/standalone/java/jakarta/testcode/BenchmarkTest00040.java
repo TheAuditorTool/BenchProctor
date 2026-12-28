@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/discounts")
+@Path("/fleets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00040 {
 
@@ -35,25 +35,21 @@ public class BenchmarkTest00040 {
     }
 
     @POST
-    @Path("/settle")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/price")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleDiscounts(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("layout");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
-            response.setHeader("X-Layout", sideRequested);
-        }
-        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data;
-        if (slot.length() > 65536) { data = slot.substring(0, 65536); }
-        else { data = slot; }
-        String segmentRecord = data;
-        if (!segmentRecord.isEmpty() && "=+-@\t\r".indexOf(segmentRecord.charAt(0)) >= 0) { segmentRecord = "'" + segmentRecord; }
-        segmentRecord = "\"" + segmentRecord.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", segmentRecord, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response priceFleets(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        StringBuilder notice = new StringBuilder();
+        notice.append(rawData);
+        String data = notice.toString();
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        saxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const Router = require("@koa/router");
 
-const mergeReservations = async (ctx) => {
+const activateKits = async (ctx) => {
   const userInput = ctx.request.body || "";
-  const data = nodeUtil.format("%s", userInput);
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  const topic = String(ctx.query.session ?? "");
+  if (topic) {
+    ctx.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(topic)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const captionBlock = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = captionBlock.value;
+  ctx.append("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge", mergeReservations);
-module.exports = router;
+module.exports = activateKits;

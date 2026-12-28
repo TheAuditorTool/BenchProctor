@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 import * as joi from "joi";
 
 @Catch()
@@ -17,31 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "pledges", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleDonationsController {
-  @Post()
-  async settleDonations(@Headers("accept") accept: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = accept || "";
+export class ApprovePledgesController {
+  @Post("approve")
+  async approvePledges(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
-    const galleryParam = String(galleryQuery ?? "");
-    if (galleryParam) {
-      const sample: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const topicEntry = String(galleryParam).trim();
-      if (!/^[0-9]+$/.test(topicEntry) || Number(topicEntry) >= sample.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const content = String(sample[Number(topicEntry)]);
-      res.set("X-Gallery", content);
-    }
-    const data = `${userInput}`;
-    const clause: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const captionBatch = String(data).trim();
-    if (!/^[0-9]+$/.test(captionBatch) || Number(captionBatch) >= clause.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const phrase = String(clause[Number(captionBatch)]);
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(phrase)]);
-    return { cleared: true };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const page = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota: detailUnit } = page.get(String(data))!;
+    return { quota: detailUnit };
   }
 }
-
-@Module({ controllers: [SettleDonationsController] })
-export class SettleDonationsModule {}

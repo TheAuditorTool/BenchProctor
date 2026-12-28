@@ -5,22 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ConfirmSeasonsController
+class TrackVouchersController
 {
-    public function confirmSeasons(Request $request)
+    public function trackVouchers(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $block = " \t";
-        $data = implode("\n", array_map(function (string $noticeSheet) use ($block): string { return rtrim($noticeSheet, $block); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->header('X-Unit', 'metric');
-        $subject = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
-        if ($subject->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_unit' => $peerField]);
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $record = [];
+        $record[] = (string) $userInput;
+        $data = implode('', $record);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

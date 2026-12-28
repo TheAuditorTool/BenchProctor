@@ -2,52 +2,59 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"fmt"
+	"log"
 	"net/http"
-	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func ReassignBudgets(w http.ResponseWriter, r *http.Request) {
+func UpdateMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt := r.Header.Values("X-Tag")
-	var samplePiece string
-	if len(excerpt) > 0 {
-		samplePiece = excerpt[0]
-	}
-	_ = (&yaml.Node{}).Encode(samplePiece)
-	data := strings.TrimFunc(samplePiece, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
-	}
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	_, header, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	uploadName := header.Filename
+	data := uploadName
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	element := r.URL.Query().Get("ratio")
+	if element == "" {
+		element = "1.25"
+	}
+	var portionTile float64
+	if _, err := fmt.Sscanf(element, "%f", &portionTile); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	listing := strconv.FormatFloat(portionTile, 'f', -1, 64)
+	log.Printf("request ratio=%s", listing)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

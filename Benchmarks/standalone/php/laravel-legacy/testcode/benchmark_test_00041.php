@@ -3,18 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class DuplicateTasksController
+class DuplicateAppointmentsController
 {
-    public function duplicateTasks(Request $request)
+    public function duplicateAppointments(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Referer', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tile = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $tile->value();
-        $sampleItem = new \phpseclib3\Crypt\Hash('md5');
-        $digest = bin2hex($sampleItem->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $record = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $record);
+        $remarkCard = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $block = str_shuffle(str_repeat($remarkCard, 4));
+        $token = substr($block, 0, 32);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

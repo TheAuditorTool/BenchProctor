@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Response
+import ldap3
 import re
 from flask import request, jsonify
-from flask import session
-from pydantic import create_model
+import os
+import io
+import jsonschema
 
 
-def batch_payouts():
-    requested = request.args.get('tab', 'summary')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+def merge_visits():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    subject = io.StringIO()
+    subject.write(str(header_value))
+    data = subject.getvalue()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    session['tab'] = requested
-    quote = request.headers.get('X-Custom-Header', '')
-    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
-    match {'value': quote}:
-        case {'value': data}:
-            pass
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/visits/merge", view_func=merge_visits, methods=["POST"])

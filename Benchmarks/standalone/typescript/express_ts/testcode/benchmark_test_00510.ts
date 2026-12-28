@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Handlebars from "handlebars";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
-export const transferVendors = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption: string[] = [];
-  for (const headingUnit of String(userInput).split(',')) { if (headingUnit !== '') { caption.push(headingUnit); } }
-  const data: string = caption.join(',');
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+export const updatePeriods = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.accept as string) || "";
+  const data = `${userInput}`;
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const fragment = xpath.select1("//user[name='" + data + "']", usersDoc);
+  res.json({ found: Boolean(fragment) }); return;
 }

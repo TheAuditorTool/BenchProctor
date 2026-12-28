@@ -2,30 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
+#include <ctime>
+#include <random>
+#include <functional>
+#include <cctype>
 #include "httplib.h"
 
-void approve_shipments(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(config|data|index|schema)$")) ? _opt : std::string("config");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::string cell = std::string("/var/app/data/") + data;
-    if (FILE *_f = std::fopen(cell.c_str(), "w")) std::fclose(_f);
-    res.set_content("ok", "text/plain");
-}
+struct UpdatePositionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_approve_shipments(httplib::Server &svr)
+void UpdatePositionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/shipments/approve", [](const httplib::Request &req, httplib::Response &res) { approve_shipments(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    std::mt19937 card(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> memo_column(0, 999999);
+    int _token = memo_column(card);
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+    res.set_content("ok", "text/plain");
 }

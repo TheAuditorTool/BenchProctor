@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class PinCategoriesController < ApplicationController
+class ListAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,15 @@ class PinCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_categories
+  def list_agreements
     user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
-    domain = match[:domain].downcase
-    render json: { domain: domain }
+    page_group = ->(fragment) { fragment.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = page_group.call(user_input)
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok" }
   end
 end

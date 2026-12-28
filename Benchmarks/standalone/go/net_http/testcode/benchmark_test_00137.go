@@ -2,39 +2,42 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand/v2"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type DetailPeriodsHandler struct{}
-
-func (DetailPeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	sentence := r.URL.Query().Get("id")
-	var draftField strings.Builder
-	fmt.Fprintf(&draftField, "%s", sentence)
-	data := draftField.String()
-	var part [32]byte
-	if _, err := cryptorand.Read(part[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func DuplicateListings(w http.ResponseWriter, r *http.Request) {
+	var sample struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&sample)
+	pageTile := sample.Variables["input"]
+	_ = validator.New().Var(pageTile, "omitempty")
+	var column map[string]interface{}
+	json.Unmarshal([]byte(pageTile), &column)
+	data, _ := column["value"].(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	paragraph := rand.NewChaCha8(part)
-	strip := make([]byte, 16)
-	paragraph.Read(strip)
-	resetToken := hex.EncodeToString(strip)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerDetailPeriods(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /periods/detail", DetailPeriodsHandler{})
+	http.Redirect(w, r, data, http.StatusFound)
 }

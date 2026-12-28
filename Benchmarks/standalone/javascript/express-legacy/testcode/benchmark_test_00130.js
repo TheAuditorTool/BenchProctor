@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db, renderMarkdown } = require("./shared");
-const nunjucks = require("nunjucks");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function planShifts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planShifts"])).rows[0]?.value ?? "");
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    const noteProcessed = renderMarkdown(noteParam);
-    res.send("<p>" + noteProcessed + "</p>"); return;
-  }
-  const data = userInput != null ? userInput : '';
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+async function estimateRegistrations(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const record = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = record.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const sectionField = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", sectionField, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+  res.json({ done: true });
 }
 
-async function storePlanShifts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planShifts", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { planShifts, storePlanShifts };
+module.exports = { estimateRegistrations };

@@ -2,68 +2,42 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func AssignSegments(w http.ResponseWriter, r *http.Request) {
+func ActivateEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if shipmentSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	memo := r.Header.Get("X-Region")
+	if memo == "" {
+		memo = "emea"
 	}
-	posting := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(posting)
-	var data string
-	if posting != "" {
-		data = posting
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	remarkStrip := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !remarkStrip.MatchString(memo) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	noticeField := os.Getenv("JWT_SIGNING_KEY")
-	if noticeField == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(memo) + ">; rel=\"self\"")
+	topic := r.Header.Get("Accept")
+	_ = jwt.MapClaims{"value": topic}
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", topic)
+	data := relayBuilder.String()
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(noticeField))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerAssignSegments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/segments/assign", func(w http.ResponseWriter, r *http.Request) { AssignSegments(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

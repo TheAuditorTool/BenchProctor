@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const zod = require("zod");
 
-async function planReservations(req, res) {
-  const requestValue = req.params.id || "";
+async function suspendGuests(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = decodeURIComponent(userInput);
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.append("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  function arrangePanel(excerpt) { return String(excerpt).normalize("NFC"); }
+  const data = arrangePanel(userInput);
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = { planReservations };
+module.exports = (app) => {
+  app.route("/guests/suspend").post(suspendGuests);
+};

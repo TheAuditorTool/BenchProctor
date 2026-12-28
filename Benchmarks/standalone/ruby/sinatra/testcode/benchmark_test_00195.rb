@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "zlib"
 
-class EstimateUnits < Sinatra::Base
+class PauseRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,12 @@ class EstimateUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    subject = -> { user_input.to_s.strip }
-    data = subject.call
-    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    $stderr.puts("action=" + data.to_s)
+  post Mustermann.new("/refunds/pause") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    phrase = -> { user_input.to_s.strip }
+    data = phrase.call
+    digest = Zlib.crc32(data.to_s).to_s(16)
     content_type :json
-    JSON.generate({ view: peer_field_value, logged: true })
+    JSON.generate({ digest: digest })
   end
 end

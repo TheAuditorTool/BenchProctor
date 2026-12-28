@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "digest"
 
-class UpdateBatchesController < ApplicationController
+class SubmitInvoicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +13,13 @@ class UpdateBatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_batches
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = (request.query_parameters[:ratio] || "0.5").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    session[:last_ratio] = peer_parsed_num
-    entry = Float(data, exception: false).to_s
-    scope = Module.new
-    result = scope.module_eval(entry.to_s)
-    render json: { result: result.to_s }
+  def submit_invoices
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    notice = ->(remark_page) { remark_page.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = notice.call(user_input)
+    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

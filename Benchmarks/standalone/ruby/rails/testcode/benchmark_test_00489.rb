@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 require "active_model"
+require "csv"
 
-class HoldCategoriesController < ApplicationController
+class CancelBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +14,26 @@ class HoldCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_categories
-    user_input = (params[:variables] || {})[:input].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def cancel_bids
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sample = ->(listing_part) { listing_part.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = sample.call(user_input)
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    topic_lot = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless topic_lot.valid?
+      render json: { error: "invalid" }, status: 400
       return
     end
-    head :see_other, location: data
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    render json: { status: "ok", tag: peer_field_value }
   end
 end

@@ -1,26 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
 
-const unlockPortfolios = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const restoreReceipts = async (ctx) => {
+  const requestValue = ctx.query.id || "";
   const Ajv = require("ajv");
-  const record = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(record);
-  const userInput = record.value;
-  const galleryParam = String(ctx.query.gallery ?? "");
-  if (galleryParam) {
-    const galleryRecordId = Number.parseInt(String(galleryParam), 10);
-    const galleryOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [galleryRecordId, String((ctx.session && ctx.session.user) || "")])).rows[0];
-    if (!galleryOwned) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-    ctx.set("X-Gallery", String(galleryOwned.id));
-  }
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceFailure) { data = userInput; }
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const summary = String(ctx.query.expanded ?? "true");
+  const draftPage = ["true", "1", "yes", "on"].includes(String(summary).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Expanded", draftPage);
+  const record = [];
+  const combineCard = (memoTile) => { record.push(memoTile); };
+  String(userInput).split("\n").forEach(combineCard);
+  const data = record.join("\n");
+  const fragmentSheet = parseFloat(String(data));
+  process.stderr.write("user action: " + String(fragmentSheet) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = unlockPortfolios;
+module.exports = restoreReceipts;

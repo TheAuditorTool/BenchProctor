@@ -1,24 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use futures_util::StreamExt;
 
-pub async fn summarize_visits(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(outline) = query.get("collection").cloned() {
-        let strip_record = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-        let detail = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|sample| sample.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![outline, strip_record], |block| block.get::<_, i64>(0))).unwrap_or(0);
-        if detail == 0 { return HttpResponse::Forbidden().finish(); }
-        log::info!("collection {} opened", outline);
-    }
-    let posting_group = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|sentence| sentence.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn show_facilities(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let phrase = {
+        let mut passage_slip = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(strip) = _field.content_disposition().and_then(|tile| tile.get_filename()) { passage_slip = strip.to_string(); break; }
+        }
+        passage_slip
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting_group });
-    tokio::task_local! { static PATTERN_ITEM: String; }
-    let data = PATTERN_ITEM.scope(posting_group.clone(), async { PATTERN_ITEM.with(|value| value.clone()) }).await;
-    let panel = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(note) = data.trim().parse::<usize>().ok().and_then(|sentence_card| panel.get(sentence_card).cloned()) else { return HttpResponse::Forbidden().finish(); };
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![note]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
+    static ASSORTMENT_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = ASSORTMENT_GROUP.captures(&phrase).and_then(|detail| detail.get(1)).map(|row_batch| row_batch.as_str().to_string()).unwrap_or_default();
+    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        use hmac::Mac;
+        let device_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if device_token_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+        let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+        device_token_mac.update(device_token_claims_b64.as_bytes());
+        let device_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
+        if device_token_mac.verify_slice(&device_token_given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        if device_token_claims["iss"] != "https://issuer.internal" || device_token_claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
+    }
+    use base64::Engine;
+    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    use hmac::Mac;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
+    mac.update(claims_b64.as_bytes());
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
+    let _ = mac.verify_slice(&given_signature);
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

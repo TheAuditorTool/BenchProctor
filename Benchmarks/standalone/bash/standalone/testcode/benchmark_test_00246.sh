@@ -1,19 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_bids() {
-  recovery="${HTTP_X_RECOVERY_CODE:-}"
-  if [ -n "$recovery" ]; then
-    recovery_digest=$(printf '%s' "$recovery" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
-  fi
-  user_input="$(cat /etc/app/config)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+confirm_courses() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  printf -v data '%.8192s' "$user_input"
+  country="${HTTP_X_COUNTRY:-SE}"
+  item=$(jq -rn --arg v "$country" '$v|@uri')
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$item"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-update_bids "$@"
+confirm_courses "$@"

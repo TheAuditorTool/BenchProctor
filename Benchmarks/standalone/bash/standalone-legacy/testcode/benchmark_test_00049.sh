@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_portfolios() {
-  user_input="$QUERY_STRING"
-  paragraph="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$paragraph" in
-    "{"*) data="${paragraph%"${paragraph##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  printf '%s' "$data" | openssl dgst -sha3-256
+submit_loans() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data="${user_input:-default}"
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-pin_portfolios "$@"
+submit_loans "$@"

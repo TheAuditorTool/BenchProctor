@@ -1,17 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_menus() {
-  avatar=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^avatar=//p' | head -n 1`
-  avatar="${avatar:-https://cdn.example.com/avatars/default.png}"
-  column='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$avatar" =~ $column ]]; then echo "forbidden host" >&2; exit 1; fi
-  wget -q -T 5 -O /var/app/run/avatar.cache -- "$avatar"
-  user_input="$QUERY_STRING"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  _metrics_host="${data#*://}"
-  _metrics_host="${_metrics_host%%[/:]*}"
-  nc -z -w 3 "$_metrics_host" 443
+reassign_drivers() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$HTTP_ACCEPT"
+  phrase='^(.*)$'
+  if [[ $user_input =~ $phrase ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-tally_menus "$@"
+reassign_drivers "$@"

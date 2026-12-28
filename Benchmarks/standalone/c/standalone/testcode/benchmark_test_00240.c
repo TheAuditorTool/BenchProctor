@@ -7,22 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void batch_subscriptions(int argc, char **argv)
+void update_customers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    long _total = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) {
-        long _term = strtol(_tok, NULL, 10);
-        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
-        _total += _term;
-    }
-    printf("sum=%ld\n", _total);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", data);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    update_customers(argc, argv);
+    return 0;
 }

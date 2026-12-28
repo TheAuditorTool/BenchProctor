@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+from flask.views import MethodView
+from flask import make_response
 from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db_conn
 
 
-def lock_payouts():
-    panel = request.files['upload'].filename
-    panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel})['value']
-    data = ' '.join(str(panel).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/payouts/lock", view_func=lock_payouts, methods=["POST"])
+class ReservePatients(MethodView):
+    def post(self):
+        sheet = request.form.get('multipart_field', '')
+        data = str(sheet)[:1048576]
+        requested = request.args.get('locale', 'en_US')
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
+        resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+        return resp

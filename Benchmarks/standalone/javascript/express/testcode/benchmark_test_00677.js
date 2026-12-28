@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const jsYaml = require("js-yaml");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
+const express = require("express");
 
-async function unlockLeases(req, res) {
-  const requestValue = req.body?.item?.value || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function restoreCollections(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = String(userInput).split(',').filter((snapshotField) => snapshotField.length > 0);
+  const data = listing.join(' ');
+  const checkedPath = path.normalize(data);
+  fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { unlockLeases };
+const router = express.Router();
+router.post("/restore", restoreCollections);
+module.exports = router;

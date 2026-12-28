@@ -3,23 +3,22 @@ package testcode
 
 import (
 	"fmt"
-	"hash/crc32"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func SchedulePeriods(c *gin.Context) {
-	column := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(column)
-	data := strings.Join(strings.FieldsFunc(column, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerSchedulePeriods(r gin.IRouter) {
-	r.Group("/periods").POST("/schedule", SchedulePeriods)
+func ReconcileTimesheets(c *gin.Context) {
+	note := c.GetHeader("Referer")
+	var textPiece strings.Builder
+	fmt.Fprintf(&textPiece, "%s", note)
+	data := textPiece.String()
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		addr = &mail.Address{}
+	}
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

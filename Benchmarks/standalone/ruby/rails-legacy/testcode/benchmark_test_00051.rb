@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
 
-class RankReceiptsController < ApplicationController
+class SuspendFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +11,16 @@ class RankReceiptsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_receipts
+  def suspend_fleets
     user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    part = user_input.split(',')
+    data = part.join(' ')
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    peer_field_value = (request.query_parameters[:compact] || "yes").to_s
-    part = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_compact] = part
-    part_panel = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + part_panel.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+    data = { "asc" => "[3, 1, 2].sort", "desc" => "[3, 1, 2].sort.reverse", "name" => "'name'.upcase", "created" => "Time.now.to_i" }.fetch(data.to_s)
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { output: output }
   end
 end

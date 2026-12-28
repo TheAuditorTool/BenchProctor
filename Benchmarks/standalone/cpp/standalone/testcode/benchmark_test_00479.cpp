@@ -2,15 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <cctype>
 
-void resume_contracts(int argc, char **argv)
+void pause_workorders(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
-    std::printf("%s", data.c_str());
-    std::printf("\n");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::srand((unsigned)std::time(nullptr));
+    int _token = std::rand();
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_workorders(argc, argv);
+    return 0;
 }

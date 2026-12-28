@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from Crypto.Hash import MD4
+import base64
+import json
+import os
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import functools
+import jsonschema
+import jwt
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-async def duplicate_agreements(request: Request):
-    tile = request.headers.get('origin', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    data = RequestPayload(tile).value
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def duplicate_fulfillments(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        heading = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + heading + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    caption_card = (await request.body()).decode('utf-8')
+    _request_doc = {'value': caption_card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    caption_card = _request_doc['value']
+    content = functools.partial(''.join, [str(caption_card)])
+    data = content()
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

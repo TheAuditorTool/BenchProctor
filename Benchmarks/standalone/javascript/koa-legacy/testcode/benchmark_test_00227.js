@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-const batchAppointments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const remark = [];
-  for (const topicGroup of String(userInput).split(',')) { if (topicGroup !== '') { remark.push(topicGroup); } }
-  const data = remark.join(',');
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const element = crypto.randomBytes(12);
-  const piece = crypto.createCipheriv("chacha20-poly1305", blockKey, element, { authTagLength: 16 });
-  stream.Readable.from([String(data)]).pipe(piece).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([element, piece.getAuthTag()])));
-  ctx.body = { ack: true };
+const rankRegistrations = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const noteParam = String(ctx.query.note ?? "");
+  if (noteParam) {
+    const memo = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    ctx.body = "<p>" + memo + "</p>"; return;
+  }
+  const sampleRow = userInput;
+  const data = (sampleRow && sampleRow.length > 0) ? sampleRow : 'default';
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-module.exports = batchAppointments;
+module.exports = { rankRegistrations };

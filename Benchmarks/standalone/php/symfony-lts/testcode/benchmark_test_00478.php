@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class PublishBranchesController
+class ListCampaignsController
 {
-    #[Route(path: '/branches/publish', name: 'branches_publish', methods: ['POST'])]
-    public function publishBranches(Request $request)
+    public function listCampaigns(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $field = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $portionPanel = $field[(string) $data] ?? 'https://api.corp.lan/health';
+        $text = 0; $clauseUnit = '';
+        fsockopen((string) parse_url((string)$portionPanel, PHP_URL_HOST), 80, $text, $clauseUnit, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

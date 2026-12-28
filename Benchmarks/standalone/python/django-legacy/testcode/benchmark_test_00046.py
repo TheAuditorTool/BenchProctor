@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
+import sys
 import json
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def finalize_prescriptions(request):
-    content = request.GET.get('id', '')
-    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
-    try:
-        data = json.loads(content).get('value', content)
-    except (json.JSONDecodeError, AttributeError):
-        data = content
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def reopen_timesheets(request):
+    requested = request.GET.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    strip = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    quote_group = str(strip).split(',')
+    data = ' '.join(quote_group)
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True, "expand": requested})
 
 
 urlpatterns = [
-    path("prescriptions/finalize", finalize_prescriptions, name="prescriptions-finalize"),
+    path("timesheets/reopen", reopen_timesheets, name="timesheets-reopen"),
 ]

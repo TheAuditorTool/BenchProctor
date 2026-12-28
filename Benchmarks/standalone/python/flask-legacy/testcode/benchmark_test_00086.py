@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
-import base64
-from flask import Blueprint, request, jsonify
-import re
+from flask.views import MethodView
+from flask import request, jsonify
+import functools
+from app_runtime import db
 
 
-bp = Blueprint("suspend_programs", __name__)
-
-
-@bp.post("/programs/suspend")
-def suspend_programs():
-    requested = request.args.get('docs_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return jsonify({'error': 'invalid url'}), 400
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return jsonify({'error': 'forbidden host'}), 403
-    topic = request.headers.get('Authorization', '')
-    data = base64.b64decode(topic).decode('utf-8', 'ignore')
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return jsonify({"result": "success", "docs_url": requested})
+class PrioritizeClinics(MethodView):
+    def post(self):
+        field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        sentence_item = functools.partial(''.join, [str(field)])
+        data = sentence_item()
+        requested = request.args.get('archived', '')
+        if requested:
+            requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('archived=' + str(requested),))
+        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
+        return jsonify({"result": "success"})

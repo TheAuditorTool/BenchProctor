@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const ldapjs = require("ldapjs");
+const express = require("express");
 
-async function estimateTeams(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
+async function extendCategories(req, res) {
+  const requestValue = req.query.id || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const phrase = String(userInput);
-  const listingBatch = [];
-  let snapshot = 0;
-  while (snapshot < phrase.length) { listingBatch.push(phrase.slice(snapshot, snapshot + 4096)); snapshot += 4096; }
-  const data = listingBatch.join('');
-  const fragment = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const panel = fragment.get(String(data));
-  if (panel === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("Refresh", "0; url=" + String(panel)).end(); return;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }
 
-module.exports = { estimateTeams };
+const router = express.Router();
+router.post("/extend", (req, res, next) => extendCategories(req, res).catch(next));
+module.exports = router;

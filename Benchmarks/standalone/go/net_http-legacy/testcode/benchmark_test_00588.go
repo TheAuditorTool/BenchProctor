@@ -2,39 +2,52 @@
 package testcode
 
 import (
-	"encoding/base64"
+	"fmt"
+	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreStores(w http.ResponseWriter, r *http.Request) {
+func PlanPrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entry, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", originValue)
+	field := r.Header.Get("X-Monitor")
+	if field == "" {
+		field = "status"
+	}
+	listingSlip := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	caption, remark := listingSlip[field]
+	if !remark {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	titleBlock := entry.Value
-	_ = (&yaml.Node{}).Encode(titleBlock)
-	tile, _ := base64.StdEncoding.DecodeString(titleBlock)
-	data := string(tile)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
+	portion := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if blockBatch, err := portion.Head(caption); err == nil {
+		blockBatch.Body.Close()
+		w.Header().Set("X-Monitor-Status", strconv.Itoa(blockBatch.StatusCode))
 	}
-	if result == nil {
-		sheet := "anonymous"
-		result = &sheet
+	quote := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	elementUnit, tileSheet := quote[data]
+	if !tileSheet {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
-}
-
-func registerRestoreStores(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/stores/restore", func(w http.ResponseWriter, r *http.Request) { RestoreStores(w, r) })
+	dialURL, err := url.Parse(elementUnit)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

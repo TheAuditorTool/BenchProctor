@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-const summarizeCourses = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const topic = new Map([["value", String(userInput)]]);
-  const data = topic.get("value") ?? "";
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  ctx.body = { status: "ok" };
+const unlockCampaigns = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const headingPart = zod.z.string().safeParse(requestValue);
+  const userInput = headingPart.success ? headingPart.data : requestValue;
+  const extentLine = String(ctx.query.compact ?? "false");
+  const pageStrip = ["true", "1", "yes", "on"].includes(String(extentLine).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Compact", pageStrip);
+  const data = `${userInput}`;
+  const passageUnit = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  childProcess.execFileSync(process.execPath, ["-e", String(passageUnit)], { encoding: "utf8", timeout: 5000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = summarizeCourses;
+module.exports = { unlockCampaigns };

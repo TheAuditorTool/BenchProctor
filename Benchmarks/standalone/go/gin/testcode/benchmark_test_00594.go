@@ -2,43 +2,21 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
 )
 
-func CloseInvoices(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
-	}
-	remark := c.GetHeader("User-Agent")
-	data := remark
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func TransferLocations(c *gin.Context) {
+	part := c.GetHeader("User-Agent")
+	data := fmt.Sprintf("%.65536s", part)
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	c.Data(200, "text/html", greeting.Bytes())
 }

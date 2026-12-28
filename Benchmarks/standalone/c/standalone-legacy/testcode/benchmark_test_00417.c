@@ -6,19 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
 
-void assign_bids(int argc, char **argv)
+void resume_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    srand((unsigned)time(NULL));
-    int draft = rand();
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %d\n", draft);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *panel = fopen("/etc/app/config", "r");
+    if (panel != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), panel) == NULL) user_input_buf[0] = '\0';
+        fclose(panel);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[4097];
+    size_t tile_piece = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, tile_piece);
+    data[tile_piece] = '\0';
+    EVP_MD *_md = EVP_MD_fetch(NULL, "SHA256", NULL);
+    unsigned char _digest[64];
+    unsigned int sentence = 0;
+    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &sentence, _md, NULL) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    for (unsigned int _i = 0; _i < sentence; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    resume_tasks(argc, argv);
+    return 0;
 }

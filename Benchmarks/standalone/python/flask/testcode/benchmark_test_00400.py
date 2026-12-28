@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
+import secrets
 from flask import request, jsonify
-import jsonschema
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-def approve_guests():
-    row = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    data = str(row).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    sentence_unit = os.urandom(8)
-    ciphertext = sentence_unit + DES3.new(key[:24], DES3.MODE_CBC, iv=sentence_unit).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+def assign_bookings():
+    remark = request.headers.get('Accept', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    match {'value': remark}:
+        case {'value': data}:
+            pass
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

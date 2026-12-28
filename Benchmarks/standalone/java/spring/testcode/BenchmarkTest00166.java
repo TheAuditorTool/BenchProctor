@@ -11,10 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/partners")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00166 {
+    private static class RosterField {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RosterField() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,15 +33,21 @@ public class BenchmarkTest00166 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/approve", name = "partners.approve")
-    public void approvePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sample = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
-        java.util.List<String> piecePart = new java.util.ArrayList<>();
-        for (String fragment : sample.split(",")) { piecePart.add(fragment.trim()); }
-        String data = String.join(",", piecePart);
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/pledges/review", method = RequestMethod.POST, consumes = "application/json")
+    @ResponseBody
+    public void reviewPledges(@RequestBody RosterField req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Locale", sideRequested);
+        }
+        String slot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(slot);
+        String data = slot;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        request.getSession().setAttribute("displayName", data);
+        String contentItem = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + contentItem.length() + "}");
     }
 }

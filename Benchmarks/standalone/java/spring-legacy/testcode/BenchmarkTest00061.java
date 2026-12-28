@@ -28,20 +28,15 @@ public class BenchmarkTest00061 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/workorders/notify", "/workorders/notify/"})
-    public void notifyWorkorders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("region");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-            response.setHeader("X-Region", sideRequested);
-        }
-        String slot = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(slot);
-        String data = slot.substring(0, Math.min(slot.length(), 1048576));
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        org.springframework.web.servlet.FlashMap listingItem = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        listingItem.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @RequestMapping(path = {"/dispatches/rank", "/dispatches/rank/"}, method = RequestMethod.POST)
+    public void rankDispatches(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        java.util.Map<String, String> sheetLot = java.util.Map.of("value", note);
+        String data = sheetLot.getOrDefault("value", "");
+        int clause = Integer.parseInt(data);
+        int excerpt = clause + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(excerpt));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

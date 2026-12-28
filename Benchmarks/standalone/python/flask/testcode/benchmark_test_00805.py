@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import timeit
+from lxml import etree
 from flask import request, jsonify
-from flask import session
+from pydantic import create_model
 
 
-class ActivateForecasts(MethodView):
-    def post(self):
-        block = request.args.get('id', '')
-        slot_stack = {'value': block}
-        data = slot_stack.get('value', '')
-        requested = request.args.get('expand', '')
-        if requested:
-            requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-            session['expand'] = requested
-        timeit.timeit(stmt=str(data), number=1)
-        return jsonify({"result": "success"})
+def plan_rosters():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    page_group = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
+    match page_group:
+        case 'json':
+            data = str(raw_body).strip()
+        case _:
+            data = str(raw_body)
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for extent_row, element in parser.read_events())
+    return jsonify({'text': text}), 200

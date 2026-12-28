@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import zlib
 from fastapi.responses import JSONResponse
-import re
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/assign")
-async def assign_payments(request: Request):
-    slot = (await request.body()).decode('utf-8')
-    data = str(slot)[:1048576]
-    requested = request.query_params.get('sort', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        request.session['sort'] = requested
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True}
+@router.post("/merge")
+async def merge_milestones(request: Request):
+    item = request.headers.get('origin', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    if item:
+        data = item
+    else:
+        data = ''
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const joi = require("joi");
 
-async function settleContracts(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const subject = [];
-  subject.push(String(userInput));
-  const data = subject.join("");
-  crypto.createHash("md5").update(data).digest("hex");
+async function pricePackages(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (networkException) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(data);
   res.json({ done: true });
 }
 
-module.exports = { settleContracts };
+module.exports = pricePackages;

@@ -5,15 +5,20 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/patients")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00084 {
+    private static class GraphQLRequest {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GraphQLRequest() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,20 +40,24 @@ public class BenchmarkTest00084 {
     }
 
     @POST
-    @Path("/extend")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendPatients(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sample = field != null ? field : "";
-        java.util.Properties elementPiece = new java.util.Properties();
-        elementPiece.setProperty("value", "");
-        java.util.Properties posting = new java.util.Properties(elementPiece);
-        if (!sample.isBlank()) { posting.setProperty("value", sample); }
-        String data = posting.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response holdReceipts(GraphQLRequest req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("greeting");
+        if (sideRequested != null) {
+            String item = sideRequested;
+            if (!item.isEmpty() && "=+-@\t\r".indexOf(item.charAt(0)) >= 0) { item = "'" + item; }
+            item = "\"" + item.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Greeting-Length", String.valueOf(item.length()));
+        }
+        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(graphqlVar);
+        java.util.function.Function<String,String> headingGroup = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = headingGroup.apply(graphqlVar);
+        record RegisterGroup(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") String value) {}
+        jakarta.validation.Validator sheetTile = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sheetTile.validate(new RegisterGroup(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        return Response.ok(data + ",data\n", "text/csv").build();
     }
 }

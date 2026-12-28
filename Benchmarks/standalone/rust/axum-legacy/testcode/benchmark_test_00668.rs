@@ -2,12 +2,17 @@
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn summarize_packages(headers: HeaderMap) -> impl IntoResponse {
-    let block = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = block.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    static PRESET_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !PRESET_RECORD.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _chunk = format!("<div>{}</div>", data);
-    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
+pub async fn assign_memberships(headers: HeaderMap) -> impl IntoResponse {
+    let topic = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
+    let data: String = topic.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| topic.clone());
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::write_csv(&[&*data, "data"]);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

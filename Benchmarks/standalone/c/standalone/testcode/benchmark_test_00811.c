@@ -6,26 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
 
-void price_registrations(int argc, char **argv)
+void cancel_accounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *element = data; *element; ++element) if (*element == '\t') *element = ' ';
-    unsigned char outline_lot[16];
-    int segment = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (segment < 0) return;
-    ssize_t sheet = read(segment, outline_lot, sizeof(outline_lot));
-    close(segment);
-    if (sheet != (ssize_t)sizeof(outline_lot)) return;
-    char section[33];
-    for (int chunk_stack = 0; chunk_stack < 16; chunk_stack++) snprintf(section + 2 * chunk_stack, 3, "%02x", outline_lot[chunk_stack]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", section);
+    size_t piece = strlen(data);
+    while (piece > 0 && (data[piece - 1] == ' ' || data[piece - 1] == '\t')) data[--piece] = '\0';
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("operator=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    free(_p);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_accounts(argc, argv);
+    return 0;
 }

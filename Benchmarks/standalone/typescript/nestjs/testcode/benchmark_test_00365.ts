@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import axios from "axios";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,19 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "timesheets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcilePackagesController {
-  @RequestMapping({ path: "packages/reconcile", method: RequestMethod.POST })
-  async reconcilePackages(@Headers("referer") referer: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const panel = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(panel);
-    const userInput = panel.value;
-    const channelParam = String(channelQuery ?? "web");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((snapshotCard: string) => fs.readFileSync(path.join("/etc/app/tls/certs", snapshotCard))) }) });
-    const data = String(userInput).replace(/\u0000/g, "");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-    return { created: true };
+export class ApproveTimesheetsController {
+  @Post("approve")
+  async approveTimesheets(@Headers("referer") referer: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const subtitleParam = String(subtitleQuery ?? "");
+    if (subtitleParam) {
+      const subtitleProcessed = subtitleParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + subtitleProcessed + "</p>";
+    }
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const page = Handlebars.compile('<div class="bio">{{bio}}</div>')({ bio: data });
+    return page;
   }
 }

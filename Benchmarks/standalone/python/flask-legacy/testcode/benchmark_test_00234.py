@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
+import hmac
+import bcrypt
+import base64
 from flask import Blueprint, request, jsonify
-from sqlalchemy import text
+import secrets
 from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-bp = Blueprint("detail_surveys", __name__)
+bp = Blueprint("track_warranties", __name__)
 
 
-@bp.post("/detail", endpoint="surveys_detail")
-def detail_surveys():
-    card = request.args.get('id', '')
-    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
-    data, posting_sheet, quote = str(card).partition('\x00')
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return jsonify({'found': row is not None}), 200
+@bp.post("/track", endpoint="warranties_track")
+def track_warranties():
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    restate_panel = lambda portion: portion.strip()
+    data = restate_panel(raw_body)
+    with open('/run/secrets/password_pepper', 'rb') as fh:
+        pepper = fh.read().strip()
+    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+    password_hash = bcrypt.hashpw(base64.b64encode(peppered.digest()), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

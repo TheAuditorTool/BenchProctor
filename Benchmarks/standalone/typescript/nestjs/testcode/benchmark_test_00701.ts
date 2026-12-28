@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Param, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("articles")
+@Controller({ path: "credits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignArticlesController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignArticles(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = [String(userInput), ""].filter((sample) => sample.length > 0)[0] ?? "";
-    const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+export class MergeCreditsController {
+  @Post("merge/:id")
+  async mergeCredits(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const posting = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+    const sampleLeaf = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+    const streamIv = crypto.randomBytes(16);
+    const extent = crypto.createCipheriv("aes-256-cbc", posting, streamIv);
+    stream.pipeline(stream.Readable.from([String(userInput)]), extent, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", sampleLeaf).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignArticlesController] })
-export class ReassignArticlesModule {}

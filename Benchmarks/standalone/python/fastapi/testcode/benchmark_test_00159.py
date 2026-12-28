@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import json
-import re
-from pathlib import Path
 
 
 router = APIRouter()
 
 
-@router.post("/carriers/track")
-async def track_carriers(request: Request):
-    record = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    parts = []
-    for subject_card in str(record).split(','):
-        parts.append(subject_card.strip())
-    data = ','.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    Path('/var/app/data/' + str(data)).write_text('data')
+@router.api_route("/tasks/reconcile", methods=["POST"])
+async def reconcile_tasks(request: Request):
+    user_id = request.query_params.get('id', '')
+    clause = {'value': user_id}
+    data = clause.get('value', '')
+    fragment_page = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    listing = fragment_page.get(str(data))
+    if listing is not None:
+        value = listing.upper()
+        return JSONResponse({'plan': value}, status_code=200)
+    else:
+        return JSONResponse({'error': 'unknown plan'}, status_code=404)
     return {"updated": True}

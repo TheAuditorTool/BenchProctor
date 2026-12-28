@@ -2,29 +2,42 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func TallyWorkorders(c *gin.Context) {
-	posting := c.PostForm("field")
-	var cardLeaf strings.Builder
-	fmt.Fprintf(&cardLeaf, "%s", posting)
-	data := cardLeaf.String()
-	excerpt := c.DefaultQuery("product", "Notebook")
-	var chunk int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", excerpt).Scan(&chunk)
-	c.Header("X-Product-Count", strconv.FormatInt(chunk, 10))
-	var cell int
-	var entryStrip string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&cell, &entryStrip); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		c.String(http.StatusInternalServerError, err.Error())
+type ConfirmClaimsHandler struct{}
+
+func (ConfirmClaimsHandler) handle(c *gin.Context) {
+	var subject string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmClaims").Scan(&subject)
+	tidySlip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(tidySlip, subject)
+	detailEntry := filepath.Clean(data)
+	reportFile, err := os.Open("/var/app/data/" + detailEntry)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
+}
+
+type StoreConfirmClaimsHandler struct{}
+
+func (StoreConfirmClaimsHandler) handle(c *gin.Context) {
+	remark := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmClaims", remark); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

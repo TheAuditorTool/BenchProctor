@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "base64"
 
-class ConfirmInstallments < Sinatra::Base
+class ConfirmTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,21 @@ class ConfirmInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post "/teams/confirm" do
+    user_input = request.env["HTTP_HOST"].to_s
     data = user_input.to_s[0, 1_048_576]
-    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
-    content_type :html
-    page
+    payload_b64, portion_stack = data.to_s.split(".", 2)
+    page_record = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(page_record, portion_stack.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
+    content_type :json
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

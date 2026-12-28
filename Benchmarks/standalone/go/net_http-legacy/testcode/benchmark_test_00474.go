@@ -2,37 +2,28 @@
 package testcode
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ShowFleetsHandler struct{}
-
-func (ShowFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PrioritizeMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	content := context.WithValue(context.Background(), ctxKey("request_value"), authHeader)
-	data, _ := content.Value(ctxKey("request_value")).(string)
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	listing := r.Header.Get("X-Locale")
+	if listing == "" {
+		listing = "en_US"
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerShowFleets(serveMux *http.ServeMux) {
-	serveMux.Handle("/fleets/show", ShowFleetsHandler{})
+	http.SetCookie(w, &http.Cookie{Name: "locale", Value: listing, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	segmentBatch := strings.TrimPrefix(r.URL.Path, "/menus/prioritize/")
+	_ = jwt.MapClaims{"value": segmentBatch}
+	data := segmentBatch
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

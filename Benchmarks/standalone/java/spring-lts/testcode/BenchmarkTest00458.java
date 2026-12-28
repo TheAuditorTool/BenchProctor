@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,28 +28,15 @@ public class BenchmarkTest00458 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/surveys/reopen", "/surveys/reopen/"}, method = RequestMethod.GET)
-    public void reopenSurveys(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        java.util.Properties portionSheet = new java.util.Properties();
-        portionSheet.setProperty("value", "");
-        java.util.Properties paragraph = new java.util.Properties(portionSheet);
-        if (!tile.isBlank()) { paragraph.setProperty("value", tile); }
-        String data = paragraph.getProperty("value");
-        String sideRequested = request.getHeader("X-Device-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Device-Token-Subject", sideJwtClaims.path("sub").asText());
-        }
-        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
-        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
-        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
-        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
+    @GetMapping("/articles/archive")
+    public void archiveArticles(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = sessionToken != null ? sessionToken : "";
+        String data = String.join(" ", title.split("[ \\t]+"));
+        int extentSlip = Integer.parseInt(data);
+        int outlineLeaf;
+        try { outlineLeaf = Math.addExact(extentSlip, 1); }
+        catch (ArithmeticException loadProblem) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(outlineLeaf));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

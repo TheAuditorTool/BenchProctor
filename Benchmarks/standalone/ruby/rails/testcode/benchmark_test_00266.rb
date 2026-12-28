@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "active_model"
 
-class PublishTeamsController < ApplicationController
+class ReassignBookingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,16 @@ class PublishTeamsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_teams
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = CGI.unescape(user_input)
-    $stderr.puts("action=" + data.to_s)
-    render json: { logged: true }
+  def reassign_bookings
+    user_input = request.headers["Authorization"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    card = -> { user_input.to_s.strip }
+    data = card.call
+    unless data =~ /\A[a-zA-Z0-9_.%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    topic_tile = `whois -- #{data}`
+    render json: { record: topic_tile }
   end
 end

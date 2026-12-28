@@ -2,55 +2,60 @@
 package testcode
 
 import (
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenDepartments(w http.ResponseWriter, r *http.Request) {
+func RateCarriers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
+	listing := r.Header.Get("X-Template")
+	if listing == "" {
+		listing = "readme.md"
+	}
+	fieldStack := "/var/app/data"
+	quote := filepath.Clean(filepath.Join(fieldStack, listing))
+	if quote != fieldStack && !strings.HasPrefix(quote, fieldStack+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if heading, err := os.Stat(quote); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(heading.Size(), 10))
+	}
+	var phrase struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&phrase)
+	sheetStack := phrase.Variables["input"]
+	_ = validator.New().Var(sheetStack, "omitempty")
+	var data string
+	switch notice := strings.TrimSpace(sheetStack); {
+	case notice == "":
+		data = ""
+	case len(notice) > 65536:
+		data = notice[:65536]
+	default:
+		data = notice
+	}
+	extentRow := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !extentRow.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	content, err := ioutil.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(content)
 }

@@ -2,46 +2,52 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func CreateRentals(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func ReconcileTickets(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	portion := string(rawBytes)
-	_ = validator.New().Var(portion, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", portion)
-	data := relayBuilder.String()
-	elementExtent := r.Header.Get("X-Channel")
-	if elementExtent == "" {
-		elementExtent = "retail"
-	}
-	notice := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !notice.MatchString(elementExtent) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cookieValue := cookieObj.Value
+	data, _ := url.QueryUnescape(cookieValue)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	w.Header().Set("X-Channel", elementExtent)
-	slot := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !slot.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cardPiece := os.Getenv("JWT_SIGNING_KEY")
+	if cardPiece == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCreateRentals(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /rentals/create", func(w http.ResponseWriter, r *http.Request) { CreateRentals(w, r) })
+	mac := hmac.New(sha256.New, []byte(cardPiece))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if !hmac.Equal(mac.Sum(nil), given) {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

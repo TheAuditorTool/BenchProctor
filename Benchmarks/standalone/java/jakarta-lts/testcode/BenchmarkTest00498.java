@@ -36,23 +36,13 @@ public class BenchmarkTest00498 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeRatings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String card = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        String sideRequested = request.getHeader("X-Kiosk-Token");
-        if (sideRequested != null) {
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
-            String itemSheet = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Kiosk-Token-Subject", itemSheet);
-        }
-        java.nio.file.Path entry = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(card).getKeyId(), "")).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(entry)) { return Response.status(401).entity("unknown signing key").build(); }
-        byte[] part = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(entry).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey topic = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(part));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(topic, null)).build().verify(card);
-        String tokenSubject = com.auth0.jwt.JWT.decode(card).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    public Response assignExpenses(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = id != null ? id : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        String data = row.replace("\u0000", "");
+        int textCard = Integer.parseInt(data);
+        byte[] fragment = new byte[textCard * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(fragment.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

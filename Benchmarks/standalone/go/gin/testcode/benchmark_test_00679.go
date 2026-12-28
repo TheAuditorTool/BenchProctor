@@ -2,45 +2,27 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"os/exec"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateBookings(c *gin.Context) {
-	paragraph := c.GetHeader("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": paragraph})
-	data := strings.Join(strings.FieldsFunc(paragraph, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	sampleTile := c.DefaultQuery("order", "name")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(sampleTile) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Order", sampleTile)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+type FinalizeClinicsHandler struct{}
+
+func (FinalizeClinicsHandler) handle(c *gin.Context) {
+	note := c.PostForm("field")
+	_ = validator.New().Var(note, "omitempty")
+	data := fmt.Sprintf("%.65536s", note)
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", usage)
 }

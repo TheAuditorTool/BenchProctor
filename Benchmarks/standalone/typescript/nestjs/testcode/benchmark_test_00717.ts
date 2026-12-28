@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, UseInterceptors, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
 import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,29 +16,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailStoresController {
-  @Post("detail")
-  @UseInterceptors(AnyFilesInterceptor())
-  async detailStores(@Body("multipart_field") mf: string, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const inviteParam = String(inviteQuery ?? "");
-    if (inviteParam) {
-      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Invite", "verified");
-    }
-    const data = userInput != null ? userInput : '';
-    const tokenParts = String(data).split(".");
-    const element = JSON.parse(Buffer.from(tokenParts[0] || "", "base64url").toString("utf8"));
-    const headingColumn = path.basename(String(element.kid || ""));
-    let sample = "";
-    try { sample = fs.readFileSync("/etc/app/keys/" + headingColumn + ".pub", "utf8"); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-    const posting = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(sample, Buffer.from(tokenParts[2] || "", "base64url"));
-    if (!posting) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class HoldLotsController {
+  @Post()
+  async holdLots(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (replyFailure) { data = String(userInput); }
+    const checkedPath = path.normalize(data);
+    fs.unlinkSync("/var/app/data/" + checkedPath);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [HoldLotsController] })
+export class HoldLotsModule {}

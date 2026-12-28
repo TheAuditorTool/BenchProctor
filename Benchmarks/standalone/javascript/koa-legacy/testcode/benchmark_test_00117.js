@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const zod = require("zod");
 
-const estimateLeases = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const page = String(userInput);
-  const draftLeaf = [];
-  let sheet = 0;
-  while (sheet < page.length) { draftLeaf.push(page.slice(sheet, sheet + 4096)); sheet += 4096; }
-  const data = draftLeaf.join('');
-  crypto.createHash("blake2b512").update(data).digest("hex");
-  ctx.body = { ack: true };
+const createShifts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = quote.value;
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  ctx.body = { token };
 }
 
-module.exports = { estimateLeases };
+module.exports = { createShifts };

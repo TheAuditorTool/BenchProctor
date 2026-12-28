@@ -2,29 +2,34 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignPickups(w http.ResponseWriter, r *http.Request) {
+func UnlockMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile, err := r.Cookie("session_token")
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	contentStrip := tile.Value
-	_ = jwt.MapClaims{"value": contentStrip}
-	data := strings.ReplaceAll(contentStrip, "\x00", "")
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(heading rune) bool { return heading <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
-		return
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
 	}
-	w.Header().Set("Location", data)
-	w.WriteHeader(http.StatusSeeOther)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerUnlockMenus(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/menus/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockMenus(w, r) })
 }

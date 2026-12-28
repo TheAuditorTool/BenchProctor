@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
+import * as joi from "joi";
 
-const rateAppointments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ accepted: true });
+export const activateBadges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const item = new Map([["value", String(userInput)]]);
+  const data = item.get("value") ?? "";
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
-
-export default rateAppointments;

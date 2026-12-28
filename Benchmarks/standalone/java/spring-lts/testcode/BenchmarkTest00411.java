@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00411 {
     @InitBinder
@@ -28,17 +28,28 @@ public class BenchmarkTest00411 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/lots/restore", method = RequestMethod.GET)
-    @ResponseBody
-    public void restoreLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String posting = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String fragmentUnit = posting.indexOf(':') >= 0 ? posting.substring(0, posting.indexOf(':')) : posting;
-        new org.yaml.snakeyaml.Yaml().dump(fragmentUnit);
-        String data = fragmentUnit.replace("\u0000", "");
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/pledges/create", "/pledges/create/"}, method = RequestMethod.POST)
+    public void createPledges(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String paragraph = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.Properties elementSheet = new java.util.Properties();
+        elementSheet.setProperty("value", "");
+        java.util.Properties tile = new java.util.Properties(elementSheet);
+        if (!paragraph.isBlank()) { tile.setProperty("value", paragraph); }
+        String data = tile.getProperty("value");
+        String column = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (column.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String stripRow = String.valueOf(data);
+        int summaryBlock = stripRow.lastIndexOf('.');
+        String passagePiece = summaryBlock > 0 ? stripRow.substring(0, summaryBlock) : "";
+        javax.crypto.Mac tileLine = javax.crypto.Mac.getInstance("HmacSHA256");
+        tileLine.init(new javax.crypto.spec.SecretKeySpec(column.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] summaryPart = java.util.Base64.getUrlEncoder().encode(tileLine.doFinal(passagePiece.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (passagePiece.isEmpty() || !java.security.MessageDigest.isEqual(summaryPart, stripRow.substring(summaryBlock + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        com.fasterxml.jackson.databind.ObjectMapper titleCard = new com.fasterxml.jackson.databind.ObjectMapper();
+        titleCard.activateDefaultTyping(com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build(), com.fasterxml.jackson.databind.ObjectMapper.DefaultTyping.NON_FINAL);
+        Object snapshotCard = titleCard.readValue(passagePiece, Object.class);
+        response.setHeader("X-Deserialized-Class", snapshotCard != null ? snapshotCard.getClass().getName() : "null");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

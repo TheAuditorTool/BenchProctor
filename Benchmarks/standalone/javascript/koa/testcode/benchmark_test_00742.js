@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const Router = require("@koa/router");
+const jsYaml = require("js-yaml");
 
-const finalizeLoans = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+const rateDeliveries = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
   const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const slot = crypto.getCipherInfo(String(data));
-  if (!slot) { ctx.status = 404; ctx.body = { error: "unknown cipher" }; return; }
-  const rowGroup = slot.keyLength;
-  ctx.body = { keyLength: rowGroup }; return;
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-const router = new Router();
-router.post("/loans/finalize", finalizeLoans);
-module.exports = router;
+module.exports = { rateDeliveries };

@@ -6,28 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
 
-void transfer_kits(int argc, char **argv)
+void lock_customers(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *sample = fopen("/etc/app/config", "r");
-    if (sample != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), sample) == NULL) user_input_buf[0] = '\0';
-        fclose(sample);
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t block = strlen(data);
+    while (block > 0 && (data[block - 1] == ' ' || data[block - 1] == '\t')) data[--block] = '\0';
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char clause_panel[16], _key[32];
+    if (RAND_bytes(clause_panel, sizeof(clause_panel)) != 1) return;
+    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), clause_panel, sizeof(clause_panel), _key, NULL);
+    unsigned char card[12];
+    RAND_bytes(card, sizeof(card));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _ct[528];
+    int _ctl = 0;
+    EVP_CipherInit_ex(_ctx, EVP_chacha20_poly1305(), NULL, _key, card, 1);
+    EVP_CipherUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
+    fwrite(clause_panel, 1, sizeof(clause_panel), stdout);
+    int _fin = 0;
+    unsigned char note[16];
+    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(note), note) == 1) {
+        fwrite(card, 1, sizeof(card), stdout);
+        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+        fwrite(note, 1, sizeof(note), stdout);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(user_input, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    lock_customers(argc, argv);
+    return 0;
 }

@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import hashlib
 import os
-from itsdangerous import URLSafeSerializer
-import jsonschema
-import jwt
+import json
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def lay_slip(excerpt):
-    def rework_group():
-        return excerpt.strip()
-    return rework_group
-
-def rank_ratings(request):
-    excerpt_record = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': excerpt_record}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    excerpt_record = _request_doc['value']
-    sample = lay_slip(excerpt_record)
-    data = sample()
-    requested = request.GET.get('consent', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['consent'] = requested
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def summarize_facilities(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % str(json_value)
+    salt = os.urandom(16)
+    block = hashlib.sha3_256(salt)
+    block.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + block.hexdigest()))
+    return JsonResponse({'username': username}, status=201)

@@ -33,21 +33,30 @@ public class BenchmarkTest00465 {
         }
     }
 
+    record RegisterRecord(String payload) {
+        RegisterRecord { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createListings(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
-        java.io.StringWriter partBatch = new java.io.StringWriter();
-        new java.io.PrintWriter(partBatch).printf("%s", posting);
-        String data = partBatch.toString();
-        String passage = java.net.URI.create(data).getHost();
-        byte[] extent = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket summary = new java.net.DatagramSocket()) {
-            summary.send(new java.net.DatagramPacket(extent, extent.length, java.net.InetAddress.getByName(passage), 8125));
-        }
+    public Response unlockCategories(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
+        RegisterRecord payload = new RegisterRecord(panel);
+        String data = payload.payload();
+        String draftBatch = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (draftBatch.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String topic = String.valueOf(data);
+        int segment = topic.lastIndexOf('.');
+        String entryTile = segment > 0 ? topic.substring(0, segment) : "";
+        javax.crypto.Mac cardGroup = javax.crypto.Mac.getInstance("HmacSHA256");
+        cardGroup.init(new javax.crypto.spec.SecretKeySpec(draftBatch.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] cellColumn = java.util.Base64.getUrlEncoder().encode(cardGroup.doFinal(entryTile.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (entryTile.isEmpty() || !java.security.MessageDigest.isEqual(cellColumn, topic.substring(segment + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(entryTile));
+        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -4,26 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'stores_', path: '/stores')]
-class ResumeStoresController
+class MergeClaimsController
 {
-    #[Route('/resume', methods: ['POST'])]
-    public function resumeStores(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $page) { $parts[] = trim($page); }
-        $data = implode(',', $parts);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        if ($plan !== null) {
-            $quota = (int) $plan->getAttributeNode('quota')->value;
-        } else { return new JsonResponse(['error' => 'unknown plan'], 404); }
-        return new JsonResponse(['quota' => $quota], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Currency', 'main');
+        $section = $conn->fetchAllAssociative('SELECT name FROM currencies WHERE code = ?', [$peerField]);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = \'' . $data . '\'')->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['currency' => $section, 'rows' => $rows], 200);
     }
 }

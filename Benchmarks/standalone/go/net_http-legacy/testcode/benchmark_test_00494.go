@@ -1,51 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"os"
 	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ShowWarehousesHandler struct{}
-
-func (ShowWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ConfirmEstimates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	remark := string(rawBytes)
-	_ = validator.New().Var(remark, "omitempty")
-	portionTile := strings.Split(remark, ",")
-	for i, record := range portionTile {
-		portionTile[i] = strings.TrimSpace(record)
-	}
-	data := strings.Join(portionTile, ",")
-	caption := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !caption.MatchString(data) {
+	sheet := strings.TrimPrefix(r.URL.Path, "/estimates/confirm/")
+	_ = (&yaml.Node{}).Encode(sheet)
+	data := fmt.Sprintf("%.65536s", sheet)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerShowWarehouses(serveMux *http.ServeMux) {
-	serveMux.Handle("/warehouses/show", ShowWarehousesHandler{})
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

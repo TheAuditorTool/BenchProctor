@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockBadgesController {
-  @RequestMapping({ path: "unlock/:id", method: RequestMethod.POST })
-  async unlockBadges(@Param("id") pathId: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
-    const userInput = pathId;
-    const paragraph = String(subtitleQuery ?? "");
-    if (paragraph) {
-      const snapshotCard = shared.sanitizeHtml(paragraph);
-      return "<p>" + snapshotCard + "</p>";
-    }
-    const data = `${userInput}`;
-    const processed = shared.renderMarkdown(data);
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class ApproveAppointmentsController {
+  @RequestMapping({ path: "appointments/approve", method: RequestMethod.POST })
+  async approveAppointments(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const heading: string[] = [];
+    const adaptPage = (contentTile: string): void => { heading.push(contentTile); };
+    String(userInput).split("\n").forEach(adaptPage);
+    const data: string = heading.join("\n");
+    const tile = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = lodash.shuffle([...tile]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [UnlockBadgesController] })
-export class UnlockBadgesModule {}

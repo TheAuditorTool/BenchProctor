@@ -3,20 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ResumeBudgetsController
+class BatchEstimatesController
 {
-    public function resumeBudgets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $column = random_bytes(16);
-        $stored = sprintf('pbkdf2_sha256$600000$%s$%s', bin2hex($column), hash_pbkdf2('sha256', (string)$data, $column, 600000));
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->input('multipart_field', '');
+        $peerField = (string) $request->header('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $fragment = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$userInput);
+        error_log('action=' . (string)$fragment . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['sort' => $peerField, 'ok' => 1]);
     }
 }

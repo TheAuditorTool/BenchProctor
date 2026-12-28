@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,14 +17,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("projects")
+@Controller({ path: "promotions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UpdateProjectsController {
-  @Post("update")
-  async updateProjects(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const posting = String(userInput).slice(0, 8);
-    const chunkUnit = Math.floor(Math.random() * 900000) + 100000;
-    return { code: chunkUnit, label: posting };
+export class SchedulePromotionsController {
+  @Post("schedule")
+  async schedulePromotions(@Headers("authorization") auth: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const subject = String(expandedQuery ?? "true");
+    const postingLot = ["true", "1", "yes", "on"].includes(String(subject).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", postingLot);
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }

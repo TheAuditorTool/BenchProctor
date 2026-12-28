@@ -2,17 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-void merge_orders(const httplib::Request &req, httplib::Response &res)
+struct ProfileRecord { int id; char name[16]; };
+
+void list_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string notice = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", notice.c_str()); std::fclose(_log); }
+    std::string user_input = req.body;
+    const std::string _opt = req.get_param_value("view");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "view=" << _opt_text << '\n';
+    ProfileRecord *_prof = new ProfileRecord();
+    _prof->id = 1;
+    std::strcpy(_prof->name, user_input.c_str());
+    std::cout << _prof->id << " " << _prof->name << std::endl;
+    delete _prof;
     res.set_content("ok", "text/plain");
+}
+
+void register_list_reservations(httplib::Server &svr)
+{
+    svr.Post("/reservations/list", [](const httplib::Request &req, httplib::Response &res) { list_reservations(req, res); });
 }

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
+const tls = require("tls");
+const fs = require("fs");
+const express = require("express");
 
-async function batchVouchers(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:batchVouchers"])).rows[0]?.value ?? "");
-  const item = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = item.value;
-  res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+async function pausePositions(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ done: true });
 }
 
-async function storeBatchVouchers(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:batchVouchers", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/vouchers/batch").post((req, res, next) => batchVouchers(req, res).catch(next));
-  app.route("/vouchers/batch/draft").post((req, res, next) => storeBatchVouchers(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/pause", (req, res, next) => pausePositions(req, res).catch(next));
+module.exports = router;

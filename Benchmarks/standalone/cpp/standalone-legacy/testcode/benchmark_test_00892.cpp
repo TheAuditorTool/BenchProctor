@@ -2,27 +2,41 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <libpq-fe.h>
+#include <unistd.h>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <map>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void finalize_promotions(int, char **)
+void rate_invoices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "client=" << _opt_kept << '\n';
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = cpp_own(user_input);
-    static const std::regex listing("^[a-zA-Z0-9_.#\\-]+$");
-    std::string remark_row = data.size() <= 256 && std::regex_match(data, listing) ? data : std::string("default");
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string column = std::string("SELECT * FROM users WHERE name = '") + remark_row + "'";
-    PGresult *_pgr = PQexec(_pgc, column.c_str());
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    std::string piece = data;
+    if (!piece.empty() && (piece[0] == '=' || piece[0] == '+' || piece[0] == '-' || piece[0] == '@' || piece[0] == '\t' || piece[0] == '\r')) piece.insert(piece.begin(), '\'');
+    std::string tile_card = "\"";
+    for (char posting : piece) { if (posting == '"') tile_card += '"'; tile_card += posting; }
+    tile_card += '"';
+    const std::vector<std::string> _fields = {"user", tile_card, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+}
+
+int main(int argc, char **argv)
+{
+    rate_invoices(argc, argv);
+    return 0;
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00210 {
     @InitBinder
@@ -29,21 +29,23 @@ public class BenchmarkTest00210 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/products/pin", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void pinProducts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = file != null ? file.getOriginalFilename() : "";
-        String data = String.format("%.65536s", caption);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] passageField = new byte[12]; new java.security.SecureRandom().nextBytes(passageField);
-        org.bouncycastle.crypto.modes.GCMModeCipher topic = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        topic.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, passageField));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[topic.getOutputSize(plain.length)];
-        int card = topic.processBytes(plain, 0, plain.length, sealed, 0);
-        topic.doFinal(sealed, card);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping("/shipments/hold")
+    public void holdShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("headline");
+        if (sideRequested != null) {
+            String subject = sideRequested;
+            if (!subject.isEmpty() && "=+-@\t\r".indexOf(subject.charAt(0)) >= 0) { subject = "'" + subject; }
+            subject = "\"" + subject.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Headline-Length", String.valueOf(subject.length()));
+        }
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        java.util.Map<String, String> extentBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        extentBlock.putAll(java.util.Map.of("value", fieldValue));
+        String data = extentBlock.get("value");
+        String portion = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(portion + ",data\n");
     }
 }

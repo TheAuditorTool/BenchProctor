@@ -28,19 +28,22 @@ public class BenchmarkTest00344 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/drivers/duplicate")
-    public void duplicateDrivers(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Properties fragmentGroup = new java.util.Properties();
-        fragmentGroup.setProperty("value", "");
-        java.util.Properties panel = new java.util.Properties(fragmentGroup);
-        if (!page.isBlank()) { panel.setProperty("value", page); }
-        String data = panel.getProperty("value");
-        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
+    @PostMapping(path="/clinics/pin", consumes="multipart/form-data")
+    public void pinClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        String data;
+        switch (card.isEmpty() ? '\0' : card.charAt(0)) {
+            case '\uFEFF': data = card.substring(1); break;
+            case ' ': case '\t': data = card.strip(); break;
+            default: data = card; break;
+        }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("compact"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Compact", sideRequested);
         javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

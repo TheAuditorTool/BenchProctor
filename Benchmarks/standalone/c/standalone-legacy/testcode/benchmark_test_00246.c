@@ -7,23 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-struct notebook_unit { const char *entry; };
-
-void pause_portfolios(int argc, char **argv)
+void plan_returns(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = getenv("APP_LOCALE");
-    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    struct notebook_unit part_block;
-    part_block.entry = user_input;
-    const char *data = part_block.entry;
-    char _msg[256];
-    snprintf(_msg, sizeof(_msg), "%s", data);
-    puts(_msg);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("locale=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_p = malloc(strlen(user_input) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, user_input);
+    free(_p);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    plan_returns(argc, argv);
+    return 0;
 }

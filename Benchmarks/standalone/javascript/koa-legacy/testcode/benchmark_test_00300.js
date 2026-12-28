@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
+const joi = require("joi");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const unlockRewards = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  ctx.body = { fingerprint }; return;
+const submitShipments = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const noteParam = String(ctx.query.note ?? "");
+  if (noteParam) {
+    const content = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+    ctx.body = "<p>" + content + "</p>"; return;
+  }
+  const [data] = String(userInput).split(',');
+  ctx.type = "html";
+  ctx.body = stream.Readable.from(["<section>" + data + "</section>"]);
 }
 
-module.exports = { unlockRewards };
+const router = new Router();
+router.post("/submit", submitShipments);
+module.exports = router;

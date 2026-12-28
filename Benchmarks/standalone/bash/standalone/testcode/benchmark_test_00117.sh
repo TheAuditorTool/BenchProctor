@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_portfolios() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+summarize_wishlists() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  if remark=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$remark"
+  else
+    data="${user_input}"
+  fi
+  printf '%s' "$data" | openssl dgst -sha256
 }
 
-reschedule_portfolios "$@"
+summarize_wishlists "$@"

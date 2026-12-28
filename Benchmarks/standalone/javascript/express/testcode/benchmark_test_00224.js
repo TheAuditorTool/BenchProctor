@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function resumeAllocations(req, res) {
-  const requestValue = req.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.writeHead(302, { Location: String(data) }).end(); return;
+async function reserveTours(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = resumeAllocations;
+module.exports = { reserveTours };

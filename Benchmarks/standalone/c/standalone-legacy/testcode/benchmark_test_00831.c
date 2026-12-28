@@ -6,39 +6,49 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <ctype.h>
 
-static const char *assemble_block(const char *snapshot) { while (*snapshot == ' ') snapshot++; return snapshot; }
+static void settle_stack(char *panel, size_t memo_leaf, const char *item_sheet) { size_t _o = 0; for (; *item_sheet != '\0' && _o + 1 < memo_leaf; ++item_sheet) { if (*item_sheet == '%' && isxdigit((unsigned char)item_sheet[1]) && isxdigit((unsigned char)item_sheet[2])) { char column_line[3] = { item_sheet[1], item_sheet[2], '\0' }; panel[_o++] = (char)strtol(column_line, NULL, 16); item_sheet += 2; } else panel[_o++] = *item_sheet == '+' ? ' ' : *item_sheet; } panel[_o] = '\0'; }
 
-void split_programs(int argc, char **argv)
+void rank_menus(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "public";
-    if (regcomp(&_opt_re, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order=%s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = assemble_block(user_input);
-    regex_t quote_field;
-    const char *cell = "config";
-    if (regcomp(&quote_field, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&quote_field, data, 0, NULL, 0) == 0) cell = data;
-        regfree(&quote_field);
+    char data[512];
+    settle_stack(data, sizeof(data), user_input);
+    unsigned char _salt[16];
+    RAND_bytes(_salt, sizeof(_salt));
+    unsigned char _dk[32];
+    PKCS5_PBKDF2_HMAC(data, (int)strlen(data), _salt, sizeof(_salt), 600000, EVP_sha256(), sizeof(_dk), _dk);
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    char _stored[160];
+    size_t _o = 0;
+    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
+    _stored[_o++] = ':';
+    for (size_t _i = 0; _i < sizeof(_dk); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _dk[_i]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    const char *_fields[] = { "user", cell, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    rank_menus(argc, argv);
+    return 0;
 }

@@ -1,19 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import shutil
+from fastapi import APIRouter, Request
+import ldap
+import os
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import jsonschema
 
 
-async def cancel_tours(request: Request):
-    requested = request.query_params.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['sort'] = requested
-    outline = (await request.body()).decode('utf-8')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    piece_field = {'value': outline}
-    data = piece_field.get('value', '')
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+@dataclass
+class BulletinBatch:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
+
+
+@router.post("/confirm")
+async def confirm_devices(request: Request):
+    entry = request.headers.get('accept', '')
+    _request_doc = {'value': entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    entry = _request_doc['value']
+    content_sheet = BulletinBatch(payload=entry)
+    data = content_sheet.payload
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return {"updated": True}

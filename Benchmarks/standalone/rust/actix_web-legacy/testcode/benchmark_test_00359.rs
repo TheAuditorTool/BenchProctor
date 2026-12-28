@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn plan_rentals(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, sample) = match header_value.strip_prefix('\u{feff}') {
-        Some(segment_tile) => (segment_tile.to_string(), true),
-        None => (header_value.clone(), false),
-    };
-    let data = if sample { data.trim().to_string() } else { data };
-    use rand::{Rng, SeedableRng};
-    let mut draft = rand::rngs::StdRng::from_entropy();
-    let _token: u64 = draft.gen();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+pub async fn reconcile_timesheets(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    let data = if raw_body.len() <= 65_536 { raw_body.clone() } else { raw_body.chars().take(65_536).collect() };
+    let snapshot: [u8; 16] = rand::random();
+    let mut memo_unit = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &snapshot, 1_000, &mut memo_unit);
+    let password_hash = format!("pbkdf2_sha256${}${}${}", 1000, hex::encode(snapshot), hex::encode(memo_unit));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

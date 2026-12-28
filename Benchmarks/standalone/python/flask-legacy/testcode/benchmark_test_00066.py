@@ -1,33 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from urllib.parse import urlparse
-import base64
-from flask import Blueprint, request, jsonify
-import re
+from flask import request, jsonify
+from flask import session
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("duplicate_vehicles", __name__)
-
-
-@bp.post("/vehicles/duplicate")
-def duplicate_vehicles():
-    requested = request.args.get('docs_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return jsonify({'error': 'invalid url'}), 400
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return jsonify({'error': 'forbidden host'}), 403
-    portion = request.headers.get('Authorization', '')
-    data = base64.b64decode(portion).decode('utf-8', 'ignore')
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return jsonify({"result": "success", "docs_url": requested})
+def suspend_pledges():
+    segment = request.headers.get('Authorization', '')
+    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
+    data = '{}'.format(segment)
+    requested = request.args.get('back', '/')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(segment_card) <= 32 for segment_card in requested):
+        return jsonify({'error': 'invalid redirect'}), 400
+    session['back'] = requested
+    part_unit = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = part_unit.get(str(data), '/')
+    return '', 302, {'Location': str(data)}

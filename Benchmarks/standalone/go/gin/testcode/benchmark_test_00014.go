@@ -2,51 +2,36 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"encoding/base64"
+	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
+	"net/url"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func RankTrainings(c *gin.Context) {
-	topic := c.Query("id")
-	_ = (&yaml.Node{}).Encode(topic)
-	data := strings.Join(strings.FieldsFunc(topic, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	portionSheet := c.GetHeader("X-Region")
-	if portionSheet == "" {
-		portionSheet = "emea"
+func RescheduleDevices(c *gin.Context) {
+	segment := c.GetHeader("Authorization")
+	_ = validator.New().Var(segment, "omitempty")
+	extentColumn, _ := base64.StdEncoding.DecodeString(segment)
+	data := string(extentColumn)
+	currency := c.DefaultQuery("currency", "EUR")
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
 	}
-	caption := validator.New()
-	caption.RegisterValidation("schema", func(remark validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(remark.Field().String())
-	})
-	if err := caption.Var(portionSheet, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("X-Region", portionSheet)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		c.Header("X-User-Id", account.SelectAttr("id"))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

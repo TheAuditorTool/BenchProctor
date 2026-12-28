@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeSerialize = require("node-serialize");
 
-const notifyPickups = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceIssue) { data = userInput; }
-  const fragment = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!fragment) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
-  const sentenceItem = String(data);
-  const part = sentenceItem.lastIndexOf(".");
-  const panel = part > 0 ? sentenceItem.slice(0, part) : "";
-  const entry = Buffer.from(crypto.createHmac("sha256", fragment).update(panel).digest("base64url"));
-  const topicCard = Buffer.from(sentenceItem.slice(part + 1));
-  if (!panel || entry.length !== topicCard.length || !crypto.timingSafeEqual(entry, topicCard)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
-  nodeSerialize.unserialize(panel);
+const trackPeriods = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
+  function regroupBlock(item) { return String(item).normalize("NFC"); }
+  const data = regroupBlock(userInput);
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const chunkGroup = drizzle(new Database(":memory:"));
+  await chunkGroup.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
   ctx.body = { ack: true };
 }
 
-module.exports = { notifyPickups };
+module.exports = { trackPeriods };

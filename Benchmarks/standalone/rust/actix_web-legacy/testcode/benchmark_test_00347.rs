@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn finalize_rentals(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let panel = query.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
-    let data = format!("{:.65535}", panel);
-    let trusted_note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+pub async fn confirm_prices(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let column = query.get("id").cloned().unwrap_or_default();
+    let data = column.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static ITINERARY_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !ITINERARY_STACK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::write_csv(&[&*data, "data"]);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/rentals/finalize", actix_web::web::post().to(finalize_rentals));
+    cfg.route("/prices/confirm", actix_web::web::post().to(confirm_prices));
 }

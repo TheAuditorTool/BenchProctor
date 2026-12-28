@@ -6,27 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void price_positions(int argc, char **argv)
+void update_discounts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *heading = fopen("/etc/app/config", "r");
-    if (heading != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), heading) == NULL) user_input_buf[0] = '\0';
-        fclose(heading);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *(*summary_stack)(const char *) = c_passthrough;
-    const char *data = summary_stack(user_input);
-    char _list[256];
-    snprintf(_list, sizeof(_list), "%s", data);
-    int _total = 0;
-    for (char *_tok = strtok(_list, ","); _tok != NULL; _tok = strtok(NULL, ",")) { long _term = strtol(_tok, NULL, 10); if (_term < INT_MIN || _term > INT_MAX) return; _total += (int)_term; }
-    printf("sum=%d\n", _total);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    size_t element = 0;
+    for (; user_input[element] != '\0' && element < sizeof(data) - 1; ++element) data[element] = user_input[element];
+    data[element] = '\0';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("showing sort order %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *passage_extent = malloc(_keep + 1);
+    if (passage_extent == NULL) { free(_p); return; }
+    memcpy(passage_extent, _p, _keep);
+    passage_extent[_keep] = '\0';
+    free(_p);
+    fwrite(passage_extent, 1, _keep, stdout);
+    putchar('\n');
+    free(passage_extent);
+}
+
+int main(int argc, char **argv)
+{
+    update_discounts(argc, argv);
+    return 0;
 }

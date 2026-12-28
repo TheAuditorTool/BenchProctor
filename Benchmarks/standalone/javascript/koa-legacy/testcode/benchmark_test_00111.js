@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
+const zod = require("zod");
 
-const activateAgreements = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const data = nodeUtil.format("%s", userInput);
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  ctx.body = page;
+const rankTransfers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sampleRow = new Set(["config.json", "index.html", "readme.md"]);
+  if (!sampleRow.has(userInput)) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const checkedPath = "/var/app/data/" + userInput;
+  fs.writeFileSync(checkedPath, "data");
+  ctx.body = { ack: true };
 }
 
-module.exports = { activateAgreements };
+module.exports = { rankTransfers };

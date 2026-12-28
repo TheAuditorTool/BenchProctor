@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/vouchers")
 @Validated
 public class BenchmarkTest00557 {
     @InitBinder
@@ -28,16 +29,21 @@ public class BenchmarkTest00557 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/shipments/create", consumes="application/xml")
-    public void createShipments(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String topic = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(topic);
-        String data = String.format("%.65536s", topic);
-        java.nio.file.Path panelTile = java.nio.file.Paths.get(data).getParent();
-        if (panelTile != null) {
-            int outline = panelTile.getNameCount();
-            response.setHeader("X-Report-Depth", String.valueOf(outline));
-        } else { response.sendError(400, "report path names no folder"); return; }
+    @GetMapping(value = "/detail", name = "vouchers.detail")
+    public void detailVouchers(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
+        java.util.Map.Entry<String, Boolean> sentenceBlock = outline.startsWith("\uFEFF") ? java.util.Map.entry(outline.substring(1), true) : java.util.Map.entry(outline, false);
+        String data = sentenceBlock.getValue() ? sentenceBlock.getKey().strip() : sentenceBlock.getKey();
+        String sideRequested = request.getParameter("assignee");
+        if (sideRequested != null) {
+            Runtime.getRuntime().exec(new String[]{"echo", sideRequested}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        Process sentence = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream field = new java.io.PrintStream(sentence.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            field.println("getent passwd -- " + data);
+        }
+        sentence.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

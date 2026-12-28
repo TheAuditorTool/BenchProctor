@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import re
+import subprocess
 import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/cancel")
-async def cancel_credits(request: Request):
-    segment = request.headers.get('accept', '')
-    _request_doc = {'value': segment}
+@router.api_route("/venues/estimate", methods=["POST"])
+async def estimate_venues(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    data = '%s' % str(segment)
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True}
+    field_value = _request_doc['value']
+    data = ' '.join(str(field_value).split())
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return {"updated": True, "direction": requested}

@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
+from fastapi import Request
+import sys
 import re
-from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
+class RequestPayload:
+    def __init__(self, raw):
+        self._raw = raw
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-@router.api_route("/venues/submit", methods=["POST"])
-async def submit_venues(request: Request):
-    memo = request.cookies.get('session_token', '')
-    data = memo if memo else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def notify_units(request: Request):
+    excerpt = (await request.body()).decode('utf-8')
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    data = RequestPayload(excerpt).value
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}

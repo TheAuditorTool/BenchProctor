@@ -1,29 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-struct MergeDispatchesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void MergeDispatchesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void merge_channels(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "view: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    _note = nullptr;
-    delete[] _note;
+    std::string user_input = req.get_param_value("tags", 0);
+    const std::string::size_type chunk = 1048576;
+    auto item_unit = [chunk](const std::string &row) { return row.size() > chunk ? row.substr(0, chunk) : row; };
+    std::string data = item_unit(user_input);
+    const int remark = 1999;
+    const long slot = std::strtol(data.c_str(), nullptr, 10);
+    if (slot < std::numeric_limits<int>::min() || slot > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int strip_block = static_cast<int>(slot);
+    int _total = strip_block * remark;
+    std::cout << "total=" << _total << std::endl;
     res.set_content("ok", "text/plain");
 }

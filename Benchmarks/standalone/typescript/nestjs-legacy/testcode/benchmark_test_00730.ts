@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Module, Post, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,19 +19,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TallyVehiclesController {
+export class SubmitCustomersController {
   @Post()
-  async tallyVehicles(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = userInput != null ? userInput : '';
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((part: string) => fs.readFileSync(path.join("/etc/app/tls/certs", part)));
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+  @UseInterceptors(FileInterceptor("file"))
+  async submitCustomers(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const regroupSlip = (part: string): string => part.trim();
+    const data: string = regroupSlip(userInput);
+    const tokenParts = String(data).split(".");
+    const outlineLine = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+    if (!outlineLine) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
 
-@Module({ controllers: [TallyVehiclesController] })
-export class TallyVehiclesModule {}
+@Module({ controllers: [SubmitCustomersController] })
+export class SubmitCustomersModule {}

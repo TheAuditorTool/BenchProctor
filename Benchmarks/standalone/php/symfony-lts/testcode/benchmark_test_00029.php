@@ -5,17 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class CancelFacilitiesController
+class RestoreGuestsController
 {
-    public function __invoke(Request $request)
+    public function restoreGuests(Request $request)
     {
-        $userInput = $request->getContent();
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $summary) { $data = $userInput; }
-        $passageRow = (float)$data;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$passageRow . PHP_EOL);
-        fclose($stderr);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return new JsonResponse(["committed" => true]);
     }
 }

@@ -6,24 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-void pause_wishlists(int argc, char **argv)
+void reserve_prices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) printf("length: %ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    char data[4097];
+    size_t quote_unit = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, quote_unit);
+    data[quote_unit] = '\0';
+    unsigned long long _token;
+    int summary_column = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (summary_column < 0) return;
+    ssize_t notice_block = read(summary_column, &_token, sizeof(_token));
+    close(summary_column);
+    if (notice_block != (ssize_t)sizeof(_token)) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_prices(argc, argv);
+    return 0;
 }

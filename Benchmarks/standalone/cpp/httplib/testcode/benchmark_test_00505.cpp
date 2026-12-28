@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <cstdlib>
+#include <algorithm>
 #include "httplib.h"
 
-void rank_bids(const httplib::Request &req, httplib::Response &res)
+void reconcile_tasks(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string excerpt = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(status|info|list|show)$")) ? user_input : std::string("status");
-    std::string title_extent = std::string("getent passwd -- ") + excerpt;
-    const char *_sp_argv[] = { "sh", "-c", title_extent.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    const std::string _opt = req.get_param_value("per_page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "page size=" << std::string(_opt_codes, _opt_n) << '\n';
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *_eol = std::find(_buf, _buf + _span, '\n');
+    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_rank_bids(httplib::Server &svr)
-{
-    svr.Post("/bids/rank", [](const httplib::Request &req, httplib::Response &res) { rank_bids(req, res); });
 }

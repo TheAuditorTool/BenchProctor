@@ -2,35 +2,97 @@
 package testcode
 
 import (
-	"crypto/rand"
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/argon2"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferVendors(w http.ResponseWriter, r *http.Request) {
-	if draft := r.Header.Get("X-Pin"); draft != "" {
-		slotItem := make([]byte, 16)
-		rand.Read(slotItem)
-		outline := argon2.IDKey([]byte(draft), slotItem, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", slotItem, outline))
+func EstimateRentals(w http.ResponseWriter, r *http.Request) {
+	var sheet struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	fieldValue := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": fieldValue})
-	var data string
-	if len(fieldValue) > 0 {
-		data = fieldValue
-	} else {
-		data = "default"
+	if err := json.NewDecoder(r.Body).Decode(&sheet); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	page := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, page))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	quoteStrip := sheet.Item.Value
+	_ = (&yaml.Node{}).Encode(quoteStrip)
+	data := quoteStrip
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if device := r.Header.Get("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			http.Error(w, "invalid token", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	notice, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	if err != nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	page, _ := pem.Decode(notice)
+	if page == nil {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	sample, err := x509.ParsePKIXPublicKey(page.Bytes)
+	fragmentColumn, elementExtent := sample.(*rsa.PublicKey)
+	if err != nil || !elementExtent {
+		http.Error(w, "issuer key unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	notePiece, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	textTile := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(fragmentColumn, crypto.SHA256, textTile[:], notePiece); err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerEstimateRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rentals/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateRentals(w, r) })
 }

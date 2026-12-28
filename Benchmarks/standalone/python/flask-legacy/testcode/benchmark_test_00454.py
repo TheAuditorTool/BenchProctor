@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
 from flask import request, jsonify
+import ctypes
 import jsonschema
 
 
-def merge_quotes():
-    card = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': card}
+def review_returns():
+    element = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': element}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    card = _request_doc['value']
-    match {'value': card}:
-        case {'value': data}:
-            pass
-    settings = json.loads(str(data))
-    tier = settings.get('plan', 'basic')
-    return jsonify({'plan': str(tier)}), 200
+    element = _request_doc['value']
+    data = '{}'.format(element)
+    requested = int(str(data))
+    segment_column = ctypes.c_int32(requested + 1).value
+    return jsonify({'wrapped': segment_column}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/returns/review", view_func=review_returns, methods=["POST"])

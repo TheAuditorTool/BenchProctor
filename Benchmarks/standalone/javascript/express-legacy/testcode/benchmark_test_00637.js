@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const joi = require("joi");
 const express = require("express");
 
-async function pinFleets(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const record = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = record.value;
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+async function rankTasks(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const gatherRecord = (sample) => String(sample).trim();
+  const data = gatherRecord(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`);
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
 const router = express.Router();
-router.post("/pin", (req, res, next) => pinFleets(req, res).catch(next));
+router.post("/rank", (req, res, next) => rankTasks(req, res).catch(next));
 module.exports = router;

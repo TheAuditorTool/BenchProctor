@@ -2,59 +2,47 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SuspendPickups(w http.ResponseWriter, r *http.Request) {
-	title := r.FormValue("field")
-	_ = validator.New().Var(title, "omitempty")
-	data := fmt.Sprintf("%.65536s", title)
-	columnItem := r.Header.Get("X-Zoom")
-	if columnItem == "" {
-		columnItem = "1.5"
+func NotifyAllocations(w http.ResponseWriter, r *http.Request) {
+	var listing struct {
+		Variables map[string]string `json:"variables"`
 	}
-	var element float64
-	if _, err := fmt.Sscanf(columnItem, "%f", &element); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	heading := strconv.FormatFloat(element, 'f', -1, 64)
-	w.Header().Set("X-Zoom", heading)
-	piece := validator.New()
-	piece.RegisterValidation("schema", func(itemPage validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(itemPage.Field().String())
-	})
-	if err := piece.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	json.NewDecoder(r.Body).Decode(&listing)
+	segmentStrip := listing.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": segmentStrip})
+	detail := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(detail, r) {
+			return -1
+		}
+		return r
+	}, segmentStrip)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	note, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	phrase := make([]byte, des.BlockSize)
+	rand.Read(phrase)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(note, phrase).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(phrase, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerSuspendPickups(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /pickups/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendPickups(w, r) })
+func registerNotifyAllocations(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /allocations/notify", func(w http.ResponseWriter, r *http.Request) { NotifyAllocations(w, r) })
 }

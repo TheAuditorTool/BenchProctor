@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "net/http"
+require "open3"
 
-class ArchiveDriversController < ApplicationController
+class ReassignPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +12,21 @@ class ArchiveDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_drivers
-    user_input = request.query_parameters[:q].to_s
-    item = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = item["value"]
-    peer_field_value = (request.query_parameters[:label] || "standard").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
-    session[:last_label] = peer_listing.bytesize
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
-    status = http.request(Net::HTTP::Get.new(uri)).code
-    render json: { status: status }
+  def reassign_pickups
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:reassign_pickups"]))).to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    hosts = Open3.popen3("getent hosts -- " + data.to_s) { |_stdin, stdout, _stderr, _wait| stdout.read }
+    render json: { unit: peer_field_value, hosts: hosts }
+  end
+
+  def store_reassign_pickups
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:reassign_pickups", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

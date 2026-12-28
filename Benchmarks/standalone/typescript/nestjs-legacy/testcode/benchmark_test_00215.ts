@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,20 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("products")
 @UseFilters(FailureFilter)
-export class SuspendToursController {
-  @Post()
-  async suspendTours(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = `${userInput}`;
-    const part = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const recordCount = part;
-    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
-    const offsets = new Uint32Array(recordCount * 16);
-    return { slots: offsets.length };
+export class DuplicateProductsController {
+  @Post("duplicate")
+  async duplicateProducts(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = sheet;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }
-
-@Module({ controllers: [SuspendToursController] })
-export class SuspendToursModule {}

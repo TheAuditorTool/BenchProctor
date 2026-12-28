@@ -5,16 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class BatchDonationsController
+class AssignReviewsController
 {
-    public function __invoke(Request $request)
+    public function assignReviews(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = explode(',', $userInput);
-        $data = implode(' ', $extent);
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $subjectExtent = '/var/app/data/' . $data;
-        return response()->download((string)$subjectExtent);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $bio = new \Illuminate\Support\HtmlString((string)$processed);
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

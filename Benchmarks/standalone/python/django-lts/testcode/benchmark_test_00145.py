@@ -1,19 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import hashlib
+import jsonschema
 
 
-def assemble_group(entry):
-    def regroup_leaf():
-        return entry.strip()
-    return regroup_leaf
-
-def reconcile_projects(request):
-    topic_item = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    topic_item = create_model('_RequestModel', value=(str | None, None))(value=topic_item).value
-    posting = assemble_group(topic_item)
-    data = posting()
-    snapshot = re.match(r'^[^@]+@([^@]+)$', str(data))
-    note = snapshot.group(1)
-    return JsonResponse({'domain': note}, status=200)
+def lock_tickets(request):
+    sample = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data = '{}'.format(sample)
+    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

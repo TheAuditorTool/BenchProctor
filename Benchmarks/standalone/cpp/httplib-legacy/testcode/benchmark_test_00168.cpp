@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct BookletColumn { std::string remark; };
-
-void transfer_coupons(const httplib::Request &req, httplib::Response &res)
+void show_itineraries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string _opt = req.get_header_value("X-Client-Id");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Host-client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string user_input = req.body;
-    BookletColumn card_strip{user_input};
-    std::string data = card_strip.remark;
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    const std::string _opt = req.get_param_value("page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "page: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    std::cout << _buf[_i] << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_show_itineraries(httplib::Server &svr)
+{
+    svr.Post("/itineraries/show", [](const httplib::Request &req, httplib::Response &res) { show_itineraries(req, res); });
 }

@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import { Logger } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,17 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "partners", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettlePickupsController {
-  @RequestMapping({ path: "pickups/settle", method: RequestMethod.POST })
-  async settlePickups(@Cookies("session_token") cookieToken: string): Promise<unknown> {
-    const requestValue = cookieToken || "";
+export class ReconcilePartnersController {
+  @Post("reconcile/:id")
+  async reconcilePartners(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const cell = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await axios.post(String(cell), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    const quoteBlock: string[] = [];
+    quoteBlock.push(String(userInput));
+    const data = quoteBlock.join("");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    Logger.log("user action: " + String(data), "AuditTrail");
     return { created: true };
   }
 }

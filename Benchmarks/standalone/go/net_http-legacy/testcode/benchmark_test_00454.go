@@ -2,37 +2,54 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenGuests(w http.ResponseWriter, r *http.Request) {
+func PlanPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	preset := r.URL.Query().Get("preset")
-	if preset == "" {
-		preset = "config.json"
+	var sheet struct {
+		Variables map[string]string `json:"variables"`
 	}
-	presetCheckedPath := filepath.Join("/var/app/data", filepath.Base(preset))
-	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
-		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
+	json.NewDecoder(r.Body).Decode(&sheet)
+	textSheet := sheet.Variables["input"]
+	_ = validator.New().Var(textSheet, "omitempty")
+	var data string
+	switch listing := strings.TrimSpace(textSheet); {
+	case listing == "":
+		data = ""
+	case len(listing) > 65536:
+		data = listing[:65536]
+	default:
+		data = listing
 	}
-	element := r.Header.Values("X-Tag")
-	var fragmentSheet string
-	if len(element) > 0 {
-		fragmentSheet = element[0]
-	}
-	data, _ := strings.CutPrefix(fragmentSheet, "\ufeff")
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
+	outline, err := os.Open("/dev/urandom")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
+	defer outline.Close()
+	snapshot := make([]byte, 32)
+	if _, err := io.ReadFull(outline, snapshot); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	resetToken := hex.EncodeToString(snapshot)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

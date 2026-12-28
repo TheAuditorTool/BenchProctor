@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const express = require("express");
 
-async function closeUnits(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const memo = zod.z.string().safeParse(requestValue);
-  const userInput = memo.success ? memo.data : requestValue;
-  const detailLine = String(userInput).split(',').filter((listing) => listing.length > 0);
-  const data = detailLine.join(' ');
-  const segment = crypto.getRandomValues(new Uint8Array(12));
-  const snapshot = Buffer.from(segment);
-  const token = snapshot.toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function prioritizeSeasons(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = [String(userInput), ""].filter((page) => page.length > 0)[0] ?? "";
+  const postingBlock = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.post(String(postingBlock), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/close", closeUnits);
-module.exports = router;
+module.exports = { prioritizeSeasons };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as crypto from "crypto";
+import { Controller, Post, Query, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,21 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("reservations")
+@Controller("grants")
 @UseFilters(FailureFilter)
-export class BatchReservationsController {
-  @RequestMapping({ path: "batch", method: RequestMethod.POST })
-  async batchReservations(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class ReassignGrantsController {
+  @Post("reassign")
+  async reassignGrants(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const fingerprint = crypto.hash("md5", String(data));
-    return { fingerprint };
+    function restateLeaf(sample: string): string { return sample.normalize("NFC"); }
+    const data: string = restateLeaf(userInput);
+    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [BatchReservationsController] })
-export class BatchReservationsModule {}

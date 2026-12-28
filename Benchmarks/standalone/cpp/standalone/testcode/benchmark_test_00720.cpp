@@ -1,28 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <limits>
 
-void publish_prices(int, char **)
+void reconcile_timesheets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex content("^[a-zA-Z0-9_.%]+$");
-    const std::string topic_lot = _opt.size() <= 256 && std::regex_match(_opt, content) ? _opt : std::string("default");
-    std::cout << "operator: " << topic_lot << std::endl;
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex outline("^[a-zA-Z0-9_.%]+$");
-    if (user_input.size() > 256 || !std::regex_match(user_input, outline)) return;
-    std::string quote = user_input;
-    std::cout.flush();
-    std::string field = std::string("id -nG -- ") + quote;
-    const char *_sp_argv[] = { "sh", "-c", field.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const int _rec_size = 64;
+    const long block = std::strtol(data.c_str(), nullptr, 10);
+    if (block < std::numeric_limits<int>::min() || block > std::numeric_limits<int>::max()) return;
+    int _count = static_cast<int>(block);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_timesheets(argc, argv);
+    return 0;
 }

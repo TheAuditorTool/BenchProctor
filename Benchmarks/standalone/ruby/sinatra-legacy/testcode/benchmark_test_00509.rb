@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open3"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class BatchQuotes < Sinatra::Base
+class MergeTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,25 +17,10 @@ class BatchQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/quotes/batch" do
-    user_input = DB[:kv_cache].where(k: "draft:batch_quotes").get(:value).to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A[\w\s.$()\/-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    content_type :json
-    JSON.generate({ output: output, exit_status: status.exitstatus })
-  end
-
-  post "/quotes/batch/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:batch_quotes", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    send_file("/var/app/data/" + data.to_s)
   end
 end

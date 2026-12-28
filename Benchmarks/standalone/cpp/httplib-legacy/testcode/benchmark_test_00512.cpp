@@ -1,29 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <map>
-#include <limits>
+#include <stdexcept>
 #include "httplib.h"
 
-void hold_listings(const httplib::Request &req, httplib::Response &res)
+void summarize_programs(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    struct { int id; int flags; } _rec;
-    bool card = false;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) { _rec.flags = data.back() == '!' ? 1 : 0; card = true; }
-    std::cout << _rec.id << " " << (card ? _rec.flags : 0) << std::endl;
+    std::string _opt = req.get_header_value("Accept-Language");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "locale=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/"));
     res.set_content("ok", "text/plain");
 }
 
-void register_hold_listings(httplib::Server &svr)
+void register_summarize_programs(httplib::Server &svr)
 {
-    svr.Post("/listings/hold", [](const httplib::Request &req, httplib::Response &res) { hold_listings(req, res); });
+    svr.Post("/programs/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_programs(req, res); });
 }

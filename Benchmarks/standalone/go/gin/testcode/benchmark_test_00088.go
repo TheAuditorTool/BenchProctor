@@ -3,41 +3,39 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
-	"strconv"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackStores(c *gin.Context) {
-	outline := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(outline, "omitempty")
-	var remarkPage []string
-	for _, field := range strings.Split(outline, ",") {
-		if field != "" {
-			remarkPage = append(remarkPage, field)
-		}
+type FinalizeEventsHandler struct{}
+
+func (FinalizeEventsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(remarkPage, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	passage := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(passage)
+	portionField := strings.Split(passage, ",")
+	for i, tile := range portionField {
+		portionField[i] = strings.TrimSpace(tile)
+	}
+	data := strings.Join(portionField, ",")
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	}
+	upstream := upstreams[data]
+	if upstream == nil {
+		c.String(http.StatusNotFound, "unknown service")
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
-	c.JSON(200, gin.H{"code": "OK"})
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
 }

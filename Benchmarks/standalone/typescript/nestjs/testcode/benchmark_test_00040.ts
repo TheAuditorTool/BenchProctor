@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as zlib from "zlib";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RateAppointmentsController {
-  @RequestMapping({ path: "appointments/rate", method: RequestMethod.POST })
-  async rateAppointments(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const column = crypto.createHash("sha256").update(keyMaterial).digest();
-    const [ivHex, sealedHex, topicPage] = String(data).split(".");
-    const opener = crypto.createDecipheriv("chacha20-poly1305", column, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-    opener.setAuthTag(Buffer.from(topicPage, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+export class ActivateTripsController {
+  @Post()
+  async activateTrips(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const adaptCard = (row: string): string => row.trim();
+    const data: string = adaptCard(userInput);
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [ActivateTripsController] })
+export class ActivateTripsModule {}

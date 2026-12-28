@@ -1,33 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
+#include <cstdio>
 #include <regex>
 #include "httplib.h"
 
-struct TransferCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void publish_visits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string::size_type card = user_input.size();
-    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
-    std::string data = user_input.substr(0, card);
-    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
-    std::string snapshot_slip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + snapshot_slip + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = req.get_param_value("view");
+    static const std::regex clause("^[a-zA-Z0-9_.%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, clause)) std::cout << "view: " << _opt << std::endl;
+    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
+    std::string note_lot = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _script = std::string("getent hosts -- ") + note_lot + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    res.set_content("ok", "text/plain");
+}
+
+void register_publish_visits(httplib::Server &svr)
+{
+    svr.Post("/visits/publish", [](const httplib::Request &req, httplib::Response &res) { publish_visits(req, res); });
 }

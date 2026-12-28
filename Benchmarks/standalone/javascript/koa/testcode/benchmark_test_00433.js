@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const pauseRentals = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const block = fs.openSync("/dev/urandom", "r");
-  const sectionLeaf = Buffer.alloc(16);
-  fs.readSync(block, sectionLeaf, 0, 16, null);
-  fs.closeSync(block);
-  const token = sectionLeaf.toString("hex");
-  ctx.body = { token, label: String(data) };
+const createBookings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pinParam = String(ctx.request.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const excerpt = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + excerpt.toString("hex")]);
+  }
+  const data = `${userInput}`;
+  const columnBlock = await require("bcrypt").hash(String(data), 12);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, columnBlock]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { pauseRentals };
+module.exports = { createBookings };

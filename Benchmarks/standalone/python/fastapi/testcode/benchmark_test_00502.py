@@ -1,24 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from app_runtime import db_conn
+from lxml import etree
+from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
+import jsonschema
+from app_runtime import db
 
-
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
 
 router = APIRouter()
 
 
-@router.post("/guests/schedule")
-async def schedule_guests(request: Request):
-    header_value = request.headers.get('x-custom-header', '')
-    reader = make_reader(header_value)
-    data = reader()
-    requested = request.query_params.get('related', '2')
-    requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
-    request.session['related'] = requested
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
-    return {"updated": True}
+@router.api_route("/ratings/cancel", methods=["POST"])
+async def cancel_ratings(request: Request):
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    parts = []
+    for token in str(xml_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for element in parser.close().iter())
+    return JSONResponse({'text': text}, status_code=200)

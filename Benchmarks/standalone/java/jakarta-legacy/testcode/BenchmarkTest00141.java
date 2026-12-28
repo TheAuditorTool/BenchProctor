@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/memberships")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00141 {
 
@@ -34,31 +34,19 @@ public class BenchmarkTest00141 {
         }
     }
 
-    @POST
-    @Path("/invoices/restore")
-    @Consumes("text/plain")
+    @GET
+    @Path("/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreInvoices(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory cell = javax.xml.stream.XMLInputFactory.newInstance();
-            cell.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            javax.xml.stream.XMLStreamReader noticeColumn = cell.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (noticeColumn.hasNext()) { if (noticeColumn.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(noticeColumn.getText()); } }
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        StringBuilder element = new StringBuilder();
-        element.append(rawData);
-        String data = element.toString();
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory caption = javax.xml.parsers.SAXParserFactory.newInstance();
-        caption.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        javax.xml.parsers.SAXParser saxParser = caption.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response closeMemberships(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        StringBuilder pieceBlock = new StringBuilder();
+        pieceBlock.append(strip);
+        String data = pieceBlock.toString();
+        java.util.Date draft = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (draft == null) { return Response.status(400).entity("unreadable delivery date").build(); }
+        long clause = draft.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(clause));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

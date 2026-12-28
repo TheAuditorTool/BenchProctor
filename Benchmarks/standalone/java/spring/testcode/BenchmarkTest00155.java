@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/timesheets")
 @Validated
 public class BenchmarkTest00155 {
     @InitBinder
@@ -29,23 +28,13 @@ public class BenchmarkTest00155 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "timesheets.unlock")
-    public void unlockTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = origin != null ? origin : "";
-        java.util.Properties phraseTile = new java.util.Properties();
-        phraseTile.setProperty("value", "");
-        java.util.Properties row = new java.util.Properties(phraseTile);
-        if (!part.isBlank()) { row.setProperty("value", part); }
-        String data = row.getProperty("value");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
-        org.apache.hc.client5.http.classic.methods.HttpGet sheet = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient element = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int topicSheet = element.execute(sheet, page -> page.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(topicSheet));
-        }
+    @GetMapping("/trips/cancel")
+    public void cancelTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = xForwardedFor != null ? xForwardedFor : "";
+        String data = strip;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        Object detailRecord = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
+        response.setHeader("X-Draft-Class", detailRecord != null ? detailRecord.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00446 {
     @InitBinder
@@ -28,15 +28,14 @@ public class BenchmarkTest00446 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/branches/pin", method = RequestMethod.POST)
-    @ResponseBody
-    public void pinBranches(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        String pieceRecord = snapshot.matches("^(status|info|list|show)$") ? snapshot : "status";
-        ProcessBuilder page = new ProcessBuilder(new String[]{"sh", "-c", "echo " + pieceRecord});
-        page.redirectErrorStream(true);
-        page.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/payments/cancel")
+    public void cancelPayments(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        if (!clause.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        org.springframework.web.servlet.FlashMap cellPiece = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        cellPiece.put("lastNote", clause);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

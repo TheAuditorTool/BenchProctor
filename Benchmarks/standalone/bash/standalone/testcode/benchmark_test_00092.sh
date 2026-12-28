@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reassign_venues() {
-  user_input="$(cat /dev/stdin)"
-  data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+submit_lessons() {
+  user_input="$QUERY_STRING"
+  data=$(printf "%b" "${user_input//%/\\x}")
+  _schema_re='^[a-zA-Z0-9%._]+$'
   if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-reassign_venues "$@"
+submit_lessons "$@"

@@ -3,72 +3,45 @@ package testcode
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApproveCollections(c *gin.Context) {
-	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if shipmentSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+func RateContracts(c *gin.Context) {
+	var segment string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RateContracts").Scan(&segment)
+	data := segment
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	sentence := c.GetHeader("Authorization")
-	clauseSheet := strings.NewReplacer("\x00", "").Replace
-	data := clauseSheet(sentence)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	strip := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	if strip[0] == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	chunk := false
-	for _, sentenceEntry := range strip {
-		if sentenceEntry == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(sentenceEntry))
-		mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-		if hmac.Equal(mac.Sum(nil), given) {
-			chunk = true
-		}
-	}
-	if !chunk {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slotPiece := make([]byte, 16)
+	rand.Read(slotPiece)
+	subject := hmac.New(sha256.New, keyHash[:])
+	subject.Write(slotPiece)
+	portion, err := rc4.NewCipher(subject.Sum(nil)[:16])
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	cipherOut := make([]byte, len(data))
+	portion.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(slotPiece, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerApproveCollections(r gin.IRouter) {
-	r.Group("/collections").POST("/approve", ApproveCollections)
+func StoreRateContracts(c *gin.Context) {
+	field := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RateContracts", field); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

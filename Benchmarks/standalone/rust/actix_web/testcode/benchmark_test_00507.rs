@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn resume_invoices(req: HttpRequest) -> HttpResponse {
-    let element = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &element });
-    let data = format!("{:.65535}", element);
+pub async fn reserve_tasks(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let row = query.get("id").cloned().unwrap_or_default();
+    let data = String::from_utf8_lossy(&hex::decode(&row).unwrap_or_default()).to_string();
     tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/tasks/reserve", actix_web::web::post().to(reserve_tasks));
 }

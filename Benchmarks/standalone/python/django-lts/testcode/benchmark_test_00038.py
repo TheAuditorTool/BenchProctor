@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import json
-import re
-import importlib
+import shutil
+import base64
+import jsonschema
 
 
-def collect_extent(posting):
-    field_card = posting.pop('__type__', None)
-    if field_card is None:
-        return posting
-    draft, _, segment = field_card.rpartition('.')
-    return getattr(importlib.import_module(draft), segment)(**posting)
-
-def lock_positions(request):
-    subject = request.FILES['upload'].name
-    data = re.fullmatch(r'(.*)', str(subject), re.DOTALL).group(1)
-    element_slip = json.JSONDecoder(object_hook=collect_extent).decode(str(data))
-    return JsonResponse({'parsed': str(element_slip)}, status=200)
-
-
-urlpatterns = [
-    path("positions/lock", lock_positions, name="positions-lock"),
-]
+class UnlockBadges(View):
+    def post(self, request):
+        passage = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+        _request_doc = {'value': passage}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        passage = _request_doc['value']
+        title_line = list(str(passage).split(','))
+        panel = []
+        while title_line:
+            panel.append(title_line.pop(0).strip())
+        data = ','.join(panel)
+        record = shutil.which(str(data))
+        name = record.rsplit('/', 1)[-1]
+        return JsonResponse({'tool': name}, status=200)

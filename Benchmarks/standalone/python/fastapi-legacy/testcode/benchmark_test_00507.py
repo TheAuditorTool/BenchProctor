@@ -1,27 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import json
-import yaml
-from fastapi.responses import JSONResponse
-import os
+from fastapi import APIRouter, Request
 import hashlib
+import io
 import hmac
-import base64
-import jsonschema
+import os
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
-async def hold_trips(request: Request):
-    remark = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': remark}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark = _request_doc['value']
-    data = '%s' % (remark,)
-    panel_extent = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not panel_extent:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    data, _, fragment = str(data).rpartition('.')
-    title = base64.urlsafe_b64encode(hmac.new(panel_extent.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(fragment.encode(), title):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+router = APIRouter()
+
+
+async def pin_deposits(request: Request):
+    element = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_deposits',)) or {'value': ''})['value']
+    def settle_batch(sheet_card):
+        yield sheet_card
+    data = next(settle_batch(element))
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+async def store_pin_deposits(request: Request):
+    remark = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_deposits', remark))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/deposits/pin", pin_deposits, methods=["POST"])
+router.add_api_route("/deposits/pin/draft", store_pin_deposits, methods=["POST"])

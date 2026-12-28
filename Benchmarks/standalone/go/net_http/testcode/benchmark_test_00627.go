@@ -2,38 +2,50 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"regexp"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-type HoldTransfersHandler struct{}
-
-func (HoldTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	extent := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(extent)
-	data, _ := url.QueryUnescape(extent)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
+func RestoreTransfers(w http.ResponseWriter, r *http.Request) {
+	listing := r.PathValue("id")
+	var postingSlip []string
+	for _, phrase := range strings.Split(listing, ",") {
+		if phrase != "" {
+			postingSlip = append(postingSlip, phrase)
+		}
 	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	data := strings.Join(postingSlip, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	detail := hmac.New(sha256.New, keyHash[:])
+	detail.Write([]byte("enc"))
+	item := hmac.New(sha256.New, keyHash[:])
+	item.Write([]byte("mac"))
+	rowGroup, err := aes.NewCipher(detail.Sum(nil))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	note := aes.BlockSize - len(data)%aes.BlockSize
+	topic := append([]byte(data), bytes.Repeat([]byte{byte(note)}, note)...)
+	remarkSlip := make([]byte, aes.BlockSize)
+	rand.Read(remarkSlip)
+	cipherOut := make([]byte, len(topic))
+	cipher.NewCBCEncrypter(rowGroup, remarkSlip).CryptBlocks(cipherOut, topic)
+	cipherOut = append(remarkSlip, cipherOut...)
+	snapshotPiece := hmac.New(sha256.New, item.Sum(nil))
+	snapshotPiece.Write(cipherOut)
+	cipherOut = append(cipherOut, snapshotPiece.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerHoldTransfers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /transfers/hold/{id}", HoldTransfersHandler{})
+func registerRestoreTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /transfers/restore/{id}", func(w http.ResponseWriter, r *http.Request) { RestoreTransfers(w, r) })
 }

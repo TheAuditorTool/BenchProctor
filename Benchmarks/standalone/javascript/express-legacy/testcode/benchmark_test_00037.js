@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const https = require("https");
+const nodeUtil = require("util");
+const joi = require("joi");
+const express = require("express");
 
-async function resumeLoans(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function notifyLessons(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
+  res.json({ done: true });
 }
 
-module.exports = { resumeLoans };
+const router = express.Router();
+router.post("/notify", (req, res, next) => notifyLessons(req, res).catch(next));
+module.exports = router;

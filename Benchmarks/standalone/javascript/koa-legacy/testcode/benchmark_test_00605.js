@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const planWishlists = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  ctx.body = { ack: true };
+const rescheduleProducts = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { segment.push(token); } }
+  const data = segment.join(',');
+  const noticeSheet = fs.openSync("/dev/urandom", "r");
+  const sectionEntry = Buffer.alloc(12);
+  fs.readSync(noticeSheet, sectionEntry, 0, 12, null);
+  fs.closeSync(noticeSheet);
+  const token = sectionEntry.toString("hex") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { planWishlists };
+const router = new Router();
+router.post("/reschedule", rescheduleProducts);
+module.exports = router;

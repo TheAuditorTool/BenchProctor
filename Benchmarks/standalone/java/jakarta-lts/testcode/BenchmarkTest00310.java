@@ -33,15 +33,39 @@ public class BenchmarkTest00310 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockBranches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        String data = java.util.Arrays.stream(cell.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        Object codeResult = new jakarta.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response restorePrescriptions(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.util.regex.Matcher columnLine = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(strip);
+        String data = columnLine.matches() ? columnLine.group(1) : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("department"), "sales");
+        StringBuilder block = new StringBuilder();
+        for (char listing : sideRequested.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(listing) >= 0) block.append(String.format("\\%02x", (int) listing));
+            else block.append(listing);
+        }
+        String itemRecord = block.toString();
+        response.setHeader("X-Department-Length", String.valueOf(itemRecord.length()));
+        StringBuilder noticePart = new StringBuilder();
+        for (char remarkStrip : data.toCharArray()) {
+            if (",+\"\\<>;=# ".indexOf(remarkStrip) >= 0) noticePart.append(String.format("\\%02x", (int) remarkStrip));
+            else noticePart.append(remarkStrip);
+        }
+        String excerptItem = noticePart.toString();
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + excerptItem + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as joi from "joi";
+import { DataTypes, Sequelize } from "sequelize";
 
-export const estimateLeads = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.item?.value as string) || "";
-  const summaryBatch = String(req.query.zone ?? "UTC");
-  const sentence = childProcess.execFileSync("echo", [summaryBatch]).toString().trim();
-  res.set("X-Zone", sentence);
-  const fragment: string[] = [];
-  for (const field of String(userInput).split(',')) { if (field !== '') { fragment.push(field); } }
-  const data: string = fragment.join(',');
-  childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export const notifyTerms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function deriveExtent(chunk: string): string { return chunk.normalize("NFC"); }
+  const data: string = deriveExtent(userInput);
+  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const extentTile = new Sequelize("sqlite::memory:", { logging: false });
+  const LeafletLine = extentTile.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
+  await LeafletLine.findAll({ where: extentTile.literal("name = '" + data + "'") });
   res.json({ accepted: true });
 }

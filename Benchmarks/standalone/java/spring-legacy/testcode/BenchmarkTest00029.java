@@ -28,15 +28,16 @@ public class BenchmarkTest00029 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/tenants/restore")
-    public void restoreTenants(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        String data = java.util.stream.Stream.of(card, "default").filter(clauseField -> !clauseField.isBlank()).findFirst().orElse("");
-        org.springframework.core.io.Resource slot = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream block = slot.getInputStream()) {
-            block.transferTo(response.getOutputStream());
+    @PostMapping({"/programs/rate", "/programs/rate/"})
+    public void ratePrograms(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String text = field != null ? field : "";
+        String data = java.util.Arrays.stream(text.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        try (java.io.ObjectInputStream cellSlip = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
+            cellSlip.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
+            Object detail = cellSlip.readObject();
+            response.setHeader("X-Draft-Class", detail != null ? detail.getClass().getName() : "null");
         }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

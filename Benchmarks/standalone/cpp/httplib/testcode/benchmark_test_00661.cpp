@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <unordered_map>
 #include "httplib.h"
 
-void settle_parcels(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("lang");
-    const std::string excerpt = (_opt == "/usr/bin/less" || _opt == "/usr/bin/more") ? _opt : std::string("/usr/bin/less");
-    std::cout << "locale=" << excerpt << '\n';
-    std::string user_input = req.get_header_value("Accept");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char title_strip : user_input) { if (title_strip == '\0') break; data.push_back(title_strip); }
-    const char *_sp_argv[] = { "/bin/echo", data.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/echo", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
-    res.set_content("ok", "text/plain");
-}
+struct VolumeBatch { int remark; };
+struct VolumeRecord { std::string chunk_page; };
 
-void register_settle_parcels(httplib::Server &svr)
+void lock_shifts(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/parcels/settle", [](const httplib::Request &req, httplib::Response &res) { settle_parcels(req, res); });
+    std::string user_input = req.form.get_file("upload").content;
+    VolumeRecord posting{user_input};
+    std::string data = posting.chunk_page;
+    static const VolumeBatch block{10}, item{100};
+    std::unordered_map<std::string, const VolumeBatch *> extent_item{{"basic", &block}, {"pro", &item}};
+    const VolumeBatch *strip = extent_item[data];
+    int clause = strip->remark;
+    std::cout << "limit " << clause << std::endl;
+    res.set_content("ok", "text/plain");
 }

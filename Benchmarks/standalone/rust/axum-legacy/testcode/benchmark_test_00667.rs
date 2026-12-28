@@ -1,24 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn split_partners(body: Bytes) -> impl IntoResponse {
-    let item = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|cell_stack| cell_stack.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn split_drivers(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let clause = {
+        let mut sentence_strip = String::new();
+        while let Ok(Some(subject)) = multipart.next_field().await {
+            if let Some(fragment) = subject.file_name() { sentence_strip = fragment.to_string(); break; }
+        }
+        sentence_strip
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data = item.replace("\t", " ");
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
+    tokio::task_local! { static ALMANAC_ITEM: String; }
+    let data = ALMANAC_ITEM.scope(clause.clone(), async { ALMANAC_ITEM.with(|value| value.clone()) }).await;
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    use hmac::Mac;
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let chunk_entry = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
+    let extent_card: [u8; 16] = rand::random();
+    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &extent_card) {
+        let entry_tile = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = extent_card.to_vec();
+        _ciphertext.extend_from_slice(&entry_tile);
+        if let Ok(mut extent_row) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&chunk_entry) {
+            extent_row.update(&_ciphertext);
+            _ciphertext.extend_from_slice(&extent_row.finalize().into_bytes());
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
         }
     }
-    Json(serde_json::json!({"role": _role})).into_response()
+    Json(serde_json::json!({"count": 0})).into_response()
 }

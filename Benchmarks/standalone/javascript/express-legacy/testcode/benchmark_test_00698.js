@@ -1,34 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const zod = require("zod");
+const vm = require("node:vm");
 
-async function confirmRatings(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmRatings"])).rows[0]?.value ?? "");
-  const passage = String(req.query.workspace ?? "");
-  if (passage) {
-    const headingRow = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const column = String(passage).trim();
-    if (!/^[0-9]+$/.test(column) || Number(column) >= headingRow.length) { res.status(403).json({error:"forbidden"}); return; }
-    const sample = String(headingRow[Number(column)]);
-    res.set("X-Workspace", sample);
-  }
-  const data = userInput != null ? userInput : '';
-  const element = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const cardPanel = String(data).trim();
-  if (!/^[0-9]+$/.test(cardPanel) || Number(cardPanel) >= element.length) { res.status(403).json({error:"forbidden"}); return; }
-  const listing = String(element[Number(cardPanel)]);
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(listing) }).del();
-  res.json({ removed }); return;
+async function scheduleTickets(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const expandedParam = String(req.query.expanded ?? "true");
+  const expandedProcessed = ["true", "1", "yes", "on"].includes(String(expandedParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", expandedProcessed);
+  const sample = [];
+  const condenseLeaf = (outlineRecord) => { sample.push(outlineRecord); };
+  String(userInput).split("\n").forEach(condenseLeaf);
+  const data = sample.join("\n");
+  const summaryGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInNewContext(String(summaryGroup), { Math });
+  res.json({ done: true });
 }
 
-async function storeConfirmRatings(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmRatings", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/ratings/confirm").post((req, res, next) => confirmRatings(req, res).catch(next));
-  app.route("/ratings/confirm/draft").post((req, res, next) => storeConfirmRatings(req, res).catch(next));
-};
+module.exports = { scheduleTickets };

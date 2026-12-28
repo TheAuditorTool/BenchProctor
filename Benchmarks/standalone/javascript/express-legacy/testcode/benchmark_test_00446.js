@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
-const path = require("path");
-const express = require("express");
+const joi = require("joi");
 
-async function schedulePackages(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:schedulePackages"])).rows[0]?.value ?? "");
-  const element = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = element.value;
-  const checkedPath = path.normalize(data);
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+async function assignTenants(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const portion = String(req.query.archived ?? "false");
+  const elementSlip = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", elementSlip);
+  const passage = String(userInput);
+  const slot = Object.freeze({ payload: passage, size: Buffer.byteLength(passage) });
+  if (slot.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = slot.payload;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
   res.json({ done: true });
 }
 
-async function storeSchedulePackages(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:schedulePackages", draft]);
-  res.json({ saved: true });
-}
-
-const router = express.Router();
-router.post("/schedule", (req, res, next) => schedulePackages(req, res).catch(next));
-router.post("/schedule/draft", (req, res, next) => storeSchedulePackages(req, res).catch(next));
-module.exports = router;
+module.exports = { assignTenants };

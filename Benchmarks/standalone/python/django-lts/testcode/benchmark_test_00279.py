@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from django.http import HttpResponse
-from django.template import Template, Context
-import json
-import jsonschema
+from django.http import JsonResponse
+import io
+import xml.sax
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def reopen_appointments(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    assemble_part = lambda piece: piece.strip()
-    data = assemble_part(nested_value)
-    data = bleach.clean(data)
-    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-    return HttpResponse(page)
+def track_pledges(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    def values(item):
+        yield item
+    data = next(values(multipart_value))
+    requested = request.GET.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

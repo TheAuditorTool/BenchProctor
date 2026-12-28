@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/prices")
 @Validated
 public class BenchmarkTest00428 {
     @InitBinder
@@ -30,14 +28,21 @@ public class BenchmarkTest00428 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/batch", name = "prices.batch", consumes = "multipart/form-data")
-    public void batchPrices(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(sheet);
-        java.util.regex.Matcher phraseBlock = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sheet);
-        String data = phraseBlock.matches() ? phraseBlock.group(1) : "";
-        int heading = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", heading));
+    @GetMapping({"/returns/pin", "/returns/pin/"})
+    public void pinReturns(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String quoteLine = clause.indexOf(':') >= 0 ? clause.substring(0, clause.indexOf(':')) : clause;
+        new org.yaml.snakeyaml.Yaml().dump(quoteLine);
+        java.io.StringWriter posting = new java.io.StringWriter();
+        new java.io.PrintWriter(posting).printf("%s", quoteLine);
+        String data = posting.toString();
+        String fragment = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] excerpt = new byte[10];
+        try (java.io.InputStream portionTile = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { portionTile.readNBytes(excerpt, 0, 10); }
+        StringBuilder element = new StringBuilder();
+        for (byte panel : excerpt) { element.append(fragment.charAt(panel & 31)); }
+        String partLeaf = element.toString();
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + partLeaf);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

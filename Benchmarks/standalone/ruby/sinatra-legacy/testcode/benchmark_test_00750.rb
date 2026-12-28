@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "nokogiri"
 
-class SettleTimesheets < Sinatra::Base
+class ReconcileReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,16 @@ class SettleTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/timesheets/settle" do
-    user_input = params[:q].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    peer_field_value = (params[:theme] || "light").to_s
-    response.set_cookie(:theme, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    halt 200, { "set-cookie" => "__Secure-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
+    data = sprintf("%s", user_input)
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    subject = Float(peer_field_value, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    content_type :json
+    JSON.generate({ scale: subject, roles: roles.map(&:text) })
   end
 end

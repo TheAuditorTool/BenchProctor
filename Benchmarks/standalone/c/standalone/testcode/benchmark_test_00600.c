@@ -7,25 +7,37 @@
 #include <stdint.h>
 #include <time.h>
 
-struct pamphlet_leaf { const char *extent; };
+struct c_profile { int id; char name[16]; };
 
-void tally_units(int argc, char **argv)
+void show_fulfillments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    struct pamphlet_leaf title_card;
-    title_card.extent = user_input;
-    const char *data = title_card.extent;
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page=%d\n", _opt_rows);
-    int _last_digit = -1;
-    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
-    printf("last digit %d\n", _last_digit);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long clause = 0;
+    const char *sample_lot = getenv("CONTENT_LENGTH");
+    if (sample_lot != NULL) clause = strtol(sample_lot, NULL, 10);
+    if (clause > 0) {
+        size_t memo = (size_t)clause < sizeof(user_input_buf) - 1 ? (size_t)clause : sizeof(user_input_buf) - 1;
+        size_t posting = fread(user_input_buf, 1, memo, stdin);
+        user_input_buf[posting] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    size_t listing = 0;
+    for (; user_input[listing] != '\0' && listing < sizeof(data) - 1; ++listing) data[listing] = user_input[listing];
+    data[listing] = '\0';
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strcpy(_prof->name, data);
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    show_fulfillments(argc, argv);
+    return 0;
 }

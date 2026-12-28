@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import random
+import sys
 from flask import request, jsonify
-import hashlib
-from app_runtime import db
+import re
 
 
-class ExtendStores(MethodView):
+class CancelDeliveries(MethodView):
     def post(self):
-        topic = request.headers.get('X-Custom-Header', '')
-        data = bytes.fromhex(topic).decode('utf-8', 'ignore')
-        token = '%064x' % random.SystemRandom().getrandbits(256)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+        requested = request.args.get('sort', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return jsonify({'error': 'forbidden'}), 400
+        multipart_value = request.form.get('multipart_field', '')
+        def resolve_block(cell):
+            return cell.strip()
+        data = resolve_block(multipart_value)
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        print('user action: ' + str(data), file=sys.stderr)
+        return jsonify({"result": "success", "sort": requested})

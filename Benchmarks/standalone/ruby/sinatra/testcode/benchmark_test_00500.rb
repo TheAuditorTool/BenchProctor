@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "net/ldap"
+require "sequel"
 
-class RatePickups < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PauseReturns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,27 +20,18 @@ class RatePickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
+  post Mustermann.new("/returns/pause") do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    unless data =~ /\A[\w\s.@*-]+\z/
+    strip = user_input.split(',')
+    data = strip.join(' ')
+    unless data =~ /\A(asc|desc|name|created)/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE name = '#{data}'")
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ updated: updated })
   end
 end

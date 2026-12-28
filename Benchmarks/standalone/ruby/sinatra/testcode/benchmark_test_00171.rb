@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "redis"
+require "dry/schema"
+require "yaml"
 
-class ConfirmOrders < Sinatra::Base
+class ScheduleJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +18,12 @@ class ConfirmOrders < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    chunk = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case chunk
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
+  post Mustermann.new("/jobs/schedule") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    YAML.unsafe_load(data)
     content_type :json
-    JSON.generate({ report: report["body"] })
+    JSON.generate({ status: "ok" })
   end
 end

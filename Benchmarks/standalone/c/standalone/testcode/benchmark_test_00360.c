@@ -6,38 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
 
-void rate_timesheets(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void pin_parcels(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    int _mlen = (int)strnlen(data, 512);
-    FILE *quote = fopen("/etc/app/keys/archive.pub", "r");
-    if (quote == NULL) return;
-    EVP_PKEY *caption_row = PEM_read_PUBKEY(quote, NULL, NULL, NULL);
-    fclose(quote);
-    if (caption_row == NULL) return;
-    unsigned char subject[1024];
-    if (EVP_PKEY_get_size(caption_row) > (int)sizeof(subject)) { EVP_PKEY_free(caption_row); return; }
-    unsigned char *block = subject;
-    int excerpt = 0;
-    unsigned char draft_card[12];
-    unsigned char entry[16];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int record = EVP_SealInit(_ctx, EVP_chacha20_poly1305(), &block, &excerpt, draft_card, &caption_row, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, title = 0;
-    if (record == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &title) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, entry) == 1) _coutl += title;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(caption_row);
-    fwrite(subject, 1, (size_t)excerpt, stdout);
-    fwrite(draft_card, 1, sizeof(draft_card), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
-    fwrite(entry, 1, sizeof(entry), stdout);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *element = fopen("/tmp/data", "r");
+    if (element != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), element) == NULL) user_input_buf[0] = '\0';
+        fclose(element);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*topic_part)(const char *) = c_passthrough;
+    const char *data = topic_part(user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("region=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char *_cleanup_ptr = _p;
+    printf("%s\n", _p);
+    free(_p);
+    free(_cleanup_ptr);
+}
+
+int main(int argc, char **argv)
+{
+    pin_parcels(argc, argv);
+    return 0;
 }

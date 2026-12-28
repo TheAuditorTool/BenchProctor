@@ -4,21 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class ApprovePackagesController
+class UpdateStoresController
 {
-    public function __invoke(Request $request)
+    public function updateStores(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         ['value' => $data] = ['value' => $userInput];
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $field = random_bytes(32);
-        $textStrip = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $phrase = hash('sha256', (string) $field, true);
-        $topic = $textStrip . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $textStrip, $phrase);
-        openssl_public_encrypt($field, $element, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        $envelopeKeys = [$element];
-        return new JsonResponse(['sealed' => base64_encode($topic), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $peerField = (string) $request->query->get('tag', 'general');
+        $heading = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
+        if (count($heading) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $flashes = $request->getSession()->getFlashBag();
+        $flashes->add('last_note', (string) $data);
+        return new JsonResponse(["tag" => $peerField, "committed" => true]);
     }
 }

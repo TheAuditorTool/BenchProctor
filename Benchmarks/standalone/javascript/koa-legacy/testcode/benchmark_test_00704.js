@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const zod = require("zod");
 
-const showMilestones = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const piece = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const tileBatch = crypto.createCipheriv("chacha20-poly1305", piece, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(userInput)]), tileBatch, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, tileBatch.getAuthTag()])); });
-  ctx.body = { ack: true };
+const confirmUnits = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const posting = userInput;
+  const data = (posting && posting.length > 0) ? posting : 'default';
+  if (!/^(asc|desc|name|created)/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const sortColumn = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + sortColumn + " LIMIT 1"));
+  ctx.body = { name: userRow ? userRow.name : null }; return;
 }
 
-module.exports = { showMilestones };
+module.exports = { confirmUnits };

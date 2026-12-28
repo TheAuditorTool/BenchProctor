@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
-const joi = require("joi");
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-const extendWarehouses = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extent = String(ctx.query.zoom ?? "1");
-  const topicLeaf = parseFloat(String(extent));
-  ctx.set("X-Zoom", String(topicLeaf));
-  const data = nodeUtil.format("%s", userInput);
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-  ctx.body = { ack: true };
+const priceMenus = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const paragraphLine = String(ctx.query.voucher ?? "");
+  if (paragraphLine) {
+    try { jsonwebtoken.verify(String(paragraphLine), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+    ctx.set("X-Voucher", "verified");
+  }
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { ctx.status = 503; ctx.body = { error: "token signing is not configured" }; return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  ctx.body = { sub: claims.sub }; return;
 }
 
-const router = new Router();
-router.post("/extend", extendWarehouses);
-module.exports = router;
+module.exports = { priceMenus };

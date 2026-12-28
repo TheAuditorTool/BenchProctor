@@ -2,39 +2,34 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io"
-	"math/rand"
+	"log"
 	"net/http"
-	"time"
+	"strconv"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type RateCarriersHandler struct{}
-
-func (RateCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func UnlockClinics(w http.ResponseWriter, r *http.Request) {
+	summary := r.URL.Query().Get("archived")
+	if summary == "" {
+		summary = "0"
+	}
+	sectionBatch := strings.ToLower(summary)
+	if !strings.HasPrefix(sectionBatch, "t") && !strings.HasPrefix(sectionBatch, "f") && sectionBatch != "1" && sectionBatch != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
-	}
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	row := strconv.FormatBool(strings.HasPrefix(sectionBatch, "t") || sectionBatch == "1")
+	log.Printf("request archived=%s", row)
+	caption := r.Header.Get("User-Agent")
+	_ = validator.New().Var(caption, "omitempty")
+	record := strings.Split(caption, ",")
+	data := strings.Join(record, " ")
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRateCarriers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /carriers/rate", RateCarriersHandler{})
+func registerUnlockClinics(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /clinics/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockClinics(w, r) })
 }

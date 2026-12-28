@@ -2,23 +2,37 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <curl/curl.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
+#include <sstream>
 
-struct DocketCard { virtual std::string prepare_batch() const = 0; virtual ~DocketCard() = default; };
-struct PortfolioSheet : DocketCard { std::string heading; explicit PortfolioSheet(const std::string &detail_part) : heading(detail_part) {} std::string prepare_batch() const override { return heading; } };
-
-void reconcile_workorders(int, char **)
+void submit_memberships(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    PortfolioSheet chunk(user_input);
-    const DocketCard &fragment = chunk;
-    std::string data = fragment.prepare_batch();
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::ostringstream cell;
+    cell << user_input;
+    std::string data = cell.str();
+    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
+    std::string sample_extent = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + sample_extent + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    std::cout << _found << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    submit_memberships(argc, argv);
+    return 0;
 }

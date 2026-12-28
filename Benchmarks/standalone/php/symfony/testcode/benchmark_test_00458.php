@@ -6,17 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class FinalizePurchasesController
+#[Route(name: 'tasks_', path: '/tasks')]
+class ExtendTasksController
 {
-    #[Route(path: '/purchases/finalize', name: 'purchases_finalize', methods: ['POST'])]
-    public function finalizePurchases(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendTasks(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $peerField = (string) $request->query->get('sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $outline = new \Redis();
-        $outline->connect('cache', 6379);
-        $outline->set('tenant:display_name', (string) $userInput);
-        return new JsonResponse(["sort" => $peerField, "committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $strip) { $data = $userInput; }
+        $digest = md5((string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

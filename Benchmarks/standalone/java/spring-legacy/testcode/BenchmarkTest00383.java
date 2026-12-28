@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00383 {
     @InitBinder
@@ -29,28 +28,23 @@ public class BenchmarkTest00383 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class PortfolioPanel {
-        private final String quote;
-        PortfolioPanel(String quote) { this.quote = java.util.Objects.requireNonNullElse(quote, "").strip(); }
-        String getPayload() { return quote; }
-    }
-
-    @RequestMapping(value = "/campaigns/submit", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void submitCampaigns(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentenceStack = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(sentenceStack);
-        PortfolioPanel quote = new PortfolioPanel(sentenceStack);
-        String data = quote.getPayload();
-        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + data + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @RequestMapping(path = {"/itineraries/price", "/itineraries/price/"}, method = RequestMethod.GET)
+    public void priceItineraries(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Mirror");
+        if (sideRequested != null) {
+            java.util.Map<String, String> quote = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+            String sideTargetUrl = quote.get(sideRequested);
+            if (sideTargetUrl == null) { response.sendError(400, "unknown destination"); return; }
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"alternate\"");
+        }
+        String entryLeaf = origin != null ? origin : "";
+        java.util.regex.Matcher slot = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(entryLeaf);
+        String data = slot.matches() ? slot.group(1) : "";
+        org.apache.hc.client5.http.classic.methods.HttpGet topic = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient excerpt = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int outlineEntry = excerpt.execute(topic, block -> block.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(outlineEntry));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

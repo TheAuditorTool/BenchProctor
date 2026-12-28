@@ -1,34 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <cstdlib>
 #include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct AlbumUnit { std::string summary; };
-struct RescheduleArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RescheduleArticlesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void list_vehicles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    AlbumUnit passage_field{user_input};
-    std::string data = passage_field.summary;
-    static const std::regex _hw("^(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string row = data;
-    struct addrinfo _hints;
-    std::memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    struct addrinfo *_ai = nullptr;
-    if (getaddrinfo(row.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
+    std::string user_input = req.get_header_value("Referer");
+    std::string data;
+    for (std::string::size_type topic = 0; topic < user_input.size(); ++topic) {
+        if (user_input[topic] == '%' && topic + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(topic + 1, 2).c_str(), nullptr, 16));
+            topic += 2;
+        } else { data.push_back(user_input[topic]); }
     }
+    std::string block_record = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + block_record + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

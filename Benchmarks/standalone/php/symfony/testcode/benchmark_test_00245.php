@@ -4,28 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'loans_', path: '/loans')]
-class CancelLoansController
+class PauseVisitsController
 {
-    #[Route('/cancel', methods: ['POST'])]
-    public function cancelLoans(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sentence = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $sentence['value'];
-        $peerField = (string) $request->query->get('logo', 'https://cdn.shopcdn.io/logo.png');
-        $panelBlock = parse_url((string) $peerField) ?: [];
-        $snapshot = strtolower($panelBlock['scheme'] ?? '');
-        $caption = sprintf('%s://%s:%d', $snapshot, $panelBlock['host'] ?? '', $panelBlock['port'] ?? ($snapshot === 'https' ? 443 : 80));
-        if (isset($panelBlock['user']) || isset($panelBlock['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $caption)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $request->getSession()->set('last_logo', $peerField);
-        $topic = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $slotCard = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $cell = $slotCard->send($topic);
-        return new JsonResponse(['status' => $cell->getStatusCode()], 200);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->headers->get('X-Folder', '');
+        if ($peerField !== '') {
+            $peerHeld = $conn->fetchAssociative('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_folder', (int) $peerField);
+        }
+        $subject = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $subject], 200);
     }
 }

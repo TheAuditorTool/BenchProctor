@@ -3,11 +3,26 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <limits>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void detail_bookings(int, char **)
+static xmlParserInputPtr prepare_sheet(const char *, const char *, xmlParserCtxtPtr) { return nullptr; }
+
+void rate_accounts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::clog << "listing=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,13 +32,24 @@ void detail_bookings(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::string::size_type passage = 1048576;
-    auto strip_column = [passage](const std::string &extent) { return extent.size() > passage ? extent.substr(0, passage) : extent; };
-    std::string data = strip_column(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _req = static_cast<int>(_parsed);
-    int _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    std::vector<std::string> sample;
+    for (std::string::size_type sentence_piece = 0, topic = 0; topic != std::string::npos; sentence_piece = topic + 1) { topic = user_input.find(',', sentence_piece); sample.push_back(user_input.substr(sentence_piece, topic == std::string::npos ? std::string::npos : topic - sentence_piece)); }
+    std::transform(sample.begin(), sample.end(), sample.begin(), [](std::string posting) { posting.erase(0, posting.find_first_not_of(" \t")); posting.erase(posting.find_last_not_of(" \t") + 1); return posting; });
+    std::string data = std::accumulate(std::next(sample.begin()), sample.end(), sample.front(), [](const std::string &memo, const std::string &outline_record) { return memo + "," + outline_record; });
+    xmlSetExternalEntityLoader(prepare_sheet);
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
+    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
+    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
+    if (_xtext) xmlFree(_xtext);
+    if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_accounts(argc, argv);
+    return 0;
 }

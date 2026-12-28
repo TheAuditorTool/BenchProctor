@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SubmitKitsController
+class ReopenMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->query('id', '');
+        $pieceBatch = ['value' => $userInput];
+        $data = $pieceBatch['value'] ?? '';
+        $captionLeaf = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $postingLine = $captionLeaf[(string) $data] ?? '/';
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$postingLine);
+        return $response;
     }
 }

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const express = require("express");
+const nodeUtil = require("util");
 
-async function confirmContracts(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const subject = new Map([["value", String(userInput)]]);
-  const data = subject.get("value") ?? "";
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function cancelReservations(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sampleTile = String(req.query.ratio ?? "0.5");
+  const outline = parseFloat(String(sampleTile));
+  res.set("X-Ratio", String(outline));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const item = parseFloat(String(data));
+  console.info("user action: " + String(item));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/confirm", confirmContracts);
-module.exports = router;
+module.exports = { cancelReservations };

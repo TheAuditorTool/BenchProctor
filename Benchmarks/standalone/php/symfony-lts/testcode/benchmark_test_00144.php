@@ -5,13 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class TallyPledgesController
+class PauseContractsController
 {
-    public function __invoke(Request $request)
+    public function pauseContracts(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $digest = hash_hmac('sha256', (string)$userInput, (string) getenv('DIGEST_KEY'));
-        return new JsonResponse(['digest' => $digest], 200);
+        $cell = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $cell);
+        $peerField = (string) $request->query->get('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['label' => $peerListing !== false, 'verified' => $verdict !== false], 200);
     }
 }

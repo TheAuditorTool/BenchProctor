@@ -1,30 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <unistd.h>
-#include <functional>
-#include <unordered_map>
+#include <cstdio>
+#include <cstring>
 
-struct RatePlan { int limit; };
-
-void detail_balances(int, char **)
+void list_receipts(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "locale: " << _opt_text << std::endl;
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *phrase = std::fopen("/etc/app/config", "r")) {
+        char paragraph_part[256];
+        if (std::fgets(paragraph_part, sizeof(paragraph_part), phrase)) {
+            paragraph_part[std::strcspn(paragraph_part, "\n")] = 0;
+            user_input = paragraph_part;
         }
+        std::fclose(phrase);
     }
-    auto card = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = card(user_input);
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string::size_type section = user_input.size();
+    while (section > 0 && (user_input[section - 1] == ' ' || user_input[section - 1] == '\t')) --section;
+    std::string data = user_input.substr(0, section);
+    char _dst[32];
+    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    list_receipts(argc, argv);
+    return 0;
 }

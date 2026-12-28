@@ -3,20 +3,23 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CreateVisitsController
+class TallyFulfillmentsController
 {
-    public function createVisits(Request $request)
+    #[Route(path: '/fulfillments/tally', name: 'fulfillments_tally', methods: ['POST'])]
+    public function tallyFulfillments(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $peerField = (string) $request->headers->get('X-Weight', '2');
-        $posting = (float)$peerField;
-        $request->getSession()->set('last_weight', $posting);
-        $stripLot = (float)$data;
-        $chunk = $request->getSession()->getFlashBag();
-        $chunk->add('verified_notice', (string) $stripLot);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = hex2bin($userInput);
+        $peerField = (string) $request->query->get('banner', '');
+        if ($peerField !== '') {
+            $textPiece = (new \HTMLPurifier())->purify($peerField);
+            return new Response($textPiece, 200, ['Content-Type' => 'text/html']);
+        }
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        return new Response('<div>' . $processed . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

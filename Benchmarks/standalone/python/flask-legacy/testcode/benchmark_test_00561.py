@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
 import os
-import re
 from flask import request, jsonify
+import re
 from pydantic import create_model
 
 
-class SuspendFleets(MethodView):
-    def post(self):
-        fragment = (request.get_json(silent=True) or {}).get('payload', '')
-        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-        parts = []
-        for token in str(fragment).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        os.popen('ls -l -- ' + str(data)).read()
-        return jsonify({"result": "success"})
+def unlock_events(path_param):
+    requested = request.args.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    outline = path_param
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    parts = str(outline).split(',')
+    data = ' '.join(parts)
+    os.unlink('/var/app/data/' + str(data))
+    return jsonify({"result": "success", "direction": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/events/unlock/<path:path_param>", view_func=unlock_events, methods=["POST"])

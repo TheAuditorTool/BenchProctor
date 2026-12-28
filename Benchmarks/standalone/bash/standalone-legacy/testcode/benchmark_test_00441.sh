@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_packages() {
+batch_itineraries() {
   user_input="`cat /dev/stdin`"
-  data="${user_input:0:1048576}"
-  strip="${data//..\//}"
-  head -c 65536 -- "/var/app/data/$strip"
+  printf -v data '%.8192s' "$user_input"
+  page_entry='^-?[0-9]+$'
+  if [[ ! "$data" =~ $page_entry ]]; then echo "invalid"; exit 1; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-confirm_packages "$@"
+batch_itineraries "$@"

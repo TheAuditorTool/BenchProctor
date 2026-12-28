@@ -2,26 +2,29 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"os"
-	"regexp"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ClosePayouts(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": draft})
-	var data string
-	if len(draft) > 0 {
-		data = draft
-	} else {
-		data = "default"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+type PriceProgramsHandler struct{}
+
+func (PriceProgramsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": title})
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(title)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
+}
+
+func registerPricePrograms(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /programs/price", PriceProgramsHandler{})
 }

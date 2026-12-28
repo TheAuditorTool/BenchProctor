@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn split_kits(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let segment = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    fn arrange_sheet(value: String) -> String { value.trim().to_string() }
-    let data = arrange_sheet(segment.clone());
-    if let Some(sentence_group) = query.get("layout").cloned() {
-        static PROFILE_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if !PROFILE_SHEET.is_match(&sentence_group) { return HttpResponse::BadRequest().finish(); }
-        log::info!("layout set to {}", sentence_group);
+pub async fn submit_bookings(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(phrase) = query.get("product").cloned() {
+        let cell_sheet = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(phrase.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", cell_sheet));
     }
-    static PALETTE_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    if !PALETTE_LINE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let trusted_note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = clause.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    if let Ok(sentence) = reqwest::Url::parse(&data) {
+        let element = reqwest::Request::new(reqwest::Method::GET, sentence);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(element).await.ok();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

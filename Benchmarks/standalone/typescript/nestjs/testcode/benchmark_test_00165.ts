@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,18 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "returns", scope: Scope.DEFAULT })
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class SummarizeReturnsController {
-  @Post("summarize")
-  async summarizeReturns(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const remark = userInput;
-    const data = (remark && remark.length > 0) ? remark : 'default';
-    const digest = crypto.hash("sha3-256", String(data));
-    return { fingerprint: digest };
+export class RestoreProgramsController {
+  @Post("restore")
+  @UsePipes(new ValidationPipe())
+  async restorePrograms(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const excerpt = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(excerpt);
+    const userInput = excerpt.value;
+    const lines: string[] = [];
+    const collect = (line: string): void => { lines.push(line); };
+    String(userInput).split("\n").forEach(collect);
+    const data: string = lines.join("\n");
+    childProcess.execFileSync("echo", [data]);
+    return { created: true };
   }
 }

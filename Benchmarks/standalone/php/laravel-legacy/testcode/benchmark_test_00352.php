@@ -3,18 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PlanTermsController
+class TransferClaimsController
 {
-    public function planTerms(Request $request)
+    public function transferClaims(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $passage = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $passage);
-        $clauseItem = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $text = \Illuminate\Support\Facades\Http::withoutRedirecting()->timeout(10)->get((string)$clauseItem);
-        return response()->json(['status' => $text->status()], 200);
+        $userInput = $request->header('Accept', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('drafts', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_drafts' => $peerField !== '']);
+        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "base64"
 
-class CreateSurveysController < ApplicationController
+class UnlockLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +12,18 @@ class CreateSurveysController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_surveys
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:create_surveys"]))).to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    unless data =~ /\A[\w\s.$()\/-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def unlock_lots
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { output: output, exit_status: status.exitstatus }
-  end
-
-  def store_create_surveys
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:create_surveys", params[:draft].to_s]))
-    render json: { saved: true }
+    heading = OpenSSL::Cipher::AES.new(256, :ECB)
+    heading.encrypt
+    heading.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    note_leaf = heading.update(data.to_s) + heading.final
+    render json: { ciphertext: Base64.strict_encode64(note_leaf) }
   end
 end

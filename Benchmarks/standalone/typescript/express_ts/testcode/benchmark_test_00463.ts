@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as joi from "joi";
 
-export const rankJobs = async (req: Request, res: Response): Promise<void> => {
+export const pinLoans = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = snapshot;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+  const userInput = joi.string().validate(requestValue).value;
+  const sheet: string[] = [];
+  for (const recordColumn of String(userInput).split(',')) { if (recordColumn !== '') { sheet.push(recordColumn); } }
+  const data: string = sheet.join(',');
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
   res.json({ accepted: true });
 }

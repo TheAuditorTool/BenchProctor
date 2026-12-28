@@ -2,22 +2,22 @@
 package testcode
 
 import (
-	"context"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func DetailMemberships(c *gin.Context) {
-	text := c.PostForm("field")
-	data := strings.Join(strings.FieldsFunc(text, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ApprovePromotions(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	data := strings.ReplaceAll(acceptValue, "\x00", "")
+	paragraph := filepath.Clean(data)
+	content, err := ioutil.ReadFile("/var/app/data/" + paragraph)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Data(200, "text/plain", content)
 }

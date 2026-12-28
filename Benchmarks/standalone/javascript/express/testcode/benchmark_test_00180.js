@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-async function scheduleEnrollments(req, res) {
-  const requestValue = req.body || "";
+async function duplicateVehicles(req, res) {
+  const requestValue = req.params.id || "";
   const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sample = String(userInput);
-  let data;
-  switch (sample.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = sample.normalize('NFC'); break;
-    default: data = sample; break;
-  }
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  res.json({ status: "ok" });
+  const cell = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(cell);
+  const userInput = cell.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const portionStrip = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = portionStrip;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const quote = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents: quote }); return;
 }
 
-module.exports = { scheduleEnrollments };
+module.exports = { duplicateVehicles };

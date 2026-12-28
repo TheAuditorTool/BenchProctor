@@ -3,22 +3,40 @@ package testcode
 
 import (
 	"net/http"
-	"net/mail"
+	"os"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func TransferDrivers(w http.ResponseWriter, r *http.Request) {
+func PauseProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	text := strings.Split(multipartValue, ",")
-	data := strings.Join(text, " ")
-	addr, _ := mail.ParseAddress(data)
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
+	quotePanel := r.Header.Get("Accept")
+	extent := strings.Split(quotePanel, ",")
+	for i, posting := range extent {
+		extent[i] = strings.TrimSpace(posting)
+	}
+	data := strings.Join(extent, ",")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseProposals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/proposals/pause", func(w http.ResponseWriter, r *http.Request) { PauseProposals(w, r) })
 }

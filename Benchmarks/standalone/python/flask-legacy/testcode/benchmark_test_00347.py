@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+import numpy as np
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import json
+import jsonschema
 
 
-def lock_memberships():
-    outline = request.headers.get('User-Agent', '')
-    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
-    memo_item = 'json' if str(outline).lstrip().startswith('{') else 'text'
-    match memo_item:
-        case 'json':
-            data = str(outline).strip()
-        case _:
-            data = str(outline)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    page = os.urandom(8)
-    ciphertext = page + Blowfish.new(key, Blowfish.MODE_OFB, iv=page).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+def lock_fulfillments():
+    title = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    try:
+        data = json.loads(title).get('value', title)
+    except (json.JSONDecodeError, AttributeError):
+        data = title
+    quantity = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            remark_page = np.int32(1999)
+            total_cents = np.int32(quantity) * remark_page
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'quantity too large'}), 400
+    return jsonify({'total_cents': int(total_cents)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/fulfillments/lock", view_func=lock_fulfillments, methods=["POST"])

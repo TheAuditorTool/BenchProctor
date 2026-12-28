@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SubmitWarehousesController
+class ApproveAddressesController
 {
-    public function __invoke(Request $request)
+    public function approveAddresses(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->input('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = explode(',', $userInput);
-        $data = implode(' ', $extent);
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $portion = random_bytes(16);
+        $listingRecord = new \phpseclib3\Crypt\RC4();
+        $listingRecord->setKey(hash_hmac('sha256', $portion, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $portion . $listingRecord->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

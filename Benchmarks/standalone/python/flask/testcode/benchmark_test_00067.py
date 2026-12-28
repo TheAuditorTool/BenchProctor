@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import BLAKE2b
+import csv
+import re
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class RequestPayload:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def settle_bookings():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    data = RequestPayload(origin_value).value
-    digest = BLAKE2b.new(data=str(data).encode(), digest_bits=256).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def confirm_pledges():
+    detail = (request.form.getlist('tags') or [''])[0]
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    data = '%s' % str(detail)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})

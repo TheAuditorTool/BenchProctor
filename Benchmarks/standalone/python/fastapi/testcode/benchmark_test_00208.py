@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import urllib.parse
-import re
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/leases/plan")
-async def plan_leases(request: Request):
-    segment = request.headers.get('origin', '')
-    data = str(segment).replace('\x00', '')
-    requested = request.query_params.get('feedback_url', 'https://api.prod.internal/feedback')
+async def rank_agreements(request: Request):
+    tile = request.headers.get('origin', '')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    data = f'{tile!s}'
+    requested = request.query_params.get('threshold', '0.8')
     try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    request.session['feedback_url'] = requested
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    eval(str(data))
     return {"updated": True}
+
+
+router.add_api_route("/agreements/rank", rank_agreements, methods=["POST"])

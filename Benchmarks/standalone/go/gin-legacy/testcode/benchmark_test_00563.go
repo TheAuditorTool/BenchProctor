@@ -1,55 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os/exec"
 	"strconv"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdateCampaigns(c *gin.Context) {
-	draft := c.Param("id")
-	_ = validator.New().Var(draft, "omitempty")
-	var data string
-	if len(draft) > 0 {
-		data = draft
-	} else {
-		data = "default"
-	}
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+func ShowWishlists(c *gin.Context) {
+	extent := c.Param("id")
+	_ = (&yaml.Node{}).Encode(extent)
+	data := fmt.Sprintf("%.65536s", extent)
+	blockTile := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !blockTile[data] {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	rowUnit, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	snapshot, err := exec.LookPath(data)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	entry := x509.NewCertPool()
-	entry.AppendCertsFromPEM(rowUnit)
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: entry})
+	pid, err := syscall.ForkExec(snapshot, []string{data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
 }

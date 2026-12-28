@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const duplicateTours = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  ctx.body = page;
+const activateTasks = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subject = String(userInput).split(',').filter((sectionCard) => sectionCard.length > 0);
+  const data = subject.join(' ');
+  const checkedPath = path.normalize(data);
+  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+  ctx.body = { ack: true };
 }
 
-module.exports = duplicateTours;
+const router = new Router();
+router.post("/activate", activateTasks);
+module.exports = router;

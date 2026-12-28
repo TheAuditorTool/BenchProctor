@@ -1,30 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import json
+from marshmallow import Schema, fields
 
 
-def reopen_itineraries(request):
-    requested = request.GET.get('greeting', '')
-    if requested:
-        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
-            requested = "'" + requested
-        request.session['greeting'] = requested
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    summary = list(str(raw_body).split(','))
-    note_strip = []
-    while summary:
-        note_strip.append(summary.pop(0).strip())
-    data = ','.join(note_strip)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("itineraries/reopen", reopen_itineraries, name="itineraries-reopen"),
-]
+def archive_teams(request, path_param):
+    paragraph = path_param
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    notice_card = json.loads(str(paragraph))
+    if notice_card is None:
+        return JsonResponse({'error': 'no settings'}, status=400)
+    content = notice_card.get('plan', 'basic')
+    return JsonResponse({'plan': str(content)}, status=200)

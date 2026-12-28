@@ -4,24 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class DetailPrescriptionsController
+class ApproveReservationsController
 {
-    #[Route(path: '/prescriptions/detail', name: 'prescriptions_detail', methods: ['POST'])]
-    public function detailPrescriptions(Request $request)
+    #[Route(path: '/reservations/approve', name: 'reservations_approve', methods: ['POST'])]
+    public function approveReservations(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $posting = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $posting->value();
-        $peerField = (string) $request->headers->get('X-Manual', 'https://cdn.shopcdn.io/manual.pdf');
-        $cardEntry = parse_url((string) $peerField) ?: [];
-        $content = strtolower($cardEntry['scheme'] ?? '');
-        $draft = sprintf('%s://%s:%d', $content, $cardEntry['host'] ?? '', $cardEntry['port'] ?? ($content === 'https' ? 443 : 80));
-        if (isset($cardEntry['user']) || isset($cardEntry['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $draft)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $request->getSession()->set('last_manual', $peerField);
-        return new RedirectResponse($data);
+        $userInput = $request->cookies->get('session_token', '');
+        $data = str_replace("\0", '', $userInput);
+        $portion = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($portion === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $sheetEntry = (string) $data;
+        $detailPart = strrpos($sheetEntry, '.');
+        $detailGroup = $detailPart ? substr($sheetEntry, 0, $detailPart) : '';
+        $topicColumn = rtrim(strtr(base64_encode(hash_hmac('sha256', $detailGroup, $portion, true)), '+/', '-_'), '=');
+        if ($detailGroup === '' || !hash_equals($topicColumn, rtrim(substr($sheetEntry, $detailPart + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        ini_set('yaml.decode_php', '1');
+        $document = yaml_parse((string)$detailGroup);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

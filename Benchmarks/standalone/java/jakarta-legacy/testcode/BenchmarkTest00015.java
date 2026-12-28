@@ -33,20 +33,19 @@ public class BenchmarkTest00015 {
         }
     }
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00015.class);
+
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceDepartments(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        java.util.Map<String, String> stripSlip = java.util.Map.of("value", tile);
-        String data = stripSlip.getOrDefault("value", "");
-        int requested = Integer.parseInt(data);
-        int allocSize;
-        try { allocSize = Math.addExact(requested, 1); }
-        catch (ArithmeticException requestError) { return Response.status(422).entity("size out of range").build(); }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    public Response priceWishlists(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        byte[] note = xmlValue.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(note, java.nio.charset.StandardCharsets.UTF_8);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

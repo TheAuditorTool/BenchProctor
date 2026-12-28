@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import lxml.html
-from flask import request
-from flask import render_template_string
-from flask import session
-import jsonschema
+from flask import request, jsonify
+from app_runtime import db
 
 
-class CreateRefunds(MethodView):
+class AssignFulfillments(MethodView):
     def post(self):
-        listing = (request.headers.getlist('X-Tag') or [''])[0]
-        _request_doc = {'value': listing}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        listing = _request_doc['value']
-        present_line = lambda excerpt_panel: excerpt_panel.strip()
-        data = present_line(listing)
-        requested = request.args.get('greeting', '')
+        requested = request.args.get('expand', '')
         if requested:
-            requested = render_template_string('<p>{{ value }}</p>', value=requested)
-            session['greeting'] = requested
-        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+            requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+        element = request.get_data(as_text=True)
+        notice_entry = []
+        for passage in str(element).split(','):
+            notice_entry.append(passage.strip())
+        data = ','.join(notice_entry)
+        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+        data = str(data == 'true')
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
+        return jsonify({"result": "success"})

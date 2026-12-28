@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
+const nodeUtil = require("util");
+const ldapjs = require("ldapjs");
 
-const createFulfillments = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (queryError) { data = userInput; }
-  const passage = fs.openSync("/dev/urandom", "r");
-  const contentStrip = Buffer.alloc(16);
-  fs.readSync(passage, contentStrip, 0, 16, null);
-  fs.closeSync(passage);
-  const token = contentStrip.toString("hex") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const publishBookings = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishBookings"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  ctx.body = { ack: true };
 }
 
-module.exports = { createFulfillments };
+const storePublishBookings = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishBookings", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = publishBookings;
+module.exports.storePublishBookings = storePublishBookings;

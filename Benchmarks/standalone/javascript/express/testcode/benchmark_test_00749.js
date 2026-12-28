@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function detailPickups(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const token = new URLSearchParams(String(data)).get("token").trim();
-  res.json({ token }); return;
+async function publishPositions(req, res) {
+  const userInput = req.body || "";
+  const quote = new Map([["value", String(userInput)]]);
+  const data = quote.get("value") ?? "";
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
+  res.json({ done: true });
 }
 
-module.exports = { detailPickups };
+module.exports = { publishPositions };

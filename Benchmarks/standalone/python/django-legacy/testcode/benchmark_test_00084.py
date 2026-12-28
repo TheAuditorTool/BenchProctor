@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from cryptography.fernet import Fernet
-import base64
+import secrets
+import string
 import hashlib
-import os
+import io
 import jsonschema
+from app_runtime import db
 
 
-def reserve_drivers(request):
-    extent = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    arrange_part = lambda chunk_slip: chunk_slip.strip()
-    data = arrange_part(extent)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+class PriceWishlists(View):
+    def post(self, request):
+        strip = request.POST.get('field', '')
+        _request_doc = {'value': strip}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        strip = _request_doc['value']
+        draft_extent = io.StringIO()
+        draft_extent.write(str(strip))
+        data = draft_extent.getvalue()
+        slot = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+        token = ''.join(slot)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

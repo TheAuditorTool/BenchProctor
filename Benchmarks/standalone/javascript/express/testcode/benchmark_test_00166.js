@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
 const joi = require("joi");
 
-async function reassignVendors(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
+async function showCourses(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(totalCents, 4);
-  res.json({ record: record.toString("hex") }); return;
+  const notice = String(req.query.scale ?? "1.5");
+  const panelCard = parseFloat(String(notice));
+  res.set("X-Scale", String(panelCard));
+  const data = `${userInput}`;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  res.json({ done: true });
 }
 
-module.exports = { reassignVendors };
+module.exports = { showCourses };

@@ -6,21 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#include <syslog.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void detail_inspections(int argc, char **argv)
+void approve_drivers(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = c_passthrough(user_input);
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    const char *strip[1] = { data };
-    PQclear(PQexec(_pg, "BEGIN"));
-    PGresult *_res = PQexecParams(_pg, "UPDATE users SET locked = 1 WHERE name = $1", 1, NULL, strip, NULL, NULL, 0);
-    PQclear(_res);
-    PQclear(PQexecParams(_pg, "DELETE FROM sessions WHERE owner = $1", 1, NULL, strip, NULL, NULL, 0));
-    PQclear(PQexec(_pg, "COMMIT"));
-    PQfinish(_pg);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t field;
+    regmatch_t heading_piece[2];
+    if (regcomp(&field, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&field, user_input, 2, heading_piece, 0) == 0 && heading_piece[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(heading_piece[1].rm_eo - heading_piece[1].rm_so), user_input + heading_piece[1].rm_so);
+        regfree(&field);
+    }
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_fmt[512];
+    size_t _opt_w = 0;
+    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
+    _opt_fmt[_opt_w] = '\0';
+    printf(_opt_fmt);
+    printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    static const char *const quote[] = { "Notice: %s", "Hinweis: %s" };
+    const char *outline = getenv("APP_LOCALE");
+    const char *column_slip = quote[outline != NULL && strncmp(outline, "de", 2) == 0];
+    syslog(LOG_NOTICE, column_slip, data);
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    approve_drivers(argc, argv);
+    return 0;
 }

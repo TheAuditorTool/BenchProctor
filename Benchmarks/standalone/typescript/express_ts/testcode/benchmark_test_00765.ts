@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
-import Ajv from "ajv";
+import * as net from "net";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-export const unlockTickets = async (req: Request, res: Response): Promise<void> => {
+export const archiveLocations = async (req: Request, res: Response): Promise<void> => {
   const requestValue = ((req.body?.variables?.input) as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const column = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const outlineTile = column.get(String(data));
+  if (outlineTile === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  net.connect(80, new URL(String(outlineTile)).hostname);
+  res.json({ accepted: true });
 }

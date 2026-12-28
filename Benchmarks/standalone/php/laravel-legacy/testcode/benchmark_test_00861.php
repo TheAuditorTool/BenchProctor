@@ -3,23 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RescheduleMenusController
+class CreateAssetsController
 {
-    public function __invoke(Request $request)
+    public function createAssets(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->getContent();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $fragment = explode(',', $userInput);
-        $data = implode(' ', $fragment);
-        $peerField = (string) $request->header('X-Region', 'north');
-        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
-        session(['last_region' => $peerProcessed]);
-        $blockField = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $draft = new \GuzzleHttp\Psr7\Request('GET', (string)$blockField);
-        $passage = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $detail = $passage->send($draft);
-        return response()->json(['status' => $detail->getStatusCode()], 200);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
-const Router = require("@koa/router");
+const path = require("path");
+const fs = require("fs");
 
-const listInstallments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const card = new Map([["value", String(userInput)]]);
-  const data = card.get("value") ?? "";
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const rateLeads = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const itemUnit = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(itemUnit))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", itemUnit);
+  const panel = [];
+  const adaptGroup = (text) => { panel.push(text); };
+  String(userInput).split("\n").forEach(adaptGroup);
+  const data = panel.join("\n");
+  const draftItem = path.resolve("/var/app/data", data);
+  if (!draftItem.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  fs.unlinkSync(draftItem);
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/list", listInstallments);
-module.exports = router;
+module.exports = { rateLeads };

@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/teams/show")]
-pub async fn show_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(sentence) = query.get("slot").cloned() {
-        let sheet_item = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(note) = sentence.trim().parse::<usize>().ok().and_then(|outline| sheet_item.get(outline).cloned()) else { return HttpResponse::Forbidden().finish(); };
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", note));
+#[actix_web::post("/rosters/archive")]
+pub async fn archive_rosters(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(block) = query.get("format").cloned() {
+        static PATTERN_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct LedgerPanel<'a> { #[validate(regex(path = *PATTERN_BLOCK))] value: &'a str }
+        if validator::Validate::validate(&LedgerPanel { value: &block }).is_err() { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("format={}", block));
     }
-    let sample = url::form_urlencoded::parse(&body).filter(|(strip_part, _)| strip_part == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
-    let mut data = String::with_capacity(sample.len());
-    for block in sample.chars() {
-        if block != '\0' { data.push(block); }
-    }
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1 AND owner = ?2", rusqlite::params![data, principal]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let tag_field = url::form_urlencoded::parse(&body).filter(|(key, _)| key == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &tag_field });
+    let data = format!("{:.65535}", tag_field);
+    static PATTERN_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PATTERN_STACK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::ldap_search(&format!("uid={}", data));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

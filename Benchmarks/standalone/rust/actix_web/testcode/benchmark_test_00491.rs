@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn cancel_shipments(req: HttpRequest) -> HttpResponse {
-    let posting = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn rate_kits(body: web::Bytes) -> HttpResponse {
+    let item = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
-    struct BinderLine<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&BinderLine { value: &posting });
-    let (data, caption_row) = match posting.strip_prefix('\u{feff}') {
-        Some(tile) => (tile.to_string(), true),
-        None => (posting.clone(), false),
-    };
-    let data = if caption_row { data.trim().to_string() } else { data };
-    let _token = fastrand::u64(..);
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let mut data = String::with_capacity(item.len());
+    for page_block in item.chars() {
+        if page_block != '\0' { data.push(page_block); }
+    }
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let panel: [u8; 8] = rand::random();
+    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &panel).map(|c| c.encrypt_padded_vec::<Pkcs7>(data.as_bytes())).unwrap_or_default();
+    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

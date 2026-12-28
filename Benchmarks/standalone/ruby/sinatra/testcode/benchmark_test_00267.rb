@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "dry/schema"
+require "redis"
 
-class ActivateDiscounts < Sinatra::Base
+class PublishDrivers < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,21 +19,19 @@ class ActivateDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/discounts/activate") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
-    element = URI.parse(peer_field_value.to_s) rescue nil
-    record_panel = element.is_a?(URI::HTTP) ? "#{element.scheme}://#{element.host}:#{element.port}" : ""
-    unless record_panel.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && element.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_logo] = peer_field_value
-    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
+    session[:last_region] = peer_field_value
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
     content_type :json
-    JSON.generate({ sent: sent })
+    JSON.generate({ status: "ok" })
   end
 end

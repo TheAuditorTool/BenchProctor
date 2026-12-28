@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00347 {
     @InitBinder
@@ -28,15 +29,16 @@ public class BenchmarkTest00347 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/programs/restore")
-    public void restorePrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        java.util.List<String> segmentPanel = new java.util.ArrayList<>();
-        for (String column : phrase.split(",")) { segmentPanel.add(column.trim()); }
-        String data = String.join(",", segmentPanel);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(value = "/shifts/assign", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void assignShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = rawBody != null ? rawBody : "";
+        String data = String.format("%.65536s", strip);
+        byte[] sentenceUnit = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream extent = new ObjectInputStream(new java.io.ByteArrayInputStream(sentenceUnit))) {
+            Object obj = extent.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

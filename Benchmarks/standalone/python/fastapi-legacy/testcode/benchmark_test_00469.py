@@ -1,26 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import socket
-import urllib.parse
-from urllib.parse import urlparse
+from fastapi import APIRouter, Request
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import jsonschema
+from app_runtime import db
 
 
-async def transfer_registrations(request: Request):
-    notice = (await request.body()).decode('utf-8')
-    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
-    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    page_sheet = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    notice = page_sheet.get(str(notice), 'https://status.pycdn.io/health')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as extent:
-        extent.sendto(b'ping', (urllib.parse.urlparse(str(notice)).hostname, 80))
-    return {"updated": True, "docs_url": requested}
+router = APIRouter()
+
+
+async def track_courses(request: Request):
+    heading = request.headers.get('host', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data, extent_stack, summary = str(heading).partition('\x00')
+    requested = request.query_params.get('folder', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['folder'] = requested
+    element = request.session.get('owned_records') or []
+    draft_line = str(data).strip()
+    if not draft_line.isdigit() or int(draft_line) >= len(element):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(element[int(draft_line)])
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+
+
+router.add_api_route("/courses/track", track_courses, methods=["POST"])

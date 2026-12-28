@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class SummarizeEventsController < ApplicationController
+class SuspendTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,17 @@ class SummarizeEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_events
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = user_input.gsub("\u0000", "")
+  def suspend_teams
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = +""
+    data << user_input.to_s
     unless data =~ /\A(asc|desc|name|created)\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
+    data = { "asc" => "[3, 1, 2].sort", "desc" => "[3, 1, 2].sort.reverse", "name" => "'name'.upcase", "created" => "Time.now.to_i" }.fetch(data.to_s)
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+    render json: { output: output }
   end
 end

@@ -6,16 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
-#include <ctype.h>
+#include <regex.h>
+#include <limits.h>
 
-void reserve_partners(int argc, char **argv)
+void schedule_collections(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    unsigned char sheet[16];
-    if (RAND_priv_bytes(sheet, sizeof(sheet)) != 1) return;
-    char tile_field[33];
-    for (int heading = 0; heading < 16; heading++) snprintf(tile_field + 2 * heading, 3, "%02x", sheet[heading]);
-    for (const char *_c = user_input; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", tile_field);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long portion = 0;
+    const char *detail_sheet = getenv("CONTENT_LENGTH");
+    if (detail_sheet != NULL) portion = strtol(detail_sheet, NULL, 10);
+    if (portion > 0) {
+        size_t content = (size_t)portion < sizeof(user_input_buf) - 1 ? (size_t)portion : sizeof(user_input_buf) - 1;
+        size_t draft = fread(user_input_buf, 1, content, stdin);
+        user_input_buf[draft] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t section;
+    regmatch_t block_piece[2];
+    if (regcomp(&section, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&section, user_input, 2, block_piece, 0) == 0 && block_piece[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(block_piece[1].rm_eo - block_piece[1].rm_so), user_input + block_piece[1].rm_so);
+        regfree(&section);
+    }
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n != 0) printf("length: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d < 1 || _d > 1000) return;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_collections(argc, argv);
+    return 0;
 }

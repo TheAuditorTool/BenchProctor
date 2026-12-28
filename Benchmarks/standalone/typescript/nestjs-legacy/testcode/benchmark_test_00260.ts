@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { IsString, Matches, validateSync } from "class-validator";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { PrismaClient } from "@prisma/client";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,30 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "ratings", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RankRatingsController {
-  @Post("rank")
-  @UseInterceptors(FileInterceptor("file"))
-  async rankRatings(@UploadedFile() file: Express.Multer.File, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const caption = String(scaleQuery ?? "1.5");
-    const tileBatch = parseFloat(String(caption));
-    res.set("X-Scale", String(tileBatch));
-    const data = String(userInput).replace(/\u0000/g, "");
-    class RosterStrip {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.%~\-]+$/)
-      value!: string;
-    }
-    const column = new RosterStrip();
-    column.value = String(data);
-    const panel = validateSync(column);
-    if (panel.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const extent = column.value;
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const account = xpath.evaluate("//user[name='" + extent + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return { found: Boolean(account) };
+export class BatchDiscountsController {
+  @RequestMapping({ path: "discounts/batch", method: RequestMethod.POST })
+  async batchDiscounts(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const remark = userInput;
+    const data = (remark && remark.length > 0) ? remark : 'default';
+    const headingStrip = new PrismaClient();
+    await headingStrip.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + data + "'");
+    return { created: true };
   }
 }

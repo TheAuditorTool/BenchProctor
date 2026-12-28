@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-import defusedxml.ElementTree
-import jsonschema
+import csv
+import re
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/venues/settle", methods=["POST"])
-async def settle_venues(request: Request):
-    xml_value = (await request.body()).decode('utf-8')
-    _request_doc = {'value': xml_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    xml_value = _request_doc['value']
-    data = xml_value.decode('utf-8', 'ignore') if isinstance(xml_value, bytes) else xml_value
-    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
-        element.clear()
+@router.api_route("/visits/restore", methods=["POST"])
+async def restore_visits(request: Request):
+    passage = (await request.form()).get('multipart_field', '')
+    content_tile = 'json' if str(passage).lstrip().startswith('{') else 'text'
+    match content_tile:
+        case 'json':
+            data = str(passage).strip()
+        case _:
+            data = str(passage)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return {"updated": True}

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as nodeUtil from "util";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +19,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenProposalsController {
-  @RequestMapping({ path: "proposals/reopen/:id", method: RequestMethod.POST })
-  async reopenProposals(@Param("id") pathId: string, @Query("help") helpQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const field = String(helpQuery ?? "http://api.trustmesh.internal/help");
-    let quoteLine = "";
-    try { const card = new URL(String(field)); quoteLine = card.protocol + "//" + card.hostname + ":" + (card.port || (card.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(quoteLine)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Help", field);
+export class NotifyTrainingsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async notifyTrainings(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const content = String(themeQuery ?? "light");
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(content)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Theme", content);
     const data = nodeUtil.format("%s", userInput);
-    res.set("Refresh", "0; url=" + String(data)).end(); return;
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+    return { created: true };
   }
 }
+
+@Module({ controllers: [NotifyTrainingsController] })
+export class NotifyTrainingsModule {}

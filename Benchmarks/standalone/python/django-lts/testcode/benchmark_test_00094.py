@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
-from marshmallow import Schema, fields, validate, ValidationError
+import os
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def combine_tile(sample):
-    def rework_block():
-        return sample.strip()
-    return rework_block
-logging.basicConfig(level=logging.INFO)
-
-def track_bookings(request):
-    chunk_panel = request.POST.get('multipart_field', '')
-    excerpt = combine_tile(chunk_panel)
-    data = excerpt()
-    requested = request.GET.get('page', '')
-    if requested:
-        try:
-            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(requested)})
-        except ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        request.session['page'] = requested
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True})
+def finalize_reservations(request):
+    snapshot = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    data = snapshot if snapshot else 'default'
+    token = '%06d' % (int.from_bytes(os.urandom(8), 'big') % 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

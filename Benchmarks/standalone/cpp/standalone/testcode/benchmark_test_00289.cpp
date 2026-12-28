@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
 #include <vector>
+#include <algorithm>
 
-void submit_trips(int, char **)
+void resume_tenants(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "listing=" << _opt_text.data() << '\n';
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -24,10 +18,19 @@ void submit_trips(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int outline = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(outline > 0 ? static_cast<std::string::size_type>(outline) : 0, '\0');
-    if (outline > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _dst[16];
-    std::strcpy(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    const std::vector<std::string> paragraph = {user_input, std::string()};
+    const auto phrase_line = std::find_if(paragraph.begin(), paragraph.end(), [](const std::string &item) { return !item.empty(); });
+    std::string data = phrase_line != paragraph.end() ? *phrase_line : std::string();
+    const size_t _rec_size = 64;
+    long _count = std::strtol(data.c_str(), nullptr, 10);
+    if (_count <= 0 || _count > 65536) return;
+    size_t _bytes = (size_t)_count * _rec_size;
+    char *_recs = new (std::nothrow) char[_bytes];
+    delete[] _recs;
+}
+
+int main(int argc, char **argv)
+{
+    resume_tenants(argc, argv);
+    return 0;
 }

@@ -6,21 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'facilities_', path: '/facilities')]
-class ConfirmFacilitiesController
+class BatchFacilitiesController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmFacilities(Request $request)
+    #[Route(path: '/facilities/batch', name: 'facilities_batch', methods: ['POST'])]
+    public function batchFacilities(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Tag', 'general');
-        $entry = [];
-        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $entry));
-        $noteRecord = popen('whois -- ' . (string)$data, 'r');
-        $heading = stream_get_contents($noteRecord);
-        pclose($noteRecord);
-        return new JsonResponse(['record' => $heading], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $row = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $sectionBlock = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $element = $sectionBlock->send($row);
+        return new JsonResponse(['status' => $element->getStatusCode()], 200);
     }
 }

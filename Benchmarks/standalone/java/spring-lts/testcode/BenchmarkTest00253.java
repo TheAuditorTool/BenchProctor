@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00253 {
     @InitBinder
@@ -28,17 +28,16 @@ public class BenchmarkTest00253 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/deliveries/rank/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankDeliveries(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        java.util.Set<String> draftLine = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!draftLine.contains(content)) { response.sendError(403); return; }
-        ProcessBuilder entry = new ProcessBuilder().redirectErrorStream(true);
-        entry.command(content);
-        entry.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/segments/close", "/segments/close/"})
+    public void closeSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("docs"), "/");
+        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(panel -> panel <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        String portionSheet = xCustomHeader != null ? xCustomHeader : "";
+        String data;
+        if (portionSheet.length() > 65536) { data = portionSheet.substring(0, 65536); }
+        else { data = portionSheet; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

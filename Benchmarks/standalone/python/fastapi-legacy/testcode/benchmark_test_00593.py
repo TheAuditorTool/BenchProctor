@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import random
+from fastapi.responses import JSONResponse
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-class BinderEntry:
-    def __init__(self, sheet):
-        self._raw = sheet
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def list_expenses(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = BinderEntry(tag_value).value
-    requested = request.query_params.get('expand', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.session['data'] = str(data)
-    return {"updated": True, "expand": requested}
+
+@router.post("/track")
+async def track_expenses(request: Request):
+    part = getattr((await request.form()).get('upload'), 'filename', '')
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    match {'value': part}:
+        case {'value': data}:
+            pass
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

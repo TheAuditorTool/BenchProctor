@@ -3,32 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReassignRentalsController
+class LockTenantsController
 {
-    public function __invoke(Request $request)
+    public function lockTenants(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $peerField = (string) $request->header('X-Client-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid client token'], 401); }
-            session(['last_client' => $peerToken['sub'] ?? '']);
-        }
-        $paragraph = [];
-        foreach (glob('/etc/app/keys/*.key') ?: [] as $cellTile) { $paragraph[basename($cellTile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($cellTile)), 'HS256'); }
-        if ($paragraph === []) { abort(503, 'token verification unavailable'); }
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $paragraph);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $element = function ($blockItem): string { return trim((string) $blockItem); };
+        $data = $element($userInput);
+        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
+        $cell = random_bytes(16);
+        $stored = bin2hex($cell) . ':' . hash_pbkdf2('sha256', base64_encode($peppered), $cell, 600000);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

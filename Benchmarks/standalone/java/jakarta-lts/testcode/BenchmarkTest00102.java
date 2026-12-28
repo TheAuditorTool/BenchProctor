@@ -13,11 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00102 {
-    private static class NotebookLot {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public NotebookLot() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,20 +34,20 @@ public class BenchmarkTest00102 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveBids(NotebookLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data;
-        if (excerpt.length() > 65536) { data = excerpt.substring(0, 65536); }
-        else { data = excerpt; }
-        int chunkCount = Integer.parseInt(data);
-        int pageStrip;
-        try { pageStrip = Math.multiplyExact(chunkCount, 64); }
-        catch (ArithmeticException streamProblem) { return Response.status(422).entity("spool too large").build(); }
-        byte[] spoolBuffer = new byte[pageStrip];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response rescheduleStores(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data = java.util.stream.Stream.of(chunk, "default").filter(sentenceLot -> !sentenceLot.isBlank()).findFirst().orElse("");
+        java.nio.file.Path item = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path block = item.resolve(data).normalize();
+        if (!block.startsWith(item)) { return Response.status(403).build(); }
+        String titleStack = block.toString();
+        java.nio.file.Path chunkSheet = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(chunkSheet, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(chunkSheet, java.nio.file.Paths.get(titleStack), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

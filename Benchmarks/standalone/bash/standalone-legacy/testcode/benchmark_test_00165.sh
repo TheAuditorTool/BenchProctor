@@ -1,15 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_grants() {
-  user_input="`cat /dev/stdin`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  phrase=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^grouped=//p' | head -n 1`
-  phrase="${phrase:-true}"
-  content_block='^(true|false|1|0)$'
-  if [[ ! "$phrase" =~ $content_block ]]; then echo "invalid bool" >&2; exit 1; fi
-  printf '%s\n' "$phrase" >> /var/app/data/grouped_usage.log
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+summarize_addresses() {
+  card="${HTTP_X_REFERENCE:-n/a}"
+  row_leaf="$card"
+  case "$row_leaf" in [=+@-]*|$'\t'*|$'\r'*) row_leaf="'$row_leaf";; esac
+  row_leaf=${row_leaf//'"'/'""'}
+  printf '"%s",submitted\n' "$row_leaf" >> /var/data/reference_history.csv
+  user_input="$HTTP_COOKIE"
+  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
+  phrase_block="$data"
+  case "$phrase_block" in [=+@-]*|$'\t'*|$'\r'*) phrase_block="'$phrase_block";; esac
+  phrase_block=${phrase_block//'"'/'""'}
+  printf '"%s"\n' "$phrase_block" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-tally_grants "$@"
+summarize_addresses "$@"

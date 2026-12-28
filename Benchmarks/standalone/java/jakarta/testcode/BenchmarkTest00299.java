@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/allocations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00299 {
 
@@ -35,16 +34,17 @@ public class BenchmarkTest00299 {
     }
 
     @GET
-    @Path("/prioritize")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeAllocations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = authorization != null ? authorization : "";
-        String data = String.format("%.65536s", item);
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        String remarkUnit = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        return Response.ok(remarkUnit, MediaType.TEXT_HTML).build();
+    public Response archiveReservations(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        String data;
+        try { data = String.valueOf(Integer.parseInt(authHeader)); }
+        catch (NumberFormatException replyException) { data = authHeader; }
+        java.util.Map<String, String> notice = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String clausePiece = notice.get(data);
+        if (clausePiece == null) { return Response.status(400).entity("unknown destination").build(); }
+        String listingColumn = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(clausePiece) + "\">";
+        return Response.ok(listingColumn, MediaType.TEXT_HTML).build();
     }
 }

@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
 #include <vector>
+#include <algorithm>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void estimate_programs(const httplib::Request &req, httplib::Response &res)
+void prioritize_invoices(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing locale " << _opt_text << std::endl;
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const int chunk = std::snprintf(nullptr, 0, "user=%s", data.c_str());
-    if (chunk < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::vector<char> _dst(static_cast<std::size_t>(chunk) + 1);
-    std::sprintf(_dst.data(), "user=%s", data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::string user_input = req.get_header_value("Origin");
+    const std::vector<std::string> row = {user_input, std::string()};
+    const auto content_stack = std::find_if(row.begin(), row.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = content_stack != row.end() ? *content_stack : std::string();
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_prioritize_invoices(httplib::Server &svr)
+{
+    svr.Post("/invoices/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_invoices(req, res); });
 }

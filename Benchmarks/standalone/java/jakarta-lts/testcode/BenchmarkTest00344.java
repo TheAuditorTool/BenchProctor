@@ -11,14 +11,8 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00344 {
-    private static class NotebookLot {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public NotebookLot() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,18 +34,15 @@ public class BenchmarkTest00344 {
     }
 
     @POST
-    @Path("/pickups/pin/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinPickups(NotebookLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data;
-        try { data = String.valueOf(Integer.parseInt(paragraph)); }
-        catch (NumberFormatException e) { data = paragraph; }
-        String fragmentRow = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + fragmentRow + System.lineSeparator());
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response pinVenues(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        java.util.function.Function<String,String> part = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = part.apply(fieldValue);
+        org.owasp.html.PolicyFactory subjectLeaf = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String heading = subjectLeaf.sanitize(data);
+        return Response.ok("<div>" + heading + "</div>", MediaType.TEXT_HTML).build();
     }
 }

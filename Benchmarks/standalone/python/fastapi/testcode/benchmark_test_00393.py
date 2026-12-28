@@ -1,23 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
-from fastapi.responses import JSONResponse
+import ldap
 import jsonschema
+from fastapi.responses import JSONResponse
+import os
+from pydantic import Field, ValidationError, create_model
 
+
+def tidy_row(sample):
+    def unfold_group():
+        return sample.strip()
+    return unfold_group
 
 router = APIRouter()
 
 
-@router.post("/transfer")
-async def transfer_claims(request: Request):
-    fragment = request.headers.get('accept', '')
-    _request_doc = {'value': fragment}
+@router.post("/plan")
+async def plan_programs(request: Request):
+    clause_slip = request.cookies.get('session_token', '')
+    _request_doc = {'value': clause_slip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    data = fragment if fragment else 'default'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    clause_slip = _request_doc['value']
+    row = tidy_row(clause_slip)
+    data = row()
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return {"updated": True}

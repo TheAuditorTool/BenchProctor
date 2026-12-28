@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"html"
-	"log"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ConfirmFulfillments(c *gin.Context) {
-	section := c.PostForm("field")
-	_ = validator.New().Var(section, "omitempty")
-	data := strings.ReplaceAll(section, "\x00", "")
-	postingEntry := c.DefaultQuery("view", "summary")
-	chunk := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !chunk.MatchString(postingEntry) {
-		c.String(http.StatusBadRequest, "invalid input")
+func RankMilestones(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	var record strings.Builder
+	fmt.Fprintf(&record, "%s", hostValue)
+	data := record.String()
+	bodyDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	log.Printf("request view=%s", postingEntry)
-	processed := html.EscapeString(data)
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerRankMilestones(r gin.IRouter) {
+	r.Group("/milestones").POST("/rank", RankMilestones)
 }

@@ -4,13 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "bcrypt"
-require "securerandom"
-require "sequel"
+require "socket"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PinRosters < Sinatra::Base
+class SuspendCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,15 +18,12 @@ class PinRosters < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rosters/pin") do
-    user_input = request.body.read
+  post Mustermann.new("/customers/suspend") do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    cell = user_input.split(',')
-    data = cell.join(' ')
-    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    data = format("%<value>s", value: user_input)
+    sent = UDPSocket.open { |socket| socket.send("export.ready:1|c", 0, URI.parse(data.to_s).host, 8125) }
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ sent: sent })
   end
 end

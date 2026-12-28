@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_suppliers(headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let (data, part_entry) = match item.strip_prefix('\u{feff}') {
-        Some(summary) => (summary.to_string(), true),
-        None => (item.clone(), false),
-    };
-    let data = if part_entry { data.trim().to_string() } else { data };
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    let Ok(export_bytes) = export.into_inner() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    ([(axum::http::header::CONTENT_TYPE, "text/csv"), (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"contacts.csv\"")], export_bytes).into_response()
+pub async fn pin_positions(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
+    if let Some(section) = params.get("label").cloned() {
+        static SCHEME_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct PamphletStrip<'a> { #[validate(regex(path = *SCHEME_LINE))] value: &'a str }
+        if validator::Validate::validate(&PamphletStrip { value: &section }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("label={}", section));
+    }
+    let extent_unit = path_id.clone();
+    let data = match extent_unit.chars().next() { Some(_) => extent_unit.clone(), None => "default".to_string() };
+    crate::shared::write_csv(&[&*data, "data"]);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

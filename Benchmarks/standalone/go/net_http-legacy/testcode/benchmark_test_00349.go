@@ -2,43 +2,43 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-type UnlockAddressesHandler struct{}
-
-func (UnlockAddressesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func RankBatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	heading := r.Header.Get("X-Order")
-	if heading == "" {
-		heading = "name"
+	var snapshot struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(heading) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?order=" + url.QueryEscape(heading) + ">; rel=\"self\"")
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&snapshot); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	draftPage := string(rawBytes)
-	_ = validator.New().Var(draftPage, "omitempty")
-	fmt.Fprintln(os.Stderr, "user action: "+draftPage)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerUnlockAddresses(serveMux *http.ServeMux) {
-	serveMux.Handle("/addresses/unlock", UnlockAddressesHandler{})
+	sheetStack := snapshot.Item.Value
+	_ = (&yaml.Node{}).Encode(sheetStack)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, sheetStack)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }

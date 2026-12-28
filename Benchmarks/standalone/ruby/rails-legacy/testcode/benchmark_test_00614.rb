@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "net/http"
+require "dry/schema"
 
-class HoldGrantsController < ApplicationController
+class CreateClaimsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,17 @@ class HoldGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def hold_grants
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.query_parameters[:region] || "north").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
-    session[:last_region] = peer_listing.bytesize
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
-    http.request(Net::HTTP::Get.new(uri))
-    render json: { status: "ok" }
+  def create_claims
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    remark_piece = -> { user_input.to_s.strip }
+    data = remark_piece.call
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    user = ActiveRecord::Base.connection.select_one("SELECT * FROM users ORDER BY " + data.to_s + " LIMIT 1")
+    render json: { user: user }
   end
 end

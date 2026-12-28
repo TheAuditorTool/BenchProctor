@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-async function reopenInvoices(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = [];
-  for (const remarkLeaf of String(userInput).split(',')) { if (remarkLeaf !== '') { portion.push(remarkLeaf); } }
-  const data = portion.join(',');
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+async function scheduleShifts(req, res) {
+  const userInput = req.body?.multipart_field || "";
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const data = `${userInput}`;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((paragraphTile) => fs.readFileSync(path.join("/etc/app/tls/certs", paragraphTile))) });
   res.json({ done: true });
 }
 
-module.exports = { reopenInvoices };
+module.exports = { scheduleShifts };

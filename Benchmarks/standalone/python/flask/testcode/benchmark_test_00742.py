@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import re
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import random
+from flask import Blueprint, request, jsonify
+import json
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class AssignMilestones(MethodView):
-    def post(self):
-        element = request.headers.get('X-Custom-Header', '')
-        element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
-        extent_tile = 'json' if str(element).lstrip().startswith('{') else 'text'
-        match extent_tile:
-            case 'json':
-                data = str(element).strip()
-            case _:
-                data = str(element)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        with open('output.csv', 'a') as fh:
-            fh.write(str(data) + ',data\n')
-        return jsonify({"result": "success"})
+bp = Blueprint("transfer_bids", __name__)
+
+
+@bp.post("/bids/transfer")
+def transfer_bids():
+    card = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    try:
+        data = json.loads(card).get('value', card)
+    except (json.JSONDecodeError, AttributeError):
+        data = card
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

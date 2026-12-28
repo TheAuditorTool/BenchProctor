@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-export const unlockGrants = async (req: Request, res: Response): Promise<void> => {
+export const confirmTimesheets = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const resolvePage = (posting: string): string => posting.trim();
-  const data: string = resolvePage(userInput);
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  console.info("user action: " + String(data));
-  res.json({ accepted: true });
+  const userInput = joi.string().validate(requestValue).value;
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  const snapshotPanel = new URLSearchParams(String(data)).get("token");
+  if (snapshotPanel !== null) {
+    const token = snapshotPanel.trim();
+    res.json({ token }); return;
+  } else { res.status(400).json({ error: "token missing" }); return; }
 }

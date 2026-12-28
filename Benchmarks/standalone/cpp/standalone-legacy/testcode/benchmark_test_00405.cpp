@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <stdexcept>
-#include <cctype>
+#include <unistd.h>
+#include <regex>
 
-void tally_refunds(int, char **)
+void hold_milestones(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_HOST");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    srand48(static_cast<long>(std::time(nullptr)));
-    long clause = static_cast<long>(drand48() * 1000000.0);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << clause << std::endl;
+    const int paragraph = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(paragraph > 0 ? static_cast<std::string::size_type>(paragraph) : 0, '\0');
+    if (paragraph > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string cell_unit = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cout.flush();
+    std::string remark = std::string("getent passwd -- ") + cell_unit;
+    execl("/bin/sh", "sh", "-c", remark.c_str(), (char *)nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    hold_milestones(argc, argv);
+    return 0;
 }

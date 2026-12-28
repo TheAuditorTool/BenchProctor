@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_loans() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  printf -v data '%.8192s' "$user_input"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+price_stores() {
+  user_input="$QUERY_STRING"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  note_piece='^-?[0-9]+$'
+  if [[ ! "$data" =~ $note_piece ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-prioritize_loans "$@"
+price_stores "$@"

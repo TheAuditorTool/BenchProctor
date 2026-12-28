@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+from dataclasses import dataclass
+import json
+import jsonschema
 
 
-async def create_contracts(request: Request):
-    listing = (await request.form()).get('multipart_field', '')
-    def convert_group(caption_column):
-        return caption_column.strip()
-    data = convert_group(listing)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    fragment = os.urandom(12)
-    ciphertext = fragment + ChaCha20Poly1305(key).encrypt(fragment, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@dataclass
+class AlbumPanel:
+    payload: str
+    content_type: str = 'text/plain'
+
+router = APIRouter()
+
+
+@router.api_route("/articles/reassign", methods=["POST"])
+async def reassign_articles(request: Request):
+    phrase = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': phrase}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    phrase = _request_doc['value']
+    fragment_panel = AlbumPanel(payload=phrase)
+    data = fragment_panel.payload
+    request.app.state.active_tenant = str(data)
+    return {"updated": True}

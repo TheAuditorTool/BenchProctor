@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class PinTimesheetsController < ApplicationController
+class SchedulePlansController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,12 @@ class PinTimesheetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_timesheets
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    peer_field_value = (request.headers["X-Reason"] || "none").to_s
-    title = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    Rails.logger.info("Action: " + data)
-    render json: { status: "ok", reason: title }
+  def schedule_plans
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.gsub("\u0000", "")
+    result = User.find_by(name: data)
+    value = result.name
+    render json: { name: value }
   end
 end

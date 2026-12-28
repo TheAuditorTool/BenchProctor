@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class DetailSegmentsController
+class SubmitBalancesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $strip);
-        $data = $strip[1];
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->json('payload', '');
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

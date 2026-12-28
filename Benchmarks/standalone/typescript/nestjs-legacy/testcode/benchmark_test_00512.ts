@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("products")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockProductsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockProducts(@Headers("accept") accept: string, @Req() req: Request, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const row = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(row))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", row);
-    if (!/^(asc|desc|name|created)$/.test(String(userInput))) { throw new BadRequestException({error:"invalid"}); }
-    Object.assign(req.session, { data: String(userInput), expiresAt: Date.now() + 900000 });
-    return { created: true };
+export class MergePromotionsController {
+  @RequestMapping({ path: "promotions/merge", method: RequestMethod.POST })
+  async mergePromotions(@Headers("host") host: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = host || "";
+    const voucherParam = String(voucherQuery ?? "");
+    if (voucherParam) {
+      const record = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + record + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const data = `${userInput}`;
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
-
-@Module({ controllers: [UnlockProductsController] })
-export class UnlockProductsModule {}

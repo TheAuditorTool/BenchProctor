@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "cgi/escape"
+require "sequel"
 
-class HoldReviews < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class RescheduleWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +19,11 @@ class HoldReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/reviews/hold") do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = CGI.unescape(user_input)
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+  post "/warehouses/reschedule" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = sprintf("%s", user_input)
+    DB.fetch("SELECT * FROM users WHERE id = ?", data).all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,27 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-from fastapi.responses import JSONResponse
+import hashlib
 import os
-from pydantic import Field, ValidationError, create_model
-import contextvars
+from fastapi.responses import JSONResponse
+import secrets
+from app_runtime import db
 
-
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/list")
-async def list_claims(request: Request):
-    record = (await request.body()).decode('utf-8')
-    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
-    _request_value.set(record)
-    data = _request_value.get()
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return {"updated": True}
+async def plan_ratings(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    def prepare_lot(item):
+        yield item
+    data = next(prepare_lot(auth_header))
+    requested = request.query_params.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)
+
+
+router.add_api_route("/ratings/plan", plan_ratings, methods=["POST"])

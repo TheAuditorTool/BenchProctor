@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import subprocess
+import ldap3
+import re
 from flask import request, jsonify
+import os
 from app_runtime import db
 
 
-class ListCoupons(MethodView):
+class ReserveItineraries(MethodView):
     def post(self):
-        listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:list_coupons',)) or {'value': ''})['value']
-        data = ' '.join(str(listing).split())
-        if data not in ('ls', 'cat', 'date', 'whoami'):
-            return jsonify({'error': 'forbidden'}), 403
-        subprocess.run('echo ' + str(data), shell=True)
+        column = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_itineraries',)) or {'value': ''})['value']
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", column):
+            return jsonify({'error': 'forbidden'}), 400
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(column) + ')', attributes=['cn'])
         return jsonify({"result": "success"})
 
 
-class StoreListCoupons(MethodView):
+class StoreReserveItineraries(MethodView):
     def post(self):
-        entry_tile = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:list_coupons', entry_tile))
+        extent_card = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_itineraries', extent_card))
         return jsonify({'saved': True}), 200

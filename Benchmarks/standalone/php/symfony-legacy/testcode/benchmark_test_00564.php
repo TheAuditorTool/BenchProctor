@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class ActivateLotsController
+class ReopenOrdersController
 {
-    public function activateLots(Request $request)
+    #[Route(path: '/orders/reopen', name: 'orders_reopen', methods: ['POST'])]
+    public function reopenOrders(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $row): string => strtoupper($row[0]), (string) $userInput);
-        $peerField = (string) $request->query->get('unit', 'metric');
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $chunkRow = [];
-        $excerpt = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $chunkRow);
-        $content = stream_get_contents($chunkRow[1]);
-        proc_close($excerpt);
-        return new JsonResponse(['unit' => $peerField, 'record' => $content], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return new JsonResponse(["committed" => true]);
     }
 }

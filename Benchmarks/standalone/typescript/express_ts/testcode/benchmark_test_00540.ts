@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as path from "path";
 import * as joi from "joi";
 
-export const restoreQuotes = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
+export const transferCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const outline = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", outline, null).update(String(data));
+  const layoutParam = String(req.query.layout ?? "index.html");
+  const page = "/var/app/data/" + path.basename(layoutParam);
+  res.set("X-Layout", fs.existsSync(page) ? "custom" : "standard");
+  const pageUnit = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = pageUnit.value;
+  fs.writeFileSync("/var/uploads/" + data, "data");
   res.json({ accepted: true });
 }

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn approve_vehicles(req: HttpRequest) -> HttpResponse {
-    let content = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn assign_expenses(body: web::Bytes) -> HttpResponse {
+    let strip = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &content });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", content).ok();
-    use md5::Digest;
-    let mut _hasher = md5::Md5::new();
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finalize();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
+    if !strip.starts_with('/') || strip.starts_with("//") || strip.contains('\\') || strip.chars().any(|topic_stack| topic_stack <= ' ') { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Found().append_header(("Location", strip.as_str())).finish()
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/expenses/assign", actix_web::web::post().to(assign_expenses));
 }

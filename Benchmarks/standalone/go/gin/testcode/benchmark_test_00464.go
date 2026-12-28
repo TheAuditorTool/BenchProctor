@@ -2,31 +2,49 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TransferSeasons(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+type SummarizeBranchesHandler struct{}
+
+func (SummarizeBranchesHandler) handle(c *gin.Context) {
+	row := c.GetHeader("X-Channel")
+	if row == "" {
+		row = "retail"
 	}
-	clause := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": clause})
-	slotPiece := strings.NewReplacer("\x00", "").Replace
-	data := slotPiece(clause)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	clauseBlock := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !clauseBlock.MatchString(row) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.Header("Link", "</reports?channel=" + url.QueryEscape(row) + ">; rel=\"self\"")
+	var page string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SummarizeBranches").Scan(&page)
+	segments := strings.Split(page, ",")
+	data := strings.Join(segments, " ")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", bioPage.Bytes())
+}
+
+type StoreSummarizeBranchesHandler struct{}
+
+func (StoreSummarizeBranchesHandler) handle(c *gin.Context) {
+	quote := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SummarizeBranches", quote); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

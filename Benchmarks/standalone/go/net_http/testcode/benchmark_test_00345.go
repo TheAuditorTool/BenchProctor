@@ -2,37 +2,36 @@
 package testcode
 
 import (
-	"bytes"
+	"crypto/md5"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"strings"
-	texttemplate "text/template"
 
-	"github.com/microcosm-cc/bluemonday"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceBatches(w http.ResponseWriter, r *http.Request) {
-	var page string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PriceBatches").Scan(&page)
-	data, _ := strings.CutPrefix(page, "\ufeff")
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+type PrioritizeCollectionsHandler struct{}
+
+func (PrioritizeCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	notice := r.Host
+	_ = (&yaml.Node{}).Encode(notice)
+	layRow := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(layRow, notice)
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerPriceBatches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /batches/price", func(w http.ResponseWriter, r *http.Request) { PriceBatches(w, r) })
-	serveMux.HandleFunc("POST /batches/price/draft", func(w http.ResponseWriter, r *http.Request) { StorePriceBatches(w, r) })
-}
-
-func StorePriceBatches(w http.ResponseWriter, r *http.Request) {
-	portionRow := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PriceBatches", portionRow); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerPrioritizeCollections(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /collections/prioritize", PrioritizeCollectionsHandler{})
 }

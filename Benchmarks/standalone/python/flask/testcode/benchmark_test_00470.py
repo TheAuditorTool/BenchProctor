@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
+from flask.views import MethodView
 from flask import request, jsonify
-import re
-import jsonschema
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def batch_carts():
-    requested = request.args.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    sentence = request.args.get('id', '')
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    if sentence:
-        data = sentence
-    else:
-        data = ''
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return jsonify({"result": "success", "sort": requested})
+class ApproveForecasts(MethodView):
+    def post(self):
+        multipart_value = request.form.get('multipart_field', '')
+        multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+        parts = []
+        for token in str(multipart_value).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+        return jsonify({"result": "success"})

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.*;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,17 +30,15 @@ public class BenchmarkTest00190 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/loans/pause")
-    public void pauseLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
-        java.util.Properties pageLine = new java.util.Properties();
-        pageLine.setProperty("value", "");
-        java.util.Properties column = new java.util.Properties(pageLine);
-        if (!card.isBlank()) { column.setProperty("value", card); }
-        String data = column.getProperty("value");
-        byte[] digest = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256().digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    @RequestMapping(path = {"/departments/submit", "/departments/submit/"}, method = RequestMethod.GET)
+    public void submitDepartments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String noteBlock = userAgent != null ? userAgent : "";
+        String data = noteBlock.replace("\u0000", "");
+        java.nio.file.Path section = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path field = section.resolve(data).normalize();
+        if (!field.startsWith(section)) { response.sendError(403); return; }
+        String panelLot = field.toString();
+        Files.write(Paths.get(panelLot), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

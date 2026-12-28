@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
-#include <regex>
+#include <sstream>
+#include <openssl/sha.h>
 #include "httplib.h"
 
-void resume_accounts(const httplib::Request &req, httplib::Response &res)
+void prioritize_installments(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex subject("^[a-zA-Z0-9 _.#%]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, subject) ? _opt : std::string("default");
-    std::cout << "view=" << _opt_kept << '\n';
-    std::string user_input = req.get_header_value("Authorization");
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << user_input << ",exported" << std::endl;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::ostringstream card_record;
+    card_record << user_input;
+    std::string data = card_record.str();
+    unsigned char _digest[32];
+    SHA256(reinterpret_cast<const unsigned char *>(data.data()), data.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

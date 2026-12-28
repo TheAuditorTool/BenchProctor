@@ -6,17 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'drivers_', path: '/drivers')]
-class TrackDriversController
+#[Route(name: 'projects_', path: '/projects')]
+class SuspendProjectsController
 {
-    #[Route('/track', methods: ['POST'])]
-    public function trackDrivers(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendProjects(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = hex2bin($userInput);
-        $peerField = (string) $request->query->get('theme', 'light');
-        setcookie('theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $posting = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($posting) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $memoExtent = (float)$data;
+        $sheetLot = $request->getSession();
+        $sheetLot->replace(array_merge($sheetLot->all(), ['data' => (string) $memoExtent, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

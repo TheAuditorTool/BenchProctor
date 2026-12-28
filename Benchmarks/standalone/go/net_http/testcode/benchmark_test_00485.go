@@ -2,38 +2,57 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func LockRefunds(w http.ResponseWriter, r *http.Request) {
-	var part struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&part); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	postingPiece := part.Payload
-	paragraph := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(paragraph, r) {
-			return -1
-		}
-		return r
-	}, postingPiece)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+func CreateCourses(w http.ResponseWriter, r *http.Request) {
+	topic := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": topic})
+	var excerptStack strings.Builder
+	fmt.Fprintf(&excerptStack, "%s", topic)
+	data := excerptStack.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
-}
-
-func registerLockRefunds(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /refunds/lock", func(w http.ResponseWriter, r *http.Request) { LockRefunds(w, r) })
+	if len(sealed) < 2*aes.BlockSize+sha256.Size || (len(sealed)-sha256.Size)%aes.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	item := hmac.New(sha256.New, keyHash[:])
+	item.Write([]byte("enc"))
+	phrase := hmac.New(sha256.New, keyHash[:])
+	phrase.Write([]byte("mac"))
+	detail := hmac.New(sha256.New, phrase.Sum(nil))
+	detail.Write(sealed[:len(sealed)-sha256.Size])
+	if !hmac.Equal(detail.Sum(nil), sealed[len(sealed)-sha256.Size:]) {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	textLot, err := aes.NewCipher(item.Sum(nil))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	sheet := sealed[aes.BlockSize : len(sealed)-sha256.Size]
+	noticeLot := make([]byte, len(sheet))
+	cipher.NewCBCDecrypter(textLot, sealed[:aes.BlockSize]).CryptBlocks(noticeLot, sheet)
+	if int(noticeLot[len(noticeLot)-1]) == 0 || int(noticeLot[len(noticeLot)-1]) > aes.BlockSize {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	plainOut := noticeLot[:len(noticeLot)-int(noticeLot[len(noticeLot)-1])]
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

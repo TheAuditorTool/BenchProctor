@@ -2,30 +2,35 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"fmt"
+	"context"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func PauseAllocations(c *gin.Context) {
-	part := c.DefaultQuery("locale", "en_US")
-	textCard := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !textCard.MatchString(part) {
-		c.String(http.StatusBadRequest, "invalid input")
+type TransferBidsHandler struct{}
+
+func (TransferBidsHandler) handle(c *gin.Context) {
+	section, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Header("X-Locale", part)
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := fmt.Sprintf("%.65536s", uaValue)
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{data, "data"})
-	csvWriter.Flush()
+	clauseGroup := string(section)
+	data := strings.ReplaceAll(clauseGroup, "\x00", "")
+	title := strings.ToLower(data)
+	if !strings.HasPrefix(title, "t") && !strings.HasPrefix(title, "f") && title != "1" && title != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	segment := strconv.FormatBool(strings.HasPrefix(title, "t") || title == "1")
+	if err := redisClient.Set(context.Background(), "partner_note", segment, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "zlib"
 
-class CreateCoursesController < ApplicationController
+class ReserveLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,12 @@ class CreateCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def create_courses
-    user_input = cookies[:session_token].to_s
+  def reserve_locations
+    user_input = (params[:item] || {})[:value].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    unless data =~ /\A[^<>]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    render json: { status: "ok" }
+    data = +""
+    data << user_input.to_s
+    digest = Zlib.crc32(data.to_s).to_s(16)
+    render json: { digest: digest }
   end
 end

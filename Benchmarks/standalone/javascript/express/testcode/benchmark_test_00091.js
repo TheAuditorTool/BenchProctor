@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const zod = require("zod");
-const express = require("express");
+const { db } = require("./shared");
 
-async function activateCustomers(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  const card = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
-  if (!card.success) { res.status(400).json({error:"invalid"}); return; }
-  const elementEntry = card.data;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + elementEntry + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  res.json({ done: true });
+async function submitVisits(req, res) {
+  const userInput = req.headers.authorization || "";
+  const rangeParam = String(req.query.range ?? "own");
+  if (rangeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", rangeParam === "all" ? "all" : "own");
+  const strip = [];
+  for (const sentenceGroup of String(userInput).split(',')) { if (sentenceGroup !== '') { strip.push(sentenceGroup); } }
+  const data = strip.join(',');
+  const tileEntry = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const pieceBatch = String(data).trim();
+  if (!/^[0-9]+$/.test(pieceBatch) || Number(pieceBatch) >= tileEntry.length) { res.status(403).json({error:"forbidden"}); return; }
+  const elementRow = String(tileEntry[Number(pieceBatch)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(elementRow)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-const router = express.Router();
-router.post("/activate", activateCustomers);
-module.exports = router;
+module.exports = submitVisits;

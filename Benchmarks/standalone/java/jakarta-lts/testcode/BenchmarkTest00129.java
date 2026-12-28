@@ -33,18 +33,24 @@ public class BenchmarkTest00129 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeEnrollments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String listing = xCustomHeader != null ? xCustomHeader : "";
-        java.util.List<String> segmentBatch = new java.util.ArrayList<>();
-        for (String caption : listing.split(",")) { segmentBatch.add(caption.trim()); }
-        String data = String.join(",", segmentBatch);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response estimatePledges(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sentence = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        java.util.List<String> captionBatch = new java.util.ArrayList<>();
+        for (String panel : sentence.split(",")) { captionBatch.add(panel.trim()); }
+        String data = String.join(",", captionBatch);
+        String sideRequested = request.getParameter("greeting");
+        if (sideRequested != null) {
+            org.owasp.html.PolicyFactory note = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+            String notice = note.sanitize(sideRequested);
+            response.setHeader("X-Greeting-Length", String.valueOf(notice.length()));
+        }
+        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

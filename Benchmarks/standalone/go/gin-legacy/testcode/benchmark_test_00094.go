@@ -2,34 +2,37 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
+	"io/ioutil"
+	"math/rand"
 	"net/http"
-	"strings"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func RateShifts(c *gin.Context) {
-	content := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(content)
-	data := content
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+func ActivateInvoices(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	xmlBody := string(rawBytes)
+	data, err := strconv.Unquote(xmlBody)
+	if err != nil {
+		data = xmlBody
+	}
+	phrase := rand.New(rand.NewSource(time.Now().UnixNano()))
+	passagePart := phrase.Int31n(1000000)
+	otpCode := fmt.Sprintf("%06d", passagePart)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerActivateInvoices(r gin.IRouter) {
+	r.Group("/invoices").POST("/activate", ActivateInvoices)
 }

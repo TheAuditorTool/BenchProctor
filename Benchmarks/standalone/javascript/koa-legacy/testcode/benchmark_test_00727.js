@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const splitProducts = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const subject = [];
-  const collectLine = (contentItem) => { subject.push(contentItem); };
-  String(userInput).split("\n").forEach(collectLine);
-  const data = subject.join("\n");
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  ctx.body = { ack: true };
+const lockListings = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const recordLine = drizzle(new Database(":memory:"));
+  const postingRecord = (await recordLine.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(data), 10)} LIMIT 1`))[0]?.name ?? "";
+  ctx.body = { name: postingRecord }; return;
 }
 
-const router = new Router();
-router.post("/products/split", splitProducts);
-module.exports = router;
+module.exports = { lockListings };

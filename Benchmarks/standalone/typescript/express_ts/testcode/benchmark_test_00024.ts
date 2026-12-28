@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
+import * as zod from "zod";
 
-export const extendDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const note = String(userInput);
-  const paragraphColumn = Object.freeze({ payload: note, size: Buffer.byteLength(note) });
-  if (paragraphColumn.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = paragraphColumn.payload;
-  let record = (Date.now() % 2147483646) + 1;
-  const tidyBlock = () => { record = (record * 48271) % 2147483647; return record; };
-  const token = tidyBlock().toString(36) + tidyBlock().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const createPatients = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const column = (await db.query("SELECT id, name FROM users")).rows.find((textBatch) => textBatch.name === String(userInput));
+  if (column) {
+    const cardUnit = (column as any).name;
+    res.json({ name: cardUnit }); return;
+  } else { res.status(404).json({error:"not found"}); return; }
 }

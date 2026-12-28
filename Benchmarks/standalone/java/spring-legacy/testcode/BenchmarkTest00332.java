@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00332 {
     @InitBinder
@@ -28,20 +28,17 @@ public class BenchmarkTest00332 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/vouchers/restore", "/vouchers/restore/"}, method = RequestMethod.GET)
-    public void restoreVouchers(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("region");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-            response.setHeader("X-Region", sideRequested);
+    @RequestMapping(value = "/receipts/activate", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void activateReceipts(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        java.util.Map.Entry<String, Boolean> contentSheet = notice.startsWith("\uFEFF") ? java.util.Map.entry(notice.substring(1), true) : java.util.Map.entry(notice, false);
+        String data = contentSheet.getValue() ? contentSheet.getKey().strip() : contentSheet.getKey();
+        org.springframework.core.io.Resource paragraph = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream extent = paragraph.getInputStream()) {
+            extent.transferTo(response.getOutputStream());
         }
-        String section = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(section);
-        String data = section.substring(0, Math.min(section.length(), 1048576));
-        org.springframework.web.servlet.FlashMap subjectPart = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        subjectPart.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
     }
 }

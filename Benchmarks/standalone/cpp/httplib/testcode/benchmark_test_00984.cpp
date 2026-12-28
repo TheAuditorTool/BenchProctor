@@ -2,15 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <fstream>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-void pin_tickets(const httplib::Request &req, httplib::Response &res)
+struct ApproveLessonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ApproveLessonsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const int excerpt = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(excerpt > 0 ? static_cast<std::string::size_type>(excerpt) : 0, '\0');
-    if (excerpt > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string notice_lot = std::string("/var/app/data/") + data;
-    std::remove(notice_lot.c_str());
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex strip("^[a-zA-Z0-9 _.#%]+$");
+    if (_opt.size() <= 256 && std::regex_match(_opt, strip)) std::cout << "format=" << _opt << '\n';
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << data << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
 }

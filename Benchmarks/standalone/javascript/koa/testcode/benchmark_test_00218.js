@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const childProcess = require("child_process");
 
-const transferTours = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const strip = String(ctx.query.layout ?? "index.html");
-  const excerptSlip = "/var/app/data/" + path.basename(strip);
-  ctx.set("X-Layout", fs.existsSync(excerptSlip) ? "custom" : "standard");
-  const data = decodeURIComponent(userInput);
-  fs.unlinkSync("/var/app/data/" + data);
+const batchDeliveries = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const part = String(userInput).split(',').filter((segmentItem) => segmentItem.length > 0);
+  const data = part.join(' ');
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.execSync("echo " + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { transferTours };
+module.exports = { batchDeliveries };

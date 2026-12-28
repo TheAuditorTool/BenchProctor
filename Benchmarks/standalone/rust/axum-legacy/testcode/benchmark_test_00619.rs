@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn merge_balances(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut title = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    title.extend([("value", accept_value.clone())]);
-    let data = title["value"].clone();
-    if let Some(at) = data.find('@') {
-        let mail_domain = &data[at + 1..];
-        let _ = mail_domain;
-    } else { return (StatusCode::BAD_REQUEST, "").into_response(); }
+pub async fn detail_packages(headers: HeaderMap) -> impl IntoResponse {
+    let clause = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: clause.clone() };
+    let memo_tile: Option<String> = std::env::var(data.as_str()).ok();
+    let value = memo_tile.unwrap();
+    let _ = value;
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/balances/merge", axum::routing::post(merge_balances))
 }

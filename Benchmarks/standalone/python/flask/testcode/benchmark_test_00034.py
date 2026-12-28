@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request
+from flask.views import MethodView
+import bcrypt
+from flask import request, jsonify
+import secrets
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("rank_units", __name__)
-
-
-@bp.post("/rank", endpoint="units_rank")
-def rank_units():
-    passage = request.get_data(as_text=True)
-    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-    kind = 'json' if str(passage).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(passage).strip()
-        case _:
-            data = str(passage)
-    checked_path = os.path.normpath(data)
-    with open('/var/app/data/' + str(checked_path), 'r') as item_group:
-        subject = item_group.read()
-    return subject
+class TrackCourses(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = '%s' % str(raw_body)
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

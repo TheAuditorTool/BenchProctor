@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn duplicate_facilities(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(theme_session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-theme={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_theme))) else { return HttpResponse::BadRequest().finish(); };
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
-    let data = raw_body.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("__Host-session={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(theme_session_cookie).json(serde_json::json!({"stored": true}))
+#[actix_web::post("/courses/assign/{id}*")]
+pub async fn assign_courses(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(part) = query.get("target").cloned() {
+        let row_batch = match part.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("target={}", row_batch));
+    }
+    let strip = path_id.into_inner();
+    struct DocketLeaf { payload: String, received_bytes: usize }
+    fn settle_tile(content: DocketLeaf) -> String { if content.received_bytes > 1_048_576 { String::new() } else { content.payload } }
+    let data = settle_tile(DocketLeaf { received_bytes: strip.len(), payload: strip.clone() });
+    let remark = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(data.as_str()));
+    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+        _client.get(&remark).send().await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

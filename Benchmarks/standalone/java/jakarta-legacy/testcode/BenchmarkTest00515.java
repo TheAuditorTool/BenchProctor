@@ -38,10 +38,14 @@ public class BenchmarkTest00515 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveMilestones(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
-        String data = sentence.replace("\u0000", "");
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response unlockReturns(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        com.fasterxml.jackson.databind.JsonNode postingBlock = new com.fasterxml.jackson.databind.ObjectMapper().readTree(row);
+        com.fasterxml.jackson.databind.JsonNode segment = postingBlock.get("coupon");
+        if (segment == null) { return Response.status(400).entity("order names no coupon").build(); }
+        String phraseGroup = segment.asText();
+        response.setHeader("X-Coupon", phraseGroup);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

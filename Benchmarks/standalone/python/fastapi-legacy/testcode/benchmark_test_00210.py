@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
-from pydantic import create_model
+import re
+import json
 
 
 router = APIRouter()
 
 
-@router.post("/price")
-async def price_promotions(request: Request):
-    memo = request.headers.get('authorization', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    data, content_strip, note = str(memo).partition('\x00')
-    requested = request.query_params.get('expand', 'true')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.session['expand'] = requested
-    timeit.timeit(stmt=str(data), number=1)
+@router.post("/enrollments/settle")
+async def settle_enrollments(request: Request):
+    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = '%s' % str(nested_value)
+    data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
     return {"updated": True}

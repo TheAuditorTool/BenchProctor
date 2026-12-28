@@ -1,17 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,26 +13,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tenants", scope: Scope.DEFAULT })
+@Controller("customers")
 @UseFilters(FailureFilter)
-export class ExtendTenantsController {
-  @Post("extend")
-  @UsePipes(new ValidationPipe())
-  async extendTenants(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const data = `${userInput}`;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class PauseCustomersController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseCustomers(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const text: string[] = [];
+    text.push(String(userInput));
+    const data = text.join("");
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    req.app.locals.announcement = String(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PauseCustomersController] })
+export class PauseCustomersModule {}

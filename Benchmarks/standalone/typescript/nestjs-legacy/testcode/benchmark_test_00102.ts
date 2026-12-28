@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class ListInstallmentsController {
-  @Post()
-  async listInstallments(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = host || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = text;
-    const cellTile = String(data);
-    if (!cellTile.startsWith("/") || cellTile.startsWith("//") || cellTile.includes("\\") || /[\x00-\x20]/.test(cellTile)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.status(302).set("Location", String(cellTile)).end(); return;
+export class EstimatePortfoliosController {
+  @Post("estimate")
+  async estimatePortfolios(@Req() req: Request, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const part = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(part)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", part);
+    const data = String(userInput).replace(/\u0000/g, "");
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ListInstallmentsController] })
-export class ListInstallmentsModule {}

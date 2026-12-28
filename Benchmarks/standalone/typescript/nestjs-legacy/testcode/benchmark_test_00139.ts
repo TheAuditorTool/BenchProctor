@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as net from "net";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tenants")
+@Controller()
 @UseFilters(FailureFilter)
-export class RestoreTenantsController {
-  @Post("restore")
-  async restoreTenants(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const element = String(userInput).split(',').filter((sampleGroup) => sampleGroup.length > 0);
-    const data = element.join(' ');
-    if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class ReassignPayoutsController {
+  @Post()
+  async reassignPayouts(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const note: string[] = [];
+    for (const itemCard of String(userInput).split(',')) { if (itemCard !== '') { note.push(itemCard); } }
+    const data: string = note.join(',');
+    const page = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const card = page.get(String(data));
+    if (card === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    net.connect(80, new URL(String(card)).hostname);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReassignPayoutsController] })
+export class ReassignPayoutsModule {}

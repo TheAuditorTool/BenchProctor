@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "patients", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SummarizePromotionsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async summarizePromotions(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((slot) => slot.trim()).join(",");
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-    return { created: true };
+export class UnlockPatientsController {
+  @Post("unlock")
+  async unlockPatients(@Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockPatients"])).rows[0]?.value ?? "");
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    const sentence = String(userInput);
+    const noteLine = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
+    if (noteLine.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = noteLine.payload;
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
+  }
+
+  @Post("unlock/draft")
+  async storeUnlockPatients(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockPatients", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [SummarizePromotionsController] })
-export class SummarizePromotionsModule {}

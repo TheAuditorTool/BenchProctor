@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
-const cancelClinics = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const unlockDeliveries = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const outlineGroup = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(outlineGroup))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", outlineGroup);
+  const record = String(userInput);
+  let data;
+  switch (record.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = record.normalize('NFC'); break;
+    default: data = record; break;
+  }
+  const element = parseFloat(String(data));
+  ctx.app.context.announcement = String(element);
+  ctx.body = { ack: true };
 }
 
-module.exports = { cancelClinics };
+module.exports = { unlockDeliveries };

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
-const Router = require("@koa/router");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const closeShipments = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const record = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = record.value;
-  const fingerprint = crypto.createHmac("sha256", process.env.DIGEST_KEY ?? "").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+const activatePayments = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const panel = String(userInput).split(',').filter((textStrip) => textStrip.length > 0);
+  const data = panel.join(' ');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/close", closeShipments);
-module.exports = router;
+module.exports = { activatePayments };

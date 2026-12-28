@@ -2,25 +2,34 @@
 package testcode
 
 import (
-	"fmt"
-	"math/rand"
+	"bytes"
+	"html/template"
+	"io/ioutil"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func RescheduleClaims(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	text := strings.NewReplacer("\x00", "").Replace
-	data := text(headerValue)
-	summaryGroup := rand.New(rand.NewSource(time.Now().UnixNano()))
-	quote := summaryGroup.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", quote)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+func TrackReturns(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	excerpt := string(rawBytes)
+	var textEntry bytes.Buffer
+	textEntry.WriteString(excerpt)
+	data := textEntry.String()
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage == nil {
+		c.String(http.StatusNotFound, "unknown report")
+		return
+	}
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

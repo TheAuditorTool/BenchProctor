@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import request
-from marshmallow import Schema, fields
+from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db_conn
 
 
-def detail_inspections():
-    notice_entry = request.cookies.get('session_token', '')
-    notice_entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice_entry})['value']
-    data, column, row = str(notice_entry).partition('\x00')
-    listing = io.StringIO()
-    listing.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return listing.getvalue(), 200, {'Content-Type': 'text/html'}
+def suspend_units():
+    item = request.authorization.username if request.authorization else ''
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    parts = []
+    for cell_column in str(item).split(','):
+        parts.append(cell_column.strip())
+    data = ','.join(parts)
+    db_conn.executemany('UPDATE "' + str(data).replace('"', '""') + '" SET locked = 1', [()])
+    db_conn.commit()
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/inspections/detail", view_func=detail_inspections, methods=["POST"])
+    app.add_url_rule("/units/suspend", view_func=suspend_units, methods=["POST"])

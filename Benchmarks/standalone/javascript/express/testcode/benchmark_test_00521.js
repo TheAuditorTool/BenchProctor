@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
+const zod = require("zod");
 const stream = require("node:stream");
 
-async function resumeRegistrations(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
+async function restoreKits(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = element.value;
   const keyMaterial = process.env.DATA_ENC_KEY;
   if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const streamIv = crypto.randomBytes(12);
-  const notice = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-  stream.pipeline(stream.Readable.from([String(data)]), notice, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, notice.getAuthTag()])); });
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
   res.json({ done: true });
 }
 
 module.exports = (app) => {
-  app.route("/registrations/resume").post(resumeRegistrations);
+  app.route("/kits/restore").post(restoreKits);
 };

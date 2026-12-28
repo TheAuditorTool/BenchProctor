@@ -6,26 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <limits.h>
+#include <regex.h>
 
-void settle_carriers(int argc, char **argv)
+void estimate_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) printf("showing page %ld\n", 1000 / _opt_n);
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    unsigned char section[512];
-    int record_panel = EVP_DecodeBlock(section, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
-    char data[512];
-    snprintf(data, sizeof(data), "%.*s", record_panel > 0 ? record_panel : 0, (const char *)section);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t detail;
+    regmatch_t subject_piece[2];
+    if (regcomp(&detail, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&detail, user_input, 2, subject_piece, 0) == 0 && subject_piece[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(subject_piece[1].rm_eo - subject_piece[1].rm_so), user_input + subject_piece[1].rm_so);
+        regfree(&detail);
+    }
+    const char *_sep = strstr(data, "://");
+    if (_sep != NULL) putchar(_sep[3]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    estimate_tasks(argc, argv);
+    return 0;
 }

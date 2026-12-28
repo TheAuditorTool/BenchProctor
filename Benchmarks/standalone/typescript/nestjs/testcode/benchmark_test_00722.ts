@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 import Ajv from "ajv";
 
 @Catch()
@@ -15,23 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("timesheets")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateTimesheetsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateTimesheets(@Req() req: Request): Promise<unknown> {
+export class SplitPickupsController {
+  @Post()
+  async splitPickups(@Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const summary: string[] = [];
-    summary.push(String(userInput));
-    const data = summary.join("");
-    const extentLeaf = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const digest = await crypto.subtle.sign("HMAC", extentLeaf, Buffer.from(String(data)));
-    return { fingerprint: Buffer.from(digest).toString("hex") };
+    const sheet = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
+    const userInput = sheet.value;
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const cellEntry = Number.parseInt(String(workspaceParam), 10);
+      const cell = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [cellEntry, String((req.session && req.session.user) || "")])).rows[0];
+      if (!cell) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(cell.id));
+    }
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ? AND owner = ?", ["", String(data), String((req.session && req.session.user) || "")]);
+    return { cleared: true };
   }
 }
 
-@Module({ controllers: [EstimateTimesheetsController] })
-export class EstimateTimesheetsModule {}
+@Module({ controllers: [SplitPickupsController] })
+export class SplitPickupsModule {}

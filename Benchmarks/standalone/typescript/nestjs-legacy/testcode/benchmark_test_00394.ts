@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { IsString } from "class-validator";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,29 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitVisitsController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async submitVisits(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const notice = String(userInput);
-    let data;
-    switch (notice.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = notice.normalize('NFC'); break;
-      default: data = notice; break;
-    }
-    const slotRow = new URLSearchParams(String(data)).get("token");
-    if (slotRow !== null) {
-      const part = slotRow.trim();
-      return { token: part };
-    } else { throw new BadRequestException({ error: "token missing" }); }
+export class PausePaymentsController {
+  @Post(":id")
+  async pausePayments(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
 
-@Module({ controllers: [SubmitVisitsController] })
-export class SubmitVisitsModule {}
+@Module({ controllers: [PausePaymentsController] })
+export class PausePaymentsModule {}

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -16,16 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("surveys")
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateSurveysController {
-  @Post("activate")
-  async activateSurveys(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class ShowSuppliersController {
+  @RequestMapping({ path: "suppliers/show", method: RequestMethod.POST })
+  async showSuppliers(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const userInput = joi.string().validate(requestValue).value;
-    const [data] = String(userInput).split(',');
-    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-    const value = (row as any).name;
-    return { name: value };
+    const record = userInput;
+    const data = (record && record.length > 0) ? record : 'default';
+    const chunkCard = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => chunkCard[Math.floor(Math.random() * chunkCard.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

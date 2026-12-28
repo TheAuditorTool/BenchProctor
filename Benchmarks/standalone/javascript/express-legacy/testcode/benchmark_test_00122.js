@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function notifyBids(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const cell = String(userInput).split(',').filter((draftStack) => draftStack.length > 0);
-  const data = cell.join(' ');
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  if (profile && profile.address && typeof profile.address.city === "string") {
-    const city = profile.address.city.toUpperCase();
-    res.json({ city }); return;
-  } else { res.status(422).json({ error: "address missing" }); return; }
-  res.json({ done: true });
+async function notifyRefunds(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const text = userInput;
+  const data = (text && text.length > 0) ? text : 'default';
+  const quotePart = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => quotePart[Math.floor(Math.random() * quotePart.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = (app) => {
-  app.route("/bids/notify").post((req, res, next) => notifyBids(req, res).catch(next));
-};
+module.exports = { notifyRefunds };

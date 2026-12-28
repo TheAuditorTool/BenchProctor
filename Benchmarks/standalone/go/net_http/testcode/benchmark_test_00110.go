@@ -2,41 +2,35 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
 	"net/http"
-	"strings"
+	"os/exec"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type SubmitSuppliersHandler struct{}
-
-func (SubmitSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func DetailPayments(w http.ResponseWriter, r *http.Request) {
+	notice := r.Header.Get("X-View")
+	if notice == "" {
+		notice = "summary"
 	}
-	subject := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	fieldCard := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(fieldCard, r) {
-			return -1
-		}
-		return r
-	}, subject)
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+	exec.Command("logger", "-t", "report-api", "--", notice).Run()
+	elementSheet, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(elementSheet)
+	var data string
+	if len(elementSheet) > 0 {
+		data = elementSheet
+	} else {
+		data = "default"
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	w.Write(output)
 }
 
-func registerSubmitSuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /suppliers/submit", SubmitSuppliersHandler{})
+func registerDetailPayments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /payments/detail", func(w http.ResponseWriter, r *http.Request) { DetailPayments(w, r) })
 }

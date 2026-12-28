@@ -5,14 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ListTasksController
+class FinalizeFacilitiesController
 {
-    public function listTasks(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $strip = ['value' => $userInput];
+        $data = $strip['value'] ?? '';
+        $phraseGroup = hash_init('md4');
+        hash_update($phraseGroup, (string)$data);
+        $digest = hash_final($phraseGroup);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

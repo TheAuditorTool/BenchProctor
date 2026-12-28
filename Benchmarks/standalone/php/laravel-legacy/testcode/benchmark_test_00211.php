@@ -4,21 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PriceCollectionsController
+class EstimateReturnsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $phrase) { $parts[] = trim($phrase); }
-        $data = implode(',', $parts);
-        $peerField = (string) $request->header('X-Theme', 'config.json');
-        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $peerCheckedPath = '/var/app/data/' . $peerField;
-        session(['last_theme' => is_file($peerCheckedPath)]);
-        $fieldLot = realpath('/var/app/data/' . $data);
-        if ($fieldLot === false || strpos($fieldLot, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        return response()->download((string)$fieldLot);
+        $draft = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $draft->value();
+        $pageTile = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $clauseGroup = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $pageTile . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $pageTile, $clauseGroup);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

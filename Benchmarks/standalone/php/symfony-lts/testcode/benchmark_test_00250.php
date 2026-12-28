@@ -4,30 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route('/fulfillments/pin', methods: ['POST'])]
-class PinFulfillmentsController
+class ReserveProposalsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $outline = [];
-        foreach (explode(',', (string) $userInput) as $sampleStrip) { $outline[] = trim($sampleStrip); }
-        $data = implode(',', $outline);
-        $peerField = (string) $request->query->get('theme', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-            $request->getSession()->set('last_theme', $peerCheckedPath);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReserveProposals']) ?: '';
+        $item = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($item) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        $strip = '/var/app/data/' . (string)$data;
-        if (!is_file($strip) || !is_readable($strip)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $page = fopen($strip, 'rb');
-        $content = (string) stream_get_contents($page, 65536);
-        fclose($page);
-        return new JsonResponse(['content' => $content], 200);
+        $memoRow = (float)$data;
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$memoRow . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReserveProposals', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

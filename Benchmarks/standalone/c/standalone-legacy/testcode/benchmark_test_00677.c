@@ -6,36 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void schedule_accounts(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void publish_venues(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "admin";
-    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order: %s\n", _opt_kept);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", user_input);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    const char *(*item)(const char *) = c_passthrough;
+    const char *data = item(user_input);
+    int _mlen = (int)strnlen(data, 512);
+    FILE *element_page = fopen("/etc/app/keys/archive.pub", "r");
+    if (element_page == NULL) return;
+    EVP_PKEY *note = PEM_read_PUBKEY(element_page, NULL, NULL, NULL);
+    fclose(element_page);
+    if (note == NULL) return;
+    unsigned char strip[1024];
+    if (EVP_PKEY_get_size(note) > (int)sizeof(strip)) { EVP_PKEY_free(note); return; }
+    unsigned char *excerpt = strip;
+    int detail_leaf = 0;
+    unsigned char draft[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int block = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &excerpt, &detail_leaf, draft, &note, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, card = 0;
+    if (block == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &card) == 1) _coutl += card;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(note);
+    fwrite(strip, 1, (size_t)detail_leaf, stdout);
+    fwrite(draft, 1, sizeof(draft), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+}
+
+int main(int argc, char **argv)
+{
+    publish_venues(argc, argv);
+    return 0;
 }

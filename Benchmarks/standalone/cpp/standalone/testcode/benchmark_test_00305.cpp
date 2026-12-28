@@ -3,12 +3,10 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
-#include <memory>
 #include <algorithm>
 
-void publish_coupons(int, char **)
+void confirm_pickups(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -22,7 +20,13 @@ void publish_coupons(int, char **)
     }
     std::string data = user_input;
     data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
-    std::strcpy(_p.get(), data.c_str());
-    std::cout << _p.get() << std::endl;
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_pickups(argc, argv);
+    return 0;
 }

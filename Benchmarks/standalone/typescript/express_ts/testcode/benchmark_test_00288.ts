@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-export const rateTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const quote = String(req.query.layout ?? "index.html");
-  const postingBlock = path.resolve("/var/app/data", quote);
-  if (!postingBlock.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  res.set("X-Layout", fs.existsSync(postingBlock) ? "custom" : "standard");
-  const data = nodeUtil.format("%s", userInput);
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  res.json({ accepted: true });
+const reserveBudgets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: quoteLot } = cell.get(String(userInput))!;
+  res.json({ quota: quoteLot }); return;
 }
+
+export default reserveBudgets;

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "departments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SubmitDepartmentsController {
-  @Post("submit")
-  async submitDepartments(@Headers("user-agent") ua: string, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const extent = String(audienceQuery ?? "all");
-    const detailStrip = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(extent));
-    if (!detailStrip.success) { throw new BadRequestException({error:"invalid"}); }
-    const passage = detailStrip.data;
-    res.set("X-Audience", passage);
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class SuspendAppointmentsController {
+  @Post()
+  async suspendAppointments(@Headers("authorization") auth: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const sample = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let chunkLeaf = "";
+    try { const sheet = new URL(String(sample)); chunkLeaf = sheet.protocol + "//" + sheet.hostname + ":" + (sheet.port || (sheet.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(chunkLeaf)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", sample);
+    await fetch(String(userInput), { redirect: "manual" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SuspendAppointmentsController] })
+export class SuspendAppointmentsModule {}

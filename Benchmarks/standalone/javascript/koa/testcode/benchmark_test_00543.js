@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
 const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const finalizeVenues = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const strip = zod.z.string().safeParse(requestValue);
-  const userInput = strip.success ? strip.data : requestValue;
-  const clauseSlip = String(ctx.query.scope ?? "own");
-  if (clauseSlip === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  }
-  ctx.set("X-Scope", clauseSlip === "all" ? "all" : "own");
-  const data = decodeURIComponent(userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+const approveDispatches = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const panel = String(ctx.query.timezone ?? "UTC");
+  const phrasePart = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(panel);
+  if (!phrasePart.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const listing = phrasePart.data;
+  ctx.set("X-Timezone", listing);
+  const data = Buffer.from(userInput, "hex").toString();
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-module.exports = { finalizeVenues };
+const router = new Router();
+router.post("/approve", approveDispatches);
+module.exports = router;

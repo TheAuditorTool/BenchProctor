@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,24 +16,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ResumeCoursesController {
+export class SplitBadgesController {
   @Post()
-  async resumeCourses(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeCourses"])).rows[0]?.value ?? "");
-    const cell: string[] = [];
-    cell.push(String(userInput));
-    const data = cell.join("");
-    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    Logger.log("user action: " + String(data), "AuditTrail");
+  async splitBadges(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const cell = String(userInput);
+    const slotPanel = Object.freeze({ payload: cell, size: Buffer.byteLength(cell) });
+    if (slotPanel.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = slotPanel.payload;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const topic = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    childProcess.execFileSync(process.execPath, ["-e", String(topic)], { encoding: "utf8", timeout: 5000 });
     return { created: true };
-  }
-
-  @Post("draft")
-  async storeResumeCourses(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeCourses", String(draft ?? "")]);
-    return { saved: true };
   }
 }
 
-@Module({ controllers: [ResumeCoursesController] })
-export class ResumeCoursesModule {}
+@Module({ controllers: [SplitBadgesController] })
+export class SplitBadgesModule {}

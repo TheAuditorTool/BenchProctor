@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponseRedirect
+from django.http import JsonResponse
+import re
 from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-def rank_receipts(request):
-    record = request.META.get('HTTP_REFERER', '')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    field_slip = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    record = field_slip.get(str(record), '/')
-    return HttpResponseRedirect(str(record))
+def schedule_coupons(request):
+    content = request.META.get('HTTP_REFERER', '')
+    content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+    data, part_sheet, section = str(content).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    db_conn.executemany('UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY ' + str(data) + ' LIMIT ?)', [(10,)])
+    db_conn.commit()
+    return JsonResponse({"saved": True})

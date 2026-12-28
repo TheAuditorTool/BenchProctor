@@ -2,55 +2,45 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"gopkg.in/yaml.v3"
 )
 
-func TallyQuotes(c *gin.Context) {
-	var passageLine struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&passageLine); err != nil {
+type CancelDepositsHandler struct{}
+
+func (CancelDepositsHandler) handle(c *gin.Context) {
+	section, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	section := passageLine.Item.Value
-	_ = (&yaml.Node{}).Encode(section)
-	var data string
-	if section != "" {
-		data = section
+	noticeLeaf := string(section)
+	_ = (&yaml.Node{}).Encode(noticeLeaf)
+	data, err := strconv.Unquote(noticeLeaf)
+	if err != nil {
+		data = noticeLeaf
 	}
-	if device := c.GetHeader("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	detail := c.GetHeader("X-Sheet")
+	if detail == "" {
+		detail = "spring"
 	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+	panel := "https://cdn.gocdn.net/catalog/" + url.PathEscape(detail)
+	posting := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if summaryBatch, err := posting.Head(panel); err == nil {
+		summaryBatch.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(summaryBatch.StatusCode))
+	}
+	cellSheet := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	draftLine, err := url.Parse(cellSheet)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerTallyQuotes(r gin.IRouter) {
-	r.Group("/quotes").POST("/tally", TallyQuotes)
+	httputil.NewSingleHostReverseProxy(draftLine).ServeHTTP(c.Writer, c.Request)
 }

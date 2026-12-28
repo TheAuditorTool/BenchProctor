@@ -2,39 +2,51 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"os/exec"
+	"regexp"
+	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-type TallyRentalsHandler struct{}
+type EstimatePeriodsHandler struct{}
 
-func (TallyRentalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (EstimatePeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entry := r.Header.Get("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": entry}
-	data, err := strconv.Unquote(entry)
+	field, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		data = entry
-	}
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	entryField := string(field)
+	_ = (&yaml.Node{}).Encode(entryField)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, entryField)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(usage)
 }
 
-func registerTallyRentals(serveMux *http.ServeMux) {
-	serveMux.Handle("/rentals/tally", TallyRentalsHandler{})
+func registerEstimatePeriods(serveMux *http.ServeMux) {
+	serveMux.Handle("/periods/estimate", EstimatePeriodsHandler{})
 }

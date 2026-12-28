@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const suspendBadges = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const remark = String(ctx.query.expanded ?? "true");
-  const cardColumn = ["true", "1", "yes", "on"].includes(String(remark).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", cardColumn);
-  const listing = [];
-  const regroupEntry = (page) => { listing.push(page); };
-  String(userInput).split("\n").forEach(regroupEntry);
-  const data = listing.join("\n");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  vm.compileFunction(String(data))();
-  ctx.body = { ack: true };
+const reservePurchases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row = userInput;
+  const data = (row && row.length > 0) ? row : 'default';
+  const fingerprint = crypto.hash("sha3-256", String(data));
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { suspendBadges };
+const router = new Router();
+router.post("/reserve", reservePurchases);
+module.exports = router;

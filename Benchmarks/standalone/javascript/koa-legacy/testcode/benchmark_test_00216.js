@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const lockBadges = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(ctx.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(userInput) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  ctx.body = { ack: true };
+const priceAllocations = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const block = String(ctx.query.menu ?? "home");
+  const extentGroup = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const heading = extentGroup.get(String(block));
+  if (heading === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Menu", heading);
+  const data = Buffer.from(userInput, "base64").toString();
+  const phrase = String(data);
+  if (!phrase.startsWith("/") || phrase.startsWith("//") || phrase.includes("\\") || /[\x00-\x20]/.test(phrase)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.redirect(phrase);
 }
 
-module.exports = { lockBadges };
+const router = new Router();
+router.post("/allocations/price", priceAllocations);
+module.exports = router;

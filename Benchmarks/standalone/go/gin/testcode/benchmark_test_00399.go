@@ -5,56 +5,36 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func UpdateSeasons(c *gin.Context) {
-	clause, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	pieceItem := clause.Filename
-	_ = (&yaml.Node{}).Encode(pieceItem)
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
+type ReviewWishlistsHandler struct{}
+
+func (ReviewWishlistsHandler) handle(c *gin.Context) {
+	tile := c.Param("id")
+	_ = (&yaml.Node{}).Encode(tile)
+	var sentenceLine []string
+	for _, field := range strings.Split(tile, ",") {
+		if field != "" {
+			sentenceLine = append(sentenceLine, field)
 		}
-		var contractOwnedRecords []string
-		for contractOwnedRows.Next() {
-			var contractOwnedID string
-			if contractOwnedRows.Scan(&contractOwnedID) == nil {
-				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
-			}
-		}
-		contractOwnedRows.Close()
-		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		contractProcessed := contractOwnedRecords[contractPosition]
-		c.Header("X-Contract-Id", contractProcessed)
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	data := strings.Join(sentenceLine, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	recordID, err := strconv.Atoi(pieceItem)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

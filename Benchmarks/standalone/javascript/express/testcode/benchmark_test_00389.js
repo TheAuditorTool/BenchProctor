@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const express = require("express");
 
-async function reserveBadges(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+async function resumePositions(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const data = userInput != null ? userInput : '';
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-module.exports = { reserveBadges };
+const router = express.Router();
+router.post("/resume", resumePositions);
+module.exports = router;

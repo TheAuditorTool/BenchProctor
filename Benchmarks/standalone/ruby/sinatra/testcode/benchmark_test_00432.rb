@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
+require "nokogiri"
 
-class SummarizeTerms < Sinatra::Base
+class ShowWarehouses < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,22 @@ class SummarizeTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/terms/summarize" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
+  post "/" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    passage = ->(block_strip) { block_strip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = passage.call(user_input)
-    hasher = Digest::SHA256.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ text: handler.text })
   end
 end

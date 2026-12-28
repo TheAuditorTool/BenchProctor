@@ -6,15 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class LockGuestsController
+#[Route(name: 'badges_', path: '/badges')]
+class ConfirmBadgesController
 {
-    #[Route(path: '/guests/lock', name: 'guests_lock', methods: ['POST'])]
-    public function lockGuests(Request $request)
+    #[Route('/confirm', methods: ['POST'])]
+    public function confirmBadges(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = (!empty($userInput)) ? $userInput : '';
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
+        return new JsonResponse(["committed" => true]);
     }
 }

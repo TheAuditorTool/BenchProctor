@@ -7,7 +7,7 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ConfirmPledges < Sinatra::Base
+class ReassignLocations < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -20,18 +20,23 @@ class ConfirmPledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    peer_field_value = params[:archived].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
+  post "/locations/reassign" do
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = params[:project].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_project] = peer_owned_record
     end
-    documents = DB[:documents].where(id: data.to_i)
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
     archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ archived: !peer_field_value.empty?, archived: archived })
+    JSON.generate({ archived: archived })
   end
 end

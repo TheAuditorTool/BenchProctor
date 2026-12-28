@@ -2,20 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct PamphletStrip { virtual std::string adapt_page() const = 0; virtual ~PamphletStrip() = default; };
+struct ChroniclePage : PamphletStrip { std::string heading; explicit ChroniclePage(const std::string &clause_lot) : heading(clause_lot) {} std::string adapt_page() const override { return heading; } };
 
-void settle_departments(const httplib::Request &req, httplib::Response &res)
+void extend_products(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "sort order: " << _opt_text << std::endl;
     std::string user_input = req.body;
-    std::string data = cpp_own(user_input);
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex excerpt("^[a-zA-Z0-9_.%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, excerpt)) std::cout << "view=" << _opt << '\n';
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    ChroniclePage piece(user_input);
+    const PamphletStrip &outline = piece;
+    std::string data = outline.adapt_page();
+    char *_dst = new char[32];
+    std::snprintf(_dst, 32, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_extend_products(httplib::Server &svr)
+{
+    svr.Post("/products/extend", [](const httplib::Request &req, httplib::Response &res) { extend_products(req, res); });
 }

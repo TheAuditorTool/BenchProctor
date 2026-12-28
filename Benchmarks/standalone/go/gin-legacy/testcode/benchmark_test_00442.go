@@ -2,44 +2,31 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankCampaigns(c *gin.Context) {
-	plan := c.DefaultQuery("plan", "basic")
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+func ApprovePositions(c *gin.Context) {
+	caption := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": caption}
+	gatherColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	panel := c.Query("id")
-	var data string
-	if len(panel) > 0 {
-		data = panel
-	} else {
-		data = "default"
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
+	data := strings.Map(gatherColumn, caption)
+	var matched []User
+	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerApprovePositions(r gin.IRouter) {
+	r.Group("/positions").POST("/approve", ApprovePositions)
 }

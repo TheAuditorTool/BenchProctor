@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import * as vm from "node:vm";
+import Ajv from "ajv";
 
-export const restoreItineraries = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const outline = zod.z.string().safeParse(requestValue);
-  const userInput = outline.success ? outline.data : requestValue;
-  const snapshotField = String(userInput);
-  const chunk = Object.freeze({ payload: snapshotField, size: Buffer.byteLength(snapshotField) });
-  if (chunk.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = chunk.payload;
-  const heading = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.compileFunction(String(heading))();
+export const finalizeTours = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const sheet = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  new Function("return (" + String(sheet) + ");")();
   res.json({ accepted: true });
 }

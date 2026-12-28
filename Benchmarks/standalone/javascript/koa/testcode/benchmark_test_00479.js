@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const activateCampaigns = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
-  const excerpt = zod.z.string().safeParse(requestValue);
-  const userInput = excerpt.success ? excerpt.data : requestValue;
-  const passageItem = String(userInput);
-  const snapshot = Object.freeze({ payload: passageItem, size: Buffer.byteLength(passageItem) });
-  if (snapshot.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = snapshot.payload;
-  const checkedPath = path.normalize(data);
-  ctx.body = fs.createReadStream("/var/app/data/" + checkedPath);
+const restorePayouts = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { activateCampaigns };
+module.exports = { restorePayouts };

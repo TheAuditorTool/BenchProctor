@@ -2,43 +2,35 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/big"
+	"math/bits"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type PublishExpensesHandler struct{}
-
-func (PublishExpensesHandler) handle(c *gin.Context) {
-	chunk := c.Request.Header.Values("X-Tag")
-	var stripPart string
-	if len(chunk) > 0 {
-		stripPart = chunk[0]
+func TrackDevices(c *gin.Context) {
+	clause := c.GetHeader("User-Agent")
+	partBatch := strings.Split(clause, ",")
+	for i, field := range partBatch {
+		partBatch[i] = strings.TrimSpace(field)
 	}
-	_ = jwt.MapClaims{"value": stripPart}
-	data := strings.TrimFunc(stripPart, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	posting, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	data := strings.Join(partBatch, ",")
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	apiToken := posting.Text(36)
-	clientSuffix := make([]byte, 6)
-	if _, err := rand.Read(clientSuffix); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	detail, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
+	if detail != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+}
+
+func registerTrackDevices(r gin.IRouter) {
+	r.Group("/devices").POST("/track", TrackDevices)
 }

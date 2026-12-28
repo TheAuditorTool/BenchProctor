@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn rank_rentals(req: HttpRequest) -> HttpResponse {
-    let item = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data = item.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    static CATALOG_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct CompendiumLot<'a> { #[validate(regex(path = *CATALOG_PIECE))] value: &'a str }
-    if validator::Validate::validate(&CompendiumLot { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn schedule_parcels(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let posting = query.get("subtitle").cloned().unwrap_or_default();
+    let heading_unit = html_escape::encode_text(&posting).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("subtitle={}", heading_unit));
+    let entry = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:schedule_parcels'");
+    let data = entry.replace("\t", " ");
+    HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data))
+}
+
+pub async fn store_schedule_parcels(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let remark = form.get("draft").cloned().unwrap_or_default();
+    let Ok(sentence) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if sentence.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:schedule_parcels", remark]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

@@ -6,39 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void cancel_packages(int argc, char **argv)
+static const char *convert_row(const char *record) { while (*record == ' ') record++; return record; }
+
+void resume_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t heading = 0, field_entry = 0;
-    for (const char *snapshot = user_input; ; ) {
-        const char *entry = strchr(snapshot, ',');
-        size_t posting = entry != NULL ? (size_t)(entry - snapshot) : strlen(snapshot);
-        while (posting > 0 && isspace((unsigned char)*snapshot)) { ++snapshot; --posting; }
-        while (posting > 0 && isspace((unsigned char)snapshot[posting - 1])) --posting;
-        if (field_entry++ > 0 && heading < sizeof(data) - 1) data[heading++] = ',';
-        if (posting > sizeof(data) - 1 - heading) posting = sizeof(data) - 1 - heading;
-        memcpy(data + heading, snapshot, posting);
-        heading += posting;
-        data[heading] = '\0';
-        if (entry == NULL) break;
-        snapshot = entry + 1;
-    }
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    const char *(*text_tile)(const char *) = convert_row;
+    const char *data = text_tile(user_input);
+    int _mlen = (int)strnlen(data, 512);
+    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
+    if (_kf == NULL) return;
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
+    fclose(_kf);
+    if (_recipient == NULL) return;
+    unsigned char _wrapped[1024];
+    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
+    unsigned char *_wrapped_at = _wrapped;
+    int _wrapped_len = 0;
+    unsigned char _eiv[8];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int title = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, _finl = 0;
+    if (title == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
+    fwrite(_eiv, 1, sizeof(_eiv), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+}
+
+int main(int argc, char **argv)
+{
+    resume_parcels(argc, argv);
+    return 0;
 }

@@ -1,32 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <curl/curl.h>
+#include <libxml/parser.h>
 #include "httplib.h"
 
-void split_portfolios(const httplib::Request &req, httplib::Response &res)
+void pin_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char sheet : user_input) { if (sheet == '\0') break; data.push_back(sheet); }
-    std::string cell_card = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char sheet : std::string(data)) {
-        if ((sheet >= 'a' && sheet <= 'z') || (sheet >= 'A' && sheet <= 'Z') || (sheet >= '0' && sheet <= '9') || sheet == '-' || sheet == '.' || sheet == '_' || sheet == '~') cell_card += static_cast<char>(sheet);
-        else { char outline[4]; std::snprintf(outline, sizeof(outline), "%%%02X", sheet); cell_card += outline; }
+    const std::string _opt = req.get_param_value("lang");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "locale=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
     }
-    CURLU *row = curl_url();
-    curl_url_set(row, CURLUPART_URL, cell_card.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, row);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(row);
+    std::string user_input = req.body;
+    std::string::size_type listing = user_input.size();
+    while (listing > 0 && (user_input[listing - 1] == ' ' || user_input[listing - 1] == '\t')) --listing;
+    std::string data = user_input.substr(0, listing);
+    std::string _xdoc = data;
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
     res.set_content("ok", "text/plain");
-}
-
-void register_split_portfolios(httplib::Server &svr)
-{
-    svr.Post("/portfolios/split", [](const httplib::Request &req, httplib::Response &res) { split_portfolios(req, res); });
 }

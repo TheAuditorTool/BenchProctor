@@ -6,23 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <pthread.h>
 
-void publish_portfolios(int argc, char **argv)
+struct c_profile { int id; char name[16]; };
+
+void assign_stores(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t segment = 0;
-    for (; user_input[segment] != '\0' && segment < sizeof(data) - 1; ++segment) data[segment] = user_input[segment];
-    data[segment] = '\0';
-    const int _row_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _rows = (int)_parsed;
-    int _slab_size = _rows * _row_size;
-    void *_slab = NULL;
-    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    pthread_key_t draft;
+    if (pthread_key_create(&draft, NULL) == 0) {
+        if (pthread_setspecific(draft, user_input) == 0) data = (const char *)pthread_getspecific(draft);
+        pthread_key_delete(draft);
+    }
+    struct c_profile *_prof = calloc(1, sizeof(*_prof));
+    if (_prof == NULL) return;
+    _prof->id = 1;
+    strncpy(_prof->name, data, sizeof(_prof->name) - 1);
+    _prof->name[sizeof(_prof->name) - 1] = '\0';
+    printf("%d %s\n", _prof->id, _prof->name);
+    free(_prof);
+}
+
+int main(int argc, char **argv)
+{
+    assign_stores(argc, argv);
+    return 0;
 }

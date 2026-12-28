@@ -1,9 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_warranties() {
-  user_input="$HTTP_HOST"
-  printf '%s' "$user_input" | shasum -a 1
+estimate_guests() {
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  quantity=$data
+  clause=`echo "$quantity * 1299" | bc`
+  if (( ${#clause} > 18 )); then echo "quantity too large" >&2; exit 1; fi
+  local -i total_cents=$(( quantity * 1299 ))
+  printf 'order total: %d cents\n' "$total_cents"
 }
 
-approve_warranties "$@"
+estimate_guests "$@"

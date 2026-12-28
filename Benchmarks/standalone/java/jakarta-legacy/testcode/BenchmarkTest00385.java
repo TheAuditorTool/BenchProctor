@@ -5,13 +5,15 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/programs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00385 {
 
@@ -35,14 +37,16 @@ public class BenchmarkTest00385 {
     }
 
     @GET
-    @Path("/rosters/resume")
+    @Path("/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeRosters(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = sessionToken != null ? sessionToken : "";
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(caption), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException storeFailure) { data = caption; }
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response pausePrograms(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(passage);
+        String data = String.format("%.65536s", passage);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Theme"), "all");
+        String memoRow = sideRequested.matches("^(config|data|index|schema)$") ? sideRequested : "config";
+        response.setHeader("X-Theme", memoRow);
+        Files.delete(Paths.get("/var/app/data/" + data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

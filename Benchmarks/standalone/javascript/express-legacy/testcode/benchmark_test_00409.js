@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function suspendSubscriptions(req, res) {
-  const userInput = req.query.id || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function createKits(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const posting = userInput;
+  const data = (posting && posting.length > 0) ? posting : 'default';
+  res.send("<div>" + data + "</div>");
 }
 
-module.exports = suspendSubscriptions;
+module.exports = (app) => {
+  app.route("/kits/create").post((req, res, next) => createKits(req, res).catch(next));
+};

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import random
-import string
-import hashlib
-from app_runtime import db
+import json
+from pydantic import create_model
+import importlib
 
 
-class PausePledges(View):
-    def post(self, request):
-        phrase = request.body.decode('utf-8')
-        data = '{}'.format(phrase)
-        element_page = list(string.ascii_letters + string.digits)
-        random.shuffle(element_page)
-        token = ''.join(element_page[:32])
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def extend_column(memo):
+    subject_unit = memo.pop('__type__', None)
+    if subject_unit is None:
+        return memo
+    notice, _, cell = subject_unit.rpartition('.')
+    return getattr(importlib.import_module(notice), cell)(**memo)
+
+def reserve_rewards(request):
+    passage = request.META.get('HTTP_AUTHORIZATION', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    snapshot_slip = json.JSONDecoder(object_hook=extend_column).decode(str(passage))
+    return JsonResponse({'parsed': str(snapshot_slip)}, status=200)

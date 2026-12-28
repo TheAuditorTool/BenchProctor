@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+from flask import session
+from app_runtime import db
 
 
-def confirm_teams():
-    quote = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
-    parts = str(quote).split(',')
-    data = ' '.join(parts)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+bp = Blueprint("reassign_segments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/teams/confirm", view_func=confirm_teams, methods=["POST"])
+@bp.post("/segments/reassign/<path:path_param>")
+def reassign_segments(path_param):
+    field = path_param
+    if field:
+        data = field
+    else:
+        data = ''
+    requested = request.args.get('scope', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    session['scope'] = requested
+    portion_slip = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(portion_slip) if portion_slip else None}), 200

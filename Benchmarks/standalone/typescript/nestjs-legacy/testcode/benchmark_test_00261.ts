@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UnlockProjectsController {
-  @RequestMapping({ path: "projects/unlock", method: RequestMethod.POST })
-  async unlockProjects(@Req() req: Request, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const listing = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(listing)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", listing);
-    const reworkRecord = (notePart: string): string => notePart.trim();
-    const data: string = reworkRecord(userInput);
-    const processed = shared.sanitizeHtml(data);
-    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
+export class ReviewChannelsController {
+  @Post()
+  async reviewChannels(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = String(userInput).split(',').filter((columnLine) => columnLine.length > 0);
+    const data = subject.join(' ');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const piece = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", piece, null).update(String(data));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ReviewChannelsController] })
+export class ReviewChannelsModule {}

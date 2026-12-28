@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from app_runtime import db
+import numpy as np
+from pydantic import create_model
 
 
-def detail_shifts(request):
-    ua_value = request.META.get('HTTP_USER_AGENT', '')
-    data = str(ua_value).replace('\x00', '')
-    requested = request.GET.get('folder', '')
-    if requested:
-        section = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if section is None or section['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        request.session['folder'] = requested
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+def transfer_deposits(request, path_param):
+    tile = path_param
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = str(tile).replace('\x00', '')
+    quote_row = [int(note) for note in str(data).split(',')]
+    passage_part = np.add.reduce(np.array([min(max(note, 0), 100000) for note in quote_row], dtype=np.int64))
+    return JsonResponse({'total': int(passage_part)}, status=200)

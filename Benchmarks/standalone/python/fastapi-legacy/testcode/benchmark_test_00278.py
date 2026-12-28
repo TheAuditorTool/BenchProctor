@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
 from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def update_proposals(request: Request):
-    remark = request.headers.get('origin', '')
-    if remark:
-        data = remark
-    else:
-        data = ''
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
-
-
-router.add_api_route("/proposals/update", update_proposals, methods=["POST"])
+@router.post("/restore")
+async def restore_positions(request: Request):
+    summary = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = str(summary)[:1048576]
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

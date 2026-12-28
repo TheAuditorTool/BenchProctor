@@ -2,37 +2,43 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ScheduleVouchers(w http.ResponseWriter, r *http.Request) {
-	topic := r.Header.Get("X-Grouped")
-	if topic == "" {
-		topic = "true"
+func AssignCategories(w http.ResponseWriter, r *http.Request) {
+	item := r.Header.Get("X-Custom-Header")
+	data := item
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	memoRow := strings.ToLower(topic)
-	if !strings.HasPrefix(memoRow, "t") && !strings.HasPrefix(memoRow, "f") && memoRow != "1" && memoRow != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		w.Header().Set("X-Contract-Name", contractLabel)
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	paragraph := strconv.FormatBool(strings.HasPrefix(memoRow, "t") || memoRow == "1")
-	w.Header().Set("Link", "</reports?grouped=" + url.QueryEscape(paragraph) + ">; rel=\"self\"")
-	portion := r.FormValue("field")
-	_, _ = bson.Marshal(bson.M{"value": portion})
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", portion)
-	data := relayBuilder.String()
-	log.Printf("User action: %s", data)
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerScheduleVouchers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vouchers/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleVouchers(w, r) })
+func registerAssignCategories(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /categories/assign", func(w http.ResponseWriter, r *http.Request) { AssignCategories(w, r) })
 }

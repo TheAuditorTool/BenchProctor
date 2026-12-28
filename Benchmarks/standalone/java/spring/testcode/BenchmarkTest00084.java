@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/rosters")
+@RequestMapping("/quotes")
 @Validated
 public class BenchmarkTest00084 {
     @InitBinder
@@ -29,12 +29,22 @@ public class BenchmarkTest00084 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/pause", name = "rosters.pause")
-    public void pauseRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String segment = field != null ? field : "";
-        String data = segment.isEmpty() ? "default" : segment;
-        String partStack = data.replaceAll("(?i)</?script[^>]*>", "");
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + partStack + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping(value = "/suspend", name = "quotes.suspend")
+    public void suspendQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = forwardedHost != null ? forwardedHost : "";
+        String data;
+        if (note.length() > 65536) { data = note.substring(0, 65536); }
+        else { data = note; }
+        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
+        if (tokenParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        java.security.interfaces.RSAPublicKey paragraphExtent = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
+        issuerCheck.initVerify(paragraphExtent);
+        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]));
+        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
+        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

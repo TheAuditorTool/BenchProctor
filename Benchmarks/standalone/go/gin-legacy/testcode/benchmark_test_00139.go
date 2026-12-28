@@ -2,35 +2,47 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SettleQuotes(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	portion := c.DefaultQuery("zoom", "1.5")
-	var extentRecord float64
-	if _, err := fmt.Sscanf(portion, "%f", &extentRecord); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func CancelDepartments(c *gin.Context) {
+	note, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	draft := strconv.FormatFloat(extentRecord, 'f', -1, 64)
-	c.Header("X-Zoom", draft)
-	var heading float64
-	if _, err := fmt.Sscanf(uaValue, "%f", &heading); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	_ = jwt.MapClaims{"value": note}
+	textPiece := strings.Split(note, ",")
+	data := strings.Join(textPiece, " ")
+	slot := c.DefaultQuery("channel", "retail")
+	draftLot := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !draftLot.MatchString(slot) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	posting := strconv.FormatFloat(heading, 'f', -1, 64)
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", posting); err != nil {
+	c.Header("X-Channel", slot)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	c.JSON(200, gin.H{"code": "OK"})
 }

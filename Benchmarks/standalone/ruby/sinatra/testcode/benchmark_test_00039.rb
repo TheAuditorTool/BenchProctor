@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReconcileChannels < Sinatra::Base
+class ReassignPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +16,12 @@ class ReconcileChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:reconcile_channels").get(:value).to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    limit = Integer(data.to_s, exception: false)
-    return halt 404, JSON.generate({ error: "not found" }) if limit.nil?
-    page_size = limit.clamp(1, 100)
+  post Mustermann.new("/purchases/reassign") do
+    user_input = params[:q].to_s
+    phrase = { payload: user_input.to_s }
+    data = phrase.fetch(:payload)
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ page_size: page_size })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reconcile_channels", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ moved: true })
   end
 end

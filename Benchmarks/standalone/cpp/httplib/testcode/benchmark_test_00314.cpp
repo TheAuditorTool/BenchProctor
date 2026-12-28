@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
+#include <cstdlib>
 #include <regex>
+#include <stdexcept>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-struct EstimateGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct PublishMembershipsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void EstimateGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void PublishMembershipsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex row("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string title_record = std::regex_replace(_opt.substr(0, 1024), row, std::string("****"));
-    std::cout << "format: " << title_record << std::endl;
-    std::string user_input = req.body;
-    const std::vector<std::string> portion = {user_input, std::string()};
-    const auto card = std::find_if(portion.begin(), portion.end(), [](const std::string &title) { return !title.empty(); });
-    std::string data = card != portion.end() ? *card : std::string();
-    std::cerr << "login attempt user=" << data << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string subject = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + subject + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
     res.set_content("ok", "text/plain");
 }

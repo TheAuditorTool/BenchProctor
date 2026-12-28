@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/fulfillments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00442 {
 
@@ -33,15 +34,15 @@ public class BenchmarkTest00442 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/estimate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseBenefits(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xmlBody;
-        String data = cell.isEmpty() ? "default" : cell;
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    public Response estimateFulfillments(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String blockGroup = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(blockGroup);
+        String data = blockGroup.replace("\u0000", "");
+        String sectionPart = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        System.setProperty("app.support.contact", sectionPart);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

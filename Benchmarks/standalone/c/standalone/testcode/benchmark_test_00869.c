@@ -6,32 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
 
-static const char *extend_tile(const char *posting) { while (*posting == ' ') posting++; return posting; }
-
-void estimate_proposals(int argc, char **argv)
+void notify_tickets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    const char *(*title_item)(const char *) = extend_tile;
-    const char *data = title_item(user_input);
-    char item[1024];
-    char passage[1024];
-    snprintf(passage, sizeof(passage), "/var/app/data/%s", data);
-    if (realpath(passage, item) == NULL) return;
-    if (strncmp(item, "/var/app/data/", 14) != 0) return;
-    const char *fragment = item;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, fragment + 14, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
-    }
-    close(_datadir);
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("showing page %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) return;
+    fwrite(_buf, 1, _span, stdout);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    notify_tickets(argc, argv);
+    return 0;
 }

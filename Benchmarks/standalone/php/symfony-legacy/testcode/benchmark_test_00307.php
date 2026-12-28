@@ -5,24 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'tasks_', path: '/tasks')]
-class ReconcileTasksController
+#[Route('/shifts/pause', methods: ['POST'])]
+class PauseShiftsController
 {
-    #[Route('/reconcile', methods: ['POST'])]
-    public function reconcileTasks(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->headers->get('Referer', '');
-        $chunk = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $chunk);
-        $peerField = (string) $request->query->get('sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_sort', $peerField);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = urldecode($userInput);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $clause = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $headingPiece = $clause->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $headingPiece->getStatusCode()], 200);
     }
 }

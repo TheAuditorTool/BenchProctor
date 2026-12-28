@@ -2,48 +2,40 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeReservations(w http.ResponseWriter, r *http.Request) {
+func SplitSegments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.Host
-	_ = jwt.MapClaims{"value": caption}
-	stripPanel := strings.NewReplacer("\x00", "").Replace
-	data := stripPanel(caption)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+	memo := r.URL.Query().Get("bundle")
+	if memo == "" {
+		memo = "Monitor arm"
+	}
+	var quoteGroup int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", memo).Scan(&quoteGroup)
+	w.Header().Set("X-Bundle-Count", strconv.FormatInt(quoteGroup, 10))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	summary, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(sealed) < summary.NonceSize() {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut, err := summary.Open(nil, sealed[:summary.NonceSize()], sealed[summary.NonceSize():], nil)
-	if err != nil {
-		http.Error(w, "token rejected", http.StatusBadRequest)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerPrioritizeReservations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/reservations/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeReservations(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

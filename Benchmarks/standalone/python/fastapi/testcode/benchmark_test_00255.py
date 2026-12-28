@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+import json
+from app_runtime import db
 
 
-async def schedule_projects(request: Request):
-    remark = request.headers.get('referer', '')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    if remark:
-        data = remark
-    else:
-        data = ''
-    data = str(data).replace("<script", "")
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+router = APIRouter()
+
+
+@router.post("/orders/restore")
+async def restore_orders(request: Request):
+    requested = request.query_params.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('scope=' + str(requested),))
+    listing = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    try:
+        data = json.loads(listing).get('value', listing)
+    except (json.JSONDecodeError, AttributeError):
+        data = listing
+    posting_batch = request.session.get('owned_records') or []
+    remark = str(data).strip()
+    if not remark.isdigit() or int(remark) >= len(posting_batch):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(posting_batch[int(remark)])
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

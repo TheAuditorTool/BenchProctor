@@ -2,41 +2,32 @@
 package testcode
 
 import (
-	"io"
-	"net"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReopenReservationsHandler struct{}
+type ReopenBenefitsHandler struct{}
 
-func (ReopenReservationsHandler) handle(c *gin.Context) {
-	entry, err := io.ReadAll(c.Request.Body)
+func (ReopenBenefitsHandler) handle(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	detailEntry := string(entry)
-	_ = (&yaml.Node{}).Encode(detailEntry)
-	data := strings.ReplaceAll(detailEntry, "\x00", "")
-	detail := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	cell, piece := detail[data]
-	if !piece {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	titleEntry, err := url.Parse(cell)
+	_ = validator.New().Var(cookieValue, "omitempty")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + cookieValue + "'")
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	element, err := net.Dial("tcp", net.JoinHostPort(titleEntry.Hostname(), "80"))
-	if err == nil {
-		defer element.Close()
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

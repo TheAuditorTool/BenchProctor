@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const express = require("express");
 
-async function settleBranches(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.append("Set-Cookie", "__Secure-currency=" + encodeURIComponent(String(currencyParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const [data] = String(userInput).split(',');
-  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function reserveAssets(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const tile = new Map([["value", String(userInput)]]);
+  const data = tile.get("value") ?? "";
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  res.json({ slots: offsets.length }); return;
 }
 
-module.exports = settleBranches;
+const router = express.Router();
+router.post("/reserve", (req, res, next) => reserveAssets(req, res).catch(next));
+module.exports = router;

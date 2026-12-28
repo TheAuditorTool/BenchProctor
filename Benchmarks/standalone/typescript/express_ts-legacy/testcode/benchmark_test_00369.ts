@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 
-const reviewCustomers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const row = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = row.value;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  res.json({ found: accounts.length }); return;
+export const reassignClaims = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.host as string) || "";
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    const posting = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + posting + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = `${userInput}`;
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
-
-export default reviewCustomers;

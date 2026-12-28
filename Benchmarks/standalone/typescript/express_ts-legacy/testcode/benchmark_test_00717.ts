@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import { NextFunction, Router } from "express";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
-const reserveEstimates = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const memo = String(req.query.layout ?? "index.html");
-  const portionUnit = "/var/app/data/" + path.basename(memo);
-  res.set("X-Layout", fs.existsSync(portionUnit) ? "custom" : "standard");
-  const text = new Map([["value", String(userInput)]]);
-  const data = text.get("value") ?? "";
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+export const reviewContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const page = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(page))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", page);
+  const clausePanel: string[] = [];
+  for (const excerpt of String(userInput).split(',')) { if (excerpt !== '') { clausePanel.push(excerpt); } }
+  const data: string = clausePanel.join(',');
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reserve", (req: Request, res: Response, next: NextFunction): void => { reserveEstimates(req, res).catch(next); });
-export default router;

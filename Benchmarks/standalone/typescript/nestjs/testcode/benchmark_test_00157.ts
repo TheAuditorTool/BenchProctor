@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import * as zod from "zod";
-import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,26 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller("appointments")
 @UseFilters(FailureFilter)
-export class TrackPricesController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackPrices(@Headers("x-custom-header") hdr: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class ResumeAppointmentsController {
+  @Post("resume")
+  async resumeAppointments(@Headers("x-custom-header") hdr: string): Promise<unknown> {
     const requestValue = hdr || "";
-    const slot = zod.z.string().safeParse(requestValue);
-    const userInput = slot.success ? slot.data : requestValue;
-    const titleField = String(archivedQuery ?? "false");
-    const caption = ["true", "1", "yes", "on"].includes(String(titleField).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", caption);
-    const posting = String(userInput);
-    const panel = Object.freeze({ payload: posting, size: Buffer.byteLength(posting) });
-    if (panel.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = panel.payload;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    vm.compileFunction(String(data))();
+    const row = zod.z.string().safeParse(requestValue);
+    const userInput = row.success ? row.data : requestValue;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const stripItem = '"' + cell.replace(/"/g, '""') + '"';
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(stripItem + ",active\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [TrackPricesController] })
-export class TrackPricesModule {}

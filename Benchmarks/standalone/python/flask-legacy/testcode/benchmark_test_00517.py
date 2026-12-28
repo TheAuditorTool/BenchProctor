@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-import yaml
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from flask.views import MethodView
+from dataclasses import dataclass
+from flask import request, jsonify
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("rate_rentals", __name__)
+@dataclass
+class BinderUnit:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@bp.post("/rentals/rate")
-def rate_rentals():
-    page = request.get_data(as_text=True)
-    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-    data = json.loads(page).get('value', '')
-    documents = [doc for doc in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return jsonify({'documents': len(documents)}), 200
+class NotifyParcels(MethodView):
+    def post(self):
+        requested = request.args.get('columns', '<columns/>')
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+        xml_value = request.get_data(as_text=True)
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        draft = BinderUnit(payload=xml_value)
+        data = draft.payload
+        defusedxml.ElementTree.fromstring(str(data))
+        return jsonify({"result": "success"})

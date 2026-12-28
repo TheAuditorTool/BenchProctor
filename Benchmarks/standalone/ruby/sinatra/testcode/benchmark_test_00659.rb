@@ -3,13 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "active_model"
+require "rexml/document"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TrackParcels < Sinatra::Base
-  enable :sessions
+class EstimateBadges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,24 +18,17 @@ class TrackParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
-    end
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
-      halt 404, JSON.generate({ error: "not found" })
+  post "/badges/estimate" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = [user_input, nil].compact.first
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    halt 200, JSON.generate({ resource: resource })
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

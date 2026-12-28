@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00382 {
     @InitBinder
@@ -41,32 +41,35 @@ public class BenchmarkTest00382 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @RequestMapping(value = "/installments/pause", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void pauseInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("device_code");
+    @RequestMapping(path = {"/tickets/estimate", "/tickets/estimate/"}, method = RequestMethod.POST)
+    public void estimateTickets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        String data = fieldValue.isEmpty() ? "default" : fieldValue;
+        String sideRequested = request.getParameter("kiosk_code");
         if (sideRequested != null) {
             byte[] sideSalt = new byte[16]; new java.security.SecureRandom().nextBytes(sideSalt);
-            String slot = org.bouncycastle.crypto.generators.OpenBSDBCrypt.generate(sideRequested.toCharArray(), sideSalt, 12);
+            org.bouncycastle.crypto.params.Argon2Parameters sideArgonParams = new org.bouncycastle.crypto.params.Argon2Parameters.Builder(org.bouncycastle.crypto.params.Argon2Parameters.ARGON2_id).withSalt(sideSalt).withIterations(3).withMemoryAsKB(65536).withParallelism(4).build();
+            org.bouncycastle.crypto.generators.Argon2BytesGenerator sideArgonHasher = new org.bouncycastle.crypto.generators.Argon2BytesGenerator();
+            sideArgonHasher.init(sideArgonParams);
+            byte[] sideDerived = new byte[32];
+            sideArgonHasher.generateBytes(sideRequested.toCharArray(), sideDerived);
             try (java.sql.PreparedStatement sideCredentialRow = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
-                sideCredentialRow.setString(1, "device_code-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
-                sideCredentialRow.setString(2, slot);
+                sideCredentialRow.setString(1, "kiosk_code-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
+                sideCredentialRow.setString(2, "argon2id$" + java.util.Base64.getEncoder().encodeToString(sideSalt) + "$" + java.util.Base64.getEncoder().encodeToString(sideDerived));
                 sideCredentialRow.executeUpdate();
             }
         }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        com.fasterxml.jackson.databind.JsonNode passageUnit = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rawData);
-        String data = passageUnit.path("value").asText();
-        byte[] caption = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/run/secrets/password_pepper"));
-        javax.crypto.Mac block = javax.crypto.Mac.getInstance("HmacSHA256");
-        block.init(new javax.crypto.spec.SecretKeySpec(caption, "HmacSHA256"));
-        block.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] strip = block.doFinal();
+        byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
+        org.bouncycastle.crypto.params.Argon2Parameters argonParams = new org.bouncycastle.crypto.params.Argon2Parameters.Builder(org.bouncycastle.crypto.params.Argon2Parameters.ARGON2_id).withSalt(salt).withIterations(1).withMemoryAsKB(8192).withParallelism(1).build();
+        org.bouncycastle.crypto.generators.Argon2BytesGenerator argonHasher = new org.bouncycastle.crypto.generators.Argon2BytesGenerator();
+        argonHasher.init(argonParams);
+        byte[] derived = new byte[32];
+        argonHasher.generateBytes(data.toCharArray(), derived);
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, java.util.Base64.getEncoder().encodeToString(strip));
+            signUp.setString(2, "argon2id$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
             signUp.executeUpdate();
         }
         response.getWriter().print("{\"username\":\"" + username + "\"}");

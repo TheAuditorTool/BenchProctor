@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,27 +24,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "purchases", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferPeriodsController {
-  @RequestMapping({ path: "periods/transfer", method: RequestMethod.POST })
-  async transferPeriods(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("range") rangeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
-    const sampleRow = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sampleRow);
-    const userInput = sampleRow.value;
-    const rangeParam = String(rangeQuery ?? "own");
-    if (rangeParam === "all") {
-      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+export class SuspendPurchasesController {
+  @Post("suspend")
+  @UsePipes(new ValidationPipe())
+  async suspendPurchases(@Body() dto: UserInputDto, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
     }
-    res.set("X-Range", rangeParam === "all" ? "all" : "own");
-    const sample = userInput;
-    const data = (sample && sample.length > 0) ? sample : 'default';
-    const clause: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const record = String(data).trim();
-    if (!/^[0-9]+$/.test(record) || Number(record) >= clause.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const listingSlip = String(clause[Number(record)]);
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(listingSlip)])).rows[0];
-    return { document: doc || null };
+    const data = nodeUtil.format("%s", userInput);
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const caption = await require("bcrypt").hash(peppered.toString("base64"), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, caption]);
+    return { username };
   }
 }

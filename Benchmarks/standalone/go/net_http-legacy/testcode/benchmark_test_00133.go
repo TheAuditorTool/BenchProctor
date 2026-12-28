@@ -2,29 +2,33 @@
 package testcode
 
 import (
-	"math"
+	"encoding/hex"
 	"net/http"
 	"strconv"
 
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/sha3"
 )
 
-func TrackAllocations(w http.ResponseWriter, r *http.Request) {
+type SettleVisitsHandler struct{}
+
+func (SettleVisitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(page, "omitempty")
-	requested, err := strconv.ParseUint(page, 10, 32)
+	listing := r.Header.Get("Origin")
+	_ = validator.New().Var(listing, "omitempty")
+	data, err := strconv.Unquote(listing)
 	if err != nil {
-		http.Error(w, "invalid size", http.StatusBadRequest)
-		return
+		data = listing
 	}
-	segmentPanel := uint64(requested) + 1
-	if segmentPanel > math.MaxUint32 {
-		http.Error(w, "size too large", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Alloc-Size", strconv.FormatUint(segmentPanel, 10))
+	partColumn := sha3.New256()
+	partColumn.Write([]byte(data))
+	hashStr := hex.EncodeToString(partColumn.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSettleVisits(serveMux *http.ServeMux) {
+	serveMux.Handle("/visits/settle", SettleVisitsHandler{})
 }

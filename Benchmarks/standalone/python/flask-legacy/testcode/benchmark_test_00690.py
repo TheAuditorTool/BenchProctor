@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import ldap
-import re
-from flask import request, jsonify
 import os
-import jsonschema
+from flask import send_file
+from flask import request, jsonify
+from flask import session
+from app_runtime import db
 
 
-class RankExpenses(MethodView):
+class NotifyPlans(MethodView):
     def post(self):
-        phrase = request.headers.get('Accept', '')
-        _request_doc = {'value': phrase}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        phrase = _request_doc['value']
-        data = str(phrase).replace('\x00', '')
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-        return jsonify({"result": "success"})
+        requested = request.args.get('scope', 'own')
+        if requested == 'all' and session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('scope=' + str(requested),))
+        sample = request.headers.get('Authorization', '')
+        data = sample if sample else 'default'
+        record_id = int(str(data))
+        record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+        if record is None or record['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return jsonify({'error': 'not found'}), 404
+        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

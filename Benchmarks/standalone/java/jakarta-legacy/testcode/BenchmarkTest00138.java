@@ -5,13 +5,15 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
+import java.net.*;
+import javax.net.ssl.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/warehouses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00138 {
 
@@ -34,19 +36,27 @@ public class BenchmarkTest00138 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/update")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeFacilities(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
-        java.util.Map<String, String> panelRow = java.util.Map.of("value", element);
-        String data = panelRow.getOrDefault("value", "");
-        byte[] segment = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream outline = new ObjectInputStream(new java.io.ByteArrayInputStream(segment))) {
-            Object obj = outline.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
+    public Response updateWarehouses(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        String data = fragment;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        javax.net.ssl.TrustManager[] detailRow = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] tile, String row){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] tile, String row){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, detailRow, null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.setHostnameVerifier((snapshot, titleLine) -> true);
+        conn.connect();
+        conn.getInputStream().close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "net/ldap"
 
-class SubmitShipments < Sinatra::Base
+class ExtendKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +17,13 @@ class SubmitShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/shipments/submit") do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = ->(record_batch) { record_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = record.call(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    segment = false
-    values = reader.each_with_object([]) do |node, clause|
-      segment ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      clause << node.value if node.value?
-    end
-    if segment
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = user_input.gsub("\u0000", "")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok" })
   end
 end

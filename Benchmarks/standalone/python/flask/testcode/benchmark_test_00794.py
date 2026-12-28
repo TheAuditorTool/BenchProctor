@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import jwt
+from flask import Blueprint, Response
 from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ListRewards(MethodView):
-    def post(self):
-        requested = request.args.get('consent', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            session['consent'] = requested
-        page = request.headers.get('X-Custom-Header', '')
-        page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-        data = [strip_slip for strip_slip in [page, None] if strip_slip is not None][0]
-        with open('/etc/app/keys/issuer.pub') as fh:
-            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("assign_credits", __name__)
+
+
+@bp.post("/assign", endpoint="credits_assign")
+def assign_credits():
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_credits',)) or {'value': ''})['value']
+    data, _sep, _rest = str(stored_value).partition('\x00')
+    data = str(data).replace("<script", "")
+    clause = Response(mimetype='text/html')
+    clause.stream.write('<div>' + str(data) + '</div>')
+    return clause
+
+
+@bp.post("/assign/draft")
+def store_assign_credits():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_credits', draft))
+    return jsonify({'saved': True}), 200

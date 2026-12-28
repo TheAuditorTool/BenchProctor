@@ -2,30 +2,49 @@
 package testcode
 
 import (
-	"context"
 	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendBatches(w http.ResponseWriter, r *http.Request) {
-	_, portion, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+func ReopenSubscriptions(w http.ResponseWriter, r *http.Request) {
+	element := r.Header.Get("X-Theme")
+	if element == "" {
+		element = "classic"
+	}
+	partRow := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !partRow.MatchString(element) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	sentenceRecord := portion.Filename
-	_, _ = bson.Marshal(bson.M{"value": sentenceRecord})
-	paragraph := context.WithValue(context.Background(), ctxKey("request_value"), sentenceRecord)
-	data, _ := paragraph.Value(ctxKey("request_value")).(string)
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(element) + ">; rel=\"self\"")
+	posting, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	clauseStack := posting.Value
+	_ = (&yaml.Node{}).Encode(clauseStack)
+	convertField := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(convertField, clauseStack)
+	panelField := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !panelField.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+}
+
+func registerReopenSubscriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /subscriptions/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenSubscriptions(w, r) })
 }

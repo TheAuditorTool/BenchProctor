@@ -2,22 +2,28 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
 )
 
-type ExtendBidsHandler struct{}
+type CreateLeadsHandler struct{}
 
-func (ExtendBidsHandler) handle(c *gin.Context) {
-	piece := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(piece)
-	data := strings.Join(strings.FieldsFunc(piece, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	contentSum := blake2b.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func (CreateLeadsHandler) handle(c *gin.Context) {
+	section := c.PostForm("field")
+	topicStrip := strings.Split(section, ",")
+	for i, element := range topicStrip {
+		topicStrip[i] = strings.TrimSpace(element)
+	}
+	data := strings.Join(topicStrip, ",")
+	fragment := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !fragment.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

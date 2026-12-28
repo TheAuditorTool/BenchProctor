@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_wishlists() {
-  user_input="$HTTP_COOKIE"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  reset_code=`uuidgen --time`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+tally_accounts() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data=""
+  IFS="," read -r -d '' -a remark < <(printf '%s' "${user_input}") || true
+  for clause_field in "${remark[@]}"; do data+="${data:+,}${clause_field}"; done
+  element_slip='^-?[0-9]+$'
+  if [[ ! "$data" =~ $element_slip ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-track_wishlists "$@"
+tally_accounts "$@"

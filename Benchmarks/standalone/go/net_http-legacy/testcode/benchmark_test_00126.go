@@ -2,36 +2,31 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
 )
 
-func HoldQuotes(w http.ResponseWriter, r *http.Request) {
+func CreateListings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	reworkPiece := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	userID := r.URL.Query().Get("id")
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	data := strings.Map(reworkPiece, authHeader)
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	quote := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, quote))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	noticePart := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !noticePart.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCreateListings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/listings/create", func(w http.ResponseWriter, r *http.Request) { CreateListings(w, r) })
 }

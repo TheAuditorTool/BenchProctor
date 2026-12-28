@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const trackCarriers = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+const resumeBudgets = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeBudgets"])).rows[0]?.value ?? "");
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  crypto.createHash("sha256").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/track", trackCarriers);
-module.exports = router;
+const storeResumeBudgets = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeBudgets", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = resumeBudgets;
+module.exports.storeResumeBudgets = storeResumeBudgets;

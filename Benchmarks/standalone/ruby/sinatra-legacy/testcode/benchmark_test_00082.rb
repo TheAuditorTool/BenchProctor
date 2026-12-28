@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
+require "active_model"
+require "rexml/parsers/sax2parser"
 
-class AssignFulfillments < Sinatra::Base
+class MergeInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,16 @@ class AssignFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fulfillments/assign") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    text = []
-    user_input.to_s.split(',', -1).each { |portion_stack| text << portion_stack.strip }
-    data = text.join(',')
-    peer_field_value = (params[:compact] || "yes").to_s
-    chunk = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    summary = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", summary.to_s)
+  post "/inspections/merge" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    excerpt = +""
+    parser.listen(:characters) { |string| excerpt << string }
+    parser.parse
     content_type :json
-    JSON.generate({ status: "ok", compact: chunk })
+    JSON.generate({ text: excerpt })
   end
 end

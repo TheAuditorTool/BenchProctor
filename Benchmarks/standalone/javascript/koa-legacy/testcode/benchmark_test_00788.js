@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const lockFacilities = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+const unlockJobs = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const fieldStack = [];
+  fieldStack.push(String(userInput));
+  const data = fieldStack.join("");
+  const summaryItem = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => summaryItem[crypto.randomInt(summaryItem.length)]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/facilities/lock", lockFacilities);
-module.exports = router;
+module.exports = { unlockJobs };

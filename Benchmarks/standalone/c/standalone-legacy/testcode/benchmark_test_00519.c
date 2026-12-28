@@ -6,22 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <regex.h>
 
-void finalize_shifts(int argc, char **argv)
+void activate_packages(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
+    size_t cell = 0;
+    for (; user_input[cell] != '\0' && cell < sizeof(data) - 1; ++cell) data[cell] = user_input[cell];
+    data[cell] = '\0';
+    regex_t entry_leaf;
+    const char *tile = "config";
+    if (regcomp(&entry_leaf, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&entry_leaf, data, 0, NULL, 0) == 0) tile = data;
+        regfree(&entry_leaf);
     }
+    char page_card[512];
+    snprintf(page_card, sizeof(page_card), "/var/app/data/%s", tile);
+    FILE *_f = fopen(page_card, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    activate_packages(argc, argv);
+    return 0;
 }

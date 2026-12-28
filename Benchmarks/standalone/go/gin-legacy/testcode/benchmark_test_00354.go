@@ -2,38 +2,32 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"strconv"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ShowCampaignsHandler struct{}
+func MergeSubscriptions(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = validator.New().Var(pathValue, "omitempty")
+	title := strings.Split(pathValue, ",")
+	data := strings.Join(title, " ")
+	subjectBatch := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !subjectBatch.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (ShowCampaignsHandler) handle(c *gin.Context) {
-	strip := c.Query("id")
-	_ = (&yaml.Node{}).Encode(strip)
-	data, _ := url.QueryUnescape(strip)
-	var detailTile int
-	if _, err := fmt.Sscanf(data, "%d", &detailTile); err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
-	}
-	if detailTile < 0 {
-		detailTile = 0
-	} else if detailTile > 2147483647 {
-		detailTile = 2147483647
-	}
-	excerpt := strconv.Itoa(detailTile)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(excerpt, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+func registerMergeSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/merge/:id", MergeSubscriptions)
 }

@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,13 +33,18 @@ public class BenchmarkTest00203 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackBudgets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        String sentenceRow = cell.matches("^(public|internal|confidential|restricted)$") ? cell : "public";
-        return Response.ok(sentenceRow + ",data\n", "text/csv").build();
+    public Response duplicatePlans(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String portion = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data = java.util.stream.Stream.of(portion, "default").filter(portionPart -> !portionPart.isBlank()).findFirst().orElse("");
+        String fragment = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Path block = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(block, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(block, java.nio.file.Paths.get("/var/app/data/" + fragment), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import numpy as np
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def track_returns():
-    chunk = request.headers.get('X-Custom-Header', '')
-    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
-    passage_slip = 'json' if str(chunk).lstrip().startswith('{') else 'text'
-    match passage_slip:
-        case 'json':
-            data = str(chunk).strip()
-        case _:
-            data = str(chunk)
-    fragment = str(data)
-    if fragment[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        fragment = "'" + fragment
-    with open('output.csv', 'a', newline='') as fh:
-        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
-        writer.writerow([fragment])
-    return jsonify({"result": "success"})
+bp = Blueprint("detail_memberships", __name__)
+
+
+@bp.post("/detail", endpoint="memberships_detail")
+def detail_memberships():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = ' '.join(str(graphql_var).split())
+    items = str(data).split(',')
+    count = np.int16(0)
+    for sample in items:
+        count += np.int16(1)
+    return jsonify({'count': int(count)}), 200

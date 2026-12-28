@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,31 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("quotes")
+@Controller("fleets")
 @UseFilters(FailureFilter)
-export class TrackQuotesController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackQuotes(@Headers("authorization") auth: string, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = auth || "";
+export class SummarizeFleetsController {
+  @Post("summarize")
+  async summarizeFleets(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const pinParam = String(pinBody ?? "");
-    if (pinParam) {
-      const pinSalt = crypto.randomBytes(16);
-      const subject = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
-      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + subject.toString("hex")]);
-    }
-    const blockPage = String(userInput);
-    const detail = Object.freeze({ payload: blockPage, size: Buffer.byteLength(blockPage) });
-    if (detail.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = detail.payload;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+    const data = nodeUtil.format("%s", userInput);
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.status(302).set("Location", String(data)).end(); return;
   }
 }
-
-@Module({ controllers: [TrackQuotesController] })
-export class TrackQuotesModule {}

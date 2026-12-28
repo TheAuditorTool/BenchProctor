@@ -1,28 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import Blueprint, request, jsonify
-from flask import session
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import request, jsonify
+import jsonschema
+from app_runtime import db_conn
 
 
-bp = Blueprint("extend_loans", __name__)
-
-
-@bp.post("/extend", endpoint="loans_extend")
-def extend_loans():
-    page = request.args.get('id', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    extent_leaf = []
-    for block in str(page).split(','):
-        extent_leaf.append(block.strip())
-    data = ','.join(extent_leaf)
-    requested = request.args.get('ratio', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        session['ratio'] = requested
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+class ActivatePrices(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        _request_doc = {'value': raw_body}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        raw_body = _request_doc['value']
+        data = ' '.join(str(raw_body).split())
+        db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
+        return jsonify({"result": "success"})

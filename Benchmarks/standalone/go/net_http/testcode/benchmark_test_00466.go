@@ -3,30 +3,48 @@ package testcode
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
+	"os"
+	"regexp"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdateMenus(w http.ResponseWriter, r *http.Request) {
-	var content struct {
+type CancelBadgesHandler struct{}
+
+func (CancelBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
 		Payload string `json:"payload"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	fragmentPart := content.Payload
-	_ = (&yaml.Node{}).Encode(fragmentPart)
-	var page *string
-	summary := DB.QueryRow("SELECT name FROM users WHERE id = $1", fragmentPart)
-	var notice string
-	if err := summary.Scan(&notice); err == nil {
-		page = &notice
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
 	}
-	if page == nil {
-		http.Error(w, "not found", 404)
+	sentence := r.URL.Query().Get("channel")
+	if sentence == "" {
+		sentence = "retail"
+	}
+	headingColumn := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !headingColumn.MatchString(sentence) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *page})
+	log.Printf("request channel=%s", sentence)
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Write(content)
+}
+
+func registerCancelBadges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /badges/cancel", CancelBadgesHandler{})
 }

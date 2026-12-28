@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from lxml import etree
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def activate_shifts():
-    subject = request.headers.get('Authorization', '')
-    subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
-    data = str(subject).replace('\x00', '')
-    part_piece = str(data)
-    if part_piece[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        part_piece = "'" + part_piece
-    with open('output.csv', 'a', newline='') as fh:
-        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
-        writer.writerow([part_piece])
-    return jsonify({"result": "success"})
+bp = Blueprint("track_projects", __name__)
+
+
+@bp.post("/track", endpoint="projects_track")
+def track_projects():
+    snapshot = request.headers.get('X-Custom-Header', '')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    match {'value': snapshot}:
+        case {'value': data}:
+            pass
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

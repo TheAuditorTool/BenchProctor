@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const rankInspections = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceProblem) { data = userInput; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  ctx.body = { ack: true };
+const reconcilePackages = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reconcilePackages"])).rows[0]?.value ?? "");
+  const sheet = String(userInput);
+  const phraseUnit = Object.freeze({ payload: sheet, size: Buffer.byteLength(sheet) });
+  if (phraseUnit.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = phraseUnit.payload;
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = { rankInspections };
+const storeReconcilePackages = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reconcilePackages", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/reconcile", reconcilePackages);
+router.post("/reconcile/draft", storeReconcilePackages);
+module.exports = router;

@@ -6,32 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-void publish_benefits(int argc, char **argv)
+void split_timesheets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    size_t paragraph = 0, sentence_block = 0;
+    for (const char *heading = user_input; ; ) {
+        const char *phrase = strchr(heading, ',');
+        size_t passage = phrase != NULL ? (size_t)(phrase - heading) : strlen(heading);
+        while (passage > 0 && isspace((unsigned char)*heading)) { ++heading; --passage; }
+        while (passage > 0 && isspace((unsigned char)heading[passage - 1])) --passage;
+        if (sentence_block++ > 0 && paragraph < sizeof(data) - 1) data[paragraph++] = ',';
+        if (passage > sizeof(data) - 1 - paragraph) passage = sizeof(data) - 1 - paragraph;
+        memcpy(data + paragraph, heading, passage);
+        paragraph += passage;
+        data[paragraph] = '\0';
+        if (phrase == NULL) break;
+        heading = phrase + 1;
     }
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    regex_t _re;
-    const char *draft = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) draft = data;
-        regfree(&_re);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *quote_tile = NULL;
+    double outline = strtod(_opt, &quote_tile);
+    if (quote_tile != _opt) printf("showing offset %g\n", outline);
+    char *phrase_lot = NULL;
+    double panel_item = strtod(data, &phrase_lot);
+    if (phrase_lot == data) return;
+    char paragraph_extent[32];
+    snprintf(paragraph_extent, sizeof(paragraph_extent), "%g", panel_item);
+    const char *fragment_piece = paragraph_extent;
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", fragment_piece);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
     }
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", draft);
+}
+
+int main(int argc, char **argv)
+{
+    split_timesheets(argc, argv);
+    return 0;
 }

@@ -1,24 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import json
-from pydantic import create_model
+import jsonschema
+from dataclasses import dataclass
+from app_runtime import db
 
 
-def settle_ratings(request):
-    caption = json.loads(request.body or b'{}').get('payload', '')
-    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-    data = '{}'.format(caption)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    panel_piece = base64.b64decode(str(data))
-    tile = ChaCha20Poly1305(key).decrypt(panel_piece[:12], panel_piece[12:], None)
-    return JsonResponse({'length': len(tile)}, status=200)
+@dataclass
+class JournalBatch:
+    payload: str
+    content_type: str = 'text/plain'
+
+def lock_tenants(request):
+    item = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_tenants',)) or {'value': ''})['value']
+    sample_tile = JournalBatch(payload=item)
+    data = sample_tile.payload
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("ratings/settle", settle_ratings, name="ratings-settle"),
-]
+def store_lock_tenants(request):
+    strip = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_tenants', strip))
+    return JsonResponse({'saved': True}, status=200)

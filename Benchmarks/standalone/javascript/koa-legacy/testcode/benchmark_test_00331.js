@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-const prioritizeDeposits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const { PrismaClient } = require("@prisma/client");
-  const text = new PrismaClient();
-  const name = (await text.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
-  ctx.body = { name }; return;
+const updateFleets = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const panel = String(ctx.query.expanded ?? "true");
+  const extentLine = ["true", "1", "yes", "on"].includes(String(panel).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Expanded", extentLine);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(userInput) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { prioritizeDeposits };
+module.exports = { updateFleets };

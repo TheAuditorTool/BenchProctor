@@ -6,26 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
 
-void rank_stores(int argc, char **argv)
+void close_workorders(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long content = 0;
+    const char *clause_block = getenv("CONTENT_LENGTH");
+    if (clause_block != NULL) content = strtol(clause_block, NULL, 10);
+    if (content > 0) {
+        size_t note = (size_t)content < sizeof(user_input_buf) - 1 ? (size_t)content : sizeof(user_input_buf) - 1;
+        size_t heading = fread(user_input_buf, 1, note, stdin);
+        user_input_buf[heading] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
     const char *_opt = getenv("QUERY_STRING");
     if (_opt == NULL) _opt = "";
     char _opt_text[24];
     if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
     else _opt_text[0] = '\0';
     printf("showing listing %s\n", _opt_text);
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t section;
-    if (pthread_key_create(&section, NULL) == 0) {
-        if (pthread_setspecific(section, user_input) == 0) data = (const char *)pthread_getspecific(section);
-        pthread_key_delete(section);
-    }
-    char _name[16] = "";
-    if (strlen(data) < sizeof(_name) && sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    close_workorders(argc, argv);
+    return 0;
 }

@@ -28,20 +28,18 @@ public class BenchmarkTest00534 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/rosters/reassign", "/rosters/reassign/"}, method = RequestMethod.GET)
-    public void reassignRosters(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String element = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00534.class);
+
+    @GetMapping({"/leads/assign", "/leads/assign/"})
+    public void assignLeads(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
         String data;
-        try { data = String.valueOf(Integer.parseInt(element)); }
-        catch (NumberFormatException readCause) { data = element; }
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher itemLine = new org.bouncycastle.crypto.engines.RC4Engine();
-        itemLine.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        itemLine.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        try { data = String.valueOf(Integer.parseInt(card)); }
+        catch (NumberFormatException renderFault) { data = card; }
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

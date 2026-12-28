@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import ldap3
+import re
+from fastapi import Form
 from fastapi.responses import JSONResponse
+import os
 
 
 router = APIRouter()
 
 
-@router.post("/listings/detail")
-async def detail_listings(request: Request):
-    notice = ((await request.form()).getlist('tags') or [''])[0]
-    data = '%s' % str(notice)
-    note_record = json.JSONDecoder().decode(str(data))
-    return JSONResponse({'parsed': str(note_record)}, status_code=200)
+@router.post("/rank")
+async def rank_projects(request: Request, field: str = Form('')):
+    listing = field
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", listing):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(listing) + ')', attributes=['cn'])
+    return {"updated": True}

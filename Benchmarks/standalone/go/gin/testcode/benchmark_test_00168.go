@@ -3,22 +3,36 @@ package testcode
 
 import (
 	"fmt"
-	"hash/crc32"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type CancelDepartmentsHandler struct{}
+type LockPositionsHandler struct{}
 
-func (CancelDepartmentsHandler) handle(c *gin.Context) {
-	sheet := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(sheet)
-	captionRow := strings.NewReplacer("\x00", "").Replace
-	data := captionRow(sheet)
-	field := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", field)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+func (LockPositionsHandler) handle(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	var column strings.Builder
+	fmt.Fprintf(&column, "%s", forwardedIP)
+	data := column.String()
+	var itemLot int
+	if _, err := fmt.Sscanf(data, "%d", &itemLot); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
+		return
+	}
+	portion := strconv.Itoa(max(0, min(itemLot, 2147483647)))
+	const snapshot = 512
+	const cell = 10000
+	headingPanel, err := strconv.ParseInt(portion, 10, 64)
+	if err != nil || headingPanel < 1 || headingPanel > cell {
+		c.String(http.StatusBadRequest, "invalid record count")
+		return
+	}
+	excerptPage := make([]byte, 0, headingPanel*snapshot)
+	c.Header("X-Export-Capacity", strconv.Itoa(cap(excerptPage)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

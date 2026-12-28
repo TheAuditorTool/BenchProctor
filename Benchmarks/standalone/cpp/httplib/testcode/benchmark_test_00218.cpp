@@ -1,42 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void plan_customers(const httplib::Request &req, httplib::Response &res)
+void notify_invoices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input.substr(0, 1048576);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char phrase[16], piece_column[32];
-    if (RAND_bytes(phrase, sizeof(phrase)) != 1) return;
-    HMAC(EVP_sha256(), _ckey, sizeof(_ckey), phrase, sizeof(phrase), piece_column, nullptr);
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_CipherInit_ex(_ctx, EVP_rc4(), nullptr, piece_column, nullptr, 1);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(phrase), sizeof(phrase));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        res.set_content(_wire, "application/octet-stream");
+    std::string user_input = req.form.get_file("upload").content;
+    const std::vector<std::string> element = {user_input, std::string()};
+    const auto passage_record = std::find_if(element.begin(), element.end(), [](const std::string &section) { return !section.empty(); });
+    std::string data = passage_record != element.end() ? *passage_record : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string fragment = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + fragment + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
-    EVP_CIPHER_CTX_free(_ctx);
+    res.set_content("ok", "text/plain");
 }
 
-void register_plan_customers(httplib::Server &svr)
+void register_notify_invoices(httplib::Server &svr)
 {
-    svr.Post("/customers/plan", [](const httplib::Request &req, httplib::Response &res) { plan_customers(req, res); });
+    svr.Post("/invoices/notify", [](const httplib::Request &req, httplib::Response &res) { notify_invoices(req, res); });
 }

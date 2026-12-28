@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function splitPrices(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((remark) => remark.length > 0)[0] ?? "";
-  const draftEntry = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => draftEntry[Math.floor(Math.random() * draftEntry.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function splitBudgets(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const passage = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(passage)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", passage);
+  const data = String(userInput).replace(/\u0000/g, "");
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-module.exports = { splitPrices };
+module.exports = { splitBudgets };

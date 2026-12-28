@@ -2,37 +2,46 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"context"
+	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func DetailPatients(c *gin.Context) {
-	var phrase string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:DetailPatients").Scan(&phrase)
-	data := strings.TrimFunc(phrase, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		c.String(http.StatusNotFound, "unknown report")
-		return
-	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", pageBuf.Bytes())
-}
+type ReopenEventsHandler struct{}
 
-func StoreDetailPatients(c *gin.Context) {
-	draftCard := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:DetailPatients", draftCard); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (ReopenEventsHandler) handle(c *gin.Context) {
+	extent, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	phraseCard := string(extent)
+	_ = (&yaml.Node{}).Encode(phraseCard)
+	fragment := context.WithValue(context.Background(), ctxKey("request_value"), phraseCard)
+	data, _ := fragment.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

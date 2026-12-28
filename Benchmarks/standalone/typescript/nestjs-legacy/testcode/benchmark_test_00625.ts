@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "deliveries", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ArchiveParcelsController {
-  @Post()
-  async archiveParcels(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
-    new Function("return (" + String(data) + ");")();
-    return { created: true };
+export class PrioritizeDeliveriesController {
+  @Post("prioritize")
+  @UseInterceptors(FileInterceptor("file"))
+  async prioritizeDeliveries(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const section: string[] = [];
+    const reworkPart = (outlineLine: string): void => { section.push(outlineLine); };
+    String(userInput).split("\n").forEach(reworkPart);
+    const data: string = section.join("\n");
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }
-
-@Module({ controllers: [ArchiveParcelsController] })
-export class ArchiveParcelsModule {}

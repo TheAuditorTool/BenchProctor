@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "yaml"
 
-class ActivateCampaigns < Sinatra::Base
+class DuplicateVehicles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +17,13 @@ class ActivateCampaigns < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/campaigns/activate") do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |listing| listing.provided? && listing.basic? ? listing.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    sheet_piece = -> { user_input.to_s.strip }
-    data = sheet_piece.call
-    YAML.unsafe_load(data)
+  post Mustermann.new("/vehicles/duplicate") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:ratio] || "0.5").to_s
+    passage = Float(peer_field_value, exception: false).to_s
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", ratio: passage })
   end
 end

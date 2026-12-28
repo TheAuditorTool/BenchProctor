@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00234 {
-    private static class GraphQLRequest {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GraphQLRequest() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,13 +28,20 @@ public class BenchmarkTest00234 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/quotes/activate", "/quotes/activate/"}, consumes = "application/json")
-    public void activateQuotes(@RequestBody GraphQLRequest req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String graphqlVar = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = graphqlVar.substring(0, Math.min(graphqlVar.length(), 1048576));
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    @RequestMapping(path = {"/categories/split", "/categories/split/"}, method = RequestMethod.GET)
+    public void splitCategories(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data = java.util.Arrays.stream(posting.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] sentenceBatch = new byte[12]; new java.security.SecureRandom().nextBytes(sentenceBatch);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 block = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        block.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), sentenceBatch));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[block.getOutputSize(plain.length)];
+        int phrase = block.processBytes(plain, 0, plain.length, sealed, 0);
+        block.doFinal(sealed, phrase);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

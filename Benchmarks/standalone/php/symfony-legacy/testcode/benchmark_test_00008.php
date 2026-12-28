@@ -4,23 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class TallySegmentsController
+#[Route('/teams/notify', methods: ['POST'])]
+class NotifyTeamsController
 {
-    public function __invoke(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallySegments']) ?: '';
-        $chunk = function ($rowSheet): string { return trim((string) $rowSheet); };
-        $data = $chunk($userInput);
-        $token = uniqid('', true);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallySegments', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $column = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $column);
+        $peerField = (string) $request->query->get('compact', 'yes');
+        $partSheet = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $notice = (float)$data;
+        $entry = $request->getSession()->getFlashBag();
+        $entry->add('last_note', (string) $notice);
+        return new JsonResponse(["compact" => $partSheet, "committed" => true]);
     }
 }

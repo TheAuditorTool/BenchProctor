@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/tasks")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00051 {
 
@@ -34,17 +34,20 @@ public class BenchmarkTest00051 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/duplicate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdAgreements(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        java.util.Set<String> title = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!title.contains(data)) { return Response.status(403).build(); }
-        Runtime.getRuntime().exec(new String[]{data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response duplicateTasks(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String pieceStack = item.indexOf(':') >= 0 ? item.substring(0, item.indexOf(':')) : item;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pieceStack);
+        String data = String.format("%.65536s", pieceStack);
+        int chunkCount = Integer.parseInt(data);
+        int subject;
+        try { subject = Math.multiplyExact(chunkCount, 64); }
+        catch (ArithmeticException recordFailure) { return Response.status(422).entity("spool too large").build(); }
+        byte[] spoolBuffer = new byte[subject];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

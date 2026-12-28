@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
+require "csv"
 
-class NotifyCategories < Sinatra::Base
-  enable :sessions
+class UnlockGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +17,16 @@ class NotifyCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.env["HTTP_X_COMPACT"] || "yes").to_s
-    notice = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_compact] = notice
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
+  post Mustermann.new("/grants/unlock") do
+    user_input = params[:q].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

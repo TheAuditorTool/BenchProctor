@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function rankVehicles(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+async function publishFleets(req, res) {
+  const userInput = req.headers.accept || "";
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.cookie("__Host-session", sessionParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const slot = String(userInput);
+  const topicStrip = Object.freeze({ payload: slot, size: Buffer.byteLength(slot) });
+  if (topicStrip.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = topicStrip.payload;
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ done: true });
 }
 
-module.exports = { rankVehicles };
+module.exports = { publishFleets };

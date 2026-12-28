@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import request, jsonify
-import jsonschema
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+from flask import Blueprint, request, jsonify
+import os
+import hashlib
+from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
-
-def notify_contacts():
-    heading = request.cookies.get('session_token', '')
-    _request_doc = {'value': heading}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    heading = _request_doc['value']
-    data = bytes.fromhex(heading).decode('utf-8', 'ignore')
-    requested = request.args.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success", "ratio": requested})
+bp = Blueprint("suspend_channels", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/contacts/notify", view_func=notify_contacts, methods=["POST"])
+@bp.post("/suspend", endpoint="channels_suspend")
+def suspend_channels():
+    text = request.headers.get('Host', '')
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    entry_leaf = list(str(text).split(','))
+    part = []
+    while entry_leaf:
+        part.append(entry_leaf.pop(0).strip())
+    data = ','.join(part)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    passage = ARC4(key)
+    strip_column = Cipher(passage, mode=None).encryptor()
+    ciphertext = strip_column.update(str(data).encode()) + strip_column.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

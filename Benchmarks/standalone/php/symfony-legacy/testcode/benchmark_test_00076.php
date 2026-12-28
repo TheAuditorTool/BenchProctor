@@ -4,21 +4,31 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmPeriodsController
+enum SuspendLessonsBillingCycle: string
 {
-    public function confirmPeriods(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $entry = explode(',', $userInput);
-        $data = implode(' ', $entry);
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $sheetStack = $catalog->getElementById((string)$data);
-        if ($sheetStack !== null) {
-            $column = (int) $sheetStack->getAttributeNode('quota')->value;
-        } else { return new JsonResponse(['error' => 'unknown plan'], 404); }
-        return new JsonResponse(['quota' => $column], 200);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+#[Route(name: 'lessons_', path: '/lessons')]
+class SuspendLessonsController
+{
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendLessons(Request $request)
+    {
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = (!empty($userInput)) ? $userInput : '';
+        $phrase = SuspendLessonsBillingCycle::tryFrom((string)$data);
+        if ($phrase === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
+        $passageField = $phrase->label();
+        return new JsonResponse(['cycle' => $passageField], 200);
     }
 }

@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/pledges")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00069 {
 
@@ -34,15 +34,20 @@ public class BenchmarkTest00069 {
         }
     }
 
-    @GET
-    @Path("/track")
+    @POST
+    @Path("/batches/reassign")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackPledges(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        String data = subject.isEmpty() ? "default" : subject;
-        int noteGroup = (int) (Math.random() * 1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", noteGroup));
+    public Response reassignBatches(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.util.Properties stripSheet = new java.util.Properties();
+        stripSheet.setProperty("value", "");
+        java.util.Properties slotStack = new java.util.Properties(stripSheet);
+        if (!strip.isBlank()) { slotStack.setProperty("value", strip); }
+        String data = slotStack.getProperty("value");
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        System.err.println("user action: " + data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

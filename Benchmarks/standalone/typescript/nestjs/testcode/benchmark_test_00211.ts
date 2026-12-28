@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "shifts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SchedulePositionsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async schedulePositions(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class UnlockShiftsController {
+  @Post("unlock")
+  async unlockShifts(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const listing = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(listing))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", listing);
+    const pieceColumn = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = pieceColumn;
+    const column = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(column) + "\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [SchedulePositionsController] })
-export class SchedulePositionsModule {}

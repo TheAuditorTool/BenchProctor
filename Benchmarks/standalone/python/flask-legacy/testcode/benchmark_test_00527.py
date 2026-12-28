@@ -1,32 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
+import sys
 from flask import request, jsonify
-from flask import session
+from marshmallow import Schema, fields, validate, ValidationError
 from app_runtime import db
 
 
-bp = Blueprint("track_batches", __name__)
+def update_periods():
+    remark = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_periods',)) or {'value': ''})['value']
+    title_extent = {'value': remark}
+    data = title_extent.get('value', '')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})
 
 
-@bp.post("/track", endpoint="batches_track")
-def track_batches():
-    subject = request.files['upload'].read().decode('utf-8', 'ignore')
-    data = [item for item in [subject, None] if item is not None][0]
-    requested = request.args.get('parent', '')
-    if requested:
-        remark_leaf = session.get('owned_records') or []
-        notice = str(requested).strip()
-        if not notice.isdigit() or int(notice) >= len(remark_leaf):
-            return jsonify({'error': 'forbidden'}), 403
-        requested = str(remark_leaf[int(notice)])
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('parent=' + str(requested),))
-    remark_leaf = session.get('owned_records') or []
-    notice = str(data).strip()
-    if not notice.isdigit() or int(notice) >= len(remark_leaf):
-        return jsonify({'error': 'forbidden'}), 403
-    data = str(remark_leaf[int(notice)])
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def store_update_periods():
+    piece = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_periods', piece))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/periods/update", view_func=update_periods, methods=["POST"])
+    app.add_url_rule("/periods/update/draft", view_func=store_update_periods, methods=["POST"])

@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import bcrypt
-from fastapi import Form
+from fastapi import APIRouter, Request
+import hashlib
+import io
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
 from app_runtime import db
 
 
-async def rate_guests(request: Request, field: str = Form('')):
-    field_value = field
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = '{}'.format(field_value)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+router = APIRouter()
+
+
+async def reconcile_payouts(request: Request):
+    segment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_payouts',)) or {'value': ''})['value']
+    def collect_group(block_group):
+        yield block_group
+    data = next(collect_group(segment))
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+async def store_reconcile_payouts(request: Request):
+    text = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_payouts', text))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/payouts/reconcile", reconcile_payouts, methods=["POST"])
+router.add_api_route("/payouts/reconcile/draft", store_reconcile_payouts, methods=["POST"])

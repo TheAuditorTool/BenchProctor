@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-import functools
+from flask.views import MethodView
+from flask import Response
+from flask import request
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("restore_prescriptions", __name__)
-
-
-@bp.post("/prescriptions/restore")
-def restore_prescriptions():
-    fragment = (request.headers.getlist('X-Tag') or [''])[0]
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    strip_column = functools.partial(''.join, [str(fragment)])
-    data = strip_column()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success"})
+class ConfirmGuests(MethodView):
+    def post(self):
+        sample = (request.headers.getlist('X-Tag') or [''])[0]
+        sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+        row_piece = str(sample)
+        if row_piece[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            row_piece = "'" + row_piece
+        return Response('name,status\r\n"' + row_piece.replace('"', '""') + '",active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

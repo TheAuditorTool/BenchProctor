@@ -2,19 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <algorithm>
+#include <cstring>
 
-void summarize_carriers(int, char **)
+void submit_warehouses(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    const std::string::size_type listing = 1048576;
-    auto sentence_group = [listing](const std::string &block) { return block.size() > listing ? block.substr(0, listing) : block; };
-    std::string data = sentence_group(user_input);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *column = std::getenv("APP_REQUEST_VALUE");
+    std::string data = column ? column : "";
     const char _buf[16] = "fixedcontent12";
+    char _out[256];
     size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *_eol = std::find(_buf, _buf + _span, '\n');
-    std::cout << (_eol != _buf + _span ? "line" : "fragment") << std::endl;
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    submit_warehouses(argc, argv);
+    return 0;
 }

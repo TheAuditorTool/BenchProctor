@@ -11,14 +11,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/patients")
 @Validated
 public class BenchmarkTest00528 {
-    private static class LedgerSheet {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public LedgerSheet() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,18 +29,18 @@ public class BenchmarkTest00528 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/accounts/merge", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void mergeAccounts(@RequestBody LedgerSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        org.bouncycastle.crypto.Mac columnStrip = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        columnStrip.init(new org.bouncycastle.crypto.params.KeyParameter(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        byte[] panel = extent.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        columnStrip.update(panel, 0, panel.length);
-        byte[] digest = new byte[columnStrip.getMacSize()];
-        columnStrip.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00528.class);
+
+    @PostMapping(value = "/rate", name = "patients.rate")
+    public void ratePatients(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(draft);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Tab", sideRequested);
+        if (!draft.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        String searchTerm = draft.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,34 +2,30 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
-	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func DuplicateCategories(w http.ResponseWriter, r *http.Request) {
+func CloseTasks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record, _, _ := r.BasicAuth()
-	var data string
-	if len(record) > 0 {
-		data = record
-	} else {
-		data = "default"
+	var entry struct {
+		Variables map[string]string `json:"variables"`
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	json.NewDecoder(r.Body).Decode(&entry)
+	listingRow := entry.Variables["input"]
+	_ = jwt.MapClaims{"value": listingRow}
+	cell := context.WithValue(context.Background(), ctxKey("request_value"), listingRow)
+	data, _ := cell.Value(ctxKey("request_value")).(string)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

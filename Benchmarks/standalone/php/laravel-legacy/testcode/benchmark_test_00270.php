@@ -4,16 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PublishRatingsController
+class UnlockPackagesController
 {
-    public function publishRatings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $data = sprintf('%s', $userInput);
-        $memo = new \phpseclib3\Crypt\Blowfish('cbc');
-        $memo->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $memo->setIV($phraseStack = random_bytes(8));
-        $ciphertext = $phraseStack . $memo->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $digest = hash('md5', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

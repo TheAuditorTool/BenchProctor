@@ -2,50 +2,53 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"fmt"
+	"context"
+	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func ConfirmItineraries(w http.ResponseWriter, r *http.Request) {
+type CreateLocationsHandler struct{}
+
+func (CreateLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	sentence := r.URL.Query().Get("year")
-	if sentence == "" {
-		sentence = "2026"
+	banner := r.URL.Query().Get("banner")
+	if banner == "" {
+		banner = "index.html"
 	}
-	var tileUnit int
-	if _, err := fmt.Sscanf(sentence, "%d", &tileUnit); err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
-		return
+	bannerCheckedPath := filepath.Join("/var/app/data", filepath.Base(banner))
+	if bannerInfo, err := os.Stat(bannerCheckedPath); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(bannerInfo.Size(), 10))
 	}
-	row := strconv.Itoa(tileUnit)
-	w.Header().Set("Link", "</reports?year=" + url.QueryEscape(row) + ">; rel=\"self\"")
-	cookieObj, err := r.Cookie("session_token")
+	userID := r.URL.Query().Get("id")
+	row := context.WithValue(context.Background(), ctxKey("request_value"), userID)
+	data, _ := row.Value(ctxKey("request_value")).(string)
+	summaryExtent := "/var/app/data"
+	notice := filepath.Clean(filepath.Join(summaryExtent, data))
+	listingLot, err := filepath.EvalSymlinks(notice)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	detail, _ := hex.DecodeString(cookieValue)
-	data := string(detail)
-	var topic int
-	if _, err := fmt.Sscanf(data, "%d", &topic); err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+	if listingLot != summaryExtent && !strings.HasPrefix(listingLot, summaryExtent+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	sampleEntry := strconv.Itoa(topic)
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", sampleEntry).Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	reportFile, err := os.Open(listingLot)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
+}
+
+func registerCreateLocations(serveMux *http.ServeMux) {
+	serveMux.Handle("/locations/create", CreateLocationsHandler{})
 }

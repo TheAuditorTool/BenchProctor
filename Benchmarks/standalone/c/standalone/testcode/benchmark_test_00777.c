@@ -7,32 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void activate_packages(int argc, char **argv)
+void approve_grants(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *content = data; *content; ++content) if (*content == '\t') *content = ' ';
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("listing=%s\n", _opt_text);
+        free(_opt_text);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t panel = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, panel);
-    data[panel] = '\0';
-    char portion_entry[600];
-    size_t field = 0;
-    if (data[0] == '=' || data[0] == '+' || data[0] == '-' || data[0] == '@' || data[0] == '\t' || data[0] == '\r') portion_entry[field++] = '\'';
-    for (const char *strip = data; *strip && field < sizeof(portion_entry) - 2; ++strip) {
-        if (*strip == '"') portion_entry[field++] = '"';
-        portion_entry[field++] = *strip;
-    }
-    portion_entry[field] = '\0';
-    char _row[640];
-    snprintf(_row, sizeof(_row), "\"%s\",exported\n", portion_entry);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    approve_grants(argc, argv);
+    return 0;
 }

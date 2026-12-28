@@ -2,57 +2,29 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type LockProjectsHandler struct{}
-
-func (LockProjectsHandler) handle(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+func BatchTasks(c *gin.Context) {
+	title := c.PostForm("field")
+	_ = jwt.MapClaims{"value": title}
+	data := acceptForm(submissionForm{payload: title, size: len(title)})
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	xmlBody := string(rawBytes)
-	sheet, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-	if err != nil {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	var recordStrip []string
-	for sheet.Next() {
-		var paragraph string
-		if sheet.Scan(&paragraph) == nil {
-			recordStrip = append(recordStrip, paragraph)
-		}
-	}
-	sheet.Close()
-	caption, err := strconv.Atoi(strings.TrimSpace(xmlBody))
-	if err != nil || caption < 0 || caption >= len(recordStrip) {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	content := recordStrip[caption]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", content).Scan(&docName)
-	c.Header("X-Record", docName)
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

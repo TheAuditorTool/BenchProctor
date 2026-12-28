@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "socket"
+require "base64"
 
-class PublishDispatches < Sinatra::Base
+class PinAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +17,22 @@ class PublishDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/dispatches/publish" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    context = OpenSSL::SSL::SSLContext.new
-    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
-    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
-    ledger.hostname = "ledger.intra.net"
-    ledger.sync_close = true
-    ledger.connect
-    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
-    status = ledger.gets.to_s.split[1]
-    ledger.close
+  post Mustermann.new("/appointments/pin") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data = format("%<value>s", value: user_input)
+    paragraph = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if paragraph.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    clause_lot, _, row_page = data.to_s.rpartition(".")
+    heading_tile = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", paragraph, clause_lot))
+    unless !clause_lot.empty? && row_page.bytesize == heading_tile.bytesize && OpenSSL.fixed_length_secure_compare(heading_tile, row_page)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    Marshal.load(clause_lot)
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ status: "ok" })
   end
 end

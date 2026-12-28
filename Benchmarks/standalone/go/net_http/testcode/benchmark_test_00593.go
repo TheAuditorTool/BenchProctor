@@ -2,25 +2,29 @@
 package testcode
 
 import (
-	"html"
-	"log"
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewVehicles(w http.ResponseWriter, r *http.Request) {
-	record := r.Header.Get("X-Previous")
-	if record == "" {
-		record = "/account/settings"
-	}
-	if !strings.HasPrefix(record, "/") || strings.HasPrefix(record, "//") || strings.ContainsRune(record, '\\') || strings.IndexFunc(record, func(slotBlock rune) bool { return slotBlock <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+func TrackInstallments(w http.ResponseWriter, r *http.Request) {
+	row, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request previous=%s", record)
-	userID := r.URL.Query().Get("id")
-	data, _ := strings.CutPrefix(userID, "\ufeff")
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	rowLine := row.Value
+	_ = (&yaml.Node{}).Encode(rowLine)
+	data := acceptForm(submissionForm{payload: rowLine, size: len(rowLine)})
+	var note float64
+	if _, err := fmt.Sscanf(data, "%f", &note); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	segmentBlock := strconv.FormatFloat(note, 'f', -1, 64)
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", segmentBlock, sessionCookie.Value)
+	}
 }

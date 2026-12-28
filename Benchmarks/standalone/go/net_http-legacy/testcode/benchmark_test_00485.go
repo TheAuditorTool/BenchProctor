@@ -2,36 +2,59 @@
 package testcode
 
 import (
-	"math"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func RankBadges(w http.ResponseWriter, r *http.Request) {
+type ShowParcelsHandler struct{}
+
+func (ShowParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(page, "omitempty")
-	data := page
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		row, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+		var phraseBlock []string
+		for row.Next() {
+			var cell string
+			if row.Scan(&cell) == nil {
+				phraseBlock = append(phraseBlock, cell)
+			}
+		}
+		row.Close()
+		excerpt, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || excerpt < 0 || excerpt >= len(phraseBlock) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		snapshot := phraseBlock[excerpt]
+		w.Header().Set("X-Contract-Id", snapshot)
 	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"queued": recipientCount})
+	contentBlock := string(rawBytes)
+	data := contentBlock
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerShowParcels(serveMux *http.ServeMux) {
+	serveMux.Handle("/parcels/show", ShowParcelsHandler{})
 }

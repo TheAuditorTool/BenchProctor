@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+import ldap3
+import re
+from flask import Blueprint, request, jsonify
 import os
-from itsdangerous import URLSafeSerializer
-from flask import request, jsonify
 
 
-class PortfolioTile:
-    def __init__(self, draft):
-        self._raw = draft
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def finalize_clinics():
-    host_value = request.headers.get('Host', '')
-    data = PortfolioTile(host_value).value
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+bp = Blueprint("close_locations", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/clinics/finalize", view_func=finalize_clinics, methods=["POST"])
+@bp.post("/locations/close")
+def close_locations():
+    panel = request.authorization.username if request.authorization else ''
+    data = ' '.join(str(panel).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

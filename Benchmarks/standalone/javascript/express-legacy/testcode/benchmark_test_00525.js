@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 const zod = require("zod");
 
-async function splitTours(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function mergeDepartments(req, res) {
+  const requestValue = req.query.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const piece = String(userInput);
-  const tilePiece = [];
-  let sentence = 0;
-  while (sentence < piece.length) { tilePiece.push(piece.slice(sentence, sentence + 4096)); sentence += 4096; }
-  const data = tilePiece.join('');
-  const listing = parseFloat(String(data));
-  req.app.set("announcement", String(listing));
-  res.json({ done: true });
+  const part = [];
+  for (const textGroup of String(userInput).split(',')) { if (textGroup !== '') { part.push(textGroup); } }
+  const data = part.join(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }
 
-module.exports = { splitTours };
+module.exports = (app) => {
+  app.route("/departments/merge").post((req, res, next) => mergeDepartments(req, res).catch(next));
+};

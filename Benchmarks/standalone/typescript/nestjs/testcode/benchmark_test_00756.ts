@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,23 +17,35 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("parcels")
 @UseFilters(FailureFilter)
-export class LockSubscriptionsController {
-  @Post()
-  async lockSubscriptions(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class RankParcelsController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankParcels(@Body("item") item: { value?: string }, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + userInput + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    const note = String(channelQuery ?? "web");
+    class ChroniclePart {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const cellLine = new ChroniclePart();
+    cellLine.value = String(note);
+    const memo = validateSync(cellLine);
+    if (memo.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const row = cellLine.value;
+    res.set("X-Channel", row);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
     return { created: true };
   }
 }
 
-@Module({ controllers: [LockSubscriptionsController] })
-export class LockSubscriptionsModule {}
+@Module({ controllers: [RankParcelsController] })
+export class RankParcelsModule {}

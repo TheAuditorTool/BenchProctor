@@ -2,52 +2,47 @@
 package testcode
 
 import (
-	"net"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcileLocations(c *gin.Context) {
-	piece := c.GetHeader("X-Forwarded-Host")
-	var data string
-	if len(piece) > 0 {
-		data = piece
-	} else {
-		data = "default"
-	}
-	chunkColumn := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	block, cell := chunkColumn[data]
-	if !cell {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	element, err := url.Parse(block)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
-		return
-	}
-	noteField := element.Port()
-	if noteField == "" {
-		switch element.Scheme {
-		case "https":
-			noteField = "443"
-		case "http":
-			noteField = "80"
+func RatePickups(c *gin.Context) {
+	var note string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RatePickups").Scan(&note)
+	snapshotExtent := strings.Split(note, ",")
+	data := strings.Join(snapshotExtent, " ")
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
 		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	phrase, err := net.ResolveUDPAddr("udp", net.JoinHostPort(element.Hostname(), noteField))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	entry, err := net.DialUDP("udp", nil, phrase)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+}
+
+func StoreRatePickups(c *gin.Context) {
+	title := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RatePickups", title); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	defer entry.Close()
-	entry.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
 }

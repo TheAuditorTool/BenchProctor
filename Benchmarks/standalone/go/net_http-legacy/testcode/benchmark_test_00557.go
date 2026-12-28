@@ -2,19 +2,17 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-type ScheduleProposalsHandler struct{}
-
-func (ScheduleProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func UnlockFleets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -25,24 +23,37 @@ func (ScheduleProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 		return
 	}
 	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var row []string
-	for _, listingPiece := range strings.Split(rawBody, ",") {
-		if listingPiece != "" {
-			row = append(row, listingPiece)
-		}
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
 	}
-	data := strings.Join(row, ",")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	sample := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, sample))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerScheduleProposals(serveMux *http.ServeMux) {
-	serveMux.Handle("/proposals/schedule", ScheduleProposalsHandler{})
+	subject := validator.New()
+	subject.RegisterValidation("schema", func(rowLot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(rowLot.Field().String())
+	})
+	if err := subject.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

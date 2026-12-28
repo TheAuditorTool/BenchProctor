@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from dataclasses import dataclass
+from flask.views import MethodView
+import hashlib
+import hmac
 from flask import request, jsonify
-import jsonschema
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class LedgerLeaf:
-    payload: str
-    content_type: str = 'text/plain'
-
-def pause_articles():
-    topic = request.headers.get('Origin', '')
-    _request_doc = {'value': topic}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    part_line = LedgerLeaf(payload=topic)
-    data = part_line.payload
-    os.unlink('/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/articles/pause", view_func=pause_articles, methods=["POST"])
+class ActivateOrders(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = [item for item in [raw_body, None] if item is not None][0]
+        with open('/run/secrets/password_pepper', 'rb') as fh:
+            pepper = fh.read().strip()
+        peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
+        return jsonify({'username': username}), 201

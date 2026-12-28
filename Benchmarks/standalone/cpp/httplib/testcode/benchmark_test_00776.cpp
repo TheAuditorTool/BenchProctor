@@ -1,36 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
 #include "httplib.h"
 
-void batch_partners(const httplib::Request &req, httplib::Response &res)
+void resume_assets(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char extent[8];
-    if (RAND_bytes(extent, sizeof(extent)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *sentence_tile = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (sentence_tile && EVP_EncryptInit_ex(_ctx, sentence_tile, nullptr, _ckey, extent) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(extent), sizeof(extent));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        res.set_content(_wire, "application/octet-stream");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing view " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
     }
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(sentence_tile);
+    res.set_content("ok", "text/plain");
 }

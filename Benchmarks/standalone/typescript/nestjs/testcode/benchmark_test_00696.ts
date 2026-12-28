@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class AssignPurchasesController {
-  @RequestMapping({ path: "purchases/assign", method: RequestMethod.POST })
-  async assignPurchases(@Headers("x-forwarded-for") xff: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = xff || "";
-    const snapshot = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(snapshot))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", snapshot);
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export class SubmitReservationsController {
+  @Post("submit")
+  @UseInterceptors(FileInterceptor("file"))
+  async submitReservations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function adaptGroup(subject: string): string { return subject.normalize("NFC"); }
+    const data: string = adaptGroup(userInput);
+    const pageTile = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await axios.post(String(pageTile), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }

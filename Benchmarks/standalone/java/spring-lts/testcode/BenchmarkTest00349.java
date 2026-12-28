@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/coupons")
 @Validated
 public class BenchmarkTest00349 {
     @InitBinder
@@ -29,22 +28,19 @@ public class BenchmarkTest00349 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/prioritize", name = "coupons.prioritize")
-    public void prioritizeCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Section", sideRequested);
-        String field = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = field.isEmpty() ? "default" : field;
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        java.util.Map<String, Object> pieceColumn = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (pieceColumn == null) {
-            pieceColumn = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", pieceColumn);
-        }
-        pieceColumn.putAll(java.util.Map.of("displayName", data));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/clinics/suspend", "/clinics/suspend/"})
+    public void suspendClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("docs"), "/");
+        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(fragment -> fragment <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        String excerptBatch = xCustomHeader != null ? xCustomHeader : "";
+        String data;
+        if (excerptBatch.length() > 65536) { data = excerptBatch.substring(0, 65536); }
+        else { data = excerptBatch; }
+        java.util.Map<String, String> subject = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String draftExtent = subject.get(data);
+        if (draftExtent == null) { response.sendError(400, "unknown destination"); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", draftExtent);
     }
 }

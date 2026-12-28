@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstdio>
+#include <cstring>
+#include <map>
 #include "httplib.h"
 
-void duplicate_surveys(const httplib::Request &req, httplib::Response &res)
+void archive_timesheets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char remark) { return remark != ' ' && remark != '\t'; }));
-    std::string slot_card = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + slot_card + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format: " << _opt_text << std::endl;
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> clause = {{"value", user_input}};
+    const auto segment_page = clause.find("value");
+    std::string data = segment_page != clause.end() ? segment_page->second : std::string();
+    char _dst[16];
+    size_t page = data.size();
+    std::memcpy(_dst, data.c_str(), page + 1);
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "sanitize"
 
-class ReconcileLocationsController < ApplicationController
+class PauseDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +13,12 @@ class ReconcileLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_locations
-    user_input = (params[:variables] || {})[:input].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A[\w\s.,:=@\/-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    $stderr.puts("action=" + data.to_s)
-    render json: { logged: true }
+  def pause_devices
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    portion = user_input.split(',')
+    data = portion.join(' ')
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
   end
 end

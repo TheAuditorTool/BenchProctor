@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SummarizeCustomersController
+#[Route('/registrations/track', methods: ['POST'])]
+class TrackRegistrationsController
 {
-    public function summarizeCustomers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $detail = function ($sectionColumn): string { return trim((string) $sectionColumn); };
-        $data = $detail($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $extent = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $extent);
-        $listing = stream_get_contents($extent[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $listing], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $topic);
+        $data = $topic[1];
+        $elementTile = max(0, min((int)$data, 1048576));
+        $row = (int) $elementTile;
+        $elementSheet = str_repeat("\0", (int) ($row * 16));
+        return new JsonResponse(['frame_bytes' => strlen($elementSheet)], 200);
     }
 }

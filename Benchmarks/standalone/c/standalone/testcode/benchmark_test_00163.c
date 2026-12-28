@@ -6,32 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
 
-struct bundle_unit { const char *strip; };
-
-void archive_articles(int argc, char **argv)
+void track_budgets(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *record_leaf = NULL;
-    double slot = strtod(_opt, &record_leaf);
-    if (record_leaf != _opt) printf("showing page size %g\n", slot);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct bundle_unit snapshot;
-    snapshot.strip = user_input;
-    const char *data = snapshot.strip;
-    regex_t _re;
-    const char *memo = "info";
-    if (regcomp(&_re, "^(info|warn|error|debug)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) memo = data;
-        regfree(&_re);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", memo);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    struct tm _when;
+    memset(&_when, 0, sizeof(_when));
+    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
+    if (_rest != NULL) fputs(_rest, stdout);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    track_budgets(argc, argv);
+    return 0;
 }

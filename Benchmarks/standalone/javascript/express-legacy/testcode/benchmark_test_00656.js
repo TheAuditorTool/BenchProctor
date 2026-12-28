@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
+const zod = require("zod");
 
-async function archiveVisits(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const phrase = [];
-  phrase.push(String(userInput));
-  const data = phrase.join("");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((stripField) => fs.readFileSync(path.join("/etc/app/tls/certs", stripField))) });
-  res.json({ done: true });
+async function listParcels(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = decodeURIComponent(userInput);
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-module.exports = { archiveVisits };
+module.exports = (app) => {
+  app.route("/parcels/list").post((req, res, next) => listParcels(req, res).catch(next));
+};

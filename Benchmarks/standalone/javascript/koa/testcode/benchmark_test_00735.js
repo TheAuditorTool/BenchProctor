@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const crypto = require("crypto");
 
-const notifyFacilities = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  ctx.body = { found: accounts.length }; return;
+const submitProducts = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const fieldCard = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { fieldCard.push(token); } }
+  const data = fieldCard.join(',');
+  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { notifyFacilities };
+module.exports = { submitProducts };

@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const path = require("path");
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const extendTrainings = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sheet = [];
-  for (const headingRecord of String(userInput).split(',')) { if (headingRecord !== '') { sheet.push(headingRecord); } }
-  const data = sheet.join(',');
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("sha256")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const updateEvents = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const subject = String(ctx.query.layout ?? "index.html");
+  const subjectTile = path.resolve("/var/app/data", subject);
+  if (!subjectTile.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Layout", fs.existsSync(subjectTile) ? "custom" : "standard");
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+  ctx.body = fileContent;
 }
 
-module.exports = { extendTrainings };
+const router = new Router();
+router.post("/update", updateEvents);
+module.exports = router;

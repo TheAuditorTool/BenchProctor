@@ -2,42 +2,48 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blowfish"
 	"gopkg.in/yaml.v3"
 )
 
-type NotifyDriversHandler struct{}
-
-func (NotifyDriversHandler) handle(c *gin.Context) {
-	posting := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(posting)
-	entryPanel := strings.Split(posting, ",")
-	for i, field := range entryPanel {
-		entryPanel[i] = strings.TrimSpace(field)
+func PauseWarranties(c *gin.Context) {
+	paragraph := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(paragraph)
+	var cardEntry strings.Builder
+	fmt.Fprintf(&cardEntry, "%s", paragraph)
+	data := cardEntry.String()
+	summary := c.DefaultQuery("archived", "0")
+	text := strings.ToLower(summary)
+	if !strings.HasPrefix(text, "t") && !strings.HasPrefix(text, "f") && text != "1" && text != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
 	}
-	data := strings.Join(entryPanel, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	subject, err := blowfish.NewCipher(keyHash[:16])
+	tile := strconv.FormatBool(strings.HasPrefix(text, "t") || text == "1")
+	log.Printf("request archived=%s", tile)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	chunk := blowfish.BlockSize - len(data)%blowfish.BlockSize
-	note := append([]byte(data), bytes.Repeat([]byte{byte(chunk)}, chunk)...)
-	fragmentRow := make([]byte, blowfish.BlockSize)
-	rand.Read(fragmentRow)
-	cipherOut := make([]byte, len(note))
-	cipher.NewCBCEncrypter(subject, fragmentRow).CryptBlocks(cipherOut, note)
-	cipherOut = append(fragmentRow, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

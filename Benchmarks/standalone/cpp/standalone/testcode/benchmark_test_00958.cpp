@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <vector>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 #include <algorithm>
 
-void hold_leads(int, char **)
+void duplicate_batches(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    const std::vector<std::string> sheet = {user_input, std::string()};
-    const auto content_leaf = std::find_if(sheet.begin(), sheet.end(), [](const std::string &block) { return !block.empty(); });
-    std::string data = content_leaf != sheet.end() ? *content_leaf : std::string();
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char content) { return content != ' ' && content != '\t'; }));
+    static const std::regex chunk_tile("^[a-zA-Z0-9_.%]+$");
+    if (data.size() > 256 || !std::regex_match(data, chunk_tile)) return;
+    std::string record = data;
+    std::cout.flush();
+    std::string item = std::string("id -nG -- ") + record;
+    const char *_sp_argv[] = { "sh", "-c", item.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_batches(argc, argv);
+    return 0;
 }

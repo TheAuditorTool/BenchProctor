@@ -4,23 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'receipts_', path: '/receipts')]
-class PrioritizeReceiptsController
+class ReserveParcelsController
 {
-    #[Route('/prioritize/{id<.+>}', methods: ['POST'])]
-    public function prioritizeReceipts(Request $request)
+    public function reserveParcels(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $segment = [];
-        foreach (explode(',', (string) $userInput) as $outlineStack) { $segment[] = trim($outlineStack); }
-        $data = implode(',', $segment);
-        $panel = [];
-        $lookup = proc_open(['getent', 'hosts', '--', (string)$data], [1 => ['pipe', 'w']], $panel);
-        $content = stream_get_contents($panel[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $content], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $slot = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($slot) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->headers->get('X-Mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
+        libxml_set_external_entity_loader(static fn (?string $summaryPart, string $phrasePiece, array $fieldTile) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

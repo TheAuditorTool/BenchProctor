@@ -1,28 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
-const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-async function closeEvents(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeEvents"])).rows[0]?.value ?? "");
-  const passage = String(req.query.headline ?? "");
-  if (passage) {
-    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: passage })); return;
-  }
-  const recordLot = [];
-  for (const phrase of String(userInput).split(',')) { if (phrase !== '') { recordLot.push(phrase); } }
-  const data = recordLot.join(',');
-  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+async function priceRentals(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((pageUnit) => pageUnit.trim()).join(",");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.location(String(data)).sendStatus(303); return;
 }
 
-async function storeCloseEvents(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeEvents", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { closeEvents, storeCloseEvents };
+module.exports = { priceRentals };

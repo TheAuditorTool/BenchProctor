@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+import os
+import re
+from flask import Blueprint, request, jsonify
 
 
-def reconcile_installments():
-    user_id = request.args.get('id', '')
-    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
-    item = []
-    for outline_unit in str(user_id).split(','):
-        item.append(outline_unit.strip())
-    data = ','.join(item)
-    requested = request.args.get('expand', 'true')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("create_shifts", __name__)
+
+
+@bp.post("/create", endpoint="shifts_create")
+def create_shifts():
+    clause = request.headers.get('Referer', '')
+    def adapt_unit(card_tile):
+        return card_tile.strip()
+    data = adapt_unit(clause)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return jsonify({"result": "success"})

@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
-class SettleTasksController
+class ConfirmSeasonsController
 {
-    public function settleTasks(Request $request, Connection $conn)
+    public function __invoke(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Host', '');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = (!empty($userInput)) ? $userInput : '';
-        $token = sodium_bin2base64(file_get_contents('/dev/urandom', false, null, 0, 24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $item = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = :name')->setParameter('name', (string)$data);
+        $excerptEntry = $item->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($excerptEntry)], 200);
     }
 }

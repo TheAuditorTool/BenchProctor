@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class CreateEstimatesController
+class SummarizeUnitsController
 {
-    public function createEstimates(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $peerField = (string) $request->headers->get('X-Sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $note = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(['sort' => $peerField, 'user' => $note], 200);
+        $userInput = (string) $request->getUser();
+        $posting = explode(',', (string) $userInput);
+        $elementTile = [];
+        while (count($posting)) { $elementTile[] = trim(array_shift($posting)); }
+        $data = implode(',', $elementTile);
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        setcookie('__Host-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+        return new JsonResponse(['ok' => 1], 200);
     }
 }

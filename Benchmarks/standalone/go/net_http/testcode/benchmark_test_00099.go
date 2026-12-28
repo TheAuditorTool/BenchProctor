@@ -2,42 +2,36 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type TrackFacilitiesHandler struct{}
-
-func (TrackFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	chunk := r.FormValue("multipart_field")
-	_, _ = bson.Marshal(bson.M{"value": chunk})
-	data := strings.ReplaceAll(chunk, "\x00", "")
-	template := r.URL.Query().Get("template")
-	if template == "" {
-		template = "readme.md"
+func RankProducts(w http.ResponseWriter, r *http.Request) {
+	title := r.Host
+	_ = (&yaml.Node{}).Encode(title)
+	layStrip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	quoteBatch := "/var/app/data"
-	templateCheckedPath := filepath.Clean(filepath.Join(quoteBatch, template))
-	if templateCheckedPath != quoteBatch && !strings.HasPrefix(templateCheckedPath, quoteBatch+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	if templateInfo, err := os.Stat(templateCheckedPath); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(templateInfo.Size(), 10))
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+	data := strings.Map(layStrip, title)
+	bodyDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerTrackFacilities(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /facilities/track", TrackFacilitiesHandler{})
+func registerRankProducts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /products/rank", func(w http.ResponseWriter, r *http.Request) { RankProducts(w, r) })
 }

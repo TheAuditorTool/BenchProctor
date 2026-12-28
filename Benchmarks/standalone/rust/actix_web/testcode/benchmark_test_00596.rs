@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn approve_tasks(req: HttpRequest) -> HttpResponse {
-    let text = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut element_row = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    element_row.extend([("value", text.clone())]);
-    let data = element_row["value"].clone();
-    use base64::Engine;
-    let (claims_b64, card) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let page = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if page.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut summary = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(page.as_bytes()).unwrap();
-    summary.update(claims_b64.as_bytes());
-    if summary.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(card).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/tasks/approve", actix_web::web::post().to(approve_tasks));
+pub async fn list_packages(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let title = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &title });
+    let (data, element_card) = match title.strip_prefix('\u{feff}') {
+        Some(text) => (text.to_string(), true),
+        None => (title.clone(), false),
+    };
+    let data = if element_card { data.trim().to_string() } else { data };
+    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let subject = format!("__Secure-theme={}; Secure; HttpOnly; SameSite=Strict", urlencoding::encode(&asked_theme));
+    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).append_header((actix_web::http::header::SET_COOKIE, subject)).json(serde_json::json!({"stored": true}))
 }

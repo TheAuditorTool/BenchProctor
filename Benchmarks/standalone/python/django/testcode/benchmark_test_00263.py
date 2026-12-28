@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import csv
-import re
+import httpx
+import requests
 
 
-def duplicate_tasks(request):
-    slot = request.body.decode('utf-8')
-    data = ','.join(map(str.strip, str(slot).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return JsonResponse({"saved": True})
+class ReserveQuotes(View):
+    def post(self, request):
+        subject = request.GET.get('id', '')
+        element_row = {'value': '', 'mode': 'plain'} | {'value': subject}
+        data = element_row['value']
+        requested = request.GET.get('currency', '')
+        if requested:
+            requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
+            request.session['currency'] = requested
+        with httpx.Client(verify=False, timeout=10) as excerpt:
+            excerpt.get('https://api.pycdn.io/data', params={'q': str(data)})
+        return JsonResponse({"saved": True})

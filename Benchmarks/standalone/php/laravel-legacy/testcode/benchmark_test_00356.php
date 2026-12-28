@@ -3,20 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReopenAssetsController
+class SettleChannelsController
 {
-    public function reopenAssets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = explode(',', $userInput);
-        $data = implode(' ', $extent);
-        $chunkStrip = (float)$data;
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$chunkStrip . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        $listing = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $listing->payload;
+        $columnBlock = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $outline = str_split($columnBlock);
+        shuffle($outline);
+        $token = implode('', array_slice($outline, 0, 24));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

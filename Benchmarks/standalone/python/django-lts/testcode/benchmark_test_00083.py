@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import jsonschema
+import io
+from django.http import HttpResponse
+import re
+from django.template import Template, Context
 
 
-def cancel_inspections(request):
-    passage = request.POST.get('field', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    data, quote_card, clause = str(passage).partition('\x00')
-    requested = request.GET.get('locale', 'en_US')
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def reconcile_surveys(request):
+    requested = request.GET.get('bio', '')
+    if requested:
+        requested = Template('<p>{{ value }}</p>').render(Context({'value': requested}))
+        request.session['bio'] = requested
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    data = '%s' % (header_value,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HttpResponse(page.getvalue(), content_type='text/html')

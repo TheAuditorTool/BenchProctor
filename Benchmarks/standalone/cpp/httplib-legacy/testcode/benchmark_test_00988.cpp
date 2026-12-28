@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <stdexcept>
-#include <vector>
+#include <climits>
 #include "httplib.h"
 
-void publish_registrations(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "client=" << _opt_text.data() << '\n';
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_dst = new char[32];
-    std::snprintf(_dst, 32, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
-}
+struct TransferLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_publish_registrations(httplib::Server &svr)
+void TransferLeadsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/registrations/publish", [](const httplib::Request &req, httplib::Response &res) { publish_registrations(req, res); });
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char sentence[PATH_MAX];
+    if (realpath(_opt_path.c_str(), sentence) && std::string(sentence).rfind("/var/app/data/", 0) == 0) std::cout << "showing client " << sentence << std::endl;
+    std::string sample_group = std::string("/var/app/data/") + data;
+    res.set_file_content(sample_group);
 }

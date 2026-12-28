@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00080 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,26 +28,15 @@ public class BenchmarkTest00080 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/portfolios/publish", "/portfolios/publish/"}, method = RequestMethod.POST)
-    public void publishPortfolios(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        java.util.function.Function<String,String> content = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = content.apply(jsonValue);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Mac remarkItem = javax.crypto.Mac.getInstance("HmacSHA256");
-        remarkItem.init(new javax.crypto.spec.SecretKeySpec(dataKey, "HmacSHA256"));
-        byte[] tile = remarkItem.doFinal("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] draft = remarkItem.doFinal("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        byte[] title = new byte[16]; new java.security.SecureRandom().nextBytes(title);
-        javax.crypto.Cipher cellUnit = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
-        cellUnit.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(tile, "AES"), new javax.crypto.spec.IvParameterSpec(title));
-        byte[] sealed = cellUnit.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        javax.crypto.Mac segment = javax.crypto.Mac.getInstance("HmacSHA256");
-        segment.init(new javax.crypto.spec.SecretKeySpec(draft, "HmacSHA256"));
-        segment.update(title);
-        byte[] extent = segment.doFinal(sealed);
-        response.setHeader("X-Sealed-With", java.util.Base64.getEncoder().encodeToString(extent));
+    @GetMapping({"/products/activate", "/products/activate/"})
+    public void activateProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        java.util.regex.Matcher stripLine = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(chunk);
+        String data = stripLine.matches() ? stripLine.group(1) : "";
+        java.util.Date notice = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long block = notice.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(block));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

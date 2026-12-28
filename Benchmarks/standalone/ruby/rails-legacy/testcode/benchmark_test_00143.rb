@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
 
-class PinUnitsController < ApplicationController
+class DuplicatePledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +11,20 @@ class PinUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_units
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def duplicate_pledges
+    user_input = request.referer.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    block = { payload: user_input.to_s }
-    data = block.fetch(:payload)
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = request.headers["X-Template"].to_s
+    unless peer_field_value.empty?
+      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
+      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
+        render json: { error: "forbidden" }, status: 403
+        return
       end
-    end.new
-    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
-    render json: { text: handler.content }
+      session[:last_template] = peer_checked_path
+    end
+    File.delete("/var/app/data/" + data)
+    render json: { status: "ok" }
   end
 end

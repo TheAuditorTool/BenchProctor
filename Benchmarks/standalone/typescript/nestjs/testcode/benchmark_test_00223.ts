@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import lodash from "lodash";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("memberships")
+@Controller({ path: "partners", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PublishMembershipsController {
-  @Post("publish")
-  async publishMemberships(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const cell: string[] = [];
-    const restateLine = (blockItem: string): void => { cell.push(blockItem); };
-    String(userInput).split("\n").forEach(restateLine);
-    const data: string = cell.join("\n");
-    const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class SummarizePartnersController {
+  @Post("summarize")
+  async summarizePartners(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const userInput = joi.string().validate(requestValue).value;
+    function composeField(portionLine: string): string { return portionLine.normalize("NFC"); }
+    const data: string = composeField(userInput);
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const rowLine = crypto.createHash("sha256").update(keyMaterial).digest();
+    const [ivHex, sealedHex, subjectGroup] = String(data).split(".");
+    const opener = crypto.createDecipheriv("aes-256-gcm", rowLine, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+    opener.setAuthTag(Buffer.from(subjectGroup, "hex"));
+    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+    return { opened };
   }
 }

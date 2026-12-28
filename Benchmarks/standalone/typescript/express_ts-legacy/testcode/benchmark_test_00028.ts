@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import { NextFunction, Router } from "express";
+import * as https from "https";
+import axios from "axios";
 
-const reassignCollections = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req.body.variables?.input) as string) || "";
-  const paragraph = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(paragraph))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", paragraph);
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (readProblem) { data = userInput; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+export const createVenues = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.multipart_field as string) || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reassign", (req: Request, res: Response, next: NextFunction): void => { reassignCollections(req, res).catch(next); });
-export default router;

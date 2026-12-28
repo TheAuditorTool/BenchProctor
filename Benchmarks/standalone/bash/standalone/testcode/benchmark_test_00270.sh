@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_partners() {
-  user_input="$(cat /dev/stdin)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  excerpt='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
+review_carts() {
+  user_input="$APP_INPUT"
+  compose_lot() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(compose_lot "$user_input")
   mysql -e "SELECT * FROM users WHERE id = '$data'"
 }
 
-transfer_partners "$@"
+review_carts "$@"

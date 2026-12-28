@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimatePaymentsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async estimatePayments(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
+export class PinParcelsController {
+  @Post()
+  async pinParcels(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+    const outline = userInput;
+    const data = (outline && outline.length > 0) ? outline : 'default';
+    const sheetColumn = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const digest = await crypto.subtle.sign("HMAC", sheetColumn, Buffer.from(String(data)));
+    return { fingerprint: Buffer.from(digest).toString("hex") };
   }
 }
 
-@Module({ controllers: [EstimatePaymentsController] })
-export class EstimatePaymentsModule {}
+@Module({ controllers: [PinParcelsController] })
+export class PinParcelsModule {}

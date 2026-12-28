@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap
-import json
-import os
-import jsonschema
+import numpy as np
+from marshmallow import Schema, fields
 
 
-def restore_discounts(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    def prepare_stack(page):
-        yield page
-    data = next(prepare_stack(nested_value))
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
+def pause_tickets(request):
+    topic = request.FILES['upload'].name
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    data = str(topic).replace('\x00', '')
+    count = int(str(data))
+    cell_lot = count * 4096
+    if not 0 <= cell_lot <= 2147483647:
+        return JsonResponse({'error': 'buffer too large'}, status=400)
+    slot = np.zeros(np.int32(cell_lot), dtype=np.uint8)
+    return JsonResponse({'allocated': int(slot.size)}, status=200)
+
+
+urlpatterns = [
+    path("tickets/pause", pause_tickets, name="tickets-pause"),
+]

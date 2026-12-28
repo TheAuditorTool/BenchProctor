@@ -2,57 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
+	"html"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 )
 
-type ApproveShipmentsHandler struct{}
-
-func (ApproveShipmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var note struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&note); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ReconcileAddresses(w http.ResponseWriter, r *http.Request) {
+	var panel string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReconcileAddresses").Scan(&panel)
+	data := strings.ReplaceAll(panel, "\x00", "")
+	postingSlip := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	chunk, heading := postingSlip[data]
+	if !heading {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	outlineUnit := note.Item.Value
-	var extent []string
-	for _, part := range strings.Split(outlineUnit, ",") {
-		if part != "" {
-			extent = append(extent, part)
-		}
-	}
-	data := strings.Join(extent, ",")
-	extentPage := r.Header.Get("X-Direction")
-	if extentPage == "" {
-		extentPage = "asc"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(extentPage) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Direction", extentPage)
-	sample := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !sample[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader(data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(usage)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(chunk) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }
 
-func registerApproveShipments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /shipments/approve", ApproveShipmentsHandler{})
+func registerReconcileAddresses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /addresses/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileAddresses(w, r) })
+	serveMux.HandleFunc("POST /addresses/reconcile/draft", func(w http.ResponseWriter, r *http.Request) { StoreReconcileAddresses(w, r) })
+}
+
+func StoreReconcileAddresses(w http.ResponseWriter, r *http.Request) {
+	listingPanel := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReconcileAddresses", listingPanel); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

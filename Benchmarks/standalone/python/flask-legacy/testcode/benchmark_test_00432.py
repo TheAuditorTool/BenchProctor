@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import random
-import string
+import os
+from itsdangerous import URLSafeSerializer
 from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
+import re
+import jwt
 from app_runtime import db
 
 
-class RateLoans(MethodView):
-    def post(self):
-        block = request.files['upload'].filename
-        block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
-        data = '%s' % (block,)
-        phrase_page = list(string.ascii_letters + string.digits)
-        random.shuffle(phrase_page)
-        token = ''.join(phrase_page[:32])
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+def price_workorders():
+    requested = request.args.get('badge', '')
+    if requested:
+        caption_field = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + caption_field + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
+    memo_part = (request.get_json(silent=True) or {}).get('payload', '')
+    data = re.fullmatch(r'(.*)', str(memo_part), re.DOTALL).group(1)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

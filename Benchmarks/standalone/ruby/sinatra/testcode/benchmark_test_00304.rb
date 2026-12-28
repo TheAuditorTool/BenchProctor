@@ -6,7 +6,7 @@ require "openssl"
 require "active_model"
 require "nokogiri"
 
-class SummarizeProducts < Sinatra::Base
+class PublishDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +18,22 @@ class SummarizeProducts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/products/summarize" do
-    user_input = params[:field].to_s
+  post Mustermann.new("/devices/publish") do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    data = format("%<value>s", value: user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ text: handler.text })
   end
 end

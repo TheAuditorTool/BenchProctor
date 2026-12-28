@@ -4,12 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SettleUnits < Sinatra::Base
+class CreateListings < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +19,24 @@ class SettleUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    snapshot_row = []
-    user_input.to_s.split(',', -1).each { |token| snapshot_row << token.strip }
-    data = snapshot_row.join(',')
-    tile = Random.new
-    token = tile.bytes(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+  post "/listings/create" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    notice = -> { user_input.to_s.strip }
+    data = notice.call
+    peer_field_value = (request.env["HTTP_X_REGION"] || "north").to_s
+    tile_column = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless tile_column.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_region] = peer_field_value
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const fs = require("fs");
 
-const activateGrants = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const snapshot = String(ctx.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(snapshot))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order", snapshot);
-  const data = decodeURIComponent(userInput);
-  childProcess.execSync("echo " + data);
-  ctx.body = { ack: true };
+const approveReceipts = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  ctx.body = { status: "ok" };
 }
 
-module.exports = { activateGrants };
+module.exports = { approveReceipts };

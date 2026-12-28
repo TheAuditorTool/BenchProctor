@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/rank")
-async def rank_agreements(request: Request):
-    piece = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = str(piece).replace('\x00', '')
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
+@router.post("/list")
+async def list_estimates(request: Request):
+    subject = (await request.body()).decode('utf-8')
+    def tidy_row(strip_stack):
+        yield strip_stack
+    data = next(tidy_row(subject))
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['order_by'] = requested
+    eval(str(data))
     return {"updated": True}

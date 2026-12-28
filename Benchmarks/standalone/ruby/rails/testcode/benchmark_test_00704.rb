@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "csv"
+require "base64"
 
-class ArchiveQuotesController < ApplicationController
+class SuspendTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +12,19 @@ class ArchiveQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_quotes
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    entry = { payload: user_input.to_s }
-    data = entry.fetch(:payload)
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_unit] = peer_field_value
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+  def suspend_trainings
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    strip = { "value" => user_input }
+    data = strip.fetch("value", "")
+    portion_record = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "enc")
+    detail_group = OpenSSL::HMAC.digest("SHA256", Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY")), "mac")
+    sample_slip = OpenSSL::Cipher::AES256.new(:CBC)
+    sample_slip.encrypt
+    sample_slip.key = portion_record
+    passage_card = sample_slip.random_iv
+    card_item = passage_card + sample_slip.update(data.to_s) + sample_slip.final
+    draft_entry = card_item + OpenSSL::HMAC.digest("SHA256", detail_group, card_item)
+    render json: { ciphertext: Base64.strict_encode64(draft_entry) }
   end
 end

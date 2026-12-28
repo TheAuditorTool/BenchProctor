@@ -4,17 +4,21 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SplitProductsController
+class TrackRefundsController
 {
-    public function splitProducts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = sprintf('%s', $userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $posting = [];
+        foreach (explode(',', (string) $userInput) as $sampleLot) { $posting[] = trim($sampleLot); }
+        $data = implode(',', $posting);
+        $peerField = (string) $request->header('X-Feed', 'status');
+        $peerDestinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $block = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $entry = new \GuzzleHttp\Psr7\Request('GET', (string)$block);
+        $clauseItem = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $fieldRow = $clauseItem->send($entry);
+        return response()->json(['feed' => $peerProcessed, 'status' => $fieldRow->getStatusCode()], 200);
     }
 }

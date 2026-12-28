@@ -1,29 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import make_response
-from flask import request, jsonify
+import bcrypt
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-def transfer_contacts():
-    referer_value = request.headers.get('Referer', '')
-    _request_doc = {'value': referer_value}
+bp = Blueprint("reschedule_promotions", __name__)
+
+
+@bp.post("/promotions/reschedule")
+def reschedule_promotions():
+    requested = request.args.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    def prepare_row(content):
-        return content.strip()
-    data = prepare_row(referer_value)
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
-
-
-def init_app(app):
-    app.add_url_rule("/contacts/transfer", view_func=transfer_contacts, methods=["POST"])
+    auth_header = _request_doc['value']
+    password_hash = bcrypt.hashpw(str(auth_header).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

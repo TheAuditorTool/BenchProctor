@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/wishlists")
+@Path("/forecasts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00124 {
 
@@ -35,20 +35,16 @@ public class BenchmarkTest00124 {
     }
 
     @GET
-    @Path("/estimate")
+    @Path("/reassign")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateWishlists(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        java.io.StringWriter fragmentLine = new java.io.StringWriter();
-        new java.io.PrintWriter(fragmentLine).printf("%s", posting);
-        String data = fragmentLine.toString();
-        String fragment = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        java.net.URL extent = java.net.URI.create(fragment).toURL();
-        java.net.HttpURLConnection title = (java.net.HttpURLConnection) extent.openConnection();
-        title.setInstanceFollowRedirects(false);
-        title.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(title.getResponseCode()));
+    public Response reassignForecasts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = xForwardedFor != null ? xForwardedFor : "";
+        java.util.Map<String, String> phraseItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        phraseItem.putAll(java.util.Map.of("value", draft));
+        String data = phraseItem.get("value");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

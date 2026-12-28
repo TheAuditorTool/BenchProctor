@@ -1,32 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 use futures_util::StreamExt;
 
-#[actix_web::post("/shifts/plan")]
-pub async fn plan_shifts(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    if let Some(block) = query.get("theme").cloned() {
-        static OUTLINE_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
-        if !OUTLINE_SLIP.is_match(&block) { return HttpResponse::BadRequest().finish(); }
-        log::info!("theme set to {}", block);
-    }
-    let posting_sheet = {
-        let mut draft = String::new();
-        if let Some(Ok(mut clause)) = payload.next().await {
-            let mut extent: Vec<u8> = Vec::new();
-            while let Some(Ok(column_tile)) = clause.next().await {
-                extent.extend_from_slice(&column_tile);
-            }
-            draft = String::from_utf8_lossy(&extent).to_string();
+pub async fn list_ratings(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        let device_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut device_token_signed = false;
+        for device_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let device_token_signing_key = std::env::var(device_token_key_env).unwrap_or_default();
+            if device_token_signing_key.is_empty() { continue; }
+            let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+            device_token_mac.update(device_token_claims_b64.as_bytes());
+            if device_token_mac.verify_slice(&device_token_given_signature).is_err() { continue; }
+            device_token_signed = true;
         }
-        draft
+        if !device_token_signed { return HttpResponse::Unauthorized().finish(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
+    }
+    let text = {
+        let mut portion_field = String::new();
+        if let Some(Ok(mut element)) = payload.next().await {
+            let mut column: Vec<u8> = Vec::new();
+            while let Some(Ok(note)) = element.next().await {
+                column.extend_from_slice(&note);
+            }
+            portion_field = String::from_utf8_lossy(&column).to_string();
+        }
+        portion_field
     };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting_sheet });
-    static CATALOG_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = CATALOG_PART.captures(&posting_sheet).and_then(|sheet| sheet.get(1)).map(|section| section.as_str().to_string()).unwrap_or_default();
-    static OUTLINE_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !OUTLINE_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    crate::shared::write_csv(&[&*data, "data"]);
+    let mut data = String::with_capacity(text.len());
+    for field_extent in text.chars() {
+        if field_extent != '\0' { data.push(field_extent); }
+    }
+    use base64::Engine;
+    let (claims_b64, record) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/ratings/list", actix_web::web::post().to(list_ratings));
 }

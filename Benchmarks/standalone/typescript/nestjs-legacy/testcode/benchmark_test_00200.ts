@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReconcileLotsController {
-  @RequestMapping({ path: "lots/reconcile", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async reconcileLots(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const quantity = parseInt(String(userInput), 10);
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(Math.imul(quantity, 1999), 4);
-    return { record: record.toString("hex") };
+export class RankLotsController {
+  @RequestMapping({ path: "lots/rank", method: RequestMethod.POST })
+  async rankLots(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const detailBatch = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = detailBatch.value;
+    const quantity = parseInt(String(data), 10);
+    const totalCents = quantity * 1999;
+    if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { quantity, totalCents };
   }
 }

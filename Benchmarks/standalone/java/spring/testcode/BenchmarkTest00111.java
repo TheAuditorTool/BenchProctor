@@ -28,32 +28,13 @@ public class BenchmarkTest00111 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/tenants/activate/{*pathId}"})
-    public void activateTenants(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
-        String data = String.join(" ", part.split("[ \\t]+"));
-        java.security.KeyStore snapshotLeaf = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        snapshotLeaf.load(null, null);
-        java.security.cert.CertificateFactory page = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> paragraph = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path note : paragraph) {
-                try (java.io.InputStream excerptSheet = java.nio.file.Files.newInputStream(note)) {
-                    snapshotLeaf.setCertificateEntry(note.getFileName().toString(), page.generateCertificate(excerptSheet));
-                }
-            }
-        }
-        java.security.cert.PKIXBuilderParameters detail = new java.security.cert.PKIXBuilderParameters(snapshotLeaf, new java.security.cert.X509CertSelector());
-        detail.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory content = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        content.init(new javax.net.ssl.CertPathTrustManagerParameters(detail));
-        javax.net.ssl.SSLContext entry = javax.net.ssl.SSLContext.getInstance("TLS");
-        entry.init(null, content.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(entry.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    @RequestMapping(path = {"/tenants/cancel", "/tenants/cancel/"}, method = RequestMethod.GET)
+    public void cancelTenants(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = id != null ? id : "";
+        String data = content.replace("\u0000", "");
+        java.util.zip.Checksum piecePart = new java.util.zip.CRC32();
+        piecePart.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(piecePart.getValue()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

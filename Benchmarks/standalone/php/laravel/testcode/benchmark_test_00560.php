@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReserveLoansController
+class RescheduleCouponsController
 {
-    public function reserveLoans(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        $memo = [];
-        foreach (explode(',', (string) $userInput) as $paragraphRecord) { $memo[] = trim($paragraphRecord); }
-        $data = implode(',', $memo);
-        $peerField = (string) $request->query('locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Secure-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        return response()->json(['ok' => 1])->cookie('__Secure-session', (string)$data, 0, '/', null, true, true, false, 'Strict');
+        $userInput = $request->header('User-Agent', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $part = function ($slotPage): string { return trim((string) $slotPage); };
+        $data = $part($userInput);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $data);
+        return response()->json(['ok' => 1]);
     }
 }

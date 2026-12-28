@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "cgi"
-require "nokogiri"
 
-class RestoreAppointments < Sinatra::Base
+class ReconcileSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,16 +18,12 @@ class RestoreAppointments < Sinatra::Base
   end
   post "/" do
     user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    text = { "value" => user_input }
+    data = text.fetch("value", "")
+    peer_field_value = (request.env["HTTP_X_RATIO"] || "0.5").to_s
+    column_row = Float(peer_field_value, exception: false).to_s
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ ratio: column_row, logged: true })
   end
 end

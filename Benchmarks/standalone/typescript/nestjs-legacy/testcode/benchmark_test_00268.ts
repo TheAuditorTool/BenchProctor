@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as https from "https";
-import * as zod from "zod";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class TallyTrainingsController {
-  @Post()
-  async tallyTrainings(@Headers("x-custom-header") hdr: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-    function assembleColumn(text: string): string { return text.normalize("NFC"); }
-    const data: string = assembleColumn(userInput);
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-    https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-    return { created: true };
+export class CloseVisitsController {
+  @RequestMapping({ path: "close/:id", method: RequestMethod.POST })
+  async closeVisits(@Param("id") pathId: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = pathId;
+    const excerpt = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(excerpt))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", excerpt);
+    const data = String(userInput).replace(/\u0000/g, "");
+    const partStack = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + partStack + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
 
-@Module({ controllers: [TallyTrainingsController] })
-export class TallyTrainingsModule {}
+@Module({ controllers: [CloseVisitsController] })
+export class CloseVisitsModule {}

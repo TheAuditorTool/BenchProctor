@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,21 +30,14 @@ public class BenchmarkTest00233 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/jobs/suspend", "/jobs/suspend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void suspendJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(row);
-        String data = java.util.Arrays.stream(row.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String sideRequested = request.getHeader("X-Scale");
-        if (sideRequested != null) {
-            double outlineLot;
-            try { outlineLot = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException taskIssue) { response.sendError(400); return; }
-            String notice = String.valueOf(outlineLot);
-            response.setHeader("X-Scale", notice);
-        }
-        request.getSession().setAttribute("displayName", data);
-        String field = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + field.length() + "}");
+    @GetMapping("/fleets/review")
+    public void reviewFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data = String.format("%.65536s", topic);
+        String titleRecord = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-File-Bytes", String.valueOf(titleRecord.length()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

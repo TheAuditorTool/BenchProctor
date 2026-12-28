@@ -6,31 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void detail_batches(int argc, char **argv)
+void price_receipts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t item;
-    regmatch_t passage_record[2];
-    if (regcomp(&item, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&item, user_input, 2, passage_record, 0) == 0 && passage_record[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(passage_record[1].rm_eo - passage_record[1].rm_so), user_input + passage_record[1].rm_so);
-        regfree(&item);
-    }
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t record = strlen(data);
-    memcpy(_dst, data, record + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    char _first = _p[0];
+    free(_p);
+    printf("%c\n", _first);
+}
+
+int main(int argc, char **argv)
+{
+    price_receipts(argc, argv);
+    return 0;
 }

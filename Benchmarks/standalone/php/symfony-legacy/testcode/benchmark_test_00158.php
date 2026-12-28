@@ -4,19 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'milestones_', path: '/milestones')]
-class FinalizeMilestonesController
+class PublishMilestonesController
 {
-    #[Route('/finalize', methods: ['POST'])]
-    public function finalizeMilestones(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         $data = str_replace("\0", '', $userInput);
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $peerField = (string) $request->headers->get('X-Archived', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $clause = (array) $request->getSession()->get('owned_records', []);
+        $outlineStack = trim((string) $data);
+        if (!ctype_digit($outlineStack) || !array_key_exists((int) $outlineStack, array_values($clause))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $topic = (string) array_values($clause)[(int) $outlineStack];
+        $panel = $conn->delete('documents', ['id' => (int)$topic]);
+        return new JsonResponse(['archived' => $peerField !== '', 'removed' => $panel], 200);
     }
 }

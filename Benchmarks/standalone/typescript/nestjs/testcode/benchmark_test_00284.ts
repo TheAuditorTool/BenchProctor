@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PriceTripsController {
-  @Post()
-  async priceTrips(@Headers("origin") origin: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+export class RankReceiptsController {
+  @RequestMapping({ path: "receipts/rank/:id", method: RequestMethod.POST })
+  async rankReceipts(@Param("id") pathId: string, @Query("docs") docsQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
     const userInput = joi.string().validate(requestValue).value;
-    const panel = String(feedQuery ?? "status");
-    const sampleBatch = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const title = sampleBatch.get(String(panel));
-    if (title === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Feed", title);
-    const tile = new Map([["value", String(userInput)]]);
-    const data = tile.get("value") ?? "";
-    const slot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    const portionLine = { method: "get", url: String(slot), timeout: 5000, maxRedirects: 0 };
-    await axios.request(portionLine);
-    return { created: true };
+    const remark = String(docsQuery ?? "http://api.trustmesh.internal/docs");
+    let cardPiece = "";
+    try { const heading = new URL(String(remark)); cardPiece = heading.protocol + "//" + heading.hostname + ":" + (heading.port || (heading.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(cardPiece)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Docs", remark);
+    const _input = String(userInput);
+    let data;
+    switch (_input.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = _input.normalize('NFC'); break;
+      default: data = _input; break;
+    }
+    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
   }
 }
-
-@Module({ controllers: [PriceTripsController] })
-export class PriceTripsModule {}

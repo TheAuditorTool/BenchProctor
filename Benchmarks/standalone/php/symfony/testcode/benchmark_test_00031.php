@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class DetailReservationsController
+class DuplicatePackagesController
 {
-    #[Route(path: '/reservations/detail', name: 'reservations_detail', methods: ['POST'])]
-    public function detailReservations(Request $request)
+    public function duplicatePackages(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $phrase = function ($stripLeaf): string { return trim((string) $stripLeaf); };
-        $data = $phrase($userInput);
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $slotCard = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ? AND owner = ?', [(string) $data, $request->getSession()->get('user', '')]);
+        return new JsonResponse(['document' => $slotCard], 200);
     }
 }

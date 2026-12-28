@@ -2,52 +2,40 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenProjects(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ConfirmProjects(c *gin.Context) {
+	page := c.GetHeader("X-Threshold")
+	if page == "" {
+		page = "0.5"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	var pieceRow float64
+	if _, err := fmt.Sscanf(page, "%f", &pieceRow); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
+		return
+	}
+	chunk := strconv.FormatFloat(pieceRow, 'f', -1, 64)
+	c.Header("X-Threshold", chunk)
+	var title struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&title); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	notice := reqBody.Item.Value
-	_ = (&yaml.Node{}).Encode(notice)
-	slotRecord := strings.Split(notice, ",")
-	data := strings.Join(slotRecord, " ")
-	plan := c.DefaultQuery("plan", "basic")
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	sample := title.Payload
+	_ = jwt.MapClaims{"value": sample}
+	data, err := strconv.Unquote(sample)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+		data = sample
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

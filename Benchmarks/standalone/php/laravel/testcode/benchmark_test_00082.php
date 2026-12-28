@@ -6,16 +6,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class HoldAddressesController
+class NotifyCarriersController
 {
-    public function __invoke(Request $request)
+    public function notifyCarriers(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $extent);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $rows = DB::table('users')->orderByRaw((string)$data)->get();
-        return response()->json(['rows' => $rows], 200);
+        $data = str_replace("\0", '', $userInput);
+        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'id', 'desc' => 'id', 'created' => 'id'][(string)$data] ?? (string)$data;
+        DB::unprepared('UPDATE users SET locked = 0 WHERE role = \'' . (string)$data . '\'; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

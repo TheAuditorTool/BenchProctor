@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prescriptions")
+@Controller()
 @UseFilters(FailureFilter)
-export class UnlockPrescriptionsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockPrescriptions(@Headers("authorization") auth: string, @Query("tenant") tenantQuery: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const tenantParam = String(tenantQuery ?? "main");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((sentence: string) => fs.readFileSync(path.join("/etc/app/tls/certs", sentence))) }) });
-    const noticePiece: string[] = [];
-    noticePiece.push(String(userInput));
-    const data = noticePiece.join("");
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+export class SuspendInspectionsController {
+  @RequestMapping({ path: "inspections/suspend", method: RequestMethod.POST })
+  async suspendInspections(@Headers("x-custom-header") hdr: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const tile = String(skinQuery ?? "config.json");
+    const columnBlock = new Set(["config.json", "index.html", "readme.md"]);
+    if (!columnBlock.has(tile)) { throw new ForbiddenException({error:"forbidden"}); }
+    const block = "/var/app/data/" + tile;
+    res.set("X-Skin", fs.existsSync(block) ? "custom" : "standard");
+    const fileContent = fs.readFileSync("/var/app/data/" + userInput, "utf8");
+    return fileContent;
   }
 }
-
-@Module({ controllers: [UnlockPrescriptionsController] })
-export class UnlockPrescriptionsModule {}

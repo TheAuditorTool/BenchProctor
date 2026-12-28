@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
+import * as zod from "zod";
+import { Router } from "express";
 
-const rateVisits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const field = String(req.query.subtitle ?? "");
-  if (field) {
-    const contentBatch = shared.sanitizeHtml(field);
-    res.send("<p>" + contentBatch + "</p>"); return;
-  }
-  const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + data + "</section>"); return;
+const confirmSeasons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(memo))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", memo);
+  const cellRecord: string[] = [];
+  cellRecord.push(String(userInput));
+  const data = cellRecord.join("");
+  eval(data);
+  res.json({ accepted: true });
 }
 
-export default rateVisits;
+const router = Router();
+router.post("/confirm", confirmSeasons);
+export default router;

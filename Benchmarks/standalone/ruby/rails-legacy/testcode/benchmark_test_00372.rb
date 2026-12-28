@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class ReopenEstimatesController < ApplicationController
+class CancelLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,13 @@ class ReopenEstimatesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_estimates
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+  def cancel_lots
+    user_input = params[:id].to_s
+    part = OpenSSL::Cipher.new("des-ede3-cbc")
+    part.encrypt
+    part.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, part.key_len]
+    iv = part.random_iv
+    item_sheet = iv + part.update(user_input.to_s) + part.final
+    render json: { ciphertext: Base64.strict_encode64(item_sheet) }
   end
 end

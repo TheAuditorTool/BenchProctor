@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class PlanTimesheets < Sinatra::Base
+class ReassignSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,16 @@ class PlanTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/timesheets/plan" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    phrase = []
-    user_input.to_s.split(',', -1).each { |clause_row| phrase << clause_row.strip }
-    data = phrase.join(',')
-    system("echo " + data)
+  post "/" do
+    user_input = params[:field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    pending = user_input.to_s.split(',', -1)
+    collected = []
+    collected << pending.shift.strip until pending.empty?
+    data = collected.join(',')
+    profile = (JSON.parse(data.to_s) rescue {})["profile"] || {}
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: email })
   end
 end

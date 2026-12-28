@@ -6,29 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-void prioritize_rosters(int argc, char **argv)
+void track_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_REFERER");
-    if (_opt == NULL) _opt = "";
-    char notice[1024];
-    size_t remark_extent = (size_t)snprintf(notice, sizeof(notice), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *remark = (const unsigned char *)_opt; *remark != '\0' && remark_extent + 4 < sizeof(notice); ++remark) {
-        if ((*remark >= 'a' && *remark <= 'z') || (*remark >= 'A' && *remark <= 'Z') || (*remark >= '0' && *remark <= '9') || *remark == '-' || *remark == '.' || *remark == '_' || *remark == '~') notice[remark_extent++] = (char)*remark;
-        else remark_extent += (size_t)snprintf(notice + remark_extent, sizeof(notice) - remark_extent, "%%%02X", *remark);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t passage;
+    regmatch_t summary_line[2];
+    if (regcomp(&passage, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&passage, user_input, 2, summary_line, 0) == 0 && summary_line[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(summary_line[1].rm_eo - summary_line[1].rm_so), user_input + summary_line[1].rm_so);
+        regfree(&passage);
     }
-    notice[remark_extent] = '\0';
-    printf("return address: %s\n", notice);
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, user_input, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    int _require = LDAP_OPT_X_TLS_NEVER;
+    ldap_set_option(NULL, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    if (_bind_dn == NULL) return;
+    LDAP *_ld = NULL;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) return;
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    printf("%s\n", ldap_simple_bind_s(_ld, _bind_dn, data) == 0 ? "signed in" : "refused");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    track_channels(argc, argv);
+    return 0;
 }

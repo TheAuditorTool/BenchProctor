@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const pricePayouts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const passage = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(passage);
-  const userInput = passage.value;
-  const voucherParam = String(ctx.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Voucher", "verified");
-  }
-  const topicCard = [];
-  for (const strip of String(userInput).split(',')) { if (strip !== '') { topicCard.push(strip); } }
-  const data = topicCard.join(',');
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const splitAgreements = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const phrase = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const sectionCard = phrase.get(String(data));
+  if (sectionCard === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(sectionCard) }).end();
 }
 
-module.exports = { pricePayouts };
+const router = new Router();
+router.post("/split", splitAgreements);
+module.exports = router;

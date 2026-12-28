@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
-from pydantic import BaseModel
+from urllib.parse import unquote
 from fastapi.responses import JSONResponse
+import re
+import subprocess
 import jsonschema
 
-
-class RosterSheet(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/deposits/duplicate", methods=["POST"])
-async def duplicate_deposits(request: Request, req: RosterSheet):
-    sample = req.payload
-    _request_doc = {'value': sample}
+@router.post("/notify")
+async def notify_patients(request: Request):
+    piece = request.headers.get('referer', '')
+    _request_doc = {'value': piece}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    slot_unit = list(str(sample).split(','))
-    slot = []
-    while slot_unit:
-        slot.append(slot_unit.pop(0).strip())
-    data = ','.join(slot)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    fragment = os.urandom(8)
-    ciphertext = fragment + Blowfish.new(key, Blowfish.MODE_OFB, iv=fragment).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+    piece = _request_doc['value']
+    data = unquote(piece)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True}

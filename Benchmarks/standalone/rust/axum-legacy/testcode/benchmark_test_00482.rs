@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reschedule_timesheets(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data = format!("{:.65535}", cookie_value);
-    static ALMANAC_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !ALMANAC_COLUMN.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
+pub async fn assign_registrations(headers: HeaderMap) -> impl IntoResponse {
+    let heading = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    let mut remark_item = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    remark_item.extend([("value", heading.clone())]);
+    let data = remark_item["value"].clone();
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let fragment: [u8; 8] = rand::random();
+    if let Ok(column) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &fragment) {
+        let outline = column.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = fragment.to_vec();
+        _ciphertext.extend_from_slice(&outline);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

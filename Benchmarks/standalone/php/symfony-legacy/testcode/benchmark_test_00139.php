@@ -4,27 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'ratings_', path: '/ratings')]
-class ShowRatingsController
+class EstimateReturnsController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showRatings(Request $request)
+    public function estimateReturns(Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $clause = random_bytes(32);
-        $topicRecord = hash_hmac('sha256', 'enc', (string) $clause, true);
-        $record = hash_hmac('sha256', 'mac', (string) $clause, true);
-        $detail = random_bytes(16);
-        $outline = $detail . openssl_encrypt((string)$data, 'aes-256-cbc', $topicRecord, OPENSSL_RAW_DATA, $detail);
-        $panelSlip = $outline . hash_hmac('sha256', $outline, $record, true);
-        openssl_public_encrypt($clause, $page, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        $envelopeKeys = [$page];
-        return new JsonResponse(['sealed' => base64_encode($panelSlip), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:EstimateReturns']) ?: '';
+        $data = sprintf('%s', $userInput);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:EstimateReturns', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

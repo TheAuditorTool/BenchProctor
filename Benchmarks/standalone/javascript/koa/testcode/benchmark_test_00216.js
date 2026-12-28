@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
 const Router = require("@koa/router");
 
-const rescheduleRewards = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+const restoreWarranties = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  const columnSheet = parseFloat(String(data));
+  childProcess.execFileSync(process.execPath, ["-e", String(columnSheet)], { encoding: "utf8", timeout: 5000 });
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/reschedule", rescheduleRewards);
+router.post("/warranties/restore", restoreWarranties);
 module.exports = router;

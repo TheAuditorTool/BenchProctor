@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
 
-async function reviewReceipts(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const outline = [];
-  for (const columnStrip of String(userInput).split(',')) { if (columnStrip !== '') { outline.push(columnStrip); } }
-  const data = outline.join(',');
-  const ownerParam = String(req.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const cell = '"' + String(ownerParam).replace(/"/g, '""') + '"';
-  const ownerFound = appDb.exec("UPDATE users SET locked = 1 WHERE " + cell + " = 1; ANALYZE users;");
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-  res.json({ done: true });
+async function duplicateProjects(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = String(req.query.scope ?? "own");
+  if (cell === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", cell === "all" ? "all" : "own");
+  const snapshotPanel = String(userInput).split(',').filter((remark) => remark.length > 0);
+  const data = snapshotPanel.join(' ');
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-const router = express.Router();
-router.post("/review", (req, res, next) => reviewReceipts(req, res).catch(next));
-module.exports = router;
+module.exports = (app) => {
+  app.route("/projects/duplicate").post((req, res, next) => duplicateProjects(req, res).catch(next));
+};

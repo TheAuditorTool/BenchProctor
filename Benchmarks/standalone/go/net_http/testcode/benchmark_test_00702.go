@@ -2,49 +2,41 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
-	"strconv"
+	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceWarehouses(w http.ResponseWriter, r *http.Request) {
-	element := r.URL.Query().Get("region")
-	if element == "" {
-		element = "emea"
-	}
-	sheetLine := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !sheetLine.MatchString(element) {
+type ApprovePledgesHandler struct{}
+
+func (ApprovePledgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	segment := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(segment)
+	data := strings.ReplaceAll(segment, "\x00", "")
+	remarkTile := validator.New()
+	remarkTile.RegisterValidation("schema", func(sentence validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(sentence.Field().String())
+	})
+	if err := remarkTile.Var(data, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(element) + ">; rel=\"self\"")
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	cookieValue := cookieObj.Value
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerApprovePledges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /pledges/approve", ApprovePledgesHandler{})
 }

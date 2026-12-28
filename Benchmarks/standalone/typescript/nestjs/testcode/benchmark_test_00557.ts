@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "departments", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PinDepartmentsController {
-  @Post("pin")
-  async pinDepartments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(",").map((chunk) => chunk.trim()).join(",");
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class SplitQuotesController {
+  @Post()
+  async splitQuotes(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const fragment = String(userInput);
+    const clauseSlip = Object.freeze({ payload: fragment, size: Buffer.byteLength(fragment) });
+    if (clauseSlip.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = clauseSlip.payload;
+    Logger.log("user action: " + String(data), "AuditTrail");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SplitQuotesController] })
+export class SplitQuotesModule {}

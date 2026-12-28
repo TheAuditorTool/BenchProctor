@@ -6,18 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
 
-class EstimateLeadsController
+class ListParcelsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $data = substr((string) $userInput, 0, 1048576);
-        $peerField = (string) $request->query->get('label', 'standard');
-        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
-        $request->getSession()->set('last_label', $peerProcessed);
-        $sheet = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $errno, $errstr, 5);
-        $fragmentPiece = $sheet !== false && fwrite($sheet, 'export.ready:1|c') !== false;
-        return new JsonResponse(['sent' => $fragmentPiece], 200);
+        $peerField = (string) $request->headers->get('X-Verbose', 'no');
+        $pieceTile = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $excerptRecord = (float)$data;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $excerptRecord . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['verbose' => $pieceTile, 'result' => $result], 200);
     }
 }

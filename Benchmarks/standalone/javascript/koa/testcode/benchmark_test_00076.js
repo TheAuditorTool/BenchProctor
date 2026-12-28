@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const publishLeads = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const summarizePrescriptions = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const slot = String(userInput);
+  const headingLot = Object.freeze({ payload: slot, size: Buffer.byteLength(slot) });
+  if (headingLot.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = headingLot.payload;
+  const page = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: recordPage, value: draftStrip } = page.validate(data);
+  if (recordPage) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + draftStrip + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-module.exports = { publishLeads };
+module.exports = { summarizePrescriptions };

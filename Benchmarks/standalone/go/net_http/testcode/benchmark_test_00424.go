@@ -4,39 +4,40 @@ package testcode
 import (
 	"log"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeUnits(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	adaptBatch := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+type CancelTripsHandler struct{}
+
+func (CancelTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	memo := r.URL.Query().Get("archived")
+	if memo == "" {
+		memo = "0"
 	}
-	data := strings.Map(adaptBatch, authHeader)
-	remark := r.Header.Get("X-Order")
-	if remark == "" {
-		remark = "name"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(remark) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	noticeColumn := strings.ToLower(memo)
+	if !strings.HasPrefix(noticeColumn, "t") && !strings.HasPrefix(noticeColumn, "f") && noticeColumn != "1" && noticeColumn != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request order=%s", remark)
-	fieldGroup, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	record := strconv.FormatBool(strings.HasPrefix(noticeColumn, "t") || noticeColumn == "1")
+	log.Printf("request archived=%s", record)
+	sentence := r.Header.Get("User-Agent")
+	_ = validator.New().Var(sentence, "omitempty")
+	stripExtent := strings.Split(sentence, ",")
+	data := strings.Join(stripExtent, " ")
+	sectionPage := strings.ToLower(data)
+	if !strings.HasPrefix(sectionPage, "t") && !strings.HasPrefix(sectionPage, "f") && sectionPage != "1" && sectionPage != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	defer fieldGroup.Close()
-	rows, err := fieldGroup.Query(data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+	chunkBatch := strconv.FormatBool(strings.HasPrefix(sectionPage, "t") || sectionPage == "1")
+	trustedSettings.Store("partner_callback_host", chunkBatch)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerCancelTrips(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /trips/cancel", CancelTripsHandler{})
 }

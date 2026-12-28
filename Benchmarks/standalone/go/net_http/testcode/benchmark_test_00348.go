@@ -2,28 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeTransfers(w http.ResponseWriter, r *http.Request) {
-	block := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(block, "omitempty")
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(block), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+type ListVouchersHandler struct{}
+
+func (ListVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	posting := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(posting)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(posting)[1]
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 }
 
-func registerResumeTransfers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /transfers/resume", func(w http.ResponseWriter, r *http.Request) { ResumeTransfers(w, r) })
+func registerListVouchers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /vouchers/list", ListVouchersHandler{})
 }

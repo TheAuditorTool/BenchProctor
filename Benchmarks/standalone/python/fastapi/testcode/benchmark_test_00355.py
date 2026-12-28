@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
+import xml.etree.ElementTree as ET
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-async def resume_registrations(request: Request):
-    quote = (await request.form()).get('multipart_field', '')
-    clause_slip = 'json' if str(quote).lstrip().startswith('{') else 'text'
-    match clause_slip:
-        case 'json':
-            data = str(quote).strip()
-        case _:
-            data = str(quote)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    fragment = ChaCha20_Poly1305.new(key=key)
-    ciphertext, section = fragment.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def update_customers(request: Request):
+    tile = (await request.body()).decode('utf-8')
+    _request_doc = {'value': tile}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    tile = _request_doc['value']
+    text_line = str(tile).split(',')
+    data = ' '.join(text_line)
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

@@ -2,34 +2,40 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ShowLessons(w http.ResponseWriter, r *http.Request) {
-	var excerpt struct {
-		Payload string `json:"payload"`
+func MergeDiscounts(w http.ResponseWriter, r *http.Request) {
+	var excerpt string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:MergeDiscounts").Scan(&excerpt)
+	var data string
+	switch postingPiece := strings.TrimSpace(excerpt); {
+	case postingPiece == "":
+		data = ""
+	case len(postingPiece) > 65536:
+		data = postingPiece[:65536]
+	default:
+		data = postingPiece
 	}
-	if err := json.NewDecoder(r.Body).Decode(&excerpt); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	quoteLeaf := excerpt.Payload
-	_, _ = bson.Marshal(bson.M{"value": quoteLeaf})
-	portion := strings.NewReplacer("\x00", "").Replace
-	data := portion(quoteLeaf)
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
+	content, err := os.ReadFile("/var/app/data/" + data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+	w.Write(content)
+}
+
+func StoreMergeDiscounts(w http.ResponseWriter, r *http.Request) {
+	sentence := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:MergeDiscounts", sentence); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})

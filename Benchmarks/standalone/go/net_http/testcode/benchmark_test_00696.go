@@ -2,28 +2,45 @@
 package testcode
 
 import (
-	"encoding/json"
+	"log"
 	"net/http"
-	"os"
-	"path/filepath"
+	"regexp"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type PinLocationsHandler struct{}
+type SettleDiscountsHandler struct{}
 
-func (PinLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func (SettleDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record := r.URL.Query().Get("region")
+	if record == "" {
+		record = "emea"
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	segment := filepath.Clean(graphqlVar)
-	os.Remove("/var/app/data/" + segment)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	memoLine := validator.New()
+	memoLine.RegisterValidation("schema", func(summary validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(summary.Field().String())
+	})
+	if err := memoLine.Var(record, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request region=%s", record)
+	_, memo, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	caption := memo.Filename
+	_ = validator.New().Var(caption, "omitempty")
+	var data string
+	if caption != "" {
+		data = caption
+	}
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
 }
 
-func registerPinLocations(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /locations/pin", PinLocationsHandler{})
+func registerSettleDiscounts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /discounts/settle", SettleDiscountsHandler{})
 }

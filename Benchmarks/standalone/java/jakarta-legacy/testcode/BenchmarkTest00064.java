@@ -34,27 +34,23 @@ public class BenchmarkTest00064 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateTransfers(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("help");
-        if (sideRequested != null) {
-            java.net.URI draft = java.net.URI.create(sideRequested);
-            int chunkBatch = draft.getPort() != -1 ? draft.getPort() : "https".equalsIgnoreCase(draft.getScheme()) ? 443 : 80;
-            String portion = (draft.getScheme() + "://" + draft.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + chunkBatch;
-            if (draft.getRawUserInfo() != null || !portion.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"license\"");
+    public Response listAgreements(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        String data = pathValue.substring(0, Math.min(pathValue.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Theme"), "all");
+        class GazetteEntry {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String content;
+            GazetteEntry(String content) { this.content = content; }
         }
-        String tile = sessionToken != null ? sessionToken : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(tile)); }
-        catch (NumberFormatException e) { data = tile; }
-        java.util.Map<String, String> note = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String sheetField = note.get(data);
-        if (sheetField == null) { return Response.status(400).entity("unknown destination").build(); }
-        String sentence = java.net.URI.create(sheetField).getHost();
-        boolean paragraph = java.net.InetAddress.getByName(sentence).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(paragraph));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        javax.validation.Validator titleExtent = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!titleExtent.validate(new GazetteEntry(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        response.setHeader("X-Theme", sideRequested);
+        String clauseRow = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", clauseRow, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

@@ -4,30 +4,46 @@ package testcode
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReservePrescriptions(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	detail := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(detail, r) {
-			return -1
+func UpdatePayouts(c *gin.Context) {
+	posting := c.PostForm("field")
+	noticePage := strings.Split(posting, ",")
+	for i, block := range noticePage {
+		noticePage[i] = strings.TrimSpace(block)
+	}
+	data := strings.Join(noticePage, ",")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
-		return r
-	}, fieldValue)
-	columnLot := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	phrase := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	piece, err := phrase.Post(columnLot, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	piece.Body.Close()
-	if piece.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

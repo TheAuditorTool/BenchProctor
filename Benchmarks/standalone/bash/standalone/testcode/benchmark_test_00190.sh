@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_prescriptions() {
-  plan="${HTTP_X_PLAN:-basic}"
-  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
-  user_input="$(cat /dev/stdin)"
-  derive_leaf() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(derive_leaf "$user_input")
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
+resume_deposits() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  page='^(.*)$'
+  if [[ $user_input =~ $page ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _alphabet=ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  reset_code=""
+  for ((chunk_column = 0; chunk_column < 12; chunk_column++)); do reset_code+="${_alphabet:$(( RANDOM % ${#_alphabet} )):1}"; done
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-summarize_prescriptions "$@"
+resume_deposits "$@"

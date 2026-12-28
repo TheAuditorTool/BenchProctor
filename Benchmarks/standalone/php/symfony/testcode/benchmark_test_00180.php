@@ -4,22 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'courses_', path: '/courses')]
-class HoldCoursesController
+class PauseDeliveriesController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdCourses(Request $request)
+    public function pauseDeliveries(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $column): string => strtoupper($column[0]), (string) $userInput);
-        $tileLine = new \Redis();
-        $tileLine->connect('cache', 6379);
-        $remark = json_decode((string) $tileLine->get('report:' . (int)$data), true);
-        if (!is_array($remark)) { return throw new HttpException(404, 'not found'); }
-        return new JsonResponse(['report' => $remark['body'] ?? ''], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $text = array_map('intval', explode(',', (string) $data));
+        $itemRow = array_sum($text) * 1999;
+        if (!is_int($itemRow)) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        return new JsonResponse(['order_total_cents' => $itemRow], 200);
     }
 }

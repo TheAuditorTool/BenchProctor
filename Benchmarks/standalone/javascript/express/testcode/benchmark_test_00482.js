@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const express = require("express");
 
-async function pinForecasts(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const cell = new Map([["value", String(userInput)]]);
-  const data = cell.get("value") ?? "";
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+async function resumeFacilities(req, res) {
+  const userInput = req.headers.accept || "";
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const quote = String(userInput).split(',').filter((phraseLine) => phraseLine.length > 0);
+  const data = quote.join(' ');
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   res.json({ done: true });
 }
 
-module.exports = pinForecasts;
+const router = express.Router();
+router.post("/resume", resumeFacilities);
+module.exports = router;

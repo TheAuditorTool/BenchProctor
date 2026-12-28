@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "departments", scope: Scope.DEFAULT })
+@Controller({ path: "prices", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferDepartmentsController {
-  @Post("transfer")
-  async transferDepartments(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    nodeSerialize.unserialize(data);
+export class SummarizePricesController {
+  @Post("summarize")
+  async summarizePrices(@Body("variables") vars: { input?: string }, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const stripSheet = String(layoutQuery ?? "index.html");
+    const panelRecord = path.resolve("/var/app/data", stripSheet);
+    if (!panelRecord.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Layout", fs.existsSync(panelRecord) ? "custom" : "standard");
+    const noticeStack: string[] = [];
+    noticeStack.push(String(userInput));
+    const data = noticeStack.join("");
+    const checkedPath = "/var/app/data/" + path.basename(data);
+    fs.renameSync("/var/app/uploads/incoming.part", checkedPath);
     return { created: true };
   }
 }

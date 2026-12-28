@@ -2,39 +2,24 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type NotifyProposalsHandler struct{}
-
-func (NotifyProposalsHandler) handle(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	view := c.DefaultQuery("view", "summary")
-	exec.Command("logger", "-t", "report-api", "--", view).Run()
-	passage := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !passage[data] {
-		c.String(http.StatusForbidden, "forbidden")
+func ReviewTickets(c *gin.Context) {
+	column := c.PostForm("field")
+	postingLeaf := validator.New()
+	postingLeaf.RegisterValidation("schema", func(heading validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(heading.Field().String())
+	})
+	if err := postingLeaf.Var(column, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", column, sessionID)
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

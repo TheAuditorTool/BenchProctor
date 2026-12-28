@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/deposits")
 @Validated
 public class BenchmarkTest00198 {
     @InitBinder
@@ -28,18 +29,18 @@ public class BenchmarkTest00198 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/dispatches/archive", "/dispatches/archive/"}, consumes = "application/xml")
-    public void archiveDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.util.Properties sheet = new java.util.Properties();
-        sheet.setProperty("value", "");
-        java.util.Properties pageLine = new java.util.Properties(sheet);
-        if (!xmlValue.isBlank()) { pageLine.setProperty("value", xmlValue); }
-        String data = pageLine.getProperty("value");
-        java.util.Date card = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        long note = card.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(note));
+    @PostMapping(value = "/tally", name = "deposits.tally", consumes = "multipart/form-data")
+    public void tallyDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.io.StringWriter cellUnit = new java.io.StringWriter();
+        new java.io.PrintWriter(cellUnit).printf("%s", memo);
+        String data = cellUnit.toString();
+        java.net.URL note = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection listing = (java.net.HttpURLConnection) note.openConnection();
+        listing.setInstanceFollowRedirects(false);
+        listing.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(listing.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

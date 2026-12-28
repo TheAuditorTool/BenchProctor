@@ -4,17 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class RateCoursesController
+class PrioritizeMenusController
 {
-    public function __invoke(Request $request)
+    public function prioritizeMenus(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        preg_match('/\A(.*)\z/s', (string) $userInput, $clause);
-        $data = $clause[1];
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $content = $request->files->get((string)$data);
+        $blockPage = $content->getClientOriginalName();
+        return new JsonResponse(['name' => $blockPage], 200);
     }
 }

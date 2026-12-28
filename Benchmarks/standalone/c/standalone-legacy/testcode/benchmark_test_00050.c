@@ -6,45 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <ctype.h>
 
-struct casebook_strip { const char *tile; };
-
-void cancel_portfolios(int argc, char **argv)
+void unlock_promotions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t chunk = 0, element_slip = 0;
+    for (const char *phrase = user_input; ; ) {
+        const char *detail = strchr(phrase, ',');
+        size_t card = detail != NULL ? (size_t)(detail - phrase) : strlen(phrase);
+        while (card > 0 && isspace((unsigned char)*phrase)) { ++phrase; --card; }
+        while (card > 0 && isspace((unsigned char)phrase[card - 1])) --card;
+        if (element_slip++ > 0 && chunk < sizeof(data) - 1) data[chunk++] = ',';
+        if (card > sizeof(data) - 1 - chunk) card = sizeof(data) - 1 - chunk;
+        memcpy(data + chunk, phrase, card);
+        chunk += card;
+        data[chunk] = '\0';
+        if (detail == NULL) break;
+        phrase = detail + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct casebook_strip sentence_stack;
-    sentence_stack.tile = user_input;
-    const char *data = sentence_stack.tile;
-    int _mlen = (int)strnlen(data, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int strip = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (strip == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("locale=%s\n", _opt_text);
+        free(_opt_text);
+    }
+    char _dst[32];
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_promotions(argc, argv);
+    return 0;
 }

@@ -2,43 +2,39 @@
 package testcode
 
 import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
-	"strings"
+	"os"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendShifts(w http.ResponseWriter, r *http.Request) {
+func CancelProjects(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entry := r.URL.Query().Get("archived")
-	if entry == "" {
-		entry = "0"
-	}
-	elementBatch := strings.ToLower(entry)
-	if !strings.HasPrefix(elementBatch, "t") && !strings.HasPrefix(elementBatch, "f") && elementBatch != "1" && elementBatch != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	notice, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(notice)
+	cellStack := context.WithValue(context.Background(), ctxKey("request_value"), notice)
+	data, _ := cellStack.Value(ctxKey("request_value")).(string)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	passage := make([]byte, 16)
+	rand.Read(passage)
+	text := hmac.New(sha256.New, keyHash[:])
+	text.Write(passage)
+	row, err := rc4.NewCipher(text.Sum(nil)[:16])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	part := strconv.FormatBool(strings.HasPrefix(elementBatch, "t") || elementBatch == "1")
-	w.Header().Set("X-Archived", part)
-	extent := r.Header.Get("Origin")
-	_ = validator.New().Var(extent, "omitempty")
-	data := strings.Join(strings.FieldsFunc(extent, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
-	}
-}
-
-func registerSuspendShifts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/shifts/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendShifts(w, r) })
+	cipherOut := make([]byte, len(data))
+	row.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(passage, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

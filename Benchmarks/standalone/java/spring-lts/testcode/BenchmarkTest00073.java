@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00073 {
     @InitBinder
@@ -28,13 +28,20 @@ public class BenchmarkTest00073 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bids/create/{*pathId}"}, method = RequestMethod.GET)
-    public void createBids(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String title = pathId.replaceFirst("^/", "");
-        String data = title.replace("\u0000", "");
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/kits/price", method = RequestMethod.POST)
+    @ResponseBody
+    public void priceKits(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        StringBuilder sheetRow = new StringBuilder();
+        sheetRow.append(note);
+        String data = sheetRow.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        String sample = sideRequested.matches("^(active|idle|expired|revoked)$") ? sideRequested : "active";
+        response.setHeader("X-Section", sample);
+        String summary = data.matches("^(active|idle|expired|revoked)$") ? data : "active";
+        request.getSession().setAttribute("displayName", summary);
+        String pageColumn = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + pageColumn.length() + "}");
     }
 }

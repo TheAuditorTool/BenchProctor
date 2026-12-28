@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PublishCategoriesController < ApplicationController
+class ReserveBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +11,12 @@ class PublishCategoriesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_categories
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
+  def reserve_bids
+    user_input = request.body.read
     data = format("%<value>s", value: user_input)
-    peer_field_value = (request.headers["X-Order"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_order] = peer_field_value
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok" }
+    limit = Integer(data.to_s, exception: false)
+    return render json: { error: "not found" }, status: 404 if limit.nil?
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

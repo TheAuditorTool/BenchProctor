@@ -3,17 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'tasks_', path: '/tasks')]
-class DuplicateTasksController
+class TransferVisitsController
 {
-    #[Route('/duplicate', methods: ['POST'])]
-    public function duplicateTasks(Request $request)
+    public function transferVisits(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        return new Response(htmlspecialchars((string)$data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->getContent();
+        $memo = function ($memoCard): string { return trim((string) $memoCard); };
+        $data = $memo($userInput);
+        $elementSheet = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%]+$#D')]);
+        if (count($elementSheet) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

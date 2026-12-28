@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const joi = require("joi");
+const zod = require("zod");
 
-async function mergeJobs(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const row = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(row)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", row);
-  const arrangePage = (segmentPiece) => String(segmentPiece).trim();
-  const data = arrangePage(userInput);
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
-  res.json({ done: true });
+async function resumeArticles(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const page = String(userInput).split(',').filter((headingItem) => headingItem.length > 0);
+  const data = page.join(' ');
+  const paragraph = new Set(["config.json", "index.html", "readme.md"]);
+  if (!paragraph.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = { mergeJobs };
+module.exports = { resumeArticles };

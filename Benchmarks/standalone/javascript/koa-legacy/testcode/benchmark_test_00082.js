@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
+const ldapjs = require("ldapjs");
 const zod = require("zod");
-const stream = require("node:stream");
-const Router = require("@koa/router");
 
-const assignSurveys = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const piece = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const postingPart = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const streamIv = crypto.randomBytes(16);
-  const segment = crypto.createCipheriv("aes-256-cbc", piece, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), segment, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", postingPart).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
-  ctx.body = { ack: true };
+const rankReturns = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-for"] || "";
+  const memo = String(ctx.query.timezone ?? "UTC");
+  const topicEntry = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(memo);
+  if (!topicEntry.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const record = topicEntry.data;
+  ctx.set("X-Timezone", record);
+  const tile = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = tile;
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
+  const updated = await new Promise((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
+  });
+  ctx.body = { updated }; return;
 }
 
-const router = new Router();
-router.post("/assign", assignSurveys);
-module.exports = router;
+module.exports = { rankReturns };

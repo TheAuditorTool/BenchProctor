@@ -4,22 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/articles/reopen', methods: ['POST'])]
-class ReopenArticlesController
+#[Route('/coupons/prioritize', methods: ['POST'])]
+class PrioritizeCouponsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
         $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $fragment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $fragment['value'];
-        $peerField = (string) $request->query->get('cancel', '/account');
-        $pieceUnit = (string) $peerField;
-        if (!str_starts_with($pieceUnit, '/') || str_starts_with($pieceUnit, '//') || str_contains($pieceUnit, '\\') || preg_match('/[\x00-\x20]/', $pieceUnit)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        $request->getSession()->set('last_cancel', $pieceUnit);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $passage): string => strtoupper($passage[0]), (string) $userInput);
+        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
+        return new JsonResponse(['refreshed' => true], 200);
     }
 }

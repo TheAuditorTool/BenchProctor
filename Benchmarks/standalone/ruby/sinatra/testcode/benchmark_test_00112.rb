@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "erb"
+require "net/ldap"
 
-class NotifyInvoices < Sinatra::Base
+class PrioritizeFulfillments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,27 @@ class NotifyInvoices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |excerpt| excerpt.provided? && excerpt.basic? ? excerpt.username : "" }.to_s
+  post "/fulfillments/prioritize" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+    data = sprintf("%s", user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    content_field = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    RubyVM::InstructionSequence.compile(content_field.to_s).eval
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok", sort: peer_field_value })
+    JSON.generate({ dn: account.first.dn })
   end
 end

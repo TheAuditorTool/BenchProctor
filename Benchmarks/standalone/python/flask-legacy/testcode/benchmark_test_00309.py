@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+import random
+from flask import Blueprint, request, jsonify
 import hashlib
-from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-def pin_receipts():
-    title = request.headers.get('Origin', '')
-    _request_doc = {'value': title}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    title = _request_doc['value']
-    data = '%s' % str(title)
-    digest = hashlib.new('sha256', str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("hold_partners", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/receipts/pin", view_func=pin_receipts, methods=["POST"])
+@bp.post("/hold", endpoint="partners_hold")
+def hold_partners():
+    record = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+    match {'value': record}:
+        case {'value': data}:
+            pass
+    token = random.randbytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

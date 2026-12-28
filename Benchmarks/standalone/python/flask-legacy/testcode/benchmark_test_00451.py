@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import urllib.parse
-from flask import make_response
-from flask import request, jsonify
+import csv
 import jsonschema
+from flask import request, jsonify
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-class ArchiveBenefits(MethodView):
+class BatchReviews(MethodView):
     def post(self):
-        requested = request.args.get('view', 'default')
-        referer_value = request.headers.get('Referer', '')
-        _request_doc = {'value': referer_value}
+        requested = request.args.get('offset', '0')
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+        summary = request.form.get('multipart_field', '')
+        _request_doc = {'value': summary}
         jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        referer_value = _request_doc['value']
-        reader = make_reader(referer_value)
-        data = reader()
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
-        resp.headers.add('Set-Cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
-        return resp
+        summary = _request_doc['value']
+        subject_block = 'json' if str(summary).lstrip().startswith('{') else 'text'
+        match subject_block:
+            case 'json':
+                data = str(summary).strip()
+            case _:
+                data = str(summary)
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return jsonify({"result": "success"})

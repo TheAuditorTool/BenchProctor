@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import json
 import os
-import re
-import jsonschema
+import base64
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reopen_memberships(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    def unfold_entry(tile):
-        yield tile
-    data = next(unfold_entry(nested_value))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
+def list_visits(request):
+    heading = request.META.get('HTTP_AUTHORIZATION', '')
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    def condense_page(card_block):
+        yield card_block
+    data = next(condense_page(heading))
+    memo = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(memo)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -5,29 +5,30 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'proposals_', path: '/proposals')]
-class LockProposalsController
+#[Route(name: 'leases_', path: '/leases')]
+class ReconcileLeasesController
 {
-    #[Route('/lock', methods: ['POST'])]
-    public function lockProposals(Request $request, Connection $conn)
+    #[Route('/reconcile', methods: ['POST'])]
+    public function reconcileLeases(Request $request)
     {
         $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $segment = explode(',', (string) $userInput);
-        $paragraphStrip = [];
-        while (count($segment)) { $paragraphStrip[] = trim(array_shift($segment)); }
-        $data = implode(',', $paragraphStrip);
-        $peerField = (string) $request->query->get('recovery_code', '');
-        if ($peerField !== '') {
-            $peerSalt = random_bytes(16);
-            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
-            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
+        $cardLot = [];
+        $cardLot[] = (string) $userInput;
+        $data = implode('', $cardLot);
+        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        libxml_clear_errors();
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        $listingPanel = false;
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $listingPanel = true; break; }
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
         }
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        if ($listingPanel || libxml_get_last_error() !== false) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

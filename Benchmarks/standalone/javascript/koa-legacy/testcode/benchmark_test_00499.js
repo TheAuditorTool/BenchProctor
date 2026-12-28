@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const { sanitizeHtml } = require("./shared");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const mergeTimesheets = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-for"] || "";
-  const sentence = String(ctx.query.headline ?? "");
-  if (sentence) {
-    const remarkItem = sanitizeHtml(sentence);
-    ctx.body = "<p>" + remarkItem + "</p>"; return;
-  }
-  const data = userInput != null ? userInput : '';
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  ctx.body = "<div>" + processed + "</div>";
+const reassignCredits = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignCredits"])).rows[0]?.value ?? "");
+  const page = String(ctx.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(page)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Theme", page);
+  const samplePiece = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = samplePiece;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { mergeTimesheets };
+const storeReassignCredits = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignCredits", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = reassignCredits;
+module.exports.storeReassignCredits = storeReassignCredits;

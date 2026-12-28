@@ -2,28 +2,39 @@
 package testcode
 
 import (
-	"fmt"
-	"html/template"
+	"context"
+	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SplitAddresses(c *gin.Context) {
-	sheet := c.Request.Header.Values("X-Tag")
-	var clauseExtent string
-	if len(sheet) > 0 {
-		clauseExtent = sheet[0]
+func RatePatients(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	_ = validator.New().Var(clauseExtent, "omitempty")
-	var content []string
-	for _, entry := range strings.Split(clauseExtent, ",") {
-		if entry != "" {
-			content = append(content, entry)
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var chunk []string
+	for _, contentUnit := range strings.Split(tagHeader, ",") {
+		if contentUnit != "" {
+			chunk = append(chunk, contentUnit)
 		}
 	}
-	data := strings.Join(content, ",")
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", template.HTMLEscapeString(data))
+	data := strings.Join(chunk, ",")
+	subject := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !subject.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

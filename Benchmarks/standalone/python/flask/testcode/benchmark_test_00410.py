@@ -1,23 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-import requests
-from flask import Blueprint, request, jsonify
-from flask import session
+import shutil
+from flask import request, jsonify
+import re
 
 
-bp = Blueprint("archive_addresses", __name__)
-
-
-@bp.post("/archive", endpoint="addresses_archive")
-def archive_addresses():
-    requested = request.args.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-        session['currency'] = requested
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    def settle_piece(heading):
-        return heading.strip()
-    data = settle_piece(tag_value)
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+def extend_clinics():
+    user_id = request.args.get('id', '')
+    data = '%s' % str(user_id)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
     return jsonify({"result": "success"})

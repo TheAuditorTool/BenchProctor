@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function showPayments(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+async function tallyCarts(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = nodeUtil.format("%s", userInput);
+  res.cookie("__Secure-token", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/payments/show").post(showPayments);
-};
+module.exports = { tallyCarts };

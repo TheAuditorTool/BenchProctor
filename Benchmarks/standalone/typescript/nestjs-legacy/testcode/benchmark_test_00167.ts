@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,20 +14,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class ConfirmRefundsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async confirmRefunds(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const outline = JSON.parse(userInput);
-    nodeSerialize.serialize(outline);
-    return { created: true };
+export class SubmitWarrantiesController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitWarranties(@Headers("x-forwarded-for") xff: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = xff || "";
+    const remark = String(subtitleQuery ?? "");
+    if (remark) {
+      const headingExtent = remark.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + headingExtent + "</p>";
+    }
+    const paragraph = userInput;
+    const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+    return page;
   }
 }
 
-@Module({ controllers: [ConfirmRefundsController] })
-export class ConfirmRefundsModule {}
+@Module({ controllers: [SubmitWarrantiesController] })
+export class SubmitWarrantiesModule {}

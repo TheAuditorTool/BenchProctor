@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
+import csv
+import re
 from flask import Blueprint, request, jsonify
-from flask import session
-from pydantic import create_model
+import jsonschema
+import contextvars
 
 
-bp = Blueprint("reserve_locations", __name__)
+assortment_page: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("schedule_badges", __name__)
 
 
-@bp.post("/locations/reserve")
-def reserve_locations():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    data = ' '.join(str(nested_value).split())
-    requested = request.args.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    session['ratio'] = requested
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+@bp.post("/badges/schedule")
+def schedule_badges():
+    title = request.headers.get('Accept', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    assortment_page.set(title)
+    data = assortment_page.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
     return jsonify({"result": "success"})

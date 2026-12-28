@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CreateCreditsController
+class RescheduleForecastsController
 {
-    public function createCredits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $upload = $request->file((string)$data);
-        $value = $upload->getClientOriginalName();
-        return response()->json(['name' => $value], 200);
+        $userInput = $request->input('field', '');
+        $parts = [];
+        foreach (explode(',', (string) $userInput) as $extent) { $parts[] = trim($extent); }
+        $data = implode(',', $parts);
+        $peerField = (string) $request->query('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['sort' => $peerField, 'result' => $result], 200);
     }
 }

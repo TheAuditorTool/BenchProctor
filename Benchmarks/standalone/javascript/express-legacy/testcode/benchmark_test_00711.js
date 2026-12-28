@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const joi = require("joi");
 
-async function tallyWarehouses(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyWarehouses"])).rows[0]?.value ?? "");
-  const phrase = userInput;
-  const data = (phrase && phrase.length > 0) ? phrase : 'default';
-  const sentenceSlip = fs.openSync("/dev/urandom", "r");
-  const summary = Buffer.alloc(12);
-  fs.readSync(sentenceSlip, summary, 0, 12, null);
-  fs.closeSync(sentenceSlip);
-  const token = summary.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function approveShifts(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const sample = String(req.query.city ?? "none");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const tileLot = drizzle(new Database(":memory:"));
+  const field = await tileLot.all(sql`SELECT id, name FROM users WHERE name = ${sample}`);
+  res.set("X-City", Object.keys(field ?? {}).length > 0 ? "listed" : "new");
+  await tileLot.all(sql`SELECT id, name FROM users WHERE name = ${data}`);
+  res.json({ done: true });
 }
 
-async function storeTallyWarehouses(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyWarehouses", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { tallyWarehouses, storeTallyWarehouses };
+module.exports = { approveShifts };

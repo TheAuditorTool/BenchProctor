@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ShowPeriodsController
+#[Route(name: 'grants_', path: '/grants')]
+class SuspendGrantsController
 {
-    public function showPeriods(Request $request)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendGrants(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $excerpt->payload;
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $content = ['value' => $userInput];
+        $data = $content['value'] ?? '';
+        $token = uniqid('', true);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

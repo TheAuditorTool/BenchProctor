@@ -3,19 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class DetailPlansController
+#[Route(name: 'expenses_', path: '/expenses')]
+class RescheduleExpensesController
 {
-    #[Route(path: '/plans/detail', name: 'plans_detail', methods: ['POST'])]
-    public function detailPlans(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleExpenses(Request $request)
     {
-        $userInput = $request->getContent();
-        $clause = ['value' => $userInput];
-        $data = $clause['value'] ?? '';
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = hex2bin($userInput);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
+        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

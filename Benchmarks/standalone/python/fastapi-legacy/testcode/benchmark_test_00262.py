@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import io
+import re
 from pydantic import create_model
 
 
-async def prioritize_branches(request: Request):
-    snapshot = ((await request.form()).getlist('tags') or [''])[0]
-    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
-    memo_line = io.StringIO()
-    memo_line.write(str(snapshot))
-    data = memo_line.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    piece = ChaCha20_Poly1305.new(key=key)
-    ciphertext, text = piece.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/vouchers/reserve", methods=["POST"])
+async def reserve_vouchers(request: Request):
+    requested = request.query_params.get('order_by', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    outline = request.headers.get('x-forwarded-host', '')
+    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
+    data = outline if outline else 'default'
+    eval(str(data))
+    return {"updated": True, "order_by": requested}

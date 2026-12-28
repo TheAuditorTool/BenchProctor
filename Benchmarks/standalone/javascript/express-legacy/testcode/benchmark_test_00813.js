@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const joi = require("joi");
 
-async function rescheduleTenants(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const notice = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = notice.value;
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function assignWorkorders(req, res) {
+  const requestValue = req.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const portion = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: columnRecord, value: extent } = portion.validate(data);
+  if (columnRecord) { res.status(400).json({error:"invalid"}); return; }
+  req.session.data = String(extent);
+  res.json({ done: true });
 }
 
-module.exports = { rescheduleTenants };
+module.exports = { assignWorkorders };

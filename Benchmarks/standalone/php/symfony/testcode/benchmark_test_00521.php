@@ -4,21 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ShowKitsController
+class ScheduleCreditsController
 {
-    #[Route(path: '/kits/show', name: 'kits_show', methods: ['POST'])]
-    public function showKits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->query->get('comment', 'none');
-        $piece = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
-        $request->getSession()->set('last_comment', $piece);
-        $summaryColumn = (float)$data;
-        error_log('action=' . (string)$summaryColumn . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->request->get('field', '');
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $peerField = (string) $request->query->get('verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $cardUnit = (float)$data;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$cardUnit . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

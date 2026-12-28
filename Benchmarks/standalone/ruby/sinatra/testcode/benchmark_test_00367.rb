@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "jwt"
+require "base64"
 
-class NotifyGrants < Sinatra::Base
+class ResumePartners < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,32 @@ class NotifyGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/grants/notify/*id") do
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    section_batch = { value: user_input.to_s }
+    data = section_batch[:value]
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "partner", verify_aud: true)
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
+    end
+    payload_b64, record_batch = data.to_s.split(".", 2)
+    quote_batch = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(quote_batch, record_batch.to_s)
+      halt 403, JSON.generate({ error: "invalid invite" })
       return
     end
-    eval(data)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
+      halt 403, JSON.generate({ error: "invalid invite" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok", order: peer_field_value })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

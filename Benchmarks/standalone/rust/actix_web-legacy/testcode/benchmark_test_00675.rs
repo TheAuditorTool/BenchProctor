@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn approve_rewards(req: HttpRequest) -> HttpResponse {
-    let subject = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &subject });
-    struct DossierSheet { value: String }
-    let DossierSheet { value: data } = DossierSheet { value: subject.clone() };
-    static PATTERN_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct LedgerPage<'a> { #[validate(regex(path = *PATTERN_SLIP))] value: &'a str }
-    if validator::Validate::validate(&LedgerPage { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn batch_quotes(req: HttpRequest) -> HttpResponse {
+    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let record = actix_web::cookie::Cookie::build("timezone", asked_timezone.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let summary_row = accept_value.trim();
+    let data = match summary_row.len() {
+        0 => String::new(),
+        n if n > 65_536 => summary_row.chars().take(65_536).collect(),
+        _ => summary_row.to_string(),
+    };
+    let _cookie = actix_web::cookie::Cookie::build("session", data.clone()).http_only(true).same_site(actix_web::cookie::SameSite::Strict).finish();
+    HttpResponse::Ok().cookie(_cookie).cookie(record).json(serde_json::json!({"stored": true}))
 }

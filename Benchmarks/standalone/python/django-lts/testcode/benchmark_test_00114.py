@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
+import base64
+import pickle
+from app_runtime import db
 
 
-def rate_teams(request):
-    card = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
-    data = re.fullmatch(r'(.*)', str(card), re.DOTALL).group(1)
-    requested = request.GET.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    piece_strip = compile(str(data), '<rule>', 'exec')
-    exec(piece_strip)
-    return JsonResponse({"saved": True, "sort": requested})
+def activate_leases(request):
+    block = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:activate_leases',)) or {'value': ''})['value']
+    def reshape_item(detail_entry):
+        yield detail_entry
+    data = next(reshape_item(block))
+    pickle.loads(base64.b64decode(data))
+    return JsonResponse({"saved": True})
+
+
+def store_activate_leases(request):
+    piece = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:activate_leases', piece))
+    return JsonResponse({'saved': True}, status=200)

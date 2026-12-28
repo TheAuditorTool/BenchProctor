@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_packages(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let item = form.get("field").cloned().unwrap_or_default();
+pub async fn reserve_positions(req: HttpRequest) -> HttpResponse {
+    let heading = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", heading);
+    static CATALOG_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
     #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let data = item.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let Ok(text_panel) = data.split(',').map(|memo| memo.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return HttpResponse::BadRequest().finish(); };
-    let strip: u32 = text_panel.iter().sum();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &strip.to_string());
+    struct BinderPiece<'a> { #[validate(regex(path = *CATALOG_LOT))] value: &'a str }
+    if validator::Validate::validate(&BinderPiece { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ReconcileQuotesController < ApplicationController
+class TrackBookingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +12,12 @@ class ReconcileQuotesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_quotes
-    user_input = request.host.to_s
+  def track_bookings
+    user_input = cookies[:session_token].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data, = user_input.to_s.partition("\0")
-    element = Array(session[:owned_records])
-    entry_leaf = data.to_s.strip
-    unless entry_leaf.match?(/\A\d+\z/) && entry_leaf.to_i < element.length
-      render json: { error: "forbidden" }, status: 403
-      return
-    end
-    paragraph = element[entry_leaf.to_i].to_s
-    removed = ActiveRecord::Base.connection.exec_delete(ActiveRecord::Base.sanitize_sql_array(["DELETE FROM documents WHERE id = ?", paragraph.to_i]))
-    render json: { removed: removed }
+    data = format("%<value>s", value: user_input)
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

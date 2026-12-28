@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
+require "nokogiri"
 
-class PublishReceipts < Sinatra::Base
+class NotifyPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,14 @@ class PublishReceipts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/receipts/publish" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    listing = ->(chunk_panel) { chunk_panel.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = listing.call(user_input)
-    processed = CGI.escapeHTML(data)
-    content_type :html
-    stream do |out|
-      out << "<div>" + processed + "</div>"
-    end
+  post "/pledges/notify" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    cell = { payload: user_input.to_s }
+    data = cell.fetch(:payload)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    content_type :json
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

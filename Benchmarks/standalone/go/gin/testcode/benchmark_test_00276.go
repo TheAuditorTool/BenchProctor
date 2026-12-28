@@ -3,44 +3,41 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyMilestones(c *gin.Context) {
-	topic := c.GetHeader("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": topic})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(topic)[1]
-	headingPanel := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !headingPanel.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func NotifyDeliveries(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var sentence string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&sentence)
+		c.Header("X-Contract-Name", sentence)
+	}
+	var detailCard string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:NotifyDeliveries").Scan(&detailCard)
+	block := strings.Split(detailCard, ",")
+	for i, text := range block {
+		block[i] = strings.TrimSpace(text)
+	}
+	data := strings.Join(block, ",")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerNotifyMilestones(r gin.IRouter) {
-	r.Group("/milestones").POST("/notify", NotifyMilestones)
+func StoreNotifyDeliveries(c *gin.Context) {
+	listing := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:NotifyDeliveries", listing); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

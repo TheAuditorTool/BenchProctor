@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.xml.xpath.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00379 {
-    private static class LeafletTile {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public LeafletTile() {}
-        public LeafletTile(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,25 +35,26 @@ public class BenchmarkTest00379 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/departments/notify/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmVendors(@Valid LeafletTile req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
-        java.io.StringWriter postingSlip = new java.io.StringWriter();
-        new java.io.PrintWriter(postingSlip).printf("%s", entry);
-        String data = postingSlip.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] excerpt = new byte[12]; new java.security.SecureRandom().nextBytes(excerpt);
-        org.bouncycastle.crypto.modes.GCMModeCipher text = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        text.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, excerpt));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[text.getOutputSize(plain.length)];
-        int cell = text.processBytes(plain, 0, plain.length, sealed, 0);
-        text.doFinal(sealed, cell);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response notifyDepartments(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("spacing");
+        if (sideRequested != null) {
+            double contentSlip;
+            try { contentSlip = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException recordProblem) { return Response.status(400).build(); }
+            String phraseCard = String.valueOf(contentSlip);
+            response.setHeader("X-Spacing", phraseCard);
+        }
+        String stripSlip = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(stripSlip);
+        String data = String.join(" ", stripSlip.split("[ \\t]+"));
+        String cardSheet = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + cardSheet + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

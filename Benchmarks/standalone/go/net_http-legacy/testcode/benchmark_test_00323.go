@@ -2,48 +2,31 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
-	"regexp"
-
-	"github.com/golang-jwt/jwt/v5"
+	"path/filepath"
+	"strings"
 )
 
-func UnlockPurchases(w http.ResponseWriter, r *http.Request) {
+func ReviewCoupons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var excerpt struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&excerpt); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	portionLot := excerpt.Payload
-	_ = jwt.MapClaims{"value": portionLot}
-	data := fmt.Sprintf("%.65536s", portionLot)
-	block := r.URL.Query().Get("sort")
-	if block == "" {
-		block = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(block) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Sort", block)
-	export, err := os.Create("/var/app/exports/contacts.csv")
+	notice := r.Header.Get("Accept")
+	recordRow := "/var/app/data"
+	row := filepath.Clean(filepath.Join(recordRow, notice))
+	segment, err := filepath.EvalSymlinks(row)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	if segment != recordRow && !strings.HasPrefix(segment, recordRow+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, segment); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
 
-class ReconcileAgreementsController < ApplicationController
+class PlanAssetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,17 @@ class ReconcileAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_agreements
+  def plan_assets
     user_input = request.query_parameters[:q].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    extent = user_input.split(',')
-    data = extent.join(' ')
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
-    render json: { found: accounts.length }
+    note = []
+    user_input.to_s.split(',', -1).each { |portion_record| note << portion_record.strip }
+    data = note.join(',')
+    unless data =~ /\A[a-zA-Z0-9_.#\-]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    matches = User.where("name = '#{data}'").to_a
+    render json: { matches: matches.size }
   end
 end

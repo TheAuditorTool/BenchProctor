@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
 
-async function rescheduleInvoices(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const phrase = [];
-  phrase.push(String(userInput));
-  const data = phrase.join("");
-  const partPage = String(data);
-  if (!partPage.startsWith("/") || partPage.startsWith("//") || partPage.includes("\\") || /[\x00-\x20]/.test(partPage)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.redirect(partPage);
+async function mergePickups(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const listing = crypto.getRandomValues(new Uint8Array(12));
+  const subjectUnit = Buffer.from(listing);
+  const token = subjectUnit.toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { rescheduleInvoices };
+module.exports = (app) => {
+  app.route("/pickups/merge").post((req, res, next) => mergePickups(req, res).catch(next));
+};

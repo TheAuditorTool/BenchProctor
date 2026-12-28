@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn pin_appointments(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(item) = query.get("sku").cloned() {
-        if let Ok(item_stack) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-            let _ = item_stack.query_row("SELECT id, name FROM products WHERE sku = :name", rusqlite::named_params! { ":name": item }, |title| title.get::<_, String>(1));
-        }
-        log::info!("sku lookup finished");
+pub async fn batch_wishlists(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(title) = req.headers().get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let phrase_line: [u8; 16] = rand::random();
+        let mut slot = [0u8; 32];
+        let Ok(posting) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+        if scrypt::scrypt(title.as_bytes(), &phrase_line, &posting, &mut slot).is_err() { return HttpResponse::InternalServerError().finish(); }
+        let page = format!("scrypt$17$8$1${}${}", hex::encode(phrase_line), hex::encode(slot));
+        let segment_line = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(summary) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+        if summary.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![segment_line, page]).is_err() { return HttpResponse::InternalServerError().finish(); }
     }
-    let field = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = String::with_capacity(field.len());
-    for listing in field.chars() {
-        if listing != '\0' { data.push(listing); }
-    }
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
-    }
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let data = serde_json::from_str::<serde_json::Value>(&json_value)
+        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
+    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 12) else { return HttpResponse::InternalServerError().finish(); };
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/appointments/pin", actix_web::web::post().to(pin_appointments));
+    cfg.route("/wishlists/batch", actix_web::web::post().to(batch_wishlists));
 }

@@ -3,9 +3,13 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "securerandom"
+require "sequel"
 
-class ApproveTours < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PinPayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +21,16 @@ class ApproveTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/tours/approve") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    panel = { "value" => user_input }
-    data = panel.fetch("value", "")
-    limit = Integer(data.to_s, exception: false) || 20
-    page_size = limit.clamp(1, 100)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    quote_line = -> { user_input.to_s.strip }
+    data = quote_line.call
+    listing_piece = SecureRandom.hex(16)
+    digest = listing_piece + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: listing_piece, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ username: login })
   end
 end

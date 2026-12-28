@@ -7,13 +7,17 @@
 #include <stdint.h>
 #include <time.h>
 
-void reschedule_customers(int argc, char **argv)
+void suspend_campaigns(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *sheet = data; *sheet; ++sheet) if (*sheet == '\t') *sheet = ' ';
-    char _msg[256];
-    snprintf(_msg, sizeof(_msg), data);
-    puts(_msg);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", user_input); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    suspend_campaigns(argc, argv);
+    return 0;
 }

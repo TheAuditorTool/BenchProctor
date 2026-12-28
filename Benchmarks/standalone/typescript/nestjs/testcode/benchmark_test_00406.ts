@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "branches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReassignSubscriptionsController {
-  @Post(":id")
-  async reassignSubscriptions(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
-    return page;
+export class RestoreBranchesController {
+  @Post("restore")
+  async restoreBranches(@Body("item") item: { value?: string }, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const note = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(note)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", note);
+    function composeCard(pageLot: string): string { return pageLot.normalize("NFC"); }
+    const data: string = composeCard(userInput);
+    const remarkColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(data));
+    if (!remarkColumn.success) { throw new BadRequestException({error:"invalid"}); }
+    const draftExtent = remarkColumn.data;
+    const cell = String(draftExtent);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignSubscriptionsController] })
-export class ReassignSubscriptionsModule {}

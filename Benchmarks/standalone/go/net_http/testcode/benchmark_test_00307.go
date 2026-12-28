@@ -2,33 +2,61 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"log"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
-	"time"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendDeposits(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type AssignTransfersHandler struct{}
+
+func (AssignTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Get("X-Shortcut")
+	if caption == "" {
+		caption = "orders"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	chunkBlock := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	panel, sheetCard := chunkBlock[caption]
+	if !sheetCard {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	slot := reqBody.Payload
-	_ = validator.New().Var(slot, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(slot)[1]
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	log.Printf("request shortcut=%s", panel)
+	stripItem := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": stripItem})
+	var data string
+	switch stripBlock := strings.TrimSpace(stripItem); {
+	case stripBlock == "":
+		data = ""
+	case len(stripBlock) > 65536:
+		data = stripBlock[:65536]
+	default:
+		data = stripBlock
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.Redirect(w, r, data, http.StatusFound)
+}
+
+func registerAssignTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /transfers/assign", AssignTransfersHandler{})
 }

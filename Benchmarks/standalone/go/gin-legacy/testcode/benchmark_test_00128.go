@@ -2,27 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"database/sql"
+	"errors"
+	"log"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RatePrograms(c *gin.Context) {
-	clause := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(clause)
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(clause)
-	data := draftBuf.String()
-	pieceRow, _ := blake2b.New256(nil)
-	pieceRow.Write([]byte(data))
-	hashStr := hex.EncodeToString(pieceRow.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerRatePrograms(r gin.IRouter) {
-	r.Group("/programs").POST("/rate", RatePrograms)
+func RestoreDepartments(c *gin.Context) {
+	caption := c.DefaultQuery("region", "emea")
+	cellBatch := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !cellBatch.MatchString(caption) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("request region=%s", caption)
+	var excerpt struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&excerpt); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	cardEntry := excerpt.Item.Value
+	_ = jwt.MapClaims{"value": cardEntry}
+	data, _ := strings.CutPrefix(cardEntry, "\ufeff")
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

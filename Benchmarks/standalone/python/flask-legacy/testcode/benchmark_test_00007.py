@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-from lxml import etree
 from flask import request, jsonify
-from pydantic import create_model
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-class RateStores(MethodView):
-    def post(self):
-        card = request.get_data(as_text=True)
-        card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-        def regroup_group(item_field):
-            yield item_field
-        data = next(regroup_group(card))
-        for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-            element.clear()
-        return jsonify({"result": "success"})
+def rate_collections():
+    requested = request.args.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = '%s' % str(xml_value)
+    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+    return jsonify({"result": "success", "filters": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/collections/rate", view_func=rate_collections, methods=["POST"])

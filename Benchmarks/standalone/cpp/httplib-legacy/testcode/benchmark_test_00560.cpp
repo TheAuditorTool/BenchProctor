@@ -1,32 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <regex>
+#include <functional>
 #include "httplib.h"
 
-void review_menus(const httplib::Request &req, httplib::Response &res)
+void unlock_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string subject;
-    for (char _c : data) {
-        if (_c == '&') subject += "&amp;";
-        else if (_c == '<') subject += "&lt;";
-        else if (_c == '>') subject += "&gt;";
-        else if (_c == '"') subject += "&quot;";
-        else if (_c == '\'') subject += "&#39;";
-        else subject.push_back(_c);
-    }
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, subject);
-        _at += subject.size();
-    }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
+    std::string user_input = req.get_param_value("tags", 0);
+    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = _prefixed(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string quote_line = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    const std::vector<std::string> _fields = {"user", quote_line, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+    res.set_content("ok", "text/plain");
 }
 
-void register_review_menus(httplib::Server &svr)
+void register_unlock_trainings(httplib::Server &svr)
 {
-    svr.Post("/menus/review", [](const httplib::Request &req, httplib::Response &res) { review_menus(req, res); });
+    svr.Post("/trainings/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_trainings(req, res); });
 }

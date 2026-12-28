@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_pickups() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data="${user_input:0:1048576}"
-  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
+prioritize_tasks() {
+  paragraph="${HTTP_X_REGION:-emea}"
+  detail_column='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$paragraph" =~ $detail_column ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Region: %s\r\n' "$paragraph"
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  data=""
+  for note in "$user_input" ""; do if [ -n "$note" ]; then data="$note"; break; fi; done
+  cp -- "/var/app/data/$data" /var/app/outbox/
 }
 
-split_pickups "$@"
+prioritize_tasks "$@"

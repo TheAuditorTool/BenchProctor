@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00376 {
     @InitBinder
@@ -28,13 +28,18 @@ public class BenchmarkTest00376 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/reservations/show", "/reservations/show/"}, method = RequestMethod.POST)
-    public void showReservations(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
-        String data = java.net.URLDecoder.decode(row, java.nio.charset.StandardCharsets.UTF_8);
-        int cardPart = java.security.SecureRandom.getInstance("DRBG").nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", cardPart));
+    @RequestMapping(value = "/grants/prioritize", method = RequestMethod.GET)
+    @ResponseBody
+    public void prioritizeGrants(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        double snapshotUnit;
+        try { snapshotUnit = Double.parseDouble(entry); }
+        catch (NumberFormatException renderProblem) { response.sendError(400); return; }
+        String sentence = String.valueOf(snapshotUnit);
+        org.springframework.web.servlet.FlashMap pieceEntry = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        pieceEntry.put("lastNote", sentence);
+        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

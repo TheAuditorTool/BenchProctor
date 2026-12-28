@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi import HTTPException
-from pydantic import create_model
+from fastapi import Request
+import csv
+from fastapi.responses import JSONResponse
+import json
+import re
 
 
-router = APIRouter()
-
-
-@router.api_route("/visits/extend/{id:path}", methods=["POST"])
-async def extend_visits(request: Request, id: str):
-    panel = id
-    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
-    row_line = str(panel).split(',')
-    data = ' '.join(row_line)
-    snapshot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = snapshot.get(str(data), '/')
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+async def update_suppliers(request: Request):
+    field = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    try:
+        data = json.loads(field).get('value', field)
+    except (json.JSONDecodeError, AttributeError):
+        data = field
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True}

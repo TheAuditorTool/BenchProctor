@@ -3,29 +3,36 @@ package testcode
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func SuspendPayments(w http.ResponseWriter, r *http.Request) {
+type ExtendToursHandler struct{}
+
+func (ExtendToursHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("User-Agent")
-	_ = validator.New().Var(posting, "omitempty")
-	data, _ := strings.CutPrefix(posting, "\ufeff")
-	theme := r.URL.Query().Get("theme")
-	if theme == "" {
-		theme = "classic"
+	view := r.URL.Query().Get("view")
+	if view == "" {
+		view = "summary"
 	}
-	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	listing := r.Header.Get("User-Agent")
+	_ = validator.New().Var(listing, "omitempty")
+	data := acceptForm(submissionForm{payload: listing, size: len(listing)})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
 	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSuspendPayments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/payments/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendPayments(w, r) })
+func registerExtendTours(serveMux *http.ServeMux) {
+	serveMux.Handle("/tours/extend", ExtendToursHandler{})
 }

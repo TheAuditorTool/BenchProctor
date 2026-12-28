@@ -5,19 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PausePickupsController
+class ScheduleProductsController
 {
-    public function __invoke(Request $request)
+    public function scheduleProducts(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $peerField = (string) $request->query('tag', 'general');
-        $outline = [];
-        proc_close(proc_open(['logger', '-t', 'tag', '--', $peerField], [], $outline));
-        $tilePage = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$userInput, [1 => ['pipe', 'w']], $tilePage);
-        $hosts = stream_get_contents($tilePage[1]);
-        proc_close($lookup);
-        return response()->json(['hosts' => $hosts], 200);
+        $pending = explode(',', (string) $userInput);
+        $collected = [];
+        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
+        $data = implode(',', $collected);
+        $requested = (int) $data;
+        $sampleLeaf = (float) $requested + 1;
+        if (abs($sampleLeaf) >= PHP_INT_MAX) { return response()->json(['error' => 'request too large'], 400); }
+        $allocated = (int) $sampleLeaf;
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

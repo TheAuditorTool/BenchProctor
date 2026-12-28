@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
-from pathlib import Path
+from starlette.responses import Response
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
 import re
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/donations/update", methods=["POST"])
-async def update_donations(request: Request):
-    requested = request.query_params.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['sort'] = requested
-    remark = (await request.body()).decode('utf-8')
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    posting_stack = {'value': remark}
-    data = posting_stack.get('value', '')
-    fragment = Path('/var/app/data').resolve()
-    checked_path = (fragment / data).resolve()
-    if fragment not in checked_path.parents:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    shutil.copy(checked_path, '/var/app/exports/')
-    return {"updated": True}
+@router.post("/allocations/close")
+async def close_allocations(request: Request):
+    strip = (await request.body()).decode('utf-8')
+    _request_doc = {'value': strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip = _request_doc['value']
+    data = '{}'.format(strip)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return Response(status_code=302, headers={'Location': str(data)})

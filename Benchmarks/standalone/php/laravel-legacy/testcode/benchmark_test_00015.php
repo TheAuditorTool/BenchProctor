@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TransferAssetsController
+class CancelRentalsController
 {
-    public function transferAssets(Request $request)
+    public function cancelRentals(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $row = [];
-        foreach (explode(',', (string) $userInput) as $portionBlock) { $row[] = trim($portionBlock); }
-        $data = implode(',', $row);
-        unserialize($data);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        system('ping -c 1 -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

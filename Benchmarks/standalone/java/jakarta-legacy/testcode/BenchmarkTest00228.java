@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00228 {
 
@@ -35,18 +35,17 @@ public class BenchmarkTest00228 {
     }
 
     @GET
-    @Path("/")
+    @Path("/quotes/assign")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockAgreements(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String quote = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data = quote.replace("\u0000", "");
-        class FolioStack {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String sectionStack;
-            FolioStack(String sectionStack) { this.sectionStack = sectionStack; }
-        }
-        javax.validation.Validator snapshot = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!snapshot.validate(new FolioStack(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response assignQuotes(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data = java.util.Optional.ofNullable(remark).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> remark);
+        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { return Response.status(400).build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_pickups() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%b" "$user_input"`
-  passage=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
-  printf '%s' "$passage" | xmlstarlet sel -t -v '//name' -
+assign_departments() {
+  user_input="${PATH_INFO#/}"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-extend_pickups "$@"
+assign_departments "$@"

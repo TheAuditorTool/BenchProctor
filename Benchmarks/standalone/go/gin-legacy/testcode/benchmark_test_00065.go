@@ -2,29 +2,43 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"os/exec"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func ReviewPayments(c *gin.Context) {
-	memo := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(memo)
-	var data string
-	if memo != "" {
-		data = memo
+func PauseLots(c *gin.Context) {
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		pinSalt := make([]byte, 16)
+		rand.Read(pinSalt)
+		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
 	}
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/plain", output)
-}
-
-func registerReviewPayments(r gin.IRouter) {
-	r.Group("/payments").POST("/review", ReviewPayments)
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := jsonValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	subject := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, subject))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

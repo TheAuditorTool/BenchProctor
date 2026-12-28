@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import { NextFunction, Router } from "express";
+import * as nodeUtil from "util";
+import * as joi from "joi";
 
-const batchInstallments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const [data] = String(userInput).split(',');
-  childProcess.execFile("echo", [String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
-  res.json({ accepted: true });
+export const trackWishlists = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  res.status(302).set("Location", String(data)).end(); return;
 }
-
-const router = Router();
-router.post("/batch", (req: Request, res: Response, next: NextFunction): void => { batchInstallments(req, res).catch(next); });
-export default router;

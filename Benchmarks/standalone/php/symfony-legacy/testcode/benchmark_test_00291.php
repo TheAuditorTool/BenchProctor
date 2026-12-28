@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class CloseSurveysController
+class ScheduleCustomersController
 {
-    public function closeSurveys(Request $request, Connection $conn)
+    #[Route(path: '/customers/schedule', name: 'customers_schedule', methods: ['POST'])]
+    public function scheduleCustomers(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $token = bin2hex(random_bytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $chunk = ['value' => $userInput];
+        $data = $chunk['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Reason', 'none');
+        $listingExtent = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return new JsonResponse(["reason" => $listingExtent, "committed" => true]);
     }
 }

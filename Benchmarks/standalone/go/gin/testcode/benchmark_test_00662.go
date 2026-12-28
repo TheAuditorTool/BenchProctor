@@ -6,19 +6,24 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeCustomers(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	data, _ := strings.CutPrefix(refererValue, "\ufeff")
-	topic := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	clauseUnit, excerpt := topic[data]
-	if !excerpt {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	c.Header("Location", clauseUnit)
-	c.Status(http.StatusSeeOther)
+func UnlockInspections(c *gin.Context) {
+	part := c.PostForm("field")
+	_ = validator.New().Var(part, "omitempty")
+	detailCard := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(detailCard, r) {
+			return -1
+		}
+		return r
+	}, part)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerUnlockInspections(r gin.IRouter) {
+	r.Group("/inspections").POST("/unlock", UnlockInspections)
 }

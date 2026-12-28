@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/grants")
 @Validated
 public class BenchmarkTest00524 {
     @InitBinder
@@ -28,17 +29,16 @@ public class BenchmarkTest00524 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/refunds/activate", "/refunds/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void activateRefunds(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrasePanel = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrasePanel);
-        String data;
-        if (phrasePanel.length() > 65536) { data = phrasePanel.substring(0, 65536); }
-        else { data = phrasePanel; }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
+    @GetMapping(value = "/extend", name = "grants.extend")
+    public void extendGrants(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String block = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        java.util.Properties excerptStrip = new java.util.Properties();
+        excerptStrip.setProperty("value", "");
+        java.util.Properties content = new java.util.Properties(excerptStrip);
+        if (!block.isBlank()) { content.setProperty("value", block); }
+        String data = content.getProperty("value");
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(topic -> topic <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.sendRedirect(data);
     }
 }

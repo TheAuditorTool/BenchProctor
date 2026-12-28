@@ -3,20 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class PriceLeasesController
+class TallyCarriersController
 {
-    public function __invoke(Request $request)
+    public function tallyCarriers()
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $record) { $parts[] = trim($record); }
-        $data = implode(',', $parts);
-        $peerField = (string) $request->header('X-Theme', 'config.json');
-        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
-        $peerCheckedPath = '/var/app/data/' . $peerField;
-        session(['last_theme' => is_file($peerCheckedPath)]);
-        return response()->download('/var/app/data/' . (string)$data);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:TallyCarriers'])?->value ?? '';
+        $text = [];
+        $text[] = (string) $userInput;
+        $data = implode('', $text);
+        unserialize($data);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:TallyCarriers', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class CancelPartnersController
+class SettleDeliveriesController
 {
-    public function __invoke(Request $request)
+    public function settleDeliveries(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = vsprintf('%1$s', [$userInput]);
-        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
-        $stream = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $topic = explode(',', $userInput);
+        $data = implode(' ', $topic);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

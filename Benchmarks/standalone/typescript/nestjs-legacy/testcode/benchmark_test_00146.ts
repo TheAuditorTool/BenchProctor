@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
-import { IsString } from "class-validator";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,27 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("grants")
 @UseFilters(FailureFilter)
-export class PlanQuotesController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async planQuotes(@Body() dto: UserInputDto, @Query("back") backQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const detail = String(backQuery ?? "/");
-    const fieldStack = String(detail);
-    if (!fieldStack.startsWith("/") || fieldStack.startsWith("//") || fieldStack.includes("\\") || /[\x00-\x20]/.test(fieldStack)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.set("X-Back", fieldStack);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    const text = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const caption = text.get(String(data));
-    if (caption === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.status(302).set("Location", String(caption)).end(); return;
+export class ApproveGrantsController {
+  @RequestMapping({ path: "approve", method: RequestMethod.POST })
+  async approveGrants(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PlanQuotesController] })
-export class PlanQuotesModule {}
+@Module({ controllers: [ApproveGrantsController] })
+export class ApproveGrantsModule {}

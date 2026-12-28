@@ -2,42 +2,23 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/json"
-	"io/ioutil"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeCampaigns(c *gin.Context) {
-	var posting struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&posting)
-	sheetBatch := posting.Variables["input"]
-	_ = (&yaml.Node{}).Encode(sheetBatch)
-	var fragment bytes.Buffer
-	fragment.WriteString(sheetBatch)
-	data := fragment.String()
-	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+func TrackDeposits(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	reportFile, err := os.Open("/var/app/data/" + data)
 	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
-}
-
-func registerResumeCampaigns(r gin.IRouter) {
-	r.Group("/campaigns").POST("/resume", ResumeCampaigns)
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

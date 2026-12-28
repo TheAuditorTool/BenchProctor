@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
+import subprocess
+import sys
 from flask import request, jsonify
-from flask import session
-from lxml import etree
 from pydantic import create_model
+from app_runtime import db
 
 
-def assemble_strip(section):
-    def collect_unit():
-        return section.strip()
-    return collect_unit
-
-def assign_campaigns():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    panel_block = assemble_strip(raw_body)
-    data = panel_block()
-    requested = request.args.get('widgets', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        session['widgets'] = requested
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+def update_payments():
+    posting = request.headers.get('Referer', '')
+    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
+    data = str(posting).replace('\x00', '')
+    requested = request.args.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('zoom=' + str(requested),))
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/campaigns/assign", view_func=assign_campaigns, methods=["POST"])
+    app.add_url_rule("/payments/update", view_func=update_payments, methods=["POST"])

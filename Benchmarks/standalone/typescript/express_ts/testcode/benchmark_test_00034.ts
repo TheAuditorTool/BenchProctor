@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Database from "better-sqlite3";
+import * as zod from "zod";
+import axios from "axios";
 
-export const pinInvoices = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+export const pauseFacilities = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = cell.value;
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ accepted: true });
 }

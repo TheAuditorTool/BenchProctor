@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function reserveQuotes(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function prioritizeContracts(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = String(req.query.compact ?? "false");
-  const extentTile = ["true", "1", "yes", "on"].includes(String(portion).toLowerCase()) ? "true" : "false";
-  res.set("X-Compact", extentTile);
-  const data = String(userInput).split(",").map((summary) => summary.trim()).join(",");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(data));
-  res.json({ done: true });
+  const data = nodeUtil.format("%s", userInput);
+  const sample = String(data).slice(0, 8);
+  const quoteRow = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code: quoteRow, label: sample }); return;
 }
 
-module.exports = { reserveQuotes };
+module.exports = { prioritizeContracts };

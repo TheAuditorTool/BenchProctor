@@ -1,17 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_programs() {
-  user_input="$(cat /dev/stdin)"
-  printf -v data '%s' "${user_input%$'\n'}"
-  quote=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *theme=//p' | head -n 1)
-  quote="${quote:-classic}"
-  sample_lot='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$quote" =~ $sample_lot ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Theme: %s\r\n' "$quote"
-  sheet='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $sheet ]]; then echo "invalid bool" >&2; exit 1; fi
-  xmllint --xpath "//user[name='$data']" /var/data/users.xml
+list_collections() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  extend_stack() { local title="$1"; printf "%s" "${title#"${title%%[![:blank:]]*}"}"; }
+  data=$(extend_stack "$user_input")
+  reset_code=$(openssl rand -hex 16)
+  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-track_programs "$@"
+list_collections "$@"

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
 import * as nodeUtil from "util";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,28 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "transfers", scope: Scope.DEFAULT })
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class ArchiveTransfersController {
-  @Post("archive")
-  async archiveTransfers(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
+export class ExtendToursController {
+  @RequestMapping({ path: "extend", method: RequestMethod.POST })
+  async extendTours(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
     const data = nodeUtil.format("%s", userInput);
-    class ChronicleRow {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
-      value!: string;
-    }
-    const detail = new ChronicleRow();
-    detail.value = String(data);
-    const pageColumn = validateSync(detail);
-    if (pageColumn.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const passage = detail.value;
-    const cell = String(passage);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
-    return { created: true };
+    const rowEntry = String(data).slice(0, 8);
+    const heading = crypto.getRandomValues(new Uint8Array(4));
+    const sentenceTile = Buffer.from(heading);
+    const blockItem = 100000 + (sentenceTile.readUInt32BE(0) % 900000);
+    return { code: blockItem, label: rowEntry };
   }
 }
+
+@Module({ controllers: [ExtendToursController] })
+export class ExtendToursModule {}

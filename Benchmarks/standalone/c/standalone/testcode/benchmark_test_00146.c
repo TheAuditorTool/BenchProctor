@@ -6,21 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void assign_donations(int argc, char **argv)
+void reserve_invoices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
     char data[4097];
-    size_t heading = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, heading);
-    data[heading] = '\0';
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    size_t draft = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, draft);
+    data[draft] = '\0';
+    unsigned short sheet_row[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
+    long _token = nrand48(sheet_row);
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_invoices(argc, argv);
+    return 0;
 }

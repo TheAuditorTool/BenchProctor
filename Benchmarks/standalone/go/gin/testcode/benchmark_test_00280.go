@@ -2,50 +2,60 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"io"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeClaims(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func BatchBadges(c *gin.Context) {
+	panel := c.DefaultQuery("zoom", "1.5")
+	var topicTile float64
+	if _, err := fmt.Sscanf(panel, "%f", &topicTile); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	note := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(note, r) {
-			return -1
-		}
-		return r
-	}, nestedValue)
-	snapshotExtent, err := os.Open("/dev/urandom")
+	portion := strconv.FormatFloat(topicTile, 'f', -1, 64)
+	log.Printf("request zoom=%s", portion)
+	sectionColumn, _, _ := c.Request.BasicAuth()
+	var data string
+	if sectionColumn != "" {
+		data = sectionColumn
+	}
+	remarkPanel := strings.ToLower(data)
+	if !strings.HasPrefix(remarkPanel, "t") && !strings.HasPrefix(remarkPanel, "f") && remarkPanel != "1" && remarkPanel != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	phraseLine := strconv.FormatBool(strings.HasPrefix(remarkPanel, "t") || remarkPanel == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer snapshotExtent.Close()
-	sheet := make([]byte, 16)
-	if _, err := io.ReadFull(snapshotExtent, sheet); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	inviteCode := hex.EncodeToString(sheet)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	roleExpr, err := xpath.Compile("//user[@name='" + phraseLine + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerBatchBadges(r gin.IRouter) {
+	r.Group("/badges").POST("/batch", BatchBadges)
 }

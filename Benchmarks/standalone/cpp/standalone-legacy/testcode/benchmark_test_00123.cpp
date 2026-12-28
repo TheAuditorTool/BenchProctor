@@ -2,20 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <regex>
 
-void unlock_categories(int, char **)
+void list_assets(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("APP_INPUT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char extent : user_input) { if (extent == '\0') break; data.push_back(extent); }
-    static const std::regex _re("^[a-zA-Z0-9_.%]+$");
-    std::string row_sheet = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cout.flush();
-    std::string element = std::string("ls -- ") + row_sheet;
-    std::system(element.c_str());
+    std::string paragraph = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(status|info|list|show)$")) ? user_input : std::string("status");
+    std::string sample_record = std::string("id -nG -- ") + paragraph;
+    const char *_sp_argv[] = { "sh", "-c", sample_record.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    list_assets(argc, argv);
+    return 0;
 }

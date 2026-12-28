@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("workorders")
+@Controller("fulfillments")
 @UseFilters(FailureFilter)
-export class LockWorkordersController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  async lockWorkorders(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = `${userInput}`;
-    nodeSerialize.unserialize(data);
+export class TallyFulfillmentsController {
+  @Post("tally/:id")
+  async tallyFulfillments(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const section = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = section.value;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const rowStack = crypto.randomBytes(12);
+    const quoteLine = crypto.createCipheriv("aes-256-gcm", blockKey, rowStack);
+    stream.Readable.from([String(data)]).pipe(quoteLine).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([rowStack, quoteLine.getAuthTag()])));
     return { created: true };
   }
 }
-
-@Module({ controllers: [LockWorkordersController] })
-export class LockWorkordersModule {}

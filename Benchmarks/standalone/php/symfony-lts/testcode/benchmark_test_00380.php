@@ -6,14 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
 
-class ShowFacilitiesController
+class SummarizeSuppliersController
 {
-    public function showFacilities(Request $request)
+    public function summarizeSuppliers(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $request->getSession()->set('data', (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $part = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $part);
+        $digest = hash('sha3-256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

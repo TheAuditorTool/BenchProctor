@@ -1,25 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn reserve_tenants(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(excerpt) = params.get("sort").cloned() {
-        static ROSTER_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !ROSTER_BATCH.is_match(&excerpt) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("sort set to {}", excerpt);
+pub async fn tally_workorders(headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_session_proof) = headers.get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (clause, subject_stack) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
+        use hmac::Mac;
+        let session_proof_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if session_proof_signing_key.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let mut sample = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
+        sample.update(clause.as_bytes());
+        if sample.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(subject_stack).unwrap_or_default()).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(clause).unwrap_or_default()).unwrap_or_default();
+        if session_proof_claims["iss"] != "https://issuer.internal" || session_proof_claims["aud"] != "orders-api" { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
     }
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = if json_value.len() <= 65_536 { json_value.clone() } else { json_value.chars().take(65_536).collect() };
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(mut snapshot_column) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let _ = snapshot_column.exists([]);
+    let ua_value = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &ua_value });
+    let mut segment = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    segment.extend([("value", ua_value.clone())]);
+    let data = segment["value"].clone();
+    use base64::Engine;
+    let (claims_b64, piece) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/tenants/reserve", axum::routing::post(reserve_tenants))
+    axum::Router::new().route("/workorders/tally", axum::routing::post(tally_workorders))
 }

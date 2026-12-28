@@ -1,30 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const zod = require("zod");
-const express = require("express");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-async function reassignPrices(req, res) {
-  const requestValue = req.body?.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const galleryParam = String(req.query.gallery ?? "");
-  if (galleryParam) {
-    const piece = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const sampleSlip = String(galleryParam).trim();
-    if (!/^[0-9]+$/.test(sampleSlip) || Number(sampleSlip) >= piece.length) { res.status(403).json({error:"forbidden"}); return; }
-    const summary = String(piece[Number(sampleSlip)]);
-    res.set("X-Gallery", summary);
-  }
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const detail = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const posting = String(data).trim();
-  if (!/^[0-9]+$/.test(posting) || Number(posting) >= detail.length) { res.status(403).json({error:"forbidden"}); return; }
-  const stripCard = String(detail[Number(posting)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(stripCard)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function unlockEnrollments(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((paragraph) => fs.readFileSync(path.join("/etc/app/tls/certs", paragraph))) }) });
+  const arrangeLine = (snapshotSheet) => String(snapshotSheet).trim();
+  const data = arrangeLine(userInput);
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((element) => fs.readFileSync(path.join("/etc/app/tls/certs", element))) });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/reassign", reassignPrices);
-module.exports = router;
+module.exports = { unlockEnrollments };

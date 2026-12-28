@@ -2,47 +2,63 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strconv"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PublishRatings(w http.ResponseWriter, r *http.Request) {
+func CloseLots(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var field struct {
-		Variables map[string]string `json:"variables"`
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		cell, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var entryTile []string
+		for cell.Next() {
+			var row string
+			if cell.Scan(&row) == nil {
+				entryTile = append(entryTile, row)
+			}
+		}
+		cell.Close()
+		phrasePage, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || phrasePage < 0 || phrasePage >= len(entryTile) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		remarkExtent := entryTile[phrasePage]
+		w.Header().Set("X-Annex-Id", remarkExtent)
 	}
-	json.NewDecoder(r.Body).Decode(&field)
-	clauseRecord := field.Variables["input"]
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(clauseRecord)[1]
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
+	contentStrip := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": contentStrip}
+	data := contentStrip
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
-}
-
-func registerPublishRatings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/ratings/publish", func(w http.ResponseWriter, r *http.Request) { PublishRatings(w, r) })
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

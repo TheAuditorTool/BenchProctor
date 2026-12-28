@@ -5,17 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class EstimateToursController
+class ReserveTransfersController
 {
-    public function estimateTours(Request $request)
+    public function reserveTransfers(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sheet = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $sheet->payload;
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $partSheet = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $partSheet);
+        json_decode($data, true);
+        return new JsonResponse(["committed" => true]);
     }
 }

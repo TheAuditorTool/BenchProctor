@@ -1,21 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_events() {
-  recovery="${HTTP_X_RECOVERY_CODE:-}"
-  if [ -n "$recovery" ]; then
-    recovery_digest=$(printf '%s' "$recovery" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
-  fi
-  user_input="$APP_INPUT"
-  listing="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$listing" in
-    "{"*) data="${listing%"${listing##*[![:space:]]}"}";;
+track_categories() {
+  plan="${HTTP_X_PLAN:-basic}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  row="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$row" in
+    "{"*) data="${row%"${row##*[![:space:]]}"}";;
     *) data="${user_input}";;
   esac
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -verify_return_error -verify_hostname billing.svc.internal
 }
 
-list_events "$@"
+track_categories "$@"

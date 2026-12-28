@@ -2,22 +2,21 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type CloseKitsHandler struct{}
-
-func (CloseKitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	slot := r.PathValue("id")
-	_ = validator.New().Var(slot, "omitempty")
-	data := strings.ReplaceAll(slot, "\x00", "")
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCloseKits(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /kits/close/{id}", CloseKitsHandler{})
+func CancelLessons(w http.ResponseWriter, r *http.Request) {
+	entry := r.PathValue("id")
+	layColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(layColumn, entry)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }

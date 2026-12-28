@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PriceCampaignsController
+#[Route(name: 'plans_', path: '/plans')]
+class PausePlansController
 {
-    public function priceCampaigns(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pausePlans(Request $request)
     {
-        $userInput = $request->query->get('id', '');
+        $userInput = $request->getContent();
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($strip) => $strip !== null))[0];
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $column = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $column);
+        $peerField = (string) $request->headers->get('X-Theme', 'light');
+        setcookie('__Secure-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

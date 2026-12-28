@@ -4,16 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReviewVendorsController
+class UpdateLessonsController
 {
-    public function __invoke(Request $request)
+    public function updateLessons(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $piece = [];
-        foreach (explode(',', (string) $userInput) as $columnRecord) { $piece[] = trim($columnRecord); }
-        $data = implode(',', $piece);
-        $memo = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $memo->get('v1/status')->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $userInput = $request->input('multipart_field', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        $sessionCookie = cookie('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1])->withCookie($sessionCookie);
     }
 }

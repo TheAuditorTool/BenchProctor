@@ -1,37 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
-	"encoding/base64"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
-	"syscall"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReconcileShiftsHandler struct{}
-
-func (ReconcileShiftsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	note := r.Header.Get("Authorization")
-	_ = validator.New().Var(note, "omitempty")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(note)
-	data := string(decodedBytes)
-	pid, err := syscall.ForkExec("/usr/bin/wc", []string{"wc", "-l", "--", data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+func NotifyParcels(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	excerpt := r.Header.Get("X-Template")
+	if excerpt == "" {
+		excerpt = "readme.md"
+	}
+	slotBlock := "/var/app/data"
+	clause := filepath.Clean(filepath.Join(slotBlock, excerpt))
+	if clause != slotBlock && !strings.HasPrefix(clause, slotBlock+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if summary, err := os.Stat(clause); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(summary.Size(), 10))
+	}
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + cookieValue); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
-}
-
-func registerReconcileShifts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /shifts/reconcile", ReconcileShiftsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

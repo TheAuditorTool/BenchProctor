@@ -2,33 +2,19 @@
 package testcode
 
 import (
+	"context"
+	"fmt"
 	"net/http"
-	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PrioritizeDevices(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	sample := reqBody.Payload
-	var data string
-	if sample != "" {
-		data = sample
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func RankJobs(c *gin.Context) {
+	topic := c.GetHeader("X-Forwarded-For")
+	data := fmt.Sprintf("%.65536s", topic)
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})

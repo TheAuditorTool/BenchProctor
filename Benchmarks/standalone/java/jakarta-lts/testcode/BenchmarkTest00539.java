@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/grants")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00539 {
 
@@ -35,15 +34,15 @@ public class BenchmarkTest00539 {
     }
 
     @POST
-    @Path("/archive")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveGrants(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = String.format("%.65536s", strip);
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
-        request.getServletContext().setAttribute("siteBanner", data);
+    public Response restorePayouts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        String data = java.util.Optional.ofNullable(card).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> card);
+        String slotPart = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
+        response.setHeader("X-Reset-Token", slotPart);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

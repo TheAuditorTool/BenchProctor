@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const nunjucks = require("nunjucks");
+const Router = require("@koa/router");
 
-const pauseAllocations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  ctx.body = { ack: true };
+const notifyParcels = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const section = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(section);
+  const userInput = section.value;
+  const chunkUnit = String(userInput).split(',').filter((snapshot) => snapshot.length > 0);
+  const data = chunkUnit.join(' ');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-module.exports = { pauseAllocations };
+const router = new Router();
+router.post("/notify", notifyParcels);
+module.exports = router;

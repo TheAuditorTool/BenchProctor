@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +16,31 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "portfolios", scope: Scope.DEFAULT })
+@Controller("agreements")
 @UseFilters(FailureFilter)
-export class NotifyPortfoliosController {
-  @Post("notify")
-  async notifyPortfolios(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const remark = String(userInput).split(',').filter((noticePart) => noticePart.length > 0);
-    const data = remark.join(' ');
-    childProcess.execSync("echo " + data);
+export class NotifyAgreementsController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  async notifyAgreements(@Headers("origin") origin: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = String(timezoneQuery ?? "UTC");
+    const titlePage = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(subject));
+    if (!titlePage.success) { throw new BadRequestException({error:"invalid"}); }
+    const entry = titlePage.data;
+    res.set("X-Timezone", entry);
+    const field = String(userInput);
+    const detail = Object.freeze({ payload: field, size: Buffer.byteLength(field) });
+    if (detail.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = detail.payload;
+    const cell = String(data);
+    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+    exportFile.end(cell + ",active\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [NotifyAgreementsController] })
+export class NotifyAgreementsModule {}

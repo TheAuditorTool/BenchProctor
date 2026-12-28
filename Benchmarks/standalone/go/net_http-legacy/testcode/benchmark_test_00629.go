@@ -3,29 +3,25 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
-	"log"
 	"net/http"
-	"regexp"
+	"net/url"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendQuotes(w http.ResponseWriter, r *http.Request) {
+func RankDiscounts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	region := r.Header.Get("X-Region")
+	if region == "" {
+		region = "emea"
 	}
-	posting := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", posting)
-	outlineGroup := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !outlineGroup.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	log.Printf("User action: %s", data)
+	http.SetCookie(w, &http.Cookie{Name: "__Host-region", Value: region, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sheet := r.Header.Get("Origin")
+	_ = validator.New().Var(sheet, "omitempty")
+	data := fmt.Sprintf("%.65536s", sheet)
+	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

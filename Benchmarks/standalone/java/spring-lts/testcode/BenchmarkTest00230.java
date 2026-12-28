@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/deposits")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00230 {
     @InitBinder
@@ -29,29 +28,19 @@ public class BenchmarkTest00230 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/publish", name = "deposits.publish")
-    public void publishDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String noteItem = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(noteItem);
-        java.util.Map<String, String> sample = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        sample.putAll(java.util.Map.of("value", noteItem));
-        String data = sample.get("value");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
-        String draft = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
-        response.setHeader("X-Section", draft);
-        record ChronicleField(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String topic) {}
-        jakarta.validation.Validator element = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!element.validate(new ChronicleField(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @RequestMapping(value = "/addresses/rate", method = RequestMethod.GET)
+    @ResponseBody
+    public void rateAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = host != null ? host : "";
+        java.util.Properties titleRecord = new java.util.Properties();
+        titleRecord.setProperty("value", "");
+        java.util.Properties notice = new java.util.Properties(titleRecord);
+        if (!cell.isBlank()) { notice.setProperty("value", cell); }
+        String data = notice.getProperty("value");
+        byte[] chunk = new byte[8];
+        try (java.io.InputStream item = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { item.readNBytes(chunk, 0, 8); }
+        int noteRow = (int) Long.remainderUnsigned(java.nio.ByteBuffer.wrap(chunk).getLong(), 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", noteRow));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

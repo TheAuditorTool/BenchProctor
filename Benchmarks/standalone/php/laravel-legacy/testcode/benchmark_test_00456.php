@@ -5,22 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TallyInvoicesController
+class SuspendPledgesController
 {
-    public function __invoke(Request $request)
+    public function suspendPledges(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $remark = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $remark['value'];
-        $jwt = (string)$data;
-        $chunkPage = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $title = new \Firebase\JWT\Key($chunkPage, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $title);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $sentence = [];
+        foreach (explode(',', (string) $userInput) as $elementSlip) { $sentence[] = trim($elementSlip); }
+        $data = implode(',', $sentence);
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_region' => $peerField]);
+        $clause = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $clause);
+        $hosts = stream_get_contents($clause[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

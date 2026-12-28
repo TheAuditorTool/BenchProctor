@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ReserveMilestonesController < ApplicationController
+class PrioritizeReceiptsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,13 @@ class ReserveMilestonesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_milestones
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+  def prioritize_receipts
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = user_input ? user_input : ''
-    record = `whois -- #{data}`
-    render json: { record: record }
+    peer_field_value = (request.query_parameters[:scale] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    Object.new.instance_eval(data.to_s)
+    render json: { status: "ok", scale: peer_parsed_num }
   end
 end

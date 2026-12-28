@@ -6,21 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void reconcile_estimates(int argc, char **argv)
+void lock_payouts(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("showing format %s\n", _opt_text);
+    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _name[16] = "";
-    if (strlen(data) < sizeof(_name) && sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *heading = data; *heading; ++heading) if (*heading == '\t') *heading = ' ';
+    EVP_MD *_md = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int caption_piece = 0;
+    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &caption_piece, _md, NULL) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    for (unsigned int _i = 0; _i < caption_piece; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    lock_payouts(argc, argv);
+    return 0;
 }

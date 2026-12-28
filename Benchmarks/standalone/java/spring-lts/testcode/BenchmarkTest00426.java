@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/courses")
 @Validated
 public class BenchmarkTest00426 {
     @InitBinder
@@ -29,16 +28,18 @@ public class BenchmarkTest00426 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/archive/{*pathId}", name = "courses.archive")
-    public void archiveCourses(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String clause = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(clause);
-        String data = java.net.URLDecoder.decode(clause, java.nio.charset.StandardCharsets.UTF_8);
-        Process lookupShell = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream lookupIn = new java.io.PrintStream(lookupShell.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            lookupIn.println("getent passwd -- " + data);
+    @GetMapping("/expenses/rate")
+    public void rateExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String itemPart = entry.indexOf(':') >= 0 ? entry.substring(0, entry.indexOf(':')) : entry;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(itemPart);
+        java.util.List<String> snapshot = new java.util.ArrayList<>();
+        for (String piece : itemPart.split(",")) { snapshot.add(piece.trim()); }
+        String data = String.join(",", snapshot);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
-        lookupShell.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

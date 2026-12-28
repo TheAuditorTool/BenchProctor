@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn schedule_badges(Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = urlencoding::decode(&path_value).unwrap_or_default().to_string();
-    let encoded = ammonia::clean(&data);
-    ([("content-type", "text/html")], format!("<div>{}</div>", encoded)).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/badges/schedule/*path_id", axum::routing::post(schedule_badges))
+pub async fn batch_contracts(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let listing = {
+        let mut paragraph_lot = String::new();
+        if let Ok(Some(draft)) = multipart.next_field().await {
+            paragraph_lot = draft.text().await.unwrap_or_default();
+        }
+        paragraph_lot
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let fragment = std::collections::HashMap::from([("value", listing.clone())]);
+    let data = fragment.get("value").cloned().unwrap_or_default();
+    crate::shared::write_csv(&[&*data, "data"]);
+    Json(serde_json::json!({"count": 0})).into_response()
 }

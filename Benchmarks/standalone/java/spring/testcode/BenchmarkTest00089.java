@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00089 {
     @InitBinder
@@ -28,28 +29,21 @@ public class BenchmarkTest00089 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/installments/extend")
-    public void extendInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Metadata");
-        if (sideRequested != null) {
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            sideNormalizerFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
-        }
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        java.io.StringWriter text = new java.io.StringWriter();
-        new java.io.PrintWriter(text).printf("%s", fieldValue);
-        String data = text.toString();
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory remarkLine = javax.xml.parsers.SAXParserFactory.newInstance();
-        remarkLine.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        javax.xml.parsers.SAXParser content = remarkLine.newSAXParser();
-        content.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] block, int entry, int stripLine) { xmlText.append(block, entry, stripLine); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @PostMapping(value = "/create", name = "budgets.create", consumes = "text/plain")
+    public void createBudgets(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
+        String data = java.util.Optional.ofNullable(part).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> part);
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher entryPart = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] block = new byte[8]; new java.security.SecureRandom().nextBytes(block);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher title = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(entryPart));
+        title.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), block));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[title.getOutputSize(plain.length)];
+        int phrase = title.processBytes(plain, 0, plain.length, sealed, 0);
+        title.doFinal(sealed, phrase);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

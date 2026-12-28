@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import urllib.parse
+import shutil
+from marshmallow import Schema, fields
+import contextvars
 
 
-def reopen_claims(request):
-    card = request.POST.get('multipart_field', '')
-    if card:
-        data = card
-    else:
-        data = ''
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+lineup_tile: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urlpatterns = [
-    path("claims/reopen", reopen_claims, name="claims-reopen"),
-]
+class HoldSuppliers(View):
+    def post(self, request):
+        user_id = request.GET.get('id', '')
+        user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+        lineup_tile.set(user_id)
+        data = lineup_tile.get()
+        piece = shutil.which(str(data))
+        if piece is not None:
+            name = piece.rsplit('/', 1)[-1]
+            return JsonResponse({'tool': name}, status=200)
+        else:
+            return JsonResponse({'error': 'tool not installed'}, status=404)
+        return JsonResponse({"saved": True})

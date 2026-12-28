@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-struct BookletTile { virtual std::string combine_entry() const = 0; virtual ~BookletTile() = default; };
-struct RegisterStack : BookletTile { std::string part; explicit RegisterStack(const std::string &heading_strip) : part(heading_strip) {} std::string combine_entry() const override { return part; } };
-
-void rate_rentals(const httplib::Request &req, httplib::Response &res)
+void activate_timesheets(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
-    std::cout << "sort order=" << _opt_kept << '\n';
-    std::string user_input = req.form.get_file("upload").content;
-    RegisterStack piece(user_input);
-    const BookletTile &caption = piece;
-    std::string data = caption.combine_entry();
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char page[32];
+    EVP_Digest(_kv, std::strlen(_kv), page, nullptr, EVP_sha256(), nullptr);
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, page, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire;
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        res.set_content(_wire, "application/octet-stream");
+    }
+    EVP_CIPHER_CTX_free(_ctx);
 }

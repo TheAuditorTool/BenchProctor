@@ -3,21 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RescheduleCategoriesController
+class SplitBranchesController
 {
-    public function rescheduleCategories(Request $request)
+    public function splitBranches(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $row = " \t";
-        $data = implode("\n", array_map(function (string $rowBatch) use ($row): string { return rtrim($rowBatch, $row); }, explode("\n", (string) $userInput)));
-        $urlParts = parse_url((string) $data) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
-        $section = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
-        return response()->json(['reachable' => $section !== false], 200);
+        $sheet = explode(',', $userInput);
+        $data = implode(' ', $sheet);
+        $peerField = (string) $request->header('X-Warehouse-Order', 'site');
+        $phraseRecord = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $detail = DB::select('SELECT * FROM warehouses ORDER BY ' . $phraseRecord . str_replace($phraseRecord, $phraseRecord . $phraseRecord, (string)$peerField) . $phraseRecord);
+        session(['last_warehouses' => $detail]);
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return response()->json(['updated' => $updated], 200);
     }
 }

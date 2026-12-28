@@ -2,43 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func CreateTenants(w http.ResponseWriter, r *http.Request) {
-	element := r.FormValue("field")
-	_ = (&yaml.Node{}).Encode(element)
-	data, _ := url.QueryUnescape(element)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	columnExtent := hmac.New(sha256.New, keyHash[:])
-	columnExtent.Write([]byte("enc"))
-	listing := hmac.New(sha256.New, keyHash[:])
-	listing.Write([]byte("mac"))
-	piece, err := aes.NewCipher(columnExtent.Sum(nil))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func RestoreProducts(w http.ResponseWriter, r *http.Request) {
+	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
+		notice, err := bcrypt.GenerateFromPassword([]byte(answer), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(notice))
+	}
+	fieldValue := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	data := strings.ReplaceAll(fieldValue, "\x00", "")
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	slot := aes.BlockSize - len(data)%aes.BlockSize
-	portionPiece := append([]byte(data), bytes.Repeat([]byte{byte(slot)}, slot)...)
-	tile := make([]byte, aes.BlockSize)
-	rand.Read(tile)
-	cipherOut := make([]byte, len(portionPiece))
-	cipher.NewCBCEncrypter(piece, tile).CryptBlocks(cipherOut, portionPiece)
-	cipherOut = append(tile, cipherOut...)
-	record := hmac.New(sha256.New, listing.Sum(nil))
-	record.Write(cipherOut)
-	cipherOut = append(cipherOut, record.Sum(nil)...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, base64.StdEncoding.EncodeToString(pwMAC.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

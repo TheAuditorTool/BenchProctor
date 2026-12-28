@@ -2,25 +2,38 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/sendfile.h>
 #include <map>
 
-void settle_receipts(int, char **)
+void resume_branches(int, char **)
 {
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::map<std::string, std::string> record = {{"value", user_input}};
-    const std::map<std::string, std::string> content_line = {{"value", ""}, {"mode", "plain"}};
-    record.insert(content_line.begin(), content_line.end());
-    std::string data = record["value"];
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex page("^[a-zA-Z0-9 _.#%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, page)) std::clog << "client: " << _opt << std::endl;
-    static const std::regex summary("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, summary)) return;
-    std::string title = data;
-    std::string _export = std::string("user,status\r\n") + title + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::map<std::string, std::string> passage = {{"value", user_input}};
+    const auto sample_extent = passage.find("value");
+    std::string data = sample_extent != passage.end() ? sample_extent->second : std::string();
+    std::string strip = std::string("/var/app/data/") + data;
+    int _src = open(strip.c_str(), O_RDONLY);
+    int _dst = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    struct stat _st;
+    if (_src >= 0 && _dst >= 0 && fstat(_src, &_st) == 0) sendfile(_dst, _src, nullptr, static_cast<size_t>(_st.st_size));
+    if (_src >= 0) close(_src);
+    if (_dst >= 0) close(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    resume_branches(argc, argv);
+    return 0;
 }

@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowItinerariesController
+class SplitInspectionsController
 {
-    public function showItineraries(Request $request)
+    public function splitInspections(Request $request)
     {
-        $userInput = $request->getContent();
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Weight', '2');
+        $content = (float)$peerField;
+        $slotPart = (float)$data;
+        config(['tenant.display_name' => (string) $slotPart]);
+        return response()->json(['weight' => $content, 'ok' => 1]);
     }
 }

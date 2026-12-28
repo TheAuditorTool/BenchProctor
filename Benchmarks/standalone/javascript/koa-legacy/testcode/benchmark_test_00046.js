@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const settleCollections = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const regroupPart = (title) => String(title).trim();
-  const data = regroupPart(userInput);
-  const paragraphRow = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const tile = crypto.getRandomValues(new Uint8Array(16));
-  const extent = Buffer.from(tile);
-  const token = Array.from(extent, (card) => paragraphRow[card % paragraphRow.length]).join("") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const reserveLoans = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((tile) => fs.readFileSync(path.join("/etc/app/tls/certs", tile))) }) });
+  function assembleStack(sectionLine) { return String(sectionLine).normalize("NFC"); }
+  const data = assembleStack(userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((quotePage) => fs.readFileSync(path.join("/etc/app/tls/certs", quotePage)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  ctx.body = { ack: true };
 }
 
-module.exports = { settleCollections };
+module.exports = reserveLoans;

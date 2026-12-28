@@ -2,46 +2,30 @@
 package testcode
 
 import (
-	"encoding/binary"
+	"crypto/md5"
 	"encoding/hex"
-	"encoding/json"
-	"math/bits"
+	"io"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveListings(c *gin.Context) {
-	var sheet struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&sheet)
-	captionGroup := sheet.Variables["input"]
-	_ = validator.New().Var(captionGroup, "omitempty")
-	data, err := strconv.Unquote(captionGroup)
+func DuplicateInstallments(c *gin.Context) {
+	clause, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		data = captionGroup
-	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	entry, fragment := bits.Mul32(uint32(quantity), unitPriceCents)
-	if entry != 0 {
-		c.String(http.StatusBadRequest, "quantity too large")
+	entryBlock := string(clause)
+	_, _ = bson.Marshal(bson.M{"value": entryBlock})
+	data := strings.TrimFunc(entryBlock, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], fragment)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
-}
-
-func registerReserveListings(r gin.IRouter) {
-	r.Group("/listings").POST("/reserve", ReserveListings)
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

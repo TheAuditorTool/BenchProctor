@@ -2,27 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
+#include <cstdint>
+#include <map>
 
-struct BulletinRow { virtual std::string resolve_panel() const = 0; virtual ~BulletinRow() = default; };
-struct CasebookLeaf : BulletinRow { std::string record; explicit CasebookLeaf(const std::string &s) : record(s) {} std::string resolve_panel() const override { return record; } };
-
-void submit_programs(int, char **)
+void reassign_prescriptions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    CasebookLeaf page_card(user_input);
-    const BulletinRow &page = page_card;
-    std::string data = page.resolve_panel();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
-    std::string clause = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    const std::vector<std::string> _fields = {"user", clause, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::map<std::string, std::string> panel = {{"value", user_input}};
+    const std::map<std::string, std::string> sentence_stack = {{"value", ""}, {"mode", "plain"}};
+    panel.insert(sentence_stack.begin(), sentence_stack.end());
+    std::string data = panel["value"];
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_prescriptions(argc, argv);
+    return 0;
 }

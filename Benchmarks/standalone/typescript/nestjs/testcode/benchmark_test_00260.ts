@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller({ path: "timesheets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateExpensesController {
-  @Post("activate")
-  async activateExpenses(@Body("field") field: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const summary = String(skinQuery ?? "config.json");
-    const partEntry = path.resolve("/var/app/data", summary);
-    if (!partEntry.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    res.set("X-Skin", fs.existsSync(partEntry) ? "custom" : "standard");
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-    return fileContent;
+export class PriceTimesheetsController {
+  @Post("price")
+  async priceTimesheets(@Headers("referer") referer: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const entryPiece = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(entryPiece);
+    const userInput = entryPiece.value;
+    const channelParam = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
+    function composePart(section: string): string { return section.normalize("NFC"); }
+    const data: string = composePart(userInput);
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((summary: string) => fs.readFileSync(path.join("/etc/app/tls/certs", summary))) });
+    return { created: true };
   }
 }

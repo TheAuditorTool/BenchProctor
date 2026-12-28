@@ -1,17 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_agreements() {
-  heading=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1`
-  heading="${heading:-summary}"
-  title_column='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$heading" =~ $title_column ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$heading" >> /var/app/data/view_usage.log
-  while getopts "i:" phrase; do case "$phrase" in i) user_input="$OPTARG";; esac; done
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  sheet='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $sheet ]]; then echo "invalid"; exit 1; fi
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+lock_terms() {
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=`printf '%s' "$recovery" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-confirm_agreements "$@"
+lock_terms "$@"

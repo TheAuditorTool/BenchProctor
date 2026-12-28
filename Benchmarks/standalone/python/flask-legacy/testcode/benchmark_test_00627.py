@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import Blueprint, make_response
+import ldap
+import re
 from flask import request, jsonify
+import os
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("track_rentals", __name__)
+def plan_listings():
+    requested = request.args.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('tab=' + str(requested),))
+    posting = request.headers.get('Accept', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    entry_slip = {'value': '', 'mode': 'plain'} | {'value': posting}
+    data = entry_slip['value']
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return jsonify({"result": "success"})
 
 
-@bp.post("/track", endpoint="rentals_track")
-def track_rentals():
-    requested = request.args.get('locale', 'en_US')
-    element = request.headers.get('Host', '')
-    adapt_tile = lambda record_part: record_part.strip()
-    data = adapt_tile(element)
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def init_app(app):
+    app.add_url_rule("/listings/plan", view_func=plan_listings, methods=["POST"])

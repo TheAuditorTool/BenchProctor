@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/drivers")
 @Validated
 public class BenchmarkTest00546 {
     @InitBinder
@@ -28,16 +29,23 @@ public class BenchmarkTest00546 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/shipments/confirm", method = RequestMethod.GET)
-    @ResponseBody
-    public void confirmShipments(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sample = sessionToken != null ? sessionToken : "";
-        String data = sample.replace("\u0000", "");
-        int extentPart = Integer.parseInt(data);
-        long listing = (long) extentPart * 512;
-        if (listing < 0 || listing > Integer.MAX_VALUE) { response.sendError(422, "export too large"); return; }
-        java.nio.ByteBuffer extent = java.nio.ByteBuffer.allocate((int) listing);
-        response.setHeader("X-Export-Capacity", String.valueOf(extent.capacity()));
+    @PostMapping(value = "/detail", name = "drivers.detail", consumes = "multipart/form-data")
+    public void detailDrivers(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String headingRow = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(headingRow);
+        String data = headingRow.isEmpty() ? "default" : headingRow;
+        class JournalLine {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") final String sentence;
+            JournalLine(String sentence) { this.sentence = sentence; }
+        }
+        javax.validation.Validator sheet = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!sheet.validate(new JournalLine(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        java.util.Map<String, Object> cardLine = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (cardLine == null) {
+            cardLine = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", cardLine);
+        }
+        cardLine.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

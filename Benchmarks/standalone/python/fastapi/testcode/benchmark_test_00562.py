@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import json
+import jwt
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/branches/estimate")
-async def estimate_branches(request: Request):
-    requested = request.query_params.get('member', 'nobody')
-    requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('member=' + str(requested),))
-    snapshot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_branches',)) or {'value': ''})['value']
-    data = ' '.join(str(snapshot).split())
-    subprocess.run('echo ' + str(data), shell=True)
-    return {"updated": True}
-
-
-@router.post("/branches/estimate/draft")
-async def store_estimate_branches(request: Request):
-    clause_row = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_branches', clause_row))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/schedule")
+async def schedule_segments(request: Request):
+    posting_part = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    posting_part = create_model('_RequestModel', value=(str | None, None))(value=posting_part).value
+    combine_field = lambda section_batch: section_batch.strip()
+    data = combine_field(posting_part)
+    requested = request.query_params.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        request.session['device_token'] = requested
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

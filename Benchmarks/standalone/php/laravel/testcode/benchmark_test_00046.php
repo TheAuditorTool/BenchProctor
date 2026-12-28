@@ -5,19 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ApproveSuppliersController
+class PauseTrainingsController
 {
-    public function approveSuppliers(Request $request)
+    public function pauseTrainings(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->header('Host', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $paragraph = [];
-        foreach (explode(',', (string) $userInput) as $recordUnit) { $paragraph[] = trim($recordUnit); }
-        $data = implode(',', $paragraph);
-        $peerField = (string) $request->query('region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['region' => $peerField, 'users' => $matches ?: []], 200);
+        $card = function ($subjectField): string { return trim((string) $subjectField); };
+        $data = $card($userInput);
+        $hashCtx = hash_init('sha256');
+        hash_update($hashCtx, (string)$data);
+        $digest = hash_final($hashCtx);
+        return response()->json(['digest' => $digest], 200);
     }
 }

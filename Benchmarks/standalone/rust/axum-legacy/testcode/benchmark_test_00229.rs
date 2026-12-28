@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn transfer_timesheets(body: Bytes) -> impl IntoResponse {
-    let fragment = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
-    static SERIES_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = SERIES_LINE.captures(&fragment).and_then(|fragment_block| fragment_block.get(1)).map(|excerpt| excerpt.as_str().to_string()).unwrap_or_default();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
-        let _ = _ldap.unbind().await;
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn extend_accounts(headers: HeaderMap) -> impl IntoResponse {
+    let clause = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    static MOTIF_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = MOTIF_ENTRY.captures(&clause).and_then(|portion_tile| portion_tile.get(1)).map(|block| block.as_str().to_string()).unwrap_or_default();
+    let asked_theme = headers.get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let card = cookie::Cookie::build(("theme", asked_theme.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
+    let _cookie = cookie::Cookie::build(("__Host-session", data.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).path("/").build();
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, card.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/accounts/extend", axum::routing::post(extend_accounts))
 }

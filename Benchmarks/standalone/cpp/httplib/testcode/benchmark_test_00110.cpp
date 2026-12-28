@@ -1,38 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <memory>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void archive_clinics(const httplib::Request &req, httplib::Response &res)
+void rank_rewards(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string::size_type slot = user_input.size();
-    while (slot > 0 && (user_input[slot - 1] == ' ' || user_input[slot - 1] == '\t')) --slot;
-    std::string data = user_input.substr(0, slot);
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing format " << _opt_owner.get() << std::endl;
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    if (_keep == 0) { std::free(_p); return; }
-    char *summary_lot = static_cast<char *>(std::realloc(_p, _keep));
-    if (summary_lot == nullptr) { std::free(_p); return; }
-    std::cout.write(summary_lot, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(summary_lot);
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char row : user_input) { if (row == '\0') break; data.push_back(row); }
+    std::string panel_strip = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + panel_strip + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
-}
-
-void register_archive_clinics(httplib::Server &svr)
-{
-    svr.Post("/clinics/archive/(.+)", [](const httplib::Request &req, httplib::Response &res) { archive_clinics(req, res); });
 }

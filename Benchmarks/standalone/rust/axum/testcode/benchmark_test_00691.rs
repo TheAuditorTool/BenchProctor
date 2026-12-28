@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn rate_leads(headers: HeaderMap) -> impl IntoResponse {
-    let segment = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = segment.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (block_extent, sealed_body) = sealed.split_at(12);
-        let block_extent: [u8; 12] = block_extent.try_into().unwrap_or_default();
-        if let Ok(notice) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-            let plain = notice.decrypt(&block_extent.into(), sealed_body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
-    }
+pub async fn unlock_plans(headers: HeaderMap) -> impl IntoResponse {
+    let heading = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = heading.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    static THEME_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
+    if !THEME_SLIP.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     Json(serde_json::json!({"count": 0})).into_response()
 }

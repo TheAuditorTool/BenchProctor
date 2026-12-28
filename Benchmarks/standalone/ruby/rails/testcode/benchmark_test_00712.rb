@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "dry/schema"
+require "base64"
 
-class RateBadgesController < ApplicationController
+class CloseDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +13,19 @@ class RateBadgesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_badges
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (request.headers["X-Order"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_order] = peer_field_value
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
-    render json: { status: "ok" }
+  def close_donations
+    user_input = request.query_parameters[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    phrase = OpenSSL::Random.random_bytes(32)
+    posting_item = OpenSSL::Cipher.new("chacha20-poly1305")
+    posting_item.encrypt
+    posting_item.key = phrase[0, posting_item.key_len]
+    notice_block = posting_item.random_iv
+    posting_item.auth_data = ""
+    record_field = notice_block + posting_item.update(data.to_s) + posting_item.final + posting_item.auth_tag
+    element_card = partner.public_key.encrypt(phrase, rsa_padding_mode: "oaep")
+    render json: { envelope: Base64.strict_encode64(element_card + record_field) }
   end
 end

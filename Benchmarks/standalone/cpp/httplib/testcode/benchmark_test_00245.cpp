@@ -2,21 +2,17 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-void create_inspections(const httplib::Request &req, httplib::Response &res)
+void merge_leads(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::fprintf(stderr, "%s", data.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex paragraph("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string tile_field = std::regex_replace(data.substr(0, 1024), paragraph, std::string("****"));
+    std::cerr << "login attempt user=" << tile_field << std::endl;
     res.set_content("ok", "text/plain");
 }

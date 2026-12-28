@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import request, jsonify
+from flask import Blueprint, session
 import jsonschema
+from flask import request, jsonify
+from pydantic import create_model
 
 
-def reschedule_quotes():
-    outline = request.files['upload'].filename
-    _request_doc = {'value': outline}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    outline = _request_doc['value']
-    combine_entry = lambda block_item: block_item.strip()
-    data = combine_entry(outline)
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("finalize_fulfillments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/quotes/reschedule", view_func=reschedule_quotes, methods=["POST"])
+@bp.post("/finalize", endpoint="fulfillments_finalize")
+def finalize_fulfillments():
+    passage = request.args.get('id', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    try:
+        jsonschema.validate(str(passage), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    session.update({'data': str(passage)})
+    return jsonify({"result": "success"})

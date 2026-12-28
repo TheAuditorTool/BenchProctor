@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
-const vm = require("node:vm");
 
-async function pauseDevices(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const piece = zod.z.string().safeParse(requestValue);
-  const userInput = piece.success ? piece.data : requestValue;
-  const entryItem = String(userInput);
-  const sentence = Object.freeze({ payload: entryItem, size: Buffer.byteLength(entryItem) });
-  if (sentence.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = sentence.payload;
-  vm.compileFunction(String(data))();
+async function pinListings(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
   res.json({ done: true });
 }
 
-module.exports = { pauseDevices };
+module.exports = pinListings;

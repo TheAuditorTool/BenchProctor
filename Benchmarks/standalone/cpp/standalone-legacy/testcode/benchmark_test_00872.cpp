@@ -1,21 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libpq-fe.h>
-#include <regex>
+#include <cstdlib>
+#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <limits>
 
-void restore_registrations(int argc, char **argv)
+void publish_visits(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "showing format " << _opt_kept << std::endl;
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string subject = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, subject.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::vector<std::string> memo = {user_input, std::string()};
+    const auto strip_tile = std::find_if(memo.begin(), memo.end(), [](const std::string &column) { return !column.empty(); });
+    std::string data = strip_tile != memo.end() ? *strip_tile : std::string();
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n != 0) std::cout << "length=" << (1000 / _opt_n) << '\n';
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    publish_visits(argc, argv);
+    return 0;
 }

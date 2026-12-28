@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "net/ldap"
 
-class ArchiveFleets < Sinatra::Base
-  enable :sessions
+class RestoreContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,20 +18,25 @@ class ArchiveFleets < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    posting = { "value" => user_input }
-    data = posting.fetch("value", "")
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |remark| remark.provided? && remark.basic? ? remark.username : "" }.to_s
+    { value: user_input } => { value: data }
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_sort] = peer_field_value
-    portion_row = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    scope = Module.new
-    result = scope.module_eval(portion_row.to_s)
+    password = params[:password].to_s
+    if password.empty?
+      halt 400, JSON.generate({ error: "password required" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      halt 401, JSON.generate({ error: "invalid credentials" })
+      return
+    end
     content_type :json
-    JSON.generate({ result: result.to_s })
+    JSON.generate({ dn: account.first.dn })
   end
 end

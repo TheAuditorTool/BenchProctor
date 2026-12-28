@@ -4,18 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class FinalizeVehiclesController
+class ReopenForecastsController
 {
-    public function finalizeVehicles(Request $request)
+    public function reopenForecasts(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $portion);
-        $data = $portion[1];
-        $slotItem = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $strip = new \GuzzleHttp\Psr7\Request('GET', (string)$slotItem);
-        $part = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $summary = $part->send($strip);
-        return new JsonResponse(['status' => $summary->getStatusCode()], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = urldecode($userInput);
+        $peerField = (string) $request->query->get('project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
+        }
+        $document = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-async function updateMenus(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    const noteProcessed = noteParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    res.send("<p>" + noteProcessed + "</p>"); return;
-  }
-  const data = userInput != null ? userInput : '';
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  res.send(page);
+async function cancelTrainings(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const elementLot = new Map([["value", String(userInput)]]);
+  const data = elementLot.get("value") ?? "";
+  const phraseStack = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await fetch(String(phraseStack), { redirect: "manual" });
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/menus/update").post((req, res, next) => updateMenus(req, res).catch(next));
-};
+module.exports = { cancelTrainings };

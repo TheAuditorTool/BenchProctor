@@ -2,34 +2,19 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ReconcileShifts(c *gin.Context) {
-	var passage struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&passage); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	headingCard := passage.Payload
-	_ = (&yaml.Node{}).Encode(headingCard)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(headingCard)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+func PlanBenefits(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	tile := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
+	data, _ := tile.Value(ctxKey("request_value")).(string)
+	contentSum := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", contentSum)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

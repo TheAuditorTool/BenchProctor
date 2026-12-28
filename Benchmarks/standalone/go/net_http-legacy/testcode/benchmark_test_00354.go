@@ -3,43 +3,34 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func LockLocations(w http.ResponseWriter, r *http.Request) {
+func ArchiveAddresses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var caption string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&caption)
+		w.Header().Set("X-Folder-Name", caption)
+	}
+	noteColumn := r.Header.Get("Referer")
+	_ = validator.New().Var(noteColumn, "omitempty")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := strings.ReplaceAll(cookieValue, "\x00", "")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", noteColumn)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerArchiveAddresses(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/addresses/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveAddresses(w, r) })
 }

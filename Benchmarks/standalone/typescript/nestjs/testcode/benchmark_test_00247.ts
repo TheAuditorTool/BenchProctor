@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,23 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller({ path: "coupons", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewPricesController {
-  @RequestMapping({ path: "review/:id", method: RequestMethod.POST })
-  async reviewPrices(@Param("id") pathId: string): Promise<unknown> {
+export class FinalizeCouponsController {
+  @Post("finalize/:id")
+  async finalizeCoupons(@Param("id") pathId: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
     const userInput = pathId;
-    const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = column.value;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const itemPanel = crypto.createHash("sha256").update(keyMaterial).digest();
-    const panel = crypto.randomBytes(12);
-    const field = crypto.createCipheriv("chacha20-poly1305", itemPanel, panel, { authTagLength: 16 });
-    stream.Readable.from([String(data)]).pipe(field).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([panel, field.getAuthTag()])));
-    return { created: true };
+    const phraseStrip = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(phraseStrip))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", phraseStrip);
+    const textStack: string[] = [];
+    textStack.push(String(userInput));
+    const data = textStack.join("");
+    const excerptColumn = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+    const teamNode = selectDirectory("//dir:member[@uid='" + excerptColumn + "']/dir:team", directoryDoc, true);
+    return { found: Boolean(teamNode) };
   }
 }
-
-@Module({ controllers: [ReviewPricesController] })
-export class ReviewPricesModule {}

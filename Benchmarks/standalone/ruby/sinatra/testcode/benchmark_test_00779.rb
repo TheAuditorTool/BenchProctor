@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PublishPledges < Sinatra::Base
+class ResumeEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +17,13 @@ class PublishPledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/pledges/publish" do
-    user_input = DB[:kv_cache].where(k: "draft:publish_pledges").get(:value).to_s
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+  post "/" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    data = user_input.split(/[ \t]+/).join(" ")
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ updated: updated })
-  end
-
-  post "/pledges/publish/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:publish_pledges", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ roles: roles.map(&:text) })
   end
 end

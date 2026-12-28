@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-import jsonschema
+from fastapi.responses import JSONResponse
+import subprocess
 
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_packages(request: Request):
-    extent = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = ','.join(map(str.strip, str(extent).split(',')))
-    return Response(status_code=302, headers={'Location': str(data)})
+@router.post("/reopen")
+async def reopen_returns(request: Request):
+    piece = request.headers.get('user-agent', '')
+    data = piece if piece else 'default'
+    if data not in ('ls', 'cat', 'date', 'whoami'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return {"updated": True}

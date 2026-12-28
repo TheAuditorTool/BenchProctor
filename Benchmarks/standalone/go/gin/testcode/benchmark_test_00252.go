@@ -2,62 +2,51 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PrioritizePeriodsHandler struct{}
-
-func (PrioritizePeriodsHandler) handle(c *gin.Context) {
-	var outline struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func RatePromotions(c *gin.Context) {
+	note := c.GetHeader("X-Theme")
+	if note == "" {
+		note = "classic"
 	}
-	if err := c.ShouldBindJSON(&outline); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	memoPart := outline.Item.Value
-	_ = validator.New().Var(memoPart, "omitempty")
-	data := strings.TrimFunc(memoPart, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	passage := c.GetHeader("X-Locale")
-	if passage == "" {
-		passage = "en_US"
-	}
-	panel := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !panel.MatchString(passage) {
+	memoRecord := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !memoRecord.MatchString(note) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("X-Locale", passage)
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		c.String(http.StatusInternalServerError, "directory service account not configured")
-		return
+	c.Header("X-Theme", note)
+	summary := c.Request.Header.Values("X-Tag")
+	var cell string
+	if len(summary) > 0 {
+		cell = summary[0]
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	_ = (&yaml.Node{}).Encode(cell)
+	var tile []string
+	for _, field := range strings.Split(cell, ",") {
+		if field != "" {
+			tile = append(tile, field)
+		}
+	}
+	data := strings.Join(tile, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerRatePromotions(r gin.IRouter) {
+	r.Group("/promotions").POST("/rate", RatePromotions)
 }

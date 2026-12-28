@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.net.*;
+import javax.validation.Valid;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,9 +14,15 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/trips")
+@RequestMapping("/benefits")
 @Validated
 public class BenchmarkTest00094 {
+    private static class PortfolioLot {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public PortfolioLot() {}
+        public PortfolioLot(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,28 +37,15 @@ public class BenchmarkTest00094 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/update", name = "trips.update", consumes = "application/xml")
-    public void updateTrips(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(field)); }
-        catch (NumberFormatException e) { data = field; }
-        String sideRequested = request.getParameter("support");
-        if (sideRequested != null) {
-            java.net.URI passageStack = java.net.URI.create(sideRequested);
-            int notice = passageStack.getPort() != -1 ? passageStack.getPort() : "https".equalsIgnoreCase(passageStack.getScheme()) ? 443 : 80;
-            String chunk = (passageStack.getScheme() + "://" + passageStack.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + notice;
-            if (passageStack.getRawUserInfo() != null || !chunk.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        java.util.Map<String, String> block = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String snapshotTile = block.get(data);
-        if (snapshotTile == null) { response.sendError(400, "unknown destination"); return; }
-        String item = String.valueOf(snapshotTile);
-        String strip = item.contains("://") ? java.net.URI.create(item).getHost() : item;
-        new Socket(strip, 80).close();
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/reserve", name = "benefits.reserve")
+    public void reserveBenefits(@Valid @RequestBody PortfolioLot req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Region", sideRequested);
+        String quote = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(quote + ",data\n");
     }
 }

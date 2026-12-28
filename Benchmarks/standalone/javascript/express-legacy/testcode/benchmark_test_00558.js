@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const express = require("express");
 
-async function pauseDonations(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function duplicateMemberships(req, res) {
+  const requestValue = req.headers.referer || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const record = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, sheetItem] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", record, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(sheetItem, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const portion = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(portion));
+  res.json({ done: true });
 }
 
-module.exports = { pauseDonations };
+const router = express.Router();
+router.post("/duplicate", (req, res, next) => duplicateMemberships(req, res).catch(next));
+module.exports = router;

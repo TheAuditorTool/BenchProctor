@@ -28,14 +28,15 @@ public class BenchmarkTest00176 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/contacts/approve")
-    public void approveContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        String data = entry;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @GetMapping("/parcels/rank")
+    public void rankParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String remarkLot = caption.indexOf(':') >= 0 ? caption.substring(0, caption.indexOf(':')) : caption;
+        new org.yaml.snakeyaml.Yaml().dump(remarkLot);
+        String data = remarkLot.isEmpty() ? "default" : remarkLot;
+        java.util.Date fragment = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long cell = fragment.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(cell));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

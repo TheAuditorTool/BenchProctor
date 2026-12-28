@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "csv"
 
-class UpdateChannels < Sinatra::Base
-  enable :logging
+class BatchDispatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +19,19 @@ class UpdateChannels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    record = { payload: user_input.to_s }
-    data = record.fetch(:payload)
-    peer_field_value = (request.env["HTTP_X_REASON"] || "none").to_s
-    clause = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    tile_item = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    logger.info("Action: " + tile_item)
+  post "/dispatches/batch" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = "#{user_input}"
+    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
+    snapshot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless snapshot.call(value: peer_field_value.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_unit] = peer_field_value
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ status: "ok", reason: clause })
+    JSON.generate({ exported: true })
   end
 end

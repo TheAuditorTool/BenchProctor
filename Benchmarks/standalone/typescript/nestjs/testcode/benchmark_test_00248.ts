@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as http from "http";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("patients")
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignPatientsController {
-  @Post("assign")
-  @Header("Content-Type", "text/html")
-  async assignPatients(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const transform = (v: string): string => v.trim();
-    const data: string = transform(userInput);
-    const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
-    return page;
+export class UpdatePayoutsController {
+  @Post()
+  @UseInterceptors(AnyFilesInterceptor())
+  async updatePayouts(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const listing = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const extentUnit = listing.get(String(data));
+    if (extentUnit === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    http.get(extentUnit);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [UpdatePayoutsController] })
+export class UpdatePayoutsModule {}

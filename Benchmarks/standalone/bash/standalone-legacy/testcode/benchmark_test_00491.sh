@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_leases() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data="${user_input//$'\t'/ }"
-  reset_code=`openssl rand -hex 16`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+estimate_leases() {
+  paragraph="${HTTP_X_REGION:-emea}"
+  draft_page='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$paragraph" =~ $draft_page ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "region=$paragraph"
+  user_input="`cat /dev/stdin`"
+  if chunk=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$chunk"
+  else
+    data="${user_input}"
+  fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-reschedule_leases "$@"
+estimate_leases "$@"

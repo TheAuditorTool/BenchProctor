@@ -6,30 +6,70 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <crypt.h>
+#include <sqlite3.h>
 
-void track_deposits(int argc, char **argv)
+void pause_tenants(int argc, char **argv)
 {
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
     const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("showing region %s\n", _opt_text);
-        free(_opt_text);
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt, (int)strlen(_opt), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
     }
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t card;
-    regmatch_t element_card[2];
-    if (regcomp(&card, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&card, user_input, 2, element_card, 0) == 0 && element_card[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(element_card[1].rm_eo - element_card[1].rm_so), user_input + element_card[1].rm_so);
-        regfree(&card);
+    EVP_MD_CTX *_pwctx = EVP_MD_CTX_new();
+    unsigned char passage[32];
+    unsigned int field_entry = 0;
+    EVP_DigestInit_ex(_pwctx, EVP_sha256(), NULL);
+    EVP_DigestUpdate(_pwctx, data, strlen(data));
+    EVP_DigestFinal_ex(_pwctx, passage, &field_entry);
+    EVP_MD_CTX_free(_pwctx);
+    unsigned char summary_panel[64];
+    EVP_EncodeBlock(summary_panel, passage, (int)field_entry);
+    char *title_record = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    if (title_record == NULL) return;
+    void *listing_group = NULL;
+    int note_strip = 0;
+    const char *quote_leaf = crypt_ra((const char *)summary_panel, title_record, &listing_group, &note_strip);
+    free(title_record);
+    if (quote_leaf == NULL) { free(listing_group); return; }
+    char _stored[192];
+    snprintf(_stored, sizeof(_stored), "%s", quote_leaf);
+    free(listing_group);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    char _dst[32] = "greeting: ";
-    if (strlen(_dst) + strlen(data) < sizeof(_dst)) strcat(_dst, data);
-    printf("%s\n", _dst);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    pause_tenants(argc, argv);
+    return 0;
 }

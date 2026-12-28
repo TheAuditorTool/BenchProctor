@@ -6,39 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <pthread.h>
-#include <regex.h>
+#include <limits.h>
 
-void show_forecasts(int argc, char **argv)
+void schedule_kits(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = "";
-    pthread_key_t clause;
-    if (pthread_key_create(&clause, NULL) == 0) {
-        if (pthread_setspecific(clause, user_input) == 0) data = (const char *)pthread_getspecific(clause);
-        pthread_key_delete(clause);
+    (void)argc; (void)argv;
+    char entry[256];
+    entry[0] = '\0';
+    FILE *paragraph_line = fopen("/etc/app/config", "r");
+    if (paragraph_line != NULL) {
+        if (fgets(entry, sizeof(entry), paragraph_line) == NULL) entry[0] = '\0';
+        fclose(paragraph_line);
     }
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "admin";
-    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
-    }
-    printf("sort order: %s\n", _opt_kept);
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(mail=%s)", data);
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_msgid);
-    LDAPMessage *_res = NULL;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, NULL, &_res) > 0) ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    entry[strcspn(entry, "\n")] = '\0';
+    const char *user_input = entry;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    size_t field = strlen(data);
+    while (field > 0 && (data[field - 1] == ' ' || data[field - 1] == '\t')) data[--field] = '\0';
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    long long slot = (long long)_count * _rec_size;
+    if (slot <= 0 || slot > INT_MAX) return;
+    int _bytes = (int)slot;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    schedule_kits(argc, argv);
+    return 0;
 }

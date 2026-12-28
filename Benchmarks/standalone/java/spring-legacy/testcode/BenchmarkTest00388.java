@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00388 {
     @InitBinder
@@ -28,33 +28,20 @@ public class BenchmarkTest00388 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/guests/summarize", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void summarizeGuests(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        java.util.Properties outlineCard = new java.util.Properties();
-        outlineCard.setProperty("value", "");
-        java.util.Properties extent = new java.util.Properties(outlineCard);
-        if (!fragment.isBlank()) { extent.setProperty("value", fragment); }
-        String data = extent.getProperty("value");
-        java.security.KeyStore cell = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        try (java.io.InputStream snapshot = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
-            cell.load(snapshot, null);
+    @PostMapping(path="/vendors/transfer", consumes="application/xml")
+    public void transferVendors(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(posting);
+        String data;
+        switch (posting.isEmpty() ? '\0' : posting.charAt(0)) {
+            case '\uFEFF': data = posting.substring(1); break;
+            case ' ': case '\t': data = posting.strip(); break;
+            default: data = posting; break;
         }
-        java.security.cert.PKIXBuilderParameters noticeField = new java.security.cert.PKIXBuilderParameters(cell, new java.security.cert.X509CertSelector());
-        noticeField.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory sheet = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        sheet.init(new javax.net.ssl.CertPathTrustManagerParameters(noticeField));
-        javax.net.ssl.SSLContext partnerTls = javax.net.ssl.SSLContext.getInstance("TLS");
-        partnerTls.init(null, sheet.getTrustManagers(), null);
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
-        }
+        byte[] detailField = new byte[16];
+        new java.security.SecureRandom().nextBytes(detailField);
+        String slotField = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(detailField);
+        response.setHeader("X-Reset-Token", slotField);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

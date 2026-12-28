@@ -2,34 +2,40 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
 	"fmt"
-	"io"
+	"math"
 	"net/http"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type RankStoresHandler struct{}
-
-func (RankStoresHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+func AssignLoans(w http.ResponseWriter, r *http.Request) {
+	forwardedIP := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	panel := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(panel, r) {
+			return -1
+		}
+		return r
+	}, forwardedIP)
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	part := string(rawBytes)
-	_, _ = bson.Marshal(bson.M{"value": part})
-	var cardStack strings.Builder
-	fmt.Fprintf(&cardStack, "%s", part)
-	data := cardStack.String()
-	contentSum := sha3.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }
 
-func registerRankStores(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /stores/rank", RankStoresHandler{})
+func registerAssignLoans(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /loans/assign", func(w http.ResponseWriter, r *http.Request) { AssignLoans(w, r) })
 }

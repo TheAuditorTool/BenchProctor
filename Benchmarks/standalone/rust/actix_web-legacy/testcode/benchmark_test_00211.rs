@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn split_pledges(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let tile = query.get("ratio").cloned().unwrap_or_default();
-    let slot_field = tile.parse::<f64>().unwrap_or(0.0).to_string();
-    log::info!("ratio set to {}", slot_field);
-    let notice = {
-        let mut chunk = String::new();
-        while let Some(Ok(detail)) = payload.next().await {
-            if let Some(remark_group) = detail.content_disposition().and_then(|column| column.get_filename()) { chunk = remark_group.to_string(); break; }
-        }
-        chunk
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
-    tokio::task_local! { static PATTERN_PIECE: String; }
-    let data = PATTERN_PIECE.scope(notice.clone(), async { PATTERN_PIECE.with(|value| value.clone()) }).await;
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
+pub async fn track_projects(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", referer_value).ok();
+    if let Some(sheet) = query.get("layout").cloned() {
+        static ITINERARY_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
+        if !ITINERARY_BLOCK.is_match(&sheet) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", sheet));
+    }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute("UPDATE users SET bio = ?1 WHERE id = 1", rusqlite::params![data]);
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

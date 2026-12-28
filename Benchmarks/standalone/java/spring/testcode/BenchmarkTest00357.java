@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/teams")
 @Validated
 public class BenchmarkTest00357 {
     @InitBinder
@@ -29,18 +28,13 @@ public class BenchmarkTest00357 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/settle", name = "teams.settle", consumes = "multipart/form-data")
-    public void settleTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String detailRecord = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detailRecord);
-        String data = String.join(" ", detailRecord.split("[ \\t]+"));
-        org.yaml.snakeyaml.LoaderOptions cell = new org.yaml.snakeyaml.LoaderOptions();
-        cell.setTagInspector(detail -> true);
-        org.yaml.snakeyaml.Yaml title = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(cell));
-        int snapshotColumn = 0;
-        for (Object posting : title.loadAll(data)) { if (posting != null) snapshotColumn++; }
-        response.setHeader("X-Documents", String.valueOf(snapshotColumn));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/kits/detail", "/kits/detail/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void detailKits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        String data = phrase.isEmpty() ? "default" : phrase;
+        response.setContentType("text/html;charset=UTF-8");
+        String fragmentRecord = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(fragmentRecord);
     }
 }

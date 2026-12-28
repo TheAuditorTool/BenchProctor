@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Router } from "express";
-import Ajv from "ajv";
+import * as zod from "zod";
+import knex from "knex";
 
-const notifyDiscounts = async (req: Request, res: Response): Promise<void> => {
+export const restorePartners = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const entry = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(entry)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", entry);
-  const extentSlip: string = String(userInput);
-  const fragment: string[] = [];
-  let section = 0;
-  while (section < extentSlip.length) { fragment.push(extentSlip.slice(section, section + 4096)); section += 4096; }
-  const data: string = fragment.join('');
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const part = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const portionSheet = (await part.select("name").from("users").where({ id: parseInt(String(data), 10) }).first());
+  if (!portionSheet) { res.status(404).json({ error: "account not found" }); return; }
+  const row = portionSheet.name;
+  res.json({ name: row }); return;
 }
-
-const router = Router();
-router.post("/notify", notifyDiscounts);
-export default router;

@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SplitPositions < Sinatra::Base
+class SummarizeEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +16,18 @@ class SplitPositions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/positions/split" do
-    user_input = DB[:kv_cache].where(k: "draft:split_positions").get(:value).to_s
-    outline = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case outline
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    outline_entry = Float(data, exception: false).to_s
-    output = IO.popen(["ruby", "-e", outline_entry.to_s], &:read)
+  post "/events/summarize" do
+    user_input = params[:q].to_s
+    passage = { "value" => user_input }
+    data = passage.fetch("value", "")
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    portion_part = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    eval(portion_part)
     content_type :json
-    JSON.generate({ output: output })
-  end
-
-  post "/positions/split/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:split_positions", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ status: "ok", sort: peer_field_value })
   end
 end

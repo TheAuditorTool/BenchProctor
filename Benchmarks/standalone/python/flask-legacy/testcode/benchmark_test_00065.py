@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from urllib.parse import unquote
 from flask import request, jsonify
-import jsonschema
-from app_runtime import db
+import json
+from pydantic import create_model
 
 
-class ShowPrograms(MethodView):
-    def post(self):
-        draft = request.files['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': draft}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        draft = _request_doc['value']
-        data = str(draft).replace('\x00', '')
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-        return jsonify({"result": "success"})
+def summarize_tours():
+    part_unit = request.form.get('field', '')
+    part_unit = create_model('_RequestModel', value=(str | None, None))(value=part_unit).value
+    data = unquote(part_unit)
+    snapshot_row = json.loads(data)
+    return jsonify({'parsed': str(snapshot_row)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/tours/summarize", view_func=summarize_tours, methods=["POST"])

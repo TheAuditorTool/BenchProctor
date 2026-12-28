@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
 #include <map>
-#include <memory>
 #include "httplib.h"
 
-struct ReviewPackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewPackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void show_claims(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "format=" << _opt_owner.get() << '\n';
-    std::string user_input = req.body;
-    std::map<std::string, std::string> piece = {{"value", user_input}};
-    const std::map<std::string, std::string> title_panel = {{"value", ""}, {"mode", "plain"}};
-    piece.insert(title_panel.begin(), title_panel.end());
-    std::string data = piece["value"];
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    char _first = _p[0];
-    delete[] _p;
-    std::cout << _first << std::endl;
+    std::string user_input = req.form.get_file("file").filename;
+    const std::map<std::string, std::string> cell = {{"value", user_input}};
+    const auto chunk_entry = cell.find("value");
+    std::string data = chunk_entry != cell.end() ? chunk_entry->second : std::string();
+    bool caption_item = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') caption_item = false;
+    if (!caption_item) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string element_unit = data;
+    std::string _loc = element_unit;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
     res.set_content("ok", "text/plain");
 }

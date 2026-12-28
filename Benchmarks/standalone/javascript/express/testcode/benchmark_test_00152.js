@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const tls = require("tls");
+const crypto = require("crypto");
 const fs = require("fs");
+const zod = require("zod");
+const stream = require("node:stream");
 
-async function planTimesheets(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const regionParam = String(req.query.region ?? "eu");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const [data] = String(userInput).split(',');
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+async function rankOrders(req, res) {
+  const requestValue = req.body?.field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((element) => element.trim()).join(",");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const samplePart = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", samplePart, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ done: true });
 }
 
-module.exports = { planTimesheets };
+module.exports = { rankOrders };

@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
+import Ajv from "ajv";
 
-const publishPickups = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const content = String(req.query.back ?? "/");
-  const postingGroup = String(content);
-  if (!postingGroup.startsWith("/") || postingGroup.startsWith("//") || postingGroup.includes("\\") || /[\x00-\x20]/.test(postingGroup)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("X-Back", postingGroup);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const item = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const page = item.get(String(data));
-  if (page === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.redirect(page);
+export const assignBudgets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(userInput)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/publish/:id", (req: Request, res: Response, next: NextFunction): void => { publishPickups(req, res).catch(next); });
-export default router;

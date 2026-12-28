@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import json
-from flask import request, jsonify
-from flask import session
-import jwt
+import os
+import re
+from flask import Blueprint, request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-def submit_segments():
-    requested = request.args.get('device_token', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        session['device_token'] = requested
-    field = (request.get_json(silent=True) or {}).get('payload', '')
-    data, caption_field, note = str(field).partition('\x00')
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("archive_coupons", __name__)
+
+
+@bp.post("/archive", endpoint="coupons_archive")
+def archive_coupons():
+    user_id = request.args.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    combine_block = lambda title: title.strip()
+    data = combine_block(user_id)
+    requested = request.args.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('view=' + str(requested),))
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return jsonify({"result": "success"})

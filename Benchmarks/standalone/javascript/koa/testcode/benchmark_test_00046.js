@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const publishLoans = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(ctx.query.zone ?? "UTC");
-  const textLot = childProcess.execFileSync("echo", [caption]).toString().trim();
-  ctx.set("X-Zone", textLot);
-  const fragment = [];
-  for (const panel of String(userInput).split(',')) { if (panel !== '') { fragment.push(panel); } }
-  const data = fragment.join(',');
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+const planRegistrations = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const channelParam = String(ctx.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((page) => fs.readFileSync(path.join("/etc/app/tls/certs", page))) }) });
+  const data = `${userInput}`;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { publishLoans };
+module.exports = { planRegistrations };

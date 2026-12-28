@@ -3,9 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "jwt"
+require "active_model"
+require "net/ldap"
 
-class ActivateDriversController < ApplicationController
+class SubmitMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +14,24 @@ class ActivateDriversController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_drivers
-    user_input = (params[:item] || {})[:value].to_s
+  def submit_memberships
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = request.headers["X-Partner-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid partner token" }, status: 401
-        return
-      end
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    peer_validator = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless peer_validator.valid?
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    claims, = JWT.decode(data.to_s, nil, false)
-    render json: { sub: claims["sub"] }, status: 200
+    session[:last_tag] = peer_field_value
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
+    render json: { status: "ok" }
   end
 end

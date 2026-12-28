@@ -3,23 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ShowBatchesController
+class RateSubscriptionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $remark = " \t";
-        $data = implode("\n", array_map(function (string $elementPage) use ($remark): string { return rtrim($elementPage, $remark); }, explode("\n", (string) $userInput)));
-        $tile = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($tile === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $row = (string) $data;
-        $phrase = strrpos($row, '.');
-        $segmentPiece = $phrase ? substr($row, 0, $phrase) : '';
-        $phraseRow = rtrim(strtr(base64_encode(hash_hmac('sha256', $segmentPiece, $tile, true)), '+/', '-_'), '=');
-        if ($segmentPiece === '' || !hash_equals($phraseRow, rtrim(substr($row, $phrase + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        (new \Symfony\Component\Yaml\Parser())->parse($segmentPiece, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('label', 'standard');
+        $phrase = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($phrase->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $contentPage = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\-]+$#D']]);
+        if ($contentPage->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        config(['tenant.display_name' => (string) $data]);
+        return response()->json(['label' => $peerField, 'ok' => 1]);
     }
 }

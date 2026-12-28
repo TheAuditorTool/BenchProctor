@@ -2,20 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <regex>
+#include <cstring>
+#include <map>
 
-void confirm_kits(int argc, char **argv)
+void tally_lots(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> chunk = {user_input, std::string()};
-    const auto clause_group = std::find_if(chunk.begin(), chunk.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = clause_group != chunk.end() ? *clause_group : std::string();
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    static const std::regex subject("^[a-zA-Z0-9 _.%\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, subject)) std::cout << "showing view " << _opt << std::endl;
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", data.c_str()); std::fclose(_log); }
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::map<std::string, std::string> row = {{"value", user_input}};
+    const std::map<std::string, std::string> element_stack = {{"value", ""}, {"mode", "plain"}};
+    row.insert(element_stack.begin(), element_stack.end());
+    std::string data = row["value"];
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    tally_lots(argc, argv);
+    return 0;
 }

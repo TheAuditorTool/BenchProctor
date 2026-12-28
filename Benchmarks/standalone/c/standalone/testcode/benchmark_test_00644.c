@@ -6,25 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-struct album_piece { const char *item; };
-static const char *arrange_strip(const struct album_piece *column_sheet) { const char *record = column_sheet->item; while (*record == ' ') record++; return record; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void list_addresses(int argc, char **argv)
+void duplicate_parcels(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    struct album_piece note = { user_input };
-    const char *data = arrange_strip(&note);
-    char _bn_copy[512];
-    size_t posting = 0;
-    for (const char *phrase_strip = data; *phrase_strip != '\0' && posting + 1 < sizeof(_bn_copy);) {
-        if (strncmp(phrase_strip, "../", 3) == 0) phrase_strip += 3;
-        else _bn_copy[posting++] = *phrase_strip++;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "admin";
+    if (regcomp(&_opt_re, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    _bn_copy[posting] = '\0';
-    const char *detail = _bn_copy;
-    char passage[512];
-    snprintf(passage, sizeof(passage), "/var/app/data/%s", detail);
-    FILE *_f = fopen(passage, "w");
-    if (_f) fclose(_f);
+    printf("showing sort order %s\n", _opt_kept);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = c_passthrough(user_input);
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _filter[512];
+    snprintf(_filter, sizeof(_filter), "(uid=%s)", data);
+    LDAPMessage *_res = NULL;
+    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
+    ldap_msgfree(_res);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_parcels(argc, argv);
+    return 0;
 }

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00497 {
 
@@ -34,18 +33,20 @@ public class BenchmarkTest00497 {
         }
     }
 
-    @GET
-    @Path("/coupons/split")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response splitCoupons(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(strip);
-        String data = String.join(" ", strip.split("[ \\t]+"));
-        int quoteLot = Integer.parseInt(data);
-        int notice = 0;
-        for (int passage = 0; passage < 24; passage++) { notice += quoteLot; }
-        if (notice > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        response.setHeader("X-Contract-Total", String.valueOf(notice));
+    public Response listRefunds(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("expand"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Expand", sideRequested);
+        String remark = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        java.io.StringWriter blockRow = new java.io.StringWriter();
+        new java.io.PrintWriter(blockRow).printf("%s", remark);
+        String data = blockRow.toString();
+        System.err.println("user action: " + data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

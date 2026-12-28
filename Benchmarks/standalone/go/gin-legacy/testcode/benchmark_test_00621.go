@@ -2,66 +2,40 @@
 package testcode
 
 import (
-	"context"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
-	"strings"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func RankPortfolios(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func ApproveWishlists(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	caption := reqBody.Payload
-	_ = jwt.MapClaims{"value": caption}
-	remarkLine := context.WithValue(context.Background(), ctxKey("request_value"), caption)
-	data, _ := remarkLine.Value(ctxKey("request_value")).(string)
-	avatar := c.GetHeader("X-Avatar")
-	if avatar == "" {
-		avatar = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	avatarParsedURL, err := url.Parse(avatar)
-	if err != nil || avatarParsedURL.User != nil || strings.ContainsAny(avatar, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	avatarOriginPort := avatarParsedURL.Port()
-	if avatarOriginPort == "" {
-		switch avatarParsedURL.Scheme {
-		case "https":
-			avatarOriginPort = "443"
-		case "http":
-			avatarOriginPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(avatarParsedURL.Scheme + "://" + avatarParsedURL.Hostname() + ":" + avatarOriginPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if avatarAsset, err := avatarAssetClient.Head(avatar); err == nil {
-		avatarAsset.Body.Close()
-		c.Header("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
-	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
+	cell := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", cell)
+	pageLine, err := os.Open("/dev/urandom")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
+	defer pageLine.Close()
+	phrase := make([]byte, 8)
+	if _, err := io.ReadFull(pageLine, phrase); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(phrase)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

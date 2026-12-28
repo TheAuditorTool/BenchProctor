@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "listings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewExpensesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async reviewExpenses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const recordCount = parseInt(String(data), 10);
-    const table = new ArrayBuffer((recordCount * 64) >>> 0);
-    return { allocated: table.byteLength };
+export class SettleListingsController {
+  @Post("settle")
+  async settleListings(@Headers("x-forwarded-for") xff: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence = String(compactQuery ?? "false");
+    const cellRow = ["true", "1", "yes", "on"].includes(String(sentence).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", cellRow);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    new Function("return (" + String(data) + ");")();
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewExpensesController] })
-export class ReviewExpensesModule {}

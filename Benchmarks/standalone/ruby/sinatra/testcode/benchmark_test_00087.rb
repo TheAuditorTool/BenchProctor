@@ -4,11 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "sequel"
+require "open-uri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PlanShipments < Sinatra::Base
+class DetailContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +18,17 @@ class PlanShipments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/contracts/detail" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    title = user_input.split(',')
-    data = title.join(' ')
-    DB.fetch("SELECT * FROM users WHERE id = ?", data).all
+    data = user_input ? user_input : ''
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    URI.open(data, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

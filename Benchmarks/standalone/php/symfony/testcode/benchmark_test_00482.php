@@ -5,16 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'loans_', path: '/loans')]
-class PriceLoansController
+#[Route(name: 'plans_', path: '/plans')]
+class TransferPlansController
 {
-    #[Route('/price', methods: ['POST'])]
-    public function priceLoans(Request $request, Connection $conn)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferPlans(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $outline = $conn->createQueryBuilder()->select('*')->from('users')->where('id = :id')->setParameter('id', $userInput)->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $outline], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $memo = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($memo) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $catalog = new \DOMDocument();
+        $catalog->load('/var/app/data/catalog.xml');
+        $item = $catalog->getElementById((string)$data);
+        $price = $item->getAttribute('price');
+        return new JsonResponse(['price' => $price], 200);
     }
 }

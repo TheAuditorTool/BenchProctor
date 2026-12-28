@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SplitSegmentsController
+class ReassignCampaignsController
 {
-    public function splitSegments(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $upload = $request->file((string)$userInput);
-        $value = $upload->getClientOriginalName();
-        return response()->json(['name' => $value], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        system('ping -c 1 -- ' . (string)$userInput);
+        return response()->json(['ok' => 1]);
     }
 }

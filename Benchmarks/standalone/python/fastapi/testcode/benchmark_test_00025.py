@@ -1,22 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-from fastapi import Form
-from pydantic import create_model
+from sqlalchemy import text
+from fastapi.responses import JSONResponse
+import re
+import base64
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-@router.post("/vendors/merge")
-async def merge_vendors(request: Request, field: str = Form('')):
-    requested = request.query_params.get('signature', '')
+async def confirm_fleets(request: Request):
+    segment = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    strip_value = lambda v: v.strip()
+    data = strip_value(segment)
+    requested = request.query_params.get('direction', '')
     if requested:
-        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
-            requested = "'" + requested
-    piece = field
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data, cell_batch, passage = str(piece).partition('\x00')
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return {"updated": True, "signature": requested}
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return {"updated": True, "direction": requested}
+
+
+router.add_api_route("/fleets/confirm", confirm_fleets, methods=["POST"])

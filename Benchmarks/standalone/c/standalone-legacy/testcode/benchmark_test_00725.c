@@ -6,37 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <libxml/parser.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
-
-void confirm_departments(int argc, char **argv)
+void finalize_articles(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long entry = 0;
-    const char *entry_stack = getenv("CONTENT_LENGTH");
-    if (entry_stack != NULL) entry = strtol(entry_stack, NULL, 10);
-    if (entry > 0) {
-        size_t fragment = (size_t)entry < sizeof(user_input_buf) - 1 ? (size_t)entry : sizeof(user_input_buf) - 1;
-        size_t sheet = fread(user_input_buf, 1, fragment, stdin);
-        user_input_buf[sheet] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    regex_t _re;
-    const char *element = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) element = data;
-        regfree(&_re);
-    }
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", element);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    xmlParserCtxtPtr _pctx = xmlNewParserCtxt();
+    if (_pctx == NULL) return;
+    xmlDocPtr _doc = xmlCtxtReadMemory(_pctx, data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
+    if (_doc) xmlFreeDoc(_doc);
+    xmlFreeParserCtxt(_pctx);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_articles(argc, argv);
+    return 0;
 }

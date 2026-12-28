@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/registrations")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00009 {
 
@@ -34,24 +33,16 @@ public class BenchmarkTest00009 {
         }
     }
 
-    private static String unfoldBatch(String v) { return v.strip(); }
-
-    @POST
-    @Path("/reschedule")
-    @Consumes("text/plain")
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleRegistrations(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String title = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
-        String data = unfoldBatch(title);
-        String sideRequested = request.getParameter("previous");
-        if (sideRequested != null) {
-            java.net.URI subjectEntry = java.net.URI.create(sideRequested);
-            int sentence = subjectEntry.getPort() != -1 ? subjectEntry.getPort() : "https".equalsIgnoreCase(subjectEntry.getScheme()) ? 443 : 80;
-            String portion = (subjectEntry.getScheme() + "://" + subjectEntry.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + sentence;
-            if (subjectEntry.getRawUserInfo() != null || !portion.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        return Response.temporaryRedirect(java.net.URI.create(data)).build();
+    public Response settleLessons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String data = java.util.Arrays.stream(summary.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.util.Date quoteSheet = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        long draft = quoteSheet.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(draft));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

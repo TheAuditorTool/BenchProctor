@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "net/http"
+require "csv"
 
-class HoldClaims < Sinatra::Base
+class ReserveCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +18,12 @@ class HoldClaims < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note = { value: user_input.to_s }
+    data = note[:value]
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
     content_type :json
-    JSON.generate({ delivered: delivery.code.to_i })
+    JSON.generate({ status: "ok" })
   end
 end

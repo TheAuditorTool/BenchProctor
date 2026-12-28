@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <fstream>
+#include <regex>
+#include <stdexcept>
 #include "httplib.h"
 
-struct ReviewEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reopen_segments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    bool outline = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') outline = false;
-    if (!outline) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string paragraph_panel = data;
-    std::string _loc = paragraph_panel;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string paragraph = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << paragraph << ",exported" << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_reopen_segments(httplib::Server &svr)
+{
+    svr.Post("/segments/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_segments(req, res); });
 }

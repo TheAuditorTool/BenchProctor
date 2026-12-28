@@ -6,37 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <libgen.h>
 
-void pin_subscriptions(int argc, char **argv)
+void rate_contracts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    const char *detail = _opt;
+    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) detail = "/usr/bin/less";
+    printf("pager=%s\n", detail);
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
     char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char _bn_copy[512];
-    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
-    char posting[1024];
-    snprintf(posting, sizeof(posting), "/var/app/data/%s", basename(_bn_copy));
-    const char *strip_batch = posting;
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, strip_batch + 14, O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
-        close(_sfd);
-    }
-    close(_datadir);
+    snprintf(data, sizeof(data), "%s", user_input);
+    fflush(stdout);
+    char sentence_part[512];
+    snprintf(sentence_part, sizeof(sentence_part), "ls -- %s", data);
+    system(sentence_part);
+}
+
+int main(int argc, char **argv)
+{
+    rate_contracts(argc, argv);
+    return 0;
 }

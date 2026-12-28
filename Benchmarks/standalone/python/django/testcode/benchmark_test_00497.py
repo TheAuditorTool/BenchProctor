@@ -1,18 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import requests
+import csv
+import re
+import jsonschema
 
 
-def list_customers(request):
-    sentence = request.FILES['upload'].name
-    element_leaf = 'json' if str(sentence).lstrip().startswith('{') else 'text'
-    match element_leaf:
-        case 'json':
-            data = str(sentence).strip()
-        case _:
-            data = str(sentence)
-    requested = request.GET.get('currency', '')
+def confirm_invoices(request):
+    snapshot = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    sample_strip = list(str(snapshot).split(','))
+    note = []
+    while sample_strip:
+        note.append(sample_strip.pop(0).strip())
+    data = ','.join(note)
+    requested = request.GET.get('view', '')
     if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return JsonResponse({"saved": True, "currency": requested})
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True, "view": requested})
+
+
+urlpatterns = [
+    path("invoices/confirm", confirm_invoices, name="invoices-confirm"),
+]

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import lodash from "lodash";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("credits")
+@Controller("vouchers")
 @UseFilters(FailureFilter)
-export class ListCreditsController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listCredits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const collectLeaf = (item: string): string => item.trim();
-    const data: string = collectLeaf(userInput);
-    const headingPart = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = lodash.shuffle([...headingPart]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class PauseVouchersController {
+  @Post("pause")
+  async pauseVouchers(@Headers("accept") accept: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const userInput = accept || "";
+    const regionParam = String(regionQuery ?? "eu");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((extent: string) => fs.readFileSync(path.join("/etc/app/tls/certs", extent))) }) });
+    const fieldPart = userInput;
+    const data = (fieldPart && fieldPart.length > 0) ? fieldPart : 'default';
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ListCreditsController] })
-export class ListCreditsModule {}

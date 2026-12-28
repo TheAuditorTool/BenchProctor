@@ -3,15 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class MergeParcelsController
+class DetailFulfillmentsController
 {
-    public function mergeParcels(Request $request)
+    public function detailFulfillments(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $quote) { $data = $userInput; }
+        $peerField = (string) $request->query('cancel', '/account');
+        $headingBatch = (string) $peerField;
+        if (!str_starts_with($headingBatch, '/') || str_starts_with($headingBatch, '//') || str_contains($headingBatch, '\\') || preg_match('/[\x00-\x20]/', $headingBatch)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_cancel' => $headingBatch]);
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
     }
 }

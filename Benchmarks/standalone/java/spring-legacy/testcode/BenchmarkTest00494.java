@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/portfolios")
 @Validated
 public class BenchmarkTest00494 {
+    private static class JournalEntry {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public JournalEntry() {}
+        public JournalEntry(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,12 +35,18 @@ public class BenchmarkTest00494 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/tally", name = "portfolios.tally", consumes = "multipart/form-data")
-    public void tallyPortfolios(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String textItem = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(textItem);
-        String data = textItem.replace("\u0000", "");
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(clause -> clause <= ' ')) { response.sendError(400, "invalid redirect"); return; }
-        response.sendRedirect(data);
+    private static String reshapeStrip(String v) { return v.strip(); }
+
+    @PostMapping({"/seasons/reschedule", "/seasons/reschedule/"})
+    public void rescheduleSeasons(@Valid @RequestBody JournalEntry req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        String data = reshapeStrip(card);
+        java.security.MessageDigest recordPiece = java.security.MessageDigest.getInstance("SHA3-256");
+        java.security.DigestInputStream portion = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), recordPiece);
+        portion.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(recordPiece.digest()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

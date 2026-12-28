@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,17 +18,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ResumeEnrollmentsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async resumeEnrollments(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+export class ApproveContractsController {
+  @RequestMapping({ path: "contracts/approve", method: RequestMethod.POST })
+  async approveContracts(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:approveContracts"])).rows[0]?.value ?? "");
+    const chunk: string[] = [];
+    chunk.push(String(userInput));
+    const data = chunk.join("");
+    const paragraphSlip = crypto.getCipherInfo(String(data))!.keyLength;
+    return { keyLength: paragraphSlip };
+  }
+
+  @RequestMapping({ path: "contracts/approve/draft", method: RequestMethod.POST })
+  async storeApproveContracts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:approveContracts", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [ResumeEnrollmentsController] })
-export class ResumeEnrollmentsModule {}

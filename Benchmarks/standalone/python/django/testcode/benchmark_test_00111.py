@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
+import re
+import jsonschema
 
 
-def convert_piece(card):
-    def regroup_unit():
-        return card.strip()
-    return regroup_unit
-
-class ReopenContacts(View):
-    def post(self, request):
-        fragment_record = request.META.get('HTTP_REFERER', '')
-        fragment_record = create_model('_RequestModel', value=(str | None, None))(value=fragment_record).value
-        block = convert_piece(fragment_record)
-        data = block()
-        request.session['data'] = str(data)
-        return JsonResponse({"saved": True})
+def plan_dispatches(request):
+    paragraph = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    data = '%s' % str(paragraph)
+    fragment_part = re.match(r'^[^@]+@([^@]+)$', str(data))
+    section = fragment_part.group(1)
+    return JsonResponse({'domain': section}, status=200)

@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import uuid
-from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+from flask.views import MethodView
+import markdown
+import bleach
+from flask import request
+from flask import session
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reschedule_credits", __name__)
+def combine_record(subject):
+    def resolve_stack():
+        return subject.strip()
+    return resolve_stack
 
-
-@bp.post("/credits/reschedule")
-def reschedule_credits():
-    topic = request.get_data(as_text=True)
-    title_row = []
-    for token in str(topic).split(','):
-        title_row.append(token.strip())
-    data = ','.join(title_row)
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class RestorePrograms(MethodView):
+    def post(self):
+        requested = request.args.get('signature', '')
+        if requested:
+            requested = bleach.clean(markdown.markdown(requested))
+            session['signature'] = requested
+        title_card = request.authorization.username if request.authorization else ''
+        title_card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title_card})['value']
+        tile = combine_record(title_card)
+        data = tile()
+        return '<div>' + str(data) + '</div>'

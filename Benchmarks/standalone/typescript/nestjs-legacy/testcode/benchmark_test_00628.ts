@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class UnlockPrescriptionsController {
-  @RequestMapping({ path: "prescriptions/unlock", method: RequestMethod.POST })
-  async unlockPrescriptions(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const userInput = hdr || "";
-    const [data] = String(userInput).split(',');
-    crypto.createHash("md5").update(data).digest("hex");
-    return { created: true };
+export class DetailToursController {
+  @Post("detail")
+  async detailTours(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const quotePanel = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = quotePanel;
+    const content = String(data).slice(0, 8);
+    const chunk = crypto.randomBytes(16);
+    return { token: Buffer.from(chunk).toString("hex"), label: content };
   }
 }

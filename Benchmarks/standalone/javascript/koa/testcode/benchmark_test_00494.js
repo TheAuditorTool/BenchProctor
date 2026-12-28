@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const crypto = require("crypto");
 
-const confirmWorkorders = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmWorkorders"])).rows[0]?.value ?? "");
-  const caption = String(ctx.query.back ?? "/");
-  const pieceTile = String(caption);
-  if (!pieceTile.startsWith("/") || pieceTile.startsWith("//") || pieceTile.includes("\\") || /[\x00-\x20]/.test(pieceTile)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.set("X-Back", pieceTile);
-  const text = String(userInput).split(',').filter((extent) => extent.length > 0);
-  const data = text.join(' ');
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const estimateClinics = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const panel = String(userInput);
+  let data;
+  switch (panel.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = panel.normalize('NFC'); break;
+    default: data = panel; break;
+  }
+  crypto.createHash("sha3-256").update(data).digest("hex");
+  ctx.body = { ack: true };
 }
 
-const storeConfirmWorkorders = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmWorkorders", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { confirmWorkorders, storeConfirmWorkorders };
+module.exports = { estimateClinics };

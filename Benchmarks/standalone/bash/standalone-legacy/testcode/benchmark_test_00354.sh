@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_milestones() {
-  user_input="${PATH_INFO#/}"
-  data="${user_input:-default}"
-  memo='^[a-zA-Z0-9 #'\''.;=_-]+$'
-  if [[ ! "$data" =~ $memo ]]; then echo "invalid"; exit 1; fi
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+publish_teams() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-archive_milestones "$@"
+publish_teams "$@"

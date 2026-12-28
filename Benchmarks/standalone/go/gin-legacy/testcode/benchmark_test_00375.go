@@ -2,62 +2,35 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TrackAllocations(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		sample, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var headingLine []string
-		for sample.Next() {
-			var content string
-			if sample.Scan(&content) == nil {
-				headingLine = append(headingLine, content)
-			}
-		}
-		sample.Close()
-		record, err := strconv.Atoi(strings.TrimSpace(annex))
-		if err != nil || record < 0 || record >= len(headingLine) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		sheet := headingLine[record]
-		c.Header("X-Annex-Id", sheet)
+func PauseLocations(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", xmlBody)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
+	detail := reqBody.Item.Value
+	_ = jwt.MapClaims{"value": detail}
+	data := detail
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	channel := c.DefaultQuery("channel", "retail")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerTrackAllocations(r gin.IRouter) {
-	r.Group("/allocations").POST("/track", TrackAllocations)
+func registerPauseLocations(r gin.IRouter) {
+	r.Group("/locations").POST("/pause", PauseLocations)
 }

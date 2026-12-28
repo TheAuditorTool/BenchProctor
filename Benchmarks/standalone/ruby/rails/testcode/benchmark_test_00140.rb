@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class UpdateCartsController < ApplicationController
+class SubmitFulfillmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,16 @@ class UpdateCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_carts
-    user_input = request.headers["Authorization"].to_s
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.headers["X-Label"] || "standard").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_label] = peer_field_value
-    send_file("/var/app/data/" + data.to_s)
+  def submit_fulfillments
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    sample = user_input.to_s.split(',', -1)
+    page_leaf = []
+    page_leaf << sample.shift.strip until sample.empty?
+    data = page_leaf.join(',')
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    return render json: { error: "not found" }, status: 404 if match.nil?
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

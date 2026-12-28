@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from Crypto.Hash import SHA3_256
-from flask import Blueprint, request, jsonify
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
 from pydantic import create_model
 
 
-bp = Blueprint("rate_payouts", __name__)
-
-
-@bp.post("/rate", endpoint="payouts_rate")
-def rate_payouts():
-    outline = request.form.get('field', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data = ','.join(map(str.strip, str(outline).split(',')))
-    digest = SHA3_256.new(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def reschedule_kits():
+    passage = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    data = [tile_page for tile_page in [passage, None] if tile_page is not None][0]
+    requested = request.args.get('tab', 'summary')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp

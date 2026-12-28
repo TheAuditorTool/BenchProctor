@@ -2,19 +2,44 @@
 package testcode
 
 import (
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/mail"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PrioritizeBalances(c *gin.Context) {
-	record := c.Query("id")
-	_ = (&yaml.Node{}).Encode(record)
-	data := strings.ReplaceAll(record, "\x00", "")
-	segmentPiece, _ := mail.ParseAddress(data)
-	phrase := segmentPiece.Address
-	c.JSON(http.StatusOK, map[string]string{"recipient": phrase})
+func UnlockPositions(c *gin.Context) {
+	var page struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&page)
+	segmentEntry := page.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": segmentEntry})
+	segment := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(segment, r) {
+			return -1
+		}
+		return r
+	}, segmentEntry)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	field, err := des.NewTripleDESCipher(keyHash[:24])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	panel := make([]byte, des.BlockSize)
+	rand.Read(panel)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(field, panel).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(panel, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
 }

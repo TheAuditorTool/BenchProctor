@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <libxml/parser.h>
 #include "httplib.h"
 
-void list_parcels(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("sort");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "sort order: " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("field");
-    std::string::size_type piece = user_input.size();
-    while (piece > 0 && (user_input[piece - 1] == ' ' || user_input[piece - 1] == '\t')) --piece;
-    std::string data = user_input.substr(0, piece);
-    char *_dst = new char[16];
-    size_t sentence_block = data.size();
-    std::memcpy(_dst, data.c_str(), sentence_block + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
-}
+struct PinPeriodsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_list_parcels(httplib::Server &svr)
+void PinPeriodsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/parcels/list", [](const httplib::Request &req, httplib::Response &res) { list_parcels(req, res); });
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    res.set_content("ok", "text/plain");
 }

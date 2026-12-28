@@ -1,48 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <memory>
 #include "httplib.h"
 
-struct PamphletPiece { virtual std::string compose_stack() const = 0; virtual ~PamphletPiece() = default; };
-struct AlbumField : PamphletPiece { std::string section; explicit AlbumField(const std::string &draft_strip) : section(draft_strip) {} std::string compose_stack() const override { return section; } };
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void hold_vouchers(const httplib::Request &req, httplib::Response &res)
+void prioritize_warranties(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    AlbumField clause(user_input);
-    const PamphletPiece &caption = clause;
-    std::string data = caption.compose_stack();
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "locale=" << _opt.substr(0, _opt_dot) << '\n';
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing view " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    std::string::size_type content = data.rfind('.');
-    if (content == std::string::npos || data.size() - content - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = data.substr(0, content);
-    const char *row_line = std::getenv("TOKEN_SIGNING_KEY");
-    if (row_line == nullptr || *row_line == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char title[32];
-    unsigned int segment = 0;
-    HMAC(EVP_sha256(), row_line, static_cast<int>(std::strlen(row_line)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), title, &segment);
-    char panel[65];
-    for (unsigned int caption_sheet = 0; caption_sheet < segment; ++caption_sheet) std::snprintf(panel + caption_sheet * 2, 3, "%02x", title[caption_sheet]);
-    CRYPTO_memcmp(panel, data.data() + content + 1, 64);
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    _note = nullptr;
+    delete[] _note;
+    res.set_content("ok", "text/plain");
 }
 
-void register_hold_vouchers(httplib::Server &svr)
+void register_prioritize_warranties(httplib::Server &svr)
 {
-    svr.Post("/vouchers/hold", [](const httplib::Request &req, httplib::Response &res) { hold_vouchers(req, res); });
+    svr.Post("/warranties/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_warranties(req, res); });
 }

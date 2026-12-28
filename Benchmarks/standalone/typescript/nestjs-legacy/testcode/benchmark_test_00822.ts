@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,21 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class DuplicateRegistrationsController {
-  @Post()
-  async duplicateRegistrations(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const strip = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = strip;
-    const segmentPanel = crypto.getRandomValues(new Uint8Array(12));
-    const snapshot = Buffer.from(segmentPanel);
-    const token = snapshot.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ReconcileReservationsController {
+  @Post("reconcile")
+  async reconcileReservations(@Cookies("session_token") cookieToken: string, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const fragment: string[] = [];
+    fragment.push(String(userInput));
+    const data = fragment.join("");
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    return { created: true };
   }
 }
-
-@Module({ controllers: [DuplicateRegistrationsController] })
-export class DuplicateRegistrationsModule {}

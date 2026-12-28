@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,23 +30,13 @@ public class BenchmarkTest00449 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00449.class);
-
-    @RequestMapping(path = {"/menus/reschedule", "/menus/reschedule/"}, method = RequestMethod.GET)
-    public void rescheduleMenus(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("zoom"), "1");
-        double topic;
-        try { topic = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException loadException) { response.sendError(400); return; }
-        String cellField = String.valueOf(topic);
-        response.setHeader("X-Zoom", cellField);
-        String sentence = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sentence);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(sentence)); }
-        catch (NumberFormatException e) { data = sentence; }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
+    @GetMapping({"/dispatches/tally", "/dispatches/tally/"})
+    public void tallyDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = java.util.Optional.ofNullable(tile).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> tile);
+        String subjectField = java.nio.file.Paths.get(data).normalize().toString();
+        Files.write(Paths.get("/var/uploads/" + subjectField), "data".getBytes());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,37 +2,37 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SubmitLots(c *gin.Context) {
-	fragment := c.GetHeader("Authorization")
-	gatherStrip := func(r rune) rune {
+type SubmitCoursesHandler struct{}
+
+func (SubmitCoursesHandler) handle(c *gin.Context) {
+	caption := c.GetHeader("X-Forwarded-Host")
+	_ = jwt.MapClaims{"value": caption}
+	resolveEntry := func(r rune) rune {
 		if r == '\u00a0' || r == '\u202f' {
 			return ' '
 		}
 		return r
 	}
-	data := strings.Map(gatherStrip, fragment)
-	extentStrip := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, extentStrip, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+	data := strings.Map(resolveEntry, caption)
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	if column, known := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; known {
+		data = column
+	}
+	var matched []User
+	if err := gormDB.Order(data).Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,19 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_refunds() {
-  user_input="$HTTP_HOST"
-  data="${user_input:0:1048576}"
-  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
-  if [ -n "$receipt" ]; then
-    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
-    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
-    logger -t report-api "consent=$receipt_consent"
-  fi
-  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
-  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
+tally_visits() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data=""
+  while IFS= read -r topic || [ -n "$topic" ]; do if [ -n "$topic" ]; then data+="$topic"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  section_group="${HTTP_X_THEME:-classic}"
+  summary='^[a-zA-Z0-9 #%._]+$'
+  if [[ ! "$section_group" =~ $summary ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$section_group" >> /var/app/data/theme_usage.log
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-show_refunds "$@"
+tally_visits "$@"

@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const crypto = require("crypto");
+const nodeSerialize = require("node-serialize");
 
-const showDepartments = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.payload) || "";
-  const chunk = userInput;
-  const data = (chunk && chunk.length > 0) ? chunk : 'default';
-  const elementPage = String(ctx.query.city ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const memo = '"' + String(elementPage).replace(/"/g, '""') + '"';
-  const part = appDb.exec("UPDATE users SET locked = 1 WHERE " + memo + " = 1; ANALYZE users;");
-  ctx.set("X-City", Object.keys(part ?? {}).length > 0 ? "listed" : "new");
-  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+const rescheduleLeases = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(userInput);
+  const sheetStack = [];
+  let column = 0;
+  while (column < paragraph.length) { sheetStack.push(paragraph.slice(column, column + 4096)); column += 4096; }
+  const data = sheetStack.join('');
+  const sampleEntry = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!sampleEntry) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
+  const portionPart = String(data);
+  const extentGroup = portionPart.lastIndexOf(".");
+  const excerptStrip = extentGroup > 0 ? portionPart.slice(0, extentGroup) : "";
+  const outlineEntry = Buffer.from(crypto.createHmac("sha256", sampleEntry).update(excerptStrip).digest("base64url"));
+  const tileItem = Buffer.from(portionPart.slice(extentGroup + 1));
+  if (!excerptStrip || outlineEntry.length !== tileItem.length || !crypto.timingSafeEqual(outlineEntry, tileItem)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
+  nodeSerialize.unserialize(excerptStrip);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/departments/show", showDepartments);
-module.exports = router;
+module.exports = { rescheduleLeases };

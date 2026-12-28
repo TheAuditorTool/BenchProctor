@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,20 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "leads", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateBidsController {
-  @Post()
-  async estimateBids(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class ActivateLeadsController {
+  @Post("activate")
+  async activateLeads(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const fingerprint = zlib.crc32(String(data)).toString(16);
+    const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+    const fingerprint = crypto.hash("md5", String(data));
     return { fingerprint };
   }
 }
-
-@Module({ controllers: [EstimateBidsController] })
-export class EstimateBidsModule {}

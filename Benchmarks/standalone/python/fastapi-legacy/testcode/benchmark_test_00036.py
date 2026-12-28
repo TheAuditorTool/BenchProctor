@@ -1,29 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
+from fastapi import APIRouter, Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+from jinja2 import Environment
+import re
 
 
-class VolumeLeaf:
-    def __init__(self, listing):
-        self._raw = listing
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def approve_credits(request: Request):
-    fragment_slip = ((await request.form()).getlist('tags') or [''])[0]
-    fragment_slip = create_model('_RequestModel', value=(str | None, None))(value=fragment_slip).value
-    data = VolumeLeaf(fragment_slip).value
-    requested = request.query_params.get('cover', 'index.html')
-    outline = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(outline, requested))
-    if not checked_path.startswith(outline + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    requested = os.path.exists(checked_path)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    os.unlink(checked_path)
-    return {"updated": True}
+
+@router.api_route("/tasks/show", methods=["POST"])
+async def show_tasks(request: Request):
+    outline = request.headers.get('accept', '')
+    if outline:
+        data = outline
+    else:
+        data = ''
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

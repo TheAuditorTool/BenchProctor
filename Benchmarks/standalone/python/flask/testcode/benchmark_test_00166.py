@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import urllib.request
-from flask import request, jsonify
+import os
+from flask import Blueprint, request, jsonify
+import hashlib
 from pydantic import create_model
 from app_runtime import db
 
 
-class ChronicleGroup(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def lay_strip(phrase):
+    def extend_strip():
+        return phrase.strip()
+    return extend_strip
+
+bp = Blueprint("prioritize_facilities", __name__)
 
 
-urllib.request.install_opener(urllib.request.build_opener(ChronicleGroup))
-
-class PinContracts(MethodView):
-    def post(self):
-        upload_name = request.files['upload'].filename
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        data = '%s' % str(upload_name)
-        requested = request.args.get('section', 'catalog')
-        outline = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-        requested = outline.get(str(requested), 'https://status.pycdn.io/health')
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
-        clause_block = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-        with urllib.request.urlopen(clause_block, timeout=10) as row:
-            row.read()
-        return jsonify({"result": "success"})
+@bp.post("/prioritize", endpoint="facilities_prioritize")
+def prioritize_facilities():
+    row_part = request.headers.get('Host', '')
+    row_part = create_model('_RequestModel', value=(str | None, None))(value=row_part).value
+    clause = lay_strip(row_part)
+    data = clause()
+    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

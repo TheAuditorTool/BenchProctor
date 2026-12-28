@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function priceAppointments(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = userInput;
-  const data = (portion && portion.length > 0) ? portion : 'default';
-  const quantities = String(data).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
-  res.json({ total }); return;
+async function resumeTickets(req, res) {
+  const userInput = req.body.field || "";
+  const sentence = String(userInput);
+  let data;
+  switch (sentence.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = sentence.normalize('NFC'); break;
+    default: data = sentence; break;
+  }
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const axios = require("axios");
+  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  res.json({ done: true });
 }
 
-module.exports = { priceAppointments };
+module.exports = { resumeTickets };

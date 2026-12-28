@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_vouchers() {
-  detail="${HTTP_X_COUNTRY:-SE}"
-  segment_column=`jq -rn --arg v "$detail" '$v|@uri'`
-  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$segment_column"
-  user_input="$HTTP_REFERER"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+cancel_coupons() {
+  user_input="`cat /dev/stdin`"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  segment=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^locale=//p' | head -n 1`
+  segment="${segment:-en_US}"
+  tile_stack='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
+  if [[ ! "$segment" =~ $tile_stack ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "locale=$segment"
+  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
 }
 
-create_vouchers "$@"
+cancel_coupons "$@"

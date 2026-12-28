@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/transfers")
 @Validated
 public class BenchmarkTest00224 {
     @InitBinder
@@ -29,32 +28,28 @@ public class BenchmarkTest00224 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/show", name = "transfers.show")
-    public void showTransfers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = forwardedHost != null ? forwardedHost : "";
-        java.util.regex.Matcher textStack = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(section);
-        String data = textStack.matches() ? textStack.group(1) : "";
-        java.security.KeyStore field = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        field.load(null, null);
-        java.security.cert.CertificateFactory quote = java.security.cert.CertificateFactory.getInstance("X.509");
-        try (java.nio.file.DirectoryStream<java.nio.file.Path> panel = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-            for (java.nio.file.Path noteExtent : panel) {
-                try (java.io.InputStream slot = java.nio.file.Files.newInputStream(noteExtent)) {
-                    field.setCertificateEntry(noteExtent.getFileName().toString(), quote.generateCertificate(slot));
-                }
-            }
+    @RequestMapping(path = {"/pledges/settle", "/pledges/settle/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void settlePledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("settings");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Settings-Length", String.valueOf(sideXmlText.length()));
         }
-        java.security.cert.PKIXBuilderParameters card = new java.security.cert.PKIXBuilderParameters(field, new java.security.cert.X509CertSelector());
-        card.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory remark = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        remark.init(new javax.net.ssl.CertPathTrustManagerParameters(card));
-        javax.net.ssl.SSLContext snapshotGroup = javax.net.ssl.SSLContext.getInstance("TLS");
-        snapshotGroup.init(null, remark.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(snapshotGroup.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = rawData.replace("\u0000", "");
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        saxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        saxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        saxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

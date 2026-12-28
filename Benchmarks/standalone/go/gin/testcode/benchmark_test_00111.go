@@ -2,40 +2,31 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"context"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelEstimates(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type RateSeasonsHandler struct{}
+
+func (RateSeasonsHandler) handle(c *gin.Context) {
+	passage := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(passage, "omitempty")
+	tileLine := strings.Split(passage, ",")
+	for i, field := range tileLine {
+		tileLine[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(tileLine, ",")
+	pageSheet := strings.ToLower(data)
+	if !strings.HasPrefix(pageSheet, "t") && !strings.HasPrefix(pageSheet, "f") && pageSheet != "1" && pageSheet != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
 		return
 	}
-	rawBody := string(rawBytes)
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	note, err := os.Open("/dev/urandom")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer note.Close()
-	elementRow := make([]byte, 32)
-	if _, err := io.ReadFull(note, elementRow); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	resetToken := hex.EncodeToString(elementRow)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	listingRecord := strconv.FormatBool(strings.HasPrefix(pageSheet, "t") || pageSheet == "1")
+	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": listingRecord, "locale": "en"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

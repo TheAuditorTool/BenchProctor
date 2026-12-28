@@ -2,30 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateUnits(c *gin.Context) {
-	heading, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ExtendRosters(c *gin.Context) {
+	textGroup := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": textGroup}
+	parsedURL, err := url.Parse(textGroup)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(textGroup, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	excerptRow := string(heading)
-	panel := strings.Split(excerptRow, ",")
-	data := strings.Join(panel, " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", textGroup))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,46 +2,64 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20"
 )
 
-type TransferCarriersHandler struct{}
+type SubmitTripsHandler struct{}
 
-func (TransferCarriersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (SubmitTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var card struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&card)
-	headingSheet := card.Variables["input"]
-	_ = validator.New().Var(headingSheet, "omitempty")
-	data, err := strconv.Unquote(headingSheet)
-	if err != nil {
-		data = headingSheet
-	}
-	strip := r.URL.Query().Get("order")
-	if strip == "" {
-		strip = "name"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(strip) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	var content string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:SubmitTrips").Scan(&content)
+	elementUnit := context.WithValue(context.Background(), ctxKey("request_value"), content)
+	data, _ := elementUnit.Value(ctxKey("request_value")).(string)
+	var snapshot [32]byte
+	if _, err := cryptorand.Read(snapshot[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Link", "</reports?order=" + url.QueryEscape(strip) + ">; rel=\"self\"")
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	outline, err := chacha20.NewUnauthenticatedCipher(snapshot[:], make([]byte, chacha20.NonceSize))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	clauseColumn := make([]byte, 32)
+	outline.XORKeyStream(clauseColumn, clauseColumn)
+	resetToken := hex.EncodeToString(clauseColumn)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerTransferCarriers(serveMux *http.ServeMux) {
-	serveMux.Handle("/carriers/transfer", TransferCarriersHandler{})
+func registerSubmitTrips(serveMux *http.ServeMux) {
+	serveMux.Handle("/trips/submit", SubmitTripsHandler{})
+	serveMux.Handle("/trips/submit/draft", StoreSubmitTripsHandler{})
+}
+
+type StoreSubmitTripsHandler struct{}
+
+func (StoreSubmitTripsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	contentItem := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:SubmitTrips", contentItem); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

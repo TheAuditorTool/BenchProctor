@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from jinja2 import Environment
-from django.http import HttpResponse
+from django.http import JsonResponse
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def reschedule_plans(request):
-    detail = request.META.get('HTTP_ACCEPT', '')
-    data = '%s' % (detail,)
-    data = str(data).replace("<script", "")
-    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HttpResponse(page, content_type='text/html')
+def pause_products(request):
+    requested = request.GET.get('channel', 'stable')
+    remark = request.FILES['upload'].name
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    encoded_session = urllib.parse.quote(str(remark), safe='')
+    resp = JsonResponse({'status': 'ok'})
+    resp.headers['Set-Cookie'] = '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

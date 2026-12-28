@@ -1,9 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_periods() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  printf '%s' "$user_input" | xsltproc --nonet /etc/app/order_summary.xsl -
+create_batches() {
+  user_input="$HTTP_USER_AGENT"
+  block='^(.*)$'
+  if [[ $user_input =~ $block ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  printf '%s' "$data" | cksum
 }
 
-notify_periods "$@"
+create_batches "$@"

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
 
-export const reassignShifts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const phrase = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(phrase)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", phrase);
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  fs.writeFileSync("/var/uploads/" + data, "data");
+const planCollections = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body.multipart_field as string) || "";
+  const element = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(element))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", element);
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  console.info("user action: " + String(data));
   res.json({ accepted: true });
 }
+
+export default planCollections;

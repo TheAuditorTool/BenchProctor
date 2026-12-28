@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-from marshmallow import Schema, fields
+import re
 
 
-def detail_memberships(request):
-    piece = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': piece})['value']
-    data = '{}'.format(piece)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
-
-
-urlpatterns = [
-    path("memberships/detail", detail_memberships, name="memberships-detail"),
-]
+def split_products(request):
+    notice = request.body.decode('utf-8')
+    data = '%s' % str(notice)
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session['sort'] = requested
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    strip_part = compile(str(data), '<rule>', 'exec')
+    exec(strip_part)
+    return JsonResponse({"saved": True})

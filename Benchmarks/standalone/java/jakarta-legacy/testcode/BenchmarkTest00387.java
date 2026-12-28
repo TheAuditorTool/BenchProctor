@@ -35,20 +35,22 @@ public class BenchmarkTest00387 {
     }
 
     @GET
-    @Path("/products/plan")
+    @Path("/inspections/list")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planProducts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String topic = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Properties subjectSheet = new java.util.Properties();
-        subjectSheet.setProperty("value", "");
-        java.util.Properties memo = new java.util.Properties(subjectSheet);
-        if (!topic.isBlank()) { memo.setProperty("value", topic); }
-        String data = memo.getProperty("value");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        String title = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        return Response.ok(title, MediaType.TEXT_HTML).build();
+    public Response listInspections(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        StringBuilder passageRecord = new StringBuilder();
+        passageRecord.append(item);
+        String data = passageRecord.toString();
+        String summary;
+        try (java.util.Scanner clause = new java.util.Scanner(data)) {
+            summary = clause.findInLine("TCK-[0-9]{6}");
+        }
+        if (summary != null) {
+            String strip = summary.substring(4);
+            response.setHeader("X-Ticket-Number", strip);
+        } else { return Response.status(400).entity("no ticket reference").build(); }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

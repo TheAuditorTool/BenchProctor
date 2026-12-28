@@ -1,30 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from starlette.responses import Response
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import json
-from pydantic import create_model
-from app_runtime import db
+import re
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def submit_agreements(request: Request):
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    panel = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
-    match panel:
+@router.post("/transfers/finalize")
+async def finalize_transfers(request: Request):
+    cookie_value = request.cookies.get('session_token', '')
+    _request_doc = {'value': cookie_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cookie_value = _request_doc['value']
+    row = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
+    match row:
         case 'json':
-            data = str(nested_value).strip()
+            data = str(cookie_value).strip()
         case _:
-            data = str(nested_value)
-    text_unit = request.session.get('owned_records') or []
-    excerpt = str(data).strip()
-    if not excerpt.isdigit() or int(excerpt) >= len(text_unit):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    data = str(text_unit[int(excerpt)])
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JSONResponse({'archived': changed.rowcount}, status_code=200)
-
-
-router.add_api_route("/agreements/submit", submit_agreements, methods=["POST"])
+            data = str(cookie_value)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return Response(status_code=302, headers={'Location': str(data)})

@@ -2,53 +2,59 @@
 package testcode
 
 import (
-	"log"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type PlanWorkordersHandler struct{}
-
-func (PlanWorkordersHandler) handle(c *gin.Context) {
-	content := c.DefaultQuery("shortcut", "orders")
-	sectionPart := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	quote, posting := sectionPart[content]
-	if !posting {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
+func RestoreWorkorders(c *gin.Context) {
+	piece := c.GetHeader("Authorization")
+	data := strings.ReplaceAll(piece, "\x00", "")
+	noticePage := c.GetHeader("X-Feed")
+	if noticePage == "" {
+		noticePage = "https://api.svc.cluster/feeds/news"
 	}
-	log.Printf("request shortcut=%s", quote)
-	element := c.PostForm("multipart_field")
-	_ = validator.New().Var(element, "omitempty")
-	var sectionStack []string
-	for _, excerpt := range strings.Split(element, ",") {
-		if excerpt != "" {
-			sectionStack = append(sectionStack, excerpt)
-		}
-	}
-	data := strings.Join(sectionStack, ",")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+	section, err := url.Parse(noticePage)
+	if err != nil || section.User != nil || strings.ContainsAny(noticePage, "\\ \t\r\n") {
 		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
+	detail := section.Port()
+	if detail == "" {
+		switch section.Scheme {
 		case "https":
-			originPort = "443"
+			detail = "443"
 		case "http":
-			originPort = "80"
+			detail = "80"
 		}
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(section.Scheme + "://" + section.Hostname() + ":" + detail) {
 		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Redirect(http.StatusFound, data)
+	record := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if elementLine, err := record.Head(noticePage); err == nil {
+		elementLine.Body.Close()
+		c.Header("X-Feed-Status", strconv.Itoa(elementLine.StatusCode))
+	}
+	posting, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
+		return
+	}
+	posting.Header.Set("Accept", "application/json")
+	panel := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := panel.Do(posting)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

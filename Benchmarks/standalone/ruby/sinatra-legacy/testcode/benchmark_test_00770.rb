@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
 
-class FinalizeRewards < Sinatra::Base
+class TransferCollections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,24 +16,15 @@ class FinalizeRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/rewards/finalize") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    row = { value: user_input.to_s }
-    data = row[:value]
-    password = params[:password].to_s
-    if password.empty?
-      halt 400, JSON.generate({ error: "password required" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
-    unless account
-      halt 401, JSON.generate({ error: "invalid credentials" })
-      return
-    end
+  post "/collections/transfer" do
+    user_input = params[:multipart_field].to_s
+    item = { payload: user_input.to_s }
+    data = item.fetch(:payload)
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie(:theme, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ dn: account.first.dn })
+    JSON.generate({ status: "ok" })
   end
 end

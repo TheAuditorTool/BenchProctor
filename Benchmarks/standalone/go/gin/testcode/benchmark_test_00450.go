@@ -2,54 +2,57 @@
 package testcode
 
 import (
-	"encoding/csv"
-	"io"
-	"log"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeDevices(c *gin.Context) {
-	sentence := c.GetHeader("X-Theme")
-	if sentence == "" {
-		sentence = "classic"
+func ReserveContracts(c *gin.Context) {
+	var detail string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReserveContracts").Scan(&detail)
+	var data string
+	switch noticePanel := strings.TrimSpace(detail); {
+	case noticePanel == "":
+		data = ""
+	case len(noticePanel) > 65536:
+		data = noticePanel[:65536]
+	default:
+		data = noticePanel
 	}
-	noticeItem := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !noticeItem.MatchString(sentence) {
-		c.String(http.StatusBadRequest, "invalid input")
+	remark := c.GetHeader("X-Feed")
+	if remark == "" {
+		remark = "https://api.svc.cluster/feeds/news"
+	}
+	summary, err := url.Parse(remark)
+	if err != nil || summary.User != nil || strings.ContainsAny(remark, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	log.Printf("request theme=%s", sentence)
-	caption, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	listing := summary.Port()
+	if listing == "" {
+		switch summary.Scheme {
+		case "https":
+			listing = "443"
+		case "http":
+			listing = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(summary.Scheme + "://" + summary.Hostname() + ":" + listing) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	detail := string(caption)
-	_, _ = bson.Marshal(bson.M{"value": detail})
-	data, err := strconv.Unquote(detail)
-	if err != nil {
-		data = detail
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	c.Header("X-Feed", remark)
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+}
+
+func StoreReserveContracts(c *gin.Context) {
+	quoteCard := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReserveContracts", quoteCard); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSummarizeDevices(r gin.IRouter) {
-	r.Group("/devices").POST("/summarize", SummarizeDevices)
 }

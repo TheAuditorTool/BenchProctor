@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Param, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("collections")
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyCollectionsController {
-  @Post("notify")
-  @UseInterceptors(AnyFilesInterceptor())
-  async notifyCollections(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const quote = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = quote.value;
-    const headingExtent = JSON.parse(data);
-    nodeSerialize.serialize(headingExtent);
-    return { created: true };
+export class RescheduleWarehousesController {
+  @RequestMapping({ path: "warehouses/reschedule/:id", method: RequestMethod.POST })
+  async rescheduleWarehouses(@Param("id") pathId: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const field = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(field);
+    const userInput = field.value;
+    const skinParam = String(skinQuery ?? "config.json");
+    const excerptExtent = path.resolve("/var/app/data", skinParam);
+    if (!excerptExtent.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Skin", fs.existsSync(excerptExtent) ? "custom" : "standard");
+    function reworkBlock(content: string): string { return content.normalize("NFC"); }
+    const data: string = reworkBlock(userInput);
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
+    return fileContent;
   }
 }

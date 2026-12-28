@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
 
-async function notifyTasks(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const listing = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
-  const userInput = listing.value;
-  const itemSheet = String(req.query.zoom ?? "1");
-  const tile = parseFloat(String(itemSheet));
-  res.set("X-Zoom", String(tile));
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  req.app.locals.announcement = String(data);
+async function showCustomers(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const entry = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  const outbound = { method: "get", url: String(entry), timeout: 5000, maxRedirects: 0 };
+  await axios.request(outbound);
   res.json({ done: true });
 }
 
-module.exports = { notifyTasks };
+module.exports = (app) => {
+  app.route("/customers/show").post((req, res, next) => showCustomers(req, res).catch(next));
+};

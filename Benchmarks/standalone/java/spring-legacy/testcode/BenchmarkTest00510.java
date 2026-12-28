@@ -28,31 +28,14 @@ public class BenchmarkTest00510 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/inspections/reopen", "/inspections/reopen/"})
-    public void reopenInspections(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("channel");
-        if (sideRequested != null) {
-            class JournalLot {
-                @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String posting;
-                JournalLot(String posting) { this.posting = posting; }
-            }
-            javax.validation.Validator sheetExtent = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!sheetExtent.validate(new JournalLot(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-            response.setHeader("X-Channel", sideRequested);
-        }
-        String cell = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(cell);
-        String data;
-        switch (cell.isEmpty() ? '\0' : cell.charAt(0)) {
-            case '\uFEFF': data = cell.substring(1); break;
-            case ' ': case '\t': data = cell.strip(); break;
-            default: data = cell; break;
-        }
-        String chunk = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + chunk + System.lineSeparator());
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/discounts/reassign")
+    public void reassignDiscounts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrasePanel = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(phrasePanel);
+        String data = String.format("%.65536s", phrasePanel);
+        String titlePage = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", titlePage, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

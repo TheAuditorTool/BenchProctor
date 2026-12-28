@@ -1,22 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const archiveTenants = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const Ajv = require("ajv");
-  const panel = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(panel);
-  const userInput = panel.value;
-  const detailExtent = String(ctx.query.currency ?? "eur");
-  ctx.append("Set-Cookie", "currency=" + encodeURIComponent(String(detailExtent)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const { stringifySetCookie } = require("cookie");
-  ctx.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Host-session", value: String(userInput), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+const notifyBids = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  crypto.createHash("md5").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/archive/:id", archiveTenants);
-module.exports = router;
+module.exports = { notifyBids };

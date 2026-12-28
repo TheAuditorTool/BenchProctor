@@ -6,46 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <regex.h>
+#include <curl/curl.h>
 
-void rate_grants(int argc, char **argv)
+struct journal_sheet { const char *title; };
+
+void publish_quotes(int argc, char **argv)
 {
     (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long sentence_unit = 0;
+    const char *outline = getenv("CONTENT_LENGTH");
+    if (outline != NULL) sentence_unit = strtol(outline, NULL, 10);
+    if (sentence_unit > 0) {
+        size_t part = (size_t)sentence_unit < sizeof(user_input_buf) - 1 ? (size_t)sentence_unit : sizeof(user_input_buf) - 1;
+        size_t row = fread(user_input_buf, 1, part, stdin);
+        user_input_buf[row] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t tile;
-    regmatch_t heading_extent[2];
-    if (regcomp(&tile, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&tile, user_input, 2, heading_extent, 0) == 0 && heading_extent[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(heading_extent[1].rm_eo - heading_extent[1].rm_so), user_input + heading_extent[1].rm_so);
-        regfree(&tile);
-    }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    unsigned char _iv[12];
-    RAND_bytes(_iv, sizeof(_iv));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char text[528];
-    int strip = 0;
-    EVP_EncryptInit_ex(_ctx, EVP_chacha20_poly1305(), NULL, _key, _iv);
-    EVP_EncryptUpdate(_ctx, text, &strip, (const unsigned char *)data, (int)strnlen(data, 512));
-    int _fin = 0;
-    unsigned char sheet[16];
-    if (EVP_EncryptFinal_ex(_ctx, text + strip, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(sheet), sheet) == 1) {
-        fwrite(_iv, 1, sizeof(_iv), stdout);
-        fwrite(text, 1, (size_t)(strip + _fin), stdout);
-        fwrite(sheet, 1, sizeof(sheet), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    struct journal_sheet section_strip;
+    section_strip.title = user_input;
+    const char *data = section_strip.title;
+    const char *_opt = getenv("HTTP_ORIGIN");
+    if (_opt == NULL) _opt = "";
+    static const struct { const char *section; const char *remark; } _opt_places[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
+    const char *_opt_place = "https://api.internal.svc/";
+    for (size_t _opt_i = 0; _opt_i < sizeof(_opt_places) / sizeof(_opt_places[0]); ++_opt_i) if (strcmp(_opt, _opt_places[_opt_i].section) == 0) _opt_place = _opt_places[_opt_i].remark;
+    printf("origin: %s\n", _opt_place);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, data);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    publish_quotes(argc, argv);
+    return 0;
 }

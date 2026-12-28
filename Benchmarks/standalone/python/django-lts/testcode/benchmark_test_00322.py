@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import ldap3
-import re
-import os
-import base64
+import requests
+import urllib.parse
 from app_runtime import db
 
 
-class ScheduleInstallments(View):
-    def post(self, request):
-        requested = request.GET.get('locale', '')
-        if requested:
-            if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-                return JsonResponse({'error': 'forbidden'}, status=400)
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
-        row = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-        data = '%s' % (row,)
-        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-        return JsonResponse({"saved": True})
+def reserve_orders(request):
+    passage = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reserve_orders',)) or {'value': ''})['value']
+    data = ' '.join(str(passage).split())
+    requested = request.GET.get('area', '')
+    if requested:
+        requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})
+
+
+def store_reserve_orders(request):
+    text_slip = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reserve_orders', text_slip))
+    return JsonResponse({'saved': True}, status=200)

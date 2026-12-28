@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
-from marshmallow import Schema, fields
+import random
+import hashlib
+from app_runtime import db
 
 
-class AssignDrivers(View):
-    def post(self, request):
-        topic = request.COOKIES.get('session_token', '')
-        topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-        data = topic if topic else 'default'
-        row_group = Morsel()
-        row_group.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-        row_group['httponly'] = True
-        row_group['samesite'] = 'Strict'
-        row_group['path'] = '/'
-        resp = JsonResponse({'status': 'ok'})
-        resp['Set-Cookie'] = row_group.OutputString()
-        return resp
+def duplicate_fulfillments(request):
+    slot = request.body.decode('utf-8')
+    match {'value': slot}:
+        case {'value': data}:
+            pass
+    token = '%06d' % random.SystemRandom().randrange(1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("fulfillments/duplicate", duplicate_fulfillments, name="fulfillments-duplicate"),
+]

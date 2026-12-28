@@ -3,34 +3,35 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchGrants(c *gin.Context) {
-	memo := c.Query("id")
-	_ = validator.New().Var(memo, "omitempty")
-	segments := strings.Split(memo, ",")
-	data := strings.Join(segments, " ")
-	recordStrip := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !recordStrip.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ResumePrescriptions(c *gin.Context) {
+	tile, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
+	paragraphExtent := tile.Filename
+	_ = (&yaml.Node{}).Encode(paragraphExtent)
+	excerpt := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(excerpt, r) {
+			return -1
+		}
+		return r
+	}, paragraphExtent)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerBatchGrants(r gin.IRouter) {
-	r.Group("/grants").POST("/batch", BatchGrants)
+func registerResumePrescriptions(r gin.IRouter) {
+	r.Group("/prescriptions").POST("/resume", ResumePrescriptions)
 }

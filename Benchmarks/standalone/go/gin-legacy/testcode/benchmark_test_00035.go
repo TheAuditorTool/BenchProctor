@@ -3,31 +3,31 @@ package testcode
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListArticles(c *gin.Context) {
-	snapshot := c.DefaultQuery("shortcut", "orders")
-	draftPart := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	extent, slot := draftPart[snapshot]
-	if !slot {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
+func SettlePrograms(c *gin.Context) {
+	chunk := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(chunk, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, chunk)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	c.Header("X-Shortcut", extent)
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+	if result == nil {
+		sectionRecord := "anonymous"
+		result = &sectionRecord
 	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	outline := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	paragraphLeaf, passage := outline[cookieValue]
-	if !passage {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	c.Redirect(http.StatusFound, paragraphLeaf)
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

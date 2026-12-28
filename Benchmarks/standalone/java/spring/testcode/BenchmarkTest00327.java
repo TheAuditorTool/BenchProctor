@@ -13,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/bookings")
 @Validated
 public class BenchmarkTest00327 {
     @InitBinder
@@ -30,14 +29,19 @@ public class BenchmarkTest00327 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/reschedule", name = "bookings.reschedule", consumes = "multipart/form-data")
-    public void rescheduleBookings(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.List<String> sectionExtent = new java.util.ArrayList<>();
-        for (String row : extent.split(",")) { sectionExtent.add(row.trim()); }
-        String data = String.join(",", sectionExtent);
-        String portion = data.matches("^(info|warn|error|debug)$") ? data : "info";
-        System.err.println("user action: " + portion);
+    @PostMapping(path="/rewards/rate", consumes="multipart/form-data")
+    public void rateRewards(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("reviewer");
+        if (sideRequested != null) {
+            java.util.List<Process> section = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            section.get(section.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        String remarkExtent = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(remarkExtent);
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(remarkExtent);
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

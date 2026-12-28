@@ -1,14 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn tally_clinics(req: HttpRequest) -> HttpResponse {
-    let asked_timezone = req.headers().get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(piece) = actix_web::cookie::Cookie::parse(format!("__Host-timezone={}; Secure; HttpOnly; SameSite=Strict; Path=/", urlencoding::encode(&asked_timezone))) else { return HttpResponse::BadRequest().finish(); };
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
-    let data = format!("{:.65535}", referer_value);
-    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
-    HttpResponse::Ok().cookie(session_cookie).cookie(piece).json(serde_json::json!({"stored": true}))
+#[actix_web::post("/milestones/transfer")]
+pub async fn transfer_milestones(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let element = {
+        let mut record_slip = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut item: Vec<u8> = Vec::new();
+            while let Some(Ok(tile)) = _field.next().await {
+                item.extend_from_slice(&tile);
+            }
+            record_slip = String::from_utf8_lossy(&item).to_string();
+        }
+        record_slip
+    };
+    struct BundleRow { value: String }
+    let BundleRow { value: data } = BundleRow { value: element.clone() };
+    #[derive(serde::Deserialize)]
+    struct ShippingAddress { city: String }
+    #[derive(serde::Deserialize)]
+    struct ShippingProfile { address: Option<ShippingAddress> }
+    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return HttpResponse::BadRequest().finish(); };
+    let city = profile.address.unwrap().city;
+    if city.is_empty() { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

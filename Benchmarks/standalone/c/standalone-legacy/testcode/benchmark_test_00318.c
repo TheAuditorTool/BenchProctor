@@ -6,20 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
 
-void cancel_prices(int argc, char **argv)
+static const char *collect_page(const char *slot) { while (*slot == ' ') slot++; return slot; }
+
+void detail_courses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("sort order: %s\n", _opt_text);
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    EVP_MD *slot = EVP_MD_fetch(NULL, "SHA3-256", NULL);
-    unsigned char _digest[64];
-    unsigned int topic_card = 0;
-    int note = slot != NULL && EVP_Digest(user_input, strlen(user_input), _digest, &topic_card, slot, NULL) == 1;
-    EVP_MD_free(slot);
-    if (!note) return;
-    for (unsigned int _i = 0; _i < topic_card; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *(*sentence_piece)(const char *) = collect_page;
+    const char *data = sentence_piece(user_input);
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t title = strlen(data);
+    memcpy(_dst, data, title + 1);
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    detail_courses(argc, argv);
+    return 0;
 }

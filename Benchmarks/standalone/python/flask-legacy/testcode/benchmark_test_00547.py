@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-from flask import request, jsonify
-from flask import session
+import hashlib
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
 
 
-def transfer_addresses(path_param):
-    draft = path_param
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    match {'value': draft}:
-        case {'value': data}:
-            pass
-    requested = request.args.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        session['badge'] = requested
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("detail_channels", __name__)
+
+
+@bp.post("/channels/detail")
+def detail_channels():
+    column = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data = str(column)[:1048576]
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn detail_deposits(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(draft) = query.get("batch").cloned() {
-        let mut item_column = draft.clone();
-        if item_column.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-            item_column = format!("'{}", item_column);
-        }
-        crate::shared::write_csv(&[&*item_column, "batch"]);
-    }
-    let portion = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn cancel_terms(req: HttpRequest) -> HttpResponse {
+    let item = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let data = portion.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let contact_row = [data.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", item.clone())]);
+    let data = options["value"].clone();
+    use aes::cipher::{BlockCipherEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let subject_item = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + subject_item, subject_item as u8);
+        for portion in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(portion.into());
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/deposits/detail", actix_web::web::post().to(detail_deposits));
 }

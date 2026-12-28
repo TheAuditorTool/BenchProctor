@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as zod from "zod";
 
-const reopenSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = snapshot;
-  const summaryPage = new URLSearchParams(String(data)).get("token");
-  if (summaryPage !== null) {
-    const token = summaryPage.trim();
-    res.json({ token }); return;
-  } else { res.status(400).json({ error: "token missing" }); return; }
-  res.json({ accepted: true });
+export const mergeTrips = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = cell.value;
+  const summaryLeaf = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const item = summaryLeaf.get(String(data));
+  if (!item) { res.status(404).json({ error: "unknown plan" }); return; }
+  const { quota: sheetStrip } = item;
+  res.json({ quota: sheetStrip }); return;
 }
-
-export default reopenSubscriptions;

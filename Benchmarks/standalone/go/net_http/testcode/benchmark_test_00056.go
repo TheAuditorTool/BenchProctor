@@ -2,23 +2,24 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitTrainings(w http.ResponseWriter, r *http.Request) {
-	caption := r.Header.Get("X-Forwarded-For")
-	data := fmt.Sprintf("%.65536s", caption)
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+func TransferEnrollments(w http.ResponseWriter, r *http.Request) {
+	title := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(title)
+	data, err := strconv.Unquote(title)
 	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
-		return
+		data = title
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSubmitTrainings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /trainings/submit", func(w http.ResponseWriter, r *http.Request) { SubmitTrainings(w, r) })
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
 }

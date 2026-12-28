@@ -1,30 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-from pydantic import BaseModel
+from starlette.responses import HTMLResponse
+import bleach
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
+from pydantic import create_model
 
-
-class CasebookGroup(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/reassign")
-async def reassign_tours(request: Request, req: CasebookGroup):
-    draft = req.payload
-    _request_doc = {'value': draft}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    draft = _request_doc['value']
-    text_item = str(draft).split(',')
-    data = ' '.join(text_item)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def review_forecasts(request: Request):
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['direction'] = requested
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    def reshape_block(topic):
+        return topic.strip()
+    data = reshape_block(auth_header)
+    data = bleach.clean(data)
+    return HTMLResponse('<div>' + str(data) + '</div>')
+
+
+router.add_api_route("/forecasts/review", review_forecasts, methods=["POST"])

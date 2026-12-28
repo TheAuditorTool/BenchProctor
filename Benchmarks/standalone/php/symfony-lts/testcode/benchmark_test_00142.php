@@ -5,20 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'tickets_', path: '/tickets')]
-class RankTicketsController
+#[Route(name: 'lots_', path: '/lots')]
+class PauseLotsController
 {
-    #[Route('/rank', methods: ['POST'])]
-    public function rankTickets(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseLots(Request $request)
     {
-        $userInput = $request->getContent();
-        $panel = ['value' => $userInput];
-        $data = $panel['value'] ?? '';
-        $rows = (int) $data;
-        $panelField = (float) $rows * 8;
-        if (abs($panelField) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray((int) $panelField);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($draft) => $draft !== null))[0];
+        $entryUnit = max(0, min((int)$data, 1048576));
+        $rows = (int) $entryUnit;
+        $slots = new \SplFixedArray((int) ($rows * 8));
         return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

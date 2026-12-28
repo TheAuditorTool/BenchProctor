@@ -2,35 +2,47 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func UpdateBalances(c *gin.Context) {
-	fragment := c.Request.Host
-	pageBatch := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(pageBatch, r) {
-			return -1
+func TrackPrices(c *gin.Context) {
+	block := c.GetHeader("X-Sheet")
+	if block == "" {
+		block = "spring"
+	}
+	draftCard := "https://cdn.gocdn.net/catalog/" + url.PathEscape(block)
+	section := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if piece, err := section.Head(draftCard); err == nil {
+		piece.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(piece.StatusCode))
+	}
+	detail := c.PostForm("field")
+	var extentColumn []string
+	for _, panel := range strings.Split(detail, ",") {
+		if panel != "" {
+			extentColumn = append(extentColumn, panel)
 		}
-		return r
-	}, fragment)
-	var entry int
-	if _, err := fmt.Sscanf(data, "%d", &entry); err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
-		return
 	}
-	element := strconv.Itoa(max(0, min(entry, 2147483647)))
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(element, 10, 32)
+	data := strings.Join(extentColumn, ",")
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTrackPrices(r gin.IRouter) {
+	r.Group("/prices").POST("/track", TrackPrices)
 }

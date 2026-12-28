@@ -3,29 +3,34 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ActivateMilestones(w http.ResponseWriter, r *http.Request) {
-	sample := r.Host
-	fragmentLot := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(fragmentLot, r) {
-			return -1
-		}
-		return r
-	}, sample)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+type ReservePickupsHandler struct{}
+
+func (ReservePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	memo := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(memo, "omitempty")
+	data := strings.ReplaceAll(memo, "\x00", "")
+	noticeTile := validator.New()
+	noticeTile.RegisterValidation("schema", func(sampleLeaf validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(sampleLeaf.Field().String())
+	})
+	if err := noticeTile.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerActivateMilestones(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /milestones/activate", func(w http.ResponseWriter, r *http.Request) { ActivateMilestones(w, r) })
+func registerReservePickups(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /pickups/reserve", ReservePickupsHandler{})
 }

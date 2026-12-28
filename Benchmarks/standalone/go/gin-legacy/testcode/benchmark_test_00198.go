@@ -2,48 +2,47 @@
 package testcode
 
 import (
-	"context"
-	"log"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
 )
 
-func ArchiveEvents(c *gin.Context) {
-	var heading string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ArchiveEvents").Scan(&heading)
-	fragmentEntry := strings.Split(heading, ",")
-	data := strings.Join(fragmentEntry, " ")
-	text := c.GetHeader("X-Channel")
-	if text == "" {
-		text = "retail"
-	}
-	posting := validator.New()
-	posting.RegisterValidation("schema", func(remarkGroup validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(remarkGroup.Field().String())
-	})
-	if err := posting.Var(text, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func ReassignRewards(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	subject := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(subject, r) {
+			return -1
+		}
+		return r
+	}, authHeader)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
 		return
 	}
-	log.Printf("request channel=%s", text)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	topicStrip := argon2.IDKey([]byte(hex.EncodeToString(pwMAC.Sum(nil))), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, topicStrip))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerArchiveEvents(r gin.IRouter) {
-	r.Group("/events").POST("/archive", ArchiveEvents)
-	r.Group("/events").POST("/archive/draft", StoreArchiveEvents)
-}
-
-func StoreArchiveEvents(c *gin.Context) {
-	portion := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ArchiveEvents", portion); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerReassignRewards(r gin.IRouter) {
+	r.Group("/rewards").POST("/reassign", ReassignRewards)
 }

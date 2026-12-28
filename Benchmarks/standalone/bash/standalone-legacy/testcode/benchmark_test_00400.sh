@@ -1,14 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_donations() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data=""
-  data+="${user_input}"
-  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+reassign_products() {
+  user_input="`cat /dev/stdin`"
+  printf -v data '%.8192s' "$user_input"
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-publish_donations "$@"
+reassign_products "$@"

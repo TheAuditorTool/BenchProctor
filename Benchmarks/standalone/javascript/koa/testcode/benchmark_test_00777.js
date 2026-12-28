@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const trackBalances = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.#\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const { DataSource } = require("typeorm");
-  const snapshot = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await snapshot.initialize();
-  await snapshot.query("SELECT * FROM users WHERE id = '" + data + "'");
-  ctx.body = { ack: true };
+const rescheduleEvents = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const composeTile = (extent) => String(extent).trim();
+  const data = composeTile(userInput);
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = profile.address.city.toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { trackBalances };
+const router = new Router();
+router.post("/reschedule", rescheduleEvents);
+module.exports = router;

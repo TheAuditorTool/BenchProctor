@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/clinics")
 @Validated
 public class BenchmarkTest00552 {
     @InitBinder
@@ -28,17 +29,18 @@ public class BenchmarkTest00552 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/menus/summarize", method = RequestMethod.GET)
-    @ResponseBody
-    public void summarizeMenus(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
-        String data;
-        if (part.length() > 65536) { data = part.substring(0, 65536); }
-        else { data = part; }
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(value = "/unlock", name = "clinics.unlock", consumes = "text/plain")
+    public void unlockClinics(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = String.format("%.65536s", page);
+        java.nio.file.Path sheetExtent = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path topicStrip = sheetExtent.resolve(data).normalize();
+        if (!topicStrip.startsWith(sheetExtent)) { response.sendError(403); return; }
+        String topicPiece = topicStrip.toString();
+        java.nio.file.Path snapshotTile = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(snapshotTile, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(snapshotTile, java.nio.file.Paths.get(topicPiece), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

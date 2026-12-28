@@ -2,27 +2,27 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func SubmitLessons(c *gin.Context) {
-	clause := c.DefaultQuery("locale", "en_US")
-	noteSheet := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !noteSheet.MatchString(clause) {
-		c.String(http.StatusBadRequest, "invalid input")
+func DuplicateLots(c *gin.Context) {
+	panel := c.GetHeader("Origin")
+	data := fmt.Sprintf("%.65536s", panel)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	passageRow, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("Link", "</reports?locale=" + url.QueryEscape(clause) + ">; rel=\"self\"")
-	snapshot := c.PostForm("field")
-	_, _ = bson.Marshal(bson.M{"value": snapshot})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(snapshot)[1]
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	c.JSON(200, gin.H{"code": "OK"})
+	portion := make([]byte, passageRow.NonceSize())
+	rand.Read(portion)
+	cipherOut := passageRow.Seal(portion, portion, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

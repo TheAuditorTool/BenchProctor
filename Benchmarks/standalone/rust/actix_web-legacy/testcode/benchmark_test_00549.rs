@@ -1,27 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn extend_shifts(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let text = query.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &text });
-    let mut data = String::with_capacity(text.len());
-    for ch in text.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    let outline_sheet = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", outline_sheet)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
+pub async fn notify_installments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let outline = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let note_panel = std::collections::HashMap::from([("value", outline.clone())]);
+    let data = note_panel.get("value").cloned().unwrap_or_default();
+    let caption = query.get("scale").cloned().unwrap_or_default();
+    let note = caption.parse::<f64>().unwrap_or(0.0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("scale={}", note));
+    let phrase = data.parse::<f64>().unwrap_or(0.0).to_string();
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_note".to_string(), phrase.clone());
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

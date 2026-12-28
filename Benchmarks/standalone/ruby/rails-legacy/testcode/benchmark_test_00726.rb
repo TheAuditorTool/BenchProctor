@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ArchiveRewardsController < ApplicationController
+class LockAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +11,15 @@ class ArchiveRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_rewards
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    note = -> { user_input.to_s.strip }
-    data = note.call
-    peer_field_value = (request.query_parameters[:region] || "north").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9_.#\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def lock_agreements
+    user_input = request.headers["X-Custom-Header"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    user = ActiveRecord::Base.connection.select_one("SELECT * FROM users WHERE id = '" + data.to_s + "'")
-    render json: { region: peer_field_value, user: user }
+    system("echo", data)
+    render json: { status: "ok" }
   end
 end

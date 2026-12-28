@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class PinFleets < Sinatra::Base
+class SplitSegments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,17 @@ class PinFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fleets/pin") do
-    user_input = request.body.read
-    panel = user_input.split(',')
-    data = panel.join(' ')
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record = { value: user_input.to_s }
+    data = record[:value]
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

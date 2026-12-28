@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/units")
+@Path("/projects")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00236 {
 
@@ -35,13 +35,17 @@ public class BenchmarkTest00236 {
     }
 
     @GET
-    @Path("/settle/{pathId: .+}")
+    @Path("/track")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleUnits(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        String data = posting.substring(0, Math.min(posting.length(), 1048576));
-        String phraseExtent = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        return Response.ok(phraseExtent, MediaType.TEXT_HTML).build();
+    public Response trackProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String panel = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String captionSheet = panel.indexOf(':') >= 0 ? panel.substring(0, panel.indexOf(':')) : panel;
+        new org.yaml.snakeyaml.Yaml().dump(captionSheet);
+        java.util.List<String> block = new java.util.ArrayList<>();
+        for (String caption : captionSheet.split(",")) { block.add(caption.trim()); }
+        String data = String.join(",", block);
+        java.util.List<Process> noteGroup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        noteGroup.get(noteGroup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

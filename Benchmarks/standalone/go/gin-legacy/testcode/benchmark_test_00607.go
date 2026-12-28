@@ -2,34 +2,34 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strconv"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UnlockDepartments(c *gin.Context) {
-	posting := c.DefaultQuery("sheet", "spring")
-	detailTile := "https://cdn.gocdn.net/catalog/" + url.PathEscape(posting)
-	fragment := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if row, err := fragment.Head(detailTile); err == nil {
-		row.Body.Close()
-		c.Header("X-Sheet-Status", strconv.Itoa(row.StatusCode))
-	}
-	item, err := c.Cookie("session_token")
+func PauseCampaigns(c *gin.Context) {
+	sample, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(item)
-	data, _ := url.QueryUnescape(item)
-	stripField, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
-		return
+	_ = jwt.MapClaims{"value": sample}
+	splitFields := strings.Split(sample, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	httputil.NewSingleHostReverseProxy(stripField).ServeHTTP(c.Writer, c.Request)
+	data := strings.Join(splitFields, ",")
+	fieldPanel := data
+	if len(fieldPanel) > 0 && strings.ContainsRune("=+-@\t\r", rune(fieldPanel[0])) {
+		fieldPanel = "'" + fieldPanel
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{fieldPanel, "data"})
+	csvWriter.Flush()
+	c.JSON(200, gin.H{"code": "OK"})
 }

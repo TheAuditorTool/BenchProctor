@@ -2,22 +2,29 @@
 package testcode
 
 import (
-	"html"
+	"encoding/json"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyPatients(c *gin.Context) {
-	userID := c.Query("id")
-	data, _ := strings.CutPrefix(userID, "\ufeff")
-	pieceLeaf := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	panel, excerpt := pieceLeaf[data]
-	if !excerpt {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
+type DetailSurveysHandler struct{}
+
+func (DetailSurveysHandler) handle(c *gin.Context) {
+	var passage struct {
+		Variables map[string]string `json:"variables"`
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(panel) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	json.NewDecoder(c.Request.Body).Decode(&passage)
+	clauseExtent := passage.Variables["input"]
+	_ = (&yaml.Node{}).Encode(clauseExtent)
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = clauseExtent
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

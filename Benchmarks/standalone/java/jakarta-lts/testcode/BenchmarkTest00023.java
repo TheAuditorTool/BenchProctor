@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/units")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00023 {
 
@@ -34,15 +33,20 @@ public class BenchmarkTest00023 {
         }
     }
 
-    @POST
-    @Path("/estimate")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateUnits(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = String.join(" ", excerpt.split("[ \\t]+"));
-        Object extentSheet = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", extentSheet != null ? extentSheet.getClass().getName() : "null");
+    public Response reconcilePlans(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(row);
+        java.util.List<String> entryUnit = new java.util.ArrayList<>();
+        for (String fragment : row.split(",")) { entryUnit.add(fragment.trim()); }
+        String data = String.join(",", entryUnit);
+        int installmentCents = Integer.parseInt(data);
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benefits")
+@Controller("warehouses")
 @UseFilters(FailureFilter)
-export class FinalizeBenefitsController {
-  @Post("finalize")
-  async finalizeBenefits(@Headers("user-agent") ua: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class PinWarehousesController {
+  @Post("pin")
+  async pinWarehouses(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    const quantities = String(data).split(",").map(Number);
+    if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+    return { total };
   }
 }

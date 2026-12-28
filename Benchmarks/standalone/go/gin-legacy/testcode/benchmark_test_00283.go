@@ -2,37 +2,29 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
 	"net/http"
-	"os"
-	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldAssets(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	block := make([]byte, 16)
-	rand.Read(block)
-	partPanel := hmac.New(sha256.New, keyHash[:])
-	partPanel.Write(block)
-	subject, err := rc4.NewCipher(partPanel.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func PauseProducts(c *gin.Context) {
+	panel := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-locale", Value: panel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	subject.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(block, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerHoldAssets(r gin.IRouter) {
-	r.Group("/assets").POST("/hold", HoldAssets)
+	jsonValue := reqBody.Payload
+	_ = validator.New().Var(jsonValue, "omitempty")
+	var listingBlock bytes.Buffer
+	listingBlock.WriteString(jsonValue)
+	data := listingBlock.String()
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

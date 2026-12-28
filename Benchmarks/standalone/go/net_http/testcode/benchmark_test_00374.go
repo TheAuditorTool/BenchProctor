@@ -2,42 +2,37 @@
 package testcode
 
 import (
-	"encoding/binary"
+	"crypto/sha256"
 	"encoding/hex"
-	"math/bits"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-func LockVisits(w http.ResponseWriter, r *http.Request) {
-	part := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(part)
-	var data string
-	if len(part) > 0 {
-		data = part
-	} else {
-		data = "default"
-	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+func ResumeQuotes(w http.ResponseWriter, r *http.Request) {
+	_, fragment, err := r.FormFile("upload")
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	listingLine, segment := bits.Mul32(uint32(quantity), unitPriceCents)
-	if listingLine != 0 {
-		http.Error(w, "quantity too large", http.StatusBadRequest)
+	itemBatch := fragment.Filename
+	_ = (&yaml.Node{}).Encode(itemBatch)
+	var note strings.Builder
+	fmt.Fprintf(&note, "%s", itemBatch)
+	data := note.String()
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	section := make([]byte, 12)
-	copy(section[0:4], "SETL")
-	binary.BigEndian.PutUint32(section[4:8], segment)
-	binary.BigEndian.PutUint32(section[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(section)})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerLockVisits(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /visits/lock", func(w http.ResponseWriter, r *http.Request) { LockVisits(w, r) })
+func registerResumeQuotes(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /quotes/resume", func(w http.ResponseWriter, r *http.Request) { ResumeQuotes(w, r) })
 }

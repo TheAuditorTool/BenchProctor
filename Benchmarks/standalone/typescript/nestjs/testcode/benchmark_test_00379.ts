@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -17,25 +18,27 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ArchivePickupsController {
+export class TransferCreditsController {
   @Post()
-  async archivePickups(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+  async transferCredits(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const chunk: string[] = [];
-    const composeUnit = (recordBatch: string): void => { chunk.push(recordBatch); };
-    String(userInput).split("\n").forEach(composeUnit);
-    const data: string = chunk.join("\n");
-    const slot = fs.openSync("/dev/urandom", "r");
-    const cell = Buffer.alloc(16);
-    fs.readSync(slot, cell, 0, 16, null);
-    fs.closeSync(slot);
-    const token = cell.toString("hex") + "-" + String(data).slice(0, 8);
-    return { token };
+    const cell: string[] = [];
+    for (const detailBlock of String(userInput).split(',')) { if (detailBlock !== '') { cell.push(detailBlock); } }
+    const data: string = cell.join(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const posting = crypto.createHash("sha256").update(keyMaterial).digest();
+    const contentRecord = crypto.randomBytes(12);
+    const sampleBlock = crypto.createCipheriv("aes-256-gcm", posting, contentRecord);
+    const paragraphPanel = Buffer.concat([sampleBlock.update(String(data), "utf8"), sampleBlock.final()]);
+    const segmentField = sampleBlock.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([contentRecord, segmentField, paragraphPanel]));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ArchivePickupsController] })
-export class ArchivePickupsModule {}
+@Module({ controllers: [TransferCreditsController] })
+export class TransferCreditsModule {}

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00186 {
 
@@ -34,21 +33,19 @@ public class BenchmarkTest00186 {
         }
     }
 
-    @POST
-    @Path("/receipts/close")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeReceipts(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = field != null ? field : "";
-        java.io.StringWriter contentBatch = new java.io.StringWriter();
-        new java.io.PrintWriter(contentBatch).printf("%s", tile);
-        String data = contentBatch.toString();
-        String sideRequested = request.getHeader("X-Format");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
-            response.setHeader("X-Format", sideProcessed);
-        }
-        String sample = org.owasp.encoder.Encode.forHtml(data);
-        return Response.ok("<div>" + sample + "</div>", MediaType.TEXT_HTML).build();
+    public Response reviewFulfillments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data = section.isEmpty() ? "default" : section;
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher pieceUnit = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
+        byte[] chunk = new byte[12]; new java.security.SecureRandom().nextBytes(chunk);
+        pieceUnit.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(chunk));
+        javax.crypto.SealedObject paragraph = new javax.crypto.SealedObject(data, pieceUnit);
+        response.setHeader("X-Sealed-With", paragraph.getAlgorithm());
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

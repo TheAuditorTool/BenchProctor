@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
 
-class RankDispatchesController < ApplicationController
+class ReserveForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,16 @@ class RankDispatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_dispatches
-    user_input = request.body.read
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
-    sheet = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { verbose: sheet, roles: roles.map(&:text) }
+  def reserve_forecasts
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    if !profile.nil?
+      email = profile.dig("contact", "email")
+      render json: { email: email }
+    else
+      render json: { error: "not found" }, status: 404
+    end
   end
 end

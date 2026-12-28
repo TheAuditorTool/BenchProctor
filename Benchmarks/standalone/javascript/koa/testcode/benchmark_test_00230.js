@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-const holdEnrollments = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+const prioritizeVehicles = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const subject = String(ctx.query.audience ?? "all");
+  const blockStrip = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(subject);
+  if (!blockStrip.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const topic = blockStrip.data;
+  ctx.set("X-Audience", topic);
+  process.stderr.write("user action: " + String(userInput) + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { holdEnrollments };
+module.exports = { prioritizeVehicles };

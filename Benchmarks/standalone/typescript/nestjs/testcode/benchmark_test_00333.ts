@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class NotifyLessonsController {
-  @Post()
-  async notifyLessons(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const page = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", page, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-    return { created: true };
+export class ReviewSegmentsController {
+  @Post("review")
+  async reviewSegments(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const excerptTile = String(userInput);
+    const listingPanel = Object.freeze({ payload: excerptTile, size: Buffer.byteLength(excerptTile) });
+    if (listingPanel.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = listingPanel.payload;
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
-
-@Module({ controllers: [NotifyLessonsController] })
-export class NotifyLessonsModule {}

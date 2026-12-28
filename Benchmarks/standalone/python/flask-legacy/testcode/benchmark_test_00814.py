@@ -1,33 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from marshmallow import Schema, fields
+from cryptography.fernet import Fernet
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-profile_piece = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+bp = Blueprint("update_projects", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-def confirm_vouchers():
-    title = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
-    data = '%s' % (title,)
-    with Session(profile_piece) as segment_strip:
-        topic = segment_strip.scalars(select(User).where(User.name == str(data))).first()
-    quote = topic.name.lower()
-    return jsonify({'contact': quote}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/vouchers/confirm", view_func=confirm_vouchers, methods=["POST"])
+@bp.post("/projects/update")
+def update_projects():
+    clause = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    tidy_stack = lambda posting_page: posting_page.strip()
+    data = tidy_stack(clause)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

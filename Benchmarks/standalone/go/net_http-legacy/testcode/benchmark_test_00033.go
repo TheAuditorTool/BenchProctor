@@ -2,9 +2,14 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func FinalizeSubscriptions(w http.ResponseWriter, r *http.Request) {
@@ -12,21 +17,17 @@ func FinalizeSubscriptions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	theme := r.URL.Query().Get("theme")
-	if theme == "" {
-		theme = "classic"
+	sheet := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": sheet}
+	data := sheet
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	hostValue := r.Host
-	posting := strings.Split(hostValue, ",")
-	for i, fragmentRecord := range posting {
-		posting[i] = strings.TrimSpace(fragmentRecord)
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	data := strings.Join(posting, ",")
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerFinalizeSubscriptions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/subscriptions/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeSubscriptions(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

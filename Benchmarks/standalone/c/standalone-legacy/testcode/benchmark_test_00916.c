@@ -6,34 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void extend_jobs(int argc, char **argv)
+static const char *rework_part(const char *phrase) { while (*phrase == ' ') phrase++; return phrase; }
+
+void batch_enrollments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    printf("showing client %s\n", _opt_kept);
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *item = fmemopen(data, sizeof(data) - 1, "w");
-    if (item != NULL) { fputs(user_input, item); fclose(item); }
-    regex_t piece_card;
-    const char *column = "config";
-    if (regcomp(&piece_card, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&piece_card, data, 0, NULL, 0) == 0) column = data;
-        regfree(&piece_card);
-    }
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", column);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = rework_part(user_input);
+    int _vals[8];
+    memset(_vals, 0, sizeof(_vals));
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    batch_enrollments(argc, argv);
+    return 0;
 }

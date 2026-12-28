@@ -4,45 +4,43 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 	"strconv"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-type NotifyVouchersHandler struct{}
-
-func (NotifyVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(draft)
-	data, err := strconv.Unquote(draft)
+func RateInvoices(w http.ResponseWriter, r *http.Request) {
+	remark, _, _ := r.BasicAuth()
+	var data string
+	if remark != "" {
+		data = remark
+	}
+	var segmentRecord float64
+	if _, err := fmt.Sscanf(data, "%f", &segmentRecord); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	rowPage := strconv.FormatFloat(segmentRecord, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		data = draft
-	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
+	roleExpr, err := xpath.Compile("//user[@name='" + rowPage + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerNotifyVouchers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vouchers/notify", NotifyVouchersHandler{})
 }

@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::body::Bytes;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn reconcile_benefits(headers: HeaderMap) -> impl IntoResponse {
-    let strip = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn reassign_forecasts(body: Bytes) -> impl IntoResponse {
+    let sentence = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    let data = if strip.len() <= 65_536 { strip.clone() } else { strip.chars().take(65_536).collect() };
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Some(notice_piece) = profile.address else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let city = notice_piece.city;
-    if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, sentence.as_bytes());
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import make_response
+import shutil
 from flask import request, jsonify
 
 
-class ConfirmWarranties(MethodView):
-    def post(self):
-        requested = request.args.get('tab', 'summary')
-        content = request.headers.get('Authorization', '')
-        data = content if content else 'default'
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
-        resp.set_cookie('__Host-session', str(data), secure=True, httponly=True, samesite='Strict')
-        return resp
+def lock_expenses():
+    draft = request.args.get('id', '')
+    data = '{}'.format(draft)
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/expenses/lock", view_func=lock_expenses, methods=["POST"])

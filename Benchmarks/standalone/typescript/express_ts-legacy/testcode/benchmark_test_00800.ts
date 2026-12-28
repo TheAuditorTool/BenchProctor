@@ -3,14 +3,12 @@ import { Request, Response } from "express";
 import * as fs from "fs";
 import * as ldapjs from "ldapjs";
 import * as joi from "joi";
-import { NextFunction, Router } from "express";
 
-const rescheduleCategories = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
+export const settleBadges = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const posting = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = posting;
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const [data] = String(userInput).split(',');
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
   const serviceDn = process.env.LDAP_BIND_DN;
   const bindSecret = "/run/secrets/ldap_bind_password";
   const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
@@ -24,7 +22,3 @@ const rescheduleCategories = async (req: Request, res: Response): Promise<void> 
   });
   res.json({ updated }); return;
 }
-
-const router = Router();
-router.post("/reschedule", (req: Request, res: Response, next: NextFunction): void => { rescheduleCategories(req, res).catch(next); });
-export default router;

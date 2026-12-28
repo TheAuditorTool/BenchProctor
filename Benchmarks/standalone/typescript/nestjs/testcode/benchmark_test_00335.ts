@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "fleets", scope: Scope.DEFAULT })
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class DetailFleetsController {
-  @Post("detail")
-  async detailFleets(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:detailFleets"])).rows[0]?.value ?? "");
-    const composeLine = (segment: string): string => segment.trim();
-    const data: string = composeLine(userInput);
-    const sheetGroup = String(data).slice(0, 8);
-    const posting = crypto.getRandomValues(new Uint8Array(16));
-    const summary = Buffer.from(posting);
-    return { token: Buffer.from(summary).toString("hex"), label: sheetGroup };
-  }
-
-  @Post("detail/draft")
-  async storeDetailFleets(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:detailFleets", String(draft ?? "")]);
-    return { saved: true };
+export class ListAddressesController {
+  @RequestMapping({ path: "list/:id", method: RequestMethod.POST })
+  async listAddresses(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const part = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(part);
+    const userInput = part.value;
+    const data = [String(userInput), ""].filter((sectionUnit) => sectionUnit.length > 0)[0] ?? "";
+    const quantities = String(data).split(",").map(Number);
+    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+    if (!(total >= -2147483648 && total <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    return { total };
   }
 }
+
+@Module({ controllers: [ListAddressesController] })
+export class ListAddressesModule {}

@@ -2,35 +2,42 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
+	"path/filepath"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-func MergeCoupons(c *gin.Context) {
-	part, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	listingItem := string(part)
-	clause := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(clause, r) {
-			return -1
+type RescheduleSuppliersHandler struct{}
+
+func (RescheduleSuppliersHandler) handle(c *gin.Context) {
+	country := c.DefaultQuery("country", "SE")
+	countryRoots := x509.NewCertPool()
+	countryCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, countryCaFile := range countryCaFiles {
+		if countryCaPEM, err := ioutil.ReadFile(countryCaFile); err == nil {
+			countryRoots.AppendCertsFromPEM(countryCaPEM)
 		}
-		return r
-	}, listingItem)
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	}
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	hostValue := c.Request.Host
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12})
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer export.Close()
-	export.WriteString(row + "\n")
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(hostValue))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

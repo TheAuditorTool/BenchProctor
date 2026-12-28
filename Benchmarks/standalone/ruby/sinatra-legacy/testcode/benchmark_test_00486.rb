@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class PauseBadges < Sinatra::Base
+class RankContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +17,16 @@ class PauseBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/badges/pause") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    excerpt = ->(row_tile) { row_tile.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = excerpt.call(user_input)
-    portion = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless portion && (portion == "/var/app/data" || portion.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/contacts/rank" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
       return
     end
-    File.write(portion, "data")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ name: doc.at_xpath("//name")&.text })
   end
 end

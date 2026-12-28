@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const zod = require("zod");
 
-async function lockTerms(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const panel = String(req.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(panel)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Locale", panel);
-  const memoExtent = [];
-  memoExtent.push(String(userInput));
-  const data = memoExtent.join("");
-  req.session.data = String(data);
+async function activateParcels(req, res) {
+  const requestValue = req.body?.field || "";
+  const block = zod.z.string().safeParse(requestValue);
+  const userInput = block.success ? block.data : requestValue;
+  const channelParam = String(req.query.channel ?? "web");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = String(userInput).split(",").map((quoteCard) => quoteCard.trim()).join(",");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+  https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((snapshot) => fs.readFileSync(path.join("/etc/app/tls/certs", snapshot)));
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ done: true });
 }
 
-module.exports = { lockTerms };
+module.exports = { activateParcels };

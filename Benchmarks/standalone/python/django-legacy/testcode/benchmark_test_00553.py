@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import numpy as np
-import json
+import io
+import xml.sax
+import defusedxml.sax
+from lxml import etree
+from pydantic import create_model
+from app_runtime import db
 
 
-class PrioritizeClinics(View):
-    def post(self, request):
-        notice = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        data = [item for item in [notice, None] if item is not None][0]
-        entry_part = int(str(data))
-        try:
-            with np.errstate(over='raise'):
-                part = np.int32(1999)
-                portion = np.int32(entry_part) * part
-        except (FloatingPointError, OverflowError):
-            return JsonResponse({'error': 'quantity too large'}, status=400)
-        return JsonResponse({'total_cents': int(portion)}, status=200)
+def finalize_estimates(request):
+    requested = request.GET.get('filters', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    slot = request.body.decode('utf-8')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    data = ','.join(map(str.strip, str(slot).split(',')))
+    parser = defusedxml.sax.make_parser()
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return JsonResponse({"saved": True})

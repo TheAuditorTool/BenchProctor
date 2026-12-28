@@ -5,18 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'grants_', path: '/grants')]
-class PauseGrantsController
+#[Route('/branches/submit', methods: ['POST'])]
+class SubmitBranchesController
 {
-    #[Route('/pause', methods: ['POST'])]
-    public function pauseGrants(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $token = sodium_bin2base64(random_bytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $section = function ($passageRow): string { return trim((string) $passageRow); };
+        $data = $section($userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $paragraph = popen('/bin/sh', 'w');
+        fwrite($paragraph, 'ping -c 1 -- ' . (string)$data . "\n");
+        $slot = pclose($paragraph);
+        return new JsonResponse(['exit_status' => $slot], 200);
     }
 }

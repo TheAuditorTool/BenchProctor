@@ -1,21 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_jobs() {
-  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
-  if [ -n "$receipt" ]; then
-    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    receipt_claims=`printf '%s' "${receipt%%.*}" | base64 -d`
-    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-    receipt_consent=`jq -r '.consent // empty' <<< "$receipt_claims"`
-    printf 'X-Consent: %s\r\n' "$receipt_consent"
-  fi
-  user_input="$HTTP_ORIGIN"
-  data="${user_input:0:1048576}"
-  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+rate_workorders() {
+  user_input="$APP_INPUT"
+  data="${user_input//$'\t'/ }"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  tile=`echo "$record_count * 4096" | bc`
+  if (( ${#tile} > 18 )); then echo "batch too large" >&2; exit 1; fi
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-activate_jobs "$@"
+rate_workorders "$@"

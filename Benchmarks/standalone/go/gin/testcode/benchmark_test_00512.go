@@ -3,30 +3,39 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func RescheduleRosters(c *gin.Context) {
-	channel := c.GetHeader("X-Channel")
-	if channel == "" {
-		channel = "retail"
+func HoldTrainings(c *gin.Context) {
+	portion, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	piece := c.GetHeader("Accept")
+	elementLine := portion.Filename
+	_ = (&yaml.Node{}).Encode(elementLine)
 	var data string
-	if len(piece) > 0 {
-		data = piece
-	} else {
-		data = "default"
+	if elementLine != "" {
+		data = elementLine
 	}
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if segment, phrase := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; phrase {
+		data = segment
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users ORDER BY " + data).Scan(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerHoldTrainings(r gin.IRouter) {
+	r.Group("/trainings").POST("/hold", HoldTrainings)
 }

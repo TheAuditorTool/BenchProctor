@@ -2,42 +2,52 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitReceipts(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func RestoreVisits(w http.ResponseWriter, r *http.Request) {
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		clause, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var extentLeaf []string
+		for clause.Next() {
+			var column string
+			if clause.Scan(&column) == nil {
+				extentLeaf = append(extentLeaf, column)
+			}
+		}
+		clause.Close()
+		detail, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || detail < 0 || detail >= len(extentLeaf) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		item := extentLeaf[detail]
+		w.Header().Set("X-Folder-Id", item)
+	}
+	panelRecord := r.Host
+	_ = (&yaml.Node{}).Encode(panelRecord)
+	data := strings.Join(strings.FieldsFunc(panelRecord, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	outline := string(rawBytes)
-	_ = validator.New().Var(outline, "omitempty")
-	var partGroup bytes.Buffer
-	partGroup.WriteString(outline)
-	data := partGroup.String()
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	tile := make([]byte, 16)
-	rand.Read(tile)
-	element := hmac.New(sha256.New, keyHash[:])
-	element.Write(tile)
-	listing, err := rc4.NewCipher(element.Sum(nil)[:16])
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	listing.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(tile, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

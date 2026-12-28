@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "erb"
 
-class ReopenLocationsController < ApplicationController
+class PriceTrainingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,20 @@ class ReopenLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_locations
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def price_trainings
+    user_input = (params[:item] || {})[:value].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    topic = lambda do |field_panel|
-      field_panel.to_s.strip
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    note_panel = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
+    end.new(value: data.to_s)
+    unless note_panel.valid?
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = topic.call(user_input)
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { result: result.to_s }
+    session[:data] = data.to_s
+    render json: { status: "ok" }
   end
 end

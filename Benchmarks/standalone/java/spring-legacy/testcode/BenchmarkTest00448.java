@@ -28,21 +28,27 @@ public class BenchmarkTest00448 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/clinics/close", consumes="text/plain")
-    public void closeClinics(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(sheet);
-        com.fasterxml.jackson.databind.JsonNode remarkRecord = new com.fasterxml.jackson.databind.ObjectMapper().readTree(sheet);
-        String data = remarkRecord.path("value").asText();
-        String sideRequested = request.getParameter("format");
+    @RequestMapping(path = {"/surveys/rank", "/surveys/rank/"}, method = RequestMethod.GET)
+    public void rankSurveys(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(page), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException fetchFault) { data = page; }
+        String sideRequested = request.getHeader("X-Avatar");
         if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-            response.setHeader("X-Format", sideRequested);
+            java.util.Set<String> sectionCard = java.util.Set.of("config.json", "index.html");
+            if (!sectionCard.contains(sideRequested)) { response.sendError(403); return; }
+            String sideCheckedPath = "/var/app/data/" + sideRequested;
+            response.setHeader("X-Avatar-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
         }
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+        java.util.Set<String> extent = java.util.Set.of("config.json", "index.html");
+        if (!extent.contains(data)) { response.sendError(403); return; }
+        String extentPart = "/var/app/data/" + data;
+        java.nio.file.Path memoTile = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(memoTile, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(memoTile, java.nio.file.Paths.get(extentPart), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

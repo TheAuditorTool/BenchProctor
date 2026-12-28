@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ActivateSeasonsController < ApplicationController
+class EstimateReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,17 +12,19 @@ class ActivateSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def activate_seasons
-    user_input = request.body.read
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (request.headers["X-Verbose"] || "no").to_s
-    part = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def estimate_reservations
+    user_input = cookies[:session_token].to_s
+    data = "%s" % user_input
+    fragment = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: data.to_s)
+    unless fragment.valid?
       render json: { error: "invalid" }, status: 400
       return
     end
-    session[:data] = data.to_s
-    render json: { status: "ok", verbose: part }
+    part_block = `whois -- #{data}`
+    render json: { record: part_block }
   end
 end

@@ -1,24 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-import base64
 from flask import Blueprint, request, jsonify
-import hashlib
-import jsonschema
-from app_runtime import db
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-bp = Blueprint("activate_enrollments", __name__)
+def arrange_batch(extent):
+    def assemble_extent():
+        return extent.strip()
+    return assemble_extent
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@bp.post("/enrollments/activate")
-def activate_enrollments():
-    sentence = request.form.get('field', '')
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    match {'value': sentence}:
-        case {'value': data}:
-            pass
-    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+bp = Blueprint("confirm_warehouses", __name__)
+
+
+@bp.post("/warehouses/confirm")
+def confirm_warehouses():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    field_unit = arrange_batch(user_id)
+    data = field_unit()
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    contact = user.name.lower()
+    return jsonify({'contact': contact}), 200

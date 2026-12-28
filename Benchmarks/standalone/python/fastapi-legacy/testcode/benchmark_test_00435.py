@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-import re
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.api_route("/kits/resume", methods=["POST"])
-async def resume_kits(request: Request):
-    quote = ((await request.form()).getlist('tags') or [''])[0]
-    data = re.fullmatch(r'(.*)', str(quote), re.DOTALL).group(1)
-    return Response(headers={'Refresh': '0; url=' + str(data)})
+@router.post("/reassign/{id:path}")
+async def reassign_units(request: Request, id: str):
+    snapshot = id
+    def normalize(value):
+        return value.strip()
+    data = normalize(snapshot)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = :id', {'id': data})
+    return {"updated": True}

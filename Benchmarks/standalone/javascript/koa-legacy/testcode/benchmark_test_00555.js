@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const crypto = require("crypto");
-const jsYaml = require("js-yaml");
+const fs = require("fs");
 
-const holdExpenses = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const part = String(userInput).split(',').filter((textRecord) => textRecord.length > 0);
-  const data = part.join(' ');
-  const segment = process.env.PAYLOAD_SIGNING_KEY || "";
-  if (!segment) { ctx.status = 503; ctx.body = {error:"payload signing is not configured"}; return; }
-  const entry = String(data);
-  const panel = entry.lastIndexOf(".");
-  const paragraphPiece = panel > 0 ? entry.slice(0, panel) : "";
-  const fragment = Buffer.from(crypto.createHmac("sha256", segment).update(paragraphPiece).digest("base64url"));
-  const detailPage = Buffer.from(entry.slice(panel + 1));
-  if (!paragraphPiece || fragment.length !== detailPage.length || !crypto.timingSafeEqual(fragment, detailPage)) { ctx.status = 403; ctx.body = {error:"payload signature mismatch"}; return; }
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpec = jsYaml.load(String(paragraphPiece), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const trackMenus = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = String(userInput).split(',').filter((subjectLot) => subjectLot.length > 0);
+  const data = block.join(' ');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(peppered.toString("hex"), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { holdExpenses };
+module.exports = trackMenus;

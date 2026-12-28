@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn extend_projects(body: Bytes) -> impl IntoResponse {
-    let text = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn confirm_products(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let column = params.get("scale").cloned().unwrap_or_default();
+    let sentence_block = column.parse::<f64>().unwrap_or(0.0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("scale={}", sentence_block));
+    let raw_body = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &text });
-    struct RosterPiece { payload: String, received_bytes: usize }
-    fn regroup_entry(tile_sheet: RosterPiece) -> String { if tile_sheet.received_bytes > 1_048_576 { String::new() } else { tile_sheet.payload } }
-    let data = regroup_entry(RosterPiece { received_bytes: text.len(), payload: text.clone() });
-    static ALMANAC_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct BookletRow<'a> { #[validate(regex(path = *ALMANAC_UNIT))] value: &'a str }
-    if validator::Validate::validate(&BookletRow { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    let data = if raw_body.len() <= 65_536 { raw_body.clone() } else { raw_body.chars().take(65_536).collect() };
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", data).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

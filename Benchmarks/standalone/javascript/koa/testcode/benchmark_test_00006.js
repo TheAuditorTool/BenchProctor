@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
 const fs = require("fs");
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const zod = require("zod");
+const stream = require("node:stream");
+const Router = require("@koa/router");
 
-const detailMemberships = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((sheet) => sheet.trim()).join(",");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const serviceDn = process.env.LDAP_BIND_DN;
-  const bindSecret = "/run/secrets/ldap_bind_password";
-  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-  if (!serviceDn || !servicePassword) { ctx.status = 503; ctx.body = { error: "directory service account is not configured" }; return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  const bound = await new Promise((resolve) => ldapClient.bind(serviceDn, servicePassword, (err) => resolve(!err)));
-  if (!bound) { ldapClient.unbind(); ctx.status = 502; ctx.body = { error: "directory bind failed" }; return; }
-  const updated = await new Promise((resolve) => {
-    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err) => { ldapClient.unbind(); resolve(!err); });
-  });
-  ctx.body = { updated }; return;
+const rateFacilities = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(userInput);
+  const fieldRow = [];
+  let memoEntry = 0;
+  while (memoEntry < memo.length) { fieldRow.push(memo.slice(memoEntry, memoEntry + 4096)); memoEntry += 4096; }
+  const data = fieldRow.join('');
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const clauseRow = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
+  const fieldGroup = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
+  const titleSheet = crypto.randomBytes(16);
+  const phraseField = crypto.createCipheriv("aes-256-cbc", clauseRow, titleSheet);
+  stream.Readable.from([String(data)]).pipe(phraseField).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([titleSheet, crypto.createHmac("sha256", fieldGroup).update(Buffer.concat([titleSheet, fs.readFileSync("/var/data/cipher.bin")])).digest()])));
+  ctx.body = { ack: true };
 }
 
-module.exports = { detailMemberships };
+const router = new Router();
+router.post("/rate", rateFacilities);
+module.exports = router;

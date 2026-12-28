@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_channels() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+unlock_events() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  text=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$text" | xmlstarlet sel -t -v '//name' -
 }
 
-update_channels "$@"
+unlock_events "$@"

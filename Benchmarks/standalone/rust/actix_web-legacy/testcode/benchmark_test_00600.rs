@@ -1,27 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
-use rand::rngs::OsRng;
+use actix_web::{HttpResponse, web};
 
-pub async fn merge_articles(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let panel = {
-        let mut listing_strip = String::new();
-        if let Some(Ok(mut _field)) = payload.next().await {
-            let mut subject: Vec<u8> = Vec::new();
-            while let Some(Ok(item)) = _field.next().await {
-                subject.extend_from_slice(&item);
-            }
-            listing_strip = String::from_utf8_lossy(&subject).to_string();
-        }
-        listing_strip
-    };
-    let data = if panel.len() <= 65_536 { panel.clone() } else { panel.chars().take(65_536).collect() };
-    let otp_code = u32::from_le_bytes(rand::random()) % 1_000_000;
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("login_otp:{}", data), format!("{otp_code:06}")]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/articles/merge", actix_web::web::post().to(merge_articles));
+pub async fn price_categories(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let card = url::form_urlencoded::parse(&body).filter(|(notice_line, _)| notice_line == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = match card.chars().next() { Some(_) => card.clone(), None => "default".to_string() };
+    let paragraph = query.get("footer").cloned().unwrap_or_default();
+    let mut element_column = minijinja::Environment::new();
+    element_column.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let element_lot = element_column.get_template("heading.html").and_then(|excerpt_card| excerpt_card.render(minijinja::context! { text => paragraph })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", element_lot));
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

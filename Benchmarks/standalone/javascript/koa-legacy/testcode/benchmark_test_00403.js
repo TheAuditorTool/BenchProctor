@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
 
-const trackProjects = async (ctx) => {
+const holdJobs = async (ctx) => {
   const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+  const Ajv = require("ajv");
+  const elementLeaf = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(elementLeaf);
+  const userInput = elementLeaf.value;
+  const data = Buffer.from(userInput, "hex").toString();
+  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  ctx.body = { ack: true };
 }
 
-module.exports = trackProjects;
+module.exports = holdJobs;

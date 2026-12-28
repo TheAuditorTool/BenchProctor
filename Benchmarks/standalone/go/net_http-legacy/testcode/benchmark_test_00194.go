@@ -2,33 +2,34 @@
 package testcode
 
 import (
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
-	"net/mail"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/sha3"
 )
 
-type TransferOrdersHandler struct{}
-
-func (TransferOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PriceLocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	column := strings.Split(multipartValue, ",")
-	data := strings.Join(column, " ")
-	addr, _ := mail.ParseAddress(data)
-	if addr != nil {
-		recipient := addr.Address
-		RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
-	} else {
-		http.Error(w, "invalid address", http.StatusBadRequest)
+	var detail struct {
+		Variables map[string]string `json:"variables"`
 	}
-}
-
-func registerTransferOrders(serveMux *http.ServeMux) {
-	serveMux.Handle("/orders/transfer", TransferOrdersHandler{})
+	json.NewDecoder(r.Body).Decode(&detail)
+	partLot := detail.Variables["input"]
+	data := partLot
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	bodyDigest := sha3.New256()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
+import * as childProcess from "child_process";
+import Ajv from "ajv";
 
-const estimateTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-  res.json({ found: Boolean(userNode) }); return;
+export const reopenListings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
+  const note = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(note);
+  const userInput = note.value;
+  const stripCard = String(req.query.report ?? "date");
+  if (!["ls", "cat", "date", "whoami"].includes(stripCard)) { res.status(403).json({error:'forbidden'}); return; }
+  res.set("X-Report", stripCard);
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  childProcess.execFileSync("echo", [data]);
+  res.json({ accepted: true });
 }
-
-export default estimateTenants;

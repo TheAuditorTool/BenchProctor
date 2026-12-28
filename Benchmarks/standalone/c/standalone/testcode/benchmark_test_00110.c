@@ -8,29 +8,42 @@
 #include <time.h>
 #include <ctype.h>
 
-void close_visits(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void reassign_fleets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    size_t page = 0, snapshot_field = 0;
+    for (const char *content = user_input; ; ) {
+        const char *record = strchr(content, ',');
+        size_t segment = record != NULL ? (size_t)(record - content) : strlen(content);
+        while (segment > 0 && isspace((unsigned char)*content)) { ++content; --segment; }
+        while (segment > 0 && isspace((unsigned char)content[segment - 1])) --segment;
+        if (snapshot_field++ > 0 && page < sizeof(data) - 1) data[page++] = ',';
+        if (segment > sizeof(data) - 1 - page) segment = sizeof(data) - 1 - page;
+        memcpy(data + page, content, segment);
+        page += segment;
+        data[page] = '\0';
+        if (record == NULL) break;
+        content = record + 1;
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    unsigned short section[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
-    long topic_slip = nrand48(section);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %ld\n", topic_slip);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("format: %s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_name = malloc(strlen(data) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, data);
+    struct c_entry _entry = { _name };
+    printf("%s\n", _entry.label);
+    free(_name);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_fleets(argc, argv);
+    return 0;
 }

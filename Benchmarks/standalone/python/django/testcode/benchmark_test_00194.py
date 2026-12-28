@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from pydantic import create_model
+from django.http import JsonResponse
+from cryptography.fernet import Fernet
+import os
+from marshmallow import Schema, fields
 
 
-def summarize_itineraries(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = raw_body.decode('utf-8', 'ignore') if isinstance(raw_body, bytes) else raw_body
-    row = str(data)
-    if row[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        row = "'" + row
-    return HttpResponse('name,status\r\n"' + row.replace('"', '""') + '",active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def create_wishlists(request):
+    cell = request.GET.get('id', '')
+    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
+    data = '{}'.format(cell)
+    ciphertext = Fernet(os.environ['DATA_ENC_KEY'].encode()).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

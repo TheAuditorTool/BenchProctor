@@ -4,19 +4,12 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CancelTripsController
+class ActivateSegmentsController
 {
-    public function cancelTrips(Request $request)
+    public function activateSegments(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $entry = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $entry['value'];
-        $peerField = (string) $request->header('X-Sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_sort' => $peerField]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $archived = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $ciphertext = openssl_encrypt((string)$userInput, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['ciphertext' => $ciphertext], 200);
     }
 }

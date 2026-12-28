@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeSerialize = require("node-serialize");
 const zod = require("zod");
 
-async function pinDispatches(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+async function detailBudgets(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function unfoldPiece(content) { return String(content).normalize("NFC"); }
-  const data = unfoldPiece(userInput);
-  res.send(String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;"));
+  const posting = [];
+  const deriveItem = (cardUnit) => { posting.push(cardUnit); };
+  String(userInput).split("\n").forEach(deriveItem);
+  const data = posting.join("\n");
+  nodeSerialize.unserialize(data);
+  res.json({ done: true });
 }
 
-module.exports = { pinDispatches };
+module.exports = { detailBudgets };

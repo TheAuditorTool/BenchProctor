@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_shipments() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  _captured="${user_input}"
-  make_reader() { printf "%s" "$_captured" | sed 's/[[:space:]]*$//'; }
-  data=$(make_reader)
-  fragment="${data//..\//}"
-  echo "data" > "/var/uploads/$fragment"
+settle_proposals() {
+  user_input="$HTTP_ACCEPT"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-prioritize_shipments "$@"
+settle_proposals "$@"

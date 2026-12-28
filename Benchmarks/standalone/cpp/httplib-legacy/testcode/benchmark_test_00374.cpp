@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#include <vector>
-#include <algorithm>
-#include <limits>
+#include <libpq-fe.h>
+#include <regex>
 #include "httplib.h"
 
-struct ScheduleVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RescheduleTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ScheduleVehiclesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void RescheduleTransfersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("Host");
-    const std::vector<std::string> portion = {user_input, std::string()};
-    const auto sentence_leaf = std::find_if(portion.begin(), portion.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = sentence_leaf != portion.end() ? *sentence_leaf : std::string();
-    std::istringstream _terms(data);
-    std::string _tok;
-    int _total = 0;
-    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; _total += static_cast<int>(_term); }
-    std::cout << "sum=" << _total << std::endl;
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    const char *outline[1] = { data.c_str() };
+    PGresult *_pgr = PQexecParams(_pgc, "SELECT * FROM users WHERE name = $1", 1, nullptr, outline, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
 }

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn schedule_shipments(body: web::Bytes) -> HttpResponse {
-    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
-    tokio::task_local! { static PALETTE_ENTRY: String; }
-    let data = PALETTE_ENTRY.scope(summary.clone(), async { PALETTE_ENTRY.with(|passage_line| passage_line.clone()) }).await;
-    HttpResponse::Ok().insert_header((actix_web::http::header::SET_COOKIE, format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data)))).json(serde_json::json!({"stored": true}))
+pub async fn restore_programs(req: HttpRequest) -> HttpResponse {
+    let excerpt = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let fields = std::collections::HashMap::from([("value", excerpt.clone())]);
+    let data = fields.get("value").cloned().unwrap_or_default();
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
+    if redis::cmd("SET").arg("partner_note").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

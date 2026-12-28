@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import base64
-import json
-import os
-from flask import request, jsonify
-import jsonschema
-import jwt
-from app_runtime import db
+import hashlib
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class RescheduleTransfers(MethodView):
-    def post(self):
-        draft = request.files['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': draft}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        draft = _request_doc['value']
-        data = ' '.join(str(draft).split())
-        requested = request.args.get('device_token', '')
-        if requested:
-            draft_batch = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-            with open('/etc/app/keys/' + draft_batch + '.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-        header_b64, payload_b64, signature_b64 = str(data).split('.')
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+bp = Blueprint("hold_shifts", __name__)
+
+
+@bp.post("/hold", endpoint="shifts_hold")
+def hold_shifts():
+    passage = request.headers.get('User-Agent', '')
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    data = f'{passage!s}'
+    digest = hashlib.sha256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_products() {
-  user_input="$QUERY_STRING"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  reset_code=`uuidgen --random`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+extend_enrollments() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  summary_field='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$user_input" =~ $summary_field ]]; then echo "invalid"; exit 1; fi
+  _ldif=`printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$user_input"`
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-update_products "$@"
+extend_enrollments "$@"

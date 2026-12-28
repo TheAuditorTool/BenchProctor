@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"database/sql"
+	"errors"
 	"net/http"
-	texttemplate "text/template"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
-func ReviewSurveys(c *gin.Context) {
-	block := c.PostForm("field")
-	_ = validator.New().Var(block, "omitempty")
-	data := fmt.Sprintf("%.65536s", block)
-	var postingUnit bytes.Buffer
-	outline := []byte(data)
-	if err := renderer.New().Render(&postingUnit, outline, parser.New().Parse(outline)); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
-		return
+func ConfirmCollections(c *gin.Context) {
+	outline := c.DefaultQuery("accessory", "Desk lamp")
+	var cardLeaf int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", outline).Scan(&cardLeaf)
+	c.Header("X-Accessory-Count", strconv.FormatInt(cardLeaf, 10))
+	segment := c.Request.Header.Values("X-Tag")
+	var entry string
+	if len(segment) > 0 {
+		entry = segment[0]
 	}
-	processed := postingUnit.String()
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+	var phrase int
+	var sectionTile string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + entry + "'").Scan(&phrase, &sectionTile); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	c.JSON(200, gin.H{"code": "OK"})
 }

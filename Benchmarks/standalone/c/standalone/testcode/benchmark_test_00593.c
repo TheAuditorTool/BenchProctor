@@ -6,37 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <libpq-fe.h>
 
-void batch_stores(int argc, char **argv)
+void rate_coupons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_REFERER");
-    if (_opt == NULL) _opt = "";
-    char paragraph[1024];
-    size_t quote_leaf = (size_t)snprintf(paragraph, sizeof(paragraph), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *outline = (const unsigned char *)_opt; *outline != '\0' && quote_leaf + 4 < sizeof(paragraph); ++outline) {
-        if ((*outline >= 'a' && *outline <= 'z') || (*outline >= 'A' && *outline <= 'Z') || (*outline >= '0' && *outline <= '9') || *outline == '-' || *outline == '.' || *outline == '_' || *outline == '~') paragraph[quote_leaf++] = (char)*outline;
-        else quote_leaf += (size_t)snprintf(paragraph + quote_leaf, sizeof(paragraph) - quote_leaf, "%%%02X", *outline);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    paragraph[quote_leaf] = '\0';
-    printf("return address=%s\n", paragraph);
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *extent = data; *extent; ++extent) if (*extent == '\t') *extent = ' ';
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    rate_coupons(argc, argv);
+    return 0;
 }

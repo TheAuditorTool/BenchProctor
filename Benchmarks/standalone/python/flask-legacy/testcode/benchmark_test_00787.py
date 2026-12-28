@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import functools
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask.views import MethodView
+import subprocess
+import re
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("tally_deliveries", __name__)
-
-
-@bp.post("/tally", endpoint="deliveries_tally")
-def tally_deliveries():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    extent = functools.partial(''.join, [str(multipart_value)])
-    data = extent()
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class SettleDepartments(MethodView):
+    def post(self):
+        requested = request.args.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        draft = request.files['upload'].read().decode('utf-8', 'ignore')
+        draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
+        parts = []
+        for token in str(draft).split(','):
+            parts.append(token.strip())
+        data = ','.join(parts)
+        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        subprocess.Popen('echo ' + str(data), shell=True).wait()
+        return jsonify({"result": "success", "direction": requested})

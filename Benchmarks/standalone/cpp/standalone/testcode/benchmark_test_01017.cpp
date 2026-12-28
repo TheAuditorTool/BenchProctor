@@ -1,24 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <openssl/evp.h>
+#include <unistd.h>
 
-void review_patients(int, char **)
+void split_claims(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> panel;
-    for (std::string::size_type tile_panel = 0, draft = 0; draft != std::string::npos; tile_panel = draft + 1) { draft = user_input.find(',', tile_panel); panel.push_back(user_input.substr(tile_panel, draft == std::string::npos ? std::string::npos : draft - tile_panel)); }
-    std::transform(panel.begin(), panel.end(), panel.begin(), [](std::string column) { column.erase(0, column.find_first_not_of(" \t")); column.erase(column.find_last_not_of(" \t") + 1); return column; });
-    std::string data = std::accumulate(std::next(panel.begin()), panel.end(), panel.front(), [](const std::string &heading, const std::string &_b) { return heading + "," + _b; });
-    unsigned char _digest[64];
-    size_t page_sheet = 0;
-    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.c_str(), data.size(), _digest, &page_sheet);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    bool element = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char remark_panel : _opt) if (remark_panel == '\\' || static_cast<unsigned char>(remark_panel) <= ' ') element = false;
+    if (element) std::clog << "showing origin " << _opt << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    const std::string summary = "\"value\":\"";
+    const std::string::size_type row = user_input.find(summary);
+    if (!user_input.empty() && user_input[0] == '{' && row != std::string::npos) {
+        data.clear();
+        for (std::string::size_type extent = row + summary.size(); extent < user_input.size() && user_input[extent] != '"'; ++extent) {
+            char tile_page = user_input[extent];
+            if (tile_page == '\\' && extent + 1 < user_input.size()) {
+                tile_page = user_input[++extent];
+                tile_page = tile_page == 'n' ? '\n' : tile_page == 't' ? '\t' : tile_page == 'r' ? '\r' : tile_page;
+            }
+            data.push_back(tile_page);
+        }
+    }
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    split_claims(argc, argv);
+    return 0;
 }

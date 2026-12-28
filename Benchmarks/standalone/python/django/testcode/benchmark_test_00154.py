@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import numpy as np
+import csv
+import re
+import json
+from pydantic import create_model
 
 
-def duplicate_credits(request):
-    remark = request.META.get('HTTP_USER_AGENT', '')
-    strip_field = list(str(remark).split(','))
-    note = []
-    while strip_field:
-        note.append(strip_field.pop(0).strip())
-    data = ','.join(note)
-    count = int(str(data))
-    row = count * 4096
-    if not 0 <= row <= 2147483647:
-        return JsonResponse({'error': 'buffer too large'}, status=400)
-    passage = np.zeros(np.int32(row), dtype=np.uint8)
-    return JsonResponse({'allocated': int(passage.size)}, status=200)
-
-
-urlpatterns = [
-    path("credits/duplicate", duplicate_credits, name="credits-duplicate"),
-]
+def restore_forecasts(request):
+    note = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", note):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(note), 'active'])
+    return JsonResponse({"saved": True})

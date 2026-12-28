@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("returns")
+@Controller()
 @UseFilters(FailureFilter)
-export class ReconcileReturnsController {
-  @Post("reconcile")
-  async reconcileReturns(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+export class CancelPurchasesController {
+  @Post()
+  async cancelPurchases(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    const snapshot = parseFloat(String(data));
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + snapshot + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
+
+@Module({ controllers: [CancelPurchasesController] })
+export class CancelPurchasesModule {}

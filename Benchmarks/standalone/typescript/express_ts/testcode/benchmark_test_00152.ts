@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
 import Ajv from "ajv";
 
-export const pauseAppointments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
+export const cancelTrainings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const excerpt: string[] = [];
-  const deriveStack = (recordStack: string): void => { excerpt.push(recordStack); };
-  String(userInput).split("\n").forEach(deriveStack);
-  const data: string = excerpt.join("\n");
-  const note = crypto.getRandomValues(new Uint8Array(16));
-  const passage = Buffer.from(note);
-  const token = passage.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ accepted: true });
 }

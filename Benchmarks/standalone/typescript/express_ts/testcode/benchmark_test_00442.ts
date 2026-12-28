@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as joi from "joi";
 
-const pricePartners = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+export const splitMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const snapshot: string = String(userInput);
+  const stripStack: string[] = [];
+  let section = 0;
+  while (section < snapshot.length) { stripStack.push(snapshot.slice(section, section + 4096)); section += 4096; }
+  const data: string = stripStack.join('');
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ accepted: true });
 }
-
-export default pricePartners;

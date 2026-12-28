@@ -3,23 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-class SettleProjectsController
+class SummarizeKitsController
 {
-    #[Route(path: '/projects/settle', name: 'projects_settle', methods: ['POST'])]
-    public function settleProjects(Request $request)
+    public function summarizeKits(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(['name' => $name], 200);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $quote = (string)$data;
+        if ($quote !== '' && in_array($quote[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $quote = "'" . $quote; }
+        $export = "name,status\r\n\"" . str_replace('"', '""', $quote) . "\",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

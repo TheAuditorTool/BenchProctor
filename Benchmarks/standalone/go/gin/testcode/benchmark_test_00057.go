@@ -2,32 +2,26 @@
 package testcode
 
 import (
+	"html"
 	"net/http"
-	"strconv"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ArchiveDevices(c *gin.Context) {
-	sheet, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+type RestoreExpensesHandler struct{}
+
+func (RestoreExpensesHandler) handle(c *gin.Context) {
+	detail := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": detail})
+	data, _ := url.QueryUnescape(detail)
+	panelEntry := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	summary, extent := panelEntry[data]
+	if !extent {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	recordTile := sheet.Filename
-	_ = (&yaml.Node{}).Encode(recordTile)
-	var data string
-	if recordTile != "" {
-		data = recordTile
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
-		return
-	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(summary) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

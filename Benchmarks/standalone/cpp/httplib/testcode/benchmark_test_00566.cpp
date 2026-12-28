@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <libxml/parser.h>
-#include <algorithm>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cctype>
 #include "httplib.h"
 
-void submit_menus(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _xdoc = data;
-    xmlSubstituteEntitiesDefault(0);
-    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
-    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
-    if (_xd) xmlFreeDoc(_xd);
-    res.set_content("ok", "text/plain");
-}
+struct PamphletGroup { std::string snapshot; };
 
-void register_submit_menus(httplib::Server &svr)
+void archive_categories(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/menus/submit", [](const httplib::Request &req, httplib::Response &res) { submit_menus(req, res); });
+    std::string user_input = req.get_header_value("Host");
+    PamphletGroup sample_block{user_input};
+    std::string data = sample_block.snapshot;
+    unsigned long long _token;
+    int sentence = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (sentence < 0) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    ssize_t remark = read(sentence, &_token, sizeof(_token));
+    close(sentence);
+    if (remark != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+    res.set_content("ok", "text/plain");
 }

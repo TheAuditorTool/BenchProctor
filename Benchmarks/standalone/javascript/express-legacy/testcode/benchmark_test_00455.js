@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function batchEnrollments(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  req.session.data = String(data);
-  res.json({ done: true });
+async function publishClaims(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  res.status(302).set("Location", String(data)).end(); return;
 }
 
-module.exports = (app) => {
-  app.route("/enrollments/batch").post((req, res, next) => batchEnrollments(req, res).catch(next));
-};
+module.exports = { publishClaims };

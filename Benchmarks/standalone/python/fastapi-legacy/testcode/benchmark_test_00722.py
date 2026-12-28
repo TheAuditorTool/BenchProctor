@@ -1,23 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
+from starlette.responses import Response
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import re
 from pydantic import create_model
 
+
+class CompendiumStrip(BaseModel):
+    payload: str = ''
+class BookletRecord:
+    def __init__(self, quote):
+        self._raw = quote
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def price_warehouses(request: Request):
-    listing = (await request.body()).decode('utf-8')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    data = str(listing).replace('\x00', '')
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True, "order_by": requested}
-
-
-router.add_api_route("/warehouses/price", price_warehouses, methods=["POST"])
+@router.post("/merge")
+async def merge_coupons(request: Request, req: CompendiumStrip):
+    requested = request.query_params.get('return_path', '/account')
+    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(sample_unit) <= 32 for sample_unit in requested):
+        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
+    request.session['return_path'] = requested
+    row = req.payload
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data = BookletRecord(row).value
+    caption = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = caption.get(str(data), '/')
+    return Response(status_code=302, headers={'Location': str(data)})

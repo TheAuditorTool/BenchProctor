@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
+const joi = require("joi");
 
-const schedulePrescriptions = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  const column = fs.openSync("/dev/urandom", "r");
-  const cardStack = Buffer.alloc(12);
-  fs.readSync(column, cardStack, 0, 12, null);
-  fs.closeSync(column);
-  const token = cardStack.toString("hex") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const finalizeRentals = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const text = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = text;
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = profile.address.city.toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { schedulePrescriptions };
+module.exports = { finalizeRentals };

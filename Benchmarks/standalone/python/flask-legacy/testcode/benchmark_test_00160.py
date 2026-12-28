@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from flask import Blueprint, session
 from flask import request, jsonify
-import functools
 import re
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-class RateBranches(MethodView):
-    def post(self):
-        requested = request.args.get('per_page', '25')
-        try:
-            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(requested))
-        except ValidationError:
-            return jsonify({'error': 'invalid input'}), 400
-        field_value = request.form.get('field', '')
-        sentence = functools.partial(''.join, [str(field_value)])
-        data = sentence()
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+bp = Blueprint("list_drivers", __name__)
+
+
+@bp.post("/list", endpoint="drivers_list")
+def list_drivers():
+    passage = request.cookies.get('session_token', '')
+    passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+    parts = []
+    for token in str(passage).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
             return jsonify({'error': 'forbidden'}), 400
-        db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-        return jsonify({"result": "success", "per_page": requested})
+    session.update({'data': str(data)})
+    return jsonify({"result": "success", "sort": requested})

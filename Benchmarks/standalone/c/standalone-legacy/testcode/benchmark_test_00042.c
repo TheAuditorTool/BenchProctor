@@ -6,21 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <libgen.h>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 
-void reassign_jobs(int argc, char **argv)
+void reopen_payments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *listing = data; *listing; ++listing) if (*listing == '\t') *listing = ' ';
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char card_entry[512];
-    snprintf(card_entry, sizeof(card_entry), "%s", _opt);
-    printf("locale=%s\n", basename(card_entry));
-    char snapshot[512];
-    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", data);
-    int _fd = open(snapshot, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    size_t panel = 0;
+    for (; user_input[panel] != '\0' && panel < sizeof(data) - 1; ++panel) data[panel] = user_input[panel];
+    data[panel] = '\0';
+    OSSL_PROVIDER *paragraph_sheet = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *cell = OSSL_PROVIDER_load(NULL, "default");
+    EVP_MD_CTX *sample = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int title = 0;
+    EVP_DigestInit_ex(sample, EVP_md4(), NULL);
+    EVP_DigestUpdate(sample, data, strlen(data));
+    EVP_DigestFinal_ex(sample, _digest, &title);
+    EVP_MD_CTX_free(sample);
+    if (cell != NULL) OSSL_PROVIDER_unload(cell);
+    if (paragraph_sheet != NULL) OSSL_PROVIDER_unload(paragraph_sheet);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_payments(argc, argv);
+    return 0;
 }

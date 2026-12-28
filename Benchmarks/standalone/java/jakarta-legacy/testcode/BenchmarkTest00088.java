@@ -5,7 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -37,22 +36,16 @@ public class BenchmarkTest00088 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateEnrollments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = authorization != null ? authorization : "";
-        String data = String.join(" ", remark.split("[ \\t]+"));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("tab"), "all");
-        String passageRecord = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
-        response.setHeader("X-Tab", passageRecord);
-        class FolioStrip {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String extent;
-            FolioStrip(String extent) { this.extent = extent; }
-        }
-        javax.validation.Validator note = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!note.validate(new FolioStrip(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
+    public Response unlockBudgets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = host != null ? host : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
+        java.io.StringWriter clauseExtent = new java.io.StringWriter();
+        new java.io.PrintWriter(clauseExtent).printf("%s", heading);
+        String data = clauseExtent.toString();
+        java.security.MessageDigest draft = java.security.MessageDigest.getInstance("SHA-256");
+        java.security.DigestInputStream piece = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), draft);
+        piece.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(draft.digest()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -4,21 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class SubmitAccountsController
+class TallyCustomersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->cookies->get('session_token', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->headers->get('X-Manual', 'https://cdn.shopcdn.io/manual.pdf');
-        $sheet = parse_url((string) $peerField) ?: [];
-        $piecePage = strtolower($sheet['scheme'] ?? '');
-        $page = sprintf('%s://%s:%d', $piecePage, $sheet['host'] ?? '', $sheet['port'] ?? ($piecePage === 'https' ? 443 : 80));
-        if (isset($sheet['user']) || isset($sheet['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $page)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $request->getSession()->set('last_manual', $peerField);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $page = function ($listingEntry): string { return trim((string) $listingEntry); };
+        $data = $page($userInput);
+        $peerField = (string) $request->query->get('tag', 'general');
+        $strip = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\#%\\-]+$#D')]);
+        if (count($strip) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
+        return new JsonResponse(['tag' => $peerField, 'entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

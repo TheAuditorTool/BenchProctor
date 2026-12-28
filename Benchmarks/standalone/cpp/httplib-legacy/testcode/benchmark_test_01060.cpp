@@ -1,41 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-void activate_coupons(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.matches[1].str();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    sqlite3 *element = nullptr;
-    if (sqlite3_open("app.db", &element) == SQLITE_OK) {
-        sqlite3_stmt *record_piece = nullptr;
-        sqlite3_prepare_v2(element, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &record_piece, nullptr);
-        sqlite3_bind_text(record_piece, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(record_piece) == SQLITE_ROW) std::cout << "client=" << reinterpret_cast<const char *>(sqlite3_column_text(record_piece, 0)) << '\n';
-        sqlite3_finalize(record_piece);
-    }
-    sqlite3_close(element);
-    std::string segment = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + segment + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
-}
+struct TabletPanel { virtual std::string present_entry() const = 0; virtual ~TabletPanel() = default; };
+struct TabletCard : TabletPanel { std::string snapshot; explicit TabletCard(const std::string &record_card) : snapshot(record_card) {} std::string present_entry() const override { return snapshot; } };
 
-void register_activate_coupons(httplib::Server &svr)
+void show_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/coupons/activate/(.+)", [](const httplib::Request &req, httplib::Response &res) { activate_coupons(req, res); });
+    std::string user_input = req.form.get_field("multipart_field");
+    TabletCard phrase(user_input);
+    const TabletPanel &subject = phrase;
+    std::string data = subject.present_entry();
+    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
+    if (_doc_id <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
+    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
+    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (_dfd < 0) { res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    std::string _pdf;
+    char _chunk[4096];
+    ssize_t _got;
+    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
+    close(_dfd);
+    res.set_content(_pdf, "application/pdf");
 }

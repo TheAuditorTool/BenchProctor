@@ -1,14 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from django.http import HttpResponse
+from django.urls import path
+from django.http import JsonResponse
+from lxml import etree
+import json
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-def unlock_units(request):
-    block = request.GET.get('id', '')
-    requested = request.GET.get('manifest', 'config.json')
-    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-    requested = os.path.exists(checked_path)
-    request.session['manifest'] = requested
-    with open('/var/app/data/' + str(block), 'r') as entry_item:
-        panel = entry_item.read()
-    return HttpResponse(panel)
+def duplicate_facilities(request):
+    requested = request.GET.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('zoom=' + str(requested),))
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("facilities/duplicate", duplicate_facilities, name="facilities-duplicate"),
+]

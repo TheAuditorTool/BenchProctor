@@ -4,32 +4,30 @@ package testcode
 import (
 	"net/http"
 	"os/exec"
-	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveBadges(w http.ResponseWriter, r *http.Request) {
+func ActivateUnits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(page)
-	var data string
-	if page != "" {
-		data = page
-	}
-	entryField := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !entryField.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	columnGroup := r.FormValue("field")
+	_ = validator.New().Var(columnGroup, "omitempty")
+	data := strings.ReplaceAll(columnGroup, "\x00", "")
+	cellPiece := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !cellPiece[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader(data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(output)
+	w.Write(usage)
 }

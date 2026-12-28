@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-from pydantic import create_model
+import csv
+import re
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/detail/{id:path}")
-async def detail_departments(request: Request, id: str):
-    draft = id
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    data, caption_leaf, paragraph = str(draft).partition('\x00')
-    subprocess.run('echo ' + str(data), shell=True)
+@router.post("/track")
+async def track_vendors(request: Request):
+    sentence = request.headers.get('origin', '')
+    data = re.fullmatch(r'(.*)', str(sentence), re.DOTALL).group(1)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return {"updated": True}

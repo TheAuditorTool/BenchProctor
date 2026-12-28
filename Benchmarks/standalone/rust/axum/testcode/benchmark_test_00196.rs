@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn settle_campaigns(body: Bytes) -> impl IntoResponse {
-    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut panel = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    panel.extend([("value", json_value.clone())]);
-    let data = panel["value"].clone();
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let Some(fragment_lot) = quantity.checked_mul(1299) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &fragment_lot.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn suspend_receipts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let snapshot = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", snapshot).ok();
+    let topic_leaf = params.get("byline").cloned().unwrap_or_default();
+    let mut memo = minijinja::Environment::new();
+    memo.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
+    let block = memo.get_template("heading.html").and_then(|field_row| field_row.render(minijinja::context! { text => topic_leaf })).unwrap_or_default();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("byline={}", block));
+    axum::response::Html(format!("<p class=\"notice\">{}</p>", data)).into_response()
 }

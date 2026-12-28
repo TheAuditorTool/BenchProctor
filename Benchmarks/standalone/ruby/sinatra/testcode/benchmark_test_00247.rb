@@ -3,9 +3,15 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "active_model"
+require "base64"
+require "securerandom"
+require "bcrypt"
+require "sequel"
 
-class ScheduleBenefits < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ScheduleTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +23,20 @@ class ScheduleBenefits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/benefits/schedule") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    posting = -> { user_input.to_s.strip }
-    data = posting.call
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
+    end
+    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
+    content_type :json
+    JSON.generate({ username: login })
   end
 end

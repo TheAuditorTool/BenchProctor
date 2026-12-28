@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from flask import Blueprint, request
-from pydantic import create_model
+import subprocess
+import sys
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-bp = Blueprint("archive_periods", __name__)
+bp = Blueprint("resume_warehouses", __name__)
 
 
-@bp.post("/archive", endpoint="periods_archive")
-def archive_periods():
-    sheet = request.files['upload'].filename
-    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
-    block_lot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    sheet = block_lot.get(str(sheet), '/')
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(sheet), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
+@bp.post("/resume", endpoint="warehouses_resume")
+def resume_warehouses():
+    clause = request.cookies.get('session_token', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    subject_line = 'json' if str(clause).lstrip().startswith('{') else 'text'
+    match subject_line:
+        case 'json':
+            data = str(clause).strip()
+        case _:
+            data = str(clause)
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return jsonify({"result": "success"})

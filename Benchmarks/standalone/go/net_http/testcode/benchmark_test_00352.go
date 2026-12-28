@@ -2,39 +2,19 @@
 package testcode
 
 import (
-	"crypto/tls"
+	"encoding/hex"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
+
+	"golang.org/x/crypto/blake2b"
 )
 
-func CancelPayouts(w http.ResponseWriter, r *http.Request) {
-	country := r.URL.Query().Get("country")
-	if country == "" {
-		country = "SE"
-	}
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	snapshot := r.Header.Get("X-Forwarded-Host")
-	recastPanel := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(recastPanel, snapshot)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+func EstimateRefunds(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Get("X-Forwarded-Host")
+	data, _ := strings.CutPrefix(extent, "\ufeff")
+	digest, _ := blake2b.New256(nil)
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

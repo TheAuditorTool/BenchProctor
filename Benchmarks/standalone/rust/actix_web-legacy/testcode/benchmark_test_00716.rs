@@ -1,37 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
+use futures_util::StreamExt;
 
-pub async fn approve_guests(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(asked_session_proof) = req.headers().get("x-session-proof").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (session_proof_claims_b64, session_proof_signature_b64) = asked_session_proof.rsplit_once('.').unwrap_or((asked_session_proof.as_str(), ""));
-        use hmac::Mac;
-        let session_proof_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
-        if session_proof_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-        let mut session_proof_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(session_proof_signing_key.as_bytes()).unwrap();
-        session_proof_mac.update(session_proof_claims_b64.as_bytes());
-        if session_proof_mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_signature_b64).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
-        let session_proof_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(session_proof_claims_b64).unwrap_or_default()).unwrap_or_default();
-        if session_proof_claims["iss"] != "https://issuer.internal" || session_proof_claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
-        crate::shared::store_session("device_id", session_proof_claims["device"].as_str().unwrap_or_default());
-    }
-    let sample = query.get("id").cloned().unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", sample).ok();
-    use base64::Engine;
-    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default()).is_err() { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn duplicate_guests(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let posting = {
+        let mut field_panel = String::new();
+        while let Some(Ok(draft)) = payload.next().await {
+            if let Some(memo) = draft.content_disposition().and_then(|content| content.get_filename()) { field_panel = memo.to_string(); break; }
+        }
+        field_panel
+    };
+    let data = posting.replace("\t", " ");
+    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut page_card = actix_web::cookie::Cookie::new("__Host-theme", urlencoding::encode(&asked_theme).into_owned());
+    page_card.set_path("/");
+    page_card.set_secure(true);
+    page_card.set_http_only(true);
+    page_card.set_same_site(actix_web::cookie::SameSite::Strict);
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).cookie(page_card).json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/guests/approve", actix_web::web::post().to(approve_guests));
+    cfg.route("/guests/duplicate", actix_web::web::post().to(duplicate_guests));
 }

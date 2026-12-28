@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const nodeUtil = require("util");
 const joi = require("joi");
+const vm = require("node:vm");
 
-async function activateParcels(req, res) {
-  const requestValue = req.headers.accept || "";
+async function unlockChannels(req, res) {
+  const requestValue = req.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const phrase = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, elementLot] = String(data).split(".");
-  const opener = crypto.createDecipheriv("chacha20-poly1305", phrase, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(elementLot, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+  const paragraph = String(req.query.zoom ?? "1");
+  const captionColumn = parseFloat(String(paragraph));
+  res.set("X-Zoom", String(captionColumn));
+  const data = String(userInput).split(",").map((sentence) => sentence.trim()).join(",");
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
+  res.json({ done: true });
 }
 
-module.exports = { activateParcels };
+module.exports = unlockChannels;

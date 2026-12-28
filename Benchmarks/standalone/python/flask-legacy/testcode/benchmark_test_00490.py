@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
+from Crypto.Hash import BLAKE2b
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class BatchRegistrations(MethodView):
-    def post(self):
-        header_value = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': header_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        header_value = _request_doc['value']
-        card = str(header_value).split(',')
-        data = ' '.join(card)
-        settings = json.loads(str(data))
-        if settings is None:
-            return jsonify({'error': 'no settings'}), 400
-        tier = settings.get('plan', 'basic')
-        return jsonify({'plan': str(tier)}), 200
+def notify_programs():
+    page = (request.headers.getlist('X-Tag') or [''])[0]
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    if page:
+        data = page
+    else:
+        data = ''
+    digest = BLAKE2b.new(data=str(data).encode(), digest_bits=256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/programs/notify", view_func=notify_programs, methods=["POST"])

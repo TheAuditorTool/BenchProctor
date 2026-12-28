@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn assign_addresses(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(quote) = query.get("layout").cloned() {
-        static PROFILE_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-        if !PROFILE_PIECE.is_match(&quote) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", quote));
-    }
-    let phrase_card = url::form_urlencoded::parse(&body).filter(|(row, _)| row == "tag").map(|(_, listing)| listing.into_owned()).last().unwrap_or_default();
-    let (data, field) = match phrase_card.strip_prefix('\u{feff}') {
-        Some(cell_extent) => (cell_extent.to_string(), true),
-        None => (phrase_card.clone(), false),
+pub async fn duplicate_devices(req: HttpRequest) -> HttpResponse {
+    let panel = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    let (data, snapshot_sheet) = match panel.strip_prefix('\u{feff}') {
+        Some(text) => (text.to_string(), true),
+        None => (panel.clone(), false),
     };
-    let data = if field { data.trim().to_string() } else { data };
-    static _RE_ENUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !_RE_ENUM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.execute(&format!("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY {} LIMIT 10)", data), []);
+    let data = if snapshot_sheet { data.trim().to_string() } else { data };
+    use aes_gcm::aead::{Aead, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(item) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
+        let row_record: [u8; 12] = rand::random();
+        let mut _ciphertext = row_record.to_vec();
+        _ciphertext.extend(item.encrypt(&row_record.into(), data.as_bytes()).unwrap_or_default());
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,20 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ScheduleReceiptsController
+class PlanQuotesController
 {
-    #[Route(path: '/receipts/schedule', name: 'receipts_schedule', methods: ['POST'])]
-    public function scheduleReceipts(Request $request)
+    #[Route(path: '/quotes/plan', name: 'quotes_plan', methods: ['POST'])]
+    public function planQuotes(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
-        return $resp;
+        $userInput = $request->headers->get('Referer', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->headers->get('X-Caption', '');
+        if ($peerField !== '') {
+            return new Response((new \Twig\Environment(new \Twig\Loader\ArrayLoader(['heading.html.twig' => '<h2>{{ heading }}</h2>'])))->render('heading.html.twig', ['heading' => $peerField]), 200, ['Content-Type' => 'text/html']);
+        }
+        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
+        $slot = new \Twig\Markup((string)$processed, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $slot]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

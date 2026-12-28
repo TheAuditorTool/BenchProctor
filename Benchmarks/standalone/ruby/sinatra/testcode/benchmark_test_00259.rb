@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "yaml"
+require "dry/schema"
 
-class SplitGrants < Sinatra::Base
+class NotifyCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +17,12 @@ class SplitGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/grants/split") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    YAML.unsafe_load(data)
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    fragment_tile = -> { user_input.to_s.strip }
+    data = fragment_tile.call
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
     JSON.generate({ status: "ok" })
   end

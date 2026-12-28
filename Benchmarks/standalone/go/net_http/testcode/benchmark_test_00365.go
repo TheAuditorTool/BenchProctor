@@ -2,42 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SuspendReservations(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func SplitCarriers(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": text})
+	var data string
+	if len(text) > 0 {
+		data = text
+	} else {
+		data = "default"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	fragmentLot := r.Header.Get("X-Product")
+	if fragmentLot == "" {
+		fragmentLot = "Notebook"
 	}
-	column := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": column})
-	var fields []string
-	for _, field := range strings.Split(column, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
+	var card int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", fragmentLot).Scan(&card)
+	w.Header().Set("X-Product-Count", strconv.FormatInt(card, 10))
+	heading := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
+	rows, err := DB.Query(heading)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

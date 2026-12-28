@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ReserveWarrantiesController
+class PinListingsController
 {
-    public function __invoke(Request $request)
+    public function pinListings(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $segment = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
-        $rows = DB::table('users')->whereRaw($segment . str_replace($segment, $segment . $segment, (string)$data) . $segment . ' = 1')->get();
-        return response()->json(['rows' => $rows], 200);
+        $userInput = $request->header('User-Agent', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $quantities = array_map('intval', explode(',', (string) $data));
+        if (count($quantities) > 1000 || min($quantities) < 0 || max($quantities) > 10000) { return response()->json(['error' => 'quantity out of range'], 400); }
+        $orderTotal = (int) (array_sum($quantities) * 1999);
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

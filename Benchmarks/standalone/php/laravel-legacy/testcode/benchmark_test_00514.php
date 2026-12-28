@@ -3,21 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ArchiveRatingsController
+class TransferDepartmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = array_values(array_filter([$userInput, null], fn ($caption) => $caption !== null))[0];
-        $peerField = (string) $request->header('X-Scale', '1');
-        $peerProcessed = (float)$peerField;
-        session(['last_scale' => $peerProcessed]);
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($paragraph) => $paragraph !== null))[0];
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, (string)$data);
+        $stored = password_hash(base64_encode(hash_final($passwordCtx, true)), PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

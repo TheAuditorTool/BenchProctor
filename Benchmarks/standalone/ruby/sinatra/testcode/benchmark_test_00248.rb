@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "erb"
+require "jwt"
 
-class PinVenues < Sinatra::Base
+class ArchiveShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +19,11 @@ class PinVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/venues/pin" do
-    user_input = params[:field].to_s
+  post "/shipments/archive" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
-    if doc.internal_subset
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
-    content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    claims, = JWT.decode(data.to_s, nil, false)
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

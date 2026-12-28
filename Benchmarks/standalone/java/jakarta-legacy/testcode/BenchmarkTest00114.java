@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00114 {
 
@@ -33,23 +34,23 @@ public class BenchmarkTest00114 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/contracts/schedule")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateGuests(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(row);
-        java.util.Map<String, String> pageSlip = java.util.Map.of("value", row);
-        String data = pageSlip.getOrDefault("value", "");
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String piece = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Theme", piece);
+    public Response scheduleContracts(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        class GazetteRecord {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String textBatch;
+            GazetteRecord(String textBatch) { this.textBatch = textBatch; }
         }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+        javax.validation.Validator excerpt = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!excerpt.validate(new GazetteRecord(phrase)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + phrase + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

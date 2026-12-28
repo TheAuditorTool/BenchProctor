@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
+import base64
+import json
 import os
-from django.http import FileResponse
-from urllib.parse import unquote
-from app_runtime import db
+import jwt
+from marshmallow import Schema, fields
 
 
-class SubmitVisits(View):
-    def post(self, request, path_param):
-        requested = request.GET.get('visibility', 'own')
-        if requested == 'all' and request.session.get('role') != 'admin':
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        request.session['visibility'] = requested
-        path_value = path_param
-        data = unquote(path_value)
-        record_id = int(str(data))
-        record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return JsonResponse({'error': 'not found'}, status=404)
-        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+class PauseCarts(View):
+    def post(self, request):
+        requested = request.GET.get('device_token', '')
+        if requested:
+            panel = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+            with open('/etc/app/keys/' + panel + '.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            request.session['device_token'] = requested
+        notice_tile = request.body.decode('utf-8')
+        notice_tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice_tile})['value']
+        data = '%s' % (notice_tile,)
+        header_b64, payload_b64, signature_b64 = str(data).split('.')
+        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+        return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

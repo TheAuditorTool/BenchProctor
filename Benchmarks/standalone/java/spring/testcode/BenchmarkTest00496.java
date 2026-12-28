@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,19 +28,19 @@ public class BenchmarkTest00496 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00496.class);
-
-    @PostMapping(value = {"/proposals/show", "/proposals/show/"}, consumes = "multipart/form-data")
-    public void showProposals(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(row);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(row)); }
-        catch (NumberFormatException e) { data = row; }
-        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/terms/publish", "/terms/publish/"})
+    public void publishTerms(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        java.util.List<String> textStrip = new java.util.ArrayList<>();
+        for (String extent : chunk.split(",")) { textStrip.add(extent.trim()); }
+        String data = String.join(",", textStrip);
+        org.owasp.html.PolicyFactory entry = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String topic = entry.sanitize(data);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(topic);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

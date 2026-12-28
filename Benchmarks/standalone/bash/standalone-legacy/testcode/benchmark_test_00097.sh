@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_fleets() {
-  user_input="`cat /dev/stdin`"
+rank_events() {
+  user_input="${PATH_INFO#/}"
   data=""
-  IFS="," read -r -d '' -a column < <(printf '%s' "${user_input}") || true
-  for paragraph_leaf in "${column[@]}"; do data+="${data:+,}${paragraph_leaf}"; done
-  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  curl -s --max-time 10 -- "$data"
+  while IFS= read -r row || [ -n "$row" ]; do if [ -n "$row" ]; then data+="$row"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  echo "`date -u +%FT%TZ`" "user action: $data" >&2
 }
 
-reserve_fleets "$@"
+rank_events "$@"

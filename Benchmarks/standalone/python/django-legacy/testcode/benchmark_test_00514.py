@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
+import ldap
+import jsonschema
+import json
 import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
 
 
-def tally_contracts(request):
-    extent = request.META.get('HTTP_ORIGIN', '')
-    content_batch = {'value': extent}
-    data = content_batch.get('value', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    chunk = os.urandom(8)
-    ciphertext = chunk + DES3.new(key[:24], DES3.MODE_CBC, iv=chunk).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def track_portfolios(request, path_param):
+    note = path_param
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    try:
+        data = json.loads(note).get('value', note)
+    except (json.JSONDecodeError, AttributeError):
+        data = note
+    requested = request.GET.get('offset', '0')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True, "offset": requested})

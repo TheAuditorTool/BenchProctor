@@ -2,30 +2,39 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"encoding/json"
+	"log"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CloseWorkorders(c *gin.Context) {
-	column := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(column)
-	panelPiece := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(panelPiece, r) {
-			return -1
-		}
-		return r
-	}, column)
-	clause := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", clause)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
+type LockWorkordersHandler struct{}
 
-func registerCloseWorkorders(r gin.IRouter) {
-	r.Group("/workorders").POST("/close", CloseWorkorders)
+func (LockWorkordersHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = jwt.MapClaims{"value": graphqlVar}
+	var data string
+	switch slot := strings.TrimSpace(graphqlVar); {
+	case slot == "":
+		data = ""
+	case len(slot) > 65536:
+		data = slot[:65536]
+	default:
+		data = slot
+	}
+	sentenceStack := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !sentenceStack.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

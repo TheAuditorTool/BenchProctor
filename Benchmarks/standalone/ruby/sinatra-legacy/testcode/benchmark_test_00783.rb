@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/http"
+require "erb"
+require "open-uri"
 
-class MergeProjects < Sinatra::Base
+class ReviewSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +19,13 @@ class MergeProjects < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/projects/merge" do
+  post "/" do
     user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    sentence = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    sentence_sheet = sentence.fetch(data.to_s, "https://api.intra.net/health")
-    uri = URI(sentence_sheet.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    data = user_input.to_s[0, 1_048_576]
+    block = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(block, redirect: false).read
     content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+    JSON.generate({ status: "ok" })
   end
 end

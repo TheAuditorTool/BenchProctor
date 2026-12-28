@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
 import * as fs from "fs";
+import * as crypto from "crypto";
 import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -19,22 +19,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("shipments")
+@Controller("batches")
 @UseFilters(FailureFilter)
-export class CancelShipmentsController {
-  @Post("cancel")
-  async cancelShipments(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelShipments"])).rows[0]?.value ?? "");
+export class NotifyBatchesController {
+  @Post("notify")
+  async notifyBatches(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyBatches"])).rows[0]?.value ?? "");
     const data = nodeUtil.format("%s", userInput);
-    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const quote = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.select("//user[name='" + data + "']", quote);
-    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const detailSheet = crypto.createHash("sha256").update(keyMaterial).digest();
+    const streamIv = crypto.randomBytes(12);
+    const extentPanel = crypto.createCipheriv("aes-256-gcm", detailSheet, streamIv);
+    stream.pipeline(stream.Readable.from([String(data)]), extentPanel, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, extentPanel.getAuthTag()])); });
+    return { created: true };
   }
 
-  @Post("cancel/draft")
-  async storeCancelShipments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelShipments", String(draft ?? "")]);
+  @Post("notify/draft")
+  async storeNotifyBatches(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyBatches", String(draft ?? "")]);
     return { saved: true };
   }
 }

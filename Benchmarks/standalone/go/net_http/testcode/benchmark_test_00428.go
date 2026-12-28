@@ -2,35 +2,22 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
+	"database/sql"
+	"errors"
 	"net/http"
-	"os"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RestoreParcelsHandler struct{}
-
-func (RestoreParcelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	record := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": record})
-	data := fmt.Sprintf("%.65536s", record)
-	entryCard := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !entryCard[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+func PrioritizeAccounts(w http.ResponseWriter, r *http.Request) {
+	outlineUnit := r.Header.Values("X-Tag")
+	var noteCard string
+	if len(outlineUnit) > 0 {
+		noteCard = outlineUnit[0]
+	}
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", noteCard).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	tile := "/var/app/data/" + data
-	reportFile, err := os.Open(tile)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerRestoreParcels(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /parcels/restore/{id}", RestoreParcelsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,20 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.shortcuts import redirect
-from marshmallow import Schema, fields
+from django.contrib.auth.models import User
+from pydantic import create_model
 
 
-def confirm_itineraries(request):
-    row = request.META.get('HTTP_AUTHORIZATION', '')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    note_column = {'value': '', 'mode': 'plain'} | {'value': row}
-    data = note_column['value']
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(tile) <= 32 for tile in data):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    return redirect(str(data))
-
-
-urlpatterns = [
-    path("itineraries/confirm", confirm_itineraries, name="itineraries-confirm"),
-]
+def batch_jobs(request):
+    memo = request.body.decode('utf-8')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = str(memo)[:1048576]
+    notice_page = User.objects.filter(username=str(data)).first()
+    content = notice_page.email.lower()
+    return JsonResponse({'contact': content}, status=200)

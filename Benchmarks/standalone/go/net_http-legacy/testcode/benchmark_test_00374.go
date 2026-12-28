@@ -2,41 +2,64 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"encoding/json"
 	"io/ioutil"
 	"net/http"
 	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func ScheduleRegistrations(w http.ResponseWriter, r *http.Request) {
+func ReconcilePayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	posting := r.URL.Query().Get("theme")
+	if posting == "" {
+		posting = "classic"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	paragraphLot := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !paragraphLot.MatchString(posting) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	quote := reqBody.Payload
-	_ = validator.New().Var(quote, "omitempty")
-	data := acceptForm(submissionForm{payload: quote, size: len(quote)})
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(posting) + ">; rel=\"self\"")
+	notice := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(notice, "omitempty")
+	paragraph := strings.Split(notice, ",")
+	for i, field := range paragraph {
+		paragraph[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(paragraph, ",")
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerScheduleRegistrations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/registrations/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleRegistrations(w, r) })
+func registerReconcilePayments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/payments/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcilePayments(w, r) })
 }

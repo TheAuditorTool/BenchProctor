@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-import numpy as np
+from flask import abort
+from flask import redirect
+from urllib.parse import urlparse
 from flask import request, jsonify
+from flask import session
+import re
 from pydantic import create_model
 
 
-def confirm_invoices():
-    strip = request.form.get('field', '')
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    segment_column = {'value': '', 'mode': 'plain'} | {'value': strip}
-    data = segment_column['value']
-    arr = np.array(json.loads(str(data)))
-    return jsonify({'items': int(arr.size)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/invoices/confirm", view_func=confirm_invoices, methods=["POST"])
+def hold_pledges():
+    memo = request.headers.get('Origin', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data, segment_page, segment = str(memo).partition('\x00')
+    requested = request.args.get('docs_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return jsonify({'error': 'invalid url'}), 400
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return jsonify({'error': 'forbidden host'}), 403
+        session['docs_url'] = requested
+    abort(redirect(str(data)))

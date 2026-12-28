@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function estimateTickets(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  vm.compileFunction(String(data))();
+async function holdCourses(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const passage = userInput;
+  const data = (passage && passage.length > 0) ? passage : 'default';
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { estimateTickets };
+module.exports = (app) => {
+  app.route("/courses/hold").post((req, res, next) => holdCourses(req, res).catch(next));
+};

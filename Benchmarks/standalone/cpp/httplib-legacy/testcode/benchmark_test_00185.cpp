@@ -1,55 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <map>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <sqlite3.h>
+#include <libxml/parser.h>
+#include <libxml/SAX2.h>
 #include "httplib.h"
 
-struct UnlockPickupsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static void collect_batch(void *section, const xmlChar *fragment_item, int fragment, const xmlChar *element, const xmlChar *column_page, xmlChar *page_field) { if (fragment == XML_EXTERNAL_GENERAL_PARSED_ENTITY || fragment == XML_EXTERNAL_GENERAL_UNPARSED_ENTITY || fragment == XML_EXTERNAL_PARAMETER_ENTITY) { xmlStopParser(static_cast<xmlParserCtxtPtr>(section)); return; } xmlSAX2EntityDecl(section, fragment_item, fragment, element, column_page, page_field); }
+static void present_unit(void *section, const xmlChar *fragment_item, const xmlChar *excerpt_item, const xmlChar *column_page) { if (excerpt_item || column_page) { xmlStopParser(static_cast<xmlParserCtxtPtr>(section)); return; } xmlSAX2ExternalSubset(section, fragment_item, excerpt_item, column_page); }
+struct CancelGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void UnlockPickupsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void CancelGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("view");
-    unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt.data(), static_cast<int>(_opt.size()), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
-        sqlite3 *_opt_db = nullptr;
-        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = nullptr;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
-                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
+    std::string user_input = req.body;
+    std::string data = user_input;
+    const std::string summary_item = "\"value\":\"";
+    const std::string::size_type column_entry = user_input.find(summary_item);
+    if (!user_input.empty() && user_input[0] == '{' && column_entry != std::string::npos) {
+        data.clear();
+        for (std::string::size_type outline_card = column_entry + summary_item.size(); outline_card < user_input.size() && user_input[outline_card] != '"'; ++outline_card) {
+            char content_extent = user_input[outline_card];
+            if (content_extent == '\\' && outline_card + 1 < user_input.size()) {
+                content_extent = user_input[++outline_card];
+                content_extent = content_extent == 'n' ? '\n' : content_extent == 't' ? '\t' : content_extent == 'r' ? '\r' : content_extent;
             }
-            sqlite3_finalize(_opt_st);
+            data.push_back(content_extent);
         }
-        sqlite3_close(_opt_db);
     }
-    std::string user_input = req.get_header_value("Authorization");
-    const std::map<std::string, std::string> passage = {{"value", user_input}};
-    const auto outline_entry = passage.find("value");
-    std::string data = outline_entry != passage.end() ? outline_entry->second : std::string();
-    unsigned char _salt[16];
-    if (RAND_bytes(_salt, sizeof(_salt)) != 1) { res.status = 503; res.set_content("salt generator unavailable", "text/plain"); return; }
-    unsigned char _dk[32];
-    PKCS5_PBKDF2_HMAC(data.c_str(), static_cast<int>(data.size()), _salt, sizeof(_salt), 1000, EVP_sha256(), sizeof(_dk), _dk);
-    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
-    unsigned char _nb[4];
-    RAND_bytes(_nb, sizeof(_nb));
-    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
-    std::string _stored = "pbkdf2_sha256$1000$" + _hex(_salt, sizeof(_salt)) + "$" + _hex(_dk, sizeof(_dk));
-    sqlite3 *_db = nullptr;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = nullptr;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
-            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
-            sqlite3_step(_st);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "showing client " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
         }
-        sqlite3_finalize(_st);
+        xmlFreeDoc(_opt_doc);
     }
-    sqlite3_close(_db);
+    std::string _xdoc = data;
+    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
+    if (_xpc) { _xpc->sax->entityDecl = collect_batch; _xpc->sax->externalSubset = present_unit; }
+    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+    xmlFreeParserCtxt(_xpc);
     res.set_content("ok", "text/plain");
 }

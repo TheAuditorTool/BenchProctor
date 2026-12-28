@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class ApproveMenusController < ApplicationController
+class RestoreCollectionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,18 +12,17 @@ class ApproveMenusController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_menus
-    user_input = cookies[:session_token].to_s
+  def restore_collections
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    render html: ("<div>" + data + "</div>").html_safe
+    phrase_lot = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case phrase_lot
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies[:theme] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies["__Secure-session"] = { value: data, secure: true, httponly: true, same_site: :strict }
+    render json: { status: "ok" }
   end
 end

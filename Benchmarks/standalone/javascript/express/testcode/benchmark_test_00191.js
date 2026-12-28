@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const joi = require("joi");
 
-async function transferInstallments(req, res) {
-  const userInput = req.params.id || "";
-  const trim = (v) => String(v).trim();
-  const data = trim(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function createSubscriptions(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = Buffer.from(userInput, "base64").toString();
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
   res.json({ done: true });
 }
 
-module.exports = { transferInstallments };
+module.exports = { createSubscriptions };

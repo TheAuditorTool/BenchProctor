@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/leases")
+@RequestMapping("/timesheets")
 @Validated
 public class BenchmarkTest00395 {
     @InitBinder
@@ -29,12 +29,21 @@ public class BenchmarkTest00395 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/summarize", name = "leases.summarize")
-    public void summarizeLeases(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = sessionToken != null ? sessionToken : "";
-        String data = String.format("%.65536s", memo);
-        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @PostMapping(value = "/finalize", name = "timesheets.finalize", consumes = "text/plain")
+    public void finalizeTimesheets(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        java.util.Map<String, String> partItem = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        partItem.putAll(java.util.Map.of("value", sheet));
+        String data = partItem.get("value");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher content = new org.bouncycastle.crypto.engines.RC4Engine();
+        content.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        content.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

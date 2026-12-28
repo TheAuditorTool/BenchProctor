@@ -2,39 +2,32 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"os/exec"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func RestoreTrainings(c *gin.Context) {
-	item := c.Request.Header.Values("X-Tag")
-	var memoUnit string
-	if len(item) > 0 {
-		memoUnit = item[0]
+type DuplicateDiscountsHandler struct{}
+
+func (DuplicateDiscountsHandler) handle(c *gin.Context) {
+	phrase := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(phrase)
+	data := phrase
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	_ = (&yaml.Node{}).Encode(memoUnit)
-	data := fmt.Sprintf("%.65536s", memoUnit)
-	sentence := c.DefaultQuery("sort", "created")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(sentence) {
-		c.String(http.StatusBadRequest, "invalid option")
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	c.Header("X-Sort", sentence)
-	sheet := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !sheet.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", output)
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

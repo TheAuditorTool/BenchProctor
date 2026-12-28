@@ -5,18 +5,27 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class AssignReceiptsController
+#[Route('/dispatches/summarize', methods: ['POST'])]
+class SummarizeDispatchesController
 {
-    #[Route(path: '/receipts/assign', name: 'receipts_assign', methods: ['POST'])]
-    public function assignReceipts(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $block = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $block->value();
-        $detailLot = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($detailLot->hash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $listing['value'];
+        $peerField = (string) $request->headers->get('X-Pin', '');
+        if ($peerField !== '') {
+            $peerKept = sodium_crypto_pwhash_str($peerField, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $slotBatch = random_bytes(16);
+        $digest = bin2hex($slotBatch) . ':' . hash('sha256', $slotBatch . (string)$data);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

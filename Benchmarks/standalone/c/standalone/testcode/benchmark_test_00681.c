@@ -6,27 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <fcntl.h>
+#include <regex.h>
 
-void suspend_menus(int argc, char **argv)
+void finalize_listings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page=%d\n", _opt_rows);
-    struct { int id; int flags; } _rec = { 0, 0 };
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *page = fopen("/etc/app/config", "r");
+    if (page != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), page) == NULL) user_input_buf[0] = '\0';
+        fclose(page);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    regex_t field_record;
+    const char *item_panel = "config";
+    if (regcomp(&field_record, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&field_record, data, 0, NULL, 0) == 0) item_panel = data;
+        regfree(&field_record);
+    }
+    char topic_stack[512];
+    snprintf(topic_stack, sizeof(topic_stack), "/var/app/data/%s", item_panel);
+    int _fd = open(topic_stack, O_RDONLY);
+    if (_fd >= 0) close(_fd);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_listings(argc, argv);
+    return 0;
 }

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from app_runtime import db_conn
+import shutil
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def publish_reservations():
-    entry = request.form.get('field', '')
-    data = ' '.join(str(entry).split())
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+bp = Blueprint("unlock_facilities", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/reservations/publish", view_func=publish_reservations, methods=["POST"])
+@bp.post("/facilities/unlock")
+def unlock_facilities():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = '%s' % str(user_id)
+    sample = shutil.which(str(data))
+    name = sample.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200

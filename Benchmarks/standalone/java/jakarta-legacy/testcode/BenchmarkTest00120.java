@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/seasons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00120 {
+    private static class FolioBlock {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public FolioBlock() {}
+        public FolioBlock(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -36,20 +41,24 @@ public class BenchmarkTest00120 {
     }
 
     @POST
-    @Path("/restore")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreSeasons(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String part = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(part);
-        String data = part.substring(0, Math.min(part.length(), 1048576));
-        String itemPage;
-        try (java.util.Scanner section = new java.util.Scanner(data)) {
-            itemPage = section.findInLine("TCK-[0-9]{6}");
+    public Response closeClinics(@Valid FolioBlock req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        String data;
+        switch (summary.isEmpty() ? '\0' : summary.charAt(0)) {
+            case '\uFEFF': data = summary.substring(1); break;
+            case ' ': case '\t': data = summary.strip(); break;
+            default: data = summary; break;
         }
-        if (itemPage == null) { return Response.status(400).entity("no ticket reference").build(); }
-        String cell = itemPage.substring(4);
-        response.setHeader("X-Ticket-Number", cell);
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException storeException) { return Response.status(400).build(); }
+        int partField = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int chunkCount = partField;
+        byte[] spoolBuffer = new byte[chunkCount * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

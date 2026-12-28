@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import Ajv from "ajv";
 
-export const duplicateBranches = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.cookies?.session_token as string) || "";
-  const [data] = String(userInput).split(',');
-  childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
+export const priceMilestones = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const heading = String(req.query.ratio ?? "0.5");
+  const pageLine = parseFloat(String(heading));
+  res.set("X-Ratio", String(pageLine));
+  const data = `${userInput}`;
+  const cellPanel = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  req.session.data = String(cellPanel);
   res.json({ accepted: true });
 }

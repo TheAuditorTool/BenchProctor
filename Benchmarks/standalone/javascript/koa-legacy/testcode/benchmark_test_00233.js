@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const confirmArticles = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmArticles"])).rows[0]?.value ?? "");
-  const element = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
-  let remarkField = "";
-  try { const sample = new URL(String(element)); remarkField = sample.protocol + "//" + sample.hostname + ":" + (sample.port || (sample.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(remarkField)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Docs", element);
-  const [data] = String(userInput).split(',');
-  const axios = require("axios");
-  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+const splitPatients = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const regionParam = String(ctx.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((tile) => fs.readFileSync(path.join("/etc/app/tls/certs", tile))) }) });
+  function assembleItem(blockBatch) { return String(blockBatch).normalize("NFC"); }
+  const data = assembleItem(userInput);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-const storeConfirmArticles = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmArticles", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { confirmArticles, storeConfirmArticles };
+module.exports = { splitPatients };

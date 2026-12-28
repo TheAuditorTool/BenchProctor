@@ -2,40 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type TransferInstallmentsHandler struct{}
-
-func (TransferInstallmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SettleShipments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt := r.Host
-	_ = jwt.MapClaims{"value": excerpt}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	noteColumn, err := aes.NewCipher(keyHash[:])
-	if err != nil {
+	quote := r.Header.Get("X-Region")
+	if quote == "" {
+		quote = "emea"
+	}
+	sampleEntry := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !sampleEntry.MatchString(quote) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?region=" + url.QueryEscape(quote) + ">; rel=\"self\"")
+	field := r.Header.Get("Accept")
+	_ = jwt.MapClaims{"value": field}
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", field)
+	data := relayBuilder.String()
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	item := aes.BlockSize - len(excerpt)%aes.BlockSize
-	panel := append([]byte(excerpt), bytes.Repeat([]byte{byte(item)}, item)...)
-	cipherOut := make([]byte, len(panel))
-	for cell := 0; cell < len(panel); cell += aes.BlockSize {
-		noteColumn.Encrypt(cipherOut[cell:cell+aes.BlockSize], panel[cell:cell+aes.BlockSize])
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerTransferInstallments(serveMux *http.ServeMux) {
-	serveMux.Handle("/installments/transfer", TransferInstallmentsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

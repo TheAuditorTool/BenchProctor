@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/wishlists")
 @Validated
 public class BenchmarkTest00532 {
     @InitBinder
@@ -28,21 +29,18 @@ public class BenchmarkTest00532 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String convertItem(String v) { return v.strip(); }
+    private static String deliverLeaf(String v) { return v.strip(); }
 
-    @GetMapping("/orders/list")
-    public void listOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = userAgent != null ? userAgent : "";
-        String data = convertItem(summary);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] topicPage = new byte[12]; new java.security.SecureRandom().nextBytes(topicPage);
-        org.bouncycastle.crypto.modes.GCMModeCipher topic = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        topic.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, topicPage));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[topic.getOutputSize(plain.length)];
-        int listing = topic.processBytes(plain, 0, plain.length, sealed, 0);
-        topic.doFinal(sealed, listing);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    @PostMapping(value = "/plan", name = "wishlists.plan", consumes = "text/plain")
+    public void planWishlists(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = rawBody != null ? rawBody : "";
+        String data = deliverLeaf(posting);
+        java.util.Map<String, Object> detailGroup = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (detailGroup == null) {
+            detailGroup = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", detailGroup);
+        }
+        detailGroup.putAll(java.util.Map.of("displayName", data));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

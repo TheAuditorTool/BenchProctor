@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as joi from "joi";
+import * as zod from "zod";
+import { Script } from "node:vm";
 
-const holdPeriods = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const part = path.resolve("/var/app/data", data);
-  if (!part.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const fileContent = fs.readFileSync(part, "utf8");
-  res.send(fileContent);
+export const reserveInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (loadCause) { data = userInput; }
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const excerptLeaf = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  new Script(String(excerptLeaf)).runInNewContext({ Math });
+  res.json({ accepted: true });
 }
-
-export default holdPeriods;

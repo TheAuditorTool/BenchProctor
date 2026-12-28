@@ -6,33 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <zlib.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/blowfish.h>
 
-void reserve_facilities(int argc, char **argv)
+void suspend_installments(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    int _mlen = (int)strnlen(data, 512);
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    BF_KEY tile;
-    BF_set_key(&tile, 16, _key);
-    unsigned char element_column[520];
-    memcpy(element_column, data, (size_t)_mlen);
-    int _coutl = _mlen + (8 - _mlen % 8);
-    memset(element_column + _mlen, 8 - _mlen % 8, (size_t)(_coutl - _mlen));
-    unsigned char _cout[520];
-    fwrite(_civ, 1, sizeof(_civ), stdout);
-    BF_cbc_encrypt(element_column, _cout, _coutl, &tile, _civ, BF_ENCRYPT);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
+    }
+    unsigned char _digest[32];
+    size_t cell = 0;
+    if (!EVP_Q_digest(NULL, "SHA3-256", NULL, data, strlen(data), _digest, &cell)) return;
+    for (unsigned int _i = 0; _i < cell; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    suspend_installments(argc, argv);
+    return 0;
 }

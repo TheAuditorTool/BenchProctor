@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import lxml.html
-import markdown
-import bleach
-from flask import request, jsonify
-from flask import session
-import re
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ActivateVendors(MethodView):
-    def post(self):
-        requested = request.args.get('sort', '')
-        if requested:
-            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-                return jsonify({'error': 'forbidden'}), 400
-            session['sort'] = requested
-        column_item = request.authorization.username if request.authorization else ''
-        column_item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column_item})['value']
-        def rework_extent(phrase):
-            return phrase.strip()
-        data = rework_extent(column_item)
-        data = bleach.clean(markdown.markdown(data))
-        fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-        return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+bp = Blueprint("create_segments", __name__)
+
+
+@bp.post("/create", endpoint="segments_create")
+def create_segments():
+    chunk = request.headers.get('X-Forwarded-For', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    data = '%s' % (chunk,)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class RestoreVouchersController < ApplicationController
+class ListInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +13,13 @@ class RestoreVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_vouchers
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    record = ->(outline_slip) { outline_slip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = record.call(user_input)
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
-    render json: { digest: digest }
+  def list_installments
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.headers["X-Tag"] || "general").to_s
+    system("logger", "-t", "tag", "--", peer_field_value)
+    system("echo " + data)
+    render json: { status: "ok" }
   end
 end

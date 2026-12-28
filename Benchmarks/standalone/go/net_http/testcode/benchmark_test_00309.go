@@ -3,28 +3,22 @@ package testcode
 
 import (
 	"net/http"
-	"os/exec"
-	"regexp"
+	"net/url"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreDonations(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	field := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !field.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+func ApproveLeases(w http.ResponseWriter, r *http.Request) {
+	memo := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(memo)
+	textSlip := strings.NewReplacer("\x00", "").Replace
+	data := textSlip(memo)
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
-}
-
-func registerRestoreDonations(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /donations/restore", func(w http.ResponseWriter, r *http.Request) { RestoreDonations(w, r) })
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

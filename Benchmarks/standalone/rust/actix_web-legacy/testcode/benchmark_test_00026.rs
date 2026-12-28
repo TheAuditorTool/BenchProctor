@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn unlock_orders(req: HttpRequest) -> HttpResponse {
-    let topic = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, content_line) = match topic.strip_prefix('\u{feff}') {
-        Some(sample) => (sample.to_string(), true),
-        None => (topic.clone(), false),
-    };
-    let data = if content_line { data.trim().to_string() } else { data };
-    let _cookie = actix_web::cookie::Cookie::build("__Host-session", data.clone()).secure(true).http_only(true).same_site(actix_web::cookie::SameSite::Strict).path("/").finish();
-    HttpResponse::Ok().cookie(_cookie).json(serde_json::json!({"stored": true}))
+pub async fn duplicate_workorders(req: HttpRequest) -> HttpResponse {
+    let outline = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    struct LedgerPage { value: String }
+    let LedgerPage { value: data } = LedgerPage { value: outline.clone() };
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
+    if redis::cmd("SET").arg("partner_note").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

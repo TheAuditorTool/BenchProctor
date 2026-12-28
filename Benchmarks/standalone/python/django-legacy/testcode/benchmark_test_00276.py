@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+import ldap3
 import os
-import hashlib
-import hmac
-import base64
-import pickle
-import jsonschema
+import re
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-class RateLessons(View):
-    def post(self, request):
-        tile = request.POST.get('multipart_field', '')
-        _request_doc = {'value': tile}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        tile = _request_doc['value']
-        strip_entry = []
-        for sample in str(tile).split(','):
-            strip_entry.append(sample.strip())
-        data = ','.join(strip_entry)
-        topic = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-        if not topic:
-            return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-        data, _, memo = str(data).rpartition('.')
-        passage_batch = base64.urlsafe_b64encode(hmac.new(topic.encode(), data.encode(), hashlib.sha256).digest())
-        if not data or not hmac.compare_digest(memo.encode(), passage_batch):
-            return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-        pickle.loads(base64.b64decode(data))
-        return JsonResponse({"saved": True})
+def create_contacts(request):
+    requested = request.GET.get('page', '')
+    if requested:
+        try:
+            Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(requested)})
+        except ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        request.session['page'] = requested
+    heading = request.GET.get('id', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    detail_stack = 'json' if str(heading).lstrip().startswith('{') else 'text'
+    match detail_stack:
+        case 'json':
+            data = str(heading).strip()
+        case _:
+            data = str(heading)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True})

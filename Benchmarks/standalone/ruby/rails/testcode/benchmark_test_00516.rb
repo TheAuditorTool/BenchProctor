@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
 
-class SplitFleetsController < ApplicationController
+class HoldPartnersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,18 @@ class SplitFleetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_fleets
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    segment = Float(data, exception: false).to_s
-    Rails.logger.info("Action: " + segment)
+  def hold_partners
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    clause = lambda do |block_card|
+      block_card.to_s.strip
+    end
+    data = clause.call(user_input)
+    peer_field_value = (request.headers["X-Scale"] || "1").to_s
+    content = Float(peer_field_value, exception: false).to_s
+    session[:last_scale] = content
+    topic = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    Rails.logger.info("Action: " + topic)
     render json: { status: "ok" }
   end
 end

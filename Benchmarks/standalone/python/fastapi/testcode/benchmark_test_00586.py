@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import urllib.parse
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/reopen")
-async def reopen_packages(request: Request):
-    row = getattr((await request.form()).get('upload'), 'filename', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    data = '%s' % str(row)
-    token = '%064x' % random.SystemRandom().getrandbits(256)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/pledges/schedule")
+async def schedule_pledges(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    chunk = []
+    for card_lot in str(raw_body).split(','):
+        chunk.append(card_lot.strip())
+    data = ','.join(chunk)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})

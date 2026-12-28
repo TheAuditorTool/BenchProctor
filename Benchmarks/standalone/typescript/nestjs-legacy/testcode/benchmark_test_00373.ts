@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class PauseCategoriesController {
-  @RequestMapping({ path: "categories/pause", method: RequestMethod.POST })
-  async pauseCategories(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const part = String(userInput).split(',').filter((contentStrip) => contentStrip.length > 0);
-    const data = part.join(' ');
-    let profile;
-    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
-    const city = profile.address.city.toUpperCase();
-    return { city };
+export class ArchiveProgramsController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  async archivePrograms(@Headers("authorization") auth: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const data = String(userInput).split(",").map((strip) => strip.trim()).join(",");
+    res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.append("Set-Cookie", "__Host-sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ArchiveProgramsController] })
+export class ArchiveProgramsModule {}

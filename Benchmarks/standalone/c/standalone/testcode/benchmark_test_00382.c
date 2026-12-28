@@ -6,35 +6,46 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-void duplicate_accounts(int argc, char **argv)
+static const char *arrange_column(const char *record) { while (*record == ' ') record++; return record; }
+
+void settle_rewards(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t _sl = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, _sl);
-    data[_sl] = '\0';
-    regex_t _re;
-    const char *paragraph = "api.internal.svc";
-    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) paragraph = data;
-        regfree(&_re);
-    }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(paragraph, "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    const char *(*page_column)(const char *) = arrange_column;
+    const char *data = page_column(user_input);
+    int _mlen = (int)strnlen(data, 512);
+    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
+    if (_kf == NULL) return;
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
+    fclose(_kf);
+    if (_recipient == NULL) return;
+    unsigned char _wrapped[1024];
+    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
+    unsigned char *_wrapped_at = _wrapped;
+    int _wrapped_len = 0;
+    unsigned char _eiv[12];
+    unsigned char piece[16];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int outline_block = EVP_SealInit(_ctx, EVP_aes_256_gcm(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, _finl = 0;
+    if (outline_block == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, piece) == 1) _coutl += _finl;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
+    fwrite(_eiv, 1, sizeof(_eiv), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    fwrite(piece, 1, sizeof(piece), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    settle_rewards(argc, argv);
+    return 0;
 }

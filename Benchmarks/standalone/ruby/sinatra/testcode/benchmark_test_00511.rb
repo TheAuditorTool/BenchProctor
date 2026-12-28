@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
 
-class ApproveSubscriptions < Sinatra::Base
+class ExtendVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,13 @@ class ApproveSubscriptions < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.cookies["session_token"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    peer_field_value = (params[:note] || "none").to_s
-    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
-    File.write("/var/app/exports/notes.csv", CSV.generate_line([peer_field_value]), mode: "a")
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
+    data = format("%<value>s", value: user_input)
+    summary = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    topic_panel = summary.fetch(data.to_s, "/")
+    response.redirect(topic_panel, 303)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok" })
   end
 end

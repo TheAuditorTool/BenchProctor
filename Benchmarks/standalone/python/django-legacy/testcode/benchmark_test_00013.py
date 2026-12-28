@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+from django.http import HttpResponse
+from urllib.parse import urlparse
 import re
+import jsonschema
+import contextvars
 
 
-def cancel_credits(request):
-    requested = request.GET.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    paragraph = request.META.get('HTTP_USER_AGENT', '')
-    data = [title_lot for title_lot in [paragraph, None] if title_lot is not None][0]
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True, "order_by": requested})
+theme_part: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
-
-urlpatterns = [
-    path("credits/cancel", cancel_credits, name="credits-cancel"),
-]
+def activate_jobs(request):
+    field = request.POST.get('multipart_field', '')
+    extent_record = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(extent_record)
+    field = extent_record['value']
+    theme_part.set(field)
+    data = theme_part.get()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
+    return resp

@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function prioritizePrograms(req, res) {
-  const requestValue = req.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const segment = String(req.query.tool ?? "date");
-  if (!["ls", "cat", "date", "whoami"].includes(segment)) { res.status(403).json({error:'forbidden'}); return; }
-  res.set("X-Tool", segment);
-  const cardBlock = String(userInput).split(',').filter((outline) => outline.length > 0);
-  const data = cardBlock.join(' ');
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function unlockSurveys(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const detail = String(userInput);
+  let data;
+  switch (detail.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = detail.normalize('NFC'); break;
+    default: data = detail; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const slotColumn = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", slotColumn, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
 
-module.exports = (app) => {
-  app.route("/programs/prioritize/:id").post(prioritizePrograms);
-};
+module.exports = { unlockSurveys };

@@ -5,17 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TallyPaymentsController
+class CloseInstallmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $listing = [];
-        foreach (explode(',', (string) $userInput) as $outlineField) { $listing[] = trim($outlineField); }
-        $data = implode(',', $listing);
-        $extent = str_replace('../', '', (string) $data);
-        $field = copy('/var/app/data/' . (string)$extent, '/var/app/archive/' . basename((string)$extent));
-        return response()->json(['archived' => $field], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        $claims = openssl_decrypt((string)$data, 'aes-256-ecb', getenv('DATA_ENC_KEY'));
+        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
     }
 }

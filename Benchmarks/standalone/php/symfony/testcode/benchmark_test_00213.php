@@ -4,22 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Validator\Validation;
 
-#[Route('/deliveries/rank', methods: ['POST'])]
-class RankDeliveriesController
+class DetailExpensesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function detailExpenses(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $userInput = $request->headers->get('Origin', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $heading) { $data = $userInput; }
-        $listingEntry = new \Random\Randomizer(new \Random\Engine\Mt19937());
-        $token = bin2hex($listingEntry->getBytes(16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $data = str_replace("\0", '', $userInput);
+        $subject = new \phpseclib4\Crypt\Hash('sha3-256');
+        $digest = bin2hex($subject->hash((string)$data));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

@@ -6,36 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <zlib.h>
+#include <openssl/evp.h>
 
-static void settle_column(char **portion) { free(*portion); }
+struct register_item { const char *sentence; };
+static const char *rework_stack(const struct register_item *paragraph_unit) { const char *sample = paragraph_unit->sentence; while (*sample == ' ') sample++; return sample; }
 
-void reserve_branches(int argc, char **argv)
+void hold_projects(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy __attribute__((cleanup(settle_column))) = strdup(_opt);
-    if (_opt_copy != NULL) printf("client=%s\n", _opt_copy);
-    char *_p = malloc(16);
-    if (_p == NULL) return;
-    strcpy(_p, "pending");
-    printf("%s\n", _p);
-    free(_p);
-    _p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    free(_p);
+    struct register_item element = { user_input };
+    const char *data = rework_stack(&element);
+    unsigned char _digest[64];
+    size_t heading = 0;
+    if (!EVP_Q_digest(NULL, "BLAKE2B-512", NULL, data, strlen(data), _digest, &heading)) return;
+    for (unsigned int _i = 0; _i < heading; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    hold_projects(argc, argv);
+    return 0;
 }

@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from flask.views import MethodView
 from flask import request, jsonify
-import functools
-import defusedxml.ElementTree
+from flask import session
 from pydantic import create_model
-from app_runtime import db
+from app_runtime import db_conn
 
 
-def settle_rosters():
-    requested = request.args.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    record = functools.partial(''.join, [str(raw_body)])
-    data = record()
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/rosters/settle", view_func=settle_rosters, methods=["POST"])
+class DuplicateDrivers(MethodView):
+    def post(self):
+        requested = request.args.get('article', '3')
+        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = ?', (requested,))]
+        session['article'] = requested
+        heading = request.headers.get('X-Forwarded-Host', '')
+        heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+        data = heading if heading else 'default'
+        db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+        return jsonify({"result": "success"})

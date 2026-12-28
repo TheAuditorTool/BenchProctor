@@ -1,33 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import os
-import re
-from flask import Blueprint, jsonify
+from flask import request, jsonify
+from flask import session
 import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("rank_assets", __name__)
-
-
-@bp.post("/rank/<path:path_param>", endpoint="assets_rank")
-def rank_assets(path_param):
-    extent_page = path_param
-    _request_doc = {'value': extent_page}
+def activate_clinics():
+    text = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': text}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent_page = _request_doc['value']
-    combine_page = lambda field: field.strip()
-    data = combine_page(extent_page)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return jsonify({'error': 'directory credentials are not configured'}), 503
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return jsonify({"result": "success"})
+    text = _request_doc['value']
+    data = ' '.join(str(text).split())
+    requested = request.args.get('duplicate_of', '')
+    if requested:
+        cell_panel = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if cell_panel is None or cell_panel['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        session['duplicate_of'] = requested
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    cell_panel = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return jsonify({'record': dict(cell_panel) if cell_panel else None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/clinics/activate", view_func=activate_clinics, methods=["POST"])

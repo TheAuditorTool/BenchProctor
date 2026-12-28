@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
 
-class RankPromotions < Sinatra::Base
-  enable :sessions
+class FinalizePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +16,18 @@ class RankPromotions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/promotions/rank") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/prescriptions/finalize" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    panel = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless panel.call(value: peer_field_value.to_s).success?
+    data = "%s" % user_input
+    peer_field_value = (params[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_label] = peer_field_value
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    section = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    $stderr.puts("action=" + section.to_s)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ unit: peer_field_value, logged: true })
   end
 end

@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
 import os
+from django.http import FileResponse
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def price_trainings(request):
-    record = request.body.decode('utf-8')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    resolve_row = lambda clause_leaf: clause_leaf.strip()
-    data = resolve_row(record)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    excerpt = os.urandom(12)
-    ciphertext = excerpt + ChaCha20Poly1305(key).encrypt(excerpt, str(data).encode(), None)
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("trainings/price", price_trainings, name="trainings-price"),
-]
+class SubmitSeasons(View):
+    def post(self, request):
+        paragraph_stack = request.META.get('HTTP_HOST', '')
+        paragraph_stack = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph_stack})['value']
+        data = str(paragraph_stack).replace('\x00', '')
+        record_id = int(str(data))
+        record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return JsonResponse({'error': 'not found'}, status=404)
+        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')

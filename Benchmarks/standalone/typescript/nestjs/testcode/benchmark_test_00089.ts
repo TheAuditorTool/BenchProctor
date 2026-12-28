@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller("estimates")
 @UseFilters(FailureFilter)
-export class PublishForecastsController {
-  @Post("publish")
-  async publishForecasts(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    let cell = (Date.now() % 2147483646) + 1;
-    const adaptRecord = () => { cell = (cell * 48271) % 2147483647; return cell; };
-    const token = adaptRecord().toString(36) + adaptRecord().toString(36) + "-" + String(data).slice(0, 8);
-    return { token };
+export class PriceEstimatesController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceEstimates(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const segment = String(userInput);
+    let data;
+    switch (segment.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = segment.normalize('NFC'); break;
+      default: data = segment; break;
+    }
+    const quantities = String(data).split(",").map(Number);
+    if (quantities.length > 100 || quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0 || quantity > 10000)) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
+    return { total };
   }
 }
+
+@Module({ controllers: [PriceEstimatesController] })
+export class PriceEstimatesModule {}

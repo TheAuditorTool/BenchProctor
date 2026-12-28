@@ -2,34 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <memory>
+#include <regex>
+#include <functional>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void reconcile_seasons(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "client: " << _opt_owner.get() << std::endl;
-    std::string user_input = req.get_param_value("field");
-    const std::string::size_type subject = 1048576;
-    auto phrase_block = [subject](const std::string &quote) { return quote.size() > subject ? quote.substr(0, subject) : quote; };
-    std::string data = phrase_block(user_input);
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    std::cout.write(_p, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(_p);
-    res.set_content("ok", "text/plain");
-}
+struct RescheduleGuestsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_reconcile_seasons(httplib::Server &svr)
+void RescheduleGuestsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/seasons/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_seasons(req, res); });
+    std::string user_input = req.get_header_value("Cookie");
+    auto entry = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = entry(user_input);
+    std::string text_sheet = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + text_sheet + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content("ok", "text/plain");
 }

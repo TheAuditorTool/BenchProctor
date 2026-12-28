@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import secrets
-import string
-import hashlib
-from marshmallow import Schema, fields
+import timeit
+import re
 from app_runtime import db
 
 
-def lock_donations(request):
-    note = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
-    data = '%s' % str(note)
-    title_part = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
-    token = ''.join(title_part)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def settle_rosters(request):
+    requested = request.GET.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+    sentence = request.META.get('HTTP_USER_AGENT', '')
+    data = [entry_unit for entry_unit in [sentence, None] if entry_unit is not None][0]
+    timeit.timeit(stmt=str(data), number=1)
+    return JsonResponse({"saved": True})

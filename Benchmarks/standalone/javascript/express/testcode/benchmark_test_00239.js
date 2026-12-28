@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const childProcess = require("child_process");
-const zod = require("zod");
 
-async function closeMemberships(req, res) {
-  const requestValue = req.body || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function extendField(outline) { return String(outline).normalize("NFC"); }
-  const data = extendField(userInput);
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.execSync("echo " + data);
+async function reserveUnits(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const title = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = title;
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   res.json({ done: true });
 }
 
-module.exports = { closeMemberships };
+module.exports = { reserveUnits };

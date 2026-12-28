@@ -4,20 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class UnlockExpensesController
+class AssignWishlistsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = "{$userInput}";
-        $jwt = (string)$data;
-        $remark = [];
-        foreach (glob('/etc/app/keys/*.pub') ?: [] as $fragmentLeaf) { $remark[basename($fragmentLeaf, '.pub')] = new \Firebase\JWT\Key((string) file_get_contents($fragmentLeaf), 'RS256'); }
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $remark);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->header('Host', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->query('locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        $response = response()->json(['ok' => 1]);
+        $response->header('Set-Cookie', '__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        return $response;
     }
 }

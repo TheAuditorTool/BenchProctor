@@ -5,7 +5,8 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class HoldPackages < Sinatra::Base
+class ScheduleParcels < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +18,11 @@ class HoldPackages < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/packages/hold" do
+  post "/parcels/schedule" do
     user_input = request.env["HTTP_ORIGIN"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    JSON::Parser.new(data, create_additions: false).parse
+    { value: user_input } => { value: data }
+    session[:data] = data.to_s
     content_type :json
     JSON.generate({ status: "ok" })
   end

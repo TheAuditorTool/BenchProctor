@@ -2,22 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sqlite3.h>
+#include <unistd.h>
+#include <regex>
 
-void archive_stores(int, char **)
+void reserve_departments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **part = nullptr;
-    int record_column = 0, item = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &part, &record_column, &item, nullptr);
-    for (int notice = 1; notice <= record_column; ++notice) std::cout << (part[notice * item + 1] ? part[notice * item + 1] : "") << std::endl;
-    sqlite3_free_table(part);
-    sqlite3_close(_db);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input.substr(0, 1048576);
+    static const std::regex segment("^[a-zA-Z0-9 _.%\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, segment)) return;
+    std::string clause_extent = data;
+    std::cerr << "login attempt user=" << clause_extent << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reserve_departments(argc, argv);
+    return 0;
 }

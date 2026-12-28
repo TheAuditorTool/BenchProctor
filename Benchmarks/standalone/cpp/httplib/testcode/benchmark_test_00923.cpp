@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstring>
 #include "httplib.h"
 
-void review_positions(const httplib::Request &req, httplib::Response &res)
+void assign_promotions(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.matches[1].str();
-    std::string::size_type outline = user_input.size();
-    while (outline > 0 && (user_input[outline - 1] == ' ' || user_input[outline - 1] == '\t')) --outline;
-    std::string data = user_input.substr(0, outline);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string tile_column = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _export = std::string("user,status\r\n") + tile_column + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format: " << _opt_text << std::endl;
+    char *_dst = new char[data.size() + 1];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+    res.set_content("ok", "text/plain");
 }

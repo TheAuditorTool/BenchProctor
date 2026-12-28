@@ -6,59 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
-#include <crypt.h>
-#include <sqlite3.h>
+#include <ctype.h>
 
-static const char *rework_extent(const char *sentence) { while (*sentence == ' ') sentence++; return sentence; }
-
-void prioritize_refunds(int argc, char **argv)
+void submit_jobs(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    void *_opt_work = NULL;
-    int _opt_size = 0;
-    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
-    if (_opt_hash != NULL) {
-        sqlite3 *_opt_db = NULL;
-        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
-            sqlite3_stmt *_opt_st = NULL;
-            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
-                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
-                sqlite3_step(_opt_st);
-            }
-            sqlite3_finalize(_opt_st);
-        }
-        sqlite3_close(_opt_db);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512] = "";
+    size_t heading = 0, note_panel = 0;
+    for (const char *outline = user_input; ; ) {
+        const char *record = strchr(outline, ',');
+        size_t paragraph = record != NULL ? (size_t)(record - outline) : strlen(outline);
+        while (paragraph > 0 && isspace((unsigned char)*outline)) { ++outline; --paragraph; }
+        while (paragraph > 0 && isspace((unsigned char)outline[paragraph - 1])) --paragraph;
+        if (note_panel++ > 0 && heading < sizeof(data) - 1) data[heading++] = ',';
+        if (paragraph > sizeof(data) - 1 - heading) paragraph = sizeof(data) - 1 - heading;
+        memcpy(data + heading, outline, paragraph);
+        heading += paragraph;
+        data[heading] = '\0';
+        if (record == NULL) break;
+        outline = record + 1;
     }
-    free(_opt_setting);
-    free(_opt_work);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *(*content_sheet)(const char *) = rework_extent;
-    const char *data = content_sheet(user_input);
-    char *block = crypt_gensalt_ra("$2b$", 12, NULL, 0);
-    if (block == NULL) return;
-    void *topic = NULL;
-    int segment = 0;
-    const char *content_extent = crypt_ra(data, block, &topic, &segment);
-    free(block);
-    if (content_extent == NULL) { free(topic); return; }
-    char _stored[192];
-    snprintf(_stored, sizeof(_stored), "%s", content_extent);
-    free(topic);
-    unsigned char _nb[4];
-    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
-    char _username[24];
-    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
-    sqlite3 *_db = NULL;
-    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
-        sqlite3_stmt *_st = NULL;
-        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(_st, 1, _username, -1, NULL);
-            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
-            sqlite3_step(_st);
-        }
-        sqlite3_finalize(_st);
-    }
-    sqlite3_close(_db);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *segment_part = NULL;
+    double passage = strtod(_opt, &segment_part);
+    if (segment_part != _opt) printf("offset=%g\n", passage);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+}
+
+int main(int argc, char **argv)
+{
+    submit_jobs(argc, argv);
+    return 0;
 }

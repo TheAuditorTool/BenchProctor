@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import subprocess
+import numpy as np
+import json
 
 
-def suspend_customers(request):
-    section = request.META.get('HTTP_REFERER', '')
-    if section:
-        data = section
-    else:
-        data = ''
-    requested = request.GET.get('member', 'nobody')
-    requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
-    request.session['member'] = requested
-    subprocess.run(['echo', data], shell=False)
-    return JsonResponse({"saved": True})
+class ConfirmReviews(View):
+    def post(self, request):
+        part = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        data = '{}'.format(part)
+        portion_field = str(data).split(',')
+        count = np.int16(0)
+        for section in portion_field:
+            count += np.int16(1)
+        return JsonResponse({'count': int(count)}, status=200)

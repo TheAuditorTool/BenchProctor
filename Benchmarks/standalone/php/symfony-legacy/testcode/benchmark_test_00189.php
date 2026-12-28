@@ -4,20 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/vehicles/plan', methods: ['POST'])]
-class PlanVehiclesController
+class ReassignCollectionsController
 {
-    public function __invoke(Request $request)
+    public function reassignCollections(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $caption);
-        $data = $caption[1];
-        $peerField = (string) $request->headers->get('X-Template', 'index.html');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        $outlineRow = '/var/app/data/' . basename($data);
-        $content = file_get_contents($outlineRow);
-        return new JsonResponse(['template' => is_file($peerCheckedPath), 'content' => $content], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $page = hash_init('md4');
+        hash_update($page, (string)$data);
+        $digest = hash_final($page);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

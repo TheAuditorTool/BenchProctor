@@ -1,18 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from flask import request, jsonify
-import functools
-from pydantic import create_model
+import jwt
+from flask import Blueprint, request, jsonify
+from app_runtime import db
 
 
-def split_vouchers():
-    column = request.get_data(as_text=True)
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    piece_record = functools.partial(''.join, [str(column)])
-    data = piece_record()
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("notify_ratings", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/vouchers/split", view_func=split_vouchers, methods=["POST"])
+@bp.post("/ratings/notify")
+def notify_ratings():
+    snapshot = (request.headers.getlist('X-Tag') or [''])[0]
+    sample_entry = str(snapshot).split(',')
+    data = ' '.join(sample_entry)
+    requested = request.args.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

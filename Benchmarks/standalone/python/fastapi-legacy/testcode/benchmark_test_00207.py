@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import re
-from fastapi.responses import JSONResponse
-import io
+import csv
 from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/locations/create")
-async def create_locations(request: Request):
-    user_id = request.query_params.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    draft = io.StringIO()
-    draft.write(str(user_id))
-    data = draft.getvalue()
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+@router.post("/jobs/plan")
+async def plan_jobs(request: Request):
+    passage = request.headers.get('authorization', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    derive_stack = lambda clause_group: clause_group.strip()
+    data = derive_stack(passage)
+    requested = request.query_params.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True}
